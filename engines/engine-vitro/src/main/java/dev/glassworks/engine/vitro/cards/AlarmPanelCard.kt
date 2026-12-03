@@ -552,3 +552,14 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 // ---------------------------------------------------------------------------------------------
 // todo-list
 // ---------------------------------------------------------------------------------------------
+
+internal object AlarmPanelCardSpec : CardSpec(
+    type = "alarm-panel",
+    build = { AlarmPanelCardView(ctx, card) },
+    // hui-alarm-panel-card's getCardSize (l. 177–191): 10 before its first update, and settled 4, or 10 for a
+    // code typed on its number pad (`code_format: number`). One that never updates (inside a container that
+    // isn't on the page, or hidden itself) stays at 10.
+    masonry = MasonrySize.Live { if (innerStateless) 10.0 else if (state(card)?.attributes?.get("code_format") == "number") 10.0 else 4.0 },
+    fullHeight = true,
+    configError = { inDomain("alarm_control_panel", message = "Invalid configuration") },
+)

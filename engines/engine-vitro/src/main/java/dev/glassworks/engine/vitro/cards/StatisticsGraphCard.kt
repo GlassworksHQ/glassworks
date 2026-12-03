@@ -19,6 +19,7 @@ import org.json.JSONObject
 import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `statistics-graph` card (`hui-statistics-graph-card` and `statistics-chart`): the statistics' metadata,
@@ -319,3 +320,24 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             types.filter { it == "min" } + types.filter { it != "min" && it != "max" } + types.filter { it == "max" }
     }
 }
+
+internal object StatisticsGraphCardSpec : CardSpec(
+    type = "statistics-graph",
+    build = { StatisticsGraphCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        5 + (if (titled()) 2 else 0) +
+            (if (!raw.optBoolean("hide_legend", false)) raw.optJSONArray("entities")?.length() ?: 0 else 0)
+    },
+    gridMinimums = { HaGridSize(6, 3) },
+    fullHeight = true,
+    heavy = { true },
+    // hui-history-graph-card and hui-statistics-graph-card (whose entities may be external statistic ids).
+    configError = {
+        val e = raw.opt("entities")
+        when {
+            e !is JSONArray -> "Entities need to be an array"
+            e.length() == 0 -> "You must include at least one entity"
+            else -> processConfigEntities(e, checkEntityId = type == "history-graph")
+        }
+    },
+)

@@ -22,6 +22,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `history-graph` card (`hui-history-graph-card`): the entities' history from `history/stream` (merged with
@@ -500,3 +501,22 @@ internal class LineChartHost(private val ctx: VitroCardContext, spec: LineChartS
         chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
     }
 }
+
+internal object HistoryGraphCardSpec : CardSpec(
+    type = "history-graph",
+    build = { HistoryGraphCardView(ctx, card) },
+    // `title ? 2 : 0 + 2 * n`: HA's precedence, a titled history graph weighs 2 whatever it shows.
+    masonry = MasonrySize.Static { if (titled()) 2 else 2 * (raw.optJSONArray("entities")?.length() ?: 0).coerceAtLeast(1) },
+    gridMinimums = { HaGridSize(6, 2) },
+    fullHeight = true,
+    heavy = { true },
+    // hui-history-graph-card and hui-statistics-graph-card (whose entities may be external statistic ids).
+    configError = {
+        val e = raw.opt("entities")
+        when {
+            e !is JSONArray -> "Entities need to be an array"
+            e.length() == 0 -> "You must include at least one entity"
+            else -> processConfigEntities(e, checkEntityId = type == "history-graph")
+        }
+    },
+)

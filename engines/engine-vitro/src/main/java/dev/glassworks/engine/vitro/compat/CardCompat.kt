@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -228,30 +229,13 @@ object CardCompat {
         // island can't draw (a built-in card, or a custom one holding built-in cards) goes to HA's frontend for it
         // instead ([WebFallback]), so its reasons aren't the island's.
         if (!card.nativeOnly) reasons += card.unsupportedOptions
-        when (card.type) {
-            // Native, but its page is a web page: it takes a browser session, as HA's iframe does.
-            "iframe" -> notes += CompatChecker.IFRAME_ISLAND
-            "custom:button-card" -> ButtonCardCompat.check(raw, reasons, notes)
-            "custom:swipe-card" -> {
-                val params = raw.optJSONObject("parameters") ?: JSONObject()
-                for (k in params.keys()) {
-                    if (k !in VitroSupport.SWIPE_CARD_PARAMETERS) reasons += "swipe-card has a Swiper parameter Vitro doesn't run natively" + (if (k in KNOWN_SWIPER_NAMES) " (`$k`)" else "")
-                }
-                params.opt("pagination")?.let { p ->
-                    val type = (p as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
-                    if (type !in setOf("bullets", "fraction")) reasons += "swipe-card `pagination.type` isn't one Vitro draws natively"
-                    if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) reasons += "swipe-card `dynamicBullets` isn't drawn natively"
-                }
-                params.opt("slidesPerView")?.let { v ->
-                    if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) reasons += "swipe-card `slidesPerView` isn't a value Vitro draws natively"
-                }
-                if (raw.has("card_width")) reasons += "swipe-card `card_width` isn't drawn natively"
-            }
-            "custom:weather-card" -> {
-                // The forecast comes from the entity's `forecast` attribute, which HA no longer sets: Vitro draws what HA draws.
-                if (raw.optString("entity").isEmpty()) reasons += "weather-card needs an `entity` (HA shows an error)"
-            }
-        }
+        // The type's own checks (CardSpec.optionCheck): swipe-card's Swiper parameters, button-card's own checker.
+        CardSpecs[card.type]?.optionCheck?.invoke(OptionProbe(raw, reasons, notes))
+    }
+
+    /** What a card spec's `optionCheck` reads: [checkOptions]' locals, and the reasons and notes it adds to. */
+    internal class OptionProbe(val raw: JSONObject, val reasons: MutableSet<String>, val notes: MutableSet<String>) {
+        val KNOWN_SWIPER_NAMES: Set<String> get() = CardCompat.KNOWN_SWIPER_NAMES
     }
 
     /** Swiper's own parameter names, which a reason may name; any other key is the dashboard's text and isn't shown. */

@@ -5,8 +5,8 @@ evidence: read
 
 # Vitro: how to split the card files and add one card registry, as a short, move-only window
 
-**Status (2026-12-02): plan. Step 0's tools are built and dry-run ([Step 0, built](#step-0-built-2026-12-02)); steps 1
-and 2 are untested.** This is the plan for #1417. Every fact below was read from
+**Status (2026-12-03): step 0's tools are built and dry-run ([Step 0, built](#step-0-built-2026-12-02)), step 1 is the split in #1446, and step 2 is
+done, with what it changed from this plan in [Step 2, done](#step-2-done-2026-12-03).** This is the plan for #1417. Every fact below was read from
 `origin/edu/vitro-batch-8-next` at `9e6dc95df` (2026-12-02). Line numbers refer to that commit, and they will shift
 once batch 8 merges. The tools proposed here work by declaration name, not by line, so the shift doesn't matter to them.
 
@@ -785,3 +785,35 @@ The scratch copy was a `git archive` of the branch in WSL, and none of the split
 - `tools/AGENTS.md`'s table of tools has no row for `tools/vitro-refactor/`.
 - The B0 baselines (step 0's last row) wait for B0 itself: the host report, the routes dump and two device runs at the
   merge of batch 8.
+
+## Step 2, done (2026-12-03)
+
+Steps 2a to 2d landed as four commits on `edu/vitro-1417-registry`, on top of the split (#1446).
+
+### What ran
+
+- **The golden (verified, 2026-12-03).** `CardAnswersGoldenTest` asked 6,309 cards (every card of the corpus, nested
+  ones and each again without its `entity`, plus `layout.json`'s, `native-options-cases.json`'s and 23 configs no case
+  holds, such as `map`, `error` and swipe-card's Swiper parameters) for their config error, masonry size (no state, the
+  case's states, inside a hidden container), grid minimums, defaults and size, full height, heavy, empty without an
+  entity, and CardCompat's verdict. Written from the code before the registry (2a), it held through the specs read
+  directly (2b), through the lookups after the old tables went (2c), and each spec's `optionCheck` matched
+  `checkOptions`' arm card for card. It was deleted in 2d, as decided.
+- **`specs.py` wrote the specs (2b).** It copies each arm by its type literals, the first arm winning as in a `when`.
+  The only edits to a body are a `return` in a config arm (`return@configError`) and the containers' builds, whose code
+  stays in VitroView behind `CardHost`.
+- **`affected.py` on the registry (verified, 2026-12-03).** Base B0 against step 2c selects the whole corpus. A
+  one-line change to `TileCardSpec`'s build selects only the cases holding a tile.
+
+### What the plan got wrong
+
+1. **A spec is an object, not a top-level `val`.** A top-level `val` lives in its file's facade class, so `CardSpecs`'
+   first lookup ran every card file's top-level initializers. `MushroomSelectCard.kt`'s colors call `Color.rgb`, which
+   fails in the plain JVM tests that size cards (the first 2b run failed there). Each spec is now
+   `internal object <Name>CardSpec : CardSpec(…)`, and the shared Mushroom lambdas sit in `MushroomBaseSizes`. This
+   is the plan's own "holder object" fallback (section 5), taken up front.
+2. **`optionCheck` has a receiver** (`CardCompat.OptionProbe`), not three plain parameters: swipe-card's arm reads
+   CardCompat's private `KNOWN_SWIPER_NAMES`, and the receiver keeps the arm's text.
+3. **What stays.** `HaGridSize.MUSHROOM_BASE_CARDS` is still read by VitroView's collapsible-controls check (no size
+   reads it). `HA_CARD_FULL_HEIGHT` is a set derived from the specs, for two existing tests. `SmallCardConfigs` stays in
+   `IframeCard.kt`: the specs' builds call it, and a test names it, so moving it would change the suite in the window.

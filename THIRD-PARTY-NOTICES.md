@@ -192,8 +192,8 @@ With Vitro on, the S1 app and Glassworks for generic Android play Home Assistant
   layouts, for Vitro's native `custom:button-card`). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
   https://github.com/custom-cards/button-card at tag `v7.0.1` (`src/button-card.ts`, `src/helpers.ts`,
   `src/styles.ts`, `src/common/state_color.ts`) to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`
-  and `ButtonCardGrid.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
+  `ButtonCardCss.kt` and `ButtonCardGrid.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version
   Home Assistant's frontend 20261125.1 bundles; `src/oklab/`, `src/lrgb/`, `src/lch/`, `src/formatter.js`,

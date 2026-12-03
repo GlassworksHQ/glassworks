@@ -13,11 +13,12 @@ exp/vitro and the nightly never do: they draw the whole corpus in 12 shards.
 How it decides, with no list of which file draws which card kept by hand:
   - Vitro's own Kotlin (engines/engine-vitro/src/main/java): each changed line belongs to a top-level declaration (a
     class, an object, a function). The declarations a changed one reaches through the names that use it, up to the card
-    views Vitro's card switch (VitroView's `when (card.type)`) builds for each card type, give the card types; the
-    cases are the ones whose card config holds one of them, nested cards included. A change that reaches VitroView
-    outside that switch, or code nothing in the engine names (an entry point), draws everything. WebIslandCardView
-    stands for every case Vitro draws in islands. Code that names a class only as a type (`is X`) doesn't carry the
-    climb: X's code runs on an X someone built, and the climb goes through whoever builds one.
+    specs (each `object … : CardSpec(…)`, one per card type: what VitroView builds for it and how HA's layouts size it)
+    and the card views their `build` makes, give the card types; the climb stops at a spec. The cases are the ones
+    whose card config holds one of those types, nested cards included. A change that reaches VitroView, the registry's
+    list (CardSpecs), or code nothing in the engine names (an entry point), draws everything. WebIslandCardView stands
+    for every case Vitro draws in islands. Code that names a class only as a type (`is X`) doesn't carry the climb: X's
+    code runs on an X someone built, and the climb goes through whoever builds one.
   - Vitro's resources: native-options.json by the card types whose entry (or a def it names) changed; the island page by
     every island case; any other by the Kotlin whose strings name it (or a folder holding it), climbed as above.
   - The corpus: a changed case (corpus/<id>.json, refs/*/<id>.*), a changed entry of device-known.json, a fixture file
@@ -44,6 +45,9 @@ PARITY = "engines/engine-vitro/src/test/parity"
 VITRO_SRC = "engines/engine-vitro/src/main/java/"
 VIEW_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/ui/VitroView.kt"
 ENGINE_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/VitroEngine.kt"
+# The card registry: every spec is listed there, and VitroView and the layouts look each card's spec up through it.
+SPECS_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/cards/CardSpecs.kt"
+REGISTRY = "CardSpecs"
 # Vitro's resources (locale tables, theme variables, …): each is traced to the Kotlin that reads it (resource_readers).
 VITRO_RES = "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro"
 # The island page's own scripts and styles: every island draws with them, nothing else does.
@@ -318,57 +322,53 @@ class Module:
         return out
 
 
-def dispatch(text):
-    """VitroView's card switch: ({name: {card type}} for the classes its arms build, {name: {card type}} for the other
-    names they use, the switch's lines (first, last), 1-based). An arm can build an error card or fall back to the
-    tile: every class it builds is that arm's. The `else` arm, an island, is [ISLAND]."""
-    lines = text.split("\n")
-    start = next((i for i, l in enumerate(lines) if re.search(r"\bwhen \(card\.type\) \{\s*$", l)
-                  and any('"tile" ->' in x for x in lines[i:i + 80])), None)
-    if start is None:
-        raise SystemExit(f"affected: no `when (card.type)` card switch in {VIEW_FILE}")
-    indent = len(lines[start]) - len(lines[start].lstrip())
-    built, named, pending, current = {}, {}, [], []
-    end = start
-    for i in range(start + 1, len(lines)):
-        line = lines[i]
-        s = line.strip()
-        if s.startswith("}") and len(line) - len(line.lstrip()) <= indent:
-            end = i
-            break
-        if s.startswith("//"):
-            continue
-        code = _code(line)
-        arm = re.match(r'^\s*((?:"[^"]+"\s*,\s*)*"[^"]+")\s*(,|->)', line)
-        if arm:
-            types = re.findall(r'"([^"]+)"', arm.group(1))
-            if arm.group(2) == ",":
-                pending += types
+SPEC_RE = re.compile(r"^(?:@\S+\s+)*(?:(?:internal|private|public)\s+)?object\s+(\w+)\s*:\s*CardSpec\(", re.M)
+
+
+def dispatch(module):
+    """The card registry: ({(path, name): card type} for every spec, {name: {card type}} for the classes each spec's
+    `build` makes). A spec is a top-level `object … : CardSpec(` with its `type = "…"`; its `build` lambda runs from its
+    `build =` line to the next line at the spec's own field indent. A build can make an error card or fall back to the
+    tile: every class it makes is that spec's."""
+    specs, built = {}, {}
+    for path, ds in module.decls.items():
+        lines = module.files[path].split("\n")
+        for name, a, b, _ in ds:
+            if module.kind.get((path, name)) != "object":
                 continue
-            current = pending + types
-            pending = []
-            code = _code(line.split("->", 1)[1])
-        elif re.match(r"^\s*else\s*->", line):
-            current = [ISLAND]
-            code = _code(line.split("->", 1)[1])
-        for name in re.findall(r"\b([A-Z]\w*)\s*\(", code):
-            built.setdefault(name, set()).update(current)
-        for name in re.findall(r"\b([A-Z]\w*)\b", code):
-            named.setdefault(name, set()).update(current)
-    return built, named, (start + 1, end + 1)
+            text = "\n".join(lines[a - 1:b])
+            m = SPEC_RE.search(text)
+            if not m or m.group(1) != name:
+                continue
+            t = re.search(r'^\s+type\s*=\s*"([^"]+)"', text, re.M)
+            if not t:
+                raise SystemExit(f"affected: the card spec {name} in {path} has no `type = \"…\"`")
+            specs[(path, name)] = t.group(1)
+            body = text.split("\n")
+            at = next((i for i, l in enumerate(body) if re.match(r"^(\s+)build\s*=", l)), None)
+            if at is None:
+                continue
+            indent = len(body[at]) - len(body[at].lstrip())
+            end = next((i for i in range(at + 1, len(body))
+                        if body[i].strip() and len(body[i]) - len(body[i].lstrip()) <= indent), len(body))
+            code = _code("\n".join(body[at:end]).split("=", 1)[1])
+            for cls in re.findall(r"\b([A-Z]\w*)\s*\(", code):
+                built.setdefault(cls, set()).add(t.group(1))
+    return specs, built
 
 
-# A card view VitroView also builds outside its card switch, as a whole view's layout: layout-card's view types
-# (`custom:grid-layout`, …) draw the view as a LayoutCardView. Its cases are those types' and the card's. It holds only
-# while each outside line that names the class is in that one arm of the view's layout switch (view_layout_types).
+# A card view VitroView builds itself, as a whole view's layout: layout-card's view types (`custom:grid-layout`, …) draw
+# the view as a LayoutCardView. Its cases are those types' and the card's. It holds only while each line of VitroView
+# that names the class is in that one arm of the view's layout switch (view_layout_types).
 VIEW_LAYOUT_ARM = re.compile(r"^\s*layoutCard != null -> LayoutCardView\(")
 VIEW_LAYOUT_CLASS = "LayoutCardView"
 MODEL_FILE = VITRO_SRC + "dev/glassworks/engine/vitro/model/LovelaceModel.kt"
 
 
 def view_layout_types(view_text, outside_lines, model_text):
-    """The view types VitroView builds a LayoutCardView for, outside its card switch, or None when that can't be told:
-    every outside line naming it must be in the `layoutCard != null -> LayoutCardView(…)` arm, `layoutCard` must be
+    """The view types VitroView builds a LayoutCardView for, or None when that can't be told: every line of
+    [outside_lines] (what VitroView runs to draw) naming it must be in the `layoutCard != null -> LayoutCardView(…)`
+    arm, `layoutCard` must be
     `view.layoutCardType`, and that must be the view's type when it's one of LovelaceModel's LAYOUT_CARD_VIEW_TYPES."""
     lines = view_text.split("\n")
     start = next((i for i, l in enumerate(lines) if VIEW_LAYOUT_ARM.match(l)), None)
@@ -399,14 +399,11 @@ SHEET_MEMBER_RE = re.compile(r"^    (?:(?:private|internal|override|public|prote
 MEMBER_RE = re.compile(r"^    (?:@\S+\s+)*(?:(?:private|internal|override|public|protected|inline|open|abstract|suspend|operator)\s+)*(?:fun|val|var|class|object|inner|data|enum|companion)\b")
 
 
-def drawing_lines(lines, first, last, switch, index=False):
-    """VitroView's lines [first, last] (1-based), without its card switch ([switch]) and the members that open a More
-    Info sheet (a name with `MoreInfo` or `Sheet` in it): what VitroView runs to draw a view. With [index], their
-    0-based indexes instead."""
+def drawing_lines(lines, first, last, index=False):
+    """VitroView's lines [first, last] (1-based), without the members that open a More Info sheet (a name with
+    `MoreInfo` or `Sheet` in it): what VitroView runs to draw a view. With [index], their 0-based indexes instead."""
     out, skip = [], False
     for i in range(first - 1, last):
-        if switch[0] - 1 <= i <= switch[1] - 1:
-            continue
         line = lines[i]
         if MEMBER_RE.match(line):
             skip = bool(SHEET_MEMBER_RE.match(line))
@@ -460,25 +457,40 @@ def names_as_type_only(code, name, nested):
     return True
 
 
+# Card types the code looks a spec up for without any case's config naming them, and the cards that do it (None: every
+# card). A change to such a spec reaches those cards' cases too, which a climb that stops at the spec wouldn't select:
+# auto-entities builds an `entities` card when its config names none, and a `tile` for each entity with `card_param:
+# cards` (AutoEntitiesCard.kt); entity-filter sizes the `entities` card it makes (EntitiesCard.kt's masonry lambda); and
+# VitroView sizes any card whose build gave an error card as `error`.
+MADE_UP_TYPES = {
+    "entities": {"custom:auto-entities", "entity-filter"},
+    "tile": {"custom:auto-entities"},
+    "error": None,
+}
+
+
 def card_types(module_pairs, changed):
     """The card types the [changed] declarations reach, or None for everything, with why: (types, why).
     [module_pairs]: the module at the base and at the head (a declaration's users at either count).
 
-    It climbs from each changed declaration to the declarations that name it. A card view the switch builds adds its
-    card types, and its use by the switch is how those cards reach it; the climb goes on through its other users (a card
-    that builds a tile). A declaration VitroView uses outside the switch, or that nothing names, draws everything:
-    VitroView runs it for every card, or it's an entry point. A declaration NEVER_DRAWN runs only once a tap opens a sheet
+    It climbs from each changed declaration to the declarations that name it. A card view a spec's `build` makes adds
+    its card types, and the climb goes on through its other users (a card that builds a tile). A card spec adds its
+    card type, and the climb stops there: it reaches VitroView and the layouts only through the registry's lookup,
+    which runs it for its own type alone, or for a type a card makes up (MADE_UP_TYPES: those cards' cases too). The registry's list (CardSpecs) is what every lookup reads, so a change to it
+    draws everything, as does a declaration VitroView uses, or one that nothing names: VitroView runs it for every
+    card, or it's an entry point. A declaration NEVER_DRAWN runs only once a tap opens a sheet
     or a dialog, which the device run never does: the climb stops there. The More Info sheet's (MORE_INFO_FILES), and
     what VitroView's sheet members name, reach the More Info cases (MORE_INFO), whose screens open the sheet."""
     view_path = VIEW_FILE
     roots, users, private, package, imports, texts = {}, {}, set(), {}, {}, {}
     code, kind = {}, {}
-    outside = set()  # names VitroView's own code uses outside the switch
+    outside = set()  # names VitroView's own code uses to draw
     sheet_names = set()  # names VitroView's More Info and sheet members use (the More Info cases open them)
-    built_outside = set()  # classes VitroView's own code builds outside the switch
-    card_views = set()  # the classes the switch builds
+    built_outside = set()  # classes VitroView's own code builds
+    card_views = set()  # the classes the specs' builds make
+    spec_types = {}  # (path, name) of each card spec -> its card type
     view_decl = None
-    layout_views = {}  # VIEW_LAYOUT_CLASS -> the view types it draws outside the switch, at each commit; None: unknown
+    layout_views = {}  # VIEW_LAYOUT_CLASS -> the view types VitroView draws it for, at each commit; None: unknown
     for m in module_pairs:
         private |= m.private
         package.update(m.package)
@@ -504,41 +516,36 @@ def card_types(module_pairs, changed):
                     if parts[-1] in m.uses.get((path, name), ()):
                         users.setdefault(parts[top], set()).add((path, name))
                         code[(path, name)] = code.get((path, name), "") + f"\n{parts[top]}::"  # a real use
+        specs, built = dispatch(m)
+        spec_types.update(specs)
+        # A class a spec's build makes is a card view of that spec's type.
+        for k, v in built.items():
+            roots.setdefault(k, set()).update(v)
+            card_views.add(k)
         if view_path not in m.files:
             continue
-        built, named, (a, b) = dispatch(m.files[view_path])
         lines = m.files[view_path].split("\n")
         for name, x, y, _ in m.decls[view_path]:
-            if x <= a <= y:
+            if name == "VitroView" and m.kind.get((view_path, name)) == "class":
                 view_decl = name
-                rest = _code("\n".join(drawing_lines(lines, x, y, (a, b))))
-                kept = set(drawing_lines(lines, x, y, (a, b), index=True))
-                sheet_names |= set(IDENT_RE.findall(_code("\n".join(lines[i] for i in range(x - 1, y)
-                                                                     if i not in kept and not (a - 1 <= i <= b - 1)))))
+                rest = _code("\n".join(drawing_lines(lines, x, y)))
+                kept = set(drawing_lines(lines, x, y, index=True))
+                sheet_names |= set(IDENT_RE.findall(_code("\n".join(lines[i] for i in range(x - 1, y) if i not in kept))))
                 outside |= set(IDENT_RE.findall(rest))
                 built_outside |= set(re.findall(r"\b([A-Z]\w*)\s*\(", rest))
-                vt = view_layout_types(m.files[view_path], drawing_lines(lines, x, y, (a, b), index=True),
-                                       m.files.get(MODEL_FILE))
+                vt = view_layout_types(m.files[view_path], drawing_lines(lines, x, y, index=True), m.files.get(MODEL_FILE))
                 for full in m.imports.get(view_path, ()):
                     parts = full.split(".")
                     top = next((k for k, part in enumerate(parts) if part[:1].isupper()), None)
                     if top is not None and top < len(parts) - 1 and parts[-1] in outside:
-                        outside.add(parts[top])  # a member it imports from the class, used outside the switch
+                        outside.add(parts[top])  # a member it imports from the class, used to draw
                         built_outside.add(parts[top])
                 if VIEW_LAYOUT_CLASS in layout_views and (vt is None or layout_views[VIEW_LAYOUT_CLASS] is None):
                     layout_views[VIEW_LAYOUT_CLASS] = None
                 else:
                     layout_views[VIEW_LAYOUT_CLASS] = None if vt is None else (layout_views.get(VIEW_LAYOUT_CLASS) or set()) | vt
-        # A class the switch builds is a card view of its arms' types. A name an arm uses otherwise (a helper object
-        # deciding the arm) stands for those types only when VitroView uses it nowhere else.
-        for k, v in built.items():
-            roots.setdefault(k, set()).update(v)
-            card_views.add(k)
-        for k, v in named.items():
-            if k not in built and k not in outside:
-                roots.setdefault(k, set()).update(v)
     if view_decl is None:
-        return None, "VitroView's card switch wasn't found"
+        return None, "VitroView wasn't found"
     roots.setdefault("WebIslandCardView", set()).add(ISLAND)
     types, parent, queue = set(), {k: None for k in changed}, sorted(changed)
 
@@ -566,6 +573,15 @@ def card_types(module_pairs, changed):
         path, name = key
         if path == view_path and name == view_decl:
             return None, f"Vitro's view changed ({chain(key)})"
+        if path == SPECS_FILE and name == REGISTRY:
+            return None, f"the card registry's list changed ({chain(key)})"
+        if key in spec_types:
+            t = spec_types[key]
+            if t in MADE_UP_TYPES and MADE_UP_TYPES[t] is None:
+                return None, f"the `{t}` card's spec changed, which sizes any card whose build failed ({chain(key)})"
+            types.add(t)
+            types |= MADE_UP_TYPES.get(t, set())
+            continue  # a card spec: its type's cases, and the cards that look it up for a type they make up
         if name in roots:
             types |= roots[name]
         who = {u for u in users.get(name, ()) if u != key and sees(u[0], key)}
@@ -585,15 +601,15 @@ def card_types(module_pairs, changed):
                         types.add(MORE_INFO)  # VitroView opens the More Info sheet with it: a More Info case's screen
                     continue  # otherwise a sheet or dialog: never on a device screen
                 if name == "WebIslandCardView" or (name in card_views and name not in built_outside):
-                    continue  # a card view the switch builds: its card types say who draws it
+                    continue  # a card view a spec makes, which VitroView only names: its card types say who draws it
                 if name not in outside:
                     if name in sheet_names:
                         types.add(MORE_INFO)  # where the More Info sheet opens: a More Info case's screen
-                    continue  # named only in the switch (its arms' types count) or where a sheet opens
+                    continue  # named only where a sheet opens
                 if layout_views.get(name):
                     types |= layout_views[name]  # drawn as a whole view's layout too: those views' cases
                     continue
-                return None, f"{chain(key)}, which Vitro's view uses outside its card switch"
+                return None, f"{chain(key)}, which Vitro's view uses to draw every card"
             if never_drawn(u[0]) and not never_drawn(path):
                 if more_info_code(u[0]):
                     types.add(MORE_INFO)  # the More Info sheet draws it: the More Info cases' screens

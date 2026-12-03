@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA 2026's `date` card (`hui-date-card`): today's date, centered, with an optional title over it. The default is the
@@ -266,3 +267,11 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 // ---------------------------------------------------------------------------------------------
 // statistic
 // ---------------------------------------------------------------------------------------------
+
+internal object DateCardSpec : CardSpec(
+    type = "date",
+    build = { SmallCardConfigs.dateError(card)?.let { HaErrorCardView(ctx, it) } ?: DateCardView(ctx, card) },
+    masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
+    // hui-date-card: one row small, two medium or large.
+    gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },
+)

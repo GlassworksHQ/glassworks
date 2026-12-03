@@ -110,3 +110,12 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-lock-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomMediaPlayerCardSpec : CardSpec(
+    type = "custom:mushroom-media-player-card",
+    build = { MushroomMediaPlayerCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

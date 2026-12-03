@@ -42,6 +42,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 
 /**
  * Native HA `entities` card with live rows and interactive switches, matching `hui-entities-card`: no dividers
@@ -859,3 +861,45 @@ private class EntityRowLayout(context: android.content.Context, private val endP
         }
     }
 }
+
+/** An entities card with this many rows or more takes long to make (its spec's `heavy`). */
+private const val HEAVY_ENTITY_ROWS = 10
+
+internal object EntitiesCardSpec : CardSpec(
+    type = "entities",
+    build = { EntitiesCardView(ctx, card) },
+    // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
+    // footer's.
+    masonry = MasonrySize.Static {
+        val rows = raw.optJSONArray("entities")?.length() ?: 0
+        (if (raw.optString("title").isNotEmpty() || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
+    },
+    fullHeight = true,
+    heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
+    configError = configError@{
+        val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
+        processConfigEntities(e)
+    },
+)
+
+internal object EntityFilterCardSpec : CardSpec(
+    type = "entity-filter",
+    // HA wraps the passing entities in its inner card (an entities card by default): its title and toggle.
+    build = { EntitiesCardView(ctx, EntityFilterConfig.innerCard(card)) },
+    // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
+    // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
+    masonry = MasonrySize.Live {
+        // Settled, the card has updated on the page and holds the entities that pass its filter
+        // ([EntityFilterConfig.settledCard]); one that never did (inside a container that isn't on the page,
+        // or hidden itself) still holds its empty card.
+        val inner = if (innerStateless) {
+            JSONObject().put("type", "entities").put("entities", JSONArray()).also { inner ->
+                raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
+            }.let(LovelaceParser::parseCard)
+        } else {
+            EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
+        }
+        size(inner, state, shown, stateless)
+    },
+    configError = { entityFilterError(raw) },
+)

@@ -132,3 +132,12 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-light-card, -fan-card, -cover-card with their controls
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomNumberCardSpec : CardSpec(
+    type = "custom:mushroom-number-card",
+    build = { MushroomNumberCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

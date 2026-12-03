@@ -390,3 +390,14 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         if (width > 0) check(width)
     }
 }
+
+internal object GlanceCardSpec : CardSpec(
+    type = "glance",
+    build = { GlanceCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        val lines = listOf("show_icon", "show_name", "show_state").count { raw.optBoolean(it, true) }
+        val rows = Math.ceil(card.entities().size / raw.optInt("columns", 5).coerceAtLeast(1).toDouble()).toInt()
+        (if (titled()) 2 else 0) + lines * rows
+    },
+    fullHeight = true,
+)

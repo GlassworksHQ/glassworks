@@ -371,3 +371,10 @@ class AutoEntitiesCardView(
 // ---------------------------------------------------------------------------------------------------------------
 // custom:stack-in-card, custom:vertical-stack-in-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object AutoEntitiesCardSpec : CardSpec(
+    type = "custom:auto-entities",
+    build = { AutoEntitiesCardView(ctx, card, childBuilder) },
+    // auto-entities 1.16.1.
+    configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else null },
+)

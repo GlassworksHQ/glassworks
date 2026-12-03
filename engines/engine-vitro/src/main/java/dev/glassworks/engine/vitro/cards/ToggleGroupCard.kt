@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA 2026's `toggle-group` card (`hui-toggle-group-card`): no card surface, the power icon (on its disc, in the first
@@ -94,3 +95,14 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
 // ---------------------------------------------------------------------------------------------
 // shortcut
 // ---------------------------------------------------------------------------------------------
+
+internal object ToggleGroupCardSpec : CardSpec(
+    type = "toggle-group",
+    build = {
+        if ((card.raw.optJSONArray("entities")?.length() ?: 0) > 0) ToggleGroupCardView(ctx, card)
+            else HaErrorCardView(ctx, "Entities are required")
+    },
+    masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
+    // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
+    gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+)

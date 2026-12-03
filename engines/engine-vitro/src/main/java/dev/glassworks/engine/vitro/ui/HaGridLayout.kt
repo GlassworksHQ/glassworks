@@ -11,7 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.model.AreaCardConfig
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import kotlin.math.max
@@ -358,6 +358,16 @@ object HaCssGrid {
  * spans one row (`grid-row: span 1.3` isn't valid CSS, so the browser spans one) and is that much of a row tall.
  */
 data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = rows?.toDouble()) {
+    /** What a card spec's grid size reads: [minimums]' and [defaults]' parameters, and this class's helpers. */
+    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?) {
+        val raw: org.json.JSONObject = card.raw
+        fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> = HaGridSize.tileFeatureLayout(raw)
+        fun featureRows(raw: org.json.JSONObject): Int = HaGridSize.featureRows(raw)
+        fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean = HaGridSize.buttonHasIconAndText(raw)
+        fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> =
+            HaGridSize.mushroomGrid(type, raw, s)
+    }
+
     companion object {
         /** The keys of HA's `LovelaceGridOptions`: what a card's `getGridOptions()` and a config's `grid_options` hold. */
         internal val GRID_KEYS = listOf("columns", "rows", "min_columns", "max_columns", "min_rows", "max_rows")
@@ -553,26 +563,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         /** The minimum size a card type reports from `getGridOptions()`: entity and sensor 6 x 2, the graphs 6 wide. */
         fun minimums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): its minimums.
-            if (HaConfigErrors.of(card) != null) HaGridSize(6, 1) else when (card.type) {
-            // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
-            // its own rows, so a smaller `grid_options` is clamped up to them.
-            // A tile without an entity is HA's error card (setConfig threw): hui-error-card's minimums.
-            "tile" -> if (card.entity == null) HaGridSize(6, 1) else {
-                val (inline, rows) = tileFeatureLayout(card.raw)
-                val vertical = card.raw.optBoolean("vertical", false)
-                HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
-            }
-            "entity", "sensor", "history-graph" -> HaGridSize(6, 2)
-            "statistics-graph" -> HaGridSize(6, 3)
-            "thermostat", "humidifier" -> HaGridSize(6, 2 + featureRows(card.raw))
-            // hui-error-card: `min_columns: 6, min_rows: 1`.
-            ErrorCardView.TYPE -> HaGridSize(6, 1)
-            // MushroomBaseCard: `min_rows` its rows, `min_columns` 4 (2 vertical or icon only).
-            in MUSHROOM_BASE_CARDS -> mushroomGrid(card.type, card.raw, state).let { (_, rows, minCols) -> HaGridSize(minCols, rows) }
-            // hui-button-card: `min_columns` 2, `min_rows` its rows.
-            "button", "entity-button" -> HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1)
-            else -> HaGridSize(null, null)
-        }
+            if (HaConfigErrors.of(card) != null) HaGridSize(6, 1)
+            else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state)) ?: HaGridSize(null, null)
 
         /** hui-button-card's getGridOptions: 6 x 2 with an icon and a name or state (its defaults: icon, name), else 3 x 1. */
         private fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean =
@@ -623,101 +615,9 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
 
         /** What each card type reports from `getGridOptions()` (HA 2026.11, Mushroom 5). */
         fun defaults(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize {
-            val raw = card.raw
             // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]): 6 columns, 1 row.
             if (HaConfigErrors.of(card) != null) return HaGridSize(6, 1)
-            return when (card.type) {
-                "clock" -> {
-                    val size = raw.optString("clock_size", "small")
-                    if (raw.optString("clock_style") == "analog") {
-                        HaGridSize(6, when (size) { "medium" -> 3; "large" -> 4; else -> 2 })
-                    } else {
-                        HaGridSize(6, when (size) { "medium", "large" -> 2; else -> 1 })
-                    }
-                }
-                // A tile without an entity is HA's error card: hui-error-card's 6 x 1.
-                "tile" -> if (card.entity == null) HaGridSize(6, 1) else {
-                    val vertical = raw.optBoolean("vertical", false)
-                    // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
-                    // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
-                    val (_, featureRows) = tileFeatureLayout(raw)
-                    HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
-                }
-                // hui-error-card's getGridOptions: 6 columns, 1 row.
-                ErrorCardView.TYPE -> HaGridSize(6, 1)
-                // hui-entity-card's (and so hui-sensor-card's) getGridOptions: 6 columns, 2 rows.
-                "entity", "sensor" -> HaGridSize(6, 2)
-                // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
-                "logbook", "calendar" -> HaGridSize(12, 6)
-                // hui-area-card's getGridOptions: 6 columns; one row for the tile, two more for the picture (not
-                // compact), one more for a vertical compact tile. Its features aren't drawn yet, so they add none.
-                "area" -> {
-                    val compact = AreaCardConfig.displayType(raw) == "compact"
-                    HaGridSize(6, 1 + (if (compact) 0 else 2) + (if (compact && raw.optBoolean("vertical", false)) 1 else 0))
-                }
-                // Measured in HA: the light card spans the section's width.
-                "light" -> HaGridSize(12, null)
-                // hui-thermostat-card's and hui-humidifier-card's getGridOptions: 12 columns, 5 rows (and two thirds of
-                // a row per feature, rounded up).
-                "thermostat", "humidifier" -> HaGridSize(12, 5 + featureRows(raw))
-                // hui-button-card's getGridOptions (`entity-button` is the same card).
-                "button", "entity-button" -> if (buttonHasIconAndText(raw)) HaGridSize(6, 2) else HaGridSize(3, 1)
-                // hui-statistic-card: 6 columns, 2 rows.
-                "statistic" -> HaGridSize(6, 2)
-                // hui-date-card: one row small, two medium or large.
-                "date" -> HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1)
-                // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
-                "toggle-group", "shortcut", "alert" -> HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1)
-                // hui-iframe-card: the section's full width, 4 rows.
-                "iframe" -> HaGridSize(12, 4)
-                // hui-error-card (a `section` card, a config HA rejects): 6 columns, 1 row.
-                "section" -> HaGridSize(6, 1)
-                // button-card answers only with `section_mode`: 6 columns, 2 rows; otherwise the full width.
-                "custom:button-card" -> if (raw.optBoolean("section_mode", false)) HaGridSize(6, 2) else HaGridSize(12, null)
-                // Mushroom's empty card: 6 columns, 1 row.
-                "custom:mushroom-empty-card" -> HaGridSize(6, 1)
-                // Measured in HA: the picture cards span the section's full width at their image's height.
-                "picture", "picture-entity", "picture-glance" -> HaGridSize(12, null)
-                "heading" -> HaGridSize(null, null)
-                // hui-weather-forecast-card's getGridOptions: one row, one for the current conditions, one for the
-                // forecast and one more for a daily one.
-                "weather-forecast" -> {
-                    val current = raw.optBoolean("show_current", true)
-                    val forecast = raw.optBoolean("show_forecast", true)
-                    HaGridSize(12, 1 + (if (current) 1 else 0) + (if (forecast) 1 + (if (raw.optString("forecast_type") == "daily") 1 else 0) else 0))
-                }
-                "custom:mushroom-template-card" -> {
-                    // template-card.ts getGridOptions: a row with any content, and a vertical card one more when it has
-                    // a primary line (or a secondary and no icon); `multiline_secondary` leaves the rows to the content.
-                    // A JSON null is no content (org.json's optString would say "null"), as the card itself reads it.
-                    fun has(k: String) = !raw.isNull(k) && raw.optString(k).isNotBlank()
-                    val hasContent = has("icon") || has("picture") || has("primary") || has("secondary")
-                    // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
-                    val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
-                    val extra = vertical && (has("primary") || (has("secondary") && !has("icon")))
-                    // `features`: each one a row below, or, inline (never on a vertical card), the first beside the
-                    // content in a 12-column card and the rest below in up to two columns (`_featureRows`).
-                    val features = raw.optJSONArray("features")?.length() ?: 0
-                    val inline = !vertical && raw.optString("features_position") == "inline"
-                    var columns = 6
-                    var rows = if (hasContent) 1 else 0
-                    if (features > 0) {
-                        if (inline) {
-                            columns = 12
-                            val below = features - 1
-                            val perRow = minOf(below, 2).coerceAtLeast(1)
-                            rows = 1 + (below + perRow - 1) / perRow
-                        } else {
-                            rows += features
-                        }
-                    }
-                    if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(columns, null)
-                    // `rows: 0` with nothing to show: a 0 px slot ([of]).
-                    else HaGridSize(columns, rows + if (extra) 1 else 0)
-                }
-                in MUSHROOM_BASE_CARDS -> mushroomGrid(card.type, raw, state).let { (cols, rows, _) -> HaGridSize(cols, rows) }
-                else -> HaGridSize(12, null)
-            }
+            return CardSpecs[card.type]?.gridDefaults?.invoke(GridProbe(card, state)) ?: HaGridSize(12, null)
         }
     }
 }

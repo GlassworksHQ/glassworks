@@ -25,6 +25,7 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA's `statistic` card (`hui-statistic-card`): the entity card's layout (the name, 16 px medium and secondary, on a
@@ -219,3 +220,12 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 // ---------------------------------------------------------------------------------------------
 // plant-status
 // ---------------------------------------------------------------------------------------------
+
+internal object StatisticCardSpec : CardSpec(
+    type = "statistic",
+    build = { SmallCardConfigs.statisticError(card)?.let { HaErrorCardView(ctx, it) } ?: StatisticCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 + (if (has("footer")) 3 else 0) },
+    // hui-statistic-card: 6 columns, 2 rows.
+    gridDefaults = { HaGridSize(6, 2) },
+    fullHeight = true,
+)

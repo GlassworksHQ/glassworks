@@ -219,3 +219,14 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         )
     }
 }
+
+internal object MarkdownCardSpec : CardSpec(
+    type = "markdown",
+    build = { MarkdownCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        if (raw.has("card_size")) raw.optInt("card_size", 1)
+            else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
+    },
+    fullHeight = true,
+    configError = { if (!truthy("content")) "Content required" else null },
+)

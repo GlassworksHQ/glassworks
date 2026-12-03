@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * `custom:mushroom-light-card` with controls (without, [TileCardView] draws it): Mushroom's light card, the state
@@ -125,3 +126,13 @@ internal data class MushroomSliderRange(val min: Double, val max: Double) {
     fun toFraction(value: Double): Float = ((value - min) / (max - min)).toFloat()
     fun toValue(fraction: Float): Double = (max - min) * fraction + min
 }
+
+internal object MushroomLightCardSpec : CardSpec(
+    type = "custom:mushroom-light-card",
+    // Mushroom's light, fan and cover cards with their controls row; without one, the tile draws them.
+    build = { if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomLightCardView(ctx, card) else TileCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

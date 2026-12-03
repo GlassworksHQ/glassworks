@@ -61,6 +61,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`,
@@ -2593,3 +2594,89 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
     @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
+
+internal object MushroomEntityCardSpec : CardSpec(
+    type = "custom:mushroom-entity-card",
+    build = { TileCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)
+
+internal object MushroomPersonCardSpec : CardSpec(
+    type = "custom:mushroom-person-card",
+    build = { TileCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)
+
+internal object MushroomTemplateCardSpec : CardSpec(
+    type = "custom:mushroom-template-card",
+    build = { TileCardView(ctx, card) },
+    masonry = MasonrySize.Live { mushroomTemplateSize(raw).toDouble() },
+    gridDefaults = {
+        // template-card.ts getGridOptions: a row with any content, and a vertical card one more when it has
+        // a primary line (or a secondary and no icon); `multiline_secondary` leaves the rows to the content.
+        // A JSON null is no content (org.json's optString would say "null"), as the card itself reads it.
+        fun has(k: String) = !raw.isNull(k) && raw.optString(k).isNotBlank()
+        val hasContent = has("icon") || has("picture") || has("primary") || has("secondary")
+        // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
+        val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
+        val extra = vertical && (has("primary") || (has("secondary") && !has("icon")))
+        // `features`: each one a row below, or, inline (never on a vertical card), the first beside the
+        // content in a 12-column card and the rest below in up to two columns (`_featureRows`).
+        val features = raw.optJSONArray("features")?.length() ?: 0
+        val inline = !vertical && raw.optString("features_position") == "inline"
+        var columns = 6
+        var rows = if (hasContent) 1 else 0
+        if (features > 0) {
+            if (inline) {
+                columns = 12
+                val below = features - 1
+                val perRow = minOf(below, 2).coerceAtLeast(1)
+                rows = 1 + (below + perRow - 1) / perRow
+            } else {
+                rows += features
+            }
+        }
+        if (raw.has("multiline_secondary") && raw.optBoolean("multiline_secondary")) HaGridSize(columns, null)
+        // `rows: 0` with nothing to show: a 0 px slot ([of]).
+        else HaGridSize(columns, rows + if (extra) 1 else 0)
+    },
+)
+
+internal object TileCardSpec : CardSpec(
+    type = "tile",
+    // hui-tile-card's setConfig throws without an entity, and HA shows its error card in the tile's place.
+    build = { if (card.entity != null) TileCardView(ctx, card) else HaErrorCardView(ctx, "Specify an entity") },
+    // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
+    // Without an entity, hui-error-card's 1.
+    masonry = MasonrySize.Static {
+        if (card.entity == null) 1 else 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
+            dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
+    },
+    // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
+    // its own rows, so a smaller `grid_options` is clamped up to them.
+    // A tile without an entity is HA's error card (setConfig threw): hui-error-card's minimums.
+    gridMinimums = {
+        if (card.entity == null) HaGridSize(6, 1) else {
+            val (inline, rows) = tileFeatureLayout(card.raw)
+            val vertical = card.raw.optBoolean("vertical", false)
+            HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
+        }
+    },
+    // A tile without an entity is HA's error card: hui-error-card's 6 x 1.
+    gridDefaults = {
+        if (card.entity == null) HaGridSize(6, 1) else {
+            val vertical = raw.optBoolean("vertical", false)
+            // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
+            // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
+            val (_, featureRows) = tileFeatureLayout(raw)
+            HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
+        }
+    },
+    fullHeight = true,
+)

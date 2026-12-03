@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA 2026's `alert` card (`hui-alert-card`): a tile for an alarm panel, binary sensor, cover or lock. While the entity
@@ -271,3 +272,11 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 // ---------------------------------------------------------------------------------------------
 // date
 // ---------------------------------------------------------------------------------------------
+
+internal object AlertCardSpec : CardSpec(
+    type = "alert",
+    build = { SmallCardConfigs.alertError(card)?.let { HaErrorCardView(ctx, it) } ?: AlertCardView(ctx, card) },
+    masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
+    // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
+    gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+)

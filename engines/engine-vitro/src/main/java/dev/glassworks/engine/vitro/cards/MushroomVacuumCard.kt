@@ -72,3 +72,12 @@ class MushroomVacuumCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-humidifier-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomVacuumCardSpec : CardSpec(
+    type = "custom:mushroom-vacuum-card",
+    build = { MushroomVacuumCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

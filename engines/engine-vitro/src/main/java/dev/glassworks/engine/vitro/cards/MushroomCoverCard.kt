@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * `custom:mushroom-cover-card` with controls: the state and position under the name ("Open ⸱ 100%"), and the open /
@@ -174,3 +175,11 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         )
     }
 }
+
+internal object MushroomCoverCardSpec : CardSpec(
+    type = "custom:mushroom-cover-card",
+    build = { if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomCoverCardView(ctx, card) else TileCardView(ctx, card) },
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

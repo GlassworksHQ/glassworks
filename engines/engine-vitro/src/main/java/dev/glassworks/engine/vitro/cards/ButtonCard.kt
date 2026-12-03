@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `button` card (`hui-button-card`, frontend 20261125.1), at its CSS: `ha-card` a flex column, centered,
@@ -375,3 +376,26 @@ private fun TextView.cssWrap() {
     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
 }
+
+internal object ButtonCardSpec : CardSpec(
+    type = "button",
+    build = { ButtonCardView(ctx, card) },
+    masonry = MasonrySize.Static { (if (raw.optBoolean("show_icon", true)) 4 else 0) + (if (raw.optBoolean("show_name", true)) 1 else 0) },
+    // hui-button-card: `min_columns` 2, `min_rows` its rows.
+    gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },
+    // hui-button-card's getGridOptions (`entity-button` is the same card).
+    gridDefaults = { if (buttonHasIconAndText(raw)) HaGridSize(6, 2) else HaGridSize(3, 1) },
+    fullHeight = true,
+)
+
+internal object EntityButtonCardSpec : CardSpec(
+    type = "entity-button",
+    // HA's legacy alias: `hui-entity-button-card` is the button card, and without an entity HA shows its error.
+    build = { if (card.entity != null) ButtonCardView(ctx, card) else HaErrorCardView(ctx, "Entity must be specified") },
+    masonry = MasonrySize.Static { (if (raw.optBoolean("show_icon", true)) 4 else 0) + (if (raw.optBoolean("show_name", true)) 1 else 0) },
+    // hui-button-card: `min_columns` 2, `min_rows` its rows.
+    gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },
+    // hui-button-card's getGridOptions (`entity-button` is the same card).
+    gridDefaults = { if (buttonHasIconAndText(raw)) HaGridSize(6, 2) else HaGridSize(3, 1) },
+    fullHeight = true,
+)

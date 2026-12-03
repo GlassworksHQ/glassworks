@@ -46,6 +46,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `light` card (`hui-light-card`): full width; an `ha-control-circular-slider` (brightness, in the primary
@@ -639,3 +640,13 @@ internal class BrightnessDialView(
 // ---------------------------------------------------------------------------------------------
 // alarm-panel
 // ---------------------------------------------------------------------------------------------
+
+internal object LightCardSpec : CardSpec(
+    type = "light",
+    build = { LightCardView(ctx, card) },
+    masonry = MasonrySize.Static { 5 },
+    // Measured in HA: the light card spans the section's width.
+    gridDefaults = { HaGridSize(12, null) },
+    fullHeight = true,
+    configError = { inDomain("light", message = "Specify an entity from within the light domain") },
+)

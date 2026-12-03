@@ -22,6 +22,8 @@ import java.net.URI
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -329,3 +331,17 @@ iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border:
         }
     }
 }
+
+internal object IframeCardSpec : CardSpec(
+    type = "iframe",
+    build = {
+        SmallCardConfigs.iframeError(card)?.let { HaErrorCardView(ctx, it) }
+            ?: IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
+    },
+    masonry = MasonrySize.Live { 1 + (raw.optString("aspect_ratio", "").replace("%", "").ifEmpty { "50" }.toDoubleOrNull() ?: 50.0) / 25 },
+    // hui-iframe-card: the section's full width, 4 rows.
+    gridDefaults = { HaGridSize(12, 4) },
+    fullHeight = true,
+    // Native, but its page is a web page: it takes a browser session, as HA's iframe does.
+    optionCheck = { notes += CompatChecker.IFRAME_ISLAND },
+)

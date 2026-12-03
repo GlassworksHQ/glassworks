@@ -1099,3 +1099,11 @@ internal class GeckoCenterRow(context: android.content.Context) : LinearLayout(c
  */
 internal fun geckoCenter(from: Int, to: Int, size: Int, before: Int = 0, after: Int = 0): Int =
     from + before + Math.round((to - from - size - before - after) / 2f)
+
+internal object MediaControlCardSpec : CardSpec(
+    type = "media-control",
+    build = { MediaControlCardView(ctx, card) },
+    masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
+    configError = { inDomain("media_player", message = "Specify an entity from within the media_player domain") },
+)

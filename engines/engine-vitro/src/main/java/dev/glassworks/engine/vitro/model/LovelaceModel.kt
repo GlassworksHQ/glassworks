@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.MasonrySize
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
@@ -1470,15 +1472,6 @@ object EntityFilterConfig {
  * (a custom card defined late, a config change) moves HA to the settled layout, so that's the one to match.
  */
 object HaCardSize {
-    /** Mushroom's cards that extend `MushroomBaseCard` and keep its `getCardSize` (v5.3.0; the cover card says 1). */
-    private val MUSHROOM_BASE_CARDS = setOf(
-        "custom:mushroom-entity-card", "custom:mushroom-light-card", "custom:mushroom-fan-card",
-        "custom:mushroom-person-card", "custom:mushroom-update-card", "custom:mushroom-lock-card",
-        "custom:mushroom-media-player-card", "custom:mushroom-climate-card", "custom:mushroom-vacuum-card",
-        "custom:mushroom-humidifier-card", "custom:mushroom-number-card", "custom:mushroom-select-card",
-        "custom:mushroom-alarm-control-panel-card",
-    )
-
     /**
      * [shown]: whether a card shows now, by its own `visibility` and, for a conditional card, its `conditions` (the
      * view's own check: VitroView's `shownNow`). Only a container's matters: a container a card sits in passes it
@@ -1500,59 +1493,16 @@ object HaCardSize {
     private fun size(card: CardConfig, state: (CardConfig) -> EntityState?, shown: (CardConfig) -> Boolean, stateless: Boolean): Double {
         // The cards inside [card] have their state while [card] is on the page with its own.
         val innerStateless = stateless || !shown(card)
-        fun of(c: CardConfig): Double = size(c, state, shown, innerStateless)
-        val raw = card.raw
-        fun has(key: String) = raw.has(key) && !raw.isNull(key)
-        fun titled() = card.title != null
-        fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
         // A config the card's setConfig refuses is hui-error-card ([HaConfigErrors]), whose getCardSize is 1.
         if (HaConfigErrors.of(card) != null) return 1.0
-        return when (card.type) {
-            "vertical-stack" -> card.childCards.sumOf { of(it) }
-            "horizontal-stack" -> card.childCards.maxOfOrNull { of(it) } ?: 0.0
-            "conditional" -> card.childCards.firstOrNull()?.let { of(it) } ?: 1.0
-            // stack-in-card 0.2.0: its inner `${mode}-stack` card's size (vertical unless `mode: horizontal`).
-            "custom:stack-in-card" ->
-                if (raw.optString("mode", "vertical") == "horizontal") card.childCards.maxOfOrNull { of(it) } ?: 0.0
-                else card.childCards.sumOf { of(it) }
-            // vertical-stack-in-card 1.1.4: the sum of its cards' sizes, horizontal or not.
-            "custom:vertical-stack-in-card" -> card.childCards.sumOf { of(it) }
-            "grid" -> {
-                val cols = card.gridColumns()
-                val title = if (titled()) 1.0 else 0.0
-                if (raw.optBoolean("square", true)) {
-                    val rowHeight = when (cols) { 1 -> 5.0; 2 -> 3.0; 3 -> 2.0; else -> 1.0 }
-                    val n = card.childCards.size
-                    (if (n < cols) rowHeight else n.toDouble() / cols * rowHeight) + title
-                } else {
-                    title + card.childCards.chunked(cols).sumOf { row -> row.maxOf { of(it) } }
-                }
-            }
-            "iframe" -> 1 + (raw.optString("aspect_ratio", "").replace("%", "").ifEmpty { "50" }.toDoubleOrNull() ?: 50.0) / 25
-            // hui-entity-filter-card's setConfig makes its card as `{type: "entities", entities: [], ...config.card}`, and
-            // gives it the entities that pass the filter only once it's on the page: HA's layouts weigh it empty.
-            "entity-filter" -> {
-                // Settled, the card has updated on the page and holds the entities that pass its filter
-                // ([EntityFilterConfig.settledCard]); one that never did (inside a container that isn't on the page,
-                // or hidden itself) still holds its empty card.
-                val inner = if (innerStateless) {
-                    JSONObject().put("type", "entities").put("entities", JSONArray()).also { inner ->
-                        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-                    }.let(LovelaceParser::parseCard)
-                } else {
-                    EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
-                }
-                size(inner, state, shown, stateless)
-            }
-            // hui-alarm-panel-card's getCardSize (l. 177–191): 10 before its first update, and settled 4, or 10 for a
-            // code typed on its number pad (`code_format: number`). One that never updates (inside a container that
-            // isn't on the page, or hidden itself) stays at 10.
-            "alarm-panel" -> if (innerStateless) 10.0 else if (state(card)?.attributes?.get("code_format") == "number") 10.0 else 4.0
-            in MUSHROOM_BASE_CARDS -> mushroomSize(card, if (stateless) null else state(card), stateless).toDouble()
-            "custom:mushroom-template-card" -> mushroomTemplateSize(raw).toDouble()
-            // A custom card an island drew: its own getCardSize, as HA asks it ([IslandCardSizes]).
-            else -> dev.glassworks.engine.vitro.compat.IslandCardSizes.size(raw) ?: intSize(card).toDouble()
-        }
+        val masonry = CardSpecs[card.type]?.masonry
+        // The type's own answer from the state or the cards inside (a stack, the grid, a Mushroom card, ...): an
+        // island's recorded size never replaces it.
+        if (masonry is MasonrySize.Live) return masonry.size(LiveSizeProbe(card, state, shown, stateless, innerStateless))
+        // A custom card an island drew: its own getCardSize, as HA asks it ([IslandCardSizes]); else the type's answer
+        // from its config, 1 for a type that has none.
+        return dev.glassworks.engine.vitro.compat.IslandCardSizes.size(card.raw)
+            ?: ((masonry as? MasonrySize.Static)?.size?.invoke(SizeProbe(card)) ?: 1).toDouble()
     }
 
     /**
@@ -1607,57 +1557,35 @@ object HaCardSize {
         return raw.optBoolean("show_header_toggle", false)
     }
 
-    private fun intSize(card: CardConfig): Int {
-        val raw = card.raw
+    /** What a [MasonrySize.Static] reads: the config of [card]. */
+    internal class SizeProbe(val card: CardConfig) {
+        val raw: JSONObject = card.raw
         fun has(key: String) = raw.has(key) && !raw.isNull(key)
         fun titled() = card.title != null
         fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
-        return when (card.type) {
-            // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
-            // footer's.
-            "entities" -> {
-                val rows = raw.optJSONArray("entities")?.length() ?: 0
-                (if (raw.optString("title").isNotEmpty() || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
-            }
-            // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
-            // Without an entity, hui-error-card's 1.
-            "tile" -> if (card.entity == null) 1 else 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
-                dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
-            "area" -> {
-                val compact = raw.optString("display_type", "picture") == "compact"
-                val features = raw.optJSONArray("features")?.length() ?: 0
-                1 + (if (compact) (if (raw.optBoolean("vertical", false)) 1 else 0) else 2) + features
-            }
-            "glance" -> {
-                val lines = listOf("show_icon", "show_name", "show_state").count { raw.optBoolean(it, true) }
-                val rows = Math.ceil(card.entities().size / raw.optInt("columns", 5).coerceAtLeast(1).toDouble()).toInt()
-                (if (titled()) 2 else 0) + lines * rows
-            }
-            "button", "entity-button" -> (if (raw.optBoolean("show_icon", true)) 4 else 0) + (if (raw.optBoolean("show_name", true)) 1 else 0)
-            // button-card's getCardSize: its `card_size`, 3 by default.
-            "custom:button-card" -> (raw.opt("card_size") as? Number)?.toInt()?.takeIf { it > 0 } ?: 3
-            "markdown" -> if (raw.has("card_size")) raw.optInt("card_size", 1)
-                else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
-            "entity", "statistic" -> 2 + (if (has("footer")) 3 else 0)
-            "sensor" -> 2 + (if (raw.optString("graph") == "line") 3 else 0)
-            "heading", "error", "section" -> 1
-            // `title ? 2 : 0 + 2 * n`: HA's precedence, a titled history graph weighs 2 whatever it shows.
-            "history-graph" -> if (titled()) 2 else 2 * (raw.optJSONArray("entities")?.length() ?: 0).coerceAtLeast(1)
-            "statistics-graph" -> 5 + (if (titled()) 2 else 0) +
-                (if (!raw.optBoolean("hide_legend", false)) raw.optJSONArray("entities")?.length() ?: 0 else 0)
-            "gauge", "picture-elements" -> 4
-            "thermostat", "humidifier" -> 7
-            "light", "picture" -> 5
-            "media-control", "picture-entity", "picture-glance", "plant-status" -> 3
-            "calendar" -> 12
-            "logbook" -> 9 + (if (titled()) 1 else 0)
-            "todo-list", "shopping-list" -> (if (titled()) 2 else 0) + 3
-            "clock" -> if (raw.optString("clock_size") == "small") 1 else 2
-            "date" -> if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1
-            "alert", "shortcut", "toggle-group" -> if (raw.optBoolean("vertical", false)) 2 else 1
-            "weather-forecast" -> 1 + (if (raw.opt("show_current") != false) 1 else 0) + (if (raw.opt("show_forecast") != false) 1 else 0) +
-                (if (raw.optString("forecast_type") == "daily") 1 else 0)
-            else -> 1
-        }
+        fun showHeaderToggle(raw: JSONObject): Boolean = HaCardSize.showHeaderToggle(raw)
     }
+
+    /**
+     * What a [MasonrySize.Live] reads: [size]'s parameters, for [card]. [innerStateless] is worked out by [size] before
+     * its own checks, as it always was.
+     */
+    internal class LiveSizeProbe(
+        val card: CardConfig,
+        val state: (CardConfig) -> EntityState?,
+        val shown: (CardConfig) -> Boolean,
+        val stateless: Boolean,
+        val innerStateless: Boolean,
+    ) {
+        val raw: JSONObject = card.raw
+        fun of(c: CardConfig): Double = HaCardSize.size(c, state, shown, innerStateless)
+        fun has(key: String) = raw.has(key) && !raw.isNull(key)
+        fun titled() = card.title != null
+        fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
+        fun size(card: CardConfig, state: (CardConfig) -> EntityState?, shown: (CardConfig) -> Boolean, stateless: Boolean): Double =
+            HaCardSize.size(card, state, shown, stateless)
+        fun mushroomSize(card: CardConfig, s: EntityState?, stateless: Boolean): Int = HaCardSize.mushroomSize(card, s, stateless)
+        fun mushroomTemplateSize(raw: JSONObject): Int = HaCardSize.mushroomTemplateSize(raw)
+    }
+
 }

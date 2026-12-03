@@ -104,3 +104,22 @@ class VerticalStackInCardView(ctx: VitroCardContext, config: CardConfig, build: 
 // ---------------------------------------------------------------------------------------------------------------
 // custom:layout-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object StackInCardSpec : CardSpec(
+    type = "custom:stack-in-card",
+    build = { StackInCardView(ctx, card, childBuilder) },
+    // stack-in-card 0.2.0: its inner `${mode}-stack` card's size (vertical unless `mode: horizontal`).
+    masonry = MasonrySize.Live {
+        if (raw.optString("mode", "vertical") == "horizontal") card.childCards.maxOfOrNull { of(it) } ?: 0.0
+        else card.childCards.sumOf { of(it) }
+    },
+    // stack-in-card 0.2.0.
+    configError = { if (!truthy("cards")) "There is no cards parameter defined" else null },
+)
+
+internal object VerticalStackInCardSpec : CardSpec(
+    type = "custom:vertical-stack-in-card",
+    build = { VerticalStackInCardView(ctx, card, childBuilder) },
+    // vertical-stack-in-card 1.1.4: the sum of its cards' sizes, horizontal or not.
+    masonry = MasonrySize.Live { card.childCards.sumOf { of(it) } },
+)

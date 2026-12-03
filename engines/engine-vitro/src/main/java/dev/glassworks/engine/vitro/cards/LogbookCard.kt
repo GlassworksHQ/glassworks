@@ -40,6 +40,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * One logbook row (`logbook/event_stream`). [whenSec] is epoch seconds; the `context*` fields are what HA tells its
@@ -572,3 +573,14 @@ internal class LogbookNode(
         }
     }
 }
+
+internal object LogbookCardSpec : CardSpec(
+    type = "logbook",
+    build = { LogbookCardView(ctx, card) },
+    masonry = MasonrySize.Static { 9 + (if (titled()) 1 else 0) },
+    // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
+    gridDefaults = { HaGridSize(12, 6) },
+    fullHeight = true,
+    heavy = { true },
+    configError = { logbookError(raw) },
+)
