@@ -97,12 +97,22 @@ internal object MapCardSpec : CardSpec(
     build = null,
     fullHeight = true,
 )
+
+internal object EntitiesCardSpec : CardSpec(
+    type = "entities",
+    build = null,
+)
+
+internal object ErrorCardSpec : CardSpec(
+    type = "error",
+    build = null,
+)
 """
 
 REGISTRY = """package dev.glassworks.engine.vitro.cards
 
 internal object CardSpecs {
-    private val ALL = listOf(GaugeCardSpec, MapCardSpec, MushroomEntityCardSpec, MushroomPersonCardSpec, TileCardSpec)
+    private val ALL = listOf(EntitiesCardSpec, ErrorCardSpec, GaugeCardSpec, MapCardSpec, MushroomEntityCardSpec, MushroomPersonCardSpec, TileCardSpec)
     operator fun get(type: String): CardSpec? = ALL.firstOrNull { it.type == type }
 }
 """
@@ -142,7 +152,7 @@ class KotlinTest(unittest.TestCase):
         self.assertNotIn("MUSHROOM_SIZE", built)  # named outside a build
         self.assertEqual(specs[(CARDS + "Specs.kt", "TileCardSpec")], "tile")
         self.assertEqual(specs[(CARDS + "Specs.kt", "MapCardSpec")], "map")  # sizing only: no build
-        self.assertEqual(len(specs), 5)
+        self.assertEqual(len(specs), 7)
 
     def test_the_real_registry_parses(self):
         files = {}
@@ -170,19 +180,28 @@ class KotlinTest(unittest.TestCase):
 
     def test_a_card_reaches_its_types(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
-                         ({"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card"}, None))
+                         ({"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"}, None))
 
     def test_a_private_helper_reaches_the_card_in_its_file(self):
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "tilePadding"))[0],
-                         {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
 
     def test_a_spec_reaches_its_own_type_alone(self):
         # The climb stops at a spec: the registry's lookup runs it for its type, not for every card VitroView builds.
-        self.assertEqual(self.climb((CARDS + "Specs.kt", "TileCardSpec")), ({"tile"}, None))
         self.assertEqual(self.climb((CARDS + "Specs.kt", "MapCardSpec")), ({"map"}, None))
         # A helper only specs name reaches theirs.
         self.assertEqual(self.climb((CARDS + "Specs.kt", "MUSHROOM_SIZE")),
                          ({"custom:mushroom-entity-card", "custom:mushroom-person-card"}, None))
+
+    def test_a_spec_a_card_looks_up_for_a_type_it_makes_up_reaches_that_cards_cases(self):
+        # auto-entities builds a tile per entity, and an entities card when its config names none; entity-filter sizes
+        # the entities card it makes; a card whose build failed is sized as `error`, any card.
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "TileCardSpec")), ({"tile", "custom:auto-entities"}, None))
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "EntitiesCardSpec")),
+                         ({"entities", "custom:auto-entities", "entity-filter"}, None))
+        types, why = self.climb((CARDS + "Specs.kt", "ErrorCardSpec"))
+        self.assertIsNone(types)
+        self.assertIn("`error`", why)
 
     def test_the_registrys_list_draws_everything(self):
         types, why = self.climb((A.SPECS_FILE, "CardSpecs"))
@@ -191,7 +210,7 @@ class KotlinTest(unittest.TestCase):
 
     def test_a_shared_helper_reaches_every_card_that_names_it(self):
         self.assertEqual(self.climb((CARDS + "Gauge.kt", "cutText"))[0],
-                         {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
 
     def test_a_more_info_sheet_doesnt_carry_a_helper_to_every_card(self):
         # DialView: GaugeCardView and the sheet use it, and the sheet is VitroView's (where it opens): the gauge and the
@@ -227,7 +246,7 @@ class KotlinTest(unittest.TestCase):
         view = VIEW.replace("val margin = SharedLayout.margin()", "val margin = SharedLayout.margin()\n        val cutText = 3")
         m = module(**{A.VIEW_FILE: view})
         self.assertEqual(self.climb((CARDS + "Gauge.kt", "cutText"), m=m)[0],
-                         {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
 
     def test_changed_lines_map_to_declarations(self):
         m = module()
@@ -274,7 +293,7 @@ class KotlinTest(unittest.TestCase):
         tile = TILE.replace("    val text = cutText(\"x\")\n}", "    val text = cutText(\"x\")\n    class Inner\n}")
         m = module(**{A.VIEW_FILE: view, A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/Cull.kt": cull, CARDS + "TileCard.kt": tile})
         self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView"), m=m)[0],
-                         {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
         # Building one, a subclass, its companion, an object in it, `X::class` or a typealias all carry it.
         for use in ("TileCardView(ctx, card)", "TileCardView.forCard(card)", "TileCardView.Defaults",
                     "TileCardView::class", "TileCardView.Inner()", "TileCardView.PADDING"):

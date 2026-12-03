@@ -457,6 +457,18 @@ def names_as_type_only(code, name, nested):
     return True
 
 
+# Card types the code looks a spec up for without any case's config naming them, and the cards that do it (None: every
+# card). A change to such a spec reaches those cards' cases too, which a climb that stops at the spec wouldn't select:
+# auto-entities builds an `entities` card when its config names none, and a `tile` for each entity with `card_param:
+# cards` (AutoEntitiesCard.kt); entity-filter sizes the `entities` card it makes (EntitiesCard.kt's masonry lambda); and
+# VitroView sizes any card whose build gave an error card as `error`.
+MADE_UP_TYPES = {
+    "entities": {"custom:auto-entities", "entity-filter"},
+    "tile": {"custom:auto-entities"},
+    "error": None,
+}
+
+
 def card_types(module_pairs, changed):
     """The card types the [changed] declarations reach, or None for everything, with why: (types, why).
     [module_pairs]: the module at the base and at the head (a declaration's users at either count).
@@ -464,7 +476,7 @@ def card_types(module_pairs, changed):
     It climbs from each changed declaration to the declarations that name it. A card view a spec's `build` makes adds
     its card types, and the climb goes on through its other users (a card that builds a tile). A card spec adds its
     card type, and the climb stops there: it reaches VitroView and the layouts only through the registry's lookup,
-    which runs it for its own type alone. The registry's list (CardSpecs) is what every lookup reads, so a change to it
+    which runs it for its own type alone, or for a type a card makes up (MADE_UP_TYPES: those cards' cases too). The registry's list (CardSpecs) is what every lookup reads, so a change to it
     draws everything, as does a declaration VitroView uses, or one that nothing names: VitroView runs it for every
     card, or it's an entry point. A declaration NEVER_DRAWN runs only once a tap opens a sheet
     or a dialog, which the device run never does: the climb stops there. The More Info sheet's (MORE_INFO_FILES), and
@@ -564,8 +576,12 @@ def card_types(module_pairs, changed):
         if path == SPECS_FILE and name == REGISTRY:
             return None, f"the card registry's list changed ({chain(key)})"
         if key in spec_types:
-            types.add(spec_types[key])
-            continue  # a card spec: its type's cases, and only those (every lookup of it is for its own type)
+            t = spec_types[key]
+            if t in MADE_UP_TYPES and MADE_UP_TYPES[t] is None:
+                return None, f"the `{t}` card's spec changed, which sizes any card whose build failed ({chain(key)})"
+            types.add(t)
+            types |= MADE_UP_TYPES.get(t, set())
+            continue  # a card spec: its type's cases, and the cards that look it up for a type they make up
         if name in roots:
             types |= roots[name]
         who = {u for u in users.get(name, ()) if u != key and sees(u[0], key)}
