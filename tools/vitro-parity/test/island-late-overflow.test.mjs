@@ -1,0 +1,132 @@
+// An island card that runs past the bottom of its fixed grid slot late (a chart's legend drawn after the settle's last
+// recheck, #1443): the page's own size reporting (WebIslandCardView.kt, from `VITRO_COVER_RECHECK_MS` to the end of
+// wireResize), run in Node against a fake mount, card, ResizeObserver and clock. A fixed slot's #mount never resizes,
+// so the page watches the card's own boxes too, and a box that grows inside the card is measured then, not at the
+// card's next update. Touches nothing.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const KT = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt'), 'utf8');
+const start = KT.indexOf('const VITRO_COVER_RECHECK_MS');
+const end = KT.indexOf("// stack-in-card 0.2.0's style");
+assert.ok(start > 0 && end > start, 'the resize functions are where this test looks for them');
+const SOURCE = KT.slice(start, end).replaceAll("${'$'}", '$');
+
+function clock() {
+  let t = 0;
+  let id = 0;
+  const timers = new Map();
+  return {
+    setTimeout: (fn, ms) => { timers.set(++id, { at: t + (ms || 0), fn }); return id; },
+    clearTimeout: (i) => timers.delete(i),
+    advance(ms) {
+      const until = t + ms;
+      for (;;) {
+        const due = [...timers.entries()].filter(([, v]) => v.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        t = due[1].at;
+        due[1].fn();
+      }
+      t = until;
+    },
+  };
+}
+
+/** A settled card in a fixed 504 px slot: its ha-card holds a header and a chart; [over] is how far it runs below. */
+function page({ fill = false } = {}) {
+  const state = { over: 0 };
+  const el = (name) => ({ name, nodeType: 1, getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 504 }) });
+  const mount = { ...el('mount'), style: {} };
+  const header = el('header');
+  const chart = el('chart');
+  const haCard = { ...el('ha-card'), children: [header, chart] };
+  const cardEl = { ...el('card'), shadowRoot: { querySelector: (sel) => (sel === 'ha-card' ? haCard : null), children: [haCard] } };
+  const observers = [];
+  const sent = [];
+  const c = clock();
+  const ctx = vm.createContext({
+    window: {},
+    document: { documentElement: { nodeType: 1 }, dir: 'ltr', getElementById: (id) => (id === 'mount' ? mount : null) },
+    getComputedStyle: () => null,
+    ResizeObserver: class {
+      constructor(cb) { this.cb = cb; this.targets = new Set(); observers.push(this); }
+      observe(t) { this.targets.add(t); }
+      unobserve(t) { this.targets.delete(t); }
+    },
+    setTimeout: c.setTimeout,
+    clearTimeout: c.clearTimeout,
+    VITRO_FILL: fill,
+    cardEl,
+    cardSettled: true,
+    wantMinContent: false,
+    resizeWired: false,
+    resizeNow: null,
+    resizeMeasure: null,
+    sendBridge: (m) => sent.push(JSON.parse(JSON.stringify(m))),
+    vitroMinContentWidth: () => -1,
+    vitroOverflowEnd: () => 0,
+    vitroOverflowBottom: (m, fixed) => (fixed ? state.over : 0),
+    VITRO_LAYOUT: 'grid',
+    vitroSlotFixed: true,
+    vitroPinMount: () => {},
+  });
+  ctx.window.ResizeObserver = ctx.ResizeObserver;
+  vm.runInContext(SOURCE, ctx);
+  vm.runInContext('wireResize()', ctx);
+  c.advance(50);
+  const observer = observers[0];
+  return {
+    sent, state, observer, haCard, chart, header, mount, cardEl, clock: c, ctx,
+    /** [box] resized: the observer fires only if it watches it, as a browser's does. */
+    grew(box) {
+      if (observer && observer.targets.has(box)) observer.cb([{ target: box }]);
+      c.advance(50);
+    },
+  };
+}
+
+const bottoms = (sent) => sent.filter((m) => m.type === 'resize').map((m) => m.overflowBottom);
+
+test("the page watches the card's own boxes besides #mount", () => {
+  const p = page();
+  assert.deepEqual([...p.observer.targets].map((t) => t.name).sort(), ['card', 'chart', 'ha-card', 'header', 'mount']);
+});
+
+test('a legend that grows inside a fixed slot long after the card settled is measured then (#1443)', () => {
+  const p = page();
+  assert.deepEqual(bottoms(p.sent), [0]);
+  // Ten seconds on, past the settle's rechecks at 0.5, 1.5 and 4 s: the chart's legend appears, #mount stays 504 px.
+  p.clock.advance(10_000);
+  p.state.over = 38;
+  p.clock.advance(1000);
+  assert.deepEqual(bottoms(p.sent), [0], "#mount doesn't resize, and nothing else is due: no report yet");
+  p.grew(p.chart);
+  assert.deepEqual(bottoms(p.sent), [0, 38]);
+});
+
+test('a box the card drew anew is watched from the next report, and one it dropped no longer', () => {
+  const p = page();
+  const legend = { name: 'legend', nodeType: 1 };
+  p.haCard.children = [p.header, legend];
+  // The card's next update reports its size (resizeMeasure), which picks up the boxes it has now.
+  p.state.over = 12;
+  vm.runInContext('resizeMeasure()', p.ctx);
+  assert.deepEqual([...p.observer.targets].map((t) => t.name).sort(), ['card', 'ha-card', 'header', 'legend', 'mount']);
+  assert.deepEqual(bottoms(p.sent), [0, 12]);
+  p.state.over = 30;
+  p.grew(legend);
+  assert.deepEqual(bottoms(p.sent), [0, 12, 30]);
+  p.grew(p.chart);
+  assert.deepEqual(bottoms(p.sent), [0, 12, 30], 'the dropped chart is no longer watched');
+});
+
+test('a full-screen island watches #mount only', () => {
+  const p = page({ fill: true });
+  assert.deepEqual([...p.observer.targets].map((t) => t.name), ['mount']);
+});
