@@ -69,7 +69,7 @@ becomes (`@JvmDefaultWithoutCompatibility` would break those apps too). Each new
 verification is a holder that never loads on Android 10.
 
 For compiling, the open question was what actually happens on the S1. Updates install through the root update service
-(`pm install -r -S <size>` from stdin, `frames/aqara-s1-plus/tools/root/glassworks_update.sh`), and test builds through
+(`pm install -r -S <size>` from stdin, `frame-agent/glassworks_update.sh`, at `frames/aqara-s1-plus/tools/root/` before the frame-agent move), and test builds through
 `adb install -r`. Neither passes a profile. Android 10's install-time `speed-profile` then compiles nothing, and the
 profile ProfileInstaller writes at first start is only compiled by the background optimizer, a job that waits for an
 idle, charging device. A wall panel whose screen is always on may rarely or never count as idle. The emulator answers
@@ -291,7 +291,7 @@ The same run found that nothing compiles that code on a panel in the field:
 Run 26 settled the open question above: the S1 doesn't compile by itself, so the 0.5–0.8 s that compiling buys reaches
 nobody unless something on the panel does it. The app can't (`cmd package compile` needs shell or root), so it has to
 be the root side, and the one root service that knows when a new APK went in is the update service
-(`frames/aqara-s1-plus/tools/root/glassworks_update.sh`). Two ways were on the table: compile after the install, or
+(`frame-agent/glassworks_update.sh`, at `frames/aqara-s1-plus/tools/root/` before the frame-agent move). Two ways were on the table: compile after the install, or
 install with a `.dm` so that Android compiles during the install.
 
 #### Why not a `.dm`
