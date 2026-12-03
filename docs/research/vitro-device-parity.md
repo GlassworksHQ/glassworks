@@ -9480,3 +9480,143 @@ As before on this Mac, `device.mjs`'s framework restart was `setprop ctl.restart
 | An island outside a grid cell trims nothing | `IslandOverflowTest.anIslandOutsideAGridCellIsItsOwnWidth` |
 | The page keeps its card the viewport less the trim and any overflow, and ignores a trim of a device px or more | `island-hass.test.mjs` (through `IslandHassContractTest`) |
 | card-mod's element in the card's shadow root, not its ha-card, for a Mushroom card alone and in a stack, and mini-graph-card's last block with no bottom padding under a legacy `style` | `tools/vitro-parity/test/island-cardmod.e2e.test.mjs`, `island-cases/mini-graph-card-mod-style.json` |
+
+## An island's card past the bottom of its grid slot (batch 8, `day-power-annotated`, 2026-12-02)
+
+### Question
+
+Batch 8's triage left one island difference that also spoiled the cards around it:
+`x-census-apexcharts-card-day-power-annotated` has `grid_options.rows: 8`, a 504 CSS px slot, and holds a 430 px chart
+(`apex_config.chart.height`), its header and its legend. On HA's page the card runs past its slot: legend and fill are
+drawn over the next row, under the three w150 cards there, whose rounded corners show the apexcharts fill. Vitro's
+island stopped at the slot, so the legend was cut, the next row's corners showed the page, and CI's run 47030787609
+failed the card at w150 and w498 and, through it, `weather-forecast`, `all-series-columns` and `boolean-5min-delay` at
+w150. The island already reached past its card's end for #1296 (the section "An island's card past its edge" above),
+but not below. What does it take to reach below, and does it hold for every island?
+
+### How we got here
+
+**HA's side, measured.** On this branch's run of CI's screen (`b139b`: the same six cases, the same slots, below), the
+w498 card's fill runs 60 device px (40 CSS px) past its slot's bottom, read in the 24 px gap between the w150 cards at
+x = 190 CSS px, and the w150 card's 162 device px (108 CSS px) into an empty row (**verified**, `web.png`, 2026-12-02).
+CI's own Vitro screenshot stops 3 device px past the slot (its border).
+
+**Where the cut could be.** Across, three things clipped in layers (#1296): the island view, the browser's view and the
+page. Below there is a fourth difference: a slot of a fixed height measures the island exactly
+(`HaGridLayout.onMeasure`, `EXACTLY`), so the island can't simply be taller without pushing the next row, which HA
+doesn't do. The island has to keep the slot's height and let its page view run past its bottom, as it lets it run past
+its end. A `FrameLayout` lays a child out at its own `LayoutParams` height whatever the parent's, so a page view taller
+than its island is laid out from the island's top and draws past it while the island has `clipChildren` off.
+
+The options weighed:
+
+| Option | Verdict |
+|---|---|
+| Grow the island to the card's height | Pushes the next row. HA's grid doesn't: the slot is `rows` rows tall, whatever the card |
+| Measure below every island (`#mount.scrollHeight − clientHeight` everywhere) | An `auto` slot (masonry, a section's `auto` rows) is the card's height already, so the only thing past it is out of flow (an absolutely placed popup, a hidden menu). Reporting those would grow surfaces for nothing. Rejected |
+| Measure only a slot of a fixed height, grow the page view by it, keep the island's height | Done |
+
+**First device run: the panel's half worked, the page's didn't draw.** With the report and the taller view in, the run
+of 27 cases still drew the card cut at its slot (w498 SSIM −0.04, as on CI). A temporary log on the device (removed)
+showed the whole chain doing its part: the page reported `overflowBottom` 39 at w498 and 107 at w150, the island
+widened nothing and grew its page view from 756 to 815 and 917 device px, no ancestor between it and the scroller
+clipped (`HaGridLayout`s with `clipChildren` and `clipToPadding` off, no layer), and the island's own clip was off.
+The screenshot is `UiAutomation.takeScreenshot()`, which composites SurfaceViews, so the harness wasn't cutting it
+either. That left the page.
+
+**The page clipped it.** The island page sets `html, body { overflow: hidden }` (no scrollbars, no scrolling), which
+makes `body` a box that clips at its own size. Across, `body` is the viewport's width, so widening the view widened
+`body` and #1296 never saw the clip. Down, `body` is as tall as its content, `#mount`, which the grid holds at 504 px:
+a viewport of 543 px still had a `body` of 504 that cut the card there. `scrollHeight` saw past it, since `#mount`
+itself doesn't clip, which is why the report was right and the drawing wasn't (**read**: CSS Overflow 3, a block's
+height and `overflow: hidden` on `body` when the root's own `overflow` isn't `visible`; **verified** by the next run).
+In a fixed slot `html` is now the viewport's height and `body` at least that. Nothing in a fixed slot can be sized by
+`body`'s height: `#mount` is a height in px.
+
+### The fix
+
+| What | Where | What it does |
+|---|---|---|
+| The page reports how far its card runs below a fixed slot | `ISLAND_OVERFLOW_JS`: `vitroOverflowBottom(mount, fixed)`; `reportSize` (`overflowBottom`, compared with the last); `vitroSlotFixed`, from the page's first slot and every `grid` message | `#mount.scrollHeight − clientHeight`, rounded up, only while the grid gives `#mount` a height. No pin: `#mount` keeps the slot's px height in a taller viewport, so the card lays out the same |
+| It measures again after the card draws late | `settleCard`'s rechecks (500, 1,500 and 4,000 ms) run a size report, which reads the cover too | A chart's legend drawn after the chart rendered runs past the slot without resizing `#mount`, so the resize observer never fires |
+| `body` fills the viewport in a fixed slot | `html.vitro-slot-fixed { height: 100% }`, `html.vitro-slot-fixed body { min-height: 100% }`; the class on `<html>` from the first slot, toggled by the `grid` message | `body` no longer clips the card at `#mount`'s height |
+| The island's page view reaches below it | `WebIslandCardView`: `overflowBottomCss`, `overflowBottomPx`, `pageParams(…, bottomPx)`, `pageHeight`, `roomBelow`, `applyOverflow` | The view is the slot's height plus the reach, laid out from the island's top; the island keeps the slot's height, so the next row stays where it is and draws over the spill, as in HA. No further than the bottom of what the view scrolls (the `ScrollView`'s content), so it doesn't change as the view scrolls. While it reaches below or past the end, the island spills (`spillContent`); with neither, it clips again. The page isn't told: its card's height doesn't follow the view |
+| A new build keeps it, and the island's height stays the slot's | `Island.overflowBottomCss`; `handOff` hands on `pageHeight`, not the view's height | A theme change's new build of the card adopts the page with its reach |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+On this Mac's `gw_devparity_api29`, booted with CI's `-skin 1620x8100` (CSS 1080 × 5400 at 1.5), 2026-12-02,
+**verified**. CI's screen first: the six cases of `b139b`, which the planner packs into the same slots as CI's run.
+
+| Case | CI (47030787609) | First run here, before the `body` fix (27 cases, packed otherwise) | With it (`b139b`) |
+|---|---|---|---|
+| `x-census-apexcharts-card-day-power-annotated` w498 | SSIM −0.04, region Δ0.12 | SSIM −0.04, region Δ0.12 | match, SSIM 0.74, region Δ0.02 |
+| `x-census-apexcharts-card-day-power-annotated` w150 | SSIM 0.31 | match, SSIM 0.55 | match, SSIM 0.99 |
+| `weather-forecast` w150 (under the w498 card) | shape 0.09 | (other screen) | match, SSIM 0.86 |
+| `x-census-apexcharts-card-all-series-columns` w150 (under it) | fails | (other screen) | match, SSIM 0.89 |
+| `x-census-apexcharts-card-boolean-5min-delay` w150 (under it) | fails | (other screen) | match, SSIM 0.99 |
+| `weather-forecast` w324, w498, w672; the other four cases at both widths | | | as before: `boolean-5min-delay` and `color-threshold-header` w498 borderline (ink 15.9%, as the triage found); `donut-title` w498 ink 20.4% (its 1.6 px, below) |
+
+On that screen HA's w498 card runs 40 CSS px past its slot and Vitro's island 41.3; the w150 card 108 and 109.3
+(device px read in `web.png` and `vitro.png`, the gap at x = 190 and the empty row under the w150 card).
+
+Then every island overflow case, the other twelve apexcharts islands and the island regression set (27 cases, 58
+cards: `clock-date`, `clock-weather-card`, `d-bubble-sections`, `island-cardmod-translucent-gradient`,
+`weather-forecast`, the 13 `x-census-apexcharts-card-*`, `x-census-bubble-separator-name`,
+`x-census-mini-graph-card-thresholds-extrema-style`, `x-grid-island-plain-dark` and the six `x-sections-island-*`),
+before the `body` fix and with it, packed the same way both times:
+
+| Case | Before | With it |
+|---|---|---|
+| `x-census-apexcharts-card-day-power-annotated` w498 | regression, SSIM −0.04 | match, SSIM 0.74 |
+| `x-census-apexcharts-card-day-power-annotated` w150 | match, SSIM 0.55 | match, SSIM 0.99 |
+| `x-census-bubble-separator-name` w498 (in the row under the w498 card on this packing) | regression, ink 100%, SSIM 0.06 | match, ink 11.1%, SSIM 0.89 |
+| `clock-weather-card` w150, w498 (#1296, across) | match, SSIM 0.98, 0.72 | match, SSIM 0.99, 0.72 |
+| `x-census-apexcharts-card-statistics-mean-column` w150, w498 | regression, SSIM 0.12, 0.08 | regression SSIM 0.08, borderline SSIM 0.45 (its statistics request, the triage's; not this) |
+| The other 51 cards | 44 match, 3 borderline (apexcharts w498 ink 15.5 to 16%), `donut-title` w498 regression (ink 20.4%), `mini-graph-card-thresholds-extrema-style` w150 and w498 regression (its island 16 px taller), `clock-date` w150 unsettled | the same verdicts; ink within 0.2 points and SSIM within 0.02 of the first run |
+
+Every `x-sections-island-*` case and every other island matched as before, so `body` filling the viewport in a fixed
+slot changed nothing for a card that fits it. The report's stale checks (`weather-forecast` w498 and four
+`x-sections-island-*` w150 entries) are the same in both runs and left for `--prune-known` on CI's run.
+
+### What's left, and what a device would confirm
+
+- **Two islands over each other.** A spill that reaches an island in the next row lies under that island's page, a
+  second SurfaceView: which surface shows is the windows' z-order, not HA's paint order. None in the corpus.
+- **The spill over a native card that draws in its own layer**, and an island near the view's bottom on a panel. The
+  emulator draws both like any card; a panel's GPU hasn't run it.
+- **`donut-title` w498** (ink 20.4%) is the 1 to 1.6 device px every apexcharts island at w498 is taller than HA's card,
+  untouched here.
+- A right-to-left page's overflow and a card sized in `vw` units, as #1296 left them.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+printf '%s\n' weather-forecast x-census-apexcharts-card-all-series-columns x-census-apexcharts-card-boolean-5min-delay \
+  x-census-apexcharts-card-color-threshold-header x-census-apexcharts-card-day-power-annotated x-census-apexcharts-card-donut-title > <cases>
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk --out <out> --cases-file <cases>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+```
+
+As in the earlier runs here, `lib/emulator.mjs`'s framework restart was replaced by `setprop ctl.restart zygote` for
+the runs (a local edit, reverted after).
+
+### Tests
+
+Run with `./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests …` on this Mac, 2026-12-02
+(**verified**):
+
+| Test | Checks |
+|---|---|
+| `IslandOverflowTest` (6 new) | a page 73.6 px past a 504 px slot grows its view to 578 from the island's top, the island stays 504, the next row stays at 504, the island spills and the page isn't told; a new slot height keeps the reach; 0 clips again. The reach ends with what the view scrolls (40 under the last row, 120 once the content grows, the same when scrolled). Both reaches at once, and the end going alone keeps the spill. A new build keeps the reach and hands on 504, not 578. A resize that says nothing of the bottom keeps the island's height. A fixed slot's page has `vitro-slot-fixed` and its rules; an `auto` slot, a masonry card and a full-screen island don't |
+| `island-hass.test.mjs` (3 new, run by `IslandHassContractTest` on a grid page it now writes too) | 73.6 px past a fixed slot reports 74 with no pin and no width; the same again reports nothing; 0 reports 0; an `auto` slot reports none, a fixed one again reports; a page outside a grid never reports below; a card that grows after it settled is measured on the rechecks (48 of 48 pass) |
+| `VitroEngineTest` (2 updated) | the resize report carries `overflowBottom` and compares it |
+| `IslandSpillTest` | passes unchanged |
+
+`VitroEngineTest.aFullViewportIslandFillsTheScreen` fails on this branch's base too: the inline page holds `100vh` in
+the viewport-length rewrite b0661b76a added, which the test says it mustn't. This change adds no `vh` or `vw`.

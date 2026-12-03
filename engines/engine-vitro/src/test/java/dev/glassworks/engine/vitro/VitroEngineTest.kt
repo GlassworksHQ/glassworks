@@ -1198,6 +1198,8 @@ class VitroEngineTest {
         assertTrue(html.contains("const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };"))
         // And how far the card runs past its end (#1296), which the island's view reaches.
         assertTrue(html.contains("msg.overflowEnd = end;"))
+        // And past the bottom of a fixed grid slot, which the island's view reaches below it.
+        assertTrue(html.contains("msg.overflowBottom = bottom;"))
         // The card element, its config, hass.config and the token.
         assertTrue(html.contains("const tag = \"acme-floorplan-card\";"))
         assertTrue(html.contains("const cfg = {"))
@@ -1408,7 +1410,7 @@ class VitroEngineTest {
         // Resizes are debounced, and a 0 px measurement is sent only once the card rendered (island-hass.test.mjs).
         assertTrue(html.contains("timer = setTimeout(reportSize, 50);"))
         assertTrue(html.contains("if (h === 0 && !cardSettled) return;"))
-        assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd) return;"))
+        assertTrue(html.contains("if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;"))
     }
 
     @Test

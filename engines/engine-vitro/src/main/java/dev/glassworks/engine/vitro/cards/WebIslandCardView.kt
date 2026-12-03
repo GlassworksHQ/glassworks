@@ -116,6 +116,8 @@ class WebIslandCardView(
          * page reports it again only when it changes, so the next card reaches as far ([overflowEndCss]).
          */
         internal val overflowEndCss: Float = 0f,
+        /** How far the card ran past the bottom of its fixed grid slot, CSS px, as the page last reported it (0: none). */
+        internal val overflowBottomCss: Float = 0f,
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -217,6 +219,22 @@ class WebIslandCardView(
     @Volatile internal var trimCss = 0f
         private set
 
+    /**
+     * How far the card's content runs past the bottom of its slot in its page, CSS px, as the page last reported it (0:
+     * none). Only a slot of a fixed height can be run past (a sections grid's `grid_options.rows`): HA's grid gives the
+     * card that height and doesn't clip it, so a card taller than its rows draws over the next row, which it doesn't
+     * push (`x-census-apexcharts-card-day-power-annotated`: a 430 px chart, its header and its legend in a 504 px slot).
+     * The island's page view reaches that far below the island ([applyOverflow]). Main thread.
+     */
+    private var overflowBottomCss = 0f
+
+    /**
+     * How far the page's view reaches below the island now, device px: [overflowBottomCss], no further than the bottom
+     * of the view the island scrolls in ([roomBelow]). 0: the view is the island's height.
+     */
+    internal var overflowBottomPx = 0
+        private set
+
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
 
@@ -314,7 +332,7 @@ class WebIslandCardView(
     private val layoutWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener {
         spill.onLayout()
         // Where the dashboard's edge is from the island now: how far its page's view may reach past it (#1296).
-        if (overflowEndCss > 0f) applyOverflow()
+        if (overflowEndCss > 0f || overflowBottomCss > 0f) applyOverflow()
         // The cell's exact width: the island may have moved to another one, or its grid to another width.
         syncTrim()
     }
@@ -422,6 +440,7 @@ class WebIslandCardView(
                     minContentCss = kept.minContentCss
                     // Its overflow too: the page keeps its card the view's width less it ([applyOverflow]).
                     overflowEndCss = kept.overflowEndCss
+                    overflowBottomCss = kept.overflowBottomCss
                     applyOverflow()
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) {
@@ -667,6 +686,8 @@ class WebIslandCardView(
                 val minW = msg.optDouble("minWidth", Double.NaN).takeIf { it.isFinite() && it >= 0 }?.toFloat()
                 // How far the card's content runs past its end (#1296); a page that doesn't say has none.
                 val end = msg.optDouble("overflowEnd", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
+                // How far it runs past the bottom of a fixed grid slot; a page that doesn't say has none.
+                val bottom = msg.optDouble("overflowBottom", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
                 ctx.main.post {
                     if (minW != null && minW != minContentCss) {
                         minContentCss = minW
@@ -677,18 +698,22 @@ class WebIslandCardView(
                         // No view to reach past the card with (a page shown nowhere, or let go): kept for when there is
                         // one ([layoutWatch]), and a pin answered with the reach the page has now.
                         overflowEndCss = end
+                        overflowBottomCss = bottom
                         if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
                         return@post
                     }
-                    if (v.layoutParams?.height != pxH) {
+                    if (pageHeight(v) != pxH) {
                         // The new height only: the view keeps reaching past the card as far as it did.
-                        v.layoutParams = pageParams(pxH, overflowEndPx)
+                        v.layoutParams = pageParams(pxH, overflowEndPx, overflowBottomPx)
                     }
-                    if (end != overflowEndCss || pinned) {
-                        overflowEndCss = end
+                    if (end != overflowEndCss || pinned || bottom != overflowBottomCss) {
                         // Answered even when the view stays as it is (the dashboard's edge, or a page that loaded again
-                        // and measured what this card already had): the page lets its card follow the view again.
-                        applyOverflow(answer = true)
+                        // and measured what this card already had): the page lets its card follow the view again. A
+                        // change below only isn't: the page's card keeps its slot's height whatever the view's.
+                        val answer = end != overflowEndCss || pinned
+                        overflowEndCss = end
+                        overflowBottomCss = bottom
+                        applyOverflow(answer = answer)
                     }
                 }
             }
@@ -827,7 +852,7 @@ class WebIslandCardView(
         releaseRegistries()
         endPageSubs()
         server.replaceSlot(id, PARKED)
-        val height = page.view.layoutParams?.height ?: ctx.px(160f)
+        val height = pageHeight(page.view)
         removeView(page.view)
         senders.clear()
         islandPage = null
@@ -835,7 +860,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss,
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss,
         )
     }
 
@@ -894,7 +919,7 @@ class WebIslandCardView(
         val error = errorCardContent(ctx)
         waitingError = error
         // The page draws nothing yet: the card's height is the error card's.
-        if (!fillViewport) islandPage?.view?.let { it.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, 1) }
+        if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
     }
@@ -907,7 +932,7 @@ class WebIslandCardView(
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = error.height.takeIf { it > 0 }
         removeView(error)
-        if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, h) }
+        if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
     }
 
     /** Records the card's grid answer [options] ([gridOptions]) and passes it on, when it changed. Main thread. */
@@ -1168,11 +1193,38 @@ class WebIslandCardView(
     internal val pageDp: Float get() = ctx.dp
 
     /**
-     * The page view's layout in the island: [heightPx] tall, the island's width and [endPx] more past its end. A
-     * negative end margin, so the view follows the island's width as it lays out, with nothing to tell the page.
+     * The page view's layout in the island: [heightPx] tall and [bottomPx] more below it, the island's width and [endPx]
+     * more past its end. A negative end margin, so the view follows the island's width as it lays out, with nothing to
+     * tell the page. The island keeps its own height (its grid slot measures it exactly) and lays the taller view out
+     * from its top, so the view runs past its bottom over whatever lies below, which it doesn't push.
      */
-    private fun pageParams(heightPx: Int, endPx: Int) = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, heightPx).apply {
-        if (endPx > 0) rightMargin = -endPx
+    private fun pageParams(heightPx: Int, endPx: Int, bottomPx: Int = 0) =
+        FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, if (heightPx > 0 && bottomPx > 0) heightPx + bottomPx else heightPx).apply {
+            if (endPx > 0) rightMargin = -endPx
+        }
+
+    /** The page view's height less what it reaches below the island ([overflowBottomPx]): the island's height. */
+    private fun pageHeight(v: android.view.View): Int {
+        val h = v.layoutParams?.height ?: return ctx.px(160f)
+        return if (h > 0 && overflowBottomPx > 0) h - overflowBottomPx else h
+    }
+
+    /**
+     * How far below the island the view it scrolls in reaches, device px: as far as the page's view may go
+     * ([overflowBottomPx]). In a scrolling view that is the bottom of what it scrolls, not of the screen, so the reach
+     * doesn't change as it scrolls; elsewhere the dashboard's own bottom. 0 before the island is laid out in a window.
+     */
+    private fun roomBelow(): Int {
+        if (!isAttachedToWindow || height <= 0) return 0
+        val ancestors = generateSequence(parent) { it.parent }
+        val scroller = ancestors.firstOrNull { it is android.widget.ScrollView || it is dev.glassworks.engine.vitro.ui.VitroView }
+        val bound = (scroller as? android.widget.ScrollView)?.takeIf { it.childCount > 0 }?.getChildAt(0)
+            ?: scroller as? android.view.View ?: rootView ?: return 0
+        val mine = IntArray(2)
+        val its = IntArray(2)
+        getLocationInWindow(mine)
+        bound.getLocationInWindow(its)
+        return (its[1] + bound.height - (mine[1] + height)).coerceAtLeast(0)
     }
 
     /**
@@ -1195,19 +1247,25 @@ class WebIslandCardView(
      * ([roomPastEnd]), and no further at all when it has none: the view, and its browser's surface, is only as big as
      * what the page shows (#1296). While it reaches past, the island doesn't clip its children and holds no hardware
      * layer ([spillContent]), as a native card whose content spills. The page hears of a change ([overflowMessage]), and
-     * of an unchanged one when [answer]. Main thread: as the page reports, and on every layout (the island moved).
+     * of an unchanged one when [answer]. Below the island likewise, [overflowBottomCss] no further than the bottom of the
+     * view it scrolls in ([roomBelow]); the page isn't told that reach, since its card keeps its slot's height in px.
+     * Main thread: as the page reports, and on every layout (the island moved).
      */
     private fun applyOverflow(answer: Boolean = false) {
         if (fillViewport) return
         val v = islandPage?.view ?: return
         val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
-        if (want != overflowEndPx) {
+        val below = if (overflowBottomCss > 0f) minOf(kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt(), roomBelow()) else 0
+        val endChanged = want != overflowEndPx
+        if (endChanged || below != overflowBottomPx) {
+            val base = pageHeight(v)
             overflowEndPx = want
-            v.layoutParams = pageParams(v.layoutParams?.height ?: LayoutParams.MATCH_PARENT, want)
-            if (want > 0) spillContent(v) else unspillContent(v)
-        } else if (!answer) {
-            return
+            overflowBottomPx = below
+            v.layoutParams = pageParams(base, want, below)
+            if (want > 0 || below > 0) spillContent(v) else unspillContent(v)
         }
+        // The page hears only of the reach past its end: its card's height is its slot's, whatever the view's.
+        if (!endChanged && !answer) return
         val msg = overflowMessage(want, ctx.dp)
         synchronized(seedLock) { senders.forEach { it(msg) } }
     }
@@ -1455,6 +1513,11 @@ class WebIslandCardView(
          *   is the viewport's width less it, and follows it from then on.
          * - `vitroTrimGiven(mount, trim)`: the card is `trim` CSS px narrower than the island's whole device px
          *   ([trimMessage]), less again, as the grid cell it sits in is on HA's page.
+         * - `vitroOverflowBottom(mount, fixed)`: how far the content runs past `#mount`'s bottom, CSS px rounded up, when
+         *   the grid gives `#mount` a fixed height (`fixed`). HA's grid section gives a card with `grid_options.rows` that
+         *   height and doesn't clip it, so a taller card draws over the next row. Nothing to pin: `#mount`'s height is
+         *   the slot's in px, so the card lays out the same in a taller viewport. An `auto` slot is the card's height, and
+         *   reports none.
          */
         internal const val ISLAND_OVERFLOW_JS = """
 function vitroOverflowEnd(mount, direction) {
@@ -1481,6 +1544,11 @@ function vitroTrimGiven(mount, trim) {
   const t = Number(trim);
   vitroMountTrim = Number.isFinite(t) && t > 0 && t < 1 ? t : 0;
   vitroMountWidth(mount);
+}
+function vitroOverflowBottom(mount, fixed) {
+  if (!mount || !fixed) return 0;
+  const over = (Number(mount.scrollHeight) || 0) - (Number(mount.clientHeight) || 0);
+  return over > 0 ? Math.ceil(over) : 0;
 }
 """
 
@@ -2305,7 +2373,7 @@ function vitroHoldClock(win, at) {
             val heightRule = if (fillViewport) "height: 100vh; width: 100vw;" else ""
             return """
 <!DOCTYPE html>
-<html lang=${htmlAttr(language)} dir=${htmlAttr(if (langMeta.optBoolean("isRTL")) "rtl" else "ltr")}>
+<html lang=${htmlAttr(language)} dir=${htmlAttr(if (langMeta.optBoolean("isRTL")) "rtl" else "ltr")}${if (!fillViewport && grid?.heightCss != null) " class=\"vitro-slot-fixed\"" else ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2358,6 +2426,11 @@ html, body { margin: 0; padding: 0; background: transparent; color: var(--primar
    background, and the view's own under html::before, which comes first in the tree), under every other box of the
    page, as HA paints an earlier card's spill under a later card's ha-card and its content. */
 #vitro-spill { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: -1; pointer-events: none; background: none no-repeat 0 0 / 100% 100%; }
+/* A slot of a fixed height (grid_options.rows), which the card may run past (vitroOverflowBottom): body clips (its
+   overflow: hidden) at its own height, which is #mount's, so it fills the viewport, which the panel makes as tall as the
+   card runs. Across it is the viewport's width already. */
+html.vitro-slot-fixed { height: 100%; }
+html.vitro-slot-fixed body { min-height: 100%; }
 #mount { width: 100%; ${if (fillViewport) "height: 100vh;" else grid?.heightCss?.let { "height: ${it}px;" } ?: ""}${grid?.let { gridSlotCss(it) } ?: ""} }
 ha-card.vitro-fallback { padding: 12px 16px; }
 .vitro-title { font-size: 1.15em; font-weight: 500; padding-bottom: 8px; }
@@ -4141,6 +4214,8 @@ const cfg = $cfgJson;
 // hui-card's layout, which it sets on the card it makes: "grid" in a sections view's grid (IslandGrid), where a card
 // such as Mushroom's fills its slot (:host([layout="grid"]) ha-card { height: 100% }).
 const VITRO_LAYOUT = ${if (grid != null) "'grid'" else "null"};
+// The grid gives the card's slot a fixed height (grid_options.rows), which the card may run past (vitroOverflowBottom).
+let vitroSlotFixed = ${grid?.heightCss != null};
 // A full-screen island: the view is the page, so its card neither runs past an end nor lies over a spill.
 const VITRO_FILL = $fillViewport;
 // The card's plain card_mod style when this page loads no card-mod to apply it (cardModFallback), else null.
@@ -4297,7 +4372,10 @@ function connectBridge() {
         const mount = document.getElementById('mount');
         const h = Number(m.height);
         if (mount) {
-          mount.style.height = m.height !== null && Number.isFinite(h) && h >= 0 ? h + 'px' : 'auto';
+          vitroSlotFixed = m.height !== null && Number.isFinite(h) && h >= 0;
+          mount.style.height = vitroSlotFixed ? h + 'px' : 'auto';
+          // body fills the viewport, which reaches as far below as the card runs (vitroOverflowBottom), or clips it.
+          if (!VITRO_FILL && document.documentElement && document.documentElement.classList) document.documentElement.classList.toggle('vitro-slot-fixed', vitroSlotFixed);
           vitroSlotVar(mount, '--row-size', m.rowSize);
           vitroSlotVar(mount, '--column-size', m.columns);
         }
@@ -4707,6 +4785,7 @@ function wireResize() {
   let lastH = -1;
   let lastMin = -1;
   let lastEnd = 0;
+  let lastBottom = 0;
   const reportSize = () => {
     timer = null;
     // To a hundredth of a CSS px: the panel rounds it to its own pixels, as the browser places what comes under it.
@@ -4718,10 +4797,12 @@ function wireResize() {
     // Read after the height: the layout is clean by then, so it costs no second one. The page's direction is its
     // language's (`<html dir>`).
     const end = VITRO_FILL ? 0 : vitroOverflowEnd(mount, document.dir);
+    // How far it runs past the bottom of a fixed grid slot: the panel's view of the page reaches that far below it.
+    const bottom = VITRO_FILL ? 0 : vitroOverflowBottom(mount, VITRO_LAYOUT === 'grid' && vitroSlotFixed);
     // Its card's box changes with the island's, with no update to draw (a rotation, a slot that narrows, a reflow):
     // the panel hears where it is opaque now, or it leaves out the spill where a larger box no longer covers.
     vitroReportCover();
-    if (h === lastH && minW === lastMin && end === lastEnd) return;
+    if (h === lastH && minW === lastMin && end === lastEnd && bottom === lastBottom) return;
     const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };
     if (end !== lastEnd) {
       // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow').
@@ -4731,7 +4812,9 @@ function wireResize() {
     lastH = h;
     lastMin = minW;
     lastEnd = end;
+    lastBottom = bottom;
     msg.overflowEnd = end;
+    msg.overflowBottom = bottom;
     sendBridge(msg);
   };
   const scheduleResize = () => {
@@ -4918,7 +5001,9 @@ function settleCard(el) {
     if (resizeNow) resizeNow();
     // How its card is drawn, now and as card-mod's late styles land (it applies them as its element connects).
     vitroReportCover();
-    for (const ms of VITRO_COVER_RECHECK_MS) setTimeout(() => { if (cardEl === el) vitroReportCover(); }, ms);
+    // Its size too: a card that draws late inside a fixed slot (a chart's legend once the chart has rendered) runs past
+    // its bottom without resizing #mount, which the resize observer watches. reportSize reads the cover as well.
+    for (const ms of VITRO_COVER_RECHECK_MS) setTimeout(() => { if (cardEl === el) { if (resizeNow && !VITRO_FILL) resizeNow(); else vitroReportCover(); } }, ms);
     vitroCardSize(el).then((size) => {
       const n = Number(size);
       sendBridge({ type: 'cardSize', size: Number.isFinite(n) && n >= 0 ? n : 1 });

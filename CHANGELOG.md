@@ -126,6 +126,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   stripe's width. Vitro used to draw the thin border all round, so text in a narrow card could wrap at another
   letter. Text heavier than bold, such as bold Markdown inside a card_mod `font-weight: bold`, now uses Roboto's
   black weight as in Home Assistant, rather than regular bold.
+- **A community card taller than its rows in a Sections view draws over the next row in Vitro, as in Home Assistant.**
+  With Vitro on, a community card given fewer rows than it needs, such as a chart with its legend, now shows its bottom
+  over the row under it, without pushing that row down. Before, Vitro cut it at the edge of its rows.
 - **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
   tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
   hidden there too, since it only opens when a mouse hovers over the card.
