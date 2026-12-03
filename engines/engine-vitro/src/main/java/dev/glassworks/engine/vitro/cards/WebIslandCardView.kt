@@ -3039,6 +3039,12 @@ vitroDefine('action-handler', class extends HTMLElement {
   }
 });
 vitroDefine('ha-ripple', class extends HTMLElement {});
+// Web Awesome's tooltip (HA's page defines it; button-card 7.1.1 draws `tooltip` in one): its content waits in a shadow
+// popup until a hover or focus shows it, so at rest it draws nothing. Undefined, its `<span>` drew as a line under
+// the card and made the island 22 px taller (x-census-button-card-js-icon-styles-tooltip). No slot, so nothing shows.
+vitroDefine('wa-tooltip', class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host { display: contents; }</style>'; }
+});
 vitroDefine('ha-spinner', class extends HTMLElement {});
 vitroDefine('ha-formfield', class extends HTMLElement {});
 vitroDefine('mwc-menu', class extends HTMLElement {});

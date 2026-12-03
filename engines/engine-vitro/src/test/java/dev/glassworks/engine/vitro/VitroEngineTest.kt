@@ -1603,10 +1603,13 @@ class VitroEngineTest {
         for (name in listOf(
             "ha-state-icon", "iron-icon", "ha-icon-button", "paper-icon-button", "ha-slider", "paper-slider",
             "ha-switch", "ha-relative-time", "ha-ripple", "ha-spinner", "ha-formfield", "ha-input", "mwc-menu",
-            "mwc-list-item",
+            "mwc-list-item", "wa-tooltip",
         )) {
             assertTrue("defines $name", html.contains("vitroDefine('$name'"))
         }
+        // wa-tooltip's content stays out of the drawing at rest: a shadow root with no slot.
+        val tooltip = html.substring(html.indexOf("vitroDefine('wa-tooltip'")).substringBefore("\n});")
+        assertTrue(tooltip, tooltip.contains("attachShadow") && !tooltip.contains("<slot"))
         // Defined only when the card bundle didn't bring its own, and before any card bundle loads:
         // mini-media-player extends customElements.get('paper-slider') at import time.
         assertTrue(html.contains("if (!customElements.get(name)) customElements.define(name, cls);"))
