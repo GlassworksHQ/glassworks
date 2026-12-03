@@ -2311,7 +2311,7 @@ object AutoEntitiesFilter {
      */
     private fun isPattern(v: Any?): Boolean {
         if (v !is String) return v is Number || v is Boolean
-        if (v.length >= 2 && v.startsWith("/") && v.endsWith("/")) return runCatching { Regex(v.substring(1, v.length - 1)) }.isSuccess
+        if (v.length >= 2 && v.startsWith("/") && v.endsWith("/")) return compiled(v.substring(1, v.length - 1)) != null
         if ('*' in v) return globRegex(v) != null
         return true
     }
@@ -2319,9 +2319,31 @@ object AutoEntitiesFilter {
     /**
      * A `*` glob as auto-entities' matcher turns it into a regex: `*` becomes `.*`, anchored at both ends, and
      * nothing else is escaped (its `.replace(/\./g, ".")` leaves a dot a dot, so `sensor.*` is `/^sensor..*$/`).
-     * Null when that isn't a valid regex, which auto-entities can't build either.
+     * Null when that isn't a valid regex, which auto-entities can't build either. The end is `\z`: JS's `$` (no `m`
+     * flag) is the very end, where Java's also matches before a final line break.
      */
-    internal fun globRegex(glob: String): Regex? = runCatching { Regex("^" + glob.replace("*", ".*") + "$") }.getOrNull()
+    internal fun globRegex(glob: String): Regex? = compiled("^" + glob.replace("*", ".*") + "\\z")
+
+    /** Compiled patterns by their source, [NO_REGEX] for one that doesn't compile: a rule is read per entity and refresh. */
+    private val patterns = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?) = size > 256
+    }
+    private val NO_REGEX = Any()
+
+    /** [source] compiled once, or null when it isn't a valid regex. Any thread. */
+    private fun compiled(source: String): Regex? {
+        val hit = synchronized(patterns) { patterns[source] }
+        if (hit != null) return hit as? Regex
+        val re = runCatching { Regex(source) }.getOrNull()
+        synchronized(patterns) { patterns[source] = re ?: NO_REGEX }
+        return re
+    }
+
+    /**
+     * [re] found in [value]; false when matching throws (a pattern whose match recurses past the stack), so a
+     * config's pattern can't take the card's refresh down with it.
+     */
+    private fun found(re: Regex?, value: String): Boolean = re != null && runCatching { re.containsMatchIn(value) }.getOrNull() == true
 
     /** An attribute as text, `a:b` reaching into a nested map. */
     private fun attributeString(s: EntityState, key: String): String? {
@@ -2349,7 +2371,7 @@ object AutoEntitiesFilter {
             else -> pattern.toString()
         }
         if (p.length >= 2 && p.startsWith("/") && p.endsWith("/")) {
-            return runCatching { Regex(p.substring(1, p.length - 1)).containsMatchIn(value) }.getOrDefault(false)
+            return found(compiled(p.substring(1, p.length - 1)), value)
         }
         COMPARE.find(p)?.let { m ->
             val op = m.groupValues[1]
@@ -2365,7 +2387,7 @@ object AutoEntitiesFilter {
                 }
             }
         }
-        if ('*' in p && globRegex(p)?.containsMatchIn(value) == true) return true
+        if ('*' in p && found(globRegex(p), value)) return true
         return value == p
     }
 
@@ -2420,14 +2442,23 @@ object AutoEntitiesFilter {
             return if (count >= 0) from.take(count) else from
         }
         if (method == "none" || method.isEmpty()) return window(if (sort.optBoolean("reverse", false)) list.reversed() else list)
-        val cmp: Comparator<Match> = if (numeric || method == "last_changed" || method == "last_updated") {
-            compareBy(nullsLast()) { m: Match -> key(m)?.toDoubleOrNull() }
+        // Each key read once, before the sort: the store changes on the socket's thread, and a key that changed between
+        // two comparisons would break the sort's contract (and throw).
+        val sorted = if (numeric || method == "last_changed" || method == "last_updated") {
+            list.map { it to key(it)?.toDoubleOrNull() }.sortedWith(compareBy(nullsLast()) { it.second }).map { it.first }
         } else {
-            compareBy(nullsLast()) { m: Match -> key(m)?.let { if (ignoreCase) it.lowercase(Locale.ROOT) else it } }
+            // `String.localeCompare`, as auto-entities compares text: by the language's collation, so case doesn't
+            // put every capital first (`Power, sensor_battery_low, Temperature`).
+            val collator = java.text.Collator.getInstance(collationLocale())
+            list.map { m -> m to key(m)?.let { if (ignoreCase) it.lowercase(Locale.ROOT) else it } }
+                .sortedWith(compareBy(nullsLast<String>(collator)) { it.second }).map { it.first }
         }
-        val sorted = list.sortedWith(cmp)
         return window(if (sort.optBoolean("reverse", false)) sorted.reversed() else sorted)
     }
+
+    /** The locale text sorts by: HA's frontend language ([HaLocale]), or the root locale's collation without one. */
+    internal fun collationLocale(): Locale =
+        HaLocale.current.language.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it) }?.takeIf { it.language.isNotEmpty() } ?: Locale.ROOT
 }
 
 /**
