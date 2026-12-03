@@ -56,7 +56,16 @@ export interface FrameAgentOverlayInputs {
   execMode?: number;
   /** Emit an empty overlay.d/sbin/glassworks_adb_keys file when adbKeys is empty. */
   alwaysIncludeAdbKeys?: boolean;
+  /**
+   * The issue that adds `verify` and `bundlePub`, for a frame whose glassworks.rc declares the loader's bundle
+   * install service but whose boot image can't check a signature yet. Without both, the loader refuses every
+   * bundle and quietly runs the boot copies, so a frame update can never install.
+   */
+  bundleTrustPending?: string;
 }
+
+/** A service that runs `glassworks_loader.sh install`: this boot image takes frame bundles. */
+const INSTALLS_BUNDLES = /^service\s+\S+\s+.*\bglassworks_loader\.sh\s+install\b/m;
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
@@ -74,6 +83,13 @@ export function frameAgentOverlay(i: FrameAgentOverlayInputs): OverlayFile[] {
   }
   if (!i.magiskBusybox.length) {
     throw new Error('empty Magisk busybox');
+  }
+  const trusted = i.verify !== undefined && i.bundlePub !== undefined;
+  if (INSTALLS_BUNDLES.test(text(i.rc)) && !trusted && !i.bundleTrustPending) {
+    throw new Error('glassworks.rc installs frame bundles, but there is no verify or bundlePub to check them with');
+  }
+  if (trusted && i.bundleTrustPending) {
+    throw new Error('bundleTrustPending is set, but verify and bundlePub are both here: drop it');
   }
 
   const files: OverlayFile[] = [

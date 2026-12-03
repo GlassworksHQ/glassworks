@@ -88,5 +88,6 @@ export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
     bootAnimation: i.bootAnimation,
     execMode: 0o755,
     extra,
+    bundleTrustPending: 'https://github.com/GlassworksHQ/glassworks/issues/1432',
   });
 }
