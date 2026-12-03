@@ -312,6 +312,7 @@ class CoreParityTest {
     }
 
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn() {
         val store = EntityStore()
         store.putLocal(EntityState("binary_sensor.door", "off", mapOf("device_class" to "door", "friendly_name" to "Door")))
@@ -328,10 +329,13 @@ class CoreParityTest {
         // HA's `stateActive`: a sensor's value is on (white), an `off` door isn't (#a9a9a9), a motion that is, white.
         val tints = glance.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().map { it.tintColor }
         assertEquals(listOf(0xFFA9A9A9.toInt(), android.graphics.Color.WHITE, android.graphics.Color.WHITE), tints)
-        // The title's box is narrower than "F…": GeckoView shows the first letters clipped, never a lone "…".
+        // The title's box (4 px here) is narrower than "F…": GeckoView draws the first letters clipped at the box, never
+        // the lone "…" Android's ellipsis leaves (on the device, "F").
         val title = glance.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Front door" }
         val shown = (title.transformationMethod?.getTransformation(title.text, title) ?: title.text).toString()
-        assertTrue("shows \"$shown\"", shown.startsWith("F"))
+        assertEquals("Front door", shown)
+        assertTrue(title.layout.getEllipsisCount(0) == 0)
+        assertTrue("${title.width}", title.width < title.paint.measureText("F…"))
     }
 
     @Test
