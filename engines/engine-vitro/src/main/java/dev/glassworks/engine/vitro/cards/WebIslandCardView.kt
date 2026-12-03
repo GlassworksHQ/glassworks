@@ -1799,23 +1799,53 @@ function vitroSeedStorage(store, origin, seed) {
          * the text the page gave it, so a new window size ([viewportMessage], `__vitroViewportResize`) rewrites it
          * again, and `matchMedia(q).media` says `q`; a `MediaQueryList` the new size flips fires `change`. Other
          * features (orientation, hover, prefers-color-scheme) are left as they are.
+         *
+         * Viewport lengths go the same way: a `6vw` in a rule's declarations is 6% of the island's own width in its page
+         * and 6% of the dashboard's window in HA's, so a census title card sized `clamp(30px, 6vw, 44px)` by its card_mod
+         * drew at 30 px in a 498 px island where HA draws it at 44 (x-census-mushroom-title-cardmod-subtitle). Every
+         * `vw`, `vh`, `vi`, `vb`, `vmin` and `vmax` (and their `s`, `l` and `d` forms) in a style rule, and in a media
+         * query's length, becomes CSS px of the dashboard's window, on the same passes as the media lists: the rule's
+         * text as the page gave it is kept, so a new window size rewrites it again. A rule with none is read once.
+         * Inline styles (an element's `style` attribute) are left as they are.
          */
         internal const val ISLAND_VIEWPORT_JS = """
 function vitroHostViewport(win, width, height) {
   const YES = '(min-width: 0px)';
   const NO = '(min-width: 100000000px)';
+  // A viewport length's base in CSS px: vw and vi on the window's width, vh and vb on its height, and their small,
+  // large and dynamic forms alike (a panel's window has no browser bars to come and go).
+  const vpBase = (unit) => {
+    const u = unit.toLowerCase().replace(/^[sld](?=v)/, '');
+    return u === 'vw' || u === 'vi' ? width : u === 'vh' || u === 'vb' ? height
+      : u === 'vmin' ? Math.min(width, height) : u === 'vmax' ? Math.max(width, height) : null;
+  };
   const px = (n, unit) => {
     const v = parseFloat(n);
     if (!isFinite(v)) return null;
     const u = (unit || '').toLowerCase();
     if (u === 'px' || (u === '' && v === 0)) return v;
     if (u === 'em' || u === 'rem') return v * 16;
+    const base = u ? vpBase(u) : null;
+    if (base !== null) return v * base / 100;
     return null;
   };
   const size = (dim) => (dim.toLowerCase() === 'width' ? width : height);
   const cmp = (a, op, b) => op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : op === '>=' ? a >= b : a === b;
   const flip = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '=': '=' };
-  const LEN = '(-?[0-9.]+)(px|em|rem)?';
+  const LEN = '(-?[0-9.]+)(px|em|rem|[sld]?v(?:w|h|i|b|min|max))?';
+  // A declaration's viewport lengths (`clamp(30px, 6vw, 44px)`, `calc(100vh - 56px)`, `--gap: 2vmin`) in CSS px of
+  // the dashboard's window, as HA's page resolves them: the island's own viewport is only its card. Text in quotes
+  // and in url() is left as it is, and so is a name that only ends in one (`--x6vw`).
+  const HAS_VP = /\d[sld]?v(?:w|h|i|b|min|max)/i;
+  const VP = /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|url\([^)]*\))|(?<![\w.#-])([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)([sld]?v(?:w|h|i|b|min|max))(?![\w-])/gi;
+  const lengths = (text) => {
+    if (typeof text !== 'string' || !HAS_VP.test(text)) return text;
+    return text.replace(VP, (m, kept, n, unit) => {
+      if (kept) return kept;
+      const v = px(n, unit);
+      return v === null ? m : String(Math.round(v * 10000) / 10000) + 'px';
+    });
+  };
   const fix = (text) => {
     if (typeof text !== 'string' || !/(width|height)/i.test(text)) return text;
     return text
@@ -1858,8 +1888,25 @@ function vitroHostViewport(win, width, height) {
     const f = fix(o);
     if (f !== list.mediaText) list.mediaText = f;
   };
+  // Each rule's declarations, rewritten from the text they first had; a rule with no viewport length is noted once
+  // and never read again.
+  const declared = new WeakMap();
+  const relength = (r) => {
+    const st = r.style;
+    if (!st) return;
+    let o = declared.get(r);
+    if (o === null) return;
+    if (o === undefined) {
+      o = st.cssText;
+      if (!HAS_VP.test(o || '')) { declared.set(r, null); return; }
+      declared.set(r, o);
+    }
+    const f = lengths(o);
+    if (f !== st.cssText) st.cssText = f;
+  };
   const fixRule = (r) => {
     try { retext(r); } catch (e) {}
+    try { relength(r); } catch (e) {}
     const kids = r.cssRules;
     if (kids) for (let i = 0; i < kids.length; i++) fixRule(kids[i]);
     const imported = r.styleSheet;
@@ -2009,6 +2056,7 @@ function vitroHostViewport(win, width, height) {
   };
   win.__vitroViewportResize = resize;
   fix.resize = resize;
+  fix.lengths = lengths;
   return fix;
 }
 """

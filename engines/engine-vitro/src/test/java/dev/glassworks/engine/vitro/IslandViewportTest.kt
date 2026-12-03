@@ -166,8 +166,10 @@ test("what isn't a viewport size stays as it is, and so does the rest of a query
   assert.equal(fix('(orientation: landscape), print'), '(orientation: landscape), print');
   assert.equal(fix('not all and (max-width: 600px)'), 'not all and ' + NO);
   assert.equal(fix('(max-width: 600px), (min-width: 700px)'), NO + ', ' + YES);
-  // A length it can't read (vw, calc): left to the browser.
-  assert.equal(fix('(max-width: 50vw)'), '(max-width: 50vw)');
+  // A viewport length is the dashboard's window's too (360 px of 720); one it can't read (calc): left to the browser.
+  assert.equal(fix('(max-width: 50vw)'), NO);
+  assert.equal(fix('(min-height: 50vh)'), YES);
+  assert.equal(fix('(max-width: calc(100px + 1em))'), '(max-width: calc(100px + 1em))');
   assert.equal(fix(undefined), undefined);
 });
 
@@ -319,6 +321,71 @@ test("the page's own words are kept, so a new window size rewrites the rules and
   assert.equal(fix('(max-width: 160px)'), NO);
   win.__vitroViewportResize(150, 600);
   assert.equal(fix('(max-width: 160px)'), YES);
+});
+
+// A style rule the way CSSOM has it: its declarations as `style.cssText`, which the script reads and sets. Reads count.
+let cssTextReads = 0;
+const styled = (text) => {
+  let t = text;
+  return { selectorText: '.r', style: { get cssText() { cssTextReads++; return t; }, set cssText(v) { t = v; } } };
+};
+
+test("a census title card's clamp(30px, 6vw, 44px) is 6% of HA's window, not of the island's page", () => {
+  const rule = styled('font-size: clamp(30px, 6vw, 44px) !important; line-height: 1.05 !important;');
+  vitroHostViewport(stubWindow(documentOf([{ cssRules: [rule] }])).win, 1440, 720);
+  assert.equal(rule.style.cssText, 'font-size: clamp(30px, 86.4px, 44px) !important; line-height: 1.05 !important;');
+});
+
+test('every viewport unit, in calc, a custom property and a shorthand; quotes, url() and names are left alone', () => {
+  const { lengths } = vitroHostViewport(stubWindow().win, 720, 1600);
+  assert.equal(lengths('width: 50vw; height: 25vh;'), 'width: 360px; height: 400px;');
+  assert.equal(lengths('margin: 10vmin -10vmax .5vw;'), 'margin: 72px -160px 3.6px;');
+  assert.equal(lengths('height: calc(100dvh - 56px); max-height: 100svh; min-height: 100lvh;'), 'height: calc(1600px - 56px); max-height: 1600px; min-height: 1600px;');
+  assert.equal(lengths('inline-size: 10vi; block-size: 10vb;'), 'inline-size: 72px; block-size: 160px;');
+  assert.equal(lengths('--gap: 2VW; padding: var(--gap) 1vw;'), '--gap: 14.4px; padding: var(--gap) 7.2px;');
+  assert.equal(lengths('width: 33.333vw;'), 'width: 239.9976px;');
+  assert.equal(lengths('content: "6vw"; background: url(a-6vw.png); --x6vw: 1px; grid-area: a6vw;'),
+    'content: "6vw"; background: url(a-6vw.png); --x6vw: 1px; grid-area: a6vw;');
+  assert.equal(lengths("content: '10vh' ; width: 10vh"), "content: '10vh' ; width: 160px");
+  assert.equal(lengths('width: 100%; font-size: 1.5em;'), 'width: 100%; font-size: 1.5em;');
+});
+
+test("a sheet's style rules, nested ones and a shadow root's, are rewritten; a rule with none is read once", () => {
+  cssTextReads = 0;
+  const title = styled('font-size: 6vw;');
+  const inner = styled('height: 10vh;');
+  const plainRules = Array.from({ length: 20 }, () => styled('color: red;'));
+  const doc = documentOf([{ cssRules: [title, media('(min-width: 600px)', [inner]), ...plainRules] }]);
+  const shadowRule = styled('width: 50vw;');
+  const { win, observers, runFrame } = stubWindow(doc);
+  win.Element.prototype.attachShadow = function () { return { styleSheets: [{ cssRules: [shadowRule] }], adoptedStyleSheets: [], querySelectorAll: () => [] }; };
+  vitroHostViewport(win, 720, 1600);
+  new win.Element().attachShadow({ mode: 'open' });
+  assert.equal(title.style.cssText, 'font-size: 43.2px;');
+  assert.equal(inner.style.cssText, 'height: 160px;');
+  assert.equal(shadowRule.style.cssText, 'width: 360px;');
+  // A new sheet comes in: the old ones' 20 plain rules aren't read again.
+  const reads = cssTextReads;
+  doc.styleSheets.push({ cssRules: [styled('width: 1vw;')] });
+  observers[0](records.style());
+  runFrame();
+  assert.equal(doc.styleSheets[1].cssRules[0].style.cssText, 'width: 7.2px;');
+  assert.ok(cssTextReads - reads <= 3, 'read ' + (cssTextReads - reads));
+});
+
+test('a new window size rewrites the lengths from the text the page gave, and plain rules stay unread', () => {
+  const rule = styled('font-size: clamp(30px, 6vw, 44px);');
+  const plainRule = styled('color: red;');
+  const { win } = stubWindow(documentOf([{ cssRules: [rule, plainRule] }]));
+  vitroHostViewport(win, 720, 1600);
+  assert.equal(rule.style.cssText, 'font-size: clamp(30px, 43.2px, 44px);');
+  cssTextReads = 0;
+  win.__vitroViewportResize(1440, 720);
+  assert.equal(rule.style.cssText, 'font-size: clamp(30px, 86.4px, 44px);');
+  win.__vitroViewportResize(150, 600);
+  assert.equal(rule.style.cssText, 'font-size: clamp(30px, 9px, 44px);');
+  assert.equal(plainRule.style.cssText, 'color: red;');
+  assert.ok(cssTextReads <= 6, 'read ' + cssTextReads);
 });
 """
     }

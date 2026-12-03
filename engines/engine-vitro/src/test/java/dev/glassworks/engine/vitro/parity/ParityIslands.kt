@@ -14,6 +14,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.IslandNode
 import dev.glassworks.engine.vitro.RecordingPage
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.HassRegistries
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.testing.RepoFiles
@@ -69,6 +70,21 @@ object ParityIslands {
     }
 
     fun server(haBase: String) = VitroIslandServer(session = { haBase to TOKEN })
+
+    /**
+     * The registries an island page gets as `hass.entities`, `devices`, `areas` and `floors`: what HA's page had for the
+     * case's entities (the reference's display block, [display]), built as HaDashboardClient builds them from HA's
+     * answers ([HassRegistries.build]) and as VitroEngine hands them to an island on a panel. Bubble Card shows a
+     * sensor's state at the registry's display precision ("21.4 °C" for 21.42), and Mushroom names entities from it.
+     */
+    fun registries(display: JSONObject?): JSONObject = HassRegistries.build(
+        mapOf(
+            HassRegistries.Kind.ENTITIES to JSONObject().put("entities", display?.optJSONArray("entities") ?: JSONArray()),
+            HassRegistries.Kind.DEVICES to display?.optJSONArray("devices"),
+            HassRegistries.Kind.AREAS to display?.optJSONArray("areas"),
+            HassRegistries.Kind.FLOORS to display?.optJSONArray("floors"),
+        ),
+    )
 
     /**
      * HA's own Roboto (the pinned frontend's `static/fonts/roboto`): the font an island page draws in by default,

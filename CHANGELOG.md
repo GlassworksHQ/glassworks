@@ -125,6 +125,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
   the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
   Home Assistant, so it's cut at the same letter.
+- **Community cards sized by the screen, or restyled with card_mod, look as they do in Home Assistant.** With Vitro
+  on, a card that sizes its text by the screen's width (a card_mod `font-size: 6vw`) now measures the whole screen,
+  as Home Assistant does, rather than only its own card, so a big greeting title is no longer drawn small. A Mushroom
+  card whose card_mod restyles what's inside it now gets that style even when card-mod is loaded through
+  `extra_module_url` rather than as a dashboard resource, where Vitro used to draw it without the style.
 - **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
   to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
   the dot for the current temperature on the ring sits in the same spot. The ring is Home Assistant's size and sits

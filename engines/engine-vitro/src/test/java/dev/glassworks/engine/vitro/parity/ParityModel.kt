@@ -568,6 +568,33 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     companion object {
+        /**
+         * Whether [msg] is one of the two listeners HA's frontend keeps for `hass.services` (home-assistant-js-websocket's
+         * subscribeServices: `subscribe_events` for `service_registered` and `service_removed`), which an island page
+         * opens itself the first time its card reads `hass.services`. No graph reads them.
+         */
+        fun isServiceListener(msg: JSONObject): Boolean =
+            msg.optString("type") == "subscribe_events" && msg.optString("event_type") in setOf("service_registered", "service_removed") &&
+                msg.keys().asSequence().all { it == "type" || it == "event_type" || it == "id" }
+
+        private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
+
+        /**
+         * The template of an island card's own `render_template` subscription ([msg]), when HA's rendering of the bare
+         * template is its answer: the reference's `templates` hold what HA rendered for it without the card's
+         * variables, so one that names a variable it passes (Mushroom's `config`, `user`, `entity`) isn't. Null otherwise.
+         */
+        fun islandTemplate(msg: JSONObject): String? {
+            if (msg.optString("type") != "render_template" || !msg.keys().asSequence().all { it in TEMPLATE_KEYS }) return null
+            val tpl = msg.opt("template") as? String ?: return null
+            val vars = msg.optJSONObject("variables")?.keys()?.asSequence()?.toList().orEmpty()
+            return tpl.takeIf { vars.none { v -> Regex("\\b" + Regex.escape(v) + "\\b").containsMatchIn(it) } }
+        }
+
+        /** HA's `render_template` event for [result]: what a card reads (`result`), and no listeners to follow. */
+        fun templateEvent(result: String): JSONObject = JSONObject().put("result", result)
+            .put("listeners", JSONObject().put("all", false).put("domains", JSONArray()).put("entities", JSONArray()).put("time", false))
+
         /** [o] without its top-level `id`, as JSON text with keys sorted at every level: equal for equal requests. */
         fun canonical(o: JSONObject): String = text(o, top = true)
 

@@ -501,6 +501,14 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
+                    // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
+                    // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
+                    // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
+                    watchRegistries = if (islands) ({ onChange ->
+                        val set = ParityIslands.registries(ref?.display)
+                        main.post { onChange(set) }
+                        ({ })
+                    }) else ({ _ -> ({ }) }),
                     // The user HA's page drew for: an administrator, unless the reference says it wasn't one.
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
@@ -529,7 +537,25 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                             else -> ws.call(msg) { ok, result, error -> main.post { done(ok, result, error) } }
                         }
                     },
-                    subscribeWs = { msg, onEvent, onError -> ws.subscribe(msg, { main.post(it) }, onEvent, onError) },
+                    // An island page's own `hass.services` listeners (service_registered, service_removed) are the ones
+                    // HA's frontend holds for every page, which the capture never records as a card's call: held, with
+                    // no event, as on a panel where no integration registers a service while the card draws.
+                    // An island card's own `render_template` (a Mushroom title's subtitle): what HA rendered for the
+                    // same template, as Vitro's own cards get it ([subscribeTemplate] below), and asked for in a
+                    // collect run alike. One that reads the card's variables isn't answered from there.
+                    subscribeWs = { msg, onEvent, onError ->
+                        val tpl = if (islands) ParityWs.islandTemplate(msg) else null
+                        when {
+                            islands && ParityWs.isServiceListener(msg) -> ({ })
+                            tpl != null -> {
+                                if (tpl !in asked) asked += tpl
+                                val r = templates[tpl]
+                                if (r != null) main.post { onEvent(ParityWs.templateEvent(r)) } else if (tpl !in missing) missing += tpl
+                                ({ })
+                            }
+                            else -> ws.subscribe(msg, { main.post(it) }, onEvent, onError)
+                        }
+                    },
                     // HaDashboardClient's held forecast, answered from HA's own `weather/subscribe_forecast`.
                     subscribeForecast = { entityId, type, onForecast ->
                         val msg = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", entityId).put("forecast_type", type)
