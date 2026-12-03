@@ -87,6 +87,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val toggleFill = theme("ha-color-fill-primary-normal-resting") ?: if (ctx.theme.dark) 0xFF002E3E.toInt() else 0xFFDFF3FC.toInt()
     private val dimText = theme("disabled-text-color") ?: if (ctx.theme.dark) 0xFF6F6F6F.toInt() else 0xFFBDBDBD.toInt()
 
+    /**
+     * The weekday row's fill: HA's `.ha-fc-table-header` paints `--table-header-background-color` (`--input-fill-color`,
+     * 5% white in dark, #f5f5f5 in light) over the card's color (`fullcalendar-theme.ts`, frontend 20261125.1).
+     */
+    private val tableHeader = theme("table-header-background-color") ?: if (ctx.theme.dark) 0x0DFFFFFF else 0xFFF5F5F5.toInt()
+
     init {
         // ha-card: `padding: 0 8px 8px`; ha-full-calendar's header `padding: 0 8px 8px` inside it.
         val col = LinearLayout(ctx.context).apply {
@@ -565,6 +571,17 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private inner class MonthGrid(private val cols: Int, private val rows: Int, private val tz: TimeZone) : ViewGroup(ctx.context) {
         private val line = Paint().apply { color = divider }
+
+        /**
+         * The weekday row's fill ([tableHeader]), under its names and lines. HA's page fills it in every calendar case
+         * (luma 39 to 40 against the card's 28 in the dark theme, device run 2026-12-02), and Vitro's row was the card's
+         * own color.
+         */
+        private val headerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tableHeader }
+        private val headerPath = android.graphics.Path()
+
+        /** [headerPath]'s corner radii: the top two on the border's inner radius, the bottom two square. Filled in [onDraw]. */
+        private val headerRadii = FloatArray(8)
 
         /** [onLayout]'s one set of font metrics, filled again for each day number ([moreLinkTop]) instead of one per number. */
         private val metrics = Paint.FontMetrics()
@@ -1062,6 +1079,19 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // line before changing it.
             val inset = lineCss * dp
             val headerBottom = shift + lineCss * dp + headerCss * dp
+            // The weekday row's fill, inside the box's border and under its line, its top corners on the border's inner
+            // radius as the view's `overflow: clip` cuts it. Whole px, so its straight edges don't blend into the rows
+            // next to them.
+            val fl = inset.roundToInt().toFloat()
+            val fr = width - fl
+            val fb = headerBottom.roundToInt().toFloat()
+            if (fb > px && fr > fl) {
+                val r = (4f * dp - px).coerceAtLeast(0f)
+                headerRadii.fill(r, 0, 4)
+                headerPath.rewind()
+                headerPath.addRoundRect(fl, px, fr, fb, headerRadii, android.graphics.Path.Direction.CW)
+                canvas.drawPath(headerPath, headerFill)
+            }
             // The header's bottom line, each week's, then the lines between days.
             canvas.drawRect(inset, headerBottom - px, width - inset, headerBottom, line)
             canvas.save()

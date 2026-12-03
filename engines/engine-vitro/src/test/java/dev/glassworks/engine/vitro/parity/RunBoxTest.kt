@@ -87,6 +87,14 @@ class RunBoxTest {
         // The calendar's narrow "+1": 11 px on a 12 px line, 18 device px in a 21 px glyph box. The web weighed it in its
         // 21 px glyph box, and so does the dump (a cut to 18 read it 17.6% light at 324 px, device run 2026-12-02).
         assertEquals(944 to 21, RunBox.cut(944, 965, 18f, 16.5f))
+        // Run 46964534124's boxes, from before the font size was asked: the narrow "+1" at 324 px (glyph box 661 to 682)
+        // and the "+1 more" at 498 px (2365 to 2386), 11 px on a 12 px line both. The dump weighed them in 663 + 18 and
+        // 2367 + 18, the web in their 21 px glyph boxes, and the gate read -15.2% and -6.2%. With the font size the cut
+        // keeps the glyph box, where the same screenshots weigh within 5.3% and 1.4% of HA's.
+        assertEquals(663 to 18, RunBox.cut(661, 682, 18f))
+        assertEquals(661 to 21, RunBox.cut(661, 682, 18f, 16.5f))
+        assertEquals(2367 to 18, RunBox.cut(2365, 2386, 18f))
+        assertEquals(2365 to 21, RunBox.cut(2365, 2386, 18f, 16.5f))
         // Just past 0.9 of the glyph box: kept.
         assertEquals(ht to hb - ht, RunBox.cut(ht, hb, 0.91f * (hb - ht)))
         // No line height (a view without a layout line): kept.

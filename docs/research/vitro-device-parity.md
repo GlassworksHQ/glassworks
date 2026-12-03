@@ -6758,3 +6758,91 @@ video's area stays masked there.
 ### What it leaves
 `s1/s-picture-glance-aspect_ratio-2-1`, the other case in #1275, has no camera: it shows `/static/icons/favicon-192x192.png`
 at 2:1. Its SSIM of 0.76 is about how the picture fills that box, not about a stream, so this change doesn't touch it.
+## The calendar's text weight in run 46964534124, and the weekday row's fill (#1109, #1116, #1121, 2026-12-02)
+
+### Question
+
+The device run on batch 7's earlier head (46964534124, at b4963c750) left 13 calendar cases open on the weight gate,
+filed under #1109, #1116 and #1121: `calendar-month`, `s-calendar-base`, the three `add_event_size` cases, the three
+`add_event_style` ones, `show_add_event-false`, `title-empty` and `title-living-room`. That head had neither the grid
+lane ("The calendar's grid on GeckoView's lines": 530333f89 to d23c9ed20) nor the merged lane's `RunBox.cut` (f7e974fae).
+It did have e9617d745, which first cut a run to its line box. Which of these failures do those two lanes already fix,
+and is anything left?
+
+### How we got here
+
+All twelve shards came down one at a time (`gh run download 46964534124 -n vitro-parity-<n>`). Every failure is one of
+three runs, and the same at each width in every untitled case, since those cards draw the same month:
+
+| Width | Run | Gate's reading | Vitro's `weighBox` | The web's box |
+|---|---|---|---|---|
+| w150 | "+1" (narrow link) | −13.0 to −13.1% (±12%) | 19 × 18 | 19 × 21 |
+| w324 | "+1" | −15.1 to −15.2% (±12%) | 19 × 18 | 19 × 21 |
+| w498 | "+1 more" (narrow: 11 px on a 12 px line) | −6.2% (±6%) | 61 × 18 | 61 × 21 |
+| w498, titled | "7" (first week) | −27.7% (±24%) | | |
+| w672, titled | "4" | −54.9% (±24%) | | |
+
+**The "+N" runs are the box.** The dump's `weighBox` for every link is 18 rows, 2 under its 21-row glyph box: e9617d745
+cut a run to its line box when its line was at most 0.9 of the glyph box (18 ≤ 18.9) and didn't ask the font size,
+which the web probe also asks (18 > 0.9 × 16.5). That is the bug f7e974fae fixed after the merged lane's emulator run.
+Replaying the gate on this run's screenshots (`text_weight.py`, then the same script reading Vitro's `weighBox`) splits
+it cleanly:
+
+| Width | Worst run, Vitro in its 18-row `weighBox` | Worst run, both in the 21-row glyph box |
+|---|---|---|
+| w150 | −13.0% | −11.0% (the last week's "+1") |
+| w324 | −14.7% | −5.3% |
+| w498 | −6.3% | −1.4% |
+
+The masses say the same thing: at w324 the cut box drops 2.5 to 17% of each link's ink mass, and in the glyph box
+the two sides are within 2.4%. At w150 the glyph box alone leaves −11.0%, which is the one-column gain the grid lane traced to text
+drawn at a whole x where GeckoView draws it at a fractional one. Its own device run read the narrow "+1" at most −8.4%
+(**read**, that lane's section above).
+
+**The titled month is the grid lane's geometry.** At w672 under a card title, HA's month scrolls the first week under
+the names. Vitro's dump still held November 1st to 7th at y 2678, so the text check paired them with HA's December
+numbers (the replay pairs "4" at x 544 with HA's at 824). That is the clip the grid lane moved into the weeks' own box
+(`aWeekScrolledUnderTheNamesIsOutsideTheWeeksBox`). At w498 the first week shows only slivers under the names. Each
+number's box takes in the bottom rows of the name above it and the top of its own glyph, and both sat a device row high
+in Vitro: the names' ink ends at row 5215 on Vitro's screenshot and 5216 on HA's. That lane put the names on HA's
+snapped baselines and the grid on its exact top, and its run matched both titled widths (**read**, its table).
+
+**What the screenshots showed beside the weight: the weekday row's fill.** Reading row profiles for the names turned
+up a difference the weight gate doesn't see. HA's weekday row is luma 39 to 40 (a dithered 39.6), against the card's 28,
+in every calendar case at every width. Vitro's row is 28. The row's bottom line reads 62 on HA's side, where a week's
+line is 52. At frontend 20261125.1, `fullcalendar-theme.ts` paints `.ha-fc-table-header` with
+`linear-gradient(var(--table-header-background-color), …) var(--fc-classic-background)`.
+`--table-header-background-color` is `--input-fill-color`: `#ffffff0d` in dark, so 28 + 13/255 × 227 = 39.6, and
+`#f5f5f5` in light. The 12% divider drawn over that fill gives 61.8, so the line sits on the fill. At the top corners
+HA's fill follows the box's inner radius (6 − 1 = 5 device px): its first row starts 2.8 px in. An older
+frontend (FullCalendar 6) filled `th.fc-col-header-cell` with the same color, so read the tag the run used
+(**read**: the frontend at 20261125.1, and the run's screenshots).
+
+The fill doesn't move the weight gate. Its contrast against the card is 0.047, which is 0.06 of a glyph's peak, under
+`INK_CUT`'s 0.15, so it counts as background on both sides. It does change the ink and shape gates' pixels
+over the whole row, though, and the names' boxes, whose background is now the fill's on both sides.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| The "+N" runs weighed in their glyph box: the line-box cut also asks the font size (already in this branch, f7e974fae) | `RunBox.cut`, `VitroDump.run` | `RunBoxTest`: this run's own boxes, 663 + 18 and 2367 + 18 without the font size, 661 + 21 and 2365 + 21 with it |
+| The weekday row filled with `--table-header-background-color` over the card, inside the border, under the names and lines, its top corners on the inner radius | `CalendarCard.tableHeader`, `MonthGrid.onDraw` | `CalendarGeckoGeometryTest.theWeekdayRowIsFilledUnderItsLineAsHasTableHeaderIs`: the row 39.6 ± 1 and 28 under it; its line and a day line hold one divider line's ink over the fill (22.6, so 62 on one row) and the day line 24 over the card (52). Robolectric's canvas spreads a line at a fractional y over two rows where the device draws one, so the test sums them. `theLightWeekdayRowIsOpaqueF5F5F5WithRoundedTopCorners`: the light row is `#f5f5f5` itself and white under it, and the corner's first pixel inside the border stays the card's white |
+
+### Result
+
+No device run: this lane was barred from the emulator, so CI's next run on batch 7 is the check.
+
+- The w150, w324 and w498 "+N" failures in all 12 untitled cases come from the box, which f7e974fae fixed (**verified**
+  by replaying the gate on this run's screenshots), plus, at w150, the whole-px x the grid lane fixed (**read** from its
+  run). The merged lane's emulator run matched all 18 calendar cases at the four widths.
+- `s-calendar-title-living-room` at w498 and w672: the grid lane's clip and baselines (**read** from its run). w150 and
+  w324 matched in this run, and they still depend on HA's scroll history.
+- The weekday row's fill: **untested on a device**. The Robolectric test pins the drawn pixels against HA's, in the
+  dark theme and the light one (`#f5f5f5`, opaque, its top corners rounded).
+- `device-known.json`'s `w498/s-calendar-title-living-room` and `w672/s-calendar-title-living-room` ink entries (#1308)
+  were filed against a row with no fill. The fill changes the ink gate's pixels over the whole weekday row, so those
+  two entries may go stale: they stay as they are, and the next device run decides (`--prune-known` if it passes them
+  by a clear margin).
+- `device-known.json` still holds `w498/s-calendar-add_event_style-below: weight` (#1308), which the merged lane's prune
+  kept. It needs a run that passes it by a clear margin (`--prune-known`) before it comes off; nothing here adds an entry.
