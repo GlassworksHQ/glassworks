@@ -1,0 +1,22 @@
+{
+ "title": "Census shape: a Mushroom template card with a colored icon, card_mod tinting the card and sizing its primary line (4 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Bins go out tomorrow",
+  "secondary": "Paper and plastic",
+  "icon": "mdi:delete-clock",
+  "icon_color": "deep-orange",
+  "card_mod": {
+   "style": "ha-card {\n  background: rgba(200, 100, 60, 0.15) !important;\n  border: 1px solid var(--primary-color) !important;\n  border-radius: 16px !important;\n  box-shadow: none !important;\n}\n.container .primary {\n  font-size: 18px !important;\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

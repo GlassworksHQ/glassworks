@@ -22,8 +22,9 @@ it stayed a note.
   Mushroom template cards, chips, a to-do list, camera tiles with features, a subview), with made-up entities. On every
   frame. They're for structure, not content.
 - `x-census-<shape>`: the most common card shapes (the keys a config sets, its rows' keys, the cards it nests) among the
-  island census's community sample that Vitro draws natively and the corpus had no case for, rebuilt with made-up
-  entities (tools/vitro-census/shapes.py ranks them). On the S1.
+  island census's community sample that Vitro draws natively and the corpus had no case for, and the most common ones
+  it hands to an island (drawn for real, `"islands": true`), rebuilt with made-up entities (tools/vitro-census/shapes.py
+  ranks them). On the S1.
 """
 import argparse
 import copy
@@ -225,7 +226,10 @@ HELPERS = {
     "input_number.house_boost_minutes": ("20.0", {"initial": None, "editable": True, "min": 0.0, "max": 120.0, "step": 5.0,
                                                   "mode": "box", "unit_of_measurement": "min", "icon": "mdi:timer-outline"}, "-4h", "Boost Minutes"),
     "script.house_good_night": ("off", {"last_triggered": "@-1d", "mode": "single", "current": 0, "icon": "mdi:weather-night"}, "-1d", "Good Night"),
+    "script.house_movie_time": ("off", {"last_triggered": "@-2d", "mode": "single", "current": 0, "icon": "mdi:movie-open"}, "-2d", "Movie Time"),
+    "script.house_morning": ("off", {"last_triggered": "@-14h", "mode": "single", "current": 0, "icon": "mdi:weather-sunset-up"}, "-14h", "Morning"),
     "sensor.house_humidity": ("72", {"state_class": "measurement", "unit_of_measurement": "%", "device_class": "humidity"}, "-3m", "Humidity"),
+    "sensor.house_watering_minutes": ("14", {"state_class": "measurement", "unit_of_measurement": "min", "icon": "mdi:sprinkler"}, "-5h", "Watering Minutes"),
 }
 CAMERA = "camera.porch"
 CAMERA_STATE = {"state": "idle", "last_changed": "-6h", "attributes": {
@@ -257,6 +261,12 @@ MOTION, DOOR_OPEN, DOOR_SHUT = E("binary_sensor", "motion"), E("binary_sensor", 
 GUEST, QUIET, VACATION, NIGHT = (f"input_boolean.house_{x}" for x in ("guest_mode", "quiet_hours", "vacation_mode", "night_mode"))
 HUMIDITY_TARGET, BOOST = "input_number.house_target_humidity", "input_number.house_boost_minutes"
 HUMIDITY = "sensor.house_humidity"
+WATERING = "sensor.house_watering_minutes"
+MOVIE, MORNING, GOOD_NIGHT = "script.house_movie_time", "script.house_morning", "script.house_good_night"
+LOCKED, UNLOCKED = E("lock", "locked"), E("lock", "unlocked")
+FAN = E("fan", "on-speed")
+WEATHER = E("weather", "sunny")
+MP_PLAYING, MP_PAUSED, MP_IDLE = E("media_player", "playing"), E("media_player", "paused"), E("media_player", "idle")
 
 # Rebuilt card_mod sheets, in the forms the sample's shapes use: a stripe on ha-card, a header strip, a card stripped of
 # its border and shadow, an alert tint, and a sheet with a template in it.
@@ -455,18 +465,254 @@ def census_shapes():
              {"type": "tile", "entity": POWER, "name": "Workshop", "icon": "mdi:flash", "color": "amber"},
              {"type": "tile", "entity": BATTERY, "name": "Plant sensor", "icon": "mdi:sprout", "color": "light-green"}]},
          _census_fixture([("sensor", "temperature"), ("sensor", "power"), ("sensor", "battery-low")], [HUMIDITY])),
+    ] + census_shapes_2()
+
+
+# The next tier (docs/research/vitro-device-parity.md#the-census-samples-next-tier-and-its-island-shapes-2026-12-02):
+# every remaining native shape with 3 to 5 configs seen in 2 or more dashboards.
+def census_shapes_2():
+    return [
+        ("entities-icon-name-rows-titled", 4, 2, "a titled entities card of toggles with their own names and icons",
+         {"type": "entities", "title": "Overrides", "entities": [
+             {"entity": GUEST, "name": "Guest room in use", "icon": "mdi:bed"},
+             {"entity": QUIET, "name": "Heating held by hand", "icon": "mdi:hand-back-right"},
+             {"entity": VACATION, "name": "Ignore the window sensors", "icon": "mdi:thermometer-off"}]},
+         _census_fixture([], [GUEST, QUIET, VACATION])),
+        ("glance-icons-named", 4, 3, "a glance of two locks and a door with their own names and icons",
+         {"type": "glance", "entities": [
+             {"entity": LOCKED, "name": "Front", "icon": "mdi:door-closed-lock"}, {"entity": UNLOCKED, "name": "Side gate", "icon": "mdi:gate"},
+             {"entity": DOOR_SHUT, "name": "Back", "icon": "mdi:door"}]},
+         _census_fixture([("lock", "locked"), ("lock", "unlocked"), ("binary_sensor", "door-closed")])),
+        ("glance-rows-titled", 4, 2, "a titled glance of a light, a fan and a switch as entity rows",
+         {"type": "glance", "title": "Upstairs", "entities": [{"entity": L_DIM}, {"entity": L_OFF}, {"entity": FAN}, {"entity": S_ON}]},
+         _census_fixture([("light", "on-dimmed"), ("light", "off"), ("fan", "on-speed"), ("switch", "on")])),
+        ("horizontal-stack-entity-buttons-icon-name", 4, 2, "a horizontal stack of three legacy entity-buttons for scripts, each with its own name and icon",
+         {"type": "horizontal-stack", "cards": [
+             {"type": "entity-button", "entity": MOVIE, "name": "Movie", "icon": "mdi:television-play"},
+             {"type": "entity-button", "entity": MORNING, "name": "Morning", "icon": "mdi:coffee"},
+             {"type": "entity-button", "entity": GOOD_NIGHT, "name": "Night", "icon": "mdi:power-sleep"}]},
+         _census_fixture([], [MOVIE, MORNING, GOOD_NIGHT])),
+        ("picture-glance-camera-ids-titled", 4, 2, "a titled picture-glance on a camera's still with three entity ids",
+         {"type": "picture-glance", "title": "Front door", "entities": [DOOR_OPEN, MOTION, TEMP], "camera_image": CAMERA},
+         _census_fixture([("binary_sensor", "door-open"), ("binary_sensor", "motion"), ("sensor", "temperature")], camera=True)),
+        ("entity-icon-name", 4, 2, "the entity card for a sensor with its own name and icon",
+         {"type": "entity", "entity": TEMP, "name": "Outside", "icon": "mdi:sun-thermometer"},
+         _census_fixture([("sensor", "temperature")])),
+        ("markdown-sections-full-width", 3, 2, "a markdown card of short paragraphs and a template, a full-width row in a section",
+         {"type": "markdown", "grid_options": {"columns": "full"}, "content":
+             "**Now:** solar, the grid meter and the home battery.\n\n**Next:** the car charger and the heat pump.\n\n"
+             "The house draws {{ states('" + POWER + "') }} W right now."},
+         _census_fixture([("sensor", "power")])),
+        ("sensor-graph-line", 3, 3, "a sensor card's line graph with nothing else set",
+         *(lambda c, fx: ({"type": "sensor", "entity": c["entity"], "graph": "line"}, fx))(*_hand("sensor-graph"))),
+        ("auto-entities-include-sorted-titled", 3, 2, "auto-entities by two entity id patterns, sorted by name, into a titled entities card, header toggle off",
+         {"type": "custom:auto-entities", "card": {"type": "entities", "show_header_toggle": False, "title": "House"},
+          "filter": {"include": [{"entity_id": "input_boolean.house_*"}, {"entity_id": "script.house_*"}]}, "sort": {"method": "name"}},
+         _census_fixture([], [VACATION, GUEST, GOOD_NIGHT, NIGHT, QUIET])),
+        ("bubble-separator-name", 3, 2, "a Bubble Card separator with only a name",
+         {"type": "custom:bubble-card", "card_type": "separator", "name": "Today and tomorrow"},
+         {"states": {}}),
+    ]
+
+
+# ---- the census's most common island shapes
+
+# Why: the cards Vitro hands to its island web view are where island integration breaks: the island's size and slot,
+# card_mod reaching into the card, HA's variables and themes. These are the most common shapes in the same sample that
+# the strict rule sends to an island and the harness can draw (Mushroom with card_mod, mini-graph-card,
+# mini-media-player, bar-card, Bubble Card): every shape with 6 or more configs, and the one with 3 or more from 2 or
+# more dashboards. Each case draws its islands for real (`"islands": true`). Each rebuilt card_mod sheet keeps the part
+# that sends the sample's card to an island (a selector inside the card, a left border on a Mushroom card).
+
+MOD_NAV = {"style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; "
+                    "padding: 8px 2px !important; }\n"
+                    "mushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--primary-color) !important; "
+                    "--icon-size: 24px !important; }\n"
+                    "mushroom-state-info { text-align: center !important; }\n"
+                    ".container .primary { color: var(--primary-color) !important; font-size: 11px !important; font-weight: 500 !important; "
+                    "line-height: 1.2 !important; }\n"}
+MOD_NAV_MUTED = {"style": MOD_NAV["style"].replace("var(--primary-color)", "var(--secondary-text-color)")}
+MOD_STAT = {"style": "ha-card {\n  background: var(--card-background-color) !important;\n  border: 1px solid var(--divider-color) !important;\n"
+                     "  border-radius: 16px !important;\n  box-shadow: none !important;\n  padding: 16px !important;\n}\n"
+                     "mushroom-shape-icon { display: none !important; }\n"
+                     "mushroom-state-info { padding-left: 0 !important; width: 100% !important; }\n"
+                     "mushroom-state-info > div {\n  display: flex !important;\n  flex-direction: column-reverse !important;\n  gap: 6px !important;\n}\n"
+                     ".container .primary {\n  font-size: 28px !important;\n  font-weight: 400 !important;\n  line-height: 1 !important;\n"
+                     "  white-space: normal !important;\n}\n"
+                     ".container .secondary {\n  font-size: 11px !important;\n  font-weight: 500 !important;\n  letter-spacing: 0.08em !important;\n"
+                     "  text-transform: uppercase !important;\n}\n"}
+MOD_TINT_STRIPE = {"style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"}
+MOD_TINT_HEADER = {"style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\npadding: 4px 8px;\n}\n"}
+MOD_TITLE = {"style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n"
+                      "  padding: 12px 4px 4px !important;\n}\n.header { padding: 0 !important; }\n"
+                      ".title {\n  font-weight: 400 !important;\n  font-size: 24px !important;\n  letter-spacing: -0.01em !important;\n"
+                      "  color: var(--primary-text-color) !important;\n  margin: 0 !important;\n}\n"}
+MOD_TITLE_SUB = {"style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n"
+                          "  padding: 16px 4px 12px !important;\n}\n.header { padding: 0 !important; gap: 4px !important; }\n"
+                          ".title {\n  font-weight: 400 !important;\n  font-size: clamp(30px, 6vw, 44px) !important;\n  line-height: 1.05 !important;\n"
+                          "  margin: 0 !important;\n}\n"
+                          ".subtitle {\n  font-size: 14px !important;\n  color: var(--secondary-text-color) !important;\n  line-height: 1.5 !important;\n"
+                          "  margin: 0 !important;\n}\n"}
+MOD_NAV_BAR = {"style": ":host {\n  display: block;\n  margin-top: 16px;\n  background: rgba(30, 30, 30, 0.85);\n"
+                        "  border: 1px solid var(--divider-color);\n  border-radius: 20px;\n  padding: 4px 6px;\n}\n"}
+MOD_ALERT_INNER = {"style": "ha-card {\n  background: rgba(200, 100, 60, 0.15) !important;\n  border: 1px solid var(--primary-color) !important;\n"
+                            "  border-radius: 16px !important;\n  box-shadow: none !important;\n}\n"
+                            ".container .primary {\n  font-size: 18px !important;\n}\n"}
+MOD_GRAPH = {"style": ".state {\n  flex-wrap: wrap !important;\n}\n.state__uom {\n  overflow: unset !important;\n}\n"
+                      "ha-card {\n  --ha-card-background: rgba(80, 80, 80, 0.06);\n}\n"}
+
+
+def _nav(name, icon, mod):
+    return {"type": "custom:mushroom-template-card", "primary": name, "icon": icon, "layout": "vertical", "card_mod": copy.deepcopy(mod)}
+
+
+def _wave(fx, eid, lo, hi, period="24h", step="10m", decimals=1, phase=0.0):
+    """A smooth history for [eid], its state put where the wave is at the home's now, as `fakehome.py sync` writes it
+    (one timeline: the card's state and its graph's last point agree)."""
+    fx.setdefault("history", {})[eid] = {"wave": {"min": lo, "max": hi, "period": period, "step": step, "decimals": decimals, "phase": phase}}
+    import fakehome  # noqa: PLC0415  (the fake HA's own series; only these cases need it)
+    with open(os.path.join(os.path.dirname(CORPUS), "home.json"), encoding="utf-8") as fh:
+        fakehome.set_home(json.load(fh))
+    s = fakehome.Series(eid, fx["history"][eid])
+    fx["states"][eid]["state"] = s.value(fakehome.NOW)
+    fx["states"][eid]["last_changed"] = round(s.last_change(fakehome.NOW) - fakehome.NOW)
+    return fx
+
+
+def _attrs(fx, eid, **attrs):
+    """[fx] with more attributes on [eid]'s state."""
+    fx["states"][eid]["attributes"].update(attrs)
+    return fx
+
+
+def _mushroom_light(e, name):
+    return {"type": "custom:mushroom-light-card", "entity": e, "name": name, "layout": "horizontal", "fill_container": True,
+            "show_brightness_control": True}
+
+
+def census_islands():
+    return [
+        ("mushroom-template-cardmod-nav-vertical", 36, 1, "a vertical Mushroom template card with only an icon and a name, card_mod making it a bare navigation button",
+         _nav("Rooms", "mdi:floor-plan", MOD_NAV), {"states": {}}),
+        ("mushroom-template-cardmod-stat", 16, 1, "a Mushroom template card of a templated value over a label, its empty icon hidden by card_mod",
+         {"type": "custom:mushroom-template-card", "primary": "{{ states('" + POWER + "') }} W", "secondary": "Solar", "icon": "",
+          "card_mod": copy.deepcopy(MOD_STAT)},
+         _census_fixture([("sensor", "power")])),
+        ("mushroom-template-cardmod-horizontal-stripe", 16, 1, "a horizontal Mushroom template card with a colored icon and template text, card_mod tinting it with a left stripe",
+         {"type": "custom:mushroom-template-card", "primary": "Water the plants", "secondary": "{{ states('" + BATTERY + "') }} % left in the tank",
+          "icon": "mdi:watering-can", "icon_color": "yellow", "layout": "horizontal", "card_mod": copy.deepcopy(MOD_TINT_STRIPE)},
+         _census_fixture([("sensor", "battery-low")])),
+        ("mushroom-title-cardmod", 14, 1, "a Mushroom title card whose card_mod clears its card and restyles the title inside it",
+         {"type": "custom:mushroom-title-card", "title": "Today", "card_mod": copy.deepcopy(MOD_TITLE)}, {"states": {}}),
+        ("mini-media-player-bare", 12, 3, "mini-media-player for a playing speaker with nothing else set",
+         {"type": "custom:mini-media-player", "entity": MP_PLAYING}, _census_fixture([("media_player", "playing")])),
+        ("mini-media-player-cover", 10, 3, "mini-media-player for a paused speaker with its cover art as the background",
+         {"type": "custom:mini-media-player", "entity": MP_PAUSED, "artwork": "cover"}, _census_fixture([("media_player", "paused")])),
+        ("mini-graph-card-week-line-no-icon", 10, 1, "mini-graph-card of a week of one sensor, a point a day, no icon",
+         {"type": "custom:mini-graph-card", "entities": [{"entity": POWER}], "hours_to_show": 168, "name": "Load, last week",
+          "points_per_hour": 0.04, "show": {"graph": "line", "icon": False}},
+         _wave(_census_fixture([("sensor", "power")]), POWER, 400, 2200, period="72h", step="1h", phase=1.3)),
+        ("mini-graph-card-thresholds-24h", 9, 1, "mini-graph-card of a day of temperature colored by four thresholds, with a lower bound",
+         {"type": "custom:mini-graph-card", "name": "Lounge", "hours_to_show": 24, "points_per_hour": 4, "hour24": True, "lower_bound": 15,
+          "entities": [{"entity": TEMP, "index": 0}], "color_thresholds": [
+              {"color": "#990000", "value": 26}, {"color": "#996600", "value": 24}, {"color": "#009900", "value": 20}, {"color": "#006699", "value": 16}]},
+         _wave(_census_fixture([("sensor", "temperature")]), TEMP, 18.2, 23.6, step="15m", decimals=2, phase=4.4)),
+        ("mini-media-player-full-cover-progress-source", 8, 1, "mini-media-player for a TV with full-cover art and a border, its progress and source shown",
+         {"type": "custom:mini-media-player", "entity": MP_PLAYING, "icon": "mdi:television", "artwork_border": True, "artwork": "full-cover",
+          "show_source": True, "show_progress": True},
+         _attrs(_census_fixture([("media_player", "playing")]), MP_PLAYING, source="Turntable", source_list=["Radio", "Turntable", "TV audio"])),
+        ("bar-card-split-inside-severity", 8, 1, "bar-card for a battery, split from the center, its blank title inside and HA's badge colors by severity",
+         {"type": "custom:bar-card", "entity": BATTERY, "align": "center-split", "title": " ", "title_position": "inside", "height": "24px",
+          "padding": "0px", "severity": [{"value": 30, "color": "var(--label-badge-red)"}, {"value": 70, "color": "var(--label-badge-yellow)"},
+                                         {"value": 100, "color": "var(--label-badge-green)"}]},
+         _census_fixture([("sensor", "battery-low")])),
+        ("mini-graph-card-cardmod-big-state", 8, 1, "mini-graph-card with a large state, a thick accent line, no icon and card_mod on its state and card",
+         {"type": "custom:mini-graph-card", "entities": [TEMP], "name": "Inside", "font_size": 80, "height": 50, "line_color": "var(--accent-color)",
+          "line_width": 8, "show": {"icon": False}, "card_mod": copy.deepcopy(MOD_GRAPH)},
+         _wave(_census_fixture([("sensor", "temperature")]), TEMP, 19.6, 23.4, decimals=2, phase=2.0)),
+        ("mini-graph-card-thresholds-extrema-style", 8, 1, "mini-graph-card animated, colored by thresholds, with its extremes and a legacy `style` sheet",
+         {"type": "custom:mini-graph-card", "style": "ha-card {\n  background-color: rgba(40, 40, 40, 0.5);\n  border-radius: 12px;\n}\n",
+          "hours_to_show": 24, "points_per_hour": 0.5, "animate": True, "hour24": True, "show": {"extrema": True, "name_adaptive_color": True},
+          "color_thresholds": [{"value": 0, "color": "#336699"}, {"value": 18, "color": "#999900"}, {"value": 27, "color": "#993333"}],
+          "entities": [TEMP]},
+         _wave(_census_fixture([("sensor", "temperature")]), TEMP, 17.1, 24.8, decimals=2, phase=0.7)),
+        ("vertical-stack-markdown-mushroom-cardmod", 8, 1, "a vertical stack of a card_mod markdown header over Mushroom entity and template cards with card_mod stripes",
+         {"type": "vertical-stack", "cards": [
+             {"type": "markdown", "content": "**Pond pump**", "card_mod": copy.deepcopy(MOD_TINT_HEADER)},
+             {"type": "custom:mushroom-entity-card", "entity": GUEST, "name": "Auto", "icon": "mdi:autorenew", "layout": "horizontal",
+              "card_mod": copy.deepcopy(MOD_TINT_STRIPE)},
+             {"type": "custom:mushroom-template-card", "primary": "Run now", "secondary": "{{ states('" + BOOST + "') | int }} min",
+              "icon": "mdi:play-circle", "icon_color": "yellow", "layout": "horizontal", "card_mod": copy.deepcopy(MOD_TINT_STRIPE)},
+             {"type": "custom:mushroom-template-card", "primary": "Water level", "secondary": "{{ states('" + HUMIDITY + "') }} %",
+              "icon": "mdi:waves", "icon_color": "grey", "layout": "horizontal", "card_mod": copy.deepcopy(MOD_TINT_STRIPE)}]},
+         _census_fixture([], [GUEST, BOOST, HUMIDITY])),
+        ("mushroom-entity-cardmod-horizontal-stripe", 8, 1, "a horizontal Mushroom entity card with its own name and icon, card_mod tinting it with a left stripe",
+         {"type": "custom:mushroom-entity-card", "entity": QUIET, "name": "Quiet", "icon": "mdi:bell-sleep", "layout": "horizontal",
+          "card_mod": copy.deepcopy(MOD_TINT_STRIPE)},
+         _census_fixture([], [QUIET])),
+        ("mini-graph-card-two-axes-labels", 8, 1, "mini-graph-card of temperature and humidity on two axes, both labeled, with minimum ranges",
+         {"type": "custom:mini-graph-card", "name": "Lounge climate", "points_per_hour": 6, "entities": [
+             {"entity": TEMP, "name": "Temperature"}, {"entity": HUMIDITY, "name": "Humidity", "y_axis": "secondary"}],
+          "min_bound_range": 5, "min_bound_range_secondary": 2, "show": {"labels": True, "labels_secondary": True}},
+         _wave(_wave(_census_fixture([("sensor", "temperature")], [HUMIDITY]), TEMP, 19.9, 22.8, decimals=2, phase=3.1),
+               HUMIDITY, 58, 74, step="20m", decimals=0, phase=0.4)),
+        ("mini-graph-card-bounds-small", 7, 1, "a short mini-graph-card of a battery between fixed bounds, with a small state",
+         {"type": "custom:mini-graph-card", "height": 60, "font_size": 60, "lower_bound": 0, "upper_bound": 100, "line_width": 2,
+          "entities": [{"entity": BATTERY, "name": "Remote"}]},
+         _timeline(_census_fixture([("sensor", "battery-low")]), BATTERY, ("-24h", "19"), ("-17h", "17"), ("-9h", "14"), ("-2h", "12"))),
+        ("bubble-separator-large-sub-buttons", 7, 1, "a large Bubble Card separator with an icon and three sub-buttons",
+         {"type": "custom:bubble-card", "card_type": "separator", "name": "Bedroom", "icon": "mdi:bed-double", "card_layout": "large",
+          "sub_button": [{"entity": TEMP, "show_state": True, "show_background": False, "name": "Temperature"},
+                         {"entity": DOOR_SHUT, "show_name": False, "icon": "", "name": "Door"},
+                         {"entity": MOTION, "icon": "mdi:motion-sensor", "name": "Motion"}],
+          "modules": ["default"]},
+         _census_fixture([("sensor", "temperature"), ("binary_sensor", "door-closed"), ("binary_sensor", "motion")])),
+        ("mini-media-player-speaker-group", 7, 1, "mini-media-player with cover art, its icon and power button hidden, and a speaker group",
+         {"type": "custom:mini-media-player", "entity": MP_PLAYING, "artwork": "cover", "hide": {"icon": True, "power": True},
+          "speaker_group": {"platform": "sonos", "show_group_count": True, "entities": [
+              {"entity_id": MP_PLAYING, "name": "Den"}, {"entity_id": MP_PAUSED, "name": "Kitchen"}, {"entity_id": MP_IDLE, "name": "Bedroom"}]}},
+         _census_fixture([("media_player", "playing"), ("media_player", "paused"), ("media_player", "idle")])),
+        ("mushroom-title-cardmod-subtitle", 6, 1, "a Mushroom title card with a template subtitle, card_mod clearing its card and sizing the title by the viewport",
+         {"type": "custom:mushroom-title-card", "title": "Good evening",
+          "subtitle": "{{ states('" + WEATHER + "') | title }} · {{ state_attr('" + WEATHER + "', 'temperature') }} °C",
+          "card_mod": copy.deepcopy(MOD_TITLE_SUB)},
+         _census_fixture([("weather", "sunny")])),
+        ("horizontal-stack-cardmod-mushroom-nav", 6, 1, "a horizontal stack with card_mod on its host, holding four Mushroom navigation buttons with card_mod",
+         {"type": "horizontal-stack", "card_mod": copy.deepcopy(MOD_NAV_BAR), "cards": [
+             _nav("Home", "mdi:home", MOD_NAV), _nav("Rooms", "mdi:floor-plan", MOD_NAV_MUTED),
+             _nav("Energy", "mdi:lightning-bolt", MOD_NAV_MUTED), _nav("Cameras", "mdi:cctv", MOD_NAV_MUTED)]},
+         {"states": {}}),
+        ("mini-graph-card-weekly-bars", 6, 1, "mini-graph-card of a week's daily maximum as labeled bars, with its own icon, color and unit",
+         {"type": "custom:mini-graph-card", "entities": [WATERING], "name": "Watering, last week", "icon": "mdi:sprinkler",
+          "aggregate_func": "max", "hours_to_show": 168, "group_by": "date", "points_per_hour": 0.0416, "line_color": "#336699",
+          "show": {"graph": "bar", "labels": True}, "unit": "min"},
+         _timeline(_census_fixture([], [WATERING]), WATERING, ("-168h", "0"), ("-150h", "12"), ("-149h", "0"), ("-126h", "15"), ("-125h", "0"),
+                   ("-78h", "9"), ("-77h", "0"), ("-54h", "18"), ("-53h", "0"), ("-5h", "14"))),
+        ("conditional-mushroom-light-fill-brightness", 6, 1, "a conditional card on a light holding a Mushroom light card that fills its slot, with a brightness slider",
+         {"type": "conditional", "conditions": [{"condition": "state", "entity": L_DIM, "state": "on"}], "card": _mushroom_light(L_DIM, "Bedroom")},
+         _census_fixture([("light", "on-dimmed")])),
+        ("mushroom-light-fill-brightness", 6, 1, "a horizontal Mushroom light card that fills its slot, with a brightness slider",
+         _mushroom_light(L_COLOR, "Lounge"), _census_fixture([("light", "on-color")])),
+        ("mushroom-template-cardmod-alert-inner", 4, 2, "a Mushroom template card with a colored icon, card_mod tinting the card and sizing its primary line",
+         {"type": "custom:mushroom-template-card", "primary": "Bins go out tomorrow", "secondary": "Paper and plastic",
+          "icon": "mdi:delete-clock", "icon_color": "deep-orange", "card_mod": copy.deepcopy(MOD_ALERT_INNER)},
+         {"states": {}}),
     ]
 
 
 def census_cases():
     out = {}
-    for slug, n, dash, what, card, fx in census_shapes():
+    shapes = [(s, False) for s in census_shapes()] + [(s, True) for s in census_islands()]
+    for (slug, n, dash, what, card, fx), islands in shapes:
         # A refresh writes no reference while a stateful entity is in another state (sensors and the camera aside).
         expect = {e: s["state"] for e, s in fx.get("states", {}).items()
                   if not e.startswith(("sensor.", "camera.")) and not str(s["state"]).startswith("@")}
         out[f"x-census-{slug}"] = {
             "title": f"Census shape: {what} ({n} cards in {dash} dashboard{'s' if dash > 1 else ''} of the community sample)",
-            "generated": MARK, "frames": ["s1"], **({"expect": expect} if expect else {}), "card": card, "fixture": fx,
+            "generated": MARK, "frames": ["s1"],
+            # an island shape is drawn for real: its card's pinned script is a Lovelace resource and Chromium draws the island
+            **({"islands": True} if islands else {}),
+            **({"expect": expect} if expect else {}), "card": card, "fixture": fx,
         }
     return out
 

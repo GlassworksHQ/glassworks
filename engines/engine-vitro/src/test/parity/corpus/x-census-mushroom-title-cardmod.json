@@ -1,0 +1,19 @@
+{
+ "title": "Census shape: a Mushroom title card whose card_mod clears its card and restyles the title inside it (14 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "title": "Today",
+  "card_mod": {
+   "style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 12px 4px 4px !important;\n}\n.header { padding: 0 !important; }\n.title {\n  font-weight: 400 !important;\n  font-size: 24px !important;\n  letter-spacing: -0.01em !important;\n  color: var(--primary-text-color) !important;\n  margin: 0 !important;\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

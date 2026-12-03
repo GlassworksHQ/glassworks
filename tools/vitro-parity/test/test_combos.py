@@ -5,6 +5,7 @@ one Vitro draws has its references, and the 2026-11-28 miss (a card in an island
 is among them, drawn for real."""
 import json
 import os
+import re
 import sys
 import unittest
 
@@ -40,7 +41,7 @@ class CombosTest(unittest.TestCase):
 
     def test_the_census_shapes_are_on_the_s1_and_nest_cards(self):
         cases = C.census_cases()
-        self.assertTrue(25 <= len(cases) <= 40, len(cases))
+        self.assertTrue(60 <= len(cases) <= 90, len(cases))
         for cid, case in cases.items():
             self.assertEqual(case["frames"], ["s1"], cid)
             self.assertEqual(case["generated"], C.MARK, cid)
@@ -50,6 +51,22 @@ class CombosTest(unittest.TestCase):
         text = json.dumps(cases)
         self.assertNotIn("http", text)
         self.assertNotIn("/api/", text)
+
+    def test_the_census_island_shapes_draw_their_islands(self):
+        islands = {f"x-census-{s[0]}" for s in C.census_islands()}
+        self.assertGreaterEqual(len(islands), 20)
+        cases = C.with_routes(C.census_cases(), None)
+        for cid, case in cases.items():
+            # an island shape is drawn for real, and the strict rule sends it to an island (its stamped route)
+            self.assertEqual(case.get("islands", False), cid in islands, cid)
+            if cid in islands:
+                self.assertEqual(case.get("route"), "island", f"{cid}: run ParityRoutesDumpTest, then combos.py --routes")
+        types = {t for cid in islands for t in re.findall(r'"type": "(custom:[^"]+)"', json.dumps(cases[cid]["card"]))}
+        self.assertLessEqual({"custom:mushroom-template-card", "custom:mini-graph-card", "custom:mini-media-player", "custom:bar-card",
+                              "custom:bubble-card"}, types)
+        # The capture's scrub refuses hex that could be part of a MAC, so the rebuilt shapes' colors are digits only.
+        added = json.dumps([s[4] for s in C.census_shapes_2() + C.census_islands()])
+        self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", added), re.findall(r"#[0-9]{3,8}\b", added))
 
     def test_the_dashboards_run_on_every_frame(self):
         for cid, case in C.dashboard_cases().items():

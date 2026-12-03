@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Group the census sample's card configs by shape, and rank the shapes Vitro draws natively that the parity corpus
-has no case for (docs/research/vitro-device-parity.md#cases-from-the-census-samples-common-shapes-2026-12-02).
+"""Group the census sample's card configs by shape, and rank the shapes Vitro draws natively (or, with `--route island`,
+hands to an island) that the parity corpus has no case for
+(docs/research/vitro-device-parity.md#cases-from-the-census-samples-common-shapes-2026-12-02, and
+#the-census-samples-next-tier-and-its-island-shapes-2026-12-02).
 
 Touches: reads the sample (fetched by sample.py, outside the repo) and this repo's parity corpus. `scratch` writes one
 temporary case per config into ANOTHER worktree's corpus, which you remove afterwards: the sample's configs never touch
@@ -10,7 +12,7 @@ this checkout. `rank` prints counts and shapes only. No network, no HA, no devic
   (cd SCRATCH && ./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \\
       '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=SAMPLE/shape-routes.json)
   git worktree remove --force SCRATCH
-  python3 tools/vitro-census/shapes.py rank SAMPLE [--top 60] [--skip x-census-]
+  python3 tools/vitro-census/shapes.py rank SAMPLE [--top 60] [--skip x-census-] [--route island]
 
 Why the scratch worktree: a config is native only if the strict compat rule says so for its whole view, and the one
 place that rule runs is ParityRoute, over the corpus's cases. CensusLocalTest's verdict only says whether a card goes to
@@ -123,14 +125,17 @@ def scratch(sample, worktree):
     print(f"{len(ids)} temporary cases in {folder}")
 
 
-def rank(sample, top=60, skip=None):
+def rank(sample, top=60, skip=None, want="native"):
+    """The shapes the strict rule routes [want] (`native`, or `island`: a card Vitro builds in an island at any depth),
+    that the harness can draw and the corpus has no case for. An island shape counts as covered only by a case that
+    draws its islands for real (`"islands": true`): without it the corpus compares Vitro's native fallback."""
     rows = configs(sample)
     with open(os.path.join(sample, "shape-ids.json")) as f:
         ids = json.load(f)
     with open(os.path.join(sample, "shape-routes.json")) as f:
         route = {ids[c]: v["route"] for c, v in json.load(f).items()}
     ptype = {r["id"]: r["card"].get("type") for r in rows}
-    native = [r for r in rows if route[r["id"]] == "native"]
+    native = [r for r in rows if route[r["id"]] == want]
     drawable = [r for r in native if all(not t.startswith("custom:") or t.startswith(PINNED) for t in _types(r["card"]))]
     alone = [r for r in drawable if ptype.get(r["parent"]) not in ("custom:auto-entities", "entity-filter")]
     have = set()
@@ -150,6 +155,8 @@ def rank(sample, top=60, skip=None):
             continue
         with open(f) as fh:
             case = json.load(fh)
+        if want == "island" and not case.get("islands"):
+            continue
         walk(case.get("card"))
         walk((case.get("view_config") or {}).get("cards"))
         walk((case.get("view_config") or {}).get("sections"))
@@ -158,7 +165,7 @@ def rank(sample, top=60, skip=None):
         s = shape(r["card"])
         count[s] += 1
         dash[s].add(r["id"].split("#")[0])
-    print(f"{len(rows)} configs: {len(native)} native ({collections.Counter(route.values())}), {len(drawable)} drawable "
+    print(f"{len(rows)} configs: {len(native)} {want} ({collections.Counter(route.values())}), {len(drawable)} drawable "
           f"by the harness, {len(alone)} standalone in {len(count)} shapes; the corpus has {sum(s in have for s in count)} "
           f"of them ({sum(n for s, n in count.items() if s in have)} configs)")
     print("configs  dashboards  shape (no corpus case)")
@@ -172,6 +179,6 @@ if __name__ == "__main__":
         scratch(os.path.expanduser(a[1]), a[2])
     elif len(a) >= 2 and a[0] == "rank":
         rank(os.path.expanduser(a[1]), int(a[a.index("--top") + 1]) if "--top" in a else 60,
-             a[a.index("--skip") + 1] if "--skip" in a else None)
+             a[a.index("--skip") + 1] if "--skip" in a else None, a[a.index("--route") + 1] if "--route" in a else "native")
     else:
         print(__doc__)
