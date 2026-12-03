@@ -126,6 +126,127 @@ class CardModAndOverlayTest {
     }
 
     @Test
+    fun parsesEachSideOfTheBorderAsTheCascadeLeavesIt() {
+        val orange = 0xFFFF9800.toInt()
+        // HA's named colors (`red` is #f44336).
+        val red = ThemeResolver.parseColor("red")!!
+        val blue = ThemeResolver.parseColor("blue")!!
+        fun sides(css: String, vars: Map<String, String> = emptyMap()) = ThemeResolver.parseCardMod(css, vars).borderSides!!
+        // The census's stripe: the left side alone; every other part is HA's own rule's (null), and so is the border.
+        val stripe = ThemeResolver.parseCardMod("ha-card { border-left: 4px solid var(--accent-color); }", mapOf("accent-color" to "#ff9800"))
+        assertEquals(dev.glassworks.engine.vitro.theme.CardModBorderSide(4f, "solid", orange), stripe.borderSides!!.left)
+        for (s in listOf(stripe.borderSides!!.top, stripe.borderSides!!.right, stripe.borderSides!!.bottom)) {
+            assertEquals(dev.glassworks.engine.vitro.theme.CardModBorderSide(), s)
+        }
+        assertNull(stripe.borderWidthDp)
+        assertNull(stripe.borderColor)
+        // One border all round alone keeps the one-border path.
+        assertNull(ThemeResolver.parseCardMod("ha-card { border: 2px solid red; border-width: 3px; }").borderSides)
+        // A shorthand sets what it doesn't name to its initial value: no style is none, no width medium (3 px), no
+        // color currentcolor (the card's `color`, else the theme's text color).
+        assertEquals("none", sides("ha-card { border-left: 4px red }").left.style)
+        assertEquals(3f, sides("ha-card { border-left: solid red }").left.widthDp)
+        assertEquals(0xFF112233.toInt(), sides("ha-card { color: #112233; border-left: 4px solid }").left.color)
+        assertEquals(0xFFE1E1E1.toInt(), sides("ha-card { border-left: 4px solid }", mapOf("primary-text-color" to "#e1e1e1")).left.color)
+        // The longhands and shorthands compete per side and part: the later wins, `!important` first.
+        val mixed = sides("ha-card { border: 1px solid blue; border-left: 4px solid red; border-left-width: 6px; border-top-width: 2px !important; border-top: 5px solid red; }")
+        assertEquals(dev.glassworks.engine.vitro.theme.CardModBorderSide(6f, "solid", red), mixed.left)
+        assertEquals(dev.glassworks.engine.vitro.theme.CardModBorderSide(2f, "solid", red), mixed.top)
+        assertEquals(dev.glassworks.engine.vitro.theme.CardModBorderSide(1f, "solid", blue), mixed.right)
+        // A shorthand after a side's longhand resets it.
+        assertEquals(1f, sides("ha-card { border-left-width: 6px; border: 1px solid blue; border-left-color: red }").left.widthDp)
+        // Up to four values for top, right, bottom and left; the width keywords.
+        val four = sides("ha-card { border-width: thin medium thick 4px; border-style: solid none; border-color: red blue; }")
+        assertEquals(listOf(1f, 3f, 5f, 4f), four.sides.map { it.widthDp })
+        assertEquals(listOf("solid", "none", "solid", "none"), four.sides.map { it.style })
+        assertEquals(listOf(red, blue, red, blue), four.sides.map { it.color })
+        // `border-left: none` and an invalid declaration (dropped before the cascade, as CSS drops it).
+        assertEquals("none", sides("ha-card { border-left: none }").left.style)
+        assertEquals(6f, sides("ha-card { border-left-width: 6px; border-left-width: wide; }").left.widthDp)
+    }
+
+    /** A plain card's surface whose padding is readable side by side, left, top, right, bottom. */
+    private fun CardSurface.paddings() = listOf(paddingLeft, paddingTop, paddingRight, paddingBottom)
+
+    @Test
+    fun aSideBorderInsetsTheContentByItsOwnWidth() {
+        val surface = object : CardSurface(context(EntityStore())) {}
+        surface.setPadding(10, 10, 10, 10)
+        val theme = borderPx(1f)
+        assertEquals(List(4) { 10 + theme }, surface.paddings())
+        // The census's stripe: 4 px on the left, HA's 1 px on the others, the content inside each.
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; }")
+        val stripe = borderPx(4f)
+        assertEquals(listOf(10 + stripe, 10 + theme, 10 + theme, 10 + theme), surface.paddings())
+        assertArrayEquals(intArrayOf(stripe, theme, theme, theme), surface.contentInsets)
+        assertArrayEquals(intArrayOf(stripe, theme, theme, theme), surface.drawnBorderSides)
+        val d = surface.background as dev.glassworks.engine.vitro.ui.HaCardDrawable
+        assertArrayEquals(intArrayOf(stripe, theme, theme, theme), d.borderSides)
+        // A card_mod padding sits inside it too (`padding: 4px 12px`).
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; padding: 4px 12px; }")
+        val px4 = borderPx(4f)
+        val px12 = (12 * activity.resources.displayMetrics.density).toInt()
+        assertEquals(listOf(px12 + stripe, px4 + theme, px12 + theme, px4 + theme), surface.paddings())
+        // A side of none is no border there, and the content moves out to the card's edge on that side.
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; border-right-style: none; }")
+        assertArrayEquals(intArrayOf(stripe, theme, 0, theme), surface.contentInsets)
+        // Sides that come out alike are one border again.
+        surface.applyStyleCss("ha-card { border-left-width: 1px; }")
+        assertNull((surface.background as dev.glassworks.engine.vitro.ui.HaCardDrawable).borderSides)
+        assertArrayEquals(IntArray(4) { theme }, surface.contentInsets)
+        // A template that drops the rule: the theme's border all round, and the padding it started with.
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; }")
+        surface.applyStyleCss("")
+        assertEquals(List(4) { 10 + theme }, surface.paddings())
+    }
+
+    /**
+     * The census's Markdown header (`x-census-vertical-stack-markdown-glance-cardmod`): HA puts "Humidity" 32 px in
+     * from the card's left (the 4 px stripe, `padding: 4px 12px`, ha-markdown's 16 px) and 29 px from its right (HA's
+     * 1 px border), where Vitro had 1 px on both sides: the text box 3 px right and 3 px narrower than Vitro's.
+     */
+    @Test
+    fun aMarkdownCardsTextSitsInsideItsStripe() {
+        val cfg = card(
+            """{"type": "markdown", "content": "**Humidity**", "card_mod": {"style": ${JSONObject.quote(
+                "ha-card { background: var(--secondary-background-color); border-left: 4px solid var(--accent-color); padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }",
+            )}}}""",
+        )
+        val md = dev.glassworks.engine.vitro.cards.MarkdownCardView(context(EntityStore()), cfg)
+        md.applyCardMod(cfg)
+        val dp = activity.resources.displayMetrics.density
+        md.measure(View.MeasureSpec.makeMeasureSpec((498 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        md.layout(0, 0, md.measuredWidth, md.measuredHeight)
+        val text = md.all().filterIsInstance<android.widget.TextView>().first { "Humidity" in it.text.toString() }
+        val box = android.graphics.Rect(0, 0, text.width, text.height)
+        md.offsetDescendantRectToMyCoords(text, box)
+        val inside = (12 + 16) * dp
+        assertEquals(borderPx(4f) + inside, box.left.toFloat(), 1f)
+        assertEquals(borderPx(1f) + inside, (md.width - box.right).toFloat(), 1f)
+    }
+
+    @Test
+    fun anOuterEdgeCardDrawsItsSidesButKeepsItsContentAtTheEdge() {
+        val surface = OuterEdgeSurface(context(EntityStore()))
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; }")
+        assertArrayEquals(intArrayOf(borderPx(4f), borderPx(1f), borderPx(1f), borderPx(1f)), surface.drawnBorderSides)
+        assertArrayEquals(IntArray(4), surface.contentInsets)
+    }
+
+    @Test
+    fun aSeamlessCardKeepsItsSideBorderSquareAndUnfilled() {
+        val surface = object : CardSurface(context(EntityStore())) {}
+        surface.applyStyleCss("ha-card { border-left: 4px solid #ff9800; }")
+        surface.makeSeamless()
+        val d = surface.background as dev.glassworks.engine.vitro.ui.HaCardDrawable
+        assertArrayEquals(intArrayOf(borderPx(4f), borderPx(1f), borderPx(1f), borderPx(1f)), d.borderSides)
+        assertEquals(0f, d.cornerRadius)
+        assertArrayEquals(intArrayOf(borderPx(4f), borderPx(1f), borderPx(1f), borderPx(1f)), surface.contentInsets)
+    }
+
+    private fun borderPx(css: Float) = CardSurface.borderPx(css, activity.resources.displayMetrics.density)
+
+    @Test
     fun parsesMultiValuePaddingAndGapAndViewPadding() {
         val two = ThemeResolver.parseCardMod("ha-card { padding: 16px 10px; gap: 14px; }")
         assertEquals(dev.glassworks.engine.vitro.theme.EdgeInsetsDp(10f, 16f, 10f, 16f), two.paddingInsets)

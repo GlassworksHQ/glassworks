@@ -59,8 +59,46 @@ class HaCardDrawable : GradientDrawable {
     private val pathBounds = Rect()
     private var pathsDirty = true
 
+    /**
+     * A border whose sides differ ([setBorderSides]): widths in px and colors, left, top, right, bottom. Null for one
+     * border all round ([setStroke]).
+     */
+    private var sideWidths: IntArray? = null
+    private var sideColors: IntArray? = null
+    private val sidePaths = Array(4) { Path() }
+    private val sideClip = Path()
+
     /** True while this paints the CSS boxes itself: a solid fill, a solid border and a rectangle. */
     private val css: Boolean get() = strokeWidth > 0 && solidFill && solidStroke && rectangle
+
+    /**
+     * A border whose sides differ, as CSS draws `border-left: 4px solid …` beside HA's 1 px border: [widths] in whole
+     * device px ([CardSurface.borderPx]) and [colors], each left, top, right, bottom. The ring lies between the border
+     * box and the padding box, whose corner radii are the outer ones less the adjoining sides' widths, each axis on its
+     * own (CSS Backgrounds 3, §5.2: a 12 px corner beside a 4 px left and a 1 px top border is 8 px across and 11 px
+     * down inside). Where two sides of different colors meet, the color changes on the line from the border box's
+     * corner to the padding box's (§5.4), an angle in proportion to the two widths. Any fill is drawn as before, under
+     * it. Null [widths] goes back to one border all round; a [setStroke] does too.
+     */
+    fun setBorderSides(widths: IntArray?, colors: IntArray?) {
+        if (widths == null || colors == null) {
+            sideWidths = null
+            sideColors = null
+        } else {
+            // GradientDrawable's own stroke off first: it comes back through [recordStroke], which drops any sides.
+            super.setStroke(0, Color.TRANSPARENT)
+            sideWidths = widths.copyOf(4)
+            sideColors = colors.copyOf(4)
+        }
+        pathsDirty = true
+        invalidateSelf()
+    }
+
+    /** The widths [setBorderSides] gave (left, top, right, bottom), or null for one border all round. */
+    val borderSides: IntArray? get() = sideWidths?.copyOf()
+
+    /** True while [setBorderSides] paints the border: a rectangle, with some side wider than 0. */
+    private val sided: Boolean get() = rectangle && sideWidths?.any { it > 0 } == true
 
     override fun setColor(argb: Int) {
         fill = argb
@@ -95,6 +133,12 @@ class HaCardDrawable : GradientDrawable {
     }
 
     private fun recordStroke(width: Int, color: Int, solid: Boolean) {
+        // One border all round takes the place of sides that differed (a seamless square, an error card's none).
+        if (sideWidths != null) {
+            sideWidths = null
+            sideColors = null
+            pathsDirty = true
+        }
         if (width != strokeWidth) pathsDirty = true
         strokeWidth = width
         stroke = color
@@ -147,6 +191,10 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun draw(canvas: Canvas) {
+        if (sided) {
+            drawSided(canvas)
+            return
+        }
         if (!css) {
             super.draw(canvas)
             return
@@ -175,7 +223,39 @@ class HaCardDrawable : GradientDrawable {
      */
     override fun getOutline(outline: Outline) {
         super.getOutline(outline)
-        if (css) outline.alpha = Color.alpha(fill) / 255f * (alpha / 255f)
+        if (css || sided && solidFill) outline.alpha = Color.alpha(fill) / 255f * (alpha / 255f)
+    }
+
+    /**
+     * The fill (a solid one over the border box, else GradientDrawable's own, its stroke off), then each side of the
+     * ring in its own color ([setBorderSides]). Sides of one color are one ring, with no seam where they meet.
+     */
+    private fun drawSided(canvas: Canvas) {
+        val b = bounds
+        if (b.isEmpty) return
+        if (pathsDirty || b != pathBounds) buildPaths(b)
+        val a = alpha
+        val filter = colorFilter
+        if (!solidFill) {
+            super.draw(canvas)
+        } else if (Color.alpha(fill) > 0) {
+            fillPaint.color = modulate(fill, a)
+            fillPaint.colorFilter = filter
+            canvas.drawPath(outer, fillPaint)
+        }
+        val colors = sideColors ?: return
+        ringPaint.colorFilter = filter
+        if (colors.all { it == colors[0] }) {
+            if (Color.alpha(colors[0]) == 0) return
+            ringPaint.color = modulate(colors[0], a)
+            canvas.drawPath(ring, ringPaint)
+            return
+        }
+        for (i in 0 until 4) {
+            if (Color.alpha(colors[i]) == 0 || sidePaths[i].isEmpty) continue
+            ringPaint.color = modulate(colors[i], a)
+            canvas.drawPath(sidePaths[i], ringPaint)
+        }
     }
 
     private fun buildPaths(b: Rect) {
@@ -183,15 +263,70 @@ class HaCardDrawable : GradientDrawable {
         pathsDirty = false
         val box = RectF(b)
         val outerRadii = cssRadii(box)
-        val w = strokeWidth.toFloat()
-        val inner = RectF(box.left + w, box.top + w, box.right - w, box.bottom - w)
+        // Left, top, right, bottom.
+        val sides = sideWidths?.takeIf { sided }
+        val w = sides?.map { it.toFloat() } ?: List(4) { strokeWidth.toFloat() }
+        val inner = RectF(box.left + w[0], box.top + w[1], box.right - w[2], box.bottom - w[3])
         outer.reset()
         outer.addRoundRect(box, outerRadii, Path.Direction.CW)
         ring.reset()
         ring.fillType = Path.FillType.EVEN_ODD
         ring.addRoundRect(box, outerRadii, Path.Direction.CW)
         if (inner.width() > 0f && inner.height() > 0f) {
-            ring.addRoundRect(inner, FloatArray(8) { (outerRadii[it] - w).coerceAtLeast(0f) }, Path.Direction.CW)
+            // Each corner's inner radii: across, less the side beside it; down, less the side above or below it.
+            // Corners: top-left (0, 1), top-right (2, 3), bottom-right (4, 5), bottom-left (6, 7).
+            val across = floatArrayOf(w[0], w[2], w[2], w[0])
+            val down = floatArrayOf(w[1], w[1], w[3], w[3])
+            val innerRadii = FloatArray(8) { i ->
+                val corner = i / 2
+                (outerRadii[i] - if (i % 2 == 0) across[corner] else down[corner]).coerceAtLeast(0f)
+            }
+            ring.addRoundRect(inner, innerRadii, Path.Direction.CW)
+        }
+        if (sides == null) return
+        // Each side's share of the ring, cut on the line from each outer corner through the padding box's corner. The
+        // ring reaches past that inner corner where the inner radii curve, so each line runs on into the box, as far as
+        // the largest radius (and never past the box's middle): side by side the corners' areas then meet on it.
+        val cx = box.centerX()
+        val cy = box.centerY()
+        val reach = outerRadii.max() + w.max() + 1f
+        // Corners clockwise from the top-left: the outer corner, the inner one, and the far point on their line.
+        val outerX = floatArrayOf(box.left, box.right, box.right, box.left)
+        val outerY = floatArrayOf(box.top, box.top, box.bottom, box.bottom)
+        val innerX = floatArrayOf(inner.left, inner.right, inner.right, inner.left)
+        val innerY = floatArrayOf(inner.top, inner.top, inner.bottom, inner.bottom)
+        val farX = FloatArray(4)
+        val farY = FloatArray(4)
+        for (c in 0 until 4) {
+            var dx = innerX[c] - outerX[c]
+            var dy = innerY[c] - outerY[c]
+            val len = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (len < 1e-3f) {
+                // No border at this corner: either way along the diagonal.
+                dx = cx - outerX[c]
+                dy = cy - outerY[c]
+            }
+            val n = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1e-3f)
+            var t = reach
+            if (dx != 0f) t = minOf(t, ((cx - innerX[c]) / (dx / n)).coerceAtLeast(0f))
+            if (dy != 0f) t = minOf(t, ((cy - innerY[c]) / (dy / n)).coerceAtLeast(0f))
+            farX[c] = innerX[c] + dx / n * t
+            farY[c] = innerY[c] + dy / n * t
+        }
+        // Left (corners 3 and 0), top (0, 1), right (1, 2), bottom (2, 3).
+        val corners = arrayOf(intArrayOf(3, 0), intArrayOf(0, 1), intArrayOf(1, 2), intArrayOf(2, 3))
+        for (i in 0 until 4) {
+            val p = sidePaths[i]
+            p.reset()
+            if (w[i] <= 0f) continue
+            val (a, b2) = corners[i].let { it[0] to it[1] }
+            sideClip.reset()
+            sideClip.moveTo(outerX[a], outerY[a])
+            sideClip.lineTo(farX[a], farY[a])
+            sideClip.lineTo(farX[b2], farY[b2])
+            sideClip.lineTo(outerX[b2], outerY[b2])
+            sideClip.close()
+            p.op(ring, sideClip, Path.Op.INTERSECT)
         }
     }
 

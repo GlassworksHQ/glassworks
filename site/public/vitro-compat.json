@@ -162,6 +162,32 @@
   "cardFontProperties": [
     "font-size"
   ],
+  "cardSideBorderProperties": [
+    "border-style",
+    "border-top",
+    "border-top-width",
+    "border-top-style",
+    "border-top-color",
+    "border-right",
+    "border-right-width",
+    "border-right-style",
+    "border-right-color",
+    "border-bottom",
+    "border-bottom-width",
+    "border-bottom-style",
+    "border-bottom-color",
+    "border-left",
+    "border-left-width",
+    "border-left-style",
+    "border-left-color"
+  ],
+  "noSideBorderTypes": [
+    "tile",
+    "toggle-group",
+    "shortcut",
+    "alert",
+    "iframe"
+  ],
   "stackProperties": [
     "padding",
     "padding-top",

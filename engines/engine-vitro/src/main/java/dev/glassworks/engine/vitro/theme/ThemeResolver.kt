@@ -103,7 +103,33 @@ data class CardModStyle(
     val marginInsets: EdgeInsetsDp? = null,
     /** `box-shadow` on the card as a native elevation in dp (`none` is 0), or null to keep the theme's. */
     val elevationDp: Float? = null,
+    /**
+     * The card's border side by side, once its card_mod sets one side apart from the others: a `border-left`,
+     * `border-top-width` or `border-style`, or a `border-width` or `border-color` of more than one value. Null when it
+     * sets none, and then [borderWidthDp] and [borderColor] are the whole border, as before.
+     */
+    val borderSides: CardModBorderSides? = null,
 )
+
+/**
+ * What a card's card_mod sets of one side of its border, as the cascade leaves it: each part null where no declaration
+ * sets it, so that HA's own `ha-card` rule gives it (`border-width: var(--ha-card-border-width, 1px); border-style:
+ * solid; border-color: var(--ha-card-border-color, var(--divider-color))`, frontend 20261125.1, `ha-card.ts`).
+ */
+data class CardModBorderSide(
+    /** The width in CSS px (`thin`, `medium` and `thick` are 1, 3 and 5). */
+    val widthDp: Float? = null,
+    /** The style keyword, lowercased (`solid`, `none`, `hidden`, `dashed`, …). */
+    val style: String? = null,
+    /** The color, `currentcolor` already the card's text color; null too for a color Vitro can't read. */
+    val color: Int? = null,
+)
+
+/** The four sides of a card's border as its card_mod sets them, in CSS order: top, right, bottom, left. */
+data class CardModBorderSides(val top: CardModBorderSide, val right: CardModBorderSide, val bottom: CardModBorderSide, val left: CardModBorderSide) {
+    /** The sides in CSS order. */
+    val sides: List<CardModBorderSide> get() = listOf(top, right, bottom, left)
+}
 
 /** HA's base theme (`color.globals`): the domains whose `--state-<domain>-active-color` it defines itself. */
 private val HA_BASE_ACTIVE: Map<String, Int> = mapOf(
@@ -1228,7 +1254,130 @@ object ThemeResolver {
                 left = prop("margin-left"),
             ),
             elevationDp = prop("box-shadow")?.let(::parseBoxShadowElevationDp),
+            borderSides = parseBorderSides(
+                declList,
+                resolve = { resolveValue(it, scope, 0) },
+                currentColor = prop("color")?.let(::parseColor) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
+            ),
         )
+    }
+
+    private val BORDER_SIDES = listOf("top", "right", "bottom", "left")
+
+    /** The declarations that set one side of the border apart from the others, or every side's style. */
+    private val SIDE_BORDER_NAMES: Set<String> = buildSet {
+        add("border-style")
+        for (s in BORDER_SIDES) {
+            add("border-$s")
+            add("border-$s-width")
+            add("border-$s-style")
+            add("border-$s-color")
+        }
+    }
+
+    /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px). */
+    private fun borderWidthTokenDp(token: String): Float? = when (token) {
+        "thin" -> 1f
+        "medium" -> 3f
+        "thick" -> 5f
+        else -> if (UNITLESS_ZERO.matches(token)) 0f
+            else if (BORDER_LENGTH.matches(token)) parseDimensionDp(token, -1f).takeIf { it >= 0f }
+            else null
+    }
+
+    /** One to four values for top, right, bottom and left, as `border-width` and `padding` spread them. */
+    private fun <T> fourSides(values: List<T>): List<T>? = when (values.size) {
+        1 -> List(4) { values[0] }
+        2 -> listOf(values[0], values[1], values[0], values[1])
+        3 -> listOf(values[0], values[1], values[2], values[1])
+        4 -> values
+        else -> null
+    }
+
+    /**
+     * The card's border side by side ([CardModStyle.borderSides]) from its declarations in source order ([decls], values
+     * with any `!important`), or null when none sets a side apart. Every border declaration takes part, as in the
+     * browser: `border`, `border-width`, `border-style` and `border-color` set all four sides, `border-left` and the
+     * others one, and for each side and part (width, style, color) the cascade's winner counts: an `!important`
+     * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
+     * initial value (`border-left: 4px red` has no style: none, so no border on that side; a missing width is
+     * `medium`, a missing color `currentcolor`, the card's text color [currentColor]). Declarations CSS would drop as
+     * invalid are left out ([borderDeclValid]).
+     */
+    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, currentColor: Int?): CardModBorderSides? {
+        fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
+        fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
+        val engaged = decls.any { (name, raw) ->
+            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1
+        }
+        if (!engaged) return null
+        // Per part (0 width, 1 style, 2 color) and side (CSS order): the winning value and its cascade key.
+        val win = Array(3) { arrayOfNulls<Any>(4) }
+        val key = Array(3) { arrayOfNulls<Pair<Boolean, Int>>(4) }
+        fun put(part: Int, side: Int, value: Any?, k: Pair<Boolean, Int>) {
+            val b = key[part][side]
+            if (b == null || k.first && !b.first || k.first == b.first && k.second > b.second) {
+                key[part][side] = k
+                win[part][side] = value
+            }
+        }
+        fun color(t: String): Int? = if (t == "currentcolor") currentColor else parseColor(t)
+        for ((index, decl) in decls.withIndex()) {
+            val (name, raw) = decl
+            if (name != "border" && name != "border-width" && name != "border-color" && name !in SIDE_BORDER_NAMES) continue
+            val k = IMPORTANT.containsMatchIn(raw) to index
+            val value = valueOf(raw)
+            val lower = value.lowercase(Locale.ROOT)
+            // A value still holding a var() (one the theme doesn't define) can't be read: it sets nothing here.
+            if (value.isEmpty() || "var(" in lower) continue
+            val t = tokens(value)
+            val side = BORDER_SIDES.indexOfFirst { name == "border-$it" || name.startsWith("border-$it-") }
+            when {
+                name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
+                    if (!borderDeclValid("border", value)) continue
+                    // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
+                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: 3f
+                    val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
+                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES }
+                    val col = if (c == null) currentColor else color(c)
+                    for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
+                        put(0, s, width, k)
+                        put(1, s, style, k)
+                        put(2, s, col, k)
+                    }
+                }
+                name == "border-width" -> {
+                    if (!borderDeclValid(name, value)) continue
+                    fourSides(t.map(::borderWidthTokenDp))?.forEachIndexed { s, w -> if (w != null) put(0, s, w, k) }
+                }
+                name == "border-style" -> {
+                    if (!t.all { it in BORDER_STYLES }) continue
+                    fourSides(t)?.forEachIndexed { s, v -> put(1, s, v, k) }
+                }
+                name == "border-color" -> {
+                    if (!borderDeclValid(name, value)) continue
+                    fourSides(t.map(::color))?.forEachIndexed { s, c -> put(2, s, c, k) }
+                }
+                name.endsWith("-width") -> {
+                    val w = t.singleOrNull()?.let(::borderWidthTokenDp) ?: continue
+                    put(0, side, w, k)
+                }
+                name.endsWith("-style") -> {
+                    val v = t.singleOrNull()?.takeIf { it in BORDER_STYLES } ?: continue
+                    put(1, side, v, k)
+                }
+                name.endsWith("-color") -> {
+                    if (t.size != 1 || !borderDeclValid("border-color", value)) continue
+                    put(2, side, color(t[0]), k)
+                }
+            }
+        }
+        fun side(s: Int) = CardModBorderSide(
+            widthDp = win[0][s] as Float?,
+            style = win[1][s] as String?,
+            color = win[2][s] as Int?,
+        )
+        return CardModBorderSides(side(0), side(1), side(2), side(3))
     }
 
     /**

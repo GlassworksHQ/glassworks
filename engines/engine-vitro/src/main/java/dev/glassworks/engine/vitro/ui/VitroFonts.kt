@@ -201,22 +201,40 @@ object VitroFonts {
 
     private val systemCache = HashMap<Int, Typeface>()
 
-    /** Roboto's light / regular / medium / bold for a CSS weight (family names every API level has). */
+    /**
+     * The Roboto face HA's page draws a CSS [weight] in ([systemFaceWeight]): thin, light, regular, medium, bold or
+     * black (family names every API level has: Android's fonts.xml aliases `sans-serif-thin` and `sans-serif-black`
+     * to Roboto at 100 and 900 since Lollipop).
+     */
     fun system(weight: Int): Typeface {
-        val bucket = when {
-            weight <= 350 -> 300
-            weight < 450 -> 400
-            weight < 550 -> 500
-            else -> 700
-        }
+        val bucket = systemFaceWeight(weight)
         return systemCache.getOrPut(bucket) {
             when (bucket) {
+                100 -> Typeface.create("sans-serif-thin", Typeface.NORMAL)
                 300 -> Typeface.create("sans-serif-light", Typeface.NORMAL)
                 400 -> Typeface.create("sans-serif", Typeface.NORMAL)
                 500 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                900 -> Typeface.create("sans-serif-black", Typeface.NORMAL)
                 else -> Typeface.create("sans-serif", Typeface.BOLD)
             }
         }
+    }
+
+    /**
+     * Which of Roboto's faces a CSS [weight] draws in on HA's page. HA's frontend declares Roboto at 100, 300, 400,
+     * 500, 700 and 900, each `local("Roboto <Face>")` before its own woff2 (frontend 20261125.1, the `@font-face` rules
+     * in its app bundle), so a weight past bold isn't bold: CSS takes the nearest face above it (Fonts 4, §5.2), Roboto
+     * Black, which a panel has as `/system/fonts/Roboto-Black.ttf`. A card_mod `font-weight: bold` around Markdown's
+     * `**…**` (`bolder`: 900) drew 10.3% lighter in Vitro's bold than in HA's black (census device run). Below 300 it's
+     * Roboto Thin the same way. Between them the buckets are Vitro's as before (whole hundreds are CSS's exactly).
+     */
+    fun systemFaceWeight(weight: Int): Int = when {
+        weight < 300 -> 100
+        weight <= 350 -> 300
+        weight < 450 -> 400
+        weight < 550 -> 500
+        weight <= 700 -> 700
+        else -> 900
     }
 }
 

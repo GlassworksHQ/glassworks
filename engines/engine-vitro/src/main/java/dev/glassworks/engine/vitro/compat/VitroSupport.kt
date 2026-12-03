@@ -272,6 +272,34 @@ object VitroSupport {
     /** Of [CARD_PROPERTIES]' typography cousins, the ones only [FONT_SIZE_TYPES] read. */
     val CARD_FONT_PROPERTIES: Set<String> = setOf("font-size")
 
+    /**
+     * A border side by side (`border-left: 4px solid var(--accent-color)`, the census's colored stripe), which Vitro
+     * draws on the card surface of the built-in cards ([drawsSideBorders]): each side its own width and color beside HA's default border,
+     * with the content inset by each side's width, as CSS lays out a card's content inside its border. Values are
+     * checked in [CardCompat] (solid, or none).
+     */
+    val CARD_SIDE_BORDER_PROPERTIES: Set<String> = setOf(
+        "border-style",
+        "border-top", "border-top-width", "border-top-style", "border-top-color",
+        "border-right", "border-right-width", "border-right-style", "border-right-color",
+        "border-bottom", "border-bottom-width", "border-bottom-style", "border-bottom-color",
+        "border-left", "border-left-width", "border-left-style", "border-left-color",
+    )
+
+    /**
+     * The built-in card types [CARD_SIDE_BORDER_PROPERTIES] aren't drawn on: every other one ([CORE_CARD_TYPES]) lays
+     * its content out inside the card's border as HA's does, so a wider side moves it. HA's tile (and the toggle group,
+     * shortcut and alert cards Vitro draws as its kin) fill the card with a container that runs a
+     * `--ha-card-border-width` past each edge (`margin: calc(-1 * var(--ha-card-border-width, 1px))`) whatever the
+     * sides' own widths, as Mushroom's cards do, which Vitro doesn't model; the iframe card's page is an island of its
+     * own. No custom card draws them either: on those a side border is still a reason to fall back, so a Mushroom card
+     * with a stripe keeps its island.
+     */
+    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "iframe")
+
+    /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
+    fun drawsSideBorders(type: String): Boolean = type in CORE_CARD_TYPES && type !in NO_SIDE_BORDER_TYPES
+
     /** A stack's `:host { }`: what Vitro applies around its children. */
     val STACK_PROPERTIES: Set<String> = setOf(
         "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",

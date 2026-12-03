@@ -4712,9 +4712,11 @@ internal class GlanceGrid(
     private fun snapIcons() {
         val card = generateSequence<android.view.ViewParent>(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull() ?: return
         val dp = ctx.dp
-        val border = card.contentInsetPx.toFloat()
+        // Each side's border: a card_mod `border-left` is wider than the right's.
+        val insets = card.contentInsets
+        val border = insets[0].toFloat()
         val cardW = (card.layoutParams as? HaGridLayout.LayoutParams)?.exactWidthCss?.takeIf { !it.isNaN() }?.let { it * dp } ?: card.width.toFloat()
-        val rowExact = cardW - 2f * border - 2f * 16f * dp
+        val rowExact = cardW - insets[0] - insets[2] - 2f * 16f * dp
         val icon24 = 24f * dp
         for (c in cells) {
             val icon = c.icon ?: continue

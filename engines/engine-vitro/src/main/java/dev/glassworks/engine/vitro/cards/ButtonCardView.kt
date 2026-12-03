@@ -831,9 +831,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun dispatchDraw(canvas: android.graphics.Canvas) {
-            val b = contentInsetPx
+            // Each side's border (left, top, right, bottom).
+            val b = contentInsets
             val save = canvas.save()
-            canvas.clipRect(b, b, width - b, height - b)
+            canvas.clipRect(b[0], b[1], width - b[2], height - b[3])
             super.dispatchDraw(canvas)
             canvas.restoreToCount(save)
         }

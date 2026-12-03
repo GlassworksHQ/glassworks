@@ -675,7 +675,8 @@ object CardCompat {
                 continue
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||
-                (name in VitroSupport.CARD_FONT_PROPERTIES && type in VitroSupport.FONT_SIZE_TYPES))
+                (name in VitroSupport.CARD_FONT_PROPERTIES && type in VitroSupport.FONT_SIZE_TYPES) ||
+                (name in VitroSupport.CARD_SIDE_BORDER_PROPERTIES && VitroSupport.drawsSideBorders(type)))
             val asStack = sheet == Sheet.STACK && name in VitroSupport.STACK_PROPERTIES
             val asCascade = cascade && (name in VitroSupport.CASCADE_PROPERTIES || name == "position" || name in OFFSETS)
             if (!asCard && !asStack && !asCascade) {
@@ -708,7 +709,9 @@ object CardCompat {
         notes: MutableSet<String>,
     ): String? = when (name) {
         "background", "background-image" -> backgroundProblem(value, allowGradient = true)
-        "border" -> if (SPACE.split(value).any { it in BORDER_STYLE_WORDS }) "isn't drawn natively (only solid borders)" else null
+        "border", "border-top", "border-right", "border-bottom", "border-left",
+        "border-style", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" ->
+            if (SPACE.split(value).any { it in BORDER_STYLE_WORDS }) "isn't drawn natively (only solid borders)" else null
         "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else "isn't drawn natively"
         "top", "right", "bottom", "left" -> when {
             // The overlay reads a pinned offset as px, dp, rem/em or %; `calc()` would put the card at the edge.
