@@ -1,0 +1,62 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.compat.ShortcutDefaults
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+
+/**
+ * HA 2026's `shortcut` card (`hui-shortcut-card`): a tile with an icon in `--tile-color` (the card's `color`, else
+ * `--primary-color`) and no disc, its `label` (else its action's default, [ShortcutDefaults]) and `description`. The
+ * whole card runs its actions, and is a button only when it has one.
+ */
+class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
+    HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
+    private val raw = config.raw
+    private val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
+    private val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+    private val defaults = ShortcutDefaults.of(raw.optJSONObject("tap_action")) ?: ShortcutDefaults.NONE
+
+    // hui-shortcut-card: `fixedInfoHeight = layout === "grid" && grid_options.rows !== "auto"`.
+    override val fixedInfoHeight: Boolean
+        get() = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") != "auto"
+
+    init {
+        val color = HaStateColor.cssColor(ctx, raw.optString("color", "").ifEmpty { null }) ?: ctx.theme.primaryColor
+        val label = raw.optString("label", "").ifEmpty { null } ?: defaultLabel()
+        val description = raw.optString("description", "").ifEmpty { null }
+        setLines(label, description)
+        paintIcon(raw.optString("icon", "").ifEmpty { null } ?: defaultIcon(), color, withDisc = false)
+        val doubleTap = ActionConfig.doubleTap(raw)
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+            isClickable = true
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            setOnClickListener { ctx.performAction(tap, null) }
+            bindHoldAction(hold, null)
+            bindDoubleTapAction(doubleTap, null)
+            VitroAccess.role(this, A11yRole.BUTTON)
+            contentDescription = label
+        }
+    }
+
+    private fun defaultLabel(): String = when (defaults.kind) {
+        "area" -> HaDisplay.areaName(defaults.label) ?: defaults.label
+        "device" -> HaDisplay.deviceName(defaults.label) ?: defaults.label
+        else -> defaults.label
+    }
+
+    private fun defaultIcon(): String =
+        if (defaults.kind == "area") HaDisplay.areaIcon(defaults.label) ?: defaults.icon else defaults.icon
+}
+
+// ---------------------------------------------------------------------------------------------
+// alert
+// ---------------------------------------------------------------------------------------------

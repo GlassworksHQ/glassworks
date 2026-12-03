@@ -192,7 +192,7 @@ With Vitro on, the S1 app and Glassworks for generic Android play Home Assistant
   layouts, for Vitro's native `custom:button-card`). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
   https://github.com/custom-cards/button-card at tag `v7.0.1` (`src/button-card.ts`, `src/helpers.ts`,
   `src/styles.ts`, `src/common/state_color.ts`) to Kotlin in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `ButtonCardView.kt`
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`
   and `ButtonCardGrid.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version
@@ -210,12 +210,12 @@ With Vitro on, the S1 app and Glassworks for generic Android play Home Assistant
   BSD-3-Clause and says what changed (`libs/ha-webrtc/NOTICE`).
 - **weather-card** (its layout, units and icon names, for Vitro's native `custom:weather-card`). MIT, Copyright (c)
   2019 Bram Kragten. Ported from https://github.com/bramkragten/weather-card at tag `v1.5.0` in
-  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HacsFastPathCards.kt`. The card's icons are
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/LegacyWeatherCard.kt`. The card's icons are
   not in the app: Vitro loads them from the address the card names, as the browser does.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
-  the same file, which stays under MIT.
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SwipeCard.kt`, which stays under MIT.
 
 ### Kotlin and AndroidX
 

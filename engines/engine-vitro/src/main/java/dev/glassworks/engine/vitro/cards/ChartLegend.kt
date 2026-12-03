@@ -1,0 +1,307 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** One legend entry: its color, name and (history graph) current value. */
+class LegendItem(val id: String, val name: String, val color: Int, val value: String?)
+
+/**
+ * `ha-chart-base`'s HTML legend: centered rows (8 px apart) of 24 px items, each a check-circle in the series color
+ * (18 px), the name (12 px) and its value in the secondary color; 12 px above it. On a touch screen
+ * ([VitroCardContext.touch], HA's `@media (pointer: coarse)`) the entries are 40 px high with no row gap and their
+ * toggle gets 11 px before it, so a finger can hit it; the chip keeps its 24 px. Collapsed, it shows only the
+ * entries that fit in two rows (three in a list under 450 px) and a "More (N)" chip after them
+ * (`LegendFitController`); the chip expands it to every
+ * entry and a "Less" chip. [expanded] starts from the card's `expand_legend`. Expanding or collapsing only lays the
+ * legend out again: the chart keeps its paths, unless a fixed slot gives it a new height.
+ */
+class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+    private val gap = 8f * ctx.dp
+    private val touch = ctx.touch
+
+    /** `row-gap`: none on a touch screen, else the 8 px gap. */
+    private val rowGap = if (touch) 0f else gap
+    var onLabel: ((String) -> Unit)? = null
+
+    /** Whether every entry shows (`expandLegend`). */
+    var expanded: Boolean = false
+        set(v) { if (field != v) { field = v; updateChip(); requestLayout() } }
+
+    /** Whether the legend keeps its 12 px top padding with no entries (HA's legend element with an empty list). */
+    var padWhenEmpty: Boolean = false
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
+    /** Called when the chip expands or collapses the legend, for a card that keeps the state across redraws. */
+    var onExpandedChange: ((Boolean) -> Unit)? = null
+
+    private val entries = ArrayList<View>()
+
+    /**
+     * Each entry's name, the width its `li` max-width leaves it (unbounded with one entry) and the room its toggle,
+     * sides and value take, all px: an entry also shrinks to the row (`li { overflow: hidden }` lets a flex item go
+     * under its content), and only its name gives way, since the value doesn't shrink (`flex-shrink: 0`). The room is
+     * kept fractional, as the browser's flex layout has it, and floored once: rounding each part on its own (the value
+     * up to its whole pixels) took up to a pixel from the name, and cut "Livin…" to "Livi…" where GeckoView kept it.
+     */
+    private class Shrink(val label: TextView, val max: Float, val around: Float)
+    private val shrinks = ArrayList<Shrink>()
+
+    /** The entries that fit in two rows with the chip after them, as the last measure found. */
+    private var fit = 0
+
+    // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
+    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val chipIcon = MdiIconView(ctx.context)
+
+    /**
+     * The `legend-more` item: an `li` (24 px high, 2 px sides) holding HA's filled assist chip: 8 px, the label in
+     * 12.25 px medium, 4 px, an 18 px chevron, 8 px, on the primary text color at 15 % (a pill).
+     */
+    private val chip: View = android.widget.FrameLayout(ctx.context).apply {
+        setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
+        val pill = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 12f * ctx.dp
+                setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
+            }
+            isClickable = true
+            setOnClickListener {
+                expanded = !expanded
+                onExpandedChange?.invoke(expanded)
+            }
+        }
+        pill.addView(chipLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        pill.addView(chipIcon, LinearLayout.LayoutParams(Math.round(18f * ctx.dp), Math.round(18f * ctx.dp)).apply { marginStart = Math.round(4f * ctx.dp) })
+        addView(pill, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    /** The items drawn now ([setItems]). */
+    private var items: List<LegendItem> = emptyList()
+
+    /** Whether the legend draws [other] already: the same series, names, colors and values, in order. */
+    fun shows(other: List<LegendItem>): Boolean = items.size == other.size && items.indices.all { i ->
+        val a = items[i]
+        val b = other[i]
+        a.id == b.id && a.name == b.name && a.color == b.color && a.value == b.value
+    }
+
+    fun setItems(items: List<LegendItem>) {
+        this.items = items
+        removeAllViews()
+        entries.clear()
+        shrinks.clear()
+        val multiple = items.size > 1
+        for (it in items) {
+            val li = LinearLayout(ctx.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                // Touch: `li { padding: 0 }` and the toggle's own 11 px before the icon.
+                if (!touch) setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
+            }
+            li.addView(MdiIconView(ctx.context).apply { setIcon("mdi:check-circle", it.color) },
+                LinearLayout.LayoutParams(Math.round(18f * ctx.dp), Math.round(18f * ctx.dp)).apply {
+                    if (touch) marginStart = Math.round(11f * ctx.dp)
+                    marginEnd = Math.round(4f * ctx.dp)
+                })
+            val label = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+                text = it.name
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                isClickable = true
+                setOnClickListener { _ -> onLabel?.invoke(it.id) }
+            }
+            lineBox(ctx, label, 12f, 1.2f)
+            val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v -> cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply { text = v; maxLines = 1 } }
+            // `li { max-width }` (300 px with a value, else 220, with more than one entry) holds the whole entry: its
+            // 2 px sides, the 18 px toggle and 4 px (on touch, no sides and an 11 + 18 + 4 px toggle), and the value
+            // (`flex-shrink: 0`), so the name shrinks to what they leave.
+            val valueText = value?.let { v -> v.paint.measureText(v.text.toString()) } ?: 0f
+            val valuePx = if (value != null) 4f * ctx.dp + valueText else 0f
+            val aroundCss = if (touch) 33f else 26f
+            val around = aroundCss * ctx.dp + valuePx
+            val maxName = if (multiple) max(0f, ((if (it.value != null) 300f else 220f) - aroundCss) * ctx.dp - valuePx) else Float.MAX_VALUE
+            label.maxWidth = if (multiple) floor(maxName).toInt() else Int.MAX_VALUE
+            shrinks += Shrink(label, maxName, around)
+            li.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (value != null) {
+                // Its own whole pixels, whatever the name left: a value measured a pixel short would wrap onto a line
+                // the legend doesn't show.
+                li.addView(value, LinearLayout.LayoutParams(ceil(valueText.toDouble()).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = Math.round(4f * ctx.dp) })
+            }
+            entries += li
+            addView(li)
+        }
+        if (items.isNotEmpty()) addView(chip)
+        fit = items.size
+        updateChip()
+        requestLayout()
+    }
+
+    /** The chip's label (`expand_legend` / `collapse_legend`) and chevron for the current state and [fit]. */
+    private fun chipText(fitNow: Int): String = if (expanded) "Less" else "More (${entries.size - fitNow})"
+
+    private fun updateChip() {
+        val text = chipText(fit)
+        if (chipLabel.text.toString() != text) chipLabel.text = text
+        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.theme.primaryTextColor)
+    }
+
+    /**
+     * The chip's width with [text] as its label: 2 + 8 + label + 4 + 18 + 8 + 2 px, each part rounded as the chip's
+     * views round it (the label to its TextView's whole pixels), so the width the fit counts on is the width the
+     * chip measures and a chip the fit puts in row two stays there.
+     */
+    internal fun chipWidth(text: String): Float {
+        val label = ceil(chipLabel.paint.measureText(text).toDouble()).toInt() + chipLabel.paddingLeft + chipLabel.paddingRight
+        return (2 * ctx.px(2f) + 2 * Math.round(8f * ctx.dp) + label + Math.round(4f * ctx.dp) + Math.round(18f * ctx.dp)).toFloat()
+    }
+
+    private val itemH get() = Math.round(24f * ctx.dp)
+
+    /** An entry's height: 24 px, or 40 on a touch screen (`li:has(.legend-toggle)`). */
+    private val entryH get() = Math.round((if (touch) 40f else 24f) * ctx.dp)
+    private val topPad get() = Math.round(12f * ctx.dp)
+
+    /** The views in the flow: collapsed, the entries that fit and the chip; expanded, all of them and the chip. */
+    private fun shown(): List<View> {
+        if (entries.isEmpty()) return emptyList()
+        val visible = if (expanded) entries else entries.subList(0, fit)
+        return if (fit < entries.size) visible + chip else visible
+    }
+
+    private fun rows(width: Int): List<List<View>> {
+        val rows = ArrayList<MutableList<View>>()
+        var used = 0f
+        for (c in shown()) {
+            val w = c.measuredWidth
+            if (rows.isEmpty() || used + gap + w > width) {
+                rows += mutableListOf(c)
+                used = w.toFloat()
+            } else {
+                rows.last() += c
+                used += gap + w
+            }
+        }
+        return rows
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val itemSpec = MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY)
+        val entrySpec = MeasureSpec.makeMeasureSpec(entryH, MeasureSpec.EXACTLY)
+        for (sh in shrinks) {
+            val cap = floor(max(0f, min(sh.max, w - sh.around))).toInt()
+            if (sh.label.maxWidth != cap) sh.label.maxWidth = cap
+        }
+        for (e in entries) e.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), entrySpec)
+        if (entries.isNotEmpty()) {
+            // LegendFitController: the chip's width depends on how many entries it hides, which depends on its width;
+            // the frontend settles that over its resize observer, here in a few rounds.
+            val widths = FloatArray(entries.size) { entries[it].measuredWidth.toFloat() }
+            var f = entries.size
+            // Three rows in a list under 450 px (a phone's or a narrow card's), else two.
+            val maxRows = if (w / ctx.dp < NARROW_WIDTH) NARROW_MAX_ROWS else MAX_ROWS
+            repeat(4) {
+                val next = fitInRows(widths, chipWidth(chipText(f)), w.toFloat(), gap, maxRows)
+                if (next == f) return@repeat
+                f = next
+            }
+            fit = f
+            updateChip()
+            chip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), itemSpec)
+        }
+        val rowList = rows(w)
+        // Each row is as high as its tallest item (`align-items: center`): a row of only the chip is 24 px.
+        val natural = if (rowList.isEmpty()) (if (padWhenEmpty) topPad else 0) else topPad + rowList.sumOf { r -> r.maxOf { it.measuredHeight } } + Math.round((rowList.size - 1) * rowGap)
+        // A fixed slot caps the legend (`max-height: 60%`): the rows past it are cut off, as HA's scroll out of view.
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val shown = shown().toSet()
+        // Entries past the fit stay children (they're measured for it), out of the flow and hidden, as HA's
+        // `li.overflow` (`position: absolute; visibility: hidden`).
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c in shown) {
+                if (c.visibility != VISIBLE) c.visibility = VISIBLE
+            } else {
+                if (c.visibility != INVISIBLE) c.visibility = INVISIBLE
+                c.layout(0, 0, 0, 0)
+            }
+        }
+        var y = topPad.toFloat()
+        val w = r - l
+        for (row in rows(w)) {
+            val total = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
+            val rowH = row.maxOf { it.measuredHeight }
+            var x = (w - total) / 2f
+            for (c in row) {
+                val top = Math.round(y + (rowH - c.measuredHeight) / 2f)
+                c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
+                x += c.measuredWidth + gap
+            }
+            y += rowH + rowGap
+        }
+    }
+
+    companion object {
+        /** `MAX_ROWS` of `legend-fit-controller.ts`. */
+        const val MAX_ROWS = 2
+
+        /** `NARROW_MAX_ROWS`: the rows a list narrower than [NARROW_WIDTH] (CSS px) fits. */
+        const val NARROW_MAX_ROWS = 3
+        const val NARROW_WIDTH = 450f
+
+        /** The chip label's size: HA's small button text. */
+        const val CHIP_TEXT = 12.25f
+
+        /**
+         * `fitInRows`: how many items of [widths] fit in [maxRows] wrapping rows of [rowWidth], [gap] apart, leaving
+         * room for the "more" item ([moreWidth]) after them when not all of them fit.
+         */
+        fun fitInRows(widths: FloatArray, moreWidth: Float, rowWidth: Float, gap: Float, maxRows: Int): Int {
+            fun fits(end: Float, width: Float) = end == 0f || end + gap + width <= rowWidth
+            var rows = 1
+            var end = 0f
+            var fit = 0
+            for ((index, width) in widths.withIndex()) {
+                if (rows < maxRows || fits(end, moreWidth)) fit = index
+                if (fits(end, width)) {
+                    end += (if (end == 0f) 0f else gap) + width
+                } else {
+                    rows++
+                    end = width
+                }
+                if (rows > maxRows) return fit
+            }
+            return widths.size
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chart scenes: the line chart, the timeline and the statistics chart
+// ---------------------------------------------------------------------------------------------

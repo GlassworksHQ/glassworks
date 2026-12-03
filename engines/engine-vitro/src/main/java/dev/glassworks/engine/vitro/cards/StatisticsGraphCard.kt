@@ -1,0 +1,321 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.HaRelease
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Native HA `statistics-graph` card (`hui-statistics-graph-card` and `statistics-chart`): the statistics' metadata,
+ * then `recorder/statistics_during_period` over `days_to_show` (30) days by `period` (hour), drawn as HA draws a
+ * line chart of them: per statistic its mean line, and its min and max as a band (both lines at half opacity, the
+ * area between at a quarter), smoothed at 0.4, with the y axis' line and the legend under it.
+ */
+class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    private val ids: List<String> = statisticIds(config)
+    private val days: Double = config.raw.optDouble("days_to_show", 30.0).takeIf { !it.isNaN() && it != 0.0 } ?: 30.0
+    /** The recorder period: `auto` (without an energy date selection) and none are HA's default, `hour`. */
+    private val period: String = config.raw.optString("period", "hour").takeIf { it.isNotEmpty() && it != "auto" } ?: "hour"
+    private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
+    private val chart = ChartView(ctx.context, ctx.dp)
+    private val legend = ChartLegendView(ctx)
+
+    /** The legend in its scroller ([scrollingLegend]): what the card lays out and a fixed slot caps. */
+    private val legendBox = scrollingLegend(legend)
+    private val info = cssText(ctx, 14f, ctx.theme.secondaryTextColor)
+    private val hideLegend = config.raw.optBoolean("hide_legend", false)
+    private var generation = 0
+    private val refresh = Runnable { fetch() }
+
+    init {
+        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        config.title?.let {
+            col.addView(cardHeader(ctx, it) {
+                ctx.navigate(historyPath(ids, (ctx.now() - (24 * days + 1) * HaGraph.HOUR_MS).toLong()))
+            })
+        }
+        val content = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.px(16f), if (config.title != null) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
+        }
+        // Until the width is known: ha-chart-base's default for the S1's card (half its 466 px chart).
+        chart.heightCss = 233f
+        // statistics-chart's `.info`: centered on a 60 px line.
+        info.gravity = Gravity.CENTER
+        info.visibility = GONE
+        content.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60f * ctx.dp)))
+        content.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
+        legend.expanded = config.raw.optBoolean("expand_legend", false)
+        col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Whether the card showed the last time its visibility was looked at: only a hidden → shown change refetches. */
+    private var statsShown = false
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        statsShown = isShown
+        if (isShown) fetch()
+    }
+
+    override fun onDetachedFromWindow() {
+        ctx.main.removeCallbacks(refresh)
+        generation++
+        super.onDetachedFromWindow()
+    }
+
+    /**
+     * A cached view another one hides stays attached: it stops polling Home Assistant (an answer still on its way is
+     * dropped), and asks once again when it shows. Attaching already fetched, so it doesn't ask twice.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isAttachedToWindow) return
+        val shown = isShown
+        if (shown == statsShown) return
+        statsShown = shown
+        if (shown) {
+            fetch()
+        } else {
+            ctx.main.removeCallbacks(refresh)
+            generation++
+        }
+    }
+
+    override fun onCardFailed() {
+        ctx.main.removeCallbacks(refresh)
+        generation++
+        // A chart being prepared off the main thread doesn't land on the failed card.
+        prepareGeneration++
+    }
+
+    private fun fetch() {
+        ctx.main.removeCallbacks(refresh)
+        if (ids.isEmpty() || failure != null) return
+        val gen = ++generation
+        ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(ids))) { _, meta, _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                val metadata = (meta as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.associateBy { it.optString("statistic_id") } }.orEmpty()
+                fetchStatistics(gen, metadata)
+            }
+        }
+    }
+
+    private fun fetchStatistics(gen: Int, metadata: Map<String, JSONObject>) {
+        val now = ctx.now()
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        cal.add(Calendar.HOUR_OF_DAY, -(24 * days + 1).toInt())
+        // The card's `unit` picks the statistic whose display unit it is; else the first statistic's unit class.
+        fun classOf(m: JSONObject?) = m?.optString("unit_class")?.takeIf { it.isNotEmpty() && it != "null" }
+        val cfgUnit = config.raw.optString("unit").takeIf { it.isNotEmpty() }
+        val matching = cfgUnit?.let { u -> metadata.entries.firstOrNull { (id, m) -> displayUnit(id, m) == u } }
+        val unitClass: String?
+        val unit: String?
+        if (matching != null && classOf(matching.value) != null) {
+            unitClass = classOf(matching.value)
+            unit = cfgUnit
+        } else {
+            val first = metadata[ids[0]]
+            unitClass = classOf(first)
+            unit = if (unitClass != null) displayUnit(ids[0], first) else null
+        }
+        val msg = JSONObject()
+            .put("type", "recorder/statistics_during_period")
+            .put("start_time", HaGraph.isoString(cal.timeInMillis))
+            .put("statistic_ids", JSONArray(ids))
+            .put("period", period)
+        if (unitClass != null) msg.put("units", JSONObject().put(unitClass, unit ?: JSONObject.NULL))
+        msg.put("types", JSONArray(statTypes))
+        ctx.callWs(msg) { ok, result, _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                if (ok && result is JSONObject) render(result, metadata, unit)
+                if (isAttachedToWindow && isShown) ctx.main.postDelayed(refresh, if (period == "5minute") 5 * 60_000L else 60 * 60_000L)
+            }
+        }
+    }
+
+    /** `getDisplayUnit`: the entity's unit, else the statistic's display unit. */
+    private fun displayUnit(id: String, meta: JSONObject?): String? =
+        ctx.store[id]?.unit ?: meta?.optString("display_unit_of_measurement")?.takeIf { it.isNotEmpty() && it != "null" }
+            ?: meta?.optString("statistics_unit_of_measurement")?.takeIf { it.isNotEmpty() && it != "null" }
+
+    /** The last statistics drawn, sampled again for a new width. */
+    private var lastInput: StatisticsChartData.Input? = null
+    private var prepareGeneration = 0
+    private var preparedWidth = Float.NaN
+
+    /**
+     * The chart's width (CSS px) as HA lays it out in GeckoView: its own once laid out and shown, else the card's less
+     * its border ([CardSurface.borderPx], GeckoView's) and 16 px sides.
+     * A hidden chart ("No statistics found.") keeps the width of its last layout, which a resize since has outdated.
+     */
+    private fun chartWidthCss(): Float? =
+        chart.width.takeIf { it > 0 && chart.visibility != GONE }?.let { it / ctx.dp }
+            ?: width.takeIf { it > 0 }?.let { (it - drawnBorderAcrossPx) / ctx.dp - 32f }
+
+    /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
+    private fun defaultChartHeight(widthCss: Float): Float = min(max(widthCss / 2f, 200f), 350f)
+
+    private val fixedHeight = hasFixedHeight(config)
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (fixedHeight && chart.visibility == VISIBLE && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            val natural = chartWidthCss()?.let(::defaultChartHeight) ?: chart.heightCss
+            measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp) { w, h -> super.measureCard(w, h) }
+        } else {
+            super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w != oldw && lastInput != null) post { prepare() }
+    }
+
+    /**
+     * hui-statistics-graph-card's `_computeNames`: an entity HA has a state for is `formatEntityName(stateObj, name)`,
+     * else its id (an empty name too); any other statistic its plain `name`, its metadata name, or its id.
+     */
+    private fun seriesName(id: String, meta: JSONObject?): String {
+        val s = ctx.store[id]
+        val row = config.entities().firstOrNull { it.entity == id }
+        if (s != null) return (row?.nameFor(s) ?: s.displayName).ifEmpty { id }
+        return row?.takeIf { it.nameSpec == null }?.name?.ifEmpty { null }
+            ?: meta?.takeIf { !it.isNull("name") }?.optString("name", "")?.ifEmpty { null }
+            ?: id
+    }
+
+    /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
+    private fun render(result: JSONObject, metadata: Map<String, JSONObject>, cardUnit: String?) {
+        val unit = cardUnit ?: ids.mapNotNull { displayUnit(it, metadata[it]) }.distinct().singleOrNull()
+        lastInput = StatisticsChartData.Input(
+            ids = ids,
+            result = result,
+            statTypes = statTypes,
+            hideLegend = hideLegend,
+            names = ids.associateWith { id -> seriesName(id, metadata[id]) },
+            current = ids.associateWith { id -> ctx.store[id]?.state?.toDoubleOrNull()?.takeIf { it.isFinite() } },
+            statUnits = ids.associateWith { id -> displayUnit(id, metadata[id]) },
+            unit = unit,
+            colors = ids.indices.map { HaGraphColors.byIndex(ctx.theme, it) },
+            nowMs = ctx.now(),
+            minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
+            maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
+            fitYData = config.raw.optBoolean("fit_y_data", false),
+            since202612 = HaRelease.is202612(ctx.haConfig()),
+        )
+        preparedWidth = Float.NaN
+        prepare()
+    }
+
+    /**
+     * Builds the chart's series and down-samples them as HA's chart does, on [GraphWork]'s thread: a `period:
+     * 5minute` chart over weeks holds thousands of points per series. The paths are built on the main thread from
+     * what comes back. Without a width yet, [onSizeChanged] starts it.
+     */
+    private fun prepare() {
+        val input = lastInput ?: return
+        if (failure != null) return
+        val w = chartWidthCss() ?: return
+        if (w == preparedWidth) return
+        preparedWidth = w
+        val gen = ++prepareGeneration
+        val typeface = VitroFonts.system(400)
+        val dp = ctx.dp
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, typeface) }) { out ->
+            if (gen == prepareGeneration && input === lastInput) apply(out)
+        }
+    }
+
+    private fun apply(out: StatisticsChartData.Prepared) {
+        val input = lastInput
+        if (out.lines.isEmpty() && (input == null || input.ids.none { input.result.has(it) })) {
+            // A successful answer with no statistic in it: HA's "No statistics found." in place of the chart.
+            legend.setItems(emptyList())
+            legend.padWhenEmpty = false
+            chart.setScene { ChartScene() }
+            chart.visibility = GONE
+            info.text = HaText.ui("ui.components.statistics_charts.no_statistics_found")
+            info.visibility = VISIBLE
+            return
+        }
+        chart.visibility = VISIBLE
+        info.visibility = GONE
+        legend.setItems(out.legend)
+        if (out.lines.isEmpty()) {
+            // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
+            // its legend's empty list (still 12 px of padding unless `hide_legend`).
+            legend.padWhenEmpty = !hideLegend
+            val unit = input?.unit
+            chart.heightCss = defaultChartHeight(preparedWidth)
+            chart.setSizedScene { w, h -> HaLineChart.blankStatisticsScene(unit, w, h, ctx) }
+            chart.requestLayout()
+            return
+        }
+        legend.padWhenEmpty = false
+        val spec = out.spec(defaultChartHeight(preparedWidth))
+        chart.heightCss = spec.heightCss
+        chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
+        chart.requestLayout()
+    }
+
+    companion object {
+
+        fun statisticIds(config: CardConfig): List<String> {
+            val fromList = config.entities().filter { it.isEntity }.map { it.entity }
+            return (fromList.ifEmpty { listOfNotNull(config.entity) }).distinct()
+        }
+
+        /**
+         * `stat_types` as `hui-statistics-graph-card` reads it: a string is a list of one, a list is taken as it is
+         * (an empty one asks the recorder for no types, since `[]` is truthy), and anything falsy asks for all six.
+         * Like HA, a type the recorder doesn't know is passed on, and the recorder refuses the call.
+         */
+        fun readStatTypes(raw: Any?): List<String> = when (raw) {
+            // HA tests for a string before falsiness, so even "" is a one-item list.
+            is String -> listOf(raw)
+            is JSONArray -> (0 until raw.length()).mapNotNull { raw.opt(it) as? String }
+            null, JSONObject.NULL, false -> DEFAULT_TYPES
+            is Number -> if (raw.toDouble() == 0.0 || raw.toDouble().isNaN()) DEFAULT_TYPES else emptyList()
+            else -> emptyList()
+        }
+
+        private val DEFAULT_TYPES = listOf("change", "state", "sum", "min", "max", "mean")
+
+        /** A recorder row's time in ms: epoch ms, or an ISO string from an older core; null when it's neither. */
+        fun rowTime(v: Any?): Double? = when (v) {
+            is Number -> v.toDouble().takeIf { it.isFinite() }
+            is String -> dev.glassworks.engine.vitro.data.EntityStore.parseTimestamp(v).takeIf { it > 0 }?.times(1000.0)
+            else -> null
+        }
+
+        /** An ISO time without milliseconds, as the logbook and calendar cards send it. */
+        fun isoUtc(date: java.util.Date): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .format(date)
+
+        /** The band's order (`statistics-chart-data.ts`): min first, max last, the rest as they were. */
+        fun sortBandTypes(types: List<String>): List<String> =
+            types.filter { it == "min" } + types.filter { it != "min" && it != "max" } + types.filter { it == "max" }
+    }
+}

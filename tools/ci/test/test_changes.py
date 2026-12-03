@@ -27,7 +27,7 @@ class PrTypes(unittest.TestCase):
         self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt'))
         self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt'))
         # auto-entities' filter keys (AutoEntitiesFilter.RULE_KEYS) are in the published manifest too.
-        self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HacsParityCards.kt'))
+        self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt'))
         # The strict compat rule: its declaration and the cases the site's test shares with the engine's.
         self.assertIn('web', running('engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json'))
         self.assertIn('web', running('engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json'))
@@ -76,7 +76,7 @@ class PrTypes(unittest.TestCase):
             self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
         self.assertIn('vitro_parity', running('engines/engine-vitro/src/test/java/a/BTest.kt',
-                                               'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/CoreCards.kt'))
+                                               'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/TileCard.kt'))
 
     def test_a_library_runs_its_own_checks(self):
         self.assertEqual(running('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt'),

@@ -1,0 +1,349 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.AreaCardConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import java.util.Locale
+import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+
+/**
+ * Native HA `area` card, as HA 2026's `hui-area-card` draws it. The default (`display_type: picture`) is a header
+ * that takes the card's spare height (16:9 outside a grid) over a tile row. The header shows the area's picture,
+ * the first camera of the area (`display_type: camera`), or else the area's icon, 48 px, on the tile color at 12%.
+ * The tile row is the area's icon (`mdi:texture-box` without one) and its name, with the `sensor_classes` line
+ * under it. `display_type: compact` keeps only the tile row (`vertical` stacks it). Active `alert_classes` sit as
+ * orange boxes over the header, or as a badge on the icon when compact. The area itself (name, icon, picture,
+ * temperature and humidity sensors) and its entities come from HA's registries ([HaDisplay]). `features` aren't
+ * drawn yet.
+ */
+class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    private val raw = config.raw
+    private val areaId = raw.optString("area", "")
+    private val displayType = AreaCardConfig.displayType(raw)
+    private val vertical = displayType == "compact" && raw.optBoolean("vertical", false)
+    private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
+    private val alertClasses = strings(raw.optJSONArray("alert_classes"))
+    private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
+    private val tileColor: Int = raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { c ->
+        ThemeResolver.parseColor(ctx.theme.vars["$c-color"]) ?: MushroomColors.parse(c, ctx.theme)
+    } ?: ctx.theme.stateIconColor
+    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio")?.toString())
+
+    private val header = FrameLayout(ctx.context)
+    private val headerIcon = MdiIconView(ctx.context)
+    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
+    private val alerts = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
+    }
+    private val tileIcon = MdiIconView(ctx.context)
+    private val badge = FrameLayout(ctx.context).apply {
+        visibility = GONE
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ALERT_ORANGE) }
+    }
+    private val badgeIcon = MdiIconView(ctx.context)
+    // ha-tile-info's lines: `text-overflow: ellipsis; overflow: hidden; white-space: nowrap` (ha-tile-info.ts:130-138).
+    private val nameView = extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true)
+    private val secondaryView = extLabel(ctx, 12f, ctx.theme.primaryTextColor, cut = true)
+
+    /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. */
+    private var watched: Set<String> = emptySet()
+    private var pictureUrl: String? = null
+
+    private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val tileRowView: LinearLayout
+
+    init {
+        if (displayType != "compact") {
+            header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+            header.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            header.addView(headerIcon, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
+            header.addView(alerts, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
+            col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        tileRowView = tileRow()
+        col.addView(tileRowView, LinearLayout.LayoutParams(MATCH_PARENT, if (displayType == "compact") 0 else WRAP_CONTENT,
+            if (displayType == "compact") 1f else 0f))
+        addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        // HA: `tap_action` defaults to none (`navigation_path` makes it navigate); the header has its own
+        // `image_tap_action` (more-info on the camera for display_type camera), else the card's.
+        val nav = raw.optString("navigation_path", "").ifEmpty { null }
+        val tap = when {
+            raw.has("tap_action") -> ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
+            nav != null -> ActionConfig("navigate", navigationPath = nav)
+            else -> ActionConfig("none")
+        }
+        val imageTap = when {
+            raw.has("image_tap_action") -> ActionConfig.parse(raw.optJSONObject("image_tap_action"), "none")
+            displayType == "camera" -> ActionConfig("more-info")
+            else -> null
+        }
+        if (tap.action != "none") {
+            isClickable = true
+            setOnClickListener { ctx.performAction(tap, null) }
+            enablePressFeedback()
+        }
+        if (displayType != "compact" && (imageTap ?: tap).action != "none") {
+            header.isClickable = true
+            header.setOnClickListener {
+                if (imageTap != null && imageTap.action != "none") ctx.performAction(imageTap, cameraEntity()) else ctx.performAction(tap, null)
+            }
+        }
+
+        render()
+        // The area and its entities arrive with HA's registries: the store renotifies its listeners then.
+        observe(EntityStore.DISPLAY_KEY) { render() }
+        renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in watched }) ctx.main.post { render() } } }
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (displayType != "compact") {
+            // In a grid the header takes the height the row leaves; elsewhere it keeps the aspect ratio (16:9).
+            val lp = header.layoutParams as LinearLayout.LayoutParams
+            val grid = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            val h = if (grid) 0 else (MeasureSpec.getSize(widthMeasureSpec) / ratio).roundToInt()
+            val w = if (grid) 1f else 0f
+            if (lp.height != h || lp.weight != w) { lp.height = h; lp.weight = w }
+            // In a grid HA's header and 56 px tile row fill the card's whole height, border included (the row runs
+            // over the bottom border): the header is the border's width taller than the inside would leave.
+            val over = if (grid) -2 * drawnBorderPx else 0
+            val colLp = col.layoutParams as LayoutParams
+            if (colLp.bottomMargin != over) colLp.bottomMargin = over
+            clipToPadding = !grid
+        }
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }`: the row runs over the
+        // card's side borders, as Vitro's tile and alert rows do (they lay out from the card's outer edge). Inset by the
+        // border, the icon and name sat a device px right of HA's at 1.5 (s-area-display_type-compact).
+        val side = -drawnBorderPx
+        (tileRowView.layoutParams as LinearLayout.LayoutParams).takeIf { it.leftMargin != side || it.rightMargin != side }?.let {
+            it.leftMargin = side; it.rightMargin = side
+        }
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** ha-tile-container: a 36 px icon 10 px in, the name 14 px / 500 and the sensors line, 56 px tall. */
+    private fun tileRow(): LinearLayout {
+        val pad = ctx.px(10f)
+        val row = LinearLayout(ctx.context).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            if (vertical) setPadding(pad, pad, pad, pad) else setPadding(pad, 0, pad, 0)
+            minimumHeight = ctx.px(56f)
+            clipChildren = false
+            clipToPadding = false
+        }
+        val iconPad = ctx.px(6f)
+        val iconFrame = FrameLayout(ctx.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(tileIcon, LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(iconPad, iconPad, iconPad, iconPad) })
+            badge.addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
+            addView(badge, LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.TOP or Gravity.END).apply {
+                topMargin = -ctx.px(3f); rightMargin = -ctx.px(3f)
+            })
+        }
+        row.addView(iconFrame, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
+            if (vertical) bottomMargin = ctx.px(8f) else marginEnd = ctx.px(10f)
+        })
+        val info = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            for (t in listOf(nameView, secondaryView)) {
+                t.maxLines = 1
+                t.ellipsize = TextUtils.TruncateAt.END
+                t.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
+            }
+            nameView.setCssLetterSpacing(0.1f / 14f)
+            secondaryView.setCssLetterSpacing(0.4f / 12f)
+            val w = if (vertical) WRAP_CONTENT else MATCH_PARENT
+            addView(nameView, LinearLayout.LayoutParams(w, (22.4f * ctx.dp).roundToInt()))
+            addView(secondaryView, LinearLayout.LayoutParams(w, (14.4f * ctx.dp).roundToInt()))
+        }
+        row.addView(info, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
+        return row
+    }
+
+    private fun render() {
+        val area = HaDisplay.areas[areaId]
+        // hui-area-card: `this._config.name || computeAreaName(area)`, so an empty name is the area's.
+        nameView.text = config.name(null)?.ifEmpty { null } ?: area?.name ?: areaName(config)
+        val icon = area?.icon
+        tileIcon.setIcon(icon ?: "mdi:texture-box", tileColor)
+        headerIcon.visibility = if (icon != null) VISIBLE else GONE
+        icon?.let { headerIcon.setIcon(it, tileColor) }
+
+        val members = if (area != null) HaDisplay.areaEntityIds(areaId).filter { it !in excluded } else emptyList()
+        val sensors = sensorLine(area, members)
+        secondaryView.text = sensors
+        secondaryView.visibility = if (sensors.isEmpty()) GONE else VISIBLE
+        val active = activeAlerts(members)
+        if (displayType == "compact") {
+            badge.visibility = if (active.isEmpty()) GONE else VISIBLE
+            active.firstOrNull()?.let { badgeIcon.setIcon(MdiIcons.resolveIconName(null, it), Color.WHITE) }
+        } else {
+            renderAlerts(active)
+        }
+        val camera = cameraEntity()
+        watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId)).toSet()
+        if (displayType != "compact") showPicture(camera?.let { ctx.store[it]?.entityPicture } ?: area?.picture)
+        contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
+    }
+
+    private fun renderAlerts(active: List<EntityState>) {
+        alerts.removeAllViews()
+        for ((i, s) in active.withIndex()) {
+            val box = FrameLayout(ctx.context).apply {
+                background = GradientDrawable().apply { cornerRadius = ctx.px(12f).toFloat(); setColor(ALERT_ORANGE) }
+                addView(MdiIconView(ctx.context).apply { setIcon(MdiIcons.resolveIconName(null, s), Color.WHITE) },
+                    LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER))
+            }
+            alerts.addView(box, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { if (i > 0) marginStart = ctx.px(8f) })
+        }
+    }
+
+    private fun showPicture(url: String?) {
+        if (url == pictureUrl) return
+        pictureUrl = url
+        if (url == null) {
+            picture.setImageDrawable(null)
+            picture.visibility = GONE
+            header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+            return
+        }
+        ctx.loadImage(url, this) { bmp ->
+            if (pictureUrl != url) return@loadImage
+            if (bmp != null) {
+                picture.setImageBitmap(bmp)
+                picture.visibility = VISIBLE
+                headerIcon.visibility = GONE
+                header.background = null
+            } else {
+                // Failed: no older picture stays on screen, the fallback look comes back, and the next render of the
+                // same picture tries again.
+                picture.setImageDrawable(null)
+                picture.visibility = GONE
+                headerIcon.visibility = if (HaDisplay.areas[areaId]?.icon != null) VISIBLE else GONE
+                header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+                pictureUrl = null
+            }
+        }
+    }
+
+    /** The area's first camera, for `display_type: camera`. */
+    private fun cameraEntity(): String? =
+        if (displayType != "camera" || HaDisplay.areas[areaId] == null) null
+        else HaDisplay.areaEntityIds(areaId).firstOrNull { it.startsWith("camera.") && ctx.store[it] != null }
+
+    /** The `sensor_classes` line: per class, the area's temperature/humidity sensor, else the median (or sum). */
+    private fun sensorLine(area: HaDisplay.Area?, members: List<String>): String {
+        if (area == null || sensorClasses.isEmpty()) return ""
+        return sensorClasses.mapNotNull { cls -> sensorValue(cls, area, members) }.filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+
+    private fun sensorValue(cls: String, area: HaDisplay.Area, members: List<String>): String? {
+        val own = when (cls) { "temperature" -> area.temperatureEntityId; "humidity" -> area.humidityEntityId; else -> null }
+        if (own != null) {
+            val s = ctx.store[own] ?: return ""
+            return if (s.isUnavailable) "" else s.formattedState()
+        }
+        val values = ArrayList<Double>()
+        var unit: String? = null
+        val devicesWithValues = HashSet<String>()
+        for (id in members) {
+            if (!id.startsWith("sensor.")) continue
+            val s = ctx.store[id] ?: continue
+            if (s.deviceClass != cls || s.isUnavailable) continue
+            val v = s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
+            if (unit == null) unit = s.unit
+            if (s.unit == unit) {
+                values += v
+                HaDisplay.registry[id]?.deviceId?.let { devicesWithValues += it }
+            }
+        }
+        // HA also reads climate (and humidifier) entities' current temperature / humidity, once per device.
+        val attr = ATTRIBUTE_SOURCES[cls]
+        if (attr != null) {
+            for (id in members) {
+                val dom = id.substringBefore('.')
+                val attribute = attr[dom] ?: continue
+                if (HaDisplay.registry[id]?.deviceId?.let { it in devicesWithValues } == true) continue
+                val v = (ctx.store[id]?.attributes?.get(attribute) as? Number)?.toDouble()
+                    ?: (ctx.store[id]?.attributes?.get(attribute) as? String)?.toDoubleOrNull() ?: continue
+                if (unit == null) unit = if (cls == "temperature") ThermostatCardView.temperatureUnit(ctx) else "%"
+                values += v
+            }
+        }
+        if (values.isEmpty()) return null
+        val value = if (cls in SUM_CLASSES) values.sum() else median(values)
+        return formatWithUnit(value, unit)
+    }
+
+    /** Per `alert_classes` entry, the first of the area's binary sensors of that class that is on. */
+    private fun activeAlerts(members: List<String>): List<EntityState> {
+        if (alertClasses.isEmpty()) return emptyList()
+        return alertClasses.mapNotNull { cls ->
+            members.asSequence().filter { it.startsWith("binary_sensor.") }.mapNotNull { ctx.store[it] }
+                .firstOrNull { it.deviceClass == cls && it.state == "on" }
+        }
+    }
+
+    companion object {
+        private val ALERT_ORANGE = 0xFFFF9800.toInt()
+        private val SUM_CLASSES = setOf("power", "apparent_power", "reactive_power", "energy", "reactive_energy",
+            "current", "gas", "monetary", "volume", "water")
+        private val ATTRIBUTE_SOURCES = mapOf(
+            "temperature" to mapOf("climate" to "current_temperature"),
+            "humidity" to mapOf("climate" to "current_humidity", "humidifier" to "current_humidity"),
+        )
+
+        /** The card's `name`, else the area id in words (`living_room` → `Living room`), until HA's registry is in. */
+        fun areaName(config: CardConfig): String =
+            config.name(null)?.ifEmpty { null } ?: config.raw.optString("area", "").ifEmpty { "Area" }
+                .replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+
+        internal fun median(values: List<Double>): Double {
+            val s = values.sorted()
+            return if (s.size % 2 == 0) (s[s.size / 2] + s[s.size / 2 - 1]) / 2 else s[s.size / 2]
+        }
+
+        /** HA's `formatNumberWithUnit` (at most one decimal), with `blankBeforeUnit`. */
+        internal fun formatWithUnit(value: Double, unit: String?): String {
+            // Intl's halfExpand on the number's exact value: 0.25 → 0.3, 21.45 (21.4499…) → 21.4.
+            val n = HaDisplay.formatValue(value, 1)
+            return if (unit.isNullOrEmpty()) n else n + HaFormat.blankBeforeUnit(unit) + unit
+        }
+
+        private fun strings(arr: JSONArray?): List<String> =
+            if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).ifEmpty { null } }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// picture-elements
+// ---------------------------------------------------------------------------------------------
