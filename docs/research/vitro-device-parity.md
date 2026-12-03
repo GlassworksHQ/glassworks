@@ -8715,3 +8715,175 @@ to `lib/emulator.mjs`, reverted after), as earlier runs here did.
 | A separator's long name clips in 90 of 150 px with no ellipsis; the line keeps 14 px from the end | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` (native graphics) |
 | The island page defines `wa-tooltip` with a shadow root and no slot | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
 | Markdown's own tests with cumulative line boxes | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` |
+
+## Batch 8's three GeckoView-only island differences: a cell's fraction of a px, and where card-mod puts its element (2026-12-02)
+
+### Question
+
+[Batch 8's triage](#batch-8s-device-run-triaged-every-failing-case-and-what-was-quick-to-fix-2026-12-02) left three island
+cases that differ only on the device run, with GeckoView drawing both sides; the host harness, in Chromium, matched all three:
+`x-census-apexcharts-card-donut-title` at w498 (the island 1.6 device px taller than HA's card),
+`x-census-apexcharts-card-statistics-mean-column` at w498 (other statistics columns than HA's page), and
+`x-census-mini-graph-card-thresholds-extrema-style` (the island 16 px taller at w150 and w498, its graph lower). What
+in the island page, or in its bridge, makes GeckoView draw these cards differently from HA's page?
+
+### How we got here
+
+A device run only shows the two screenshots and the slots, so the first step was to see inside both pages. A temporary
+probe in the run's web extension (`content.js`, injected into HA's page and into every island page, not kept) walked
+each `apexcharts-card` and `mini-graph-card`, through their shadow roots, and wrote every element's box, `clientWidth`,
+font and display to the fake HA (a temporary `POST /api/gwdbg`, through the island proxy for an island page). The
+fake also logged every WebSocket message with its connection (a temporary `log_path` for `fakeha.serve`). Island pages
+don't log to logcat (Vitro's GeckoView runtime has no console output), hence the HTTP route. `gw_devparity_api29`,
+CI's `-skin 1620x8100`, 2026-12-02 (**verified**).
+
+**The statistics request was the same.** The first suspect was the island's `recorder/statistics_during_period`: a
+time zone, a period or the held clock. The fake's log has HA's page and the island asking for exactly the same
+thing, `start_time` `2026-11-11T16:08:00.0xxZ`, `end_time` a day later, `period` `5minute`, the same entity, only the
+held clock's creeping milliseconds apart (**verified**). The fake buckets on whole 5 minutes from the start, so both
+got the same 288 rows. On this run HA's page drew no column and the island one, a thin line at about 13:30 (the
+triage's CI run: one on HA's side, two on the island's). 288 columns across about 430 px are thin, so the first guess
+was that which ones show depends on where each lands on the device grid, and that a chart a fraction of a px wider
+would move them. That pointed at the donut, which was a px off for a reason of its own (below). The guess about the
+columns turned out wrong: see the Result.
+
+**The donut: `clientWidth`.** ApexCharts sizes its SVG from its box's `clientWidth`, less padding (`getDimensions`), and
+a chart with no height of its own is `svgWidth / 1.2` tall (a donut; `svgWidth / 1.61` for an axis chart)
+(**read**, apexcharts-card v2.2.3's bundle, `setSVGDimensions`). `clientWidth` is a whole CSS px. The probe:
+
+| | Card | `#graph`'s box | `clientWidth` | SVG |
+|---|---|---|---|---|
+| HA's page, w498 | 497.8 × 450.93 | 496.47 | 496 | 496 × 411 |
+| Island, w498 | 498 × 451.93 | 496.67, then 497 | 497 | 497 × 412 |
+| HA's page and island, w150 | 150 | 148.67 (the 300 px header outgrows it) | 300 | the same |
+
+HA's sections grid makes a full-width card 497.8 px (36 tracks of 6.05 px, in whole app units:
+[`HaGridLayout.LayoutParams.exactWidthCss`](#history-graphs-a-canvas-a-device-pixel-wider-1306-2026-12-01)), less a
+1-device-px border each side (0.67 CSS px) is 496.47, and `clientWidth` rounds that to 496. The island is 747 device px,
+498 CSS px, so its box is 496.67, which rounds to 497: the chart is 1 px wider and 0.83 px taller (1.2 to 1.6 device px
+once the island rounds its height), and the grid track grows to the SVG (497). Every apexcharts island at w498 is a px
+or so taller for this; at w150 the card's 300 px header sets the width on both sides, which is why those round alike. The
+statistics chart's x axis is the same 1 px wider, which moves each of its thin columns.
+
+Native charts already read the cell's exact width (`HaChart.boxWidthCss`, ECharts' `clientWidth`). An island's page is
+a whole number of device px, so it can't be 497.8 px wide, but the card inside it can.
+
+**mini-graph-card: a `<card-mod>` inside `ha-card`.** The probe's trees agree element for element except one block:
+
+| `.info` (the min/max block) | top | height | `padding-bottom` |
+|---|---|---|---|
+| HA's page | 113.15 | 67.2 | 0 |
+| Island | 113.15 | 83.2 | 16 px |
+
+and the island's `ha-card` has one more child, last: `<card-mod>`. mini-graph-card 0.13.0 pads every block of its card
+16 px at the bottom except the last (`ha-card > div { padding: 0 16px 16px }`, `ha-card > div:last-child {
+padding-bottom: 0 }`, `src/style.js` 14 to 19, **read**). The graph is shown last (`order: 10`) but rendered before
+`.info`, which is the last child in HA's page. In the island, card-mod's element came after it, so `.info` kept its 16 px
+and pushed the graph 16 px down.
+
+Why card-mod put it there: card-mod is one of the run's Lovelace resources, and it adds its element to every card it
+looks at, this one included, though it applies none of the case's legacy top-level `style:` (the island's computed
+background stays the theme's, in a headless Chromium probe of the island page, **verified**). The host harness's islands
+load no card-mod (they apply a plain `card_mod` style themselves, `cardModFallback`), which is why Chromium matched. card-mod 4.2.1 has two ways in (**read**, its bundle): its `ha-card` patch (`firstUpdated`)
+applies a card's `card_mod` with `shadow` false, which puts `<card-mod>` in the ha-card's own children (appended, or
+prepended for a Lit element whose `renderBefore` is null); its `hui-card` patch (`_add_card_mod`) applies it to the card
+element with `shadow` true, into the card's shadow root. The `ha-card` patch returns at once when the card's host sits
+in a `hui-card` (`this.parentNode.host.parentNode.localName === "hui-card"`), as every dashboard card does on HA's page:
+there only the second way runs. HA's tree has `<card-mod>` last in the card's shadow root, beside `ha-card`. The
+island had no `hui-card`, called the patched `firstUpdated` from its `ha-card` stand-in, and skipped its own
+`hui-card`-style hook (`vitroCardModHook`) whenever that had run (#1030's order, which took the `ha-card` patch as
+card-mod's usual way).
+
+### The fixes
+
+| Cause | Fix | Where |
+|---|---|---|
+| The island's card was its view's whole device px, a fraction of a px wider than HA's sections cell | The island finds its grid cell's exact width (`exactWidthCss`, as `HaChart` does) and tells its page how much narrower than the view the card is (`trim`, CSS px, under a device px); the page keeps `#mount` the viewport less the trim, and less any overflow (#1296) | `WebIslandCardView.exactTrimCss`, `trimMessage`, `ISLAND_OVERFLOW_JS` (`vitroTrimGiven`) |
+| card-mod styled the island's card from inside its `ha-card` | The `ha-card` stand-in doesn't call card-mod's patch for the island's own card (`__vitroIslandCard`), as card-mod skips it for a card in a `hui-card`; `vitroCardModHook`, the `hui-card` patch's way, always styles that card once card-mod is defined. A card a custom card makes inside the island keeps the `ha-card` patch, as on HA's page | `WebIslandCardView` (the `ha-card` shim, `vitroCardModHook`) |
+
+Both are general: the trim applies to every island in a sections cell, the card-mod change to every island card whose
+page loads card-mod.
+
+### Result
+
+The 13 apexcharts-card and 7 mini-graph-card island cases, the 37 island cases whose card has a `card_mod` or a
+`style` (the containers, Sections, layout-card and stacks around an island, in the light, dark and glass themes),
+and four plain islands (`x-sections-island-plain-light`, `-dark`, `x-census-button-card-js-card-styles`,
+`x-census-button-card-picture-background`; `s-bubble-card_type-media-player` and `mini-media-player` too): 61 cases,
+52 of them compared at the island widths (w150 and w498), 104 cards. The other 9 send their view to HA's frontend on
+both sides, as before. Drawn twice in one session of `gw_devparity_api29` (CI's `-skin 1620x8100`), first with the
+base's APK (f02e12a9b), then with this change's, 2026-12-02 (**verified**):
+
+| | Base (f02e12a9b) | This change |
+|---|---|---|
+| match | 93 | 98 |
+| borderline | 3 | 0 |
+| differ | 8 | 6 |
+
+| Case | Base | This change |
+|---|---|---|
+| `x-census-apexcharts-card-donut-title` w498 | ink 20.4% | match |
+| `x-census-mini-graph-card-thresholds-extrema-style` w150 | size Δ16.0 px, ink 76.9% | match |
+| `x-census-mini-graph-card-thresholds-extrema-style` w498 | size Δ16.7 px, ink 93.4% | match |
+| `x-census-apexcharts-card-line-title`, `-boolean-5min-delay`, `-color-threshold-header` w498 | borderline, ink 15.5 to 15.9% | match |
+| `x-census-apexcharts-card-statistics-mean-column` w498 | SSIM 0.08 | SSIM 0.07 (below) |
+| `x-census-apexcharts-card-statistics-mean-column` w150 | match | SSIM 0.18 (below) |
+| `x-census-apexcharts-card-day-power-annotated` w150, w498; `-boolean-5min-delay`, `-color-threshold-header` w150 | SSIM 0.09, −0.04 | the same: the card that runs past its fixed grid cell, and its spill onto its neighbors (the triage's first open item) |
+
+No other card changed: every other case matched on both sides, the card_mod islands in every container and theme
+included.
+
+**What still holds `statistics-mean-column`: a column animation that never finishes, on both sides.** With the card
+the cell's width, the island matched HA's page in every box and text, and the case still differs at w498 (SSIM 0.07),
+and now at w150 too (0.18, where the base had matched). A second probe read ApexCharts' own state from the card's
+`_apexChart` on both pages (**verified**, 2026-12-02, at 8 s and 20 s after each page loaded):
+
+- The data and the axis are the same: 288 statistics values, none null (594, 611, 566 W…), `minXDiff` 119,96x ms
+  (the line series' first point, at the window's start, to its first 5-minute point), `minX` and `maxX` the held
+  instant less a day and the instant, the creeping ms apart, `gridWidth` 427.9 px (w498) and 231.9 (w150) on both
+  sides.
+- Almost every column is undrawn: its path's `d` is a bare `M 0 221.47` (w498) or `M 0 75.74` (w150), with its geometry
+  only in `pathFrom`. HA's page at w150 had drawn one column (index 5); the island, none; both at w498, none. Nothing
+  changed between 8 s and 20 s.
+
+ApexCharts grows each column in from `pathFrom` to its path with SVG.js (800 ms, `animateGradually` 150 ms more per
+column, about 43 s for 288), timed by `performance.now()`, which the run's held clock leaves running (**read**,
+apexcharts-card v2.2.3's bundle: `animatePathsGradually`, SVG.js's `Timeline` time source). It stalls on both pages,
+so which handful of columns a capture shows is whatever the animation reached, and the island isn't fed anything
+different: its request, data, x range and now its width are HA's page's. The run's `freeze` (HA's page, at capture) and
+the island pages' 100 ms loop finish only Web Animations (`getAnimations()`), which SVG.js's aren't. Why SVG.js's
+timeline stops is **not read**: the held `Date` (ApexCharts' own code, or apexcharts-card redrawing the chart), or
+GeckoView's frames for these pages, are the next things to look at. Until then the case's drawing is the animation's,
+not the island's.
+
+### What it rules out
+
+- The island's statistics request and time zone: the request is HA's page's, to the held clock's creep of a few ms
+  (**verified**, the fake's WebSocket log), and so are the 288 values and the chart's x range (**verified**, the probe).
+- The island's fonts, line heights and devicePixelRatio for these cards: the probe's trees match in every other box,
+  dpr 1.5 on both sides (**verified**).
+
+### How to reproduce
+
+```sh
+# The probe: the patch of this section's temporary hooks (content.js, fakeha.py, fake.mjs, fakehome.py) isn't kept; its
+# idea is a walk of the card's shadow roots posting each element's getBoundingClientRect and clientWidth to the fake.
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \
+  --out <out> --cases-file <cases>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+```
+
+As before on this Mac, `device.mjs`'s framework restart was `setprop ctl.restart zygote` for the runs (a local edit to
+`lib/emulator.mjs`, reverted after).
+
+### Tests
+
+| What | Where |
+|---|---|
+| An island in a 36-track section at 1.5x tells its page 0.2 px, once, and again to a page that connects later; none at 150 px | `IslandOverflowTest.aCardInASectionsCellIsTheCellsExactWidthInItsPage` |
+| An island outside a grid cell trims nothing | `IslandOverflowTest.anIslandOutsideAGridCellIsItsOwnWidth` |
+| The page keeps its card the viewport less the trim and any overflow, and ignores a trim of a device px or more | `island-hass.test.mjs` (through `IslandHassContractTest`) |
+| card-mod's element in the card's shadow root, not its ha-card, for a Mushroom card alone and in a stack, and mini-graph-card's last block with no bottom padding under a legacy `style` | `tools/vitro-parity/test/island-cardmod.e2e.test.mjs`, `island-cases/mini-graph-card-mod-style.json` |

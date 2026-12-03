@@ -287,4 +287,82 @@ class IslandOverflowTest {
         assertFalse(next.clipChildren)
         next.release()
     }
+
+    private fun trims(sent: List<JSONObject>) = sent.filter { it.optString("type") == "trim" }.map { it.getDouble("trim") }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun aCardInASectionsCellIsTheCellsExactWidthInItsPage() {
+        // A full-width card in a 3-column section at 1.5x: GeckoView's 36 tracks of 6.05 px make the card 497.8 px, and
+        // the island is 747 device px, 498. apexcharts-card sizes its chart from a box's clientWidth, so the island's
+        // page keeps its card 0.2 px narrower than its viewport, as HA's page has it (device parity run,
+        // w498/x-census-apexcharts-card-donut-title: HA's card 676.4 device px tall, the island's 678).
+        assertEquals(1.5f, activity.resources.displayMetrics.density, 0f)
+        assertEquals("the message gives the trim in CSS px, to a thousandth", 0.2, WebIslandCardView.trimMessage(0.2f).getDouble("trim"), 0.0)
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val island = island()
+        grid.addView(island, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(747, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(747, island.width)
+        assertEquals(0.2f, island.trimCss, 1e-6f)
+        // A page that connects hears it before its card is made, in its seed.
+        val sent = connect()
+        assertEquals(listOf(0.2), trims(sent))
+        // The same layout again tells nothing new.
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(listOf(0.2), trims(sent))
+        // A 1-column section's card is 150 px exactly (225 device px): the connected page hears its trim go to none.
+        grid.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 225, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(225, island.width)
+        assertEquals(listOf(0.2, 0.0), trims(sent))
+        // And back to the 3-column section's cell.
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        grid.viewTreeObserver.dispatchOnGlobalLayout()
+        idle()
+        assertEquals(listOf(0.2, 0.0, 0.2), trims(sent))
+        island.release()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun anIslandOutsideAGridCellIsItsOwnWidth() {
+        // A masonry column, a stack: no cell of whole app units to follow.
+        val island = island()
+        show(island)
+        val sent = connect()
+        relayout()
+        assertEquals(0f, island.exactTrimCss(), 0f)
+        assertTrue(trims(sent).isEmpty())
+        island.release()
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h1600dp-hdpi")
+    fun anIslandBesideAnotherCardInItsCellTakesNoTrim() {
+        // A horizontal stack in a full-width cell: the cell's fraction is the stack's, not one of its cards' to take.
+        val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 36, 12, 12, stretch = true)
+        val island = island()
+        val row = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            addView(island, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(View(activity), android.widget.LinearLayout.LayoutParams(0, 10, 1f))
+        }
+        grid.addView(row, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(36))
+        activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(747, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, 747, grid.measuredHeight)
+        assertTrue(island.width in 372..374)
+        assertEquals(0f, island.exactTrimCss(), 0f)
+        island.release()
+    }
 }

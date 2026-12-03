@@ -898,6 +898,28 @@ test('a card that runs past its end says how far, and keeps its width until the 
   assert.equal(mount.style.width, '');
 });
 
+test('a card in a sections cell is the cell\'s exact width, less any overflow', async () => {
+  // A 497.8 px cell where the island is 498 (747 device px at 1.5): the panel says the card is 0.2 px narrower than
+  // the viewport, as HA's page lays the cell out; apexcharts-card reads its box's clientWidth.
+  let over = 0;
+  const page = await openPage({ card: plainCard, overflow: () => over });
+  await tick(100);
+  const mount = page.sandbox.document.getElementById('mount');
+  assert.equal(mount.style.width || '', '');
+  page.ws().push({ type: 'trim', trim: 0.2 });
+  assert.equal(mount.style.width, 'calc(100% - 0.2px)');
+  // An overflow adds to it: the card is the viewport less both.
+  page.ws().push({ type: 'overflow', end: 17 });
+  assert.equal(mount.style.width, 'calc(100% - 17.2px)');
+  page.ws().push({ type: 'overflow', end: 0 });
+  assert.equal(mount.style.width, 'calc(100% - 0.2px)');
+  // No trim, or a nonsense one (a device px or more is another layout, not the cell's rounding): the whole viewport.
+  page.ws().push({ type: 'trim', trim: 0 });
+  assert.equal(mount.style.width, '');
+  page.ws().push({ type: 'trim', trim: 3 });
+  assert.equal(mount.style.width, '');
+});
+
 test('a card that fits reports no overflow and never pins its width', async () => {
   const page = await openPage({ card: plainCard });
   await tick(100);
