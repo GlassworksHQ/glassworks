@@ -1,5 +1,5 @@
 {
- "title": "Census shape: mini-media-player for a TV with full-cover art and a border, its progress and source shown (8 cards in 1 dashboard of the community sample)",
+ "title": "Census shape: mini-media-player for a TV with full-cover art and a border, its progress shown, and show_source with no source list (the harness keeps source lists out of fixtures and references, so the menu draws on neither side) (8 cards in 1 dashboard of the community sample)",
  "generated": "tools/vitro-parity/combos.py",
  "frames": [
   "s1"
@@ -36,12 +36,7 @@
      "device_class": "speaker",
      "supported_features": 152511,
      "friendly_name": "Den Speaker",
-     "source": "Turntable",
-     "source_list": [
-      "Radio",
-      "Turntable",
-      "TV audio"
-     ]
+     "source": "Turntable"
     }
    }
   },

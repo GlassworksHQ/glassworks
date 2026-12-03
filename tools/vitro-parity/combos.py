@@ -617,10 +617,10 @@ def census_islands():
           "entities": [{"entity": TEMP, "index": 0}], "color_thresholds": [
               {"color": "#990000", "value": 26}, {"color": "#996600", "value": 24}, {"color": "#009900", "value": 20}, {"color": "#006699", "value": 16}]},
          _wave(_census_fixture([("sensor", "temperature")]), TEMP, 18.2, 23.6, step="15m", decimals=2, phase=4.4)),
-        ("mini-media-player-full-cover-progress-source", 8, 1, "mini-media-player for a TV with full-cover art and a border, its progress and source shown",
+        ("mini-media-player-full-cover-progress-source", 8, 1, "mini-media-player for a TV with full-cover art and a border, its progress shown, and show_source with no source list (the harness keeps source lists out of fixtures and references, so the menu draws on neither side)",
          {"type": "custom:mini-media-player", "entity": MP_PLAYING, "icon": "mdi:television", "artwork_border": True, "artwork": "full-cover",
           "show_source": True, "show_progress": True},
-         _attrs(_census_fixture([("media_player", "playing")]), MP_PLAYING, source="Turntable", source_list=["Radio", "Turntable", "TV audio"])),
+         _attrs(_census_fixture([("media_player", "playing")]), MP_PLAYING, source="Turntable")),
         ("bar-card-split-inside-severity", 8, 1, "bar-card for a battery, split from the center, its blank title inside and HA's badge colors by severity",
          {"type": "custom:bar-card", "entity": BATTERY, "align": "center-split", "title": " ", "title_position": "inside", "height": "24px",
           "padding": "0px", "severity": [{"value": 30, "color": "var(--label-badge-red)"}, {"value": 70, "color": "var(--label-badge-yellow)"},
