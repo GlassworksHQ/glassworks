@@ -59,11 +59,19 @@ class ClockDigitsWidthTest {
     // The card writes the time in the device's zone: hold it at UTC, where the run's 10:08 is built.
     private val zone = java.util.TimeZone.getDefault()
 
+    // HaLocale keeps the device's zone once read: cleared with the default, or a zone an earlier test class left there
+    // (CalendarCardTest's Los Angeles, read after its own reset) puts 10:08 UTC at 2:08.
     @Before
-    fun utc() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+    fun utc() {
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+        dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+    }
 
     @After
-    fun restore() = java.util.TimeZone.setDefault(zone)
+    fun restore() {
+        java.util.TimeZone.setDefault(zone)
+        dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+    }
 
     private val plain = """{"type": "clock", "clock_size": "large", "time_format": "24"}"""
     private val dated = """{"type": "clock", "clock_size": "large", "time_format": "12", "date_format": ["weekday-long", "month-long", "day-numeric"]}"""

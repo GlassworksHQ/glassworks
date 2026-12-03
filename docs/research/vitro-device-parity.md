@@ -7948,3 +7948,189 @@ python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <fit>    # HA's
 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ChartLabelBaselineTest*' :engine-gecko:testDebugUnitTest --tests '*GeckoPrefsTest*'
 node --test tools/vitro-parity/test/emulator.test.mjs
 ```
+
+## The last clock and history graph cases: HA's own marquee, a "j" cut by its opacity, and labels on a stretched canvas (#1347, #1306, 2026-12-02)
+
+### Question
+
+exp/vitro's device run [47020654673](https://github.com/GlassworksHQ/glassworks/actions/runs/47020654673) (head
+d96a25c42, after batch 7) closed 16 parity issues. Two stayed open on a handful of cases:
+
+| Issue | Case | Width | Status |
+|---|---|---|---|
+| #1347 (clock) | `locale-fr-clock` | w324, w672 | open: a known `ink` entry, "ink 100.0%" |
+| #1347 | `locale-fr-clock` | w150 | unsettled: web "udi 12 nov", Vitro "jeudi 12 novembre 2026" |
+| #1347 | `clock-date` | w150 | unsettled: web "hursday No", Vitro "Thursday November 12" |
+| #1306 (history graph) | `history-graph-two` | w498 | open: a known `shape` entry, SSIM 0.31 |
+| #1306 | `history-graph-timeline` | w672 | borderline: shape SSIM 0.47, on several CI runs |
+
+"Unsettled" was odd, because every screen's clock is held now (`VitroClock`, the page's held `Date`). What still moved,
+and what are the rest?
+
+### How we got here
+
+**The unsettled clocks: HA's marquee, not the clock.** The two w150 cases are the only clock cases whose date is wider
+than the card. The web dump flagged slot 3 as moving and Vitro's didn't, and the strips showed each side's date at another
+point of a scroll ("eudi 12 nove" against "vembre 202"). HA's digital clock puts each date line in `ha-marquee-text`
+(`hui-clock-card-digital.ts`, `speed="10" pause-duration="1500"`). In the pinned frontend (20261125.1, **read** in its
+`frontend_latest` chunk `16318.*.js`), the marquee is no CSS animation: `_animate` moves the text's `translateX` a step
+each `requestAnimationFrame` (`speed / 60` px a frame) and pauses with a `setTimeout` at either end. The probe's `freeze`
+cancels and finishes `document.getAnimations()`, which never sees it, so HA's date scrolled on between every screenshot.
+Held time can't stop it either: the loop counts frames, not time. Vitro's `DateLine` draws the same marquee from its
+own frame callbacks, which nothing held either (only Bubble Card's name line was a `HoldsStill`).
+
+A second fault hid behind it. Vitro's dump read the whole date ("jeudi 12 novembre 2026") where HA's shows "jeudi 12 nov".
+`DateLine` cut the line in its own `dispatchDraw` (`canvas.clipRect`), which the dump's `SlotClip` can't see, since it
+reads view clips (`clipChildren`, `clipBounds`, outlines). So a held date would still have failed `text-chars`.
+
+**The French clock's "ink 100%": one glyph's hook.** The caption said "0.0% differ, ink 100.0% (0.0% with text)": a
+difference too small to see, holding all of the ink left outside the text boxes. A temporary print in
+`DeviceParityReportTest` listed the unmasked ink samples of `b017` (shard 5): two at w672 and two at w324, each just left
+of the date's text box (x 322–324 device px of the crop where the box starts at 324), in the descender rows, web grey
+(#7c7c7c, #707070) where Vitro has the card's background (#1c1c1c). That is the hook of "jeudi"'s "j", which reaches
+left of the glyph's origin (Roboto's "j" at 24 px and 1.5x: 2 device px). The device pixels show it plainly (row 150 of
+the date, **verified**): HA's hook starts at column 310 (66, then 182), Vitro's at 312, already at full ink (186), cut.
+English dates have no glyph that reaches left of the text, which is why only the French case failed, and only at the two
+widths where the date is centered inside its box (at w498 it matched, at w150 the date starts at the box's edge).
+
+What cut it took three tries to find, with a host test drawing the French card (`ClockGeckoLayoutTest`):
+
+1. `DateLine` clipped its children (`clipChildren` true by default). Turned off: still cut.
+2. `CssLineText.onDraw` clips its text across at its own content box ("Horizontal clipping stays"). Turned off for the
+   date (`clipsInline`): still cut.
+3. Drawing each view alone settled it: the TextView alone drew the hook, `DateLine` alone didn't. `.date { opacity: 0.8 }`
+   was on the TextView (`MarkdownRenderer.cssLine` sets `alpha`), and Android draws a view with alpha through a layer
+   of its own bounds, HWUI's on the device and `saveLayerAlpha` in software, so whatever a glyph draws past the view's
+   bounds is dropped. In HA the opacity belongs to `.date`, the box `DateLine` stands for, whose bounds are the line's
+   `overflow: hidden` cut anyway.
+
+**`history-graph-two` at w498.** Its known entry was already gone on batch 8's snapshot: the borderlines lane's software
+canvas and Android Roboto label rule fixed the y labels a row off ("Chart labels on GeckoView's accelerated canvas")
+and pruned it. The emulator run below checks it on this branch.
+
+**`history-graph-timeline` at w672: a label on a stretched canvas.** `debug/slot_ssim.py` put the worst square (0.466)
+on the "PM" of the x axis's "8:00 PM", not on a bar's "Off". A w672 chart is 639 CSS px, a 958 px bitmap that GeckoView
+shows 959 px wide (#1306's `canvasStretch`). The x labels' ink centroids, web minus Vitro (`debug/chart_xlabels.py`,
+**verified** on b012b of shard 0):
+
+| Chart | Labels' centroid x, device px | Web − Vitro |
+|---|---|---|
+| w672 (958 → 959) | 195, 336, 478, 618, 765, 907 | −0.05, −0.12, **+0.33**, +0.10, −0.08, −0.01 |
+| w498 (696, whole) | 174, 272, 370, 466, 569, 667 | −0.02, −0.02, 0.00, +0.03, 0.00, 0.00 |
+
+A first idea, that GeckoView snaps each glyph to a whole bitmap px before the stretch, predicts ±0.5 px on nearly every
+label, which the table rules out. The columns tell the rest. HA's "8" is the same glyph spread over one more column, its
+peaks softer (about 205 where Vitro's reach 225). That is the bitmap stretched with bilinear filtering. A label's glyphs
+move `x · (959/958 − 1)` px, 0.5 at the bitmap's middle, x 479, exactly where "8:00 PM" stands, and the filter blurs most
+there. Near either edge they move by almost nothing, or by almost a whole px, and stay nearly sharp, so those labels
+matched. Vitro drew its labels straight under the stretch, sharp on a whole device px everywhere.
+
+Drawing each label into a bitmap of its own on the chart bitmap's grid and then drawing that stretched with a filtering
+paint was the first fix, and the host test caught it failing near the canvas' start. Skia draws a scaled bitmap whose
+mapped bounds round to its own size as a sprite, unfiltered (`SkTreatAsSprite`): an 80 px label moved 0.004 px qualifies,
+the 958 px canvas never does. So Vitro now resamples the label itself, bilinear at each device px's center
+(`(i + 0.5) / s − 0.5` bitmap px), its coverage only, since a label is one color. That doesn't depend on Skia's shortcuts,
+in software or on the GPU.
+
+### What changed
+
+| Cause | Fix | Where | Test |
+|---|---|---|---|
+| HA's `ha-marquee-text` scrolls by animation frames, which `freeze` can't cancel | Before each capture the probe cancels the marquee's next frame and pause and puts it back at 0, where HA's `_setupAnimation` starts it | `lib/devicepage.mjs` (`freeze`) | `devicepage.e2e.test.mjs`: a stand-in with HA's fields and loop stops at 0 and stays there (fails on the old probe) |
+| Vitro's date marquee had no hold | `DateLine` is a `HoldsStill`: back to the box's start, no more frames | `ClockCard.kt` | `ClockGeckoLayoutTest.aDateWiderThanItsCardScrolls…`: scrolls, held at 0, stays after 5 s (fails on the old code: no `HoldsStill`) |
+| The date's cut was invisible to the dump | `DateLine` cuts with `clipBounds` (the same rect the old `dispatchDraw` clipped) | `ClockCard.kt` | the same test: the clip spans the box, on the line box |
+| The "j"'s hook cut at the text's own box | `DateLine` carries the date's opacity and doesn't clip its child; the date's `CssLineText` doesn't clip itself across (`clipsInline`) | `ClockCard.kt`, `MarkdownRenderer.kt` | `ClockGeckoLayoutTest.aGlyphThatReachesLeftOfTheDatesStartIsDrawnWhole`: ink left of the text at 1.5x, opacity still 0.8 (fails on the old code) |
+| Sharp labels on a stretched chart canvas | On a stretched canvas, each label is drawn on the bitmap's grid and resampled bilinearly, cached per scene; an unstretched one is drawn as before | `HaChart.kt` (`ChartView.drawStretchedText`, `rasterize`) | `ChartStretchedLabelTest`: the middle label's centroid moves 0.5 px and it is filtered; one near the start moves as little as its bitmap does; an unstretched canvas draws as before (the first two fail on the old code) |
+
+The README's "What the capture holds still" lists HA's marquee next to the endless animations.
+
+One test fix on the way: `ClockGeckoLayoutTest` and `ClockDigitsWidthTest` set the default zone to UTC but not
+`HaLocale`'s kept device zone, so run after `CalendarCardTest` in one JVM, their clocks read 2:08 for 10:08 (Los Angeles,
+read after that class's own reset; **verified** 2026-12-02, nine failures that ran clean alone). Both now clear it with the
+default, as `CalendarCardTest` does.
+
+### Results
+
+`gw_devparity_api29` (API 29 `google_apis` arm64, `-skin 1620x8100`, `-gpu swiftshader_indirect`, `ctl.restart zygote`
+in place of the framework restart), 2026-12-02, **verified**. Even the zygote restart took this Mac's QEMU down
+("Failed to find ColorBuffer") on four of six boots this time. The control run below skipped the restart, which a screen of
+12 cards survives on the image's 48 MB growth limit. The branch is batch 8's snapshot (`edu/vitro-batch-8-next`)
+with these changes.
+
+| Run | Cases | Report |
+|---|---|---|
+| A | the clock cases (`clock`, `clock-date`, `locale-fr-clock`, the `s-clock-*` sweep) and `history-graph-two`, `-timeline`: 41, of which HA's frontend draws 9 with Vitro on | 128 match |
+| B | every history and statistics graph case: 70, of which 13 HA's frontend draws | 228 match |
+
+The cases that held the issues open, against CI's run 47020654673:
+
+| Case | Width | CI | Run A |
+|---|---|---|---|
+| `locale-fr-clock` | w150 | unsettled ("udi 12 nov" / "jeudi 12 novembre 2026") | match, ink 0.0%, SSIM 1.00 |
+| `locale-fr-clock` | w324, w672 | open, ink 100% (known) | match, ink 0.0%, SSIM 1.00 |
+| `locale-fr-clock` | w498 | match | match, ink 0.0% |
+| `clock-date` | w150 | unsettled ("hursday No" / "Thursday November 12") | match, ink 0.0%, SSIM 1.00 |
+| `clock-date` | w324, w498, w672 | match | match, ink 0.0%, SSIM 1.00 |
+| `history-graph-two` | w498 | open, SSIM 0.31 (known on exp/vitro, pruned on batch 8) | match, SSIM 0.91 |
+| `history-graph-two` | w150, w324, w672 | match | match, SSIM 0.66, 0.78, 0.82 |
+| `history-graph-timeline` | w672 | borderline, SSIM 0.47 | match, SSIM 0.92 |
+| `history-graph-timeline` | w150, w324, w498 | match | match, SSIM 0.60, 0.85, 0.98 |
+
+Every graph card's SSIM, CI's run against runs A and B, the 57 cases both drew (min / median):
+
+| Width | CI 47020654673 | This branch |
+|---|---|---|
+| w150 | 0.52 / 0.65 | 0.58 / 0.66 |
+| w324 | 0.56 / 0.91 | 0.57 / 0.94 |
+| w498 | 0.31 / 0.81 | 0.81 / 0.91 |
+| w672 | 0.47 / 0.82 | 0.77 / 0.95 |
+
+w498 is batch 8's label rule (it has no stretch). w672, w324 and w150 have stretched canvases (958 → 959, 436 → 437,
+175 → 176 px). Two cards fell more than 0.05 from CI's: `s-statistics-graph-max_y_axis-2` at w150 (0.81 → 0.58) and
+`s-history-graph-max_y_axis-2` at w324 (0.66 → 0.57), both on their x axis labels. A control run on the same emulator, with only `HaChart.kt` back at batch 8's,
+drew both of them and the timeline (**verified**):
+
+| Card | Width | Batch 8's labels | This branch |
+|---|---|---|---|
+| `history-graph-timeline` | w672 | borderline, SSIM 0.47 | match, SSIM 0.92 |
+| `history-graph-timeline` | w150, w324, w498 | 0.60, 0.85, 0.98 | 0.60, 0.85, 0.98 |
+| `s-statistics-graph-max_y_axis-2` | w150, w324, w498, w672 | 0.57, 0.95, 0.97, 0.89 | 0.58, 0.95, 0.97, 0.95 |
+| `s-history-graph-max_y_axis-2` | w150, w324, w498, w672 | 0.81, 0.56, 0.92, 0.87 | 0.81, 0.57, 0.92, 0.87 |
+
+So the timeline's 0.47 reproduces here and the label change is what lifts it, and the two low cards are batch 8's
+baseline, not this change, which leaves them equal or a little better (CI's head drew another x label text in Vitro at
+w150, 18 px narrower than HA's, so CI's numbers for them aren't comparable). The ink outside text drops at every
+stretched width (`s-statistics-graph-max_y_axis-2` at w672: 1.8% to 0.1%). What's left on them is their x labels a
+fraction of a row apart (w150: Vitro's 0.62 rows higher), the same with either label code, within the gates.
+
+`--prune-known` on run A dropped `w324/locale-fr-clock` and `w672/locale-fr-clock` (`ink`, #1347). Run B marked nothing
+stale: `history-graph-climate`'s `region` entries (#1306, w324 and w672) read Δ 0.082, inside the gate but not by the clear
+margin (0.077), so they stay. That card matches, so it doesn't hold #1306 open.
+
+### What it rules out, and what's left
+
+- **The held clock was never the problem here.** Both sides read 10:08 on every screenshot; the moving part was the
+  marquee, which counts frames.
+- **Not a glyph snapping rule.** GeckoView's stretched canvas doesn't snap labels to the bitmap's px and then move them:
+  that predicts ±0.5 px on nearly every label. It filters the bitmap.
+- **The bars, grid and lines of a stretched chart** are still drawn straight under the stretch: they passed the shape gate
+  in every run, and resampling them would cost a whole-chart bitmap per chart (about 1.8 MB at w672). Unchanged.
+- **Unconfirmed:** GeckoView's compositor filtering is read from the screenshots (blur where the model says, sharp where
+  it doesn't), not from WebRender's source. A panel's GPU may filter with less precision than the CPU resample here.
+- Another island page's `ha-marquee-text` (a card HA's frontend draws inside Vitro) isn't held: the parity extension's
+  own freeze only cancels animations, as before. No corpus case puts one in an island.
+
+### How to reproduce
+
+```sh
+gh run download 47020654673 -R GlassworksHQ/glassworks -n vitro-parity-5 -D <dir>/vitro-parity-5   # one shard at a time
+python3 -I tools/vitro-parity/debug/slot_ssim.py <dir>/vitro-parity-0/build/vitro-parity-device/b012b 6   # the timeline's worst square
+python3 -I tools/vitro-parity/debug/chart_xlabels.py <dir>/vitro-parity-0/build/vitro-parity-device/b012b 6 80 100   # its x labels, both sides
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh --cases 's-clock-*,clock,clock-date,locale-fr-clock,history-graph-two,history-graph-timeline' --out <dir>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh --cases-file graphs.txt --out <dir2>   # every history and statistics graph case
+tools/vitro-parity/device.sh --compare-only --prune-known --out <dir>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ClockGeckoLayoutTest*' --tests '*ChartStretchedLabelTest*'
+GW_VITRO_DEVICEPAGE_E2E=1 node --test --test-name-pattern=freeze tools/vitro-parity/test/devicepage.e2e.test.mjs
+```

@@ -3,7 +3,7 @@
 // the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
 // text gate can take [pageProbe] as it is).
 //
-// Touches: HA's page only, and only when asked: `freeze` finishes its animations, `align` moves each card's cell by
+// Touches: HA's page only, and only when asked: `freeze` finishes its animations and stops HA's marquees, `align` moves each card's cell by
 // under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
 // measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
 // sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
@@ -36,6 +36,25 @@ export async function pageProbe(opts, topLevelViewCards) {
           const t = a.effect && a.effect.getComputedTiming();
           if (t && t.iterations === Infinity) a.cancel(); else a.finish();
         } catch (e) { /* not ours to stop */ }
+      }
+    }
+    // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
+    // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
+    // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
+    // `locale-fr-clock` unsettled at w150). It stops where HA's `_setupAnimation` starts it, at 0, with its frame and its
+    // pause cancelled and nothing left to schedule the next one; Vitro's `DateLine` holds the same place (HoldsStill).
+    for (const root of roots) {
+      for (const m of root.querySelectorAll('ha-marquee-text')) {
+        try {
+          if (m._animationFrame) cancelAnimationFrame(m._animationFrame);
+          if (m._pauseTimeout) clearTimeout(m._pauseTimeout);
+          m._animationFrame = undefined;
+          m._pauseTimeout = undefined;
+          m._position = 0;
+          m._direction = 'left';
+          const span = m.shadowRoot && m.shadowRoot.querySelector('.marquee-text');
+          if (span) span.style.transform = 'translateX(0px)';
+        } catch (e) { /* not HA's marquee */ }
       }
     }
   }

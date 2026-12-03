@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.text.SimpleDateFormat
@@ -315,7 +316,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * under it: 42.6 px, with the text's baseline 35.3 px under its top. HA's dump says the same (clock-date: the column
      * centered at 27.30, the date's text box at 111.40, #1347).
      */
-    private class DateLine(context: Context, val text: TextView, line: GeckoLine) : ViewGroup(context) {
+    private class DateLine(context: Context, val text: TextView, line: GeckoLine) : ViewGroup(context), HoldsStill {
         private val dp = context.resources.displayMetrics.density
 
         /** The line box's height as GeckoView lays it out, device px, unrounded. */
@@ -340,10 +341,24 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         private var lastFrame = 0L
         private var pausedUntil = 0L
 
+        /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+        private var held = false
+
         private val frame = Runnable { step() }
 
         init {
             addView(text)
+            // The text isn't cut at its own view: a glyph that reaches past its advance (the hook of French "jeudi"'s "j",
+            // 2 px left of the text's start at 1.5x) draws as GeckoView draws it, and only the line's `overflow: hidden`
+            // cuts ([syncClip]). Three things cut it at the text's own box, and the hook was missing at w324 and w672
+            // (`locale-fr-clock`, #1347): this view's clipChildren, the text's own clip across (CssLineText.clipsInline),
+            // and `.date { opacity: 0.8 }` on the text: Android draws a view with alpha through a layer of its own bounds
+            // (HWUI's, or saveLayerAlpha in software), which drops whatever a glyph draws past them. The opacity is the
+            // `.date` box's in HA, this view, whose bounds are the line's cut anyway.
+            clipChildren = false
+            (text as? CssLineText)?.clipsInline = false
+            alpha = text.alpha
+            text.alpha = 1f
             // The date's own font's x-height (Inter's in the glass theme, not Roboto's), rounded as GeckoView rounds it.
             val xHeight = Math.round(GeckoMiddleIcon.xHeight(text.paint)).toFloat()
             val blockAbove = xHeight / 2f + line.height / 2f
@@ -356,7 +371,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         /** HA's `_animate`: one frame of the scroll, at the marquee's 10 px a second, pausing at either end. */
         private fun step() {
             // Hidden (a cached tab behind another): no frames; shown again, it carries on from where it was.
-            if (!isAttachedToWindow || !isShown || maxOffset <= 0) return
+            if (held || !isAttachedToWindow || !isShown || maxOffset <= 0) return
             val now = android.os.SystemClock.uptimeMillis()
             if (now < pausedUntil) {
                 lastFrame = 0L
@@ -387,7 +402,16 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             lastFrame = 0L
             pausedUntil = 0L
             text.translationX = baseX
-            if (isAttachedToWindow && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+            if (!held && isAttachedToWindow && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+        }
+
+        /**
+         * HA's marquee scrolls by `requestAnimationFrame`, which the device parity run's web probe stops at its start
+         * (`freeze`, `lib/devicepage.mjs`): the text back at the box's start, and kept there.
+         */
+        override fun holdStill() {
+            held = true
+            restart()
         }
 
         override fun onAttachedToWindow() {
@@ -404,17 +428,19 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             super.onVisibilityChanged(changedView, visibility)
             removeCallbacks(frame)
             lastFrame = 0L
-            if (isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+            if (!held && isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
         }
 
-        // `overflow: hidden`: the line is cut at the box (clipChildren only cuts a child at its own bounds); in fractions,
-        // at GeckoView's line box, its edges on the nearest device px.
-        override fun dispatchDraw(canvas: android.graphics.Canvas) {
-            canvas.save()
+        /**
+         * `overflow: hidden`: the line is cut at the box (clipChildren only cuts a child at its own bounds); in fractions,
+         * at GeckoView's line box, its edges on the nearest device px. As the view's clip bounds, so what reads the
+         * view's clips (the device parity dump's `SlotClip`) sees the cut the screen shows: drawn inside the canvas, a
+         * date too wide for a 150 px card read whole there ("jeudi 12 novembre 2026" against HA's "jeudi 12 nov").
+         */
+        private fun syncClip() {
             val f = fraction
-            if (f == null) canvas.clipRect(0, 0, width, height) else canvas.clipRect(0, Math.round(f), width, Math.round(f + geckoHeight))
-            super.dispatchDraw(canvas)
-            canvas.restore()
+            val want = if (f == null) android.graphics.Rect(0, 0, width, height) else android.graphics.Rect(0, Math.round(f), width, Math.round(f + geckoHeight))
+            if (want != clipBounds) clipBounds = want
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -440,6 +466,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          * too long for the box starts at its start. Returns how far the marquee scrolls it.
          */
         fun placeText(): Int {
+            syncClip()
             val w = width
             val tw = text.measuredWidth
             val f = fraction
