@@ -2332,8 +2332,13 @@ if (!customElements.get('ha-card')) {
       this._vitroFirstUpdated = true;
       Promise.resolve().then(() => {
         if (typeof this.firstUpdated !== 'function') return;
-        // card-mod was there to style this card: its later hook (vitroCardModHook) leaves the page's card alone.
-        window.__vitroCardModOnHaCard = true;
+        // The island's own card's ha-card, right in its shadow root: on HA's page that card is in a hui-card, and
+        // card-mod's ha-card patch leaves such an ha-card alone (its host's parent is hui-card) for the hui-card patch,
+        // which puts its element in the card's shadow root beside ha-card (vitroCardModHook). Here, card-mod would
+        // put it inside ha-card, as its last child, and a card's `:last-child` rules would read it there
+        // (mini-graph-card's `.info` took 16 px of padding HA doesn't give it). Nested cards' ha-cards still go here.
+        const root = this.parentNode;
+        if (root && root.host && root.host === window.__vitroCardEl) return;
         try { Promise.resolve(this.firstUpdated(new Map())).catch(() => {}); } catch (e) {}
       });
     }
@@ -4425,6 +4430,8 @@ async function boot() {
   }
   if (VITRO_LAYOUT) el.layout = VITRO_LAYOUT;
   cardEl = el;
+  // For the ha-card shim, in the page's first script, which can't see this module's variables.
+  window.__vitroCardEl = el;
   feedCard();
   document.getElementById('mount').appendChild(cardEl);
   wireEvents();
@@ -4778,12 +4785,13 @@ function vitroStackRefresh() {
     vitroStackWait(el, vitroStackBg, 0);
   });
 }
-// card-mod's second way in, as HA's hui-card patch has it (patch/hui-card.ts): the card's card_mod applied on the card
-// itself, into its shadow root, once card-mod is defined. Only when the first way (the ha-card hook above) didn't run:
-// card-mod's script loaded after the card had drawn, so its ha-card's firstUpdated ran before card-mod patched it.
+// The island's own card's card_mod, as HA's hui-card patch applies it (patch/hui-card.ts): on the card itself, into its
+// shadow root, beside its ha-card, once card-mod is defined (so also when card-mod's script loads after the card drew).
+// The ha-card hook above leaves that card's own ha-card to this, as card-mod does in a hui-card on HA's page. Not when
+// card-mod is on the card already (a card that applies it itself).
 function vitroCardModHook(el) {
   customElements.whenDefined('card-mod').then(() => setTimeout(() => {
-    if (cardEl !== el || window.__vitroCardModOnHaCard || (el._cardMod && el._cardMod.length)) return;
+    if (cardEl !== el || (el._cardMod && el._cardMod.length)) return;
     const CardMod = customElements.get('card-mod');
     const apply = CardMod && CardMod.applyToElement;
     if (typeof apply !== 'function') return;

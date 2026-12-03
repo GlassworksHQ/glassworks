@@ -29,11 +29,15 @@ try {
   why = `playwright-core isn't installed (npm ci --prefix tools/vitro-parity): ${e.message}`;
 }
 
+// `cardMod`: card-mod's element where HA's page has it for a dashboard's card, which sits in a hui-card: in the card's
+// shadow root beside its ha-card (card-mod's hui-card patch), not inside the ha-card, where a card's `:last-child`
+// rules would read it.
 const look = `c => {
   const h = c && c.shadowRoot && c.shadowRoot.querySelector('ha-card');
   if (!h) return null;
   const s = getComputedStyle(h);
-  return { background: s.backgroundColor, border: s.borderStyle, radius: s.borderRadius, shadow: s.boxShadow, cardMod: !!h.querySelector('card-mod') };
+  const beside = [...c.shadowRoot.children].some((e) => e.localName === 'card-mod');
+  return { background: s.backgroundColor, border: s.borderStyle, radius: s.borderRadius, shadow: s.boxShadow, cardMod: beside && !h.querySelector('card-mod') };
 }`;
 
 // Each probe stops the fake HA it started; the test gives up after three minutes rather than hang what waits on it.
