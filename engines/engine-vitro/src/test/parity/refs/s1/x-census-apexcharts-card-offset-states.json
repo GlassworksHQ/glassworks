@@ -1,0 +1,1182 @@
+{
+ "case": "x-census-apexcharts-card-offset-states",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 409
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 392.55,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.7",
+   "x": 17,
+   "y": 14,
+   "w": 50.02,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 67.02,
+   "y": 24,
+   "w": 14.34,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Now",
+   "x": 17,
+   "y": 51.31,
+   "w": 22.67,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.2",
+   "x": 418.64,
+   "y": 14,
+   "w": 50.02,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 468.66,
+   "y": 24,
+   "w": 14.34,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "An hour ago",
+   "x": 418.64,
+   "y": 51.31,
+   "w": 59.42,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "23.0",
+   "x": 18,
+   "y": 90.9,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.8",
+   "x": 18,
+   "y": 128.49,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.6",
+   "x": 18,
+   "y": 166.07,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.4",
+   "x": 18,
+   "y": 203.66,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.2",
+   "x": 18,
+   "y": 241.25,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.0",
+   "x": 18,
+   "y": 278.83,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.8",
+   "x": 18,
+   "y": 316.42,
+   "w": 21.42,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:10:00 am",
+   "x": 30.71,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:20:00 am",
+   "x": 103.98,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:30:00 am",
+   "x": 177.24,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:40:00 am",
+   "x": 250.5,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:50:00 am",
+   "x": 323.77,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:00:00 am",
+   "x": 397.03,
+   "y": 335.75,
+   "w": 66.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Now:",
+   "x": 153.47,
+   "y": 357.55,
+   "w": 27.34,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.7 °C",
+   "x": 184.16,
+   "y": 357.55,
+   "w": 40.16,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "An hour ago:",
+   "x": 249.31,
+   "y": 357.55,
+   "w": 68.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "22.2 °C",
+   "x": 321.38,
+   "y": 357.55,
+   "w": 40.16,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.sensor_temperature": {
+   "s": "22.71",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_temperature"
+    ],
+    "start_time": "2026-11-12T15:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.22",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:08:00+00:00",
+      "last_updated": "2026-11-12T15:08:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.28",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.32",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:12:00+00:00",
+      "last_updated": "2026-11-12T15:12:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.50",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:14:00+00:00",
+      "last_updated": "2026-11-12T15:14:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.47",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:16:00+00:00",
+      "last_updated": "2026-11-12T15:16:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.73",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:18:00+00:00",
+      "last_updated": "2026-11-12T15:18:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.46",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.43",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:22:00+00:00",
+      "last_updated": "2026-11-12T15:22:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.78",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:24:00+00:00",
+      "last_updated": "2026-11-12T15:24:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.35",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:26:00+00:00",
+      "last_updated": "2026-11-12T15:26:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.61",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:28:00+00:00",
+      "last_updated": "2026-11-12T15:28:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.54",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.32",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:32:00+00:00",
+      "last_updated": "2026-11-12T15:32:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.54",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:34:00+00:00",
+      "last_updated": "2026-11-12T15:34:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.84",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:36:00+00:00",
+      "last_updated": "2026-11-12T15:36:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.38",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:38:00+00:00",
+      "last_updated": "2026-11-12T15:38:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.49",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.46",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:42:00+00:00",
+      "last_updated": "2026-11-12T15:42:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.47",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:44:00+00:00",
+      "last_updated": "2026-11-12T15:44:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.76",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:46:00+00:00",
+      "last_updated": "2026-11-12T15:46:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.87",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:48:00+00:00",
+      "last_updated": "2026-11-12T15:48:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.50",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.78",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:52:00+00:00",
+      "last_updated": "2026-11-12T15:52:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.62",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:54:00+00:00",
+      "last_updated": "2026-11-12T15:54:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.66",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:56:00+00:00",
+      "last_updated": "2026-11-12T15:56:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.75",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:58:00+00:00",
+      "last_updated": "2026-11-12T15:58:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.70",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.51",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T16:02:00+00:00",
+      "last_updated": "2026-11-12T16:02:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.55",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T16:04:00+00:00",
+      "last_updated": "2026-11-12T16:04:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.86",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T16:06:00+00:00",
+      "last_updated": "2026-11-12T16:06:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.71",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T16:08:00+00:00",
+      "last_updated": "2026-11-12T16:08:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_temperature"
+    ],
+    "start_time": "2026-11-12T14:08:00.000Z",
+    "end_time": "2026-11-12T15:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.08",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:08:00+00:00",
+      "last_updated": "2026-11-12T14:08:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.10",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.29",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:12:00+00:00",
+      "last_updated": "2026-11-12T14:12:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.00",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:14:00+00:00",
+      "last_updated": "2026-11-12T14:14:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.17",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:16:00+00:00",
+      "last_updated": "2026-11-12T14:16:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.00",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:18:00+00:00",
+      "last_updated": "2026-11-12T14:18:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.46",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "21.99",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:22:00+00:00",
+      "last_updated": "2026-11-12T14:22:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.39",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:24:00+00:00",
+      "last_updated": "2026-11-12T14:24:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.08",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:26:00+00:00",
+      "last_updated": "2026-11-12T14:26:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "21.99",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:28:00+00:00",
+      "last_updated": "2026-11-12T14:28:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.32",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "21.99",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:32:00+00:00",
+      "last_updated": "2026-11-12T14:32:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.51",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:34:00+00:00",
+      "last_updated": "2026-11-12T14:34:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.39",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:36:00+00:00",
+      "last_updated": "2026-11-12T14:36:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.30",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:38:00+00:00",
+      "last_updated": "2026-11-12T14:38:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.05",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.31",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:42:00+00:00",
+      "last_updated": "2026-11-12T14:42:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.18",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:44:00+00:00",
+      "last_updated": "2026-11-12T14:44:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.53",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:46:00+00:00",
+      "last_updated": "2026-11-12T14:46:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.15",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:48:00+00:00",
+      "last_updated": "2026-11-12T14:48:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.14",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.40",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:52:00+00:00",
+      "last_updated": "2026-11-12T14:52:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.56",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:54:00+00:00",
+      "last_updated": "2026-11-12T14:54:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.16",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:56:00+00:00",
+      "last_updated": "2026-11-12T14:56:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.67",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T14:58:00+00:00",
+      "last_updated": "2026-11-12T14:58:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.55",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.61",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:02:00+00:00",
+      "last_updated": "2026-11-12T15:02:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.59",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:04:00+00:00",
+      "last_updated": "2026-11-12T15:04:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.57",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:06:00+00:00",
+      "last_updated": "2026-11-12T15:06:00+00:00"
+     },
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.22",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "°C",
+       "device_class": "temperature",
+       "friendly_name": "Living Room Temperature"
+      },
+      "last_changed": "2026-11-12T15:08:00+00:00",
+      "last_updated": "2026-11-12T15:08:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

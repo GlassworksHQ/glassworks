@@ -1,0 +1,124 @@
+{
+ "case": "x-census-button-card-js-custom-field-html",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 36
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 20,
+   "type": "button-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ground Floor Robot",
+   "x": 119.14,
+   "y": 0,
+   "w": 146.98,
+   "h": 20,
+   "size": 16.8,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "docked, 100 %",
+   "x": 274.13,
+   "y": 0,
+   "w": 106.73,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "vacuum.vacuum_docked": {
+   "s": "docked",
+   "a": {
+    "fan_speed_list": [
+     "silent",
+     "standard"
+    ],
+    "fan_speed": "standard",
+    "battery_level": 100,
+    "supported_features": 14204,
+    "friendly_name": "Ground Floor Robot"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "vacuum.vacuum_docked",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Robot",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Ground Floor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ }
+}
