@@ -1,9 +1,9 @@
 # The Shelly Wall Display XL frame's init services, injected by Magisk as overlay.d/glassworks.rc, as on the S1
 # (frames/aqara-s1-plus/tools/root/glassworks.rc has the reasons for each line). The scripts ship in overlay.d/sbin
-# (${MAGISKTMP}): glassworks_loader.sh with glassworks_verify and glassworks_bundle.pub, and the boot copies of the slot
-# scripts (glassworks_agent.sh, glassworks_update.sh, glassworks_firstboot.sh). Every slot runs glassworks_loader.sh,
-# which picks the slot's script from the signed frame bundle or the boot image. init reads .rc files only at boot,
-# so these slots are fixed.
+# (${MAGISKTMP}): the shared core from frame-agent/ (glassworks_loader.sh, glassworks_agent_lib.sh,
+# glassworks_update.sh, glassworks_firstboot.sh) alongside this frame's config (glassworks_frame.sh) and
+# agent entrypoint (glassworks_agent.sh). Every slot runs glassworks_loader.sh, which picks the slot's script
+# from the signed frame bundle or the boot image. init reads .rc files only at boot, so these slots are fixed.
 #
 # Nothing of Shelly's is changed: its rootcmd.sh (rootcmdservice, /vendor/etc/init/hw/init.rockchip.rc) and
 # stargate.rc run as before. The boot animation is a bind mount over /odm/media/bootanimation.zip, so the stock boot

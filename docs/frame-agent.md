@@ -14,9 +14,11 @@ and the agent reports what it did.
 - **It is optional.** A frame without one is a full Glassworks frame. Generic Android, the Pixel
   Tablet and the Mirror have none today. Every pane and the core keep working without it: a feature
   that needs the agent says so where it would show, and nothing else breaks.
-- **One per frame.** A frame has one agent, not one root service per pane. On the S1 it is
-  `glassworks_agent` (renamed from `s1kiosk_radio` in #549). How a frame builds it inside, one script
-  or modules, is its own business (#640).
+- **One per frame.** A frame has one agent, not one root service per pane. On rooted frames the shared
+  POSIX/mksh implementation lives in [`frame-agent/`](../frame-agent/README.md), and each frame adds thin
+  config (`glassworks_frame.sh`), `init` slots (`glassworks.rc`), and any board-specific hooks. On the S1 it
+  is `glassworks_agent` (renamed from `s1kiosk_radio` in #549). How a frame builds it inside, one script or
+  modules, is its own business (#640).
 - **It decides nothing.** The app decides, and Home Assistant decides for the app. The agent applies
   what it is asked and reports back. It never changes a setting on its own.
 

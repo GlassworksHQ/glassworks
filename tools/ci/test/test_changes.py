@@ -27,6 +27,8 @@ class PrTypes(unittest.TestCase):
 
     def test_the_root_side_runs_root_web_which_stages_its_scripts_and_the_site_which_reads_frames(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/root/s1kiosk_root.sh'), {'root', 'web', 'site'})
+        self.assertEqual(running('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
+        self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'root', 'size', 'web'})
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
         self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'root', 'size', 'web', 'site'})

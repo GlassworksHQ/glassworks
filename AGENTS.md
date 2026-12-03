@@ -20,6 +20,7 @@ Breaking into hardware has its own playbook: [`docs/research/bringup.md`](docs/r
 | `frames/aqara-s1-plus/android` | The S1 app (`:kiosk`), the GeckoView kiosk app: code in `dev.glassworks.s1`, app id `sh.edm.s1kiosk` (never change it) | Kotlin, Android |
 | `frames/generic-android/android` | Glassworks for generic Android (`:generic-android`, `dev.glassworks.generic_android`): the core as an app for any Android 8+ device, no root | Kotlin, Android |
 | `core/`, `pane-api/` | The Glassworks core (`dev.glassworks.*`) and the pane API every pane builds on | Kotlin, Android |
+| `frame-agent/` | Shared POSIX/mksh root-side frame agent core (`glassworks_loader.sh`, `glassworks_agent_lib.sh`, `glassworks_update.sh`, `glassworks_firstboot.sh`) and its off-device test suite; each rooted frame provides thin `glassworks_frame.sh`, `glassworks.rc`, and `glassworks_agent.sh` hooks | `/system/bin/sh` (mksh) |
 | `engines/engine-gecko` | The GeckoView engine and the kiosk's web extension | Kotlin, JavaScript |
 | `panes/<id>` | One module per pane (`:pane-<id>`): assist, camera, diagnostics, notifications, sendspin, timers, bluetooth-proxy. A frame's own panes sit in `frames/<id>/panes/` | Kotlin, Android |
 | `libs/*` | Libraries split out of the app: `esphome-api` (JVM), `esphome-api-android`, `improv`, `bluetooth-proxy`, `sendspin`, `voice` | Kotlin |
@@ -42,6 +43,7 @@ npm run lint -w site && npm run build -w site        # glassworks.dev (site/), a
 frames/aqara-s1-plus/tools/install/test/install-tests.sh   # install scripts, off-device
 python3 tools/check-doc-links.py                     # relative links and #anchors in docs
 python3 tools/check-status.py                        # status tables and badges agree with frame.json and pane.json
+frame-agent/test/run.sh && frames/shelly-wall-display-xl/tools/root/test/run.sh  # shared frame-agent + Shelly XL root tests
 frames/aqara-s1-plus/tools/root/build-verify.sh && frames/aqara-s1-plus/tools/radio/test/run.sh  # root side, in an armhf container (Docker)
 python3 -m unittest discover -s branding/boot/test   # boot generator: frame targets and layout
 python3 -m unittest discover -s tools/size/test      # APK size per frame and pane (CI's size job)

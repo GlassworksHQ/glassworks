@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build and sign a frame bundle (frames/aqara-s1-plus/research/frame-loader.md, "The bundle").
+"""Build and sign a frame bundle (frame-agent/README.md, frames/aqara-s1-plus/research/frame-loader.md).
 
-    frames/aqara-s1-plus/tools/radio/make-bundle.py --frame aqara-s1-plus --frame-version 1.0.1 \\
+    frame-agent/make-bundle.py --frame aqara-s1-plus --frame-version 1.0.1 \\
         --key KEY.pem --out OUTDIR \\
         --file services/agent.sh=frames/aqara-s1-plus/tools/radio/glassworks_agent.sh:0700 \\
         --file otbr-agent=frames/aqara-s1-plus/tools/radio/out/otbr-agent:0700 \\

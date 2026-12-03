@@ -88,9 +88,9 @@ RULES = {
     'refract': Rule('refract', when=('kiln/workers',)),
     'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + ('docs/perf.md',)),  # test_notes
     'perf_webrtc': Rule('perf-webrtc', when=PERF),
-    'root': Rule('root', when=('frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio')),
+    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
     'size': Rule('size', when=ANDROID + APK_INPUTS + (
-        'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
+        'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
         'kiln/assets.lock.json')),
     # The generic app builds from no S1 module (frames/aqara-s1-plus/android or /panes).
     'size_generic': Rule('size-generic', when=(

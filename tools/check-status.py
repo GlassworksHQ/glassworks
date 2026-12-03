@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {'node_modules', 'build', '.gradle', '.kotlin', '.next', '.git'}
 # Where the Markdown is looked for, besides the root README.md (as tools/check-doc-links.py).
-DOC_ROOTS = ('docs', 'frames', 'libs', 'core', 'pane-api', 'engines', 'panes', 'kiln/apps', 'kiln/packages',
+DOC_ROOTS = ('docs', 'frames', 'frame-agent', 'libs', 'core', 'pane-api', 'engines', 'panes', 'kiln/apps', 'kiln/packages',
              'packages', 'site')
 
 # A stage or a support, as the Markdown words it: the status badges' words, then frame-card's Support.
