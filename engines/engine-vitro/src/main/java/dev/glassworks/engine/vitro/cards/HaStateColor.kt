@@ -167,3 +167,11 @@ internal object HaStateColor {
         return of(ctx, s, inactiveDefault = false) ?: iconColor
     }
 }
+
+/** The icon color of an entity in HA: the domain's active color when on, else `--state-icon-color`. */
+internal fun iconColorFor(ctx: VitroCardContext, s: EntityState?): Int =
+    if (s?.isActive == true) ctx.theme.activeColor(s.domain) else ctx.theme.stateIconColor
+
+// ---------------------------------------------------------------------------------------------
+// entity
+// ---------------------------------------------------------------------------------------------
