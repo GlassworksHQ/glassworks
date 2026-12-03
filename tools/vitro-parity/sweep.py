@@ -257,6 +257,26 @@ FIELD_SAMPLES = {
     ("card:sensor", "limits"): {"min": 1000, "max": 1030},
     # hui-divider-row.ts: a style map
     ("row:divider", "style"): {"height": "2px", "margin": "8px 0"},
+    # layout-card.ts: entity rows instead of `cards` (each becomes an entity card)
+    ("card:custom:layout-card", "entities"): [{"entity": "light.bedroom_accent"}, {"entity": "light.reading_lamp"}],
+    # hui-area-card.ts: the binary sensor classes shown as alerts, the sensor classes shown as readings, and the
+    # entities neither counts (FIELD_ENTITIES puts an entity of the class in the area)
+    ("card:area", "alert_classes"): ["motion"],
+    ("card:area", "sensor_classes"): ["temperature"],
+    ("card:area", "exclude_entities"): ["binary_sensor.binary_sensor_motion"],
+    # hui-logbook-card.ts: a target instead of `entities` (FIELD_WITH drops them), and the states it lists
+    ("card:logbook", "target"): {"entity_id": "light.bedroom_accent"},
+    ("card:logbook", "state_filter"): ["on"],
+    # hui-todo-list-card.ts: only the items due by the end of today (the base's items are due from 3 days ago to in 12)
+    ("card:todo-list", "due_date_period"): {"calendar": {"period": "day"}},
+    ("card:shopping-list", "due_date_period"): {"calendar": {"period": "day"}},
+    # hui-entity-filter-card.ts: a state condition instead of `state_filter` (HA refuses both at once: FIELD_WITH)
+    ("card:entity-filter", "conditions"): [{"condition": "state", "state": "on"}],
+    # auto-entities main.ts: the card shown when nothing matches, and entities listed before the filter's
+    ("card:custom:auto-entities", "else"): {"type": "markdown", "content": "No open blinds"},
+    ("card:custom:auto-entities", "entities"): ["cover.office_blind"],
+    # Bubble Card style-processor.js: the card's module list; `!default` leaves out the default module
+    ("card:custom:bubble-card", "modules"): ["!default"],
 }
 
 # A value for one key of an object field, for an arm that sets it ({"keep": {"margin": "$set"}}). The key joins the
@@ -271,7 +291,62 @@ SUB_SAMPLES = {
     # auto-entities main.ts: an exclude filter over the base's include, and a page of the sorted list
     ("card:custom:auto-entities", "filter", "exclude"): [{"entity_id": "cover.patio"}],
     ("card:custom:auto-entities", "sort", "count"): 2,
+    ("card:custom:auto-entities", "sort", "first"): 1,
+    # hui-logbook-card.ts: the same target as FIELD_SAMPLES' (one case for both arms)
+    ("card:logbook", "target", "entity_id"): "light.bedroom_accent",
+    # auto-entities main.ts: entity ids from a template (rendered by HA; a result that is a string is split on commas)
+    ("card:custom:auto-entities", "filter", "template"): "{{ 'cover.office_blind' }}",
+    # layout-card's layouts (base-column-layout.ts for masonry, grid.ts): the base is a grid, so the keys only the
+    # column layouts read start from a masonry layout instead (FIELD_WITH)
+    ("card:custom:layout-card", "layout", "card_margin"): "16px 4px",
+    ("card:custom:layout-card", "layout", "column_widths"): "1fr 2fr",
+    ("card:custom:layout-card", "layout", "height"): "100px",
+    ("card:custom:layout-card", "layout", "margin"): "0px 16px 0px 16px",
+    ("card:custom:layout-card", "layout", "max_cols"): 1,
+    ("card:custom:layout-card", "layout", "max_width"): 400,
+    ("card:custom:layout-card", "layout", "mediaquery"): {"(min-width: 0px)": {"grid-template-columns": "1fr 1fr 1fr"}},
+    ("card:custom:layout-card", "layout", "min_height"): 2,
+    ("card:custom:layout-card", "layout", "padding"): "16px 0px 16px 0px",
+    ("card:custom:layout-card", "layout", "reflow"): True,
+    ("card:custom:layout-card", "layout", "rtl"): True,
+    ("card:custom:layout-card", "layout", "width"): 200,
+    # the picture cards: an image given as a media selection ({media_content_id}) rather than a path; the base's own
+    # picture, so it draws as the base does, and the album for the dark theme's picture the base doesn't set
+    ("card:picture", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    ("card:picture-entity", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    ("card:picture-glance", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    ("card:picture-elements", "image", "media_content_id"): "/static/icons/favicon-192x192.png",
+    ("card:picture-elements", "dark_mode_image", "media_content_id"): "/local/vitro-harness-fixtures/images/album.png",
 }
+
+# Other fields an arm's path needs besides its own, by (target, field, key) (key None for the whole field): `"unset"`
+# drops one. A field of its own here is the base its key joins instead of the base config's value.
+MASONRY = {"layout_type": "masonry", "layout": {}}
+FIELD_WITH = {
+    # base-column-layout.ts and masonry.ts read these; grid.ts doesn't
+    **{("card:custom:layout-card", "layout", k): MASONRY
+       for k in ("card_margin", "column_widths", "max_cols", "max_width", "min_height", "reflow", "rtl", "width")},
+    # hui-logbook-card.ts: `entities` comes before `target` (validateTarget)
+    ("card:logbook", "target", None): {"entities": "unset"},
+    ("card:logbook", "target", "entity_id"): {"entities": "unset"},
+    ("card:entity-filter", "conditions", None): {"state_filter": "unset"},
+}
+
+# Entities an arm's path needs in the fixture, by (target, field): [(domain, variant)] and the area they're in.
+FIELD_ENTITIES = {
+    ("card:area", "alert_classes"): ([("binary_sensor", "motion")], "kitchen"),
+    ("card:area", "sensor_classes"): ([("sensor", "temperature")], "kitchen"),
+}
+
+# Fields that only change what a tap does, where the name doesn't say so (BEHAVIOR). Leaving one out is the base's.
+BEHAVIOR_FIELDS = {
+    # Bubble Card: the tap, hold and double-tap actions of the button (base-card/create.js addActions)
+    ("card:custom:bubble-card", "button_action"),
+}
+
+# A chip that draws, next to a chip that draws nothing (an entity or weather chip with no entity), so the chips card has
+# something to compare: the case checks that the empty chip leaves no trace.
+CHIP_NEIGHBOR = {"type": "action"}
 
 
 def sample(field, kind, base_value, target=None):
@@ -339,15 +414,25 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
 UNCAPTURED = {
     "s-shopping-list-entity-unset": "HA's shopping-list card without an entity showed no card within the capture's wait",
-    # drawn for real in their islands since the sweep's island arms are: HA draws nothing to crop for them
-    "s-chip-entity-entity-empty": "Mushroom's entity chip with an empty entity draws nothing",
-    "s-chip-weather-entity-empty": "Mushroom's weather chip with an empty entity draws nothing",
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
 }
 
 
 def uncaptured_id(target, field, value):
     return re.sub(r"-+", "-", f"{PREFIX}{target_slug(target)}-{field}-{slug(value)}")
+
+
+def join_fixture(fx, expect, pairs, area=None):
+    """[fx] and [expect] with the entities of [(domain, variant)] joined, in [area] when given."""
+    eids, sfx = matrix.fixture(pairs)
+    if area:
+        for reg in sfx["entities"]:
+            reg["ai"] = area
+    cfx = copy.deepcopy(fx)
+    cfx.setdefault("states", {}).update(sfx["states"])
+    for k in ("entities", "devices"):
+        cfx[k] = cfx.get(k, []) + [x for x in sfx.get(k, []) if x not in cfx.get(k, [])]
+    return cfx, dict(expect or {}, **{e: sfx["states"][e]["state"] for e in eids})
 
 
 def draws_nothing(target, card):
@@ -358,8 +443,11 @@ def draws_nothing(target, card):
         return not card.get("chips")
     if not target.startswith("chip:"):
         return False
-    chip = card["chips"][0]
-    return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and "entity" not in chip)
+    return all(chip_draws_nothing(chip) for chip in card["chips"])
+
+
+def chip_draws_nothing(chip):
+    return chip.get("type") == "spacer" or (chip.get("type") in ("entity", "weather") and not chip.get("entity"))
 
 
 def plan():
@@ -415,7 +503,7 @@ def plan():
         for f, spec in sorted(fields.items()):
             for a in spec["arms"]:
                 rec = {"target": target, "field": f, "arm": a["value"]}
-                if BEHAVIOR.search(f) or spec["kind"] == "action":
+                if BEHAVIOR.search(f) or spec["kind"] == "action" or ((target, f) in BEHAVIOR_FIELDS and a["value"] != "$unset"):
                     rec["skip"] = "behavior: changes what a tap does, not the drawing"
                     arms.append(rec)
                     continue
@@ -426,35 +514,51 @@ def plan():
                     rec["skip"] = "covered by the field's own values"
                     arms.append(rec)
                     continue
-                value, why = resolve(a["value"], f, spec["kind"], inner(target, card0).get(f), target)
+                # FIELD_WITH and FIELD_ENTITIES hold for the arms that take a sample value, not the field's literals
+                sampled = a["value"] == "$set" or (isinstance(a["value"], dict) and "$set" in a["value"].values())
+                key = next(iter(a["value"])) if isinstance(a["value"], dict) and len(a["value"]) == 1 else None
+                with_ = FIELD_WITH.get((target, f, key), {}) if sampled else {}
+                base_value = with_[f] if f in with_ else inner(target, card0).get(f)
+                value, why = resolve(a["value"], f, spec["kind"], base_value, target)
                 if why:
                     rec["skip"] = why
                     arms.append(rec)
                     continue
                 c = copy.deepcopy(card)
                 o = inner(target, c)
+                also = []
+                for k, v in with_.items():
+                    if k == f:
+                        continue
+                    if v == "unset":
+                        o.pop(k, None)
+                    else:
+                        o[k] = copy.deepcopy(v)
+                    also.append(f"with {k} {'left out' if v == 'unset' else '= ' + json.dumps(v, ensure_ascii=False)}")
                 if value == "unset":
                     o.pop(f, None)
                 else:
                     o[f] = value
+                if target.startswith("chip:") and chip_draws_nothing(o) and draws_nothing(target, c):
+                    c["chips"].append(copy.deepcopy(CHIP_NEIGHBOR))
+                    also.append(f"next to a chip that draws ({json.dumps(CHIP_NEIGHBOR)})")
                 if draws_nothing(target, c):
                     rec["skip"] = "HA draws nothing for it: no card to compare"
                     arms.append(rec)
                     continue
                 cfx, cexpect = fx, expect
+                pairs, area = FIELD_ENTITIES.get((target, f), ([], None)) if sampled else ([], None)
                 if F_SWITCH in json.dumps(value) and F_SWITCH not in fx.get("states", {}):
                     # the sample entity joins the fixture, as any entity a case names (`entity`, or a heading's badge)
-                    _, sfx = matrix.fixture([("switch", "on")])
-                    cfx = copy.deepcopy(fx)
-                    for k in ("states",):
-                        cfx.setdefault(k, {}).update(sfx[k])
-                    for k in ("entities", "devices"):
-                        cfx[k] = cfx.get(k, []) + [x for x in sfx.get(k, []) if x not in cfx.get(k, [])]
-                    cexpect = dict(expect or {}, **{F_SWITCH: "on"})
+                    pairs = pairs + [("switch", "on")]
+                if pairs:
+                    cfx, cexpect = join_fixture(fx, expect, pairs, area)
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
-                cid = add(target, f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)} (branch sweep)",
-                          c, cfx, cexpect, [{"field": f, "arm": slug(label)}])
+                title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"
+                if also:
+                    title += ", " + ", ".join(also)
+                cid = add(target, f"{title} (branch sweep)", c, cfx, cexpect, [{"field": f, "arm": slug(label)}])
                 if cid is None:
                     rec["skip"] = "no case: " + UNCAPTURED[uncaptured_id(target, f, label)]
                 else:

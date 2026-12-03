@@ -128,6 +128,14 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-layout-layout-card-margin-16px-4px": {
+  "pixel": 0.0203,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/s-layout-layout-margin-0px-4px-0px-4px": {
   "pixel": 0.0158,
   "bounds": 2.7,
@@ -136,12 +144,44 @@
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
+ "s1/s-layout-layout-max-cols-1": {
+  "pixel": 0.0235,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-max-width-400": {
+  "pixel": 0.0222,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-min-height-2": {
+  "pixel": 0.0235,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
  "s1/s-layout-layout-padding-4px-0px-4px-0px": {
   "pixel": 0.0158,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
   "region": 0.03,
+  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/s-layout-layout-width-200": {
+  "pixel": 0.0208,
+  "bounds": 2.7,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.04,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/t-layout-added-to-removed": {

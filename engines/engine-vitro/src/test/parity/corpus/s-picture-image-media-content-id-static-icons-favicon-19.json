@@ -1,0 +1,24 @@
+{
+ "title": "card:picture: image = {\"media_content_id\": \"/static/icons/favicon-192x192.png\"} (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "image",
+   "arm": "media-content-id-static-icons-favicon-19"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "picture",
+  "image": {
+   "media_content_id": "/static/icons/favicon-192x192.png"
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
