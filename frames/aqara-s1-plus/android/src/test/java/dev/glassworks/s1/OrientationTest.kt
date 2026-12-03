@@ -1,7 +1,21 @@
 package dev.glassworks.s1
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import dev.glassworks.KioskPrefs
+import dev.glassworks.MainActivity
+import dev.glassworks.device.PanelDevice
+import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.esphome.ProtoWriter
+import dev.glassworks.esphome.SelectEntity
+import dev.glassworks.frame.Orientation
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.screen.ScreenRotation
+import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.S1Settings
 import dev.glassworks.testing.RepoFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -107,6 +121,144 @@ class OrientationTest {
             assertEquals("the same page", sessions, GeckoShadows.sessions.toList())
             assertTrue("no page closed or reloaded: $events", events.none { it.endsWith(".close") || it.endsWith(".open") || ".load " in it || it.endsWith(".reload") })
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, h.activity.requestedOrientation)
+        }
+    }
+
+    @Test fun screenRotationOverridesEveryFrameOrientation() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, MainActivity.screenOrientation(Orientation.LANDSCAPE, ScreenRotation.DEFAULT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, MainActivity.screenOrientation(Orientation.ANY, ScreenRotation.DEFAULT))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, MainActivity.screenOrientation(Orientation.PORTRAIT_FIXED, ScreenRotation.DEFAULT))
+
+        for (frameOrientation in Orientation.entries) {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR, MainActivity.screenOrientation(frameOrientation, ScreenRotation.AUTO, autoRotate = true))
+            assertEquals(MainActivity.screenOrientation(frameOrientation), MainActivity.screenOrientation(frameOrientation, ScreenRotation.AUTO, autoRotate = false))
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, MainActivity.screenOrientation(frameOrientation, ScreenRotation.LANDSCAPE))
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, MainActivity.screenOrientation(frameOrientation, ScreenRotation.LANDSCAPE_FLIPPED))
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, MainActivity.screenOrientation(frameOrientation, ScreenRotation.PORTRAIT))
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT, MainActivity.screenOrientation(frameOrientation, ScreenRotation.PORTRAIT_FLIPPED))
+        }
+    }
+
+    @Test fun screenRotationParsesIdsLabelsAndFallsBackToDefault() {
+        assertEquals(ScreenRotation.DEFAULT, ScreenRotation.of(null))
+        assertEquals(ScreenRotation.DEFAULT, ScreenRotation.of("nonsense"))
+        for (r in ScreenRotation.entries) {
+            assertEquals(r, ScreenRotation.of(r.id))
+            assertEquals(r, ScreenRotation.fromLabel(r.label))
+            assertEquals(r, ScreenRotation.parse(r.id))
+            assertEquals(r, ScreenRotation.parse(r.label))
+            assertEquals(r, ScreenRotation.parse(r.label.uppercase()))
+        }
+        assertEquals(null, ScreenRotation.fromLabel("Upside down"))
+        assertEquals(null, ScreenRotation.parse("  "))
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun savedRotationAppliesAtColdStartAndChangesLiveWithoutReload() {
+        ShadowBuild.setHardware("sun50iw10p1")
+        val prefs = KioskPrefs(app)
+        prefs.screenRotation = ScreenRotation.PORTRAIT
+        GeckoPinHarness().use { h ->
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, h.activity.requestedOrientation)
+
+            // Live change through Screen settings (S1Settings → commandSink → applyIntent) updates orientation without reloading Gecko.
+            val runtime = app.glassworksRuntime
+            val screen = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
+                .sections.single { it.id == CoreSettings.SCREEN }
+            val row = screen.items.filterIsInstance<dev.glassworks.pane.SettingsItem.Choice>().single { it.title == CoreSettings.ROTATION_TITLE }
+            assertEquals("portrait", row.value())
+            val events = h.eventsDuring {
+                var problem: String? = "unset"
+                row.save("landscape_flipped") { problem = it }
+                assertEquals(null, problem)
+            }
+            assertEquals(ScreenRotation.LANDSCAPE_FLIPPED, prefs.screenRotation)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, h.activity.requestedOrientation)
+            assertTrue("no page closed or reloaded: $events", events.none { it.endsWith(".close") || it.endsWith(".open") || ".load " in it || it.endsWith(".reload") })
+
+            // Back to Default restores the frame's orientation (S1's sensorLandscape).
+            row.save("default") {}
+            assertEquals(ScreenRotation.DEFAULT, prefs.screenRotation)
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, h.activity.requestedOrientation)
+        }
+    }
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-xhdpi")
+    fun aPixelTabletCanOverrideLandscapeToPortrait() {
+        ShadowBuild.setManufacturer("Google")
+        ShadowBuild.setModel("Pixel Tablet")
+        KioskPrefs(app).screenRotation = ScreenRotation.PORTRAIT_FLIPPED
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT, requested())
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun homeAssistantScreenRotationEntityIsDisabledByDefaultAndAppliesLive() {
+        ShadowBuild.setHardware("sun50iw10p1")
+        val prefs = KioskPrefs(app)
+        val runtime = KioskApp.runtime(dev.glassworks.s1.frame.AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
+        val received = ArrayList<Intent>()
+        runtime.commandSink = { received += it }
+        val device = PanelDevice(app, runtime, runtime::devicePanes)
+        try {
+            device.initEntities(
+                DeviceIdentity(
+                    name = "test-000001", friendlyName = "Test", macAddress = "02:00:00:00:00:01",
+                    esphomeVersion = PanelDevice.ESPHOME_VERSION, compilationTime = "test", manufacturer = "Test",
+                    model = "Test", voiceFeatures = PanelDevice.VOICE_FEATURES,
+                ),
+            )
+            val entity = device.entityList().single { it.objectId == "screen_rotation" } as SelectEntity
+            assertEquals("Screen rotation", entity.name)
+            assertEquals(EntityCategory.CONFIG, entity.category)
+            assertTrue("disabled by default in Home Assistant", entity.disabledByDefault)
+            assertFalse(entity.authOnly)
+            assertEquals(ScreenRotation.labels(autoRotate = false), ProtoMessage(entity.info().toByteArray()).strings(6))
+            assertEquals("Default", ProtoMessage(entity.state().toByteArray()).string(2))
+
+            entity.command(ProtoMessage(ProtoWriter().fixed32(1, entity.key, true).string(2, "Portrait").toByteArray()))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(ScreenRotation.PORTRAIT, prefs.screenRotation)
+            assertEquals("Portrait", ProtoMessage(entity.state().toByteArray()).string(2))
+            assertEquals(1, received.size)
+            assertEquals("portrait", received.single().getStringExtra("screen_rotation"))
+
+            // Auto and unknown options from HA are ignored safely on a frame without an accelerometer.
+            entity.command(ProtoMessage(ProtoWriter().fixed32(1, entity.key, true).string(2, "Auto").toByteArray()))
+            entity.command(ProtoMessage(ProtoWriter().fixed32(1, entity.key, true).string(2, "Diagonal").toByteArray()))
+            assertEquals(ScreenRotation.PORTRAIT, prefs.screenRotation)
+        } finally {
+            device.stop()
+        }
+    }
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-xhdpi")
+    fun homeAssistantScreenRotationIncludesAutoWithAFunctioningAccelerometer() {
+        val accel = org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        shadowOf(accel).setMaximumRange(19.6f)
+        shadowOf(app.getSystemService(android.hardware.SensorManager::class.java)).addSensor(accel)
+        val prefs = KioskPrefs(app)
+        val runtime = KioskApp.runtime(dev.glassworks.frame.GenericAndroid(app), build = AppBuild("1.0.0", 10000, debug = false))
+        val received = ArrayList<Intent>()
+        runtime.commandSink = { received += it }
+        val device = PanelDevice(app, runtime, runtime::devicePanes)
+        try {
+            device.initEntities(
+                DeviceIdentity(
+                    name = "test-000001", friendlyName = "Test", macAddress = "02:00:00:00:00:01",
+                    esphomeVersion = PanelDevice.ESPHOME_VERSION, compilationTime = "test", manufacturer = "Test",
+                    model = "Test", voiceFeatures = PanelDevice.VOICE_FEATURES,
+                ),
+            )
+            val entity = device.entityList().single { it.objectId == "screen_rotation" } as SelectEntity
+            assertEquals(ScreenRotation.labels(autoRotate = true), ProtoMessage(entity.info().toByteArray()).strings(6))
+
+            entity.command(ProtoMessage(ProtoWriter().fixed32(1, entity.key, true).string(2, "Auto").toByteArray()))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(ScreenRotation.AUTO, prefs.screenRotation)
+            assertEquals("Auto", ProtoMessage(entity.state().toByteArray()).string(2))
+            assertEquals("auto", received.single().getStringExtra("screen_rotation"))
+        } finally {
+            device.stop()
         }
     }
 }

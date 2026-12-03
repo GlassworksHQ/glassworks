@@ -27,6 +27,7 @@ class KioskPrefs(
     secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
 ) : ScreenSettings {
+    private val appContext = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, "kiosk", secrets)
     private val authSp = SecretFiles.open(context, "auth", secrets)
 
@@ -405,6 +406,17 @@ class KioskPrefs(
         get() = sp.getFloat("manual_brightness", -1f)
         set(v) = sp.edit().putFloat("manual_brightness", v).apply()
 
+    /**
+     * Screen orientation override: [dev.glassworks.screen.ScreenRotation.DEFAULT] follows the frame's own
+     * ([dev.glassworks.frame.Frame.orientation]); any other value locks the activity to that orientation.
+     */
+    var screenRotation: dev.glassworks.screen.ScreenRotation
+        get() = dev.glassworks.screen.ScreenRotation.of(sp.getString(KEY_SCREEN_ROTATION, null))
+        set(v) {
+            sp.edit().putString(KEY_SCREEN_ROTATION, v.id).apply()
+            dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, v)
+        }
+
     // ---- ESPHome native API (see docs/esphome.md)
 
     /**
@@ -525,7 +537,9 @@ class KioskPrefs(
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
         for (k in keys) if (!keptByReset(k)) e.remove(k)
-        return e.commit()
+        return e.commit().also { ok ->
+            if (ok) dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, dev.glassworks.screen.ScreenRotation.DEFAULT)
+        }
     }
 
     companion object {
@@ -572,6 +586,7 @@ class KioskPrefs(
 
         const val KEY_URL = "url"
         const val KEY_UPDATE_CHANNEL = "update_channel"
+        const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
         private const val KEY_CORNER_HINT = "corner_hint_armed"

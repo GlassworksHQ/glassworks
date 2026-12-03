@@ -1060,4 +1060,28 @@ class ScreenPolicyTest {
         assertFalse("no brightness 0", 0f in h.brightness)
         screen.stop()
     }
+
+    @Test fun currentBrightnessHandlesZeroSystemBrightnessAndVisibleFloor() {
+        AndroidSettings.System.putInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, 0)
+
+        // Lock frame following system brightness 0 reports the slider minimum (1%), not 100%.
+        val normal = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f))
+        normal.start(context)
+        assertEquals(0.01f, normal.currentBrightness(), 0.0001f)
+        normal.stop()
+
+        // Backlight-off frame (Mirror) following system brightness 0 reports its 10% visible floor.
+        val mirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
+        mirror.start(context)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
+        // A manual value below the floor is lifted to the floor too.
+        mirror.setManualBrightness(0.01f)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
+        mirror.stop()
+
+        // Before start(), savedManual is honored (and lifted to visibleFloor on Mirror).
+        val unstartedMirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
+        assertEquals(0.65f, unstartedMirror.currentBrightness(savedManual = 0.65f), 0.0001f)
+    }
 }

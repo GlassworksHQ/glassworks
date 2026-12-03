@@ -53,6 +53,9 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
     /** The S1 runs on mains (or the wall base) and has no battery. */
     override val mayHaveBattery = false
 
+    /** Fixed wall panel; its SC7A20 accelerometer is not exposed to Android. */
+    override val mayAutoRotate = false
+
     /** The time zone that Aqara resets at every boot and the root helper puts back, and the wall base. */
     override fun panes(ctx: PaneContext, device: ScheduledExecutorService) = listOf(
         // the frame agent's time zone, with this boot image's names (#641's follow-up, after #651)

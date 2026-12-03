@@ -28,6 +28,8 @@ class DeviceFrame(
     val sleepMode: SleepMode = SleepMode.LOCK,
     /** Whether the device may run on a battery ([Frame.mayHaveBattery]). */
     val mayHaveBattery: Boolean = true,
+    /** Whether the device may auto-rotate with an orientation sensor ([Frame.mayAutoRotate]). */
+    val mayAutoRotate: Boolean = true,
 ) {
     /**
      * frame.json's `name`: [brand], a space, then [modelName], the product's model as Home Assistant's device info gives
@@ -65,6 +67,8 @@ class DeviceFrame(
             sleepMode = SleepMode.BACKLIGHT_OFF,
             // A mirror on the wall, on mains: no battery.
             mayHaveBattery = false,
+            // Fixed portrait mirror on the wall: no auto-rotation.
+            mayAutoRotate = false,
         )
 
         /**

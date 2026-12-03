@@ -79,10 +79,31 @@ class SettingsOverlayTest {
         Mockup.idle()
         assertTrue("the duration's row follows", shown(o, "After 5 minutes"))
         assertFalse(shown(o, "After 2 minutes"))
-        val toggle = generateSequence(listOf<View>(row(o, "Brightness"))) { level ->
+        val toggle = generateSequence(listOf<View>(row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE))) { level ->
             level.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null }
         }.flatten().filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single()
         assertFalse("the switch follows", toggle.checked)
+        assertTrue("manual brightness slider appears when auto brightness is off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+    }
+
+    @Test
+    fun togglingAutoBrightnessOffRevealsManualBrightnessSliderImmediately() {
+        prefs.autoBrightness = true
+        val o = open()
+        o.reload = { MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true))) }
+        o.previewSection("screen")
+        Mockup.idle()
+        assertFalse("hidden while auto brightness is on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE).performClick()
+        Mockup.idle()
+        assertFalse(prefs.autoBrightness)
+        assertTrue("slider appears as soon as auto brightness turns off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE).performClick()
+        Mockup.idle()
+        assertTrue(prefs.autoBrightness)
+        assertFalse("slider hides again when auto brightness turns back on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */

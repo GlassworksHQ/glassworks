@@ -15,10 +15,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
 
 ### Added
+- **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
+  **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
+  restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
+- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** now reveals a **Brightness** slider
+  right on the panel and the Manage page so you can set a fixed brightness without using Home Assistant.
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
 
 ### Changed
+- **Aqara settings moved to the S1 Plus page.** The shortcut to Aqara's own settings app now lives under **S1 Plus** instead of **Screen**.
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
   β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
   *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. If an automation picks it by its old name, change it to the new one.

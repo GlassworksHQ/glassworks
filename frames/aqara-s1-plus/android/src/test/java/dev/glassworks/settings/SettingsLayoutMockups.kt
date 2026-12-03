@@ -64,8 +64,7 @@ class SettingsLayoutMockups {
         val defs = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app).map { if (it.id == "radio" && frame is AqaraS1Plus) radio else it }
         defs.forEach { d -> d.switch?.on = d.id !in off }
         val byId = running.associateBy { it.id }
-        fun model() = MenuFixture.model(app, radio, status = "screen on · presence near · voice=idle", panes = defs, running = { byId[it] }).let { m ->
-            // The frame's Device page, after Screen, as S1Settings puts it.
+        fun model(): KioskSettingsOverlay.Model {
             val device = if (frame is AqaraS1Plus) dev.glassworks.s1.frame.S1Device(dev.glassworks.s1.frame.AqaraCloud(run = {
                 if (it == listOf("getprop", dev.glassworks.s1.frame.AqaraCloud.BLOCK_STATUS)) "on: 4 uids local only, names blocked" else "stopped"
             }), props, reader = { it.run() },
@@ -73,9 +72,10 @@ class SettingsLayoutMockups {
                 record = { dev.glassworks.s1.frame.BootWriter.Record("checking", 1_800_000_000, "patching a copy of boot") })
                 .section(app, frame.frameRelease) { byId[it] }
                 else frame.deviceSection(app) { byId[it] }
-            device?.let { lastDevice = it; lastFrame = frameName }
-            val at = m.sections.indexOfFirst { it.id == "screen" } + 1
-            m.copy(frame = frameName, sections = m.sections.toMutableList().apply { if (device != null) add(at, device) })
+            val m = MenuFixture.model(app, radio, status = "screen on · presence near · voice=idle", panes = defs, running = { byId[it] }, device = device)
+                .copy(frame = frameName)
+            m.sections.firstOrNull { it.id == "device" }?.let { lastDevice = it; lastFrame = frameName }
+            return m
         }
         val f = ManageFixture()
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))

@@ -54,6 +54,9 @@ class ShellyXlFrame(
     /** The Wall Display XL runs on mains and has no battery. */
     override val mayHaveBattery = false
 
+    /** Fixed wall panel; its mxc6655xa accelerometer is disabled in DT while the AOSP HAL lists a stub. */
+    override val mayAutoRotate = false
+
     /** A wall panel, held landscape. */
     override val orientation = Orientation.LANDSCAPE
 

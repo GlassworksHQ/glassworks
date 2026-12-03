@@ -12,6 +12,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,
+  **Portrait (flipped)**, or **Auto** (on devices with a working orientation sensor) under **Screen → Rotation** on the
+  device or the Manage page to override the default orientation live without restarting. A matching **Screen rotation**
+  select entity is also available in Home Assistant (disabled by default).
+- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** (or on devices without a light sensor,
+  such as the lululemon Studio Mirror) now shows a **Brightness** slider on the device and the Manage page.
 - **Battery level and charging in Home Assistant.** A tablet with a battery now reports **Battery level** and
   **Charging** on its ESPHome device, so an automation can switch a smart plug on at a low level and off at a high
   one. **Battery temperature**, **Charger type** and **Battery health** are there too, off until you turn them on.
@@ -19,6 +25,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the device
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page, and
   needs Android 10 or newer, so the legacy build doesn't have it.
+
+### Changed
+- **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
+  settings page instead of **Screen**.
 
 ## [1.0.0] - 2026-12-01
 

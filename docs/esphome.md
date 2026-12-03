@@ -119,6 +119,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Silent updates | `silent_updates` | Core | Diagnostic | Yes | Shows whether updates install hands-free |
 | Auto brightness | `auto_brightness` | Core | Config | No | Usually configured once |
 | Presence range | `presence_range` | Core | Config | No | Frames with adjustable range only (S1 Plus) |
+| Screen rotation | `screen_rotation` | Core | Config | No | Usually configured once |
 | Zoom | `zoom` | Core | Config | No | Usually configured once |
 | Dashboard | `dashboard` | Core | Config | Yes | Pick a Lovelace dashboard from Home Assistant |
 | Dashboard URL | `dashboard_url` | Core | Config | No | Custom dashboard URL override |
@@ -181,6 +182,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. Automated by [Panel night mode](blueprints.md). |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
+| `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
 | `text` **Dashboard URL** | `dashboard_url` | Loads a specific dashboard URL (`auto` loads your default Home Assistant dashboard). Encrypted connection only ([why](#what-works-without-encryption)). |
 | `select` **Dashboard** | `dashboard` | Lists `Default` plus every Lovelace dashboard fetched from Home Assistant (and `Custom` if a custom URL is saved). Selecting an option saves and reloads immediately. |
 | `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio and restarts the app. |
@@ -223,7 +225,7 @@ Screen and sensor entities adapt automatically to each device's hardware so Home
 
 | Entities | Hardware required | Aqara S1 Plus | Pixel Tablet | lululemon Mirror | Other Android |
 |---|---|---|---|---|---|
-| `screen`, `screen_mode`, `idle_timeout` | None | Yes | Yes | Yes | Yes |
+| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
 | `presence` | Built-in presence/proximity sensor | Yes (VI5300) | No | No | If proximity sensor exists |
 | `presence_range` | Adjustable-range presence sensor | Yes | No | No | No |
 | `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes (MK6212) | Yes | No | If light sensor exists |

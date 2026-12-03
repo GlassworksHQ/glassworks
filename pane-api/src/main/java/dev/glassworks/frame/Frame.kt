@@ -60,6 +60,14 @@ interface Frame {
     val mayHaveBattery: Boolean get() = true
 
     /**
+     * Whether the device may auto-rotate using an orientation sensor (#1420). True (the default, any generic Android
+     * device): **Auto** is offered in Screen → Rotation and Home Assistant when Android reports a real accelerometer
+     * (`Sensor.TYPE_ACCELEROMETER` with `maximumRange > 0`). False for fixed wall frames whose Android lacks an
+     * accelerometer or exposes a disabled/stub AOSP sensor (Aqara S1 Plus, Shelly Wall Display XL, lululemon Mirror).
+     */
+    val mayAutoRotate: Boolean get() = true
+
+    /**
      * The most pixels the camera and its stream may run at (frame.json's `camera.maxPixels`), for a device whose memory
      * can't hold more next to the page; null (the default) for the camera pane's own limit, 1080p.
      */

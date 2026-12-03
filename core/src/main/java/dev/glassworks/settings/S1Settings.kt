@@ -52,6 +52,9 @@ object S1Settings {
     ): KioskSettingsOverlay.Model {
         val frame = runtime.frame
         val hardware = ScreenHardware.of(frame, panes, context)
+        // The frame's own page; a frame whose page fails keeps the rest.
+        val device = runCatching { frame.deviceSection(context, runtime::runningPane) }.onFailure { Log.w(TAG, "the device page failed", it) }.getOrNull()
+            ?.let { DockRow.withRow(it, runtime::docked) }
         val core = CoreSettings(
             prefs, version,
             status = { runtime.screen.status(hardware) + " · Voice: " + runtime.voiceState },
@@ -67,7 +70,19 @@ object S1Settings {
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
                 presenceRange = { runtime.screen.applyPresenceRange() },
-                brightness = { runtime.screen.refreshBrightness() },
+                brightness = {
+                    val apply = { runtime.screen.refreshBrightness() }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
+                manualBrightness = { level ->
+                    val apply = { runtime.screen.setManualBrightness(level) }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
+                rotation = {
+                    val i = Intent().putExtra("screen_rotation", prefs.screenRotation.id)
+                    if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
+                    else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
+                },
                 screenAwake = {
                     val wake = { if (!runtime.screen.screenOn) runtime.screen.wake("settings") }
                     if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
@@ -83,16 +98,15 @@ object S1Settings {
             panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
             volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
+            device = device,
+            deviceTitle = frameName(runtime),
+            brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
             runCatching { paneSections(listOf(d), blueprints, runtime::runningPane) }.onFailure { Log.w(TAG, "${d.id}'s settings failed", it) }.getOrDefault(emptyList())
         }
-        // The frame's own page; a frame whose page fails keeps the rest.
-        val device = runCatching { frame.deviceSection(context, runtime::runningPane) }.onFailure { Log.w(TAG, "the device page failed", it) }.getOrNull()
-            ?.let { DockRow.withRow(it, runtime::docked) }
-        val own = core.sections() + listOfNotNull(device?.let { SettingsPlace.DEVICE to it })
-        val ha = withHaLink(settingsOrder(own, sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        val ha = withHaLink(settingsOrder(core.sections(), sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
 

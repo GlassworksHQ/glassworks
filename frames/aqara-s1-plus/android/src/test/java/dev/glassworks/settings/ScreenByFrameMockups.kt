@@ -125,6 +125,15 @@ class ScreenByFrameMockups {
         shoot("s1", AqaraS1Plus(), Mockup.W, Mockup.H)
     }
 
+    @Test fun s1ManualBrightness() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
+        KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.65f }
+        shoot("s1-manual-brightness", AqaraS1Plus(), Mockup.W, Mockup.H)
+    }
+
     @Test fun pixelTablet() {
         assumeTrue(Mockup.dir != null)
         tablet("Pixel Tablet")

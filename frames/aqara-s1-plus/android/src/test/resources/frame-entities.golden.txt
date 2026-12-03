@@ -7,6 +7,7 @@ screen_mode
 idle_timeout
 max_brightness
 presence_range
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -82,6 +83,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -136,6 +138,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -191,6 +194,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -242,6 +246,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -296,6 +301,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -354,6 +360,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard

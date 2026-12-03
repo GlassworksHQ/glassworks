@@ -76,6 +76,8 @@ object MenuFixture {
         volume: dev.glassworks.audio.MasterVolume? = null,
         /** Lovelace dashboards for the Dashboard picker; empty leaves the row out. */
         dashboards: () -> List<dev.glassworks.dashboard.Dashboard> = { emptyList() },
+        /** The frame's Device section, if any; [deviceSettings] appends to it. */
+        device: dev.glassworks.pane.SettingsSection? = null,
     ): KioskSettingsOverlay.Model {
         val core = CoreSettings(
             KioskPrefs(context), version, status = { status },
@@ -88,6 +90,8 @@ object MenuFixture {
             panelIp = panelIp,
             volume = volume,
             dashboards = dashboards,
+            device = device,
+            deviceTitle = "S1 Plus",
         )
         val sections = paneSections(panes, blueprints, running)
         return KioskSettingsOverlay.Model(withHaLink(settingsOrder(core.sections(), sections), link), version, sections.map { it.id }.toSet())
