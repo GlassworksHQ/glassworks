@@ -55,7 +55,7 @@ describe('s1Overlay (unit)', () => {
   };
   const base = { rc: enc.encode('a'), frameSh: enc.encode('fr'), loaderSh: enc.encode('b'), agentLibSh: enc.encode('al'), agentSh: enc.encode('c'), otbrAgent: enc.encode('d'),
     otCtl: enc.encode('e'), firstbootSh: enc.encode('f'), netwatchSh: enc.encode('g'), updateSh: enc.encode('h'),
-    verify: enc.encode('m'), bundlePub: enc.encode(`${'ab'.repeat(32)}\n`),
+    verify: enc.encode('m --hybrid'), bundlePub: enc.encode(`${'ab'.repeat(32)}\n`),
     bundleKeys: enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`), magiskBusybox: enc.encode('o') };
   it('refuses a key that is not an adb public key, accepts none', () => {
     expect(() => s1Overlay({ ...base, adbKeys: enc.encode('ssh-rsa AAAA') })).toThrow(/QAAAA/);
