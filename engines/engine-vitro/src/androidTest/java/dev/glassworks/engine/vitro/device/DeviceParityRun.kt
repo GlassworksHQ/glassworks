@@ -72,8 +72,12 @@ class DeviceParityRun {
         return text
     }
 
-    /** A page host that grants nothing: the run reads the pages through the control server, not their ports. */
-    private class Host : PageHost {
+    /**
+     * The run's page host. It trusts the run's Home Assistant ([haOrigin]) as a panel's host trusts its own, so HA's page
+     * gets the permissions it gets there, autoplay of a muted live camera among them ([RunTrust]); it grants no Android
+     * permission. The run reads the pages through the control server, not their ports.
+     */
+    private class Host(private val haOrigin: String) : PageHost {
         @Volatile var painted = false
         /** The page says it has loaded: Vitro's once its view is built (GeckoView's says only the document has). */
         @Volatile var loaded = false
@@ -84,10 +88,13 @@ class DeviceParityRun {
         override fun redirect(url: String): String? = null
         override fun onContentGone(killed: Boolean) { Log.w(TAG, "content process gone (killed=$killed)") }
         override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
-        override fun trusts(url: String): Boolean = false
+        override fun trusts(url: String): Boolean = RunTrust.trusts(url, haOrigin)
         override fun onConnect(port: PagePort) {}
         override fun onPortMessage(port: PagePort, message: JSONObject) {}
     }
+
+    /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
+    private var haOrigin = ""
 
     @Test
     fun drawBatches() {
@@ -101,6 +108,7 @@ class DeviceParityRun {
         Log.i(TAG, "heap: max ${rt.maxMemory() / 1048576} MB, memoryClass ${am?.memoryClass} MB, largeMemoryClass ${am?.largeMemoryClass} MB")
         val plan = JSONObject(http("GET", "$control/plan"))
         val origin = plan.getString("origin")
+        haOrigin = origin
 
         val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 0f, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
         val gecko = GeckoEngine(
@@ -161,7 +169,7 @@ class DeviceParityRun {
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
-        val host = Host()
+        val host = Host(haOrigin)
         val page: Page = onMain {
             activity.root.removeAllViews()
             activity.nightMode(dark)

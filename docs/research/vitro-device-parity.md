@@ -6863,6 +6863,55 @@ video's area stays masked there.
 ### What it leaves
 `s1/s-picture-glance-aspect_ratio-2-1`, the other case in #1275, has no camera: it shows `/static/icons/favicon-192x192.png`
 at 2:1. Its SSIM of 0.76 is about how the picture fills that box, not about a stream, so this change doesn't touch it.
+
+## The live camera on the emulator: autoplay refused, and a 480 px video drawn too wide (#1275, 2026-12-02)
+
+### Question
+The still above was untested on a device. Batch 8's head (5f0c2cc76), drawn on this Mac's API 29 emulator, failed
+`picture-glance-camera-live` at all four widths: it was no longer unsettled by rule, so the gates judged it. What made
+the two sides differ, when both should show one picture?
+
+### How we got here
+- **The first local run (b8 at 5f0c2cc76, `gw_devparity_api29`, SwiftShader).** All four widths regressed: shape SSIM
+  -0.11 to 0.01, region color Δ0.19 to 0.37, and at 150 px ink 19.8% and the name's weight -27%. The strip showed the
+  still on both sides, and on the web side Gecko's round click-to-play button over its middle. Batch 7's CI run
+  (46964534124) had shown a dark empty box on the web side where Vitro showed the picture, unsettled by rule then.
+- **A paused video, not a missing one.** On Android, Gecko draws click-to-play over a `<video>` without controls while
+  it is paused. HA's `ha-hls-player` sets `autoplay` and `muted` and never calls `play()` on the hls.js path, so
+  something kept the muted video from starting.
+- **The logcat said why.** A run of the one case with an unfiltered `adb logcat` beside it: HA's page logged
+  *"Autoplay is only allowed when approved by the user, the site is activated by the user, or media is muted."*, and
+  the run's own log *"Refusing content permission 4 … not Home Assistant or a secure host"*, and the same for 5. Those
+  are GeckoView's `PERMISSION_AUTOPLAY_INAUDIBLE` and `PERMISSION_AUTOPLAY_AUDIBLE`. `GeckoEngine` sets
+  `media.autoplay.default` to 0, but GeckoView still asks the page host, and `DeviceParityRun`'s host trusted nothing
+  ("a page host that grants nothing"). A panel's host trusts its signed-in Home Assistant (`TrustedPages`, #847), so
+  there the muted stream plays. Batch 7's CI logcat has the same refusals.
+- **With autoplay granted, the video drew too wide.** The run's host now trusts the run's Home Assistant: the fake's
+  exact origin, as a panel trusts its own, and not the island pages on other loopback ports. The log then read
+  "Granting content permission 4" and 5, and the web side played the HLS still. It still failed, on SSIM -0.21 to -0.25
+  and region color Δ0.25 to 0.43 at 324 to 672 px: GeckoView drew the video about 7% too wide, anchored at its left
+  edge. `camera.png` puts its building at 144-336 of 480 px, which is 189-442 px of a 631 px card. Vitro drew it at
+  190-442, and the web side at 201-472, with the right edge cut off. The vertical placement was the same.
+- **The emulator's decoder alignment.** 480 × 1.067 is 512, the next multiple of 64. A one-case run with the still
+  coded at 512 x 288 (the same 16:9 picture) matched at every width: ink 0.0%, SSIM 0.96 to 0.97, region color Δ0.010
+  to 0.012. So the stretch comes from how GeckoView on the emulator shows a frame whose width needs padding, not from
+  HA or Vitro. A panel's hardware decoder is not this one.
+
+### What changed
+| Change | Where |
+|---|---|
+| The run's page host trusts the run's Home Assistant (the plan's `origin`, exact origin only), so HA's page gets the permissions a panel gives it, autoplay among them | `RunTrust` (`src/deviceParity`), `DeviceParityRun.Host`, `RunTrustTest` |
+| The HLS still's width goes up to a multiple of 64, with the picture's shape (`scale=ceil(iw/64)*64:-2`): `camera.png` is coded at 512 x 288 | `fakehome.py` `still_video_args`, `test_fakehome.Cameras` |
+
+### Confidence
+- **Verified** (2026-12-02, `gw_devparity_api29`, API 29 `google_apis` arm64-v8a, `-gpu swiftshader_indirect`): the
+  refusals and the autoplay warning in the logcat before, and the grants after. `picture-glance-camera-live` matched at
+  all four widths with both changes. With the host change alone, every other case of a 140-case selection (every
+  calendar case, every picture case and batch 8's new sweep cases) drew as before: 348 cards matched, and the camera
+  was the only one that failed.
+- **Untested:** CI's emulator (`swangle_indirect` on Linux). Its run on these changes is the check. If its GeckoView
+  stretches a 512 px video too, the alignment it needs is another one.
+
 ## The calendar's text weight in run 46964534124, and the weekday row's fill (#1109, #1116, #1121, 2026-12-02)
 
 ### Question

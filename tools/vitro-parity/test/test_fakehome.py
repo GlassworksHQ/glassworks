@@ -634,6 +634,27 @@ class Cameras(unittest.TestCase):
             self.assertEqual(len(frames), H.STILL_LOOP_S * camera.FPS)
             self.assertEqual(len(set(frames)), 1)
 
+    def test_the_still_videos_width_is_a_multiple_of_64_in_the_pictures_shape(self):
+        import subprocess
+        import tempfile
+        from unittest import mock
+        import camera
+        self.assertIn("scale=ceil(iw/64)*64:-2,format=yuv420p", H.still_video_args("still.png"))
+        if not have_x264():
+            self.skipTest("no ffmpeg with libx264 here (CI's scripts job has it)")
+        data, ctype = H.camera_still(self.CAM)
+        cache = tempfile.mkdtemp(prefix="gw-still-")
+        self.addCleanup(__import__("shutil").rmtree, cache, True)
+        H._STILL_MADE.clear()
+        self.addCleanup(H._STILL_MADE.clear)
+        with mock.patch.object(camera, "CACHE", cache):
+            d = H.still_video(data, ctype)
+        video = self.read(os.path.join(d, "init.mp4")) + self.read(os.path.join(d, "seg000.m4s"))
+        size = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                               "-of", "csv=p=0", "-f", "mp4", "pipe:0"], input=video, capture_output=True, check=True).stdout
+        # camera.png is 480 x 270: GeckoView on the emulator drew that width 7% too wide.
+        self.assertEqual(size.decode().strip(), "512,288")
+
     def test_the_still_video_is_the_same_bytes_every_time(self):
         import tempfile
         from unittest import mock
