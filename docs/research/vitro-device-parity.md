@@ -6696,3 +6696,57 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+
+## The masonry layout-card's 2.7 px: four tiles at GeckoView's height (2026-12-02)
+
+### Question
+
+The coverage sweep's layout-card cases with `layout_type: masonry` (`s-layout-layout-card-margin-16px-4px`,
+`s-layout-layout-max-cols-1`, `-max-width-400`, `-min-height-2`, `-width-200`) fail the host harness on one reason:
+`bounds Δ2.7 px > 2.0`, Vitro's card 265.3 CSS px tall where HA's is 268. The texts, their sizes and x match. The
+same gap in five cases that each change a different option pointed at one shared rule. Which one: the column's
+padding, `card_margin` on the last card, the `min_height` rule, or the outer container's padding?
+
+### How we got here
+
+**The masonry rule is the same on both sides.** In layout-card v2.4.7 (`src/layouts/base-column-layout.ts`, the
+version `cards.json` pins), `#columns` has `padding: var(--layout-padding)` (`4px 0px 4px 0px` by default), each
+card in a column is `display: block` with `margin: var(--card-margin)` (`4px 4px 8px` by default), and `.column` is a
+grid item, so the first card's top margin and the last card's bottom margin stay inside it while two cards' margins
+collapse to 8. One column of four 56 px tiles comes to 4 + 4 + 4 × 56 + 3 × 8 + 8 + 4 = 268 px, the reference's
+height (**read**). `LayoutCardView.placeColumns` lays it out the same way: the layout's padding on the card, the first
+card's top margin, each card's bottom margin and `max(0, top − bottom)` between two, which is also 268 dp for 56 dp
+tiles (**read**). `min_height` only decides which column a card goes in, and with one column it changes nothing.
+
+**The gap is one device px per tile.** 2.67 CSS px is 4 device px at 1.5x. The report's text offsets step down a px
+at a time from the first tile to the fourth: the names' dy is −0.06, −0.73, −1.40 and −2.06 CSS px
+(`s-layout-layout-max-cols-1`, **verified**, host harness). A tile's one px is #1282: `TileCardView.measureCard`
+snaps the tile's container where GeckoView snaps it, so a 56 CSS px tile is 83 device px tall, as the device run
+measured it. The host's references are drawn by Chrome, which gives the tile 84.
+
+**Masonry has nothing to do with it.** `s-layout-base`, `s-layout-layout-margin-0px-4px-0px-4px` and
+`s-layout-layout-padding-4px-0px-4px-0px` stack the same four tiles in a one-column grid. They come out at the same
+2.67 px and pass only through their `baseline.json` entries ("up to 2.7 px shorter tiles", #1282). The two-column
+grids (`layout-card`, `s-layout-layout-grid-template-columns-1fr-1fr`) stack two tiles and stay at 1.33 px, under
+the gate. The base case passed through its baseline entry, not because the grid lays out differently.
+
+### Result
+
+There is no Vitro change. A 268 px card would put the tile back at Chrome's 84 px and undo #1282 on the device, which
+judges how a card looks. The five cases have the grid cases' known host drift. This branch adds no `baseline.json`
+entries, so they stay `regression` on the host until that's decided.
+
+Host harness, `VitroParityHarnessTest` with `GW_VITRO_ISLAND_E2E=1`, every `s-layout-layout*` and
+`x-layout-card-*` case plus `layout-card`, `-masonry`, `-horizontal` and `-vertical` (46 results over the frames),
+on the WSL build host (2026-12-02, **verified**):
+
+| Status | Cases |
+|---|---|
+| match | 39 |
+| drift (in `baseline.json`) | `s-layout-layout-margin-0px-4px-0px-4px`, `s-layout-layout-padding-4px-0px-4px-0px`: bounds 2.67 |
+| regression | the five masonry cases above: bounds 2.67, `not in baseline.json` |
+
+### What is unconfirmed
+
+- The device run hasn't drawn the five masonry cases. That GeckoView draws them 265.3 px tall, as Vitro does, is
+  **untested**; it follows from #1282's tile height and four tiles in one column.
