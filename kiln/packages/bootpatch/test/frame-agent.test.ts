@@ -95,7 +95,7 @@ describe('frameAgentOverlay', () => {
       expect(files.some((f) => f.path === FRAME_AGENT_OVERLAY.bundlePub)).toBe(false);
       expect(() => frameAgentOverlay({ ...base, rc, bundleKeys })).toThrow(/installs frame bundles/);
       expect(() => frameAgentOverlay({ ...base, rc, verify: trust.verify, bundleKeys })).toThrow(/hybrid verifier/);
-      expect(() => frameAgentOverlay({ ...base, rc, verify: trust.verify, bundleKeys: enc.encode('ab cd\n'), verify: hybrid })).toThrow(/keyring/);
+      expect(() => frameAgentOverlay({ ...base, rc, verify: hybrid, bundleKeys: enc.encode('ab cd\n') })).toThrow(/keyring/);
       const five = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`.repeat(5));
       expect(() => frameAgentOverlay({ ...base, rc, verify: hybrid, bundleKeys: five })).toThrow(/keyring/);
     });
