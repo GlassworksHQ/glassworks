@@ -2,7 +2,7 @@
 
 Mushroom 5.3.0 (`piitaya/lovelace-mushroom`, the release `tools/vitro-parity/cards.json` pins), read card by card.
 Vitro draws the template card and the entity, person, and control-less light, fan and cover cards with the tile's parts
-(`TileCardView` in `cards/CoreCards.kt`), the cards with a row of controls on `MushroomShellCardView`
+(`TileCardView` in `cards/TileCard.kt`), the cards with a row of controls on `MushroomShellCardView`
 (`cards/MushroomShellCard.kt`), and the chips in `MushroomChipsCardView`.
 
 This first pass covers what every Mushroom card shares (`utils/base-card.ts`), the template card in full, the entity

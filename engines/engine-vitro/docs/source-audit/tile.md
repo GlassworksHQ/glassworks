@@ -1,7 +1,7 @@
 # Tile card: source audit
 
 Home Assistant's `tile` card, read at frontend `20261028.5` (the build Clarity and the parity harness pin) and diffed
-against `20261125.1` (the 2026.12 beta). Vitro draws it in `TileCardView.buildTile` (`cards/CoreCards.kt`), sizes it in
+against `20261125.1` (the 2026.12 beta). Vitro draws it in `TileCardView.buildTile` (`cards/TileCard.kt`), sizes it in
 `HaGridSize` (`ui/HaGridLayout.kt`) and `HaCardSize` (`model/LovelaceModel.kt`), and builds it, or HA's error card in
 its place, in `VitroView.buildCard`.
 

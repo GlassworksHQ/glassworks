@@ -4,7 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -299,3 +301,28 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
 // ---------------------------------------------------------------------------------------------------------------
 // custom:auto-entities
 // ---------------------------------------------------------------------------------------------------------------
+
+/** The 3 dp playback progress line along the bottom of the media card, filled in the theme's primary color. */
+internal class MediaProgressView(private val ctx: VitroCardContext) : View(ctx.context) {
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var fraction = 0f
+    private var onArt = false
+
+    fun setFraction(value: Float, overArtwork: Boolean) {
+        if (value == fraction && overArtwork == onArt) return
+        fraction = value
+        onArt = overArtwork
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        track.color = CardSurface.withAlpha(if (onArt) Color.WHITE else ctx.theme.primaryTextColor, 0.18f)
+        fill.color = ctx.theme.primaryColor
+        canvas.drawRect(0f, 0f, w, h, track)
+        canvas.drawRect(0f, 0f, w * fraction, h, fill)
+    }
+}

@@ -1,0 +1,269 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.view.View
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * `ha-switch` as `ha-entity-toggle` sizes it (frontend 20261028.5, the webawesome switch): a 38 x 20 track with a
+ * 1 px border and a 14 px thumb, `(38 - 20) / 2` px either side of center. Its colors are `ha-switch.ts`'s, each
+ * `--ha-switch-*` variable first, then the `--ha-color-*` token it falls back to (a theme can set either), then HA's own
+ * value for the mode:
+ *
+ * | Part | Off | On |
+ * |---|---|---|
+ * | Track | `fill-disabled-quiet-resting` (neutral 95 light, 10 dark) | `fill-primary-normal-resting` (primary 90, 10) |
+ * | Border | `border-neutral-normal` (neutral 60, 50) | `border-primary-loud` (primary 40) |
+ * | Thumb | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
+ *
+ * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
+ * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
+ */
+internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.context) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    /**
+     * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
+     * one that blends into the next row (device run, d-masonry-home: web 158 and 187 solid, Vitro 158 and half of 159).
+     * Painted as a filled ring: a stroke of 1 px is a hairline to Skia, which leaves a tenth of it in the next row.
+     */
+    private val borderPx = kotlin.math.floor(ctx.dp).coerceAtLeast(1f)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val ring = android.graphics.Path()
+    private val innerRect = RectF()
+    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rect = RectF()
+    private var on = false
+
+    /** 0 = off, 1 = on; animated between them as `ha-switch` slides its thumb. */
+    private var progress = 0f
+    private var animator: ValueAnimator? = null
+
+    val isOn: Boolean get() = on
+
+    init {
+        // A switch is always a control: focusable from the start, so one built disabled (an unavailable entity) still
+        // takes keyboard focus once it's enabled, when no layout pass runs VitroAccess's defaults again.
+        isFocusable = true
+    }
+
+    /** ha-switch disabled (an unavailable entity): the control at `--ha-switch-disabled-opacity`, 0.3. */
+    override fun setEnabled(enabled: Boolean) {
+        if (enabled == isEnabled) return
+        super.setEnabled(enabled)
+        alpha = if (enabled) 1f else DISABLED_OPACITY
+    }
+
+    /** `ha-switch`: a switch for TalkBack, checked while on. */
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.Switch"
+        info.isCheckable = true
+        info.isChecked = on
+    }
+
+    /** Slides to [value] over 180 ms on screen; snaps on the first bind before the row is attached. */
+    fun setOn(value: Boolean) {
+        if (value == on) return
+        on = value
+        animator?.cancel()
+        val from = progress
+        val to = if (value) 1f else 0f
+        animator = HaMotion.run(this, SLIDE_MS) { t ->
+            progress = HaMotion.lerp(from, to, t)
+            invalidate()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        animator = null
+        progress = if (on) 1f else 0f
+        super.onDetachedFromWindow()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured).
+        setMeasuredDimension(ctx.px(38f), ctx.px(20f))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val dark = ctx.theme.dark
+        val p = progress
+        val c = colors()
+        fill.color = HaMotion.lerpColor(c.offTrack, c.onTrack, p)
+        stroke.color = HaMotion.lerpColor(c.offBorder, c.onBorder, p)
+        thumb.color = HaMotion.lerpColor(c.offThumb, c.onThumb, p)
+        // `background-clip: border-box`: the fill runs under the border, which is the ring between the two rounded rects.
+        rect.set(0f, 0f, w, h)
+        val radius = h / 2f
+        canvas.drawRoundRect(rect, radius, radius, fill)
+        innerRect.set(borderPx, borderPx, w - borderPx, h - borderPx)
+        ring.rewind()
+        ring.fillType = android.graphics.Path.FillType.EVEN_ODD
+        ring.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+        ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
+        canvas.drawPath(ring, stroke)
+        val thumbR = ctx.dp * 7f
+        // The thumb's box, which Gecko snaps to whole device px as it settles (half up: 4.5 to 5, 31.5 to 32 at 1.5), so
+        // its edge is crisp where a centered circle blends half a pixel into the next row and column. Mid-slide it
+        // moves by fractions, as the transform it animates does.
+        val room = (h - 2f * thumbR) / 2f
+        val left = HaMotion.lerp(room, w - room - 2f * thumbR, p)
+        val top = room
+        val snapped = p <= 0f || p >= 1f
+        val cx = (if (snapped) floor(left + 0.5f) else left) + thumbR
+        val cy = (if (snapped) floor(top + 0.5f) else top) + thumbR
+        // `--ha-box-shadow-s`: `0 1px 2px` and `0 1px 3px` of black (0.4 and 0.5 dark, 0.08 and 0.12 light) under the
+        // thumb, each a disc blurred by a Gaussian of half its blur length: at distance d from the disc's center the
+        // shadow's alpha is `alpha x Phi((R - d) / sigma)` (the normal distribution's CDF). That is a radial gradient
+        // with a stop every half sigma, which draws on every canvas (a blur mask filter isn't drawn by Android 8's
+        // hardware canvas). Checked against the device run's strip (2026-12-02): below the thumb the track's green
+        // channel 46 reads 22, 28 and 35 in the three rows under it, and the model gives 21, 28 and 35.
+        // The stops depend on the layer and the theme only, so a slide's frames (each a new place for the thumb) make
+        // only the gradient again, at its new center.
+        if (stopsDark != dark) {
+            stopsDark = dark
+            val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+            for (i in layers.indices) {
+                val (colors, positions) = shadowStops(thumbR, layers[i].first / 2f * ctx.dp, layers[i].second)
+                stopColors[i] = colors
+                stopPositions[i] = positions
+                shadowKeys[i] = Float.NaN
+            }
+            stopsMade++
+        }
+        val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
+        for (i in layers.indices) {
+            val sigma = layers[i].first / 2f * ctx.dp
+            val outer = thumbR + SHADOW_SIGMAS * sigma
+            val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
+            if (shadowKeys[i] != key) {
+                shadowKeys[i] = key
+                shadows[i].shader = android.graphics.RadialGradient(
+                    cx, cy + ctx.dp, outer, stopColors[i]!!, stopPositions[i], android.graphics.Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
+        }
+        canvas.drawCircle(cx, cy, thumbR, thumb)
+    }
+
+    private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+    private val shadowKeys = FloatArray(2) { Float.NaN }
+
+    /** Each shadow layer's gradient stops ([shadowStops]) for the theme [stopsDark] says, made once per theme. */
+    private val stopColors = arrayOfNulls<IntArray>(2)
+    private val stopPositions = arrayOfNulls<FloatArray>(2)
+    private var stopsDark: Boolean? = null
+
+    /** How many times the shadow's stops were made (tests: once per theme, not per frame). */
+    internal var stopsMade = 0
+        private set
+
+    private class Colors(
+        val offTrack: Int, val offBorder: Int, val offThumb: Int,
+        val onTrack: Int, val onBorder: Int, val onThumb: Int,
+    )
+
+    private var colorsFor: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null
+    private var colorsCache: Colors? = null
+
+    /** The six colors for the card's theme, read once per theme. */
+    private fun colors(): Colors {
+        val theme = ctx.theme
+        colorsCache?.takeIf { colorsFor === theme }?.let { return it }
+        val dark = theme.dark
+        fun pick(switchVar: String, token: String, light: Int, darkColor: Int): Int =
+            varColor(switchVar) ?: varColor(token) ?: if (dark) darkColor else light
+        return Colors(
+            offTrack = pick("ha-switch-background-color", "ha-color-fill-disabled-quiet-resting", NEUTRAL_95, NEUTRAL_10),
+            offBorder = pick("ha-switch-border-color", "ha-color-border-neutral-normal", NEUTRAL_60, NEUTRAL_50),
+            offThumb = pick("ha-switch-thumb-background-color", "ha-color-on-neutral-normal", NEUTRAL_40, NEUTRAL_60),
+            onTrack = pick("ha-switch-checked-background-color", "ha-color-fill-primary-normal-resting", PRIMARY_90, PRIMARY_10),
+            onBorder = pick("ha-switch-checked-border-color", "ha-color-border-primary-loud", PRIMARY_40, PRIMARY_40),
+            onThumb = pick("ha-switch-checked-thumb-background-color", "ha-color-on-primary-normal", PRIMARY_40, PRIMARY_60),
+        ).also { colorsCache = it; colorsFor = theme }
+    }
+
+    private fun varColor(name: String): Int? {
+        val vars = ctx.theme.vars
+        val raw = vars[name] ?: return null
+        return ThemeResolver.parseColor(ThemeResolver.resolveValue(raw, vars, 0))
+    }
+
+    private companion object {
+        // HA's core color tokens (`color/core.globals.ts`).
+        const val NEUTRAL_10 = 0xFF202020.toInt()
+        const val NEUTRAL_40 = 0xFF5E5E5E.toInt()
+        const val NEUTRAL_50 = 0xFF7A7A7A.toInt()
+        const val NEUTRAL_60 = 0xFF989898.toInt()
+        const val NEUTRAL_95 = 0xFFF3F3F3.toInt()
+        const val PRIMARY_10 = 0xFF002E3E.toInt()
+        const val PRIMARY_40 = 0xFF009AC7.toInt()
+        const val PRIMARY_60 = 0xFF37C8FD.toInt()
+        const val PRIMARY_90 = 0xFFDFF3FC.toInt()
+        val SHADOW_DARK = listOf(2f to 0.4f, 3f to 0.5f)
+        val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
+        const val SLIDE_MS = 180L
+        const val DISABLED_OPACITY = 0.3f
+
+        /** A blurred shadow is drawn out to this many standard deviations past the thumb's edge (the tail beyond is 0.1%). */
+        const val SHADOW_SIGMAS = 3f
+
+        /**
+         * The radial gradient of a disc of radius [radius] blurred by a Gaussian of [sigma] (both px) at [alpha]: a stop
+         * every half sigma from 3 sigma inside the edge to 3 sigma outside it, each `alpha x Phi((radius - d) / sigma)`.
+         * The colors are black with that alpha, the positions shares of the gradient's outer radius
+         * (`radius + SHADOW_SIGMAS x sigma`). Where the inside would reach the center, the first stop is the center.
+         */
+        internal fun shadowStops(radius: Float, sigma: Float, alpha: Float): Pair<IntArray, FloatArray> {
+            val outer = radius + SHADOW_SIGMAS * sigma
+            val colors = ArrayList<Int>()
+            val positions = ArrayList<Float>()
+            var t = -SHADOW_SIGMAS
+            while (t <= SHADOW_SIGMAS + 1e-4f) {
+                val d = radius + t * sigma
+                if (d >= 0f) {
+                    val share = (d / outer).coerceIn(0f, 1f)
+                    // The first stop sits at the center when the blur reaches it, with the alpha it has there.
+                    if (positions.isEmpty() && share > 0f) { colors += alphaBlack(alpha * normalCdf(-t)); positions += 0f }
+                    colors += alphaBlack(alpha * normalCdf(-t))
+                    positions += share
+                }
+                t += 0.5f
+            }
+            // The last stop is exactly the outer edge, fully clear.
+            colors[colors.size - 1] = android.graphics.Color.TRANSPARENT
+            positions[positions.size - 1] = 1f
+            return colors.toIntArray() to positions.toFloatArray()
+        }
+
+        private fun alphaBlack(a: Float): Int = android.graphics.Color.argb((a * 255f).roundToInt().coerceIn(0, 255), 0, 0, 0)
+
+        /** The standard normal distribution's CDF (Abramowitz and Stegun 7.1.26, error under 1.5e-7). */
+        internal fun normalCdf(z: Float): Float {
+            val x = abs(z) / 1.4142135f
+            val t = 1f / (1f + 0.3275911f * x)
+            val poly = ((((1.061405429f * t - 1.453152027f) * t) + 1.421413741f) * t - 0.284496736f) * t + 0.254829592f
+            val erf = 1f - poly * t * kotlin.math.exp(-x * x)
+            return if (z >= 0f) 0.5f * (1f + erf) else 0.5f * (1f - erf)
+        }
+    }
+}

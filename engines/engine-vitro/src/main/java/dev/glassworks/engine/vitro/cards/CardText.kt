@@ -71,3 +71,33 @@ internal fun mushroomLabel(ctx: VitroCardContext, sp: Float, color: Int, weight:
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+
+/** Inter's semibold weight (the variable font takes any weight; core's [Inter] names only up to medium). */
+private const val INTER_SEMIBOLD = 600
+
+/**
+ * Sets [text] only when it differs from what [this] shows: [TextView.setText] lays the text out again, and asks for a
+ * layout up to the root, even when the words are the same.
+ */
+internal fun TextView.setTextIfChanged(text: CharSequence) {
+    if (!TextUtils.equals(this.text, text)) this.text = text
+}
+
+internal fun textView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
+    TextView(ctx.context).apply {
+        val scaled = ctx.scaledSp(sp)
+        textSize = scaled
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        includeFontPadding = false
+    }
+
+/** [textView] as a [CutNameText]: a one-line text GeckoView cuts at its box when no letter fits before its ellipsis. */
+internal fun cutTextView(ctx: VitroCardContext, sp: Float, color: Int, weight: Int): TextView =
+    CutNameText(ctx.context).apply {
+        val scaled = ctx.scaledSp(sp)
+        textSize = scaled
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        includeFontPadding = false
+    }

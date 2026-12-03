@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * HA's state colors (`stateColorCss`, `common/entity/state_color.ts`): for a state-colored domain the first of
@@ -175,3 +176,15 @@ internal fun iconColorFor(ctx: VitroCardContext, s: EntityState?): Int =
 // ---------------------------------------------------------------------------------------------
 // entity
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * HA's `stateColorBrightness` on the button card's icon: `filter: brightness((brightness + 245) / 5 %)` for an entity
+ * with a `brightness` attribute (not a plant), which scales the icon's color channels.
+ */
+internal fun stateColorBrightness(s: EntityState?, color: Int): Int {
+    val b = (s?.attributes?.get("brightness") as? Number)?.toDouble()?.takeIf { it != 0.0 } ?: return color
+    if (s.domain == "plant") return color
+    val f = ((b + 245) / 500).toFloat()
+    fun ch(c: Int) = (c * f).roundToInt().coerceIn(0, 255)
+    return Color.argb(Color.alpha(color), ch(Color.red(color)), ch(Color.green(color)), ch(Color.blue(color)))
+}
