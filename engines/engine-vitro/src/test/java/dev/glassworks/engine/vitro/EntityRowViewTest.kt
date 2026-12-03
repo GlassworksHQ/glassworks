@@ -489,6 +489,41 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun anUnroundedTopMovesARowWithoutPlacingItAgain() {
+        // The column gives each row its unrounded top after the row's own layout ([EntityRowView.placeAt]). At the
+        // width the row was placed at, only its parts' tops move: no second place, no new cut of the name, and the
+        // pixels a full place gives.
+        fontFamily = "Inter, sans-serif"
+        plainHome()
+        val json = """{"type": "entities", "title": "Home", "entities": ["light.desk", "switch.fan", "sensor.temp", "binary_sensor.door"]}"""
+        val (card, _) = render(json)
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        assertEquals(4, rows.size)
+        for (row in rows) {
+            for (fraction in listOf(0.4f, 0.75f, 0.1f)) {
+                val places = row.places
+                row.placeAt(row.top + fraction, row.top)
+                assertEquals("${row.nameText} at +$fraction: placed again", places, row.places)
+                val moved = pixels(row)
+                val texts = row.drawnTexts().map { it.text.toString() to it.top }
+                val icon = row.iconBounds()
+                // The same row placed in full at that fraction: commit() places it across and down.
+                row.commit()
+                assertEquals("${row.nameText}: commit places it", places + 1, row.places)
+                assertEquals("${row.nameText} at +$fraction: its texts' tops", row.drawnTexts().map { it.text.toString() to it.top }, texts)
+                assertEquals("${row.nameText} at +$fraction: its icon", row.iconBounds(), icon)
+                assertTrue("${row.nameText} at +$fraction: the pixels a full place draws", pixels(row).contentEquals(moved))
+            }
+        }
+        // A new name since the row was placed: placed again in full at the next offset.
+        val row = rows[0]
+        row.setName("Desk lamp, renamed")
+        val places = row.places
+        row.placeAt(row.top + 0.3f, row.top)
+        assertEquals(places + 1, row.places)
+    }
+
+    @Test
     fun otherScriptsDrawAsTheirViewsDid() {
         put("sensor.cjk", "开", "friendly_name" to "客厅温度传感器")
         put("light.emoji", "on", "friendly_name" to "🛋️ Sofa lamp ✨")

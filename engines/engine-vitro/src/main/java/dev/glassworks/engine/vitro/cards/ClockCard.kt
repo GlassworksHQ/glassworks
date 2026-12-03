@@ -915,7 +915,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val text = tv.text
             if (text.isNullOrEmpty()) return 0f
             val au = GeckoTextCut.appUnitsPerDevPx(tv.resources.displayMetrics.density)
-            return GeckoTextCut.advances(text, tv.paint, au).sum() / au.toFloat()
+            // Kept by text and font ([GeckoTextCut.cachedAdvances]): a tick measures the same 60 minutes again and again.
+            return GeckoTextCut.cachedAdvances(text, tv.paint, au).sum() / au.toFloat()
         }
 
         /**

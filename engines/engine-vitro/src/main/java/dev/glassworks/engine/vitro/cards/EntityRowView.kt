@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.text.BoringLayout
 import android.text.Layout
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
@@ -286,15 +287,30 @@ internal class EntityRowView(
      * 40 px row in Inter, 37.0 in Roboto. Centered in the rounded row, an Inter row whose top rounds down drew its
      * text a px high (the device run's `entities-special-rows-theme-primary`: the conditional row's "Porch Lamp", its
      * row 388.5 px down, its baseline at 426.0 where Vitro drew 425).
+     *
+     * Only the tops move with it: a row already placed at its width with the texts it has keeps its layouts and moves
+     * its parts up or down ([placeVertically]). The column's first layout gives every row its offset right after the
+     * row's own layout placed it, and placed each row a second time, its texts cut again ([place]).
      */
     override fun placeAt(exactTop: Float, top: Int) {
         val e = GeckoSnap.au(exactTop, ctx.dp) - top * GeckoSnap.perPx(ctx.dp)
         if (e == exactAu) return
         exactAu = e
+        if (placedFor == width && placedTexts == textSets) {
+            if (placeVertically()) invalidate()
+            return
+        }
         placedFor = -1
         place(width)
         invalidate()
     }
+
+    /** How many times [place] laid the row out across (tests). */
+    internal var places = 0
+        private set
+
+    /** [textSets] when [place] last ran: a row whose texts changed since is placed again, whatever its width. */
+    private var placedTexts = -1
 
     /**
      * Where the state box ends up and how its text wraps, for a row [w] px wide: `hui-generic-entity-row`'s flex row of
@@ -374,14 +390,46 @@ internal class EntityRowView(
     private fun place(w: Int) {
         if (placedFor == w) return
         placedFor = w
+        placedTexts = textSets
+        places++
         val dir = textDir()
-        val content = (w - padStart - padEnd).coerceAtLeast(0)
         fitState(w)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
-        squeezed = squeezes(name.text, name.paint, nameWidth, rtl, ctx.dp)
+        // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.geckoKeep]).
+        squeezed = when {
+            name.text.isEmpty() -> false
+            nameWidth <= 0 -> true
+            rtl -> false
+            else -> name.geckoKeep(nameWidth) == GeckoTextCut.CLIP
+        }
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
+        if (!rtl) {
+            iconLeft = paddingLeft + iconMarginStart
+            nameLeft = iconLeft + iconSize + iconMarginEnd
+            endLeft = nameLeft + nameWidth + nameMarginEnd
+        } else {
+            // In reverse: the end, the name (its end margin on its left), then the icon, the whole run ending at the
+            // right padding (LinearLayout's `childLeft = paddingLeft + width - totalLength` for START in RTL).
+            endLeft = paddingLeft + w - (used + nameWidth)
+            nameLeft = endLeft + endWidth + nameMarginEnd
+            iconLeft = nameLeft + nameWidth + iconMarginEnd
+        }
+        placeVertically()
+    }
+
+    /**
+     * [place]'s vertical half: each part centered in the row, or on GeckoView's baselines in a card's column ([placeAt]),
+     * and the toggle laid out there. Returns whether anything moved.
+     */
+    private fun placeVertically(): Boolean {
+        val dir = textDir()
+        val wasIcon = iconTop
+        val wasName = nameTop
+        val wasEnd = endTop
+        val wasNameHeight = nameHeight
+        val wasEndHeight = endHeight
         val h = height.takeIf { it > 0 } ?: measuredHeight
         iconTop = (h - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
@@ -401,18 +449,8 @@ internal class EntityRowView(
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
             if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
         }
-        if (!rtl) {
-            iconLeft = paddingLeft + iconMarginStart
-            nameLeft = iconLeft + iconSize + iconMarginEnd
-            endLeft = nameLeft + nameWidth + nameMarginEnd
-        } else {
-            // In reverse: the end, the name (its end margin on its left), then the icon, the whole run ending at the
-            // right padding (LinearLayout's `childLeft = paddingLeft + width - totalLength` for START in RTL).
-            endLeft = paddingLeft + w - (used + nameWidth)
-            nameLeft = endLeft + endWidth + nameMarginEnd
-            iconLeft = nameLeft + nameWidth + iconMarginEnd
-        }
         switch?.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
+        return wasIcon != iconTop || wasName != nameTop || wasEnd != endTop || wasNameHeight != nameHeight || wasEndHeight != endHeight
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -473,6 +511,7 @@ internal class EntityRowView(
                 layout = null
                 boringDir = null
                 probe = null
+                keptFor = -1
             }
         private var desired = -1
 
@@ -503,7 +542,44 @@ internal class EntityRowView(
             layout = null
             boringDir = null
             probe = null
+            keptFor = -1
+            plain = Float.NaN
             return true
+        }
+
+        /** The width [kept] was found for, or -1. */
+        private var keptFor = -1
+        private var kept = GeckoTextCut.WHOLE
+
+        /**
+         * [text]'s width in [paint], spans left out as [GeckoTextCut.advances] leaves them, once per text (NaN until
+         * asked).
+         */
+        private var plain = Float.NaN
+
+        private fun plainWidth(): Float {
+            if (plain.isNaN()) {
+                // The boring metrics a measure already found give it free: their width is rounded up, which only spares
+                // more ([GeckoTextCut.surelyFits]). Only for the very text with no spans, whose width BoringLayout and
+                // measureText agree on.
+                val m = boring.takeIf { boringDir != null && layoutText === text && text !is Spanned }
+                plain = m?.width?.toFloat() ?: paint.measureText(text, 0, text.length)
+            }
+            return plain
+        }
+
+        /**
+         * `GeckoTextCut.keep(text, paint, width, density)`, made once per text and width: the row asks it whether the
+         * name is squeezed and again to lay the name out ([place], [geckoCut]), at every layout. A name with room to
+         * spare, by Android's width and [GeckoTextCut.surelyFits]'s margin, is [GeckoTextCut.WHOLE] with no measure at
+         * Gecko's advances.
+         */
+        fun geckoKeep(width: Int): Int {
+            if (keptFor == width) return kept
+            kept = if (GeckoTextCut.surelyFits(plainWidth(), text.length, paint, width.toFloat(), density)) GeckoTextCut.WHOLE
+                else GeckoTextCut.keep(text, paint, width.toFloat(), density)
+            keptFor = width
+            return kept
         }
 
         private fun relayoutText() {
@@ -627,10 +703,12 @@ internal class EntityRowView(
          */
         private fun geckoCut(width: Int, dir: TextDirectionHeuristic): Layout? {
             if (dir.isRtl(text, 0, text.length)) return null
-            val keep = GeckoTextCut.keep(text, paint, width.toFloat(), density)
+            val keep = geckoKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
-            val m = (if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
+            // The whole text is what [boring] already measured (same text, paint and direction; right to left left above).
+            val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
+                else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
         }
@@ -695,6 +773,8 @@ internal class EntityRowView(
             if (text.isEmpty()) return false
             if (width <= 0) return true
             if (rtl) return false
+            // A name with room to spare keeps every char ([GeckoTextCut.surelyFits]): no measure at Gecko's advances.
+            if (GeckoTextCut.surelyFits(paint.measureText(text, 0, text.length), text.length, paint, width.toFloat(), density)) return false
             return GeckoTextCut.keep(text, paint, width.toFloat(), density) == GeckoTextCut.CLIP
         }
 
