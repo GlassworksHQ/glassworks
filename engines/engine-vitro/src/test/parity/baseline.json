@@ -546,5 +546,21 @@
   "font": 0.2,
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 2.8 px taller (2026-11-30, fake HA, #1235)"
+ },
+ "s1/x-census-button-card-legacy-action-style-list": {
+  "pixel": 0.0042,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
+ },
+ "s1/x-census-button-card-blank": {
+  "pixel": 0.0021,
+  "bounds": 2.1,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.02,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
  }
 }
