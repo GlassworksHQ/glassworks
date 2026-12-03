@@ -128,6 +128,10 @@ def lines_and_frames(frames):
             raise PlanError(f'{fid}: release.frame.keyring is the path of a signed bundle\'s keyring (Ed25519 + SLH-DSA)')
         if fr['bundle'] == 'notice' and fr.get('assets'):
             raise PlanError(f'{fid}: a notice has no assets')
+        if 'needsApp' in fr and not (isinstance(fr['needsApp'], str) and APP_VERSION.match(fr['needsApp'])
+                                     and (frames[fid].get('release') or {}).get('app')):
+            raise PlanError(f'{fid}: release.frame.needsApp is the oldest app version (MAJOR.MINOR.PATCH) of its '
+                            f'release.app lines that installs its bundle')
         if 'versionFile' in fr and not (isinstance(fr['versionFile'], str) and fr['versionFile']):
             raise PlanError(f'{fid}: release.frame.versionFile is the path of a file in the repo')
         frame_rel[fid] = fr
@@ -195,6 +199,10 @@ def parse_what(what, frames, lines, users, frame_rel):
     return picked, warnings
 
 
+def vkey(v):
+    return tuple(int(x) for x in v.split('.'))
+
+
 def plan(root, version, what='all', channel='stable', released=(), dry_run=False):
     root = pathlib.Path(root)
     if channel not in ('stable', 'beta'):
@@ -256,6 +264,22 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
             item['assets'] = asset_names(line['assets'], abis, version)
         items.append(item)
 
+    def needs_app(fid, oldest):
+        """Why a frame release can't publish yet: an app line the frame runs has no release at `oldest` or later,
+        in this run or before it. Older apps refuse its bundle (a hybrid-signed one holds manifest.pqsig)."""
+        floor = vkey(oldest)
+        for name in frames[fid]['release']['app']:
+            if vkey(version) >= floor and any(i['kind'] == 'line' and i['name'] == name and i['status'] == 'due'
+                                              for i in items):
+                continue
+            pattern = re.escape(lines[name]['tag']).replace(re.escape('{version}'), '(.+)')
+            if any((m := re.fullmatch(pattern, t)) and APP_VERSION.match(m.group(1)) and vkey(m.group(1)) >= floor
+                   for t in released):
+                continue
+            return (f'its bundle needs the {name} app {oldest} or later, and no such app is released or due in this '
+                    f'run: release the app first, or both together')
+        return None
+
     for fid in sorted(frame_rel):
         fr = frame_rel[fid]
         tag = f'frames/{fid}/v{version}'
@@ -300,6 +324,12 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
                         errors.append(f'{tag}: {why}')
                     else:
                         warnings.append(f'{tag}: {why}; the dry run goes on, a real run would fail')
+            if fr.get('needsApp'):
+                why = needs_app(fid, fr['needsApp'])
+                if why and dry_run:
+                    warnings.append(f'{tag}: {why}; the dry run goes on, a real run would fail')
+                elif why:
+                    errors.append(f'{tag}: {why}')
             if fr['bundle'] == 'signed':
                 item['assets'] = [a.replace('{version}', version) for a in fr['assets']]
                 item['assets'] += [a + '.sha256' for a in item['assets']]

@@ -157,7 +157,10 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
   `GLASSWORKS_BUNDLE_PQ_KEY`, which is kept nowhere else. The job runs on `ubuntu-26.04` for OpenSSL 3.5. Keyring
   line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline backup pair (Ed25519 + SLH-DSA) in the
   maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"), for when the CI pair is lost or rotated.
-  A boot image without the keyring reads only `manifest.sig`. One with it requires both signatures from one line.
+  A boot image without the keyring reads only `manifest.sig`. The loader requires both signatures from one line only
+  when its boot image holds the keyring, which it then checks with the verifier's `--hybrid` mode.
+  Apps before 1.1.0 refuse a bundle that holds `manifest.pqsig`, so the frame's `needsApp` (`1.1.0`) fails the plan
+  until an S1 app at that version or later is released, or due in the same run.
 - Back it up like the APK key. **Losing it** means no more radio bundle updates until panels get a boot
   image with a new public key (one FEL session each). **If it leaks**, someone who can also get a file
   into the kiosk's private storage could run root code: rotate it (new key, new
