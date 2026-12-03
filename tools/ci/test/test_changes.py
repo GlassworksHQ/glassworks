@@ -195,6 +195,37 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                 self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
 
 
+class GeneratedParityShards(unittest.TestCase):
+    """vitro-parity-generated's shard count is the workflow's VITRO_GENERATED_SHARDS: its command, vitro-parity-coverage's
+    count of the shards' reports and ParityShardTest read it. The matrix can't (a matrix reads no env), so it must list
+    0 .. n-1: one shard more in the matrix would run a shard of cases twice, one fewer would leave a shard's out."""
+    yml = PrYmlFollowsTheTable.yml
+    jobs = PrYmlFollowsTheTable.jobs
+
+    def shards(self):
+        top = self.yml.split('\njobs:\n', 1)[0]
+        return int(re.search(r'(?m)^  VITRO_GENERATED_SHARDS: (\d+)$', top).group(1))
+
+    def test_the_matrix_is_one_job_per_shard(self):
+        n = self.shards()
+        matrix = re.search(r'(?m)^        shard: \[([0-9, ]*)\]$', self.jobs['vitro-parity-generated']).group(1)
+        self.assertEqual([int(s) for s in matrix.split(',')], list(range(n)))
+
+    def test_the_count_is_written_once(self):
+        job = self.jobs['vitro-parity-generated']
+        self.assertIn('"-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"', job)
+        self.assertIn('${{ strategy.job-total }}', re.search(r'(?m)^    name: (.*)$', job).group(1))
+        self.assertIn('[ "$n" -ne "$VITRO_GENERATED_SHARDS" ]', self.jobs['vitro-parity-coverage'])
+        # no other count of them: "of 3", "/3" or "-ne 3" in either job
+        for name in ('vitro-parity-generated', 'vitro-parity-coverage'):
+            self.assertNotRegex(self.jobs[name], rf'(of |/|-ne ){self.shards()}\b', name)
+
+    def test_parity_shard_test_reads_the_count_from_here(self):
+        kt = (ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityShardTest.kt').read_text()
+        self.assertIn('VITRO_GENERATED_SHARDS', kt)
+        self.assertNotRegex(kt, r'val shards = \d')
+
+
 class GradleJobsForgetMisses(unittest.TestCase):
     def test_every_gradle_job_ends_by_dropping_dependency_metadata_on_failure(self):
         last = ("      - name: Forget Gradle's dependency metadata after a failure\n        if: failure()\n"
