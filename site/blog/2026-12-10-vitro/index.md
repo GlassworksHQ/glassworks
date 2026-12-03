@@ -81,6 +81,8 @@ We don't eyeball that bar. Every pull request runs an automated **parity harness
 - **Host structural checks** (headless Chromium against Robolectric) verify card bounds, slot counts, font sizes, disabled controls, accessibility, and live entity transitions (entities appearing, disappearing, and changing state in place).
 - **On-device Android visual parity** (12 CI shards on Android) renders real Home Assistant in GeckoView side by side with real Vitro using Android's actual HWUI, Skia, Minikin, and Roboto across four card widths (`150`, `324`, `498`, and `672 px`), diffing ink, shape, visible characters, ellipsis cuts, text weight, and size.
 
+![Animated scrolling mosaic of real Home Assistant cards tested by Vitro's 2,004-case parity suite across four widths and twelve Android CI shards](./parity-cases.webp)
+
 ### When Home Assistant breaks, Vitro breaks the same way
 
 Taking "Home Assistant's own render is the spec" literally leads to some genuinely funny engineering work. When Vitro draws something *cleaner* than the browser, our parity suite still flags it as a mismatch, so we go port the browser's exact quirk:
@@ -105,8 +107,6 @@ We aren't just copying those bugs and walking away. Five fixes uncovered by Vitr
 - **Fixing the Mushroom select card when an entity has no options** ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
 
 As those upstream fixes roll out, the bugs disappear for every Home Assistant user, and Vitro already ships the fixed version without making you wait.
-
-<!-- [Add side-by-side screenshot here: Home Assistant in Chrome (left) vs. Vitro on the lululemon Mirror or Aqara S1 Plus (right). Caption: "Try telling which side is Chrome and which side is native Android."] -->
 
 ## From D to A+ premium on the exact same wall switch
 

@@ -7,6 +7,7 @@ import { EditGlyph } from "@/components/Glyphs";
 import { JsonLd } from "@/components/JsonLd";
 import { Mark } from "@/components/Mark";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
+import { VitroBlindTest } from "@/components/blog/VitroBlindTest";
 import { getPosts } from "@/lib/docs";
 import { ALL_POSTS } from "@/lib/blog/posts";
 import { articleLd, breadcrumbLd, pageMetadata, type SitePath } from "@/lib/seo";
@@ -85,7 +86,7 @@ async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] })
         </p>
         <PostCover post={p} priority />
         {/* the post's own Markdown, rendered and sanitized at build time (src/lib/docs/render.ts) */}
-        <div className="md" dangerouslySetInnerHTML={{ __html: p.html }} />
+        <PostBody slug={p.slug} html={p.html} />
         <nav className={b.foot} aria-label="More">
           <Link href="/blog" className={b.pager}>
             <small>Blog</small>
@@ -98,5 +99,29 @@ async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] })
         </nav>
       </div>
     </article>
+  );
+}
+
+const VITRO_GAME_ANCHOR = /<h2\b[^>]*id="from-d-to-a-premium[^"]*"/;
+
+function PostBody({ slug, html }: { slug: string; html: string }) {
+  if (slug !== "vitro") {
+    return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+  const match = VITRO_GAME_ANCHOR.exec(html);
+  if (!match) {
+    return (
+      <>
+        <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+        <VitroBlindTest />
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(0, match.index) }} />
+      <VitroBlindTest />
+      <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(match.index) }} />
+    </>
   );
 }
