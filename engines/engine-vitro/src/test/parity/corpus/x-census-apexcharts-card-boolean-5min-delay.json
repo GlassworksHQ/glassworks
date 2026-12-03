@@ -1,0 +1,72 @@
+{
+ "title": "Census shape: a 5-minute chart of an on/off helper turned into 1 and 0, drawn after a delay (3 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "input_boolean.house_guest_mode": "on"
+ },
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "update_delay": "3s",
+  "graph_span": "5min",
+  "series": [
+   {
+    "entity": "input_boolean.house_guest_mode",
+    "transform": "return x === 'on' ? 1 : 0;"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": -70,
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "input_boolean.house_guest_mode": {
+    "steps": [
+     [
+      "-30m",
+      "off"
+     ],
+     [
+      "-4m",
+      "on"
+     ],
+     [
+      "-150s",
+      "off"
+     ],
+     [
+      "-70s",
+      "on"
+     ]
+    ]
+   }
+  }
+ }
+}

@@ -575,6 +575,9 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   // Every page starts as a fresh browser's: HA's frontend keeps the last language it applied in localStorage
   // (`selectedLanguage`), and a case with no language of its own must not inherit the one before it.
   await ctx.addInitScript(() => { try { localStorage.removeItem('selectedLanguage'); } catch {} });
+  // apexcharts-card keeps each series' history in IndexedDB and, on the next load, only asks for what came after it:
+  // the cases of one page would share it. Dropped before each load's scripts run (the card's open waits for it).
+  await ctx.addInitScript(() => { try { indexedDB.deleteDatabase('apexchart-card'); } catch {} });
   // Before anything else in the page (see robotoFaces and interFace). A face added from bytes is ready without a
   // request, and wins over a system font of the same name.
   await ctx.addInitScript((faces) => {

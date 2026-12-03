@@ -1,0 +1,103 @@
+{
+ "title": "Census shape: an hour of two sensors as columns set once for all series, one grouped by its last value, one by its first starting from the last (1 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "graph_span": "1h",
+  "all_series_config": {
+   "type": "column"
+  },
+  "series": [
+   {
+    "entity": "sensor.house_solar_power",
+    "name": "Solar",
+    "group_by": {
+     "func": "last",
+     "duration": "10min"
+    }
+   },
+   {
+    "entity": "sensor.house_grid_power",
+    "name": "Grid",
+    "group_by": {
+     "func": "first",
+     "duration": "10min",
+     "start_with_last": true
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_solar_power": {
+    "state": "2726",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Solar Power"
+    }
+   },
+   "sensor.house_grid_power": {
+    "state": "-750",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Grid Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_solar_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Solar Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Grid Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_solar_power": {
+    "wave": {
+     "min": 0,
+     "max": 3400,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 1.1
+    }
+   },
+   "sensor.house_grid_power": {
+    "wave": {
+     "min": -1800,
+     "max": 2600,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 4.0
+    }
+   }
+  }
+ }
+}

@@ -756,7 +756,11 @@ renders above:
   MIT, Copyright Bas Milius) modern-circular-gauge v0.15.0 (MIT, Copyright Stanisław Krzeptowski), and, for the island checks only, battery-state-card v4.3.0
   (MIT, Copyright Max Chodorowski), scheduler-card v4.0.20 (Apache-2.0, Niels Faber) and calendar-card-pro v6.0.0 (MIT, Copyright Alex Pfau), read 2026-11-25;
   button-card v7.1.1 (MIT, Copyright Alexandre Garcia; its bundled dependencies are MIT, BSD-3-Clause, ISC and
-  Apache-2.0), read 2026-12-02.
+  Apache-2.0), read 2026-12-02; apexcharts-card v2.2.3 (MIT, Copyright Jérôme Wiedemann), read 2026-12-02. Its
+  bundle includes ApexCharts 5.3.3, which is not MIT: ApexCharts 5 is dual-licensed, under a free community licence
+  for organizations with less than 2 million USD of annual revenue (the tier this project uses) or a paid commercial
+  licence. It is used only to draw test references, in CI and on developers' machines, and is never redistributed:
+  not committed, not in an APK, the bundle or a web page.
 - **Jinja2** (BSD-3-Clause, Copyright Pallets, host only): the parity harness's fake HA renders templates with
   the jinja2 already installed on the computer that captures the references. Nothing of it is in the repo.
 - **Home Assistant core's icon data** (the `icons.json` of the integrations Clarity's fake Home
