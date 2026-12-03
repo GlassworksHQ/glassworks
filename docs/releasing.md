@@ -169,15 +169,16 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
 ## 3c. Web installer files
 
 The installer's Vercel build downloads its binaries from pinned URLs ([`kiln/assets.lock.json`](../kiln/assets.lock.json)).
-The boot image's signature checker is one of them since the radio bundle loader:
+The boot image's signature checker is one of them. Since #1430 it is the hybrid (Ed25519 + SLH-DSA) build, published
+with the aarch64 one under `blobs/verify/v<version>` (a pre-release; one tag per version, never changed):
 
 ```sh
-frames/aqara-s1-plus/tools/root/build-verify.sh      # reproducible; must print sha256 6aa0dd83…9f80 (the lock's pin)
-gh release upload installer-files-3 frames/aqara-s1-plus/tools/root/out/s1kiosk_verify --repo GlassworksHQ/glassworks
+frames/aqara-s1-plus/tools/root/build-verify.sh      # reproducible; must print sha256 3f94b6aa…3ce1 (the lock's pin)
+frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999…9c97
+# A new version only: gh release create blobs/verify/v<version> --prerelease, then upload both binaries and SHA256SUMS
 ```
 
-(Create the `installer-files-3` release first if it doesn't exist, e.g. as a copy of
-`installer-files-2` plus this file.) Until it is uploaded, the hosted installer's build fails at
+Until a new pin is uploaded, the hosted installer's build fails at
 `stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
 
 ## Release

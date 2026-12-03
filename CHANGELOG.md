@@ -9,6 +9,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
+  every frame update for the current signature and a post-quantum one, and refuses an update that has only the
+  first. Comes with Kiln.
 - **Ready for post-quantum frame updates.** The app installs frame updates that carry a post-quantum signature
   alongside the current one. Frame updates from now on need this version of the app.
 - **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back

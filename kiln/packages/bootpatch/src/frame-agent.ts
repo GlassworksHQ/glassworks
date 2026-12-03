@@ -16,6 +16,7 @@ export const FRAME_AGENT_OVERLAY = {
   loaderSh: 'overlay.d/sbin/glassworks_loader.sh',
   verify: 'overlay.d/sbin/glassworks_verify',
   bundlePub: 'overlay.d/sbin/glassworks_bundle.pub',
+  bundleKeys: 'overlay.d/sbin/glassworks_bundle.keys',
   adbKeys: 'overlay.d/sbin/glassworks_adb_keys',
   agentLibSh: 'overlay.d/sbin/glassworks_agent_lib.sh',
   agentSh: 'overlay.d/sbin/glassworks_agent.sh',
@@ -42,10 +43,15 @@ export interface FrameAgentOverlayInputs {
   firstbootSh: Uint8Array;
   /** Magisk's busybox binary from the official Magisk APK (`magiskBusybox(apk, abi)`). */
   magiskBusybox: Uint8Array;
-  /** Static Ed25519 + safe-copy verifier (frame-agent/verify/build.sh); omit on frames without it. */
+  /** Static safe-copy + signature verifier (frame-agent/verify/build.sh; the --pq build with bundleKeys); omit on frames without it. */
   verify?: Uint8Array;
   /** Bundle signing public key (64 lowercase hex chars); omit on frames without signed bundles. */
   bundlePub?: Uint8Array;
+  /**
+   * The hybrid keyring (frame-agent/glassworks_bundle.keys, #1430): 1 to 4 lines of "<ed25519 hex> <slh-dsa hex>".
+   * With it the loader takes only bundles signed with both keys of one line, and `verify` must be the --pq build.
+   */
+  bundleKeys?: Uint8Array;
   /** Installer ADB authorized_keys line(s) starting with `QAAAA`, or empty/omitted. */
   adbKeys?: Uint8Array;
   /** Boot animation zip (all entries STORED); omit for stock. */
@@ -56,7 +62,16 @@ export interface FrameAgentOverlayInputs {
   execMode?: number;
   /** Emit an empty overlay.d/sbin/glassworks_adb_keys file when adbKeys is empty. */
   alwaysIncludeAdbKeys?: boolean;
+  /**
+   * The issue that adds `verify` and a key (`bundleKeys` or `bundlePub`), for a frame whose glassworks.rc declares the loader's bundle
+   * install service but whose boot image can't check a signature yet. Without both, the loader refuses every
+   * bundle and quietly runs the boot copies, so a frame update can never install.
+   */
+  bundleTrustPending?: string;
 }
+
+/** A service that runs `glassworks_loader.sh install`: this boot image takes frame bundles. */
+const INSTALLS_BUNDLES = /^service\s+\S+\s+.*\bglassworks_loader\.sh\s+install\b/m;
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
@@ -69,11 +84,21 @@ export function frameAgentOverlay(i: FrameAgentOverlayInputs): OverlayFile[] {
   if (i.bundlePub !== undefined && !/^[0-9a-f]{64}$/m.test(text(i.bundlePub))) {
     throw new Error('bundlePub is not a 32-byte hex public key');
   }
+  if (i.bundleKeys !== undefined && !/^([0-9a-f]{64} [0-9a-f]{64}\n){1,4}$/.test(text(i.bundleKeys))) {
+    throw new Error('bundleKeys is not a keyring: 1 to 4 lines of "<ed25519 hex> <slh-dsa hex>"');
+  }
   if (i.verify !== undefined && !i.verify.length) {
     throw new Error('empty verifier');
   }
   if (!i.magiskBusybox.length) {
     throw new Error('empty Magisk busybox');
+  }
+  const trusted = i.verify !== undefined && (i.bundleKeys !== undefined || i.bundlePub !== undefined);
+  if (INSTALLS_BUNDLES.test(text(i.rc)) && !trusted && !i.bundleTrustPending) {
+    throw new Error('glassworks.rc installs frame bundles, but there is no verify and key (bundleKeys or bundlePub) to check them with');
+  }
+  if (trusted && i.bundleTrustPending) {
+    throw new Error('bundleTrustPending is set, but verify and a key are both here: drop it');
   }
 
   const files: OverlayFile[] = [
@@ -91,6 +116,9 @@ export function frameAgentOverlay(i: FrameAgentOverlayInputs): OverlayFile[] {
   }
   if (i.bundlePub !== undefined) {
     files.push({ path: FRAME_AGENT_OVERLAY.bundlePub, mode: 0o644, data: i.bundlePub });
+  }
+  if (i.bundleKeys !== undefined) {
+    files.push({ path: FRAME_AGENT_OVERLAY.bundleKeys, mode: 0o644, data: i.bundleKeys });
   }
   if (i.adbKeys?.length || (i.alwaysIncludeAdbKeys && i.adbKeys !== undefined)) {
     files.push({ path: FRAME_AGENT_OVERLAY.adbKeys, mode: 0o600, data: i.adbKeys });

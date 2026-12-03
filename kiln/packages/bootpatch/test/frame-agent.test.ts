@@ -81,4 +81,39 @@ describe('frameAgentOverlay', () => {
     expect(() => frameAgentOverlay({ ...base, magiskBusybox: new Uint8Array(0) })).toThrow(/busybox/);
     expect(() => frameAgentOverlay({ ...base, bootAnimation: new Uint8Array(0) })).toThrow(/boot animation/);
   });
+
+  // #1432: the Shelly XL's boot image declared the install service with nothing to check a bundle against.
+  describe('a frame that installs bundles', () => {
+    const rc = enc.encode('service glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install\n    oneshot\n');
+    const trust = { verify: enc.encode('elf'), bundlePub: enc.encode(`${'ab'.repeat(32)}\n`) };
+
+    it('takes the hybrid keyring alone as the key', () => {
+      const bundleKeys = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`);
+      const files = frameAgentOverlay({ ...base, rc, verify: trust.verify, bundleKeys });
+      expect(files.find((f) => f.path === FRAME_AGENT_OVERLAY.bundleKeys)?.mode).toBe(0o644);
+      expect(files.some((f) => f.path === FRAME_AGENT_OVERLAY.bundlePub)).toBe(false);
+      expect(() => frameAgentOverlay({ ...base, rc, bundleKeys })).toThrow(/installs frame bundles/);
+      expect(() => frameAgentOverlay({ ...base, rc, verify: trust.verify, bundleKeys: enc.encode('ab cd\n') })).toThrow(/keyring/);
+      const five = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`.repeat(5));
+      expect(() => frameAgentOverlay({ ...base, rc, verify: trust.verify, bundleKeys: five })).toThrow(/keyring/);
+    });
+
+    it('needs both the verifier and the bundle key', () => {
+      expect(() => frameAgentOverlay({ ...base, rc })).toThrow(/installs frame bundles/);
+      expect(() => frameAgentOverlay({ ...base, rc, verify: trust.verify })).toThrow(/installs frame bundles/);
+      expect(() => frameAgentOverlay({ ...base, rc, bundlePub: trust.bundlePub })).toThrow(/installs frame bundles/);
+      expect(frameAgentOverlay({ ...base, rc, ...trust }).map((f) => f.path)).toEqual(
+        expect.arrayContaining([FRAME_AGENT_OVERLAY.verify, FRAME_AGENT_OVERLAY.bundlePub]),
+      );
+    });
+
+    it('builds without them only when the issue that adds them is named, and not once they are there', () => {
+      expect(frameAgentOverlay({ ...base, rc, bundleTrustPending: '#1432' })).toHaveLength(8);
+      expect(() => frameAgentOverlay({ ...base, rc, ...trust, bundleTrustPending: '#1432' })).toThrow(/drop it/);
+    });
+
+    it('leaves a frame without the install service alone', () => {
+      expect(frameAgentOverlay(base)).toHaveLength(8);
+    });
+  });
 });
