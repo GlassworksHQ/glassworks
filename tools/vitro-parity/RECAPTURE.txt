@@ -39,3 +39,25 @@ x-census-mini-graph-card-weekly-bars
 x-census-conditional-mushroom-light-fill-brightness
 x-census-mushroom-light-fill-brightness
 x-census-mushroom-template-cardmod-alert-inner
+# custom:button-card's census shapes, drawn natively (docs/research/vitro-device-parity.md#pinning-button-card-and-its-census-shapes-2026-12-02)
+x-census-button-card-template-name-state
+x-census-button-card-template-header
+x-census-button-card-blank
+x-census-horizontal-stack-button-card-template-name-state
+x-census-button-card-card-color-icon
+x-census-button-card-legacy-style
+x-census-button-card-template-name-state-states
+x-census-button-card-states-size
+x-census-button-card-legacy-action-style-list
+x-census-button-card-card-color-state-no-name
+x-census-button-card-icon-name-size
+x-census-button-card-nav-icon-styles
+x-census-button-card-select-highlight
+# custom:button-card's census shapes, drawn in islands
+x-census-button-card-picture-background
+x-census-horizontal-stack-button-card-picture-background
+x-census-button-card-js-state-cardmod
+x-census-button-card-picture-background-no-name
+x-census-button-card-js-card-styles
+x-census-button-card-js-icon-styles-tooltip
+x-census-button-card-js-custom-field-html

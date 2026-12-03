@@ -41,7 +41,7 @@ class CombosTest(unittest.TestCase):
 
     def test_the_census_shapes_are_on_the_s1_and_nest_cards(self):
         cases = C.census_cases()
-        self.assertTrue(60 <= len(cases) <= 90, len(cases))
+        self.assertTrue(80 <= len(cases) <= 110, len(cases))
         for cid, case in cases.items():
             self.assertEqual(case["frames"], ["s1"], cid)
             self.assertEqual(case["generated"], C.MARK, cid)
@@ -53,7 +53,7 @@ class CombosTest(unittest.TestCase):
         self.assertNotIn("/api/", text)
 
     def test_the_census_island_shapes_draw_their_islands(self):
-        islands = {f"x-census-{s[0]}" for s in C.census_islands()}
+        islands = {f"x-census-{s[0]}" for s in C.census_islands()} | {f"x-census-{s[0]}" for s in C.census_button_cards() if s[6]}
         self.assertGreaterEqual(len(islands), 20)
         cases = C.with_routes(C.census_cases(), None)
         for cid, case in cases.items():
@@ -65,8 +65,32 @@ class CombosTest(unittest.TestCase):
         self.assertLessEqual({"custom:mushroom-template-card", "custom:mini-graph-card", "custom:mini-media-player", "custom:bar-card",
                               "custom:bubble-card"}, types)
         # The capture's scrub refuses hex that could be part of a MAC, so the rebuilt shapes' colors are digits only.
-        added = json.dumps([s[4] for s in C.census_shapes_2() + C.census_islands()])
+        added = json.dumps([s[4] for s in C.census_shapes_2() + C.census_islands()] + [[s[4], s[7]] for s in C.census_button_cards()])
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", added), re.findall(r"#[0-9]{3,8}\b", added))
+
+    def test_the_census_button_cards_route_as_their_shapes_and_bring_their_templates(self):
+        rows = C.census_button_cards()
+        self.assertTrue(15 <= len(rows) <= 20, len(rows))
+        cases = C.with_routes(C.census_cases(), None)
+        for slug, _n, _dash, _what, card, _fx, islands, templates in rows:
+            case = cases[f"x-census-{slug}"]
+            self.assertEqual(case.get("route", "native"), "island" if islands else "native", f"{slug}: run ParityRoutesDumpTest, then combos.py --routes")
+            self.assertIn("custom:button-card", json.dumps(card), slug)
+            # every template a card names is in the case's own button_card_templates, as in its dashboard
+            named = set(re.findall(r'"template": "([^"]+)"', json.dumps(card)))
+            self.assertEqual(named, set(case.get("button_card_templates", {})), slug)
+            if templates:
+                self.assertEqual(case["button_card_templates"], templates, slug)
+        # Natively drawn and island shapes both, the JavaScript-template ones among the islands.
+        self.assertGreaterEqual(sum(1 for r in rows if not r[6]), 10)
+        js = [r[0] for r in rows if "[[[" in json.dumps(r[4])]
+        self.assertGreaterEqual(len(js), 3)
+        self.assertTrue(all(r[6] for r in rows if r[0] in js), "a card with JavaScript templates is drawn in an island")
+        # One dashboard holds every case's templates: a name means one template.
+        seen = {}
+        for case in cases.values():
+            for name, t in case.get("button_card_templates", {}).items():
+                self.assertEqual(seen.setdefault(name, t), t, name)
 
     def test_the_dashboards_run_on_every_frame(self):
         for cid, case in C.dashboard_cases().items():

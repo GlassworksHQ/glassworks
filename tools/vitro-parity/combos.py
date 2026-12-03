@@ -700,10 +700,129 @@ def census_islands():
     ]
 
 
+# custom:button-card (pinned in cards.json since v7.1.1). Two templates, as a dashboard's `button_card_templates` holds
+# them: a row that shows a name and a state on a tinted card, and a bold header bar with neither icon nor state.
+BC_TEMPLATES = {
+    "census_name_state_row": {"color_type": "card", "color": "rgb(54, 56, 60)", "show_state": True, "show_icon": False,
+                              "layout": "name_state", "tap_action": {"action": "more-info"},
+                              "styles": {"card": [{"padding": "3px"}, {"font-size": "14px"}]}},
+    "census_header_bar": {"color_type": "card", "color": "rgb(32, 34, 56)", "show_state": False, "show_icon": False,
+                          "styles": {"card": [{"background-color": "rgba(32, 34, 56, 0.6)"}, {"font-size": "14px"},
+                                              {"font-weight": "bold"}, {"height": "24px"}]}},
+}
+VACUUM = E("vacuum", "docked")
+HUMIDIFIER = E("humidifier", "on")
+ALARM = E("alarm_control_panel", "disarmed")
+SELECT = E("select", "option")
+IMAGE = "/local/vitro-harness-fixtures/images/{}.png"
+
+
+def _bc(**o):
+    return dict({"type": "custom:button-card"}, **o)
+
+
+def _picture_card(image):
+    """A button-card's card styles that put a picture behind it: a `background` Vitro doesn't draw natively."""
+    return {"card": [{"background": f"url(\"{IMAGE.format(image)}\")"}, {"background-size": "100% 100%"},
+                     {"background-repeat": "no-repeat"}, {"border-radius": "10px"}]}
+
+
+def census_button_cards():
+    """(slug, configs, dashboards, what, card, fixture, islands, templates): the most common custom:button-card shapes
+    of the census sample, with the dashboard's templates merged as button-card merges them (tools/vitro-census/shapes.py
+    rank --card custom:button-card). Native first, then the ones Vitro hands to an island."""
+    tpl = lambda *names: {n: copy.deepcopy(BC_TEMPLATES[n]) for n in names}  # noqa: E731
+    return [
+        ("button-card-template-name-state", 29, 1, "a button-card from a template that shows a sensor's name and state on a tinted card",
+         _bc(template="census_name_state_row", entity=NO_UNIT, name="Washer"), _census_fixture([("sensor", "no-unit")]), False,
+         tpl("census_name_state_row")),
+        ("button-card-template-header", 21, 1, "a button-card from a template that makes a bold header bar of a name",
+         _bc(template="census_header_bar", name="Garden"), {"states": {}}, False, tpl("census_header_bar")),
+        ("button-card-blank", 13, 3, "a blank button-card, a spacer", _bc(color_type="blank-card"), {"states": {}}, False, None),
+        ("horizontal-stack-button-card-template-name-state", 11, 1, "a horizontal stack of two template button-cards that show a sensor's name and state",
+         {"type": "horizontal-stack", "cards": [_bc(template="census_name_state_row", entity=TEMP, name="Attic"),
+                                                _bc(template="census_name_state_row", entity=POWER, name="Load")]},
+         _census_fixture([("sensor", "temperature"), ("sensor", "power")]), False, tpl("census_name_state_row")),
+        ("button-card-card-color-icon", 9, 2, "a button-card with no entity, only an icon on a card of its own color",
+         _bc(color_type="card", color="rgb(12, 14, 24)", icon="mdi:television", tap_action={"action": "none"}), {"states": {}}, False, None),
+        ("button-card-legacy-style", 9, 1, "a button-card for a light with a name and a legacy `style` sheet on its card",
+         _bc(entity=L_DIM, name="Reading", style="ha-card {\n  background-color: rgba(60, 60, 60, 0.5);\n"
+             "  border: 1px solid rgba(240, 240, 240, 0.25);\n  border-radius: 12px;\n}\n"),
+         _census_fixture([("light", "on-dimmed")]), False, None),
+        ("button-card-template-name-state-states", 7, 1, "a template button-card that shows a door's name and state, its card colored by state",
+         _bc(template="census_name_state_row", entity=DOOR_OPEN, name="Back door",
+             state=[{"value": "off", "color": "rgb(30, 150, 60)"}, {"value": "on", "color": "rgb(210, 50, 40)"}]),
+         _census_fixture([("binary_sensor", "door-open")]), False, tpl("census_name_state_row")),
+        ("button-card-states-size", 7, 1, "a small button-card for a door whose icon and color follow its state",
+         _bc(entity=DOOR_SHUT, name="Side gate", show_state=False, size="25px", tap_action={"action": "more-info"},
+             state=[{"value": "off", "color": "rgb(0, 190, 0)", "icon": "mdi:gate"}, {"value": "on", "color": "rgb(200, 0, 0)", "icon": "mdi:gate-open"}]),
+         _census_fixture([("binary_sensor", "door-closed")]), False, None),
+        ("button-card-legacy-action-style-list", 6, 1, "a button-card for a script with the old top-level `action` and `service`, and an old `style` list",
+         _bc(entity=MOVIE, color_type="card", icon="mdi:chevron-up-circle", size="70%", action="call-service",
+             service={"domain": "script", "action": "turn_on", "data": {"entity_id": MOVIE}}, style=[{"background-color": "rgb(32, 34, 56)"}]),
+         _census_fixture([], [MOVIE]), False, None),
+        ("button-card-card-color-state-no-name", 6, 1, "a button-card for a switch with no name, its card color changing when it's on",
+         _bc(entity=S_ON, color_type="card", color="rgb(10, 12, 20)", icon="mdi:coffee", show_name=False,
+             state=[{"value": "on", "color": "rgb(210, 210, 212)"}]),
+         _census_fixture([("switch", "on")]), False, None),
+        ("button-card-icon-name-size", 6, 1, "a button-card with no entity, an icon of a set size and a name",
+         _bc(icon="mdi:power", size="50px", name="All off", tap_action={"action": "none"}), {"states": {}}, False, None),
+        ("button-card-nav-icon-styles", 6, 1, "a navigation button-card of an icon, its card, icon and icon cell styled (values ending in `;`)",
+         _bc(icon="mdi:home-floor-1", tap_action={"action": "navigate", "navigation_path": "#upstairs"},
+             styles={"icon": [{"width": "24px;"}, {"color": "var(--primary-text-color);"}], "img_cell": [{"width": "48px;"}, {"height": "48px;"}],
+                     "card": [{"background": "none;"}, {"padding": "0;"}]}),
+         {"states": {}}, False, None),
+        ("button-card-select-highlight", 5, 1, "a button-card for one option of a select, lit when that option is chosen",
+         _bc(entity=SELECT, icon="mdi:leaf", name="Eco", show_state=False, state=[{"value": "Eco", "color": "rgb(250, 250, 60)"}]),
+         _census_fixture([("select", "option")]), False, None),
+        # island
+        ("button-card-picture-background", 27, 1, "a button-card for a light with a picture as its card's background",
+         _bc(entity=L_COLOR, name="Lounge", styles=_picture_card("album")), _census_fixture([("light", "on-color")]), True, None),
+        ("horizontal-stack-button-card-picture-background", 10, 1, "a horizontal stack of button-cards with pictures as their backgrounds",
+         {"type": "horizontal-stack", "cards": [_bc(entity=L_COLOR, name="Lounge", styles=_picture_card("album")),
+                                                _bc(entity=S_OUTLET, name="Heater", styles=_picture_card("album"))]},
+         _census_fixture([("light", "on-color"), ("switch", "outlet-on")]), True, None),
+        ("button-card-js-state-cardmod", 8, 1, "a button-card for a humidifier whose `state` rules and tap action are JavaScript templates, card_mod clearing its card",
+         _bc(card_mod={"style": "ha-card {\n  box-shadow: none;\n  border: none;\n}\n"}, entity=HUMIDIFIER, icon="mdi:air-humidifier", show_name=False,
+             styles={"card": [{"height": "60px"}]}, hold_action={"action": "more-info"},
+             tap_action={"action": "[[[ return entity.state === 'off' ? 'toggle' : 'more-info'; ]]]"},
+             state=[{"operator": "template", "value": "[[[ return entity.state === 'on' && entity.attributes.mode === 'normal'; ]]]",
+                     "styles": {"icon": [{"color": "var(--state-active-color)"}]}},
+                    {"operator": "default", "styles": {"icon": [
+                        {"color": "[[[ return entity.state === 'unavailable' ? 'var(--state-unavailable-color)' : 'var(--state-icon-color)'; ]]]"}]}}]),
+         _census_fixture([("humidifier", "on")]), True, None),
+        ("button-card-picture-background-no-name", 6, 1, "a button-card for a vacuum with a picture as its card's background and no name of its own",
+         _bc(entity=VACUUM, styles=_picture_card("album")), _census_fixture([("vacuum", "docked")]), True, None),
+        ("button-card-js-card-styles", 4, 1, "a button-card for a number helper, no icon, its card's colors JavaScript templates on the value",
+         _bc(entity=BOOST, name="20 min", show_icon=False, tap_action={"action": "none"},
+             styles={"card": [{"background": "[[[ return parseFloat(entity.state) === 20 ? 'var(--primary-color)' : 'var(--card-background-color)'; ]]]"},
+                              {"color": "[[[ return parseFloat(entity.state) === 20 ? 'var(--text-primary-color)' : 'var(--secondary-text-color)'; ]]]"},
+                              {"font-weight": "700"}, {"font-size": "0.85rem"}]}),
+         _census_fixture([], [BOOST]), True, None),
+        ("button-card-js-icon-styles-tooltip", 2, 1, "a button-card for an alarm whose icon and icon styles are JavaScript templates, with a tooltip, a `style` sheet and keys button-card ignores",
+         _bc(name="Away", tooltip="Arm the house", color_type="icon", gridcol=2, gridrow=1, entity=ALARM,
+             tap_action={"action": "[[[ return entity.state === 'disarmed' ? 'more-info' : 'none'; ]]]"},
+             style="ha-card {\n  box-shadow: none;\n  height: 100%;\n}\n",
+             icon="[[[ return entity.state === 'armed_away' ? 'mdi:shield-lock' : 'mdi:shield-outline'; ]]]",
+             styles={"icon": [{"color": "[[[ return entity.state === 'disarmed' ? 'rgb(0, 96, 160)' : undefined; ]]]"},
+                              {"filter": "[[[ return entity.state === 'disarmed' ? 'grayscale(0)' : 'grayscale(100%)'; ]]]"}]}),
+         _census_fixture([("alarm_control_panel", "disarmed")]), True, None),
+        ("button-card-js-custom-field-html", 1, 1, "a bare button-card whose one custom field is HTML from a JavaScript template, laid out by its grid styles",
+         _bc(entity=VACUUM, show_icon=False, show_name=False, show_state=False, tap_action={"action": "more-info"},
+             custom_fields={"summary": "[[[ const s = entity.state; return `<div style=\"display: flex; align-items: center; gap: 8px\">"
+                                       "<b>${entity.attributes.friendly_name}</b><span>${s}, ${entity.attributes.battery_level} %</span></div>`; ]]]"},
+             styles={"card": [{"background": "transparent"}, {"border": "none"}, {"box-shadow": "none"}, {"padding": "0px"}],
+                     "grid": [{"grid-template-areas": "\"summary\""}, {"grid-template-columns": "1fr"}, {"grid-template-rows": "min-content"}],
+                     "custom_fields": {"summary": [{"justify-self": "center"}, {"align-self": "center"}]}}),
+         _census_fixture([("vacuum", "docked")]), True, None),
+    ]
+
+
 def census_cases():
     out = {}
-    shapes = [(s, False) for s in census_shapes()] + [(s, True) for s in census_islands()]
-    for (slug, n, dash, what, card, fx), islands in shapes:
+    shapes = [(s + (None,), False) for s in census_shapes()] + [(s + (None,), True) for s in census_islands()] + \
+        [((slug, n, dash, what, card, fx, tpl), islands) for slug, n, dash, what, card, fx, islands, tpl in census_button_cards()]
+    for (slug, n, dash, what, card, fx, templates), islands in shapes:
         # A refresh writes no reference while a stateful entity is in another state (sensors and the camera aside).
         expect = {e: s["state"] for e, s in fx.get("states", {}).items()
                   if not e.startswith(("sensor.", "camera.")) and not str(s["state"]).startswith("@")}
@@ -712,7 +831,9 @@ def census_cases():
             "generated": MARK, "frames": ["s1"],
             # an island shape is drawn for real: its card's pinned script is a Lovelace resource and Chromium draws the island
             **({"islands": True} if islands else {}),
-            **({"expect": expect} if expect else {}), "card": card, "fixture": fx,
+            **({"expect": expect} if expect else {}), "card": card,
+            # the dashboard's button-card templates the card names (`template:`)
+            **({"button_card_templates": templates} if templates else {}), "fixture": fx,
         }
     return out
 

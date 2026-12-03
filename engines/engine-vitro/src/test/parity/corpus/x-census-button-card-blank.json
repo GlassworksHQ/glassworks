@@ -1,0 +1,14 @@
+{
+ "title": "Census shape: a blank button-card, a spacer (13 cards in 3 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:button-card",
+  "color_type": "blank-card"
+ },
+ "fixture": {
+  "states": {}
+ }
+}
