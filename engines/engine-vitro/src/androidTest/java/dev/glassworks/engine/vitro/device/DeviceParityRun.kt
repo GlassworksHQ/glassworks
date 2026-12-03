@@ -163,6 +163,12 @@ class DeviceParityRun {
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
+        // HA's page is a fresh one for each screen, and so is its timeline's map of generic state colors (one graph color
+        // per state value, in the order the page first meets them: timeline-color.ts's module-level stateColorMap). Vitro's
+        // lives as long as this process, across every screen: a button's timestamps took the colors after the ones an
+        // earlier screen's timeline had used (more-info-button, more-info-event). Forgotten per screen, as the host
+        // harness does per case (ParityRender).
+        if (engine == "vitro") dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val host = Host()
         val page: Page = onMain {
             activity.root.removeAllViews()

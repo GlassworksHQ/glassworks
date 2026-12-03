@@ -120,6 +120,10 @@ internal class MoreInfoUpdateView(
         content.addView(messages, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         notes.setPadding(0, 0, 0, ctx.px(16f))
         content.addView(notes, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // The h3, the version rows and the link are on `line-height: normal` lines (the dialog sets none): GeckoView's
+        // for the font, 28 px for 14 px Roboto at 1.5x, where the text's own line is 24 (device parity run
+        // `more-info-update-notes`: each row 4 px short, the dialog 13 px).
+        listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLine)
         // Without notes, the summary's own 16 px margin ends the content.
         content.addView(View(ctx.context), LayoutParams(MATCH_PARENT, 0))
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -150,6 +154,16 @@ internal class MoreInfoUpdateView(
     override fun onDetachedFromWindow() {
         detached = true
         super.onDetachedFromWindow()
+    }
+
+    /**
+     * [tv] at least one `line-height: normal` line tall, as GeckoView lays that line out for its font
+     * ([CssLineBoxSpan.normalLine]), its text centered in it: half the leading above, half below.
+     */
+    private fun normalLine(tv: TextView) {
+        val fm = tv.paint.fontMetrics
+        tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
+        tv.gravity = (tv.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) or Gravity.CENTER_VERTICAL
     }
 
     private fun keyValue(key: TextView, value: TextView) = LinearLayout(ctx.context).apply {
@@ -434,7 +448,7 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
         icon.setIcon(MdiIcons.resolveIconName(null, s), s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor)
         val parts = HaDisplay.nameParts(entityId, s?.friendlyName ?: entityId)
         name.text = parts.entity ?: parts.device ?: s?.friendlyName ?: entityId
-        time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now()) }.orEmpty()
+        time.text = s?.takeIf { it.lastChanged > 0.0 }?.let { HaFormat.capitalize(HaFormat.relativeTime((it.lastChanged * 1000).toLong(), ctx.now())) }.orEmpty()
         value.text = state
     }
 
@@ -510,9 +524,18 @@ internal class HaButton(private val ctx: VitroCardContext, private val accent: B
         fill.setColor(bg)
         label.setTextColor(fg)
         spinner.color = fg
+        // webawesome's button, which ha-button extends: `:host([disabled]) { opacity: .5 }` over the disabled colors
+        // (ha-button resets only `.button.disabled`'s own opacity). Device parity run: the installing update's Skip
+        // read 94 in Vitro where HA's page drew 61 on its 28 background.
+        alpha = if (enabled) 1f else DISABLED_OPACITY
         // `:host([loading])`: the label keeps its room, hidden; the spinner turns in its place.
         label.visibility = if (loading) INVISIBLE else VISIBLE
         spinner.visibility = if (loading) VISIBLE else GONE
+    }
+
+    internal companion object {
+        /** A disabled button's opacity: webawesome's `:host([disabled])`. */
+        const val DISABLED_OPACITY = 0.5f
     }
 }
 
@@ -560,16 +583,18 @@ internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.conte
         if (pct != null) {
             val end = w * pct.coerceIn(0f, 100f) / 100f
             canvas.drawRect(0f, 0f, end, h, paint)
-            if (anim) {
-                // The loading highlight: half the bar wide, from -200 % to 200 % of its width, over 2.5 s.
-                val hw = w / 2f
-                val x = -2f * hw + 4f * hw * VacuumEase.inOut(t)
-                paint.shader = LinearGradient(x, 0f, x + hw, 0f, intArrayOf(Color.TRANSPARENT, lighter(indicator), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
-                paint.alpha = 128
-                canvas.drawRect(x, 0f, minOf(x + hw, end), h, paint)
-                paint.alpha = 255
-                paint.shader = null
-            }
+            // The loading highlight (`.progress-bar::after`): half the bar wide, over the whole track (the bar's, not
+            // the indicator's), a gradient through the indicator color at OKLCH lightness 85 % at half opacity, from
+            // -200 % to 200 % of its width over 2.5 s. Without animations it stands where the keyframes leave it, at
+            // the bar's start (translateX 0), as HA's page draws it once the animation is cancelled (the device
+            // parity run's freeze, `more-info-update-installing`).
+            val hw = w / 2f
+            val x = if (anim) -2f * hw + 4f * hw * VacuumEase.inOut(t) else 0f
+            paint.shader = LinearGradient(x, 0f, x + hw, 0f, intArrayOf(Color.TRANSPARENT, highlight, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            paint.alpha = 128
+            canvas.drawRect(x, 0f, x + hw, h, paint)
+            paint.alpha = 255
+            paint.shader = null
         } else {
             // wa-progress-indeterminate: a half-width indicator from -50 % to 100 % over the first 75 %.
             val p = if (anim) (t / 0.75f).coerceAtMost(1f) else 0f
@@ -580,13 +605,8 @@ internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.conte
         if (anim && isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
     }
 
-    private fun lighter(c: Int): Int {
-        val hsv = FloatArray(3)
-        Color.colorToHSV(c, hsv)
-        hsv[2] = 1f
-        hsv[1] *= 0.5f
-        return Color.HSVToColor(hsv)
-    }
+    /** `oklch(from var(--indicator-color) 85% c h)`. */
+    private val highlight = dev.glassworks.engine.vitro.theme.HaPalette.withOklchLightness(indicator, 0.85)
 }
 
 /** `cubic-bezier(0.37, 0, 0.63, 1)`, the progress bar's timing. */
@@ -632,9 +652,26 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
         val anim = runCatching {
             android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
         }.getOrDefault(true)
-        val turn = if (anim) ((SystemClock.uptimeMillis() - start) % periodMs) / periodMs.toFloat() * 360f else 0f
-        canvas.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), -90f + turn, 270f, false, paint)
+        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        if (anim) {
+            val turn = ((SystemClock.uptimeMillis() - start) % periodMs) / periodMs.toFloat() * 360f
+            canvas.drawArc(oval, -90f + turn, 270f, false, paint)
+        } else {
+            // Without animations, the arc webawesome's spinner draws at rest (its `.indicator` with no animation, as
+            // under `prefers-reduced-motion` or once HA's page cancels it): `stroke-dasharray: 0.597C 0.796C` from
+            // `stroke-dashoffset: -0.04C`, a circle's stroke starting at 3 o'clock, clockwise: 14.4° to 229.3°
+            // (device parity run, `more-info-update-installing`'s Update button).
+            canvas.drawArc(oval, REST_START_DEG, REST_SWEEP_DEG, false, paint)
+        }
         if (anim && isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
+    }
+
+    internal companion object {
+        /** Where the resting arc starts, degrees clockwise from 3 o'clock: the dash offset, 0.04 of the circle. */
+        const val REST_START_DEG = 0.04f * 360f
+
+        /** The resting arc's length in degrees: the dash, 0.597 of the circle. */
+        const val REST_SWEEP_DEG = 0.597f * 360f
     }
 }
 

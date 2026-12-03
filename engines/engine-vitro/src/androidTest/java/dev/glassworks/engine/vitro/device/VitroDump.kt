@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
@@ -124,7 +125,8 @@ object VitroDump {
                 // marquee in GeckoView's scroll port): read where it draws (ExactTextClip).
                 is TextView -> if (v.text.isBlank()) emptyList()
                     else listOf(Drawn(v, v.layout?.text ?: v.text, v.layout, (v.totalPaddingLeft - v.scrollX).toFloat() + ((v as? ExactTextClip)?.textShiftPx ?: 0f),
-                        (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
+                        // A line GeckoCutText draws on its CSS line box, off where TextView would (lineBoxShiftPx).
+                        (v.totalPaddingTop - v.scrollY).toFloat() + ((v as? GeckoCutText)?.lineBoxShiftPx ?: 0), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight), lineShift = it.lineShift) }

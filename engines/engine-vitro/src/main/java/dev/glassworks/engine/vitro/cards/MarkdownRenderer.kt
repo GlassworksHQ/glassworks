@@ -433,12 +433,13 @@ class CssLineBoxSpan(
          *
          * Android's Roboto (2.138) has a 1.32 em typo line (2146 + 555 units of 2048), well over its 1.17 em hhea
          * ascent + descent, which is what Blink takes: a 28 px h1 is 37 CSS px in GeckoView, not Blink's 33. Inter,
-         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. Another face is taken at its own hhea, as typo.
+         * which Vitro bundles, has typo = hhea and USE_TYPO_METRICS. A web font is taken at its own tables
+         * ([registerWebFace]), any other face at its own hhea, as typo.
          * [ascent] and [descent] are the face's (Android's are its hhea), [sizePx] its size, all in device px.
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
         fun normalLine(ascent: Float, descent: Float, sizePx: Float): FloatArray {
-            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            val face = geckoFace(ascent, descent, sizePx)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -474,15 +475,61 @@ class CssLineBoxSpan(
          * out, or the OS/2 typo ones rounded, for a face that sets USE_TYPO_METRICS ([geckoAbove], [normalLine]).
          */
         fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float): IntArray {
-            val face = GECKO_FACES.firstOrNull { sizePx > 0f && kotlin.math.abs(ascent / sizePx - it.hheaAscent) < 0.003f }
+            val face = geckoFace(ascent, descent, sizePx)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
             return intArrayOf(a, d)
         }
 
-        /** A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. */
-        private class GeckoFace(val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean)
+        /**
+         * A face's metrics in em (units over unitsPerEm), as GeckoView reads them from its tables. [hheaDescent] NaN: a
+         * built-in face, told apart by its ascent alone.
+         */
+        private class GeckoFace(
+            val hheaAscent: Float, val typoAscent: Float, val typoDescent: Float, val typoLine: Float, val useTypo: Boolean,
+            val hheaDescent: Float = Float.NaN,
+        )
+
+        /**
+         * The face drawing text whose ascent and descent (device px, as Android's paint reads them) are [ascent] and
+         * [descent] at [sizePx]: a built-in one, else a web font [WebFonts][dev.glassworks.engine.vitro.fonts.WebFonts]
+         * loaded ([registerWebFace]); null for any other, which is taken at its hhea, rounded out.
+         */
+        private fun geckoFace(ascent: Float, descent: Float, sizePx: Float): GeckoFace? {
+            if (sizePx <= 0f) return null
+            val up = ascent / sizePx
+            val down = descent / sizePx
+            GECKO_FACES.firstOrNull { kotlin.math.abs(up - it.hheaAscent) < 0.003f }?.let { return it }
+            // Android may read a USE_TYPO_METRICS face's typo ascent where GeckoView does: either one is the face.
+            return webFaces.firstOrNull {
+                (kotlin.math.abs(up - it.hheaAscent) < 0.003f && kotlin.math.abs(down - it.hheaDescent) < 0.003f) ||
+                    (kotlin.math.abs(up - it.typoAscent) < 0.003f && kotlin.math.abs(down - it.typoDescent) < 0.003f)
+            }
+        }
+
+        /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
+        private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
+
+        /**
+         * A web font's metrics, in its font units over [unitsPerEm] ([dev.glassworks.engine.vitro.fonts.Sfnt.metrics]):
+         * from now on its text is laid out with them as GeckoView lays it out. A USE_TYPO_METRICS face's ascent and
+         * descent are its OS/2 typo ones, rounded to a device px, where another face's are FreeType's hhea ones rounded
+         * out: Comic Neue's 14 px at 1.5x is 19 + 5 px in GeckoView, not 19 + 6 (device parity run `font-markdown`,
+         * whose heading then stood 2 px taller in Vitro).
+         */
+        fun registerWebFace(unitsPerEm: Int, hheaAscent: Int, hheaDescent: Int, typoAscent: Int, typoDescent: Int, typoLineGap: Int, useTypo: Boolean) {
+            if (unitsPerEm <= 0) return
+            val em = unitsPerEm.toFloat()
+            val face = GeckoFace(
+                hheaAscent / em, typoAscent / em, -typoDescent / em, (typoAscent - typoDescent + typoLineGap) / em, useTypo,
+                hheaDescent = -hheaDescent / em,
+            )
+            synchronized(webFaces) {
+                if (webFaces.none { it.hheaAscent == face.hheaAscent && it.hheaDescent == face.hheaDescent && it.typoAscent == face.typoAscent &&
+                        it.typoDescent == face.typoDescent && it.typoLine == face.typoLine && it.useTypo == face.useTypo }) webFaces += face
+            }
+        }
 
         private val GECKO_FACES = listOf(
             // Android 10's /system/fonts/Roboto-*.ttf (2.138): hhea 1900/-500/0, typo 2146/-555/0, no USE_TYPO_METRICS.
