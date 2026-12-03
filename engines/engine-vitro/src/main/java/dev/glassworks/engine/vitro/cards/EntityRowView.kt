@@ -27,6 +27,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -137,13 +138,18 @@ internal class EntityRowView(
          * 22.4 CSS px ([RowText.drawLines]), where its layout stacks them at the font's own height.
          */
         val lineShift: (Int) -> Float = { 0f },
+        /**
+         * Where GeckoView's clip of this text is, px from the row's left, when the row's own whole-px clip is that very
+         * edge ([nameClipEdge]); null where GeckoView's edge may fall between px.
+         */
+        val exactRight: Float? = null,
     )
 
     /** The name and the state as drawn, once laid out. */
     internal fun drawnTexts(): List<DrawnText> {
         if (placedFor != width) place(width)
         return listOfNotNull(
-            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight) },
+            name.laidOut()?.let { DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight, exactRight = nameClipEdge()) },
             state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
                 DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
@@ -153,6 +159,30 @@ internal class EntityRowView(
 
     /** How wide the name is drawn: a squeezed name keeps its 8 px, as the TextView was laid out that wide from where it starts. */
     private val nameShown: Int get() = if (squeezed) nameWidth + nameMarginEnd else nameWidth
+
+    /**
+     * Where a squeezed name is clipped, px from the row's left, when that whole px is GeckoView's edge too: HA clips
+     * the name at `.info`'s padding box, which ends where `ha-entity-toggle` starts, 38 px plus the row's 16 px of
+     * padding in from the row's end. Where both are whole device px (density 1.5, 2 or 3, not 1.75) and the row is
+     * as wide as HA's, GeckoView's edge lies on the px this row clips at: no fraction is left for a reader to allow
+     * for. The device run's dump reads a clipped letter as shown when its middle is inside the clip, and allows half
+     * a px past a whole-px one for the fraction it can't hold; at this edge that half px read "Hall" for HA's "Hal"
+     * (`entities-nested-conditional` at 150 px: the second "l" starts 140.5 px into the card on both sides and its
+     * middle lies at 143.05, past the toggle's 143.0). The pixels were the same. Null for a name not cut, a right-to-left
+     * row, a row whose end is a state (its box is its text's width in app units, so `.info` ends between px), and a
+     * toggle or padding that isn't whole device px.
+     */
+    internal fun nameClipEdge(): Float? {
+        val s = switch ?: return null
+        if (placedFor != width) place(width)
+        if (!squeezed || rtl || nameWidth <= 0) return null
+        val d = ctx.dp
+        fun wholePx(css: Float): Int? = (css * d).let { px -> px.roundToInt().takeIf { abs(px - it) < 1e-3f } }
+        val toggle = wholePx(TOGGLE_CSS) ?: return null
+        if (wholePx(PAD_CSS) != padEnd || s.measuredWidth != toggle) return null
+        val edge = nameLeft + nameShown
+        return if (edge == width - padEnd - toggle) edge.toFloat() else null
+    }
 
     fun setIcon(name: String, color: Int) {
         val mayBeStandIn = MdiIcons.isLoading
@@ -688,6 +718,12 @@ internal class EntityRowView(
             if (rtl) return false
             return GeckoTextCut.keep(text, paint, width.toFloat(), density) == GeckoTextCut.CLIP
         }
+
+        /** `ha-entity-toggle`'s width at a row's end, CSS px (its `ha-switch`, [HaSwitchView]). */
+        private const val TOGGLE_CSS = 38f
+
+        /** The row's side padding, CSS px (the card's `#states` padding). */
+        private const val PAD_CSS = 16f
 
         /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */
         private const val STATE_LINE_CSS = 22.4f

@@ -231,6 +231,41 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun aNameCutAtItsToggleIsClippedOnGeckosOwnEdgeWithNoFractionLeft() {
+        // The device run's `entities-nested-conditional` at 150 px: "Hall Lamp" squeezed by its toggle, cut at `.info`'s
+        // padding box, 38 + 16 CSS px in from the row's end: 143.0 device px into the card on HA's page, a whole px, the
+        // one this row clips at. The second "l" starts at 140.5 and its middle lies at 143.05 on both sides, so it isn't
+        // shown: HA reads "Hal". Allowing a reader the half px a fractional edge would need read "Hall".
+        put("light.hall_lamp", "on", "friendly_name" to "Hall Lamp")
+        put("sensor.porch", "Off", "friendly_name" to "Porch Lamp")
+        val json = """{"type": "entities", "title": "Nested", "entities": ["light.hall_lamp", "sensor.porch"]}"""
+        val d = activity.resources.displayMetrics.density
+        assertEquals("the run's density", 1.5f, d)
+        val (card, _) = render(json, widthPx = (150 * d).roundToInt())
+        val (toggleRow, stateRow) = all(card).filterIsInstance<EntityRowView>()
+        assertTrue(toggleRow.nameSqueezed)
+        val name = toggleRow.drawnTexts().first()
+        val toggle = all(toggleRow).filterIsInstance<HaSwitchView>().single()
+        assertEquals("the toggle is 38 CSS px", 57, toggle.width)
+        assertEquals("the edge is where the toggle starts", toggle.left.toFloat(), toggleRow.nameClipEdge())
+        assertEquals("…and where the row clips the name", (name.left + name.clipWidth).toFloat(), name.exactRight)
+        // As the dump reads it (VitroDump.run): a letter is shown while its middle is at or before the edge.
+        fun shown(edge: Float): String {
+            val l = name.layout
+            return buildString {
+                for (i in 0 until name.text.length) {
+                    val mid = name.left + (l.getPrimaryHorizontal(i) + (if (i + 1 < name.text.length) l.getPrimaryHorizontal(i + 1) else l.getLineRight(0))) / 2f
+                    if (mid <= edge) append(name.text[i]) else break
+                }
+            }
+        }
+        assertEquals("Hal", shown(name.exactRight!!))
+        assertEquals("the half px read one letter more", "Hall", shown(name.exactRight!! + 0.5f))
+        assertEquals("a state's box ends between px: no exact edge", null, stateRow.nameClipEdge())
+        assertEquals(null, stateRow.drawnTexts().first().exactRight)
+    }
+
+    @Test
     fun aStateWithBlanksWrapsAsHaFlexShrinksIt() {
         // The device run's `m-entities-alarm` and `entities-timestamp` at 150 px: the state's `div` shrinks with `.info`
         // (`flex: 1 1 30%`) down to its widest word and wraps at its blanks, 22.4 px a line, so "Armed away" makes a

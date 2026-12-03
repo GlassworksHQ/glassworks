@@ -6696,3 +6696,93 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+
+## "Hall" and "Hal": a half px the dump allowed at an edge GeckoView puts on a whole px (#1305, 2026-12-02)
+
+### Question
+
+The batch's device run 46964534124 still held three of #1305's cases: `entities-special-rows-theme-primary` (w150 and
+w498), `entities-secondary-info` (SSIM 0.45–0.49 at every width) and `entities-nested-conditional` at w150 (`extra in
+Vitro: "Hall"`, twice: HA reads "Hal"). The note above left the last one to the text-advances family (#1070). Is it
+that, and what is left of the other two?
+
+### How we got here
+
+**The run predates the lane that fixed two of them.** It ran on b4963c750, which holds none of the entities-3 commits
+(7ae7d4f9e, 5613c671b, 0ccb12f3e: the baselines, the icons and toggles from a row's unrounded top). Its SSIM failures in
+`entities-secondary-info` and `entities-special-rows-theme-primary` are the "Before" numbers of the section above, which
+that lane's runs took to 0.78–0.86. **Read** (`git merge-base --is-ancestor`), and **verified** again on the emulator
+below.
+
+**"Hall" isn't a difference in what is drawn.** In shard 9's b009 both screenshots, cropped at the name in the first row,
+have the same column sums to within one grey level, and both show the second "l" as one bright column at 142 px into the
+card. **Verified** (PIL on `web.png` and `vitro.png`). So it isn't the advances either: Android draws the glyphs where
+Gecko does. Roboto's own advances (2048 units to the em) at 21 device px are 14.97 ("H"), 11.42 ("a") and 5.10 ("l"),
+1260 app units for "Hal": 31.5 px, the web box's width (20.999985 CSS px). The earlier note's "Android's is 31.0" was
+the dump's whole-px box, not a width. **Read** (fontTools on the SDK's Roboto-Regular.ttf, and the web dump).
+
+**The reading differed.** The name is clipped at `.info`'s padding box, which ends where `ha-entity-toggle` (38 px)
+starts after the card's 16 px padding: on a card of whole device px, 9000 − 2 × 40 (the 1 device px border) − 960 −
+2280 = 5680 app units from the card's inner left edge, 142.0 device px, 143.0 from the card's outer one. That is a whole
+device px, and it is the px Vitro's `EntityRowView` clips the name at too. The second "l" starts at 109 + 31.5 = 140.5
+and its middle lies at 143.05. Both readers count a letter as shown when its middle is inside the clip. The web probe
+(`lib/devicepage.mjs`) compares with 143.0 exactly, so the "l" is out ("Hal"). `VitroDump` allows half a px past any
+whole-px clip, for the fraction a Gecko box can end on and a view's clip can't hold, so it took the "l" in at 143.5
+("Hall"). At a toggle there's no such fraction. **Read** from both readers and the dumps; the arithmetic matches the web
+boxes.
+
+**Why only this name.** Across every entities, `m-entities-*`, `locale-*-entities` and `s-*` entities case in that
+run's dumps, "Hall Lamp" is the one text whose shown letters differ between the two sides: no other cut letter's middle
+fell in the half px past its edge. The other cut names in the same card ("Stai", "Por") have their next letter well past
+it. **Verified** (each case's texts paired by text and shown letters, all twelve shards).
+
+**Rows ending in a state keep the half px.** There `.info` ends where the state's `div` starts, and that box is the
+text's width in app units, which falls between px. Vitro's state box is the text's width in whole px, rounded up. The
+dump can't know Gecko's fraction there.
+
+### The fix
+
+- `EntityRowView.nameClipEdge()`: a cut (squeezed) name in a row ending in a toggle reports its clip edge as exact,
+  when the toggle (38 px) and the row's padding (16 px) are whole device px at the screen's density (1.5, 2, 3) and the
+  edge is the row's end less both. Otherwise null: no cut, right to left, a state at the end, a fractional toggle.
+- `EntityRowView.DrawnText.exactRight` carries it, and `VitroDump` passes it as the drawn text's exact right edge, which
+  it already reads with no slack (`ExactTextClip`'s path: `min(clip.right + 0.5, exactRight)`).
+
+Nothing Vitro draws changes. Only the dump's reading of that one edge moves, to the web probe's rule, and no gate moves.
+
+Tests: `EntityRowViewTest.aNameCutAtItsToggleIsClippedOnGeckosOwnEdgeWithNoFractionLeft` (the toggle row of "Hall Lamp"
+at 150 px: the edge is the toggle's left and the row's clip, the reader's rule gives "Hal" and with the half px "Hall";
+a state row has no exact edge), on Android 8, 10 and 14. With `EntitiesColumnTest` and `DeviceKnownTest` (the pruned
+list's own rules): 95 tests, 0 failures, 2026-12-02.
+
+### Result
+
+`gw_devparity_api29` on this Mac (1.5x, `setprop ctl.restart zygote` in place of the framework restart, as before),
+`device.sh --cases 'entities*,m-entities-*,locale-*-entities,s-entities-*'`: 33 cases, 28 drawn (5 `s-entities-*` HA's
+frontend draws with Vitro on too), 9 screens in 280 s, **112 of 112 card-widths match**. **Verified**, 2026-12-02.
+
+| Case | 150 | 324 | 498 | 672 |
+|---|---|---|---|---|
+| `entities-nested-conditional` | match, 0.86 ("Hal" on both sides; was "Hal"/"Hall") | match, 0.90 | match, 0.79 | match, 0.90 |
+| `entities-secondary-info` | match, 0.86 (0.49 in 46964534124) | match, 0.85 (0.48) | match, 0.78 (0.45) | match, 0.85 (0.48) |
+| `entities-special-rows-theme-primary` | match, 0.86 (0.50) | match, 0.86 | match, 0.79 (0.41) | match, 0.86 |
+
+The run named seven `device-known.json` entries stale (listed, and passing by a clear margin): `w150/entities-buttons`,
+`entities-controls-light` at 324, 498 and 672, `w150/entities-nested-conditional`, and `entities-secondary-info` at 324
+and 672. They're out. Each also passed in 46964534124 or, for `entities-secondary-info`, in both of entities-3's runs.
+`w150/entities-special-rows-theme-primary`'s region entry stays: the run doesn't call it stale.
+
+### What's left
+
+- The same half px can still read one letter more in Vitro where a name is cut before a state, if a letter's middle
+  falls within it. None did in this run or in 46964534124.
+- One local run. The next full CI run of the batch is the one that can close #1305.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own> ANDROID_SERIAL=<the emulator>
+tools/vitro-parity/device.sh --cases 'entities*,m-entities-*,locale-*-entities,s-entities-*' --out <dir>
+python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" on both sides
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*EntitiesColumnTest*'
+```

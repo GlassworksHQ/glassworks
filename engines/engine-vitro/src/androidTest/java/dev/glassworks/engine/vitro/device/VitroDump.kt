@@ -127,7 +127,7 @@ object VitroDump {
                         (v.totalPaddingTop - v.scrollY).toFloat(), v.paint,
                         Rect(v.compoundPaddingLeft, 0, v.width - v.compoundPaddingRight, v.height), (v as? ExactTextClip)?.clipRightPx, v as? ExactTextClip))
                 is EntityRowView -> v.drawnTexts().filter { it.text.isNotBlank() }
-                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight), lineShift = it.lineShift) }
+                    .map { Drawn(v, it.layout.text ?: it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint, Rect(it.left, it.top, it.left + it.clipWidth, it.top + it.clipHeight), exactRight = it.exactRight, lineShift = it.lineShift) }
                 else -> emptyList()
             }
         }.toList()
@@ -159,8 +159,10 @@ object VitroDump {
         val at = screen(d.view)
         if (!clip.intersect(at[0] + d.clip.left, at[1] + d.clip.top, at[0] + d.clip.right, at[1] + d.clip.bottom)) return null
         val ox = at[0] + d.originX
-        // A fractional edge is where the text is cut, with no slack: the half px allowed below stands for the fraction a
-        // whole-px clip can't hold (Gecko's box ends between pixels), which this one holds.
+        // An exact edge is where the text is cut, with no slack: the half px allowed below stands for the fraction a
+        // whole-px clip can't hold (Gecko's box ends between pixels), which a fractional edge holds, and which a whole
+        // px the view knows is Gecko's own edge doesn't need (an entities row's name cut at its toggle,
+        // EntityRowView.nameClipEdge).
         val rightEdge = d.exactRight?.let { min(clip.right + 0.5f, at[0] + it) } ?: (clip.right + 0.5f)
         val oy = at[1] + d.originY
         val visible = StringBuilder()
