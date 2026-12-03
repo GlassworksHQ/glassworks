@@ -657,17 +657,17 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         /**
-         * How far below a label's center its baseline sits, in em: where GeckoView's canvas puts a `textBaseline:
-         * 'middle'` label drawn in a web font, which is how HA's chart draws every label (HA's `@font-face` rules
-         * define "Roboto", so the canvas takes the user font even when `local()` resolves them to Android's own file).
-         * On the device a 12 px label at 1.5x sits 5.4975 device px under its center before Gecko rounds the baseline,
-         * 5.4975 / 18 em: a label whose center is at .003 of a device row or more steps down a row, and one at a whole
-         * row doesn't. The probe (`canvas_baseline.py`) read the .003, and the y labels of the statistics graphs in
-         * device run 46832386994 read the same wherever the face was loaded when the chart drew. A chart that drew
-         * before it was loaded took the system Roboto by name, which steps at .205 (5.3 px); the harness now loads
-         * HA's faces first. The hhea split Vitro had here was 5.25 px, stepping at .25.
+         * How far below a label's center its baseline sits, in em: where GeckoView's software canvas puts a
+         * `textBaseline: 'middle'` label in Roboto, which is how HA's chart draws every label. That is Android's Roboto
+         * file (HA's `@font-face` rules resolve to it by `local()`), whose OS/2 typo metrics, 2146 up and 555 down, put
+         * the middle 1591 / 5402 em above the baseline: 5.30 device px for a 12 px label at 1.5x before Gecko rounds
+         * the baseline, so a label whose center sits .1986 of a device row past a whole row or more steps down a row.
+         * Every y label of the 70 history and statistics graph cases on the emulator took that row (2026-12-02,
+         * `debug/chart_labels.py`). GeckoView's accelerated canvas, which the device run left on until then, drew some
+         * labels a row off from either rule; the .0025 step Vitro had here (0.305417 em) was read from runs with it on.
+         * docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas".
          */
-        const val MIDDLE_EM = 0.305417f
+        const val MIDDLE_EM = 1591f / 5402f
 
         /**
          * Where a label's baseline sits (CSS px) when its center is at [cy]: GeckoView draws the glyphs on the bitmap

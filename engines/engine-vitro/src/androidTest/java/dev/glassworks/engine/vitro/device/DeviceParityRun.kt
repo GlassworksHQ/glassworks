@@ -118,6 +118,12 @@ class DeviceParityRun {
             extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
             logTag = TAG,
             generatedBy = "Vitro's device parity run",
+            // HA's charts drawn by GeckoView's software canvas. Its accelerated canvas, which GeckoView grants a canvas
+            // at a time, put a chart's label a device row off where the software one doesn't, on some screens and not
+            // others, and even one chart and not the next on a screen (the statistics graph's "20" at 150 and 324 px,
+            // which Vitro and the software canvas put on one row): HA's side of a card stopped being one picture.
+            // docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas".
+            extraPrefs = GECKO_PREFS,
         )
         val vitro = VitroEngine(
             fallback = gecko,
@@ -676,6 +682,9 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** HA's page on GeckoView's software 2D canvas (see where the engine is made). */
+        val GECKO_PREFS: Map<String, Any> = mapOf("gfx.canvas.accelerated" to false)
 
         /** The least a web screen waits before it can be captured, whatever its flags say. */
         const val WEB_SETTLE_MS = 5_000L

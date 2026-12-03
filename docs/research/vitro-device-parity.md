@@ -7807,6 +7807,115 @@ nothing added to `device-known.json` and nothing pointed at #1425. Per case:
 - The local emulator crashed once right after the framework restart ("Failed to find ColorBuffer"), even with
   `setprop ctl.restart zygote`. The run was started again with a watchdog that restarts the emulator when QEMU dies;
   the runs above then went through on the first start.
+## Chart labels on GeckoView's accelerated canvas, and this Mac's short screen (batch 7's borderlines, 2026-12-02)
+
+### Question
+
+An emulator regression check of batch 7 (#1423) on this Mac, at 667b38e63, reported cards that CI's exp/vitro run
+46952727794 had as match: `s-statistics-graph-*` and `t-statistics-graph-*` at SSIM 0.46 (w150, w324), and
+`t-calendar-*` on the weight of the "+1" link (−12.9 to −13.1% at w150, −15.2% at w324, −6.1% "+1 more" at w498).
+Borderline cards don't fail the gate, but they sit by a threshold and can't close an issue. Was each a real Vitro
+difference, or only this Mac's emulator, whose screen comes out 1620×7200 where CI's is 1620×8100 (50 screens of that
+full run drawn again in halves for running past it)?
+
+### How we got here
+
+**CI's run was the wrong baseline.** 46952727794 ran exp/vitro at 6af92720d, before batch 7's code. Batch 7's own CI
+run, 46964534124 at b4963c750 (`gh run download 46964534124 -n vitro-parity-N`, shards 0 and 4 to 10), reports the
+same borderlines with the same numbers: the four `t-calendar-*` cases at −13.1/−15.2/−6.2%, and six statistics cards
+at 0.46. So none of them were this Mac's alone (**verified**, its `report.json`s).
+
+**The calendar was fixed on the way.** Both runs above predate calendar-4 and calendar-5. At the branch head
+(223a66f91, with f7e974fae's weigh box), every calendar card matched on this Mac (runs A and B below, 72 of 72 each),
+and in head's own CI run 47012380112 all 206 calendar and statistics graph cards match (**verified**).
+
+**The statistics graphs: one label, one row.** Every failing chart is 200 CSS px tall, and in each the "20" y label
+(centered 148.2 CSS px down, device row 222.3) ends a device row higher on the web side than in Vitro (bottom ink row
+226 against 227). The grid, the split lines (31.7, 79.55, 150.59, 222.44, 270.3 device px) and every other label are
+the same on both sides and in both states, and the glyphs are the same bitmap moved by one row (ink centroid −2.08
+against −1.12 rows from the center; the other labels move under 0.03). A temporary probe field read each label's
+zrender element at capture (`labels`: text, transform, `style.y`, animators): "20" sat at exactly 148.2 with no
+animation in both states, in the same font string (`normal normal 12px Roboto, Noto, sans-serif`). So HA laid the label
+out the same way and GeckoView drew it a row apart (**verified**, run A).
+
+Ruled out on the way:
+
+| Suspect | Test | Result |
+|---|---|---|
+| The screen drawn in halves | Run B, `-skin 1620x8100` (CI's), 0 halved screens | Still 30 of 36 "20" labels on the high row |
+| The harness's chart redraw once HA's Roboto loads (1d886e5d6) | A temporary mark on each chart `redraw()` resized | None were redrawn in run B (the faces were in before any chart drew), still high |
+| A font race | Faces' status at capture | All six weights loaded |
+| One page state | Rows per chart | Both rows on one screen: run B's b002 has w324 high and w150 not; CI head's b088 is high, its b079 not |
+
+A row that changes per canvas, with the layout and the face fixed, pointed at how the canvas draws.
+GeckoView hands a 2D canvas to its accelerated (WebGL-backed) path a canvas at a time, under its own limits, and
+falls back to Skia otherwise. Run C set `gfx.canvas.accelerated: false` (a temporary edit to the Gecko prefs) and drew
+every "20" on row 228, Vitro's, on every page: 36 of 36 (**verified**). Which canvases GeckoView accelerates, and why
+that path rounds the baseline differently, isn't read; the pref is the whole test.
+
+**With the software canvas, one rule fits every chart.** On the software canvas HA's y labels all follow Android's
+Roboto rule (`debug/chart_labels.py`): the baseline 1591 / 5402 em under the label's center, rounded to the nearest
+row, so a label steps down a row from .1986 of a row past a whole row. Run D, all 70 history and statistics graph cases
+(228 cards on the device): 56 charts fit only that rule, 56 fit both rules, none fit only the woff2 rule (.0025) that
+`ChartView.MIDDLE_EM` had modelled since #1333 (**verified**). The labels the two rules split land by Android's rule
+every time: 146.1 device px (the w498 chart's "22") on 151 in 15 of 15 charts, 119.1 on 124. On the accelerated runs
+the same labels scatter (run B: 146.1 on 152 in 17 of 17, 222.3 on 227 in 30 of 36), which no rule of the center gives.
+The .0025 rule came from runs whose canvases GeckoView could accelerate (46832386994 and the probe of
+"Dead end: the statistics labels"); whether those canvases were accelerated isn't in their artifacts (**untested**).
+The earlier note's own fallback, "`ChartView.MIDDLE_EM` should follow (0.294521 em)" if a run showed Android's rule on
+most charts, now has its run.
+
+**The 7200 px screen.** The AVD on this Mac (`gw_devparity_api29`) is 1440×3600, the S1's size. `wm size 1620x8100`
+lays the page out at the canvas, but the app's window and its screenshots follow the display, scaled to its width:
+1620×7200 (`dumpsys display`: real 1440×3600). Booted with `-skin 1620x8100`, as CI does, the display is 1620×8100 and
+no screen is halved (run B, **verified**). The cards come out the same either way; their screens and neighbors don't,
+so a local run's list can't be set against CI's screen by screen.
+
+### The fixes
+
+| What | Where | Test |
+|---|---|---|
+| HA's page draws on GeckoView's software canvas in the device run (`gfx.canvas.accelerated: false`), the run's only Gecko pref of its own; the apps pass none | `GeckoEngine`'s `extraPrefs` and `geckoPrefs` (engine-gecko), `DeviceParityRun.GECKO_PREFS` | `GeckoPrefsTest`: a test's prefs go in last, over the app's and the guard's; the apps' prefs name no canvas pref. On the device, run C |
+| Vitro's chart labels by Android's Roboto rule, 1591 / 5402 em (was 0.305417, the .0025 step) | `ChartView.MIDDLE_EM` (`HaChart.kt`) | `ChartLabelBaselineTest`, with run D's rows: 79.4 CSS px (119.1 device) on 124 and 97.4 (146.1) on 151, which the old rule put a row lower, and the step between 270.19 and 270.21 |
+| The run warns when the emulator's display isn't the canvas, naming CI's `-skin` | `lib/emulator.mjs` (`physicalSizeOf`, `displayWarning`, after `wm size`) | `emulator.test.mjs`: the S1's 1440×3600 under the 1620×8100 canvas warns once, read after the override; the canvas's own display doesn't |
+| `--prune-known` on run E | `device-known.json` | 32 checks off: 23 `shape` of #1333 (statistics graphs at w150, w324, w672) and 9 of #1306 (history graphs at w498, and `max_y_axis-2` and `title-pressure` at w150 and w672) |
+
+### Result
+
+`gw_devparity_api29` (API 29 `google_apis` arm64, `-gpu swiftshader_indirect`, `ctl.restart zygote` in place of the
+framework restart, which this Mac's QEMU doesn't survive), 2026-12-02, **verified**:
+
+| Run | Code | Screen | Cases | Report | Statistics graph SSIM, min / median at w150, w324, w498, w672 |
+|---|---|---|---|---|---|
+| A | head | 1620×7200 (3 screens halved) | statistics and calendar, 65 | 16 open (#1333), 10 borderline, 178 match | .46/.58, .46/.72, .66/.82, .49/.81 |
+| B | head | 1620×8100 | the same | 25 open, 15 borderline, 164 match | .46/.46, .46/.46, .66/.83, .70/.80 |
+| C | head, canvas acceleration off | 1620×8100 | the same | 204 match | .59/.70, .71/.93, .66/.67, .70/.80 |
+| D | the harness fix | 1620×8100 | history and statistics graphs, 70 | 227 match, 1 borderline | .59/.70, .71/.93, .66/.67, .70/.80 |
+| E | both fixes | 1620×8100 | the same | 227 match, 1 borderline | .57/.68, .91/.93, .81/.84, .87/.90 |
+
+The calendar cases matched at every width in A, B and C. Across the 1010 y labels of run D's 162 charts,
+131 sat a row apart from Vitro's; in run E, 22, all on w672 charts, whose canvas is stretched (#1306's rule). History
+graph SSIM at w498 went from .66/.86 to .83/.96.
+
+| Case | Cause | Real or emulator |
+|---|---|---|
+| `t-calendar-*` "+1" at w150, w324 (and "+1 more" at w498) | Vitro's dump weighed the narrow "+1" in a cut box; fixed by calendar-5 (f7e974fae) before this lane | real, on CI too (46964534124); fixed at the head |
+| `s-statistics-graph-*`, `t-statistics-graph-*` at w150, w324 (SSIM 0.46) | HA's "20" label a row high on GeckoView's accelerated canvas, on some canvases | the harness's reference, on CI too, more often on this Mac; fixed in the harness |
+| The w498 history and statistics labels a row low (within the gate) | Vitro's label rule (.0025) against the software canvas's (.1986) | real; fixed in Vitro |
+| The screens drawn in halves (50 in the full local run) | This Mac's AVD display (1440×3600) | emulator only: start it with `-skin 1620x8100`; the run now warns |
+
+`w672/history-graph-timeline` stays borderline (SSIM 0.47) in every run here and on all three CI runs above: a
+timeline bar's "Off" text near a segment's edge, not a y label. Left as it is.
+
+### What is unconfirmed
+
+- CI with the software canvas: every run here is this Mac's arm64 image on SwiftShader, and CI's x86_64 image on
+  `swangle_indirect` is the next check. CI's head run drew most labels by Android's rule already (146.1 on 151 in 13
+  of 15, 222.3 on 228 in 31 of 33), so its canvases were mostly the software ones.
+- What a panel shows. GeckoView on a panel picks its canvas by its GPU, so HA's chart labels there can land either way
+  for a label near a step. The software canvas is the one rule that holds on every chart.
+- Why the accelerated canvas moves a label: not read in Gecko's source.
+- The prune came from one local run of the graph cases; the next CI run of them is the check.
 
 ### How to reproduce
 
@@ -7829,3 +7938,13 @@ ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
 | A disabled button is half opaque; the spinner's resting arc; the highlight's OKLCH color | `MoreInfoUpdateTest` |
 | A face's metrics read from its tables (TTF, WOFF); a USE_TYPO_METRICS web face rounds as GeckoView; an unknown one is rounded out | `WebFontLineBoxTest` |
 | Pacifico's line centered on its line box (baseline 19 px down, not 23); Inter's left where Android puts it | `WebFontLineBoxTest` (native graphics) |
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+ls engines/engine-vitro/src/test/parity/corpus | sed 's/\.json$//' | grep -E '^(s-|t-)?(history-graph|statistics-graph)' > graphs.txt
+ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases-file graphs.txt --out <dir>
+mkdir -p <fit>/x/build && ln -s <dir> <fit>/x/build/vitro-parity-device
+python3 -I tools/vitro-parity/debug/chart_labels.py <fit> 0.1986          # every chart fits Vitro's rule
+python3 -I tools/vitro-parity/debug/chart_labels.py --statistics <fit>    # HA's row at each statistics label's center
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ChartLabelBaselineTest*' :engine-gecko:testDebugUnitTest --tests '*GeckoPrefsTest*'
+node --test tools/vitro-parity/test/emulator.test.mjs
+```

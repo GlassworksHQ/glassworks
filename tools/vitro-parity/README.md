@@ -345,6 +345,8 @@ export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a p
 ANDROID_SERIAL=<the emulator> tools/vitro-parity/device.sh --cases 'tile-*,mushroom-*' [--shard 0/4] [--update-known | --prune-known]
 ```
 
+Start the emulator with the canvas as its display, as CI does (`emulator -avd <avd> -skin 1620x8100 -no-snapshot …`). The run lays the page out at 1620×8100 either way, but the screenshots follow the display: an AVD made at the S1's 1440×3600 captures 1620×7200, so every screen whose cards run past that is drawn again in halves, and the cards' neighbors differ from CI's. `device.mjs` warns when the display isn't the canvas. HA's page draws its charts on GeckoView's software canvas (`gfx.canvas.accelerated` off, the run's only Gecko pref of its own): the accelerated one put a chart label a device row off on some canvases and not others.
+
 `device.sh` builds engine-vitro's androidTest APK for the emulator's ABI, runs `device.mjs`, and then the comparison (`DeviceParityReportTest`). The report is `engines/engine-vitro/build/reports/vitro-parity-device/index.html`, with the web render, Vitro's and the diff side by side for every card at every width (`w324/tile-light`), and `report.md` and `report.json` next to it. CI runs it in `pr.yml`'s `vitro-parity` job, shards that each build, draw and compare: twelve for the whole corpus on pushes to `main` and `exp/vitro` and nightly, and on a pull request only the cases its change can affect ([On a pull request](#on-a-pull-request)). The job fails on a difference its known list doesn't hold ([The gate](#the-gate-device-knownjson)).
 
 ### On a pull request
