@@ -204,10 +204,20 @@ class DeviceParityReportTest {
         val failedLog = HashMap<String, String>()
         // The screens this run drew: the ones its shards' manifests list (an output folder can hold an older run's).
         val drawn = HashSet<String>()
+        // Cards the run gave up settling (device.mjs: a screen Vitro hands to HA's frontend whose log named no card, once
+        // its halvings were spent): each card-width is listed unsettled, not judged.
+        val unsettled = ArrayList<Card>()
         dir.listFiles().orEmpty().filter { it.name.startsWith("run-") && it.name.endsWith(".json") }.forEach { f ->
             val o = JSONObject(f.readText())
             o.optJSONObject("screenMs")?.keys()?.forEach { drawn += it }
             o.optJSONObject("skipped")?.let { s -> s.keys().forEach { skipped[it] = s.getString(it) } }
+            o.optJSONObject("unsettled")?.let { s ->
+                s.keys().forEach { id ->
+                    val u = s.getJSONObject(id)
+                    val widths = u.optJSONArray("widths")?.let { a -> (0 until a.length()).map { a.getInt(it) } } ?: listOf(null)
+                    widths.forEach { w -> unsettled += Card(id, w, u.optString("batch"), null, null, emptyList(), unsettled = u.optString("why")) }
+                }
+            }
             o.optJSONObject("failures")?.let { s ->
                 s.keys().forEach {
                     val f = s.getJSONObject(it)
@@ -375,6 +385,9 @@ class DeviceParityReportTest {
                 cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled)
             }
         }
+        cards += unsettled
+        if (unsettled.isNotEmpty()) println("::warning title=Vitro device parity::${unsettled.size} card-width(s) not judged: their screen went to HA's " +
+            "frontend and the run couldn't find the card that sent it: " + unsettled.joinToString { it.key })
         for ((id, why) in failed) {
             cards += Card(id, null, "", null, null, emptyList(), "the device run's $why: this card alone")
             errors += "$id: $why" + failedLog[id]?.let { log -> "\n" + log.lines().takeLast(25).joinToString("\n") { "    $it" } }.orEmpty()

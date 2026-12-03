@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
 import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, culprits, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -284,6 +285,13 @@ async function main() {
    */
   let unframedSplits = 0;
   /**
+   * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
+   * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
+   */
+  const frontendBisects = new SplitBudget();
+  /** Cases the run couldn't settle, and why: the manifest's `unsettled` (DeviceParityReportTest lists them). */
+  const unsettled = {};
+  /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
    */
@@ -298,7 +306,8 @@ async function main() {
       const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
       // A transition screen's parts push the changes of their own cases only.
       const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
-      return { id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
+      // [root]: the original screen, whose split budget (frontendBisects) every part shares.
+      return { id, root: b.root || b.id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
         // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
         ...(b.resources ? { resources: b.resources } : {}) };
     });
@@ -307,14 +316,14 @@ async function main() {
     queue.unshift(...parts);
     console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: drawing it again as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
   };
-  /** The cases of [batch] that Vitro's log names as the reason it handed the screen to HA's frontend (lib/batches.mjs). */
-  const frontendCulprits = async (batch) => {
-    const log = await withTimeout(shell('logcat -d -t 2000 -s VitroDeviceParity.Vitro:I'), 15000).catch(() => '');
-    const line = log.split('\n').reverse().find((l) => l.includes("Vitro doesn't draw") && l.includes(`/vitro-harness/${batch.id}`));
-    const named = line ? culprits(line, batch.cases.map((id) => byId.get(id))) : [];
-    if (named.length) console.warn(`  ${batch.id}: Vitro's log names ${named.join(', ')}`);
-    return named;
-  };
+  /**
+   * The cases of [batch] that made Vitro hand it to HA's frontend (lib/culprits.mjs): the ones its log names, read once
+   * more when the read times out or has no line yet, else the ones whose card is decided at run time, else none.
+   */
+  const frontendCulprits = (batch) => findCulprits({
+    id: batch.id, cases: batch.cases.map((id) => byId.get(id)),
+    read: (ms) => withTimeout(shell(CULPRIT_LOG), ms), warn: (m) => console.warn(`  ${m}`),
+  });
   let current = null;
   let currentStart = 0;
   const done = {};
@@ -520,7 +529,20 @@ async function main() {
             // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
             // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
             try {
-              await splitAgain(batch, 'frontend', await frontendCulprits(batch));
+              // The log read can take most of a minute on a slow emulator: not a stuck screen for the watchdog (this
+              // screen is never recorded as drawn, so its time isn't kept).
+              currentStart = Date.now();
+              const { named } = await frontendCulprits(batch);
+              const root = batch.root || batch.id;
+              if (named.length || frontendBisects.take(root)) {
+                await splitAgain(batch, 'frontend', named);
+              } else {
+                // No card named and this screen's halvings spent: the part's cards are reported unsettled, not judged,
+                // instead of halving on until the shard's time limit ends the whole run.
+                const why = `Vitro hands its screen to HA's frontend, its log named no card, and ${root}'s halvings to find the card are spent (${frontendBisects.describe(root)})`;
+                Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
+                console.warn(`::warning title=Vitro device parity::${batch.id}: ${why}: ${batch.cases.length} card(s) unsettled (${batch.cases.join(', ')})`);
+              }
             } catch (e) {
               for (const id of batch.cases) failures[id] = { why: `HA's frontend draws one of its cards, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
             }
@@ -676,7 +698,7 @@ async function main() {
   } catch (e) { console.warn(`  logcat: ${e.message}`); }
   const summary = {
     canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
-    skipped, failures, frontend, screenMs: done,
+    skipped, failures, frontend, unsettled, screenMs: done,
     // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
     // issue fixed (report_issues.py).
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
