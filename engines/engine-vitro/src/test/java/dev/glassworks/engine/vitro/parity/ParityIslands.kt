@@ -115,7 +115,10 @@ object ParityIslands {
                     .apply { if (nowMs != null) put("now", nowMs) })
             }
             val job = File(out, "job.json").apply {
-                writeText(JSONObject().put("islands", jobs).apply { roboto?.let { put("roboto", it.path) } }.toString())
+                // The zone Vitro draws in (VitroParityHarnessTest sets HA's as the default): the island pages' too, as
+                // a panel's web view shares its system zone.
+                writeText(JSONObject().put("islands", jobs).put("timeZone", java.util.TimeZone.getDefault().id)
+                    .apply { roboto?.let { put("roboto", it.path) } }.toString())
             }
             var result: Pair<Int, String>? = null
             var failure: Throwable? = null

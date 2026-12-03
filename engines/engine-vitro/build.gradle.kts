@@ -94,6 +94,9 @@ tasks.withType<Test>().configureEach {
     inputs.dir("src/test/ha-frontend").withPropertyName("vitroHaTypes").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(rootProject.file("tools/vitro-parity/cards.json"), rootProject.file("tools/vitro-parity/lib/browser.mjs"))
         .withPropertyName("vitroIslandE2eTools").withPathSensitivity(PathSensitivity.RELATIVE)
+    // The REST history URLs the harness and the capture both read alike (ParityHarnessSelfTest, lib.test.mjs).
+    inputs.file(rootProject.file("tools/vitro-parity/test/rest-history-urls.json")).withPropertyName("vitroRestHistoryUrls")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // The Playwright pin the end to end drives Chromium with (npm ci builds node_modules from these).
     inputs.files(rootProject.file("tools/vitro-parity/package.json"), rootProject.file("tools/vitro-parity/package-lock.json"))
         .withPropertyName("vitroIslandE2ePackages").withPathSensitivity(PathSensitivity.RELATIVE)

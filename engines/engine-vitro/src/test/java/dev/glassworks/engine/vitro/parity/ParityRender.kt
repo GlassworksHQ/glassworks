@@ -315,12 +315,30 @@ class FixtureHttp(
     /** Paths HA's page couldn't load (the reference's imagesHaMissing): never served, even if a file is there. */
     private val haMissing: Set<String> = emptySet(),
     private val fixtures: File? = null,
+    /**
+     * HA's REST history (`/api/history/period/…`, raw path and query) as an island's card reads it: the status and
+     * body HA's page got for the same URL ([ParityWs.restHistoryHttp]). Null: such a path is a missing file.
+     */
+    private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             // As the capture saved it: `%20` stays in the file name (and in imagesHaMissing).
             val path = ex.requestURI.rawPath
+            if (restHistory != null && path.startsWith("/api/history/period")) {
+                val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                if (bytes.isEmpty()) {
+                    ex.sendResponseHeaders(code, -1)
+                    ex.close()
+                } else {
+                    ex.responseHeaders.add("Content-Type", "application/json")
+                    ex.sendResponseHeaders(code, bytes.size.toLong())
+                    ex.responseBody.use { it.write(bytes) }
+                }
+                return@createContext
+            }
             // A pinned community card's script, for a case whose islands are drawn (ParityIslands).
             if (path.startsWith("/hacsfiles/")) {
                 val card = ParityIslands.cardFile(path)
@@ -456,7 +474,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val main = android.os.Handler(Looper.getMainLooper())
         val serviceCalls = CopyOnWriteArrayList<String>()
         val needsFrontend = CopyOnWriteArrayList<String>()
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures")).use { http ->
+        // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
+        // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).use { http ->
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
             // and Vitro's own island server and bridge serve its islands, which Chromium draws (ParityIslands).
             val islands = case.islands

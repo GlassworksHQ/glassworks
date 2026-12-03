@@ -500,6 +500,77 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aRestHistoryUrlReadsAsTheCaptureReadsHas() {
+        // The same URLs lib.test.mjs holds the capture's restHistoryRequest to: an island's URL is read as HA's was.
+        val vectors = JSONObject(File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/test/rest-history-urls.json").readText()).getJSONArray("cases")
+        assertTrue(vectors.length() > 0)
+        for (i in 0 until vectors.length()) {
+            val v = vectors.getJSONObject(i)
+            val url = v.getString("url")
+            val q = url.indexOf('?')
+            val got = ParityWs.restHistoryRequest(if (q < 0) url else url.substring(0, q), if (q < 0) null else url.substring(q + 1))
+            val want = v.optJSONObject("request")
+            assertEquals(url, want?.let(ParityWs::canonical), got?.let(ParityWs::canonical))
+        }
+    }
+
+    @Test
+    fun anIslandsRestHistoryGetsHasAnswerForTheSameUrlOnly() {
+        fun request(start: String) = JSONObject().put("type", "rest/history/period").put("entity_ids", org.json.JSONArray().put("sensor.power"))
+            .put("start_time", start).put("end_time", "2026-11-12T16:08:00.000Z").put("minimal_response", false).put("no_attributes", false)
+            .put("significant_changes_only", false).put("skip_initial_state", false)
+        val rows = org.json.JSONArray().put(org.json.JSONArray().put(JSONObject().put("entity_id", "sensor.power").put("state", "1.5")
+            .put("last_changed", "2026-11-12T10:08:00.000Z")))
+        val ws = ParityWs(org.json.JSONArray()
+            .put(JSONObject().put("request", request("2026-11-12T10:08:00.000Z")).put("result", rows).put("events", org.json.JSONArray()))
+            .put(JSONObject().put("request", request("2026-11-11T16:08:00.000Z")).put("error", JSONObject().put("code", "http_500")).put("events", org.json.JSONArray())))
+        fun get(http: FixtureHttp, path: String) = (java.net.URL(http.base + path).openConnection() as java.net.HttpURLConnection).run {
+            try { responseCode to (if (responseCode == 200) inputStream.readBytes().toString(Charsets.UTF_8) else "") } finally { disconnect() }
+        }
+        val query = "?filter_entity_id=sensor.power&end_time=2026-11-12T16%3A08%3A00.000Z&significant_changes_only=0"
+        val dir = java.nio.file.Files.createTempDirectory("assets").toFile()
+        FixtureHttp(dir, restHistory = ws::restHistoryHttp).use { http ->
+            // HA's answer to the same URL, whichever way the page encoded its times.
+            val (code, body) = get(http, "/api/history/period/2026-11-12T10:08:00.000Z$query")
+            assertEquals(200, code)
+            assertEquals(ParityWs.canonical(JSONObject().put("r", rows)), ParityWs.canonical(JSONObject().put("r", org.json.JSONArray(body))))
+            assertEquals(200, get(http, "/api/history/period/2026-11-12T10%3A08%3A00.000Z$query").first)
+            // HA's page got an error for this one: so does the island.
+            assertEquals(500, get(http, "/api/history/period/2026-11-11T16:08:00.000Z$query").first)
+            assertEquals(emptyList<String>(), ws.unmatched.toList())
+            assertEquals(emptyList<String>(), http.missing.toList())
+            // Another window than HA's page read: a call HA never made, which fails the case.
+            assertEquals(404, get(http, "/api/history/period/2026-11-12T10:09:00.000Z$query").first)
+            assertEquals(1, ws.unmatched.size)
+            assertTrue(ws.unmatched[0], "10:09:00" in ws.unmatched[0])
+        }
+        // Without a history answer (no ParityWs), the same path is a missing file.
+        FixtureHttp(dir).use { http ->
+            assertEquals(404, get(http, "/api/history/period/2026-11-12T10:08:00.000Z$query").first)
+            assertEquals(listOf("/api/history/period/2026-11-12T10:08:00.000Z"), http.missing.toList())
+        }
+    }
+
+    @Test
+    fun onlyHasOwnPageSubscriptionsPassWithoutARecordedCall() {
+        val ws = ParityWs(null)
+        val events = mutableListOf<JSONObject>()
+        for (event in listOf("service_registered", "service_removed")) {
+            ws.subscribe(JSONObject().put("id", 7).put("type", "subscribe_events").put("event_type", event), { it.run() }, { events += it })
+        }
+        assertEquals(emptyList<String>(), ws.unmatched.toList())
+        assertEquals("accepted with no events", emptyList<JSONObject>(), events)
+        // Any other subscription, and the same event type in another shape, still has to match the reference.
+        ws.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"), { it.run() }, { events += it })
+        ws.subscribe(JSONObject().put("type", "subscribe_events"), { it.run() }, { events += it })
+        ws.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "service_registered").put("extra", 1), { it.run() }, { events += it })
+        assertEquals(3, ws.unmatched.size)
+        // A one-shot command never passes as one.
+        ws.call(JSONObject().put("type", "subscribe_events").put("event_type", "service_registered")) { _, _, _ -> }
+        assertEquals(4, ws.unmatched.size)
+    }
+
+    @Test
     fun theFixtureServerFindsAFileByTheCapturesEncodedName() {
         val dir = java.nio.file.Files.createTempDirectory("assets").toFile()
         File(dir, "local").mkdirs()

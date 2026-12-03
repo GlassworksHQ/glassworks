@@ -477,6 +477,10 @@ class ParityWs(recorded: JSONArray?) {
     fun subscribe(msg: JSONObject, deliver: (Runnable) -> Unit, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit = {}): () -> Unit {
         val hit = find(msg)
         if (hit == null) {
+            // One of the subscriptions HA's page makes itself on every connection ([pageSubscriptions]): HA's page made
+            // it too, before any card drew, and nothing it listens for happens while a page is captured. Accepted, with
+            // no events, as HA would have answered it then.
+            if (canonical(msg) in pageSubscriptions) return {}
             unmatched += canonical(msg)
             return {}
         }
@@ -538,9 +542,78 @@ class ParityWs(recorded: JSONArray?) {
         done(out)
     }
 
+    /**
+     * HA's answer to a REST history URL an island's card fetched itself (apexcharts-card and mini-graph-card send
+     * `GET /api/history/period/<start>?filter_entity_id=…` through `hass.callApi`, and the island server passes it to
+     * the fixture server): what HA's page got for the same URL, as an HTTP status and JSON body. The URL is read as
+     * the capture read HA's ([restHistoryRequest]), so it must match a recorded call field for field, its start and
+     * end times included. A URL HA's page never fetched is listed in [unmatched] and answered 404: the case fails as
+     * a different input, as a WebSocket call that differs does.
+     */
+    fun restHistoryHttp(rawPath: String, rawQuery: String?): Pair<Int, String> {
+        val request = runCatching { restHistoryRequest(rawPath, rawQuery) }.getOrNull()
+        if (request == null) {
+            unmatched += "GET $rawPath${rawQuery?.let { "?$it" }.orEmpty()}"
+            return 400 to ""
+        }
+        val hit = find(request)
+        if (hit == null) {
+            unmatched += canonical(request)
+            return 404 to ""
+        }
+        if (hit.has("result")) return 200 to (hit.opt("result") ?: JSONObject.NULL).toString()
+        // HA's page got an error for it (the capture's `http_<status>`, or `failed` for no answer at all): the same.
+        val code = hit.optJSONObject("error")?.optString("code").orEmpty()
+        return (code.takeIf { it.startsWith("http_") }?.removePrefix("http_")?.toIntOrNull()?.takeIf { it in 400..599 } ?: 502) to ""
+    }
+
     companion object {
         /** [o] without its top-level `id`, as JSON text with keys sorted at every level: equal for equal requests. */
         fun canonical(o: JSONObject): String = text(o, top = true)
+
+        /**
+         * The subscriptions HA's page makes on every connection, whatever cards it shows: `page-subscriptions.json` in
+         * the committed corpus, as canonical requests. The capture records a case's calls from its navigation on, on a
+         * page it keeps across cases, so it can't hold these: HA's page made them once, when it connected. An island
+         * that makes the same subscription (an island's `hass.services` listens for `service_registered` and
+         * `service_removed`, as HA's `subscribeServices` does) makes a call HA's page made.
+         * `test/page-subscriptions.e2e.test.mjs` checks the pinned frontend still sends each of them.
+         */
+        val pageSubscriptions: Set<String> by lazy {
+            val list = JSONObject(File(ParityFiles.committed, "page-subscriptions.json").readText()).getJSONArray("subscriptions")
+            (0 until list.length()).map { canonical(list.getJSONObject(it)) }.toSet()
+        }
+
+        /**
+         * The request a REST history URL stands for (`/api/history/period/<start>?filter_entity_id=a,b&end_time=…`),
+         * exactly as tools/vitro-parity/lib/wsdata.mjs's `restHistoryRequest` records HA's: the path's start time and
+         * the query's values decoded as a browser's URL does, and its flags as HA's history API reads them. Null for
+         * another path. Both are held to `tools/vitro-parity/test/rest-history-urls.json`.
+         */
+        fun restHistoryRequest(rawPath: String, rawQuery: String?): JSONObject? {
+            val prefix = "/api/history/period"
+            if (!rawPath.startsWith(prefix)) return null
+            // decodeURIComponent: `+` stays a plus in a path.
+            fun component(s: String) = java.net.URLDecoder.decode(s.replace("+", "%2B"), Charsets.UTF_8)
+            // URLSearchParams: `&`-separated, split at the first `=`, `+` read as a space.
+            val query = rawQuery.orEmpty().split('&').filter { it.isNotEmpty() }.map { p ->
+                val eq = p.indexOf('=')
+                val (k, v) = if (eq < 0) p to "" else p.substring(0, eq) to p.substring(eq + 1)
+                java.net.URLDecoder.decode(k, Charsets.UTF_8) to java.net.URLDecoder.decode(v, Charsets.UTF_8)
+            }
+            fun get(k: String) = query.firstOrNull { it.first == k }?.second
+            fun has(k: String) = query.any { it.first == k }
+            val start = component(rawPath.removePrefix(prefix).removePrefix("/")).ifEmpty { null }
+            return JSONObject()
+                .put("type", "rest/history/period")
+                .put("entity_ids", JSONArray(get("filter_entity_id").orEmpty().split(',').filter { it.isNotEmpty() }))
+                .put("start_time", start ?: JSONObject.NULL)
+                .put("end_time", get("end_time") ?: JSONObject.NULL)
+                .put("minimal_response", has("minimal_response"))
+                .put("no_attributes", has("no_attributes"))
+                .put("significant_changes_only", if (has("significant_changes_only")) get("significant_changes_only") != "0" else true)
+                .put("skip_initial_state", has("skip_initial_state"))
+        }
 
         private fun text(v: Any?, top: Boolean = false): String = when (v) {
             is JSONObject -> v.keys().asSequence().filter { !(top && it == "id") }.sorted()

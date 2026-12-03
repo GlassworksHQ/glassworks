@@ -8295,3 +8295,98 @@ python3 tools/vitro-parity/sweep.py unchanged
 GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
     --tests '*VitroParityHarnessTest*' --tests '*ParityHarnessSelfTest*' "-PvitroParityCases=$CASES"
 ```
+
+## Batch 8's island errors: REST history, HA's page subscriptions and the island's time zone (2026-12-02)
+
+### Question
+
+[Capturing batch 8](#capturing-batch-8-on-the-capture-host-2026-12-02) left 24 island cases erroring on the host
+harness: 17 whose card reads history over REST (10 apexcharts-card, 7 mini-graph-card), and 7 button-card islands that
+subscribe to `service_registered` and `service_removed`. Were these Vitro's calls differing from HA's, or gaps in the
+harness? And can the harness answer them without letting through a call HA's page never made?
+
+### How we got here
+
+**REST history.** The capture already records every `/api/history/period` request HA's page makes (apexcharts-card's
+too, not only mini-graph-card's) with its answer, in the reference's `ws` as `rest/history/period` (`lib/wsdata.mjs`
+`restHistoryRequest`, and `capture.mjs`'s `request` and `requestfinished` hooks). `x-census-apexcharts-card-line-title`'s
+reference holds one such call per series, with its start and end times (**verified**, the committed reference). Vitro's
+native cards get these answers through `fetchHistory`. An island's card calls `hass.callApi` itself, though: the island
+server passes `GET /api/history/period/…` on to the fixture server (`FixtureHttp`), which only served files and listed
+the path as a missing capture input. The data was there; only the island's route to it was missing.
+
+The fixture server now answers that path from `ParityWs.restHistoryHttp`. It reads the URL into the request the capture
+records (the path's start time and the query decoded as a browser's `URL` does, the flags as HA's history API reads
+them) and returns the recorded answer only when the request matches field for field, times included. A URL HA's page
+never fetched goes into `unmatched` and fails the case, as a WebSocket call that differs does. The capture's JavaScript
+and the harness's Kotlin are held to the same URLs (`tools/vitro-parity/test/rest-history-urls.json`), so "the same
+call" means the same thing on both sides.
+
+**Page subscriptions.** The button-card references hold no subscriptions at all. The recorder keeps only the graph and
+data commands (`RECORDED_TYPES`), and it records a case's calls from its navigation on, on a page the capture keeps
+across cases. So did HA's page make the island's subscriptions? On the fake HA with the pinned frontend, HA's page sends
+`{"type": "subscribe_events", "event_type": "service_registered"}` and `service_removed` right after it connects, then
+`get_services`, whatever card it shows (**verified**, a throwaway Playwright probe of the page's WebSocket frames,
+2026-12-02; **read**, `subscribeServices` in the 20261125.1 frontend's `core` bundle). An island's `hass.services` makes
+the same two subscriptions, as HA's `subscribeServices` does (`askServices` in `WebIslandCardView`).
+
+Recording them would mean recording page-level subscriptions in every reference, where only the first case on each
+page would see them, and then a full recapture. The harness names them instead: `page-subscriptions.json` in the corpus
+lists exactly these two, and `ParityWs.subscribe` accepts them, with no events, when no reference call matches. Nothing
+else passes: another event type, or the same one in another shape, still has to match the reference.
+`tools/vitro-parity/test/page-subscriptions.e2e.test.mjs` opens HA's page on the fake for every pinned release and fails
+if the frontend stops sending one of them, so the allowance can't outlive what HA's page does.
+
+**The island's time zone.** With both fixes, 2 of the 27 cases still erred. apexcharts-card's `span: {start: day}` asked
+for `2026-11-12T07:50:00Z` to `2026-11-13T08:00:00Z` where HA's page asked for `05:50Z` to `06:00Z`, and
+mini-graph-card's `group_by: date` week started 2 hours later in the same way. HA's page is captured in HA's zone
+(America/Chicago, `home.json`), and the harness sets the JVM's zone to it while Vitro draws, but `island-shot.mjs`
+started Chromium in the host's zone: America/Los_Angeles on this machine, UTC on CI. A panel's web view shares the
+panel's zone, so the island page now gets the zone the harness gives Vitro (`timeZone` in the job, Chromium's
+`timezoneId`). That also put apexcharts-card's time axes on HA's ticks, which cleared most of the missing tick labels the
+first run showed.
+
+### Result
+
+The 27 island cases of the three cards (the 24 that erred, plus the three other apexcharts-card islands) on the host
+harness with islands: no errors, 23 match, 4 regressions (**verified**, WSL Ubuntu 24.04, 2026-12-02). No case needed a
+new reference.
+
+| Case | Result |
+|---|---|
+| `x-census-apexcharts-card-`: `all-series-columns`, `day-power-annotated`, `donut-title`, `line-title`, `minimal-stacked-areas`, `pie-energy`, `power-kw-chrome`, `radialbar-voltage-colorized`, `stacked-colorized`, `statistics-mean-column` | match |
+| `x-census-apexcharts-card-color-threshold-header` | regression: 3 of HA's x-axis labels missing ("09:45:00 am", "09:55:00 am", "10:05:00 am"); the island draws every other tick |
+| `x-census-apexcharts-card-offset-states` | regression: 4 x-axis labels missing ("09:20:00 am", "09:30:00 am", "09:50:00 am", "10:00:00 am") |
+| `x-census-apexcharts-card-boolean-5min-delay` | regression: 5 x-axis labels missing ("10:03:50" to "10:07:10"); bounds within 0.3 px |
+| Every `x-census-mini-graph-card-*` island (7) | match |
+| `x-census-button-card-`: `js-card-styles`, `js-custom-field-html`, `js-state-cardmod`, `picture-background`, `picture-background-no-name`; `x-census-horizontal-stack-button-card-picture-background` | match |
+| `x-census-button-card-js-icon-styles-tooltip` | regression: the island is 22.1 px taller than HA's card (283.3 against 261.2) |
+
+The four regressions are in what the island draws, not in what it's fed: every call it makes matches HA's. ApexCharts
+thins its time axis when labels would overlap, and the island page drops alternate ticks that HA's page keeps; the
+tooltip card's extra height is the island's own. They're left to the lanes that own those cards.
+
+The island's `get_services`, which follows its subscriptions, is still answered "unknown command" (the island branch of
+`callWs` for a command no reference holds), where HA's page got the fake's services. No case draws differently for it
+today.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && ls x-census-apexcharts-card-*.json x-census-mini-graph-card-*.json \
+  x-census-button-card-js-*.json x-census-button-card-picture-background*.json x-census-horizontal-stack-button-card-picture-background.json \
+  | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  "-PvitroParityCases=$CASES"
+GW_VITRO_ISLAND_E2E=1 node --test tools/vitro-parity/test/page-subscriptions.e2e.test.mjs
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The harness reads each shared REST history URL as the capture does | `ParityHarnessSelfTest`, `lib.test.mjs` (`rest-history-urls.json`) |
+| The fixture server gives HA's recorded answer for the same URL, its error for an error, and fails a URL HA never fetched | `ParityHarnessSelfTest` |
+| Only HA's two page subscriptions pass without a recorded call, with no events | `ParityHarnessSelfTest` |
+| HA's page on the fake still sends each page subscription, for every pinned release | `page-subscriptions.e2e.test.mjs` |

@@ -1,6 +1,7 @@
 // Tests for the capture tool's pure helpers: node --test tools/vitro-parity/test (touches nothing).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, pick } from '../lib/args.mjs';
@@ -444,6 +445,13 @@ test('restHistoryRequest reads mini-graph-card\'s REST history URL as a recorded
   assert.deepEqual(pendingOneShots(rec.calls), ['rest/history/period']);
   call.result = [[]];
   assert.deepEqual(pendingOneShots(rec.calls), []);
+});
+
+test('restHistoryRequest reads each shared REST history URL as the harness reads an island\'s (rest-history-urls.json)', async () => {
+  const { restHistoryRequest } = await import('../lib/wsdata.mjs');
+  const vectors = JSON.parse(readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), 'rest-history-urls.json'), 'utf8')).cases;
+  assert.ok(vectors.length > 0);
+  for (const { url, request } of vectors) assert.deepEqual(restHistoryRequest('http://127.0.0.1:1' + url), request, url);
 });
 
 test('scrubStates keeps a made-up fixture\'s attributes whole', () => {
