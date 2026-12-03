@@ -59,7 +59,7 @@ class VitroSentinelTest {
     /** What a card in Vitro throws on the main thread (the review's claim 1). */
     private fun vitroCrash(): Throwable = ClassCastException("java.lang.String cannot be cast to java.lang.Number").apply {
         stackTrace = arrayOf(
-            StackTraceElement("dev.glassworks.engine.vitro.cards.WeatherCardView", "showMetric", "GraphAndClimateCards.kt", 1106),
+            StackTraceElement("dev.glassworks.engine.vitro.cards.WeatherCardView", "showMetric", "WeatherCard.kt", 1106),
             StackTraceElement("android.os.Looper", "loop", "Looper.java", 1),
         )
     }
