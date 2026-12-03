@@ -138,6 +138,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
+    private var unwatchUser: (() -> Unit)? = null
     private var updater: ((EntityState?) -> Unit)? = null
     private val releasers = ArrayList<() -> Unit>()
     private var showingHistory = false
@@ -251,6 +253,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         historyButton.visibility = if (domain in HISTORY_TOGGLE_DOMAINS && tab) VISIBLE else GONE
         buildBody()
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) updater?.invoke(s) } }
+        // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
+        // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
+        unwatchUser?.invoke()
+        unwatchUser = ctx.watchToken { ctx.main.post { if (!dismissed) applyBreadcrumbWeight() } }
         // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
         // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
         // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
@@ -402,6 +408,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         ctx.main.removeCallbacks(clockTick)
         unsub?.invoke()
         unsub = null
+        unwatchUser?.invoke()
+        unwatchUser = null
         releaseBody()
     }
 
@@ -474,11 +482,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (titleView.text?.toString() != main) titleView.text = main
         if (breadcrumbView.text?.toString() != crumb) breadcrumbView.text = crumb
         breadcrumbView.visibility = if (crumb.isEmpty()) GONE else VISIBLE
-        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
-        if (crumbWeight != breadcrumbWeight) {
-            breadcrumbWeight = crumbWeight
-            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
-        }
+        applyBreadcrumbWeight()
         (titleView.layoutParams as? LayoutParams)?.let { lp ->
             val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
             if (lp.topMargin != top) {
@@ -492,6 +496,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (full != paneTitle) {
             paneTitle = full
             if (dev.glassworks.platform.Platform.hasAccessibilityPaneTitle) panel.accessibilityPaneTitle = full
+        }
+    }
+
+    /** The breadcrumb's weight for the signed-in user as known now ([moreInfoBreadcrumbWeight]). */
+    private fun applyBreadcrumbWeight() {
+        val crumbWeight = moreInfoBreadcrumbWeight(runCatching { ctx.haUser() }.getOrNull())
+        if (crumbWeight != breadcrumbWeight) {
+            breadcrumbWeight = crumbWeight
+            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
         }
     }
 

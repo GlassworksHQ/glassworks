@@ -204,6 +204,35 @@ class MoreInfoUpdateTest {
     }
 
     @Test
+    fun theBreadcrumbsWeightFollowsTheUserWhoseRecordArrivesAfterTheSheetOpens() {
+        // The engine's haUser is an empty record until `auth/current_user` answers, then an admin's: the sheet opened
+        // before that set 500, and the entity's state doesn't change, so only the user's arrival can set 400.
+        var user = JSONObject()
+        val watchers = ArrayList<() -> Unit>()
+        store.putLocal(EntityState(ID, "on", mapOf("friendly_name" to "Firmware", "installed_version" to "1.0", "latest_version" to "1.1")))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { user },
+            watchToken = { onChange -> watchers += onChange; ({ watchers -= onChange }) },
+            now = { NOW },
+        )
+        val sheet = MoreInfoSheet(ctx) {}.also { it.show(ID) }
+        val weight = MoreInfoSheet::class.java.getDeclaredField("breadcrumbWeight").apply { isAccessible = true }
+        idle()
+        assertEquals(500, weight.getInt(sheet))
+        assertEquals("the sheet follows the user", 1, watchers.size)
+        user = JSONObject().put("is_admin", true)
+        watchers.toList().forEach { it() }
+        idle()
+        assertEquals(400, weight.getInt(sheet))
+        sheet.dismiss()
+        assertTrue("a closed sheet stops following it", watchers.isEmpty())
+    }
+
+    @Test
     @Config(qualifiers = "w1440dp-h720dp")
     fun aDialogClipsItsStickyFooterToItsRoundCorners() {
         val s = sheet("on", INSTALL)

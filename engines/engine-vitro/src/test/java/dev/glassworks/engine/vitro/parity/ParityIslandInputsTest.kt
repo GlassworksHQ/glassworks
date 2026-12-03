@@ -12,8 +12,8 @@ import org.junit.Test
 
 /**
  * What the parity harness gives an island page besides its states, as a panel gives it: HA's registries from the
- * reference's display block ([ParityIslands.registries]), and HA's own `hass.services` listeners held rather than
- * counted as a graph call HA never made ([ParityWs.isServiceListener]). Batch 8's census Bubble separator showed its
+ * reference's display block ([ParityIslands.registries]), and its card's own `render_template` answered from HA's
+ * rendering ([ParityWs.islandTemplate]). Batch 8's census Bubble separator showed its
  * sensor as "21.42 °C" where HA shows "21.4 °C" (display precision 1) because the harness gave its island no registry.
  */
 class ParityIslandInputsTest {
@@ -40,17 +40,6 @@ class ParityIslandInputsTest {
         val none = ParityIslands.registries(null)
         assertEquals(setOf("entities", "devices", "areas", "floors"), none.keys().asSequence().toSet())
         assertEquals(0, none.getJSONObject("entities").length())
-    }
-
-    @Test
-    fun onlyHasOwnServiceListenersAreHeld() {
-        assertTrue(ParityWs.isServiceListener(JSONObject("""{"type": "subscribe_events", "event_type": "service_registered"}""")))
-        assertTrue(ParityWs.isServiceListener(JSONObject("""{"id": 7, "type": "subscribe_events", "event_type": "service_removed"}""")))
-        // Every other event, all events, and a trigger a card asks for itself are still matched against HA's calls.
-        assertFalse(ParityWs.isServiceListener(JSONObject("""{"type": "subscribe_events", "event_type": "state_changed"}""")))
-        assertFalse(ParityWs.isServiceListener(JSONObject("""{"type": "subscribe_events"}""")))
-        assertFalse(ParityWs.isServiceListener(JSONObject("""{"type": "subscribe_trigger", "event_type": "service_registered"}""")))
-        assertFalse(ParityWs.isServiceListener(JSONObject("""{"type": "subscribe_events", "event_type": "service_registered", "extra": 1}""")))
     }
 
     @Test

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -174,6 +175,24 @@ class GridFractionParityTest {
         val side672 = minOf(glyph672.width, glyph672.height)
         assertEquals(303 + (402 - side672) / 2f, at(wide, glyph672).first + (glyph672.width - side672) / 2f + glyph672.translationX, 1e-3f)
         assertEquals(0f, glyph672.translationX, 1e-3f)
+    }
+
+    @Test
+    fun theButtonsIconCentersInsideEachSidesBorder() {
+        // A card_mod stripe down the left: `ha-state-icon` is 40% of the content box between the left and right borders,
+        // centered in it, so the glyph sits half the sides' difference right of the card's center, not on it.
+        store.putLocal(EntityState("binary_sensor.binary_sensor_door_open", "on", mapOf("friendly_name" to "Back Door", "device_class" to "door")))
+        val striped = ButtonCardView(ctx(), card("""{"type": "button", "entity": "binary_sensor.binary_sensor_door_open", "grid_options": {"columns": "full"}}"""))
+        // The card's card_mod, as the view applies it to the card it builds.
+        striped.applyStyleCss("ha-card { border-left: 12px solid red; }")
+        val button = inSection(striped, 747, 3, height = 180)
+        val insets = button.contentInsets
+        assertTrue("a wider left border: ${insets.toList()}", insets[0] > insets[2] + 10)
+        val cardW = (button.layoutParams as HaGridLayout.LayoutParams).exactWidthCss * dp
+        val glyph = all(button).filterIsInstance<MdiIconView>().single()
+        // Within the half px the box's snapping moves it.
+        val center = at(button, glyph).first + glyph.width / 2f + glyph.translationX
+        assertEquals("centered in the content box", insets[0] + (cardW - insets[0] - insets[2]) / 2f, center, 0.5f)
     }
 
     @Test

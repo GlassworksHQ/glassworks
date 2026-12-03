@@ -56,9 +56,14 @@ object ParityIslands {
         File(System.getenv("GW_PERF_CACHE") ?: File(System.getProperty("user.home"), ".cache/glassworks-perf").path, "cards")
     }
 
-    /** Every pinned card as HACS registers it: the panel's Lovelace resources. card-mod isn't a card. */
+    /**
+     * Every pinned card as HACS registers it, card-mod included: the Lovelace resources HA's page had when the
+     * references were captured (the fake HA lists the same, tools/vitro-parity/cards.py `resources`). So a ported card
+     * whose only fallback is its card_mod goes to its island here, as on a panel where card-mod is a resource; on one
+     * without, HA ignores card_mod and the card stays native (`CardVerdict.inIsland`).
+     */
     val resources: List<LovelaceResource> by lazy {
-        pins.filter { it.first != "lovelace-card-mod" }.map { (name, version, main) -> LovelaceResource("/hacsfiles/$name/$main?hacstag=$version", "module") }
+        pins.map { (name, version, main) -> LovelaceResource("/hacsfiles/$name/$main?hacstag=$version", "module") }
     }
 
     /** A pinned card's file under /hacsfiles/<name>/<file>, from the card cache; null for anything else. */

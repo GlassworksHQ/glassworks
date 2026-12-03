@@ -36,12 +36,6 @@ data class CardVerdict(
     /** True when every reason is the card's card_mod, which the island only applies when card-mod is a resource. */
     val cardModOnly: Boolean = false,
     /**
-     * The card's card_mod is one plain style and nothing else card-mod would do (no template, no shadow-root path, no
-     * `class`): the island page applies it itself when no card-mod loads in it (`WebIslandCardView.cardModFallback`),
-     * as on a panel that loads card-mod through `frontend: extra_module_url` rather than as a Lovelace resource.
-     */
-    val cardModPlain: Boolean = false,
-    /**
      * The types of the cards inside it, nested ones and the ones auto-entities builds included. The island draws them
      * too, so their scripts count ([inIsland]).
      */
@@ -66,13 +60,11 @@ data class CardVerdict(
     /**
      * Whether the card is built in an island, which only helps when the island can draw it: it runs the card's own
      * script, which it loads from the dashboard's Lovelace resources ([scripts]). A card Vitro also draws natively
-     * goes there only when a resource provides its script, and, for a card_mod-only fallback, when the island can
-     * apply that card_mod: card-mod is a resource, or the card_mod is a plain style the island page applies itself
-     * ([cardModPlain]). Otherwise it stays native. A custom card with no native renderer goes there regardless: it's
-     * its only chance.
+     * goes there only when a resource provides its script, and, for a card_mod-only fallback, card-mod too.
+     * Otherwise it stays native. A custom card with no native renderer goes there regardless: it's its only chance.
      */
     fun inIsland(scripts: IslandScripts = IslandScripts.ANY): Boolean = toBubbleIsland(scripts) || route == CardRoute.ISLAND &&
-        (type !in VitroSupport.HACS_CARD_TYPES || (missingScripts(scripts).isEmpty() && (!cardModOnly || scripts.cardMod || cardModPlain)))
+        (type !in VitroSupport.HACS_CARD_TYPES || (missingScripts(scripts).isEmpty() && (!cardModOnly || scripts.cardMod)))
 
     /**
      * This verdict as the view builds it with [scripts]: native, with the reasons as notes, when [inIsland] says the
@@ -152,22 +144,8 @@ object CardCompat {
             reasons = reasons.toList(),
             notes = notes.toList(),
             cardModOnly = cardModOnly,
-            cardModPlain = cardModOnly && plainCardMod(card),
             innerTypes = innerTypes(card),
         )
-    }
-
-    /**
-     * Whether [card]'s card_mod is what the island page applies without card-mod: a `style` string, or a style object
-     * holding only its `.` sheet, with no template in it, beside nothing but keys card-mod only logs or orders by.
-     */
-    private fun plainCardMod(card: CardConfig): Boolean {
-        val cardMod = card.raw.optJSONObject("card_mod") ?: return false
-        if (cardMod.keys().asSequence().any { it != "style" && it !in VitroSupport.CARD_MOD_OTHER_KEYS }) return false
-        val style = cardMod.opt("style")
-        if (style is JSONObject && style.keys().asSequence().any { it != "." }) return false
-        val css = ThemeResolver.cardModStyleString(cardMod) ?: return false
-        return "{{" !in css && "{%" !in css
     }
 
     /**

@@ -5171,12 +5171,13 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         private fun glyphShift(width: Int, size: Int): Float {
             if (iconEmpty) return 0f
             val card = this@ButtonCardView
-            val border = card.contentInsetPx.toFloat()
+            // Each side's border: a card_mod `border-left` is wider than the right's.
+            val insets = card.contentInsets
             val cardW = (card.layoutParams as? dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams)?.exactWidthCss
                 ?.takeIf { !it.isNaN() }?.let { it * ctx.dp } ?: card.width.toFloat()
-            val inner = cardW - 2f * border
+            val inner = cardW - insets[0] - insets[2]
             val box = 0.4f * inner
-            val left = border + (inner - box) / 2f
+            val left = insets[0] + (inner - box) / 2f
             val snappedLeft = Math.round(left)
             val snappedWidth = Math.round(left + box) - snappedLeft
             val side = minOf(width, size)

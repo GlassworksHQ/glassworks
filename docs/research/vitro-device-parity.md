@@ -8546,8 +8546,80 @@ node tools/vitro-parity/island-probe.mjs <case.json> --frame s1 \
 | What | Where |
 |---|---|
 | `clamp(30px, 6vw, 44px)` at 1440 px is 86.4 px; every viewport unit, calc, custom properties, shorthands; quotes, `url()` and names untouched; nested and shadow-root rules; a rule with none read once; a resize rewrites from the page's text; `(max-width: 50vw)` answers for the window | `IslandViewportTest` (node) |
-| A plain card_mod style islands a ported card without card-mod; a path, a `class` or a template doesn't | `CompatCheckerTest.aCardGoesToTheIslandOnlyWhenTheIslandCanDrawIt` |
-| The reference's display block as the island's registries; HA's `hass.services` listeners held, nothing else; an island's `render_template` answered unless it reads the card's variables | `ParityIslandInputsTest` |
+| A ported card whose only fallback is its card_mod, a plain style included, stays native without card-mod as a resource and goes to its island with it (after the review below) | `CompatCheckerTest.aCardGoesToTheIslandOnlyWhenTheIslandCanDrawIt` |
+| The reference's display block as the island's registries; an island's `render_template` answered unless it reads the card's variables | `ParityIslandInputsTest` |
+| card_mod on an island's card, with card-mod's element in the card's shadow root beside its ha-card, as HA's page has it, alone and in a stack-in-card (after the review below) | `tools/vitro-parity/test/island-cardmod.e2e.test.mjs` |
+
+### Review follow-up: the rule back as it was, and the harness given card-mod (PR #1428's review, 2026-12-02)
+
+An independent review of batch 8 took issue with two of the choices above.
+
+**The card_mod rule.** `cardModPlain` changed what panels do, not just what the harness drew. On a panel whose HA
+has no card-mod at all, HA ignores `card_mod` and draws the card plain. With the new rule Vitro would have built a
+Mushroom card with a plain `card_mod.style` in an island anyway, applied a style HA doesn't show, and paid an island's
+browser page per card on the S1 for it. A panel that loads card-mod through `extra_module_url` can't be told apart from
+one with no card-mod at all from the dashboard's resources, so the rule can't favor the first without hurting the
+second. The rule is back as it was: a ported card whose only fallback reasons are its card_mod stays native unless
+`card-mod.js` is a Lovelace resource. `WebIslandCardView.cardModFallback` (#1042) stays as it is, for the islands
+that are built anyway (a card with another reason, or a custom card with no native renderer).
+
+The census cases still have to draw as on HA's page, so the fix moved to the harness, where the mismatch really was.
+HA's page in the capture had card-mod as a Lovelace resource: the fake lists every pinned card that isn't
+`on_demand` (`cards.py resources`), card-mod included, and `capture.mjs` finds `card-mod.js` among
+`lovelace/resources` and loads it first (**read**, `capture.mjs` around `cardModUrl`, `cards.json`). Vitro's side
+left it out (`ParityIslands.resources`: "card-mod isn't a card"). It now lists the same resources HA's page had,
+card-mod included, so the old rule routes the census's Mushroom title cards to their islands, as it would on a panel
+where card-mod is a resource, and the island page loads card-mod to apply their card_mod.
+
+`ParityRoute` checks routes with `IslandScripts.ANY`, which assumes card-mod, so the committed routes don't move with
+either change (the routes dump below). What does move is the host render of an `"islands": true` case: every island
+page in the harness now loads card-mod. 36 of those cases have a card_mod for it to apply, and no theme in the corpus
+has card-mod keys, but card-mod also changes a page without either (below).
+
+**The service listeners.** `ParityWs.isServiceListener` held an island's `service_registered` and
+`service_removed` subscriptions before `ParityWs.subscribe` saw them. `page-subscriptions.json` already allows exactly
+those two, with no events, for any page ("Batch 8's island errors" above), so there were two allowances for one fact, and
+the earlier one also swallowed the subscription when a reference had recorded it with events. The branch, the
+function and its test are gone, and the JSON list is the one allowance.
+
+**What card-mod in the island showed.** With card-mod among the harness's resources, the island set (`x-census-*`,
+`x-*island*`, `island-cardmod-*`: 154 cases on the S1) against batch 8's head 02e58b348 changed in one case:
+`x-census-mini-graph-card-thresholds-extrema-style` went from a match (bounds 0.05 px) to a regression, the island
+16 px taller than HA's 281.4 px card (**verified**, 2026-12-02). Its card has no `card_mod`, only a legacy top-level
+`style`, which card-mod 4.2.1 doesn't apply, so loading card-mod alone moved it. `island-probe.mjs` on the island
+page with and without card-mod: 297 px against 281, the graph 100 px in both, and mini-graph-card's last block
+(`.info`) with `padding-bottom: 16px` only with card-mod. mini-graph-card pads every block that isn't its ha-card's
+last child, and card-mod had put its `<card-mod>` element in the ha-card, after `.info`.
+
+Where card-mod puts that element depends on how it got to the card (**read**, the pinned `card-mod.js` 4.2.1). Its
+ha-card patch, from ha-card's `firstUpdated`, appends it to the ha-card itself, but returns early when the ha-card's
+host sits in a `hui-card`. Its hui-card patch, from `hui-card`'s `_loadElement`, applies the card's card_mod to the
+card element with the shadow root as the target, so the element goes in the card's shadow root, beside its ha-card.
+HA's dashboards wrap every card in a `hui-card`, so a dashboard's card gets the second way, and only cards nested in
+other cards get the first. The island page has no `hui-card`. Its ha-card shim called the patched `firstUpdated` for
+every ha-card, and `vitroCardModHook` (the hui-card way, through `CardMod.applyToElement`) ran only when that hadn't,
+so the island's own card always got the ha-card way. This was already the case on any panel whose HA has card-mod as a
+Lovelace resource; the harness just hadn't loaded card-mod in its islands before.
+
+The shim now leaves an ha-card that sits right in the island card's shadow root to `vitroCardModHook`, which runs for
+the island's card whenever card-mod is defined, as HA's hui-card patch does. Nested cards' ha-cards keep the ha-card
+way, as in HA. The page's module publishes its card as `window.__vitroCardEl` for the shim, which runs in the page's
+first, classic script. On the island page the card is 281 px with card-mod as without, and a real card_mod (`border-radius:
+3px`, `.info` in red) still applies, with card-mod's element in the card's shadow root (**verified**, `island-probe.mjs`,
+2026-12-02).
+
+### Result (review follow-up)
+
+Host harness, `GW_VITRO_ISLAND_E2E=1 -PvitroParityCases='x-census-*,x-*island*,island-cardmod-*'` (154 cases on the
+S1), batch 8's head 02e58b348 against this follow-up, case by case: 151 match, 1 known drift
+(`x-census-markdown-titled-sections-full-width`) and 2 regressions (`x-census-button-card-legacy-action-style-list`
+and `x-census-button-card-blank`, bounds 2.1 px) on both. No case's status, bounds, font size, texts or notes changed
+(**verified**, 2026-12-02). That covers all 36 `"islands": true` cases that have card_mod, among them
+`x-census-mushroom-title-cardmod` and `-subtitle`, which still match. The routes dump (`ParityRoutesDumpTest`, then `combos.py --routes` and `sweep.py --routes`) restamped
+no case, and both `--check`s pass. `island-cardmod.e2e.test.mjs`, `island-detect.e2e.test.mjs` and
+`page-subscriptions.e2e.test.mjs` pass. The first now checks card-mod's element beside the card's ha-card, where HA's
+page has it, rather than inside. The device run hasn't run on this follow-up (**untested** on the emulator). There
+card-mod was a resource all along, so the island page's change is the only part of it that reaches that run.
 
 ## Batch 8's device run triaged: every failing case, and what was quick to fix (2026-12-02)
 

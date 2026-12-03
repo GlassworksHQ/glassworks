@@ -151,6 +151,24 @@ class StateControlCardsTest {
         assertEquals(listOf("Dining", "a"), mixed.lines())
         assertEquals(box / 2f, mixed.left - info.paddingLeft + mixed.layout.getParagraphLeft(1) + mixed.paint.measureText("a") / 2f, 1f)
 
+        // Each line keeps its own start margin: a centered line's doesn't run on over the lines after it, and theirs
+        // don't add up. A fitting line first, an overflowing one, then a fitting one again.
+        fun assertOwnMargins(name: String, card: TextView) {
+            val lines = card.lines()
+            assertTrue("$name: ${lines.size} lines", lines.size >= 3)
+            for ((i, line) in lines.withIndex()) {
+                val w = card.paint.measureText(line)
+                val centered = if (w <= box) Math.round((box - w) / 2f) else 0
+                assertEquals("$name, line $i ($line)", centered.toFloat(), card.layout.getParagraphLeft(i).toFloat(), 1f)
+            }
+        }
+        val (_, around) = card("a Dining a", 71f)
+        assertEquals(listOf("a", "Dining", "a"), around.lines())
+        assertEquals(0, around.layout.getParagraphLeft(1))
+        assertEquals(around.layout.getParagraphLeft(0), around.layout.getParagraphLeft(2))
+        assertOwnMargins("a Dining a", around)
+        assertOwnMargins("Living Room Ceiling", card("Living Room Ceiling", 71f).second)
+
         // Where every word fits, the name is the centered block it was: one line at 150 px.
         val (_, wide) = card("Dining table", 150f)
         assertEquals(listOf("Dining table"), wide.lines())

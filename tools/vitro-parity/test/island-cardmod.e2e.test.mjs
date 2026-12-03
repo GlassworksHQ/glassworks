@@ -33,6 +33,9 @@ try {
   why = `playwright-core isn't installed (npm ci --prefix tools/vitro-parity): ${e.message}`;
 }
 
+// `cardMod`: card-mod's element where HA's page has it for a dashboard's card, which sits in a hui-card: in the card's
+// shadow root beside its ha-card (card-mod's hui-card patch), not inside the ha-card, where a card's `:last-child`
+// rules would read it.
 const look = `c => {
   const h = c && c.shadowRoot && c.shadowRoot.querySelector('ha-card');
   if (!h) return null;
