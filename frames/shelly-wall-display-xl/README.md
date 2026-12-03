@@ -54,6 +54,8 @@ What works today:
 - **Over-the-air app and frame updates.** App updates install silently from Home Assistant, and signed frame bundles
   (verified with both Ed25519 and SLH-DSA-SHA2-128s by `glassworks_verify` in the boot image) update the root-side
   scripts, resource overlays, and boot animation from Home Assistant's **Frame update** card without re-running Kiln.
+  Panels installed before frame version `0.2.0` (or without a stamped frame version) need one fresh Kiln boot patch to
+  pick up the verifier before over-the-air frame updates become available.
 - **Glassworks app, hardware interfaces, and branding.** The XL app (`dev.glassworks.shelly_xl`, in
   [`android/`](android)), its [relay pane](#relay-pane), on-board CHT8305 temperature and humidity sensors, radar
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
