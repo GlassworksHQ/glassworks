@@ -92,8 +92,17 @@ class MainThreadCostMeasure {
         assumeTrue(System.getenv("VITRO_MAIN_THREAD_MEASURE") == "1")
         val json = heavyCard(250)
         // A wide card, where most names fit, and two narrow ones (300 and 225 device px: 200 and 150 CSS px at 1.5),
-        // where most names are cut.
-        for (px in listOf(464, 300, 225)) {
+        // where most names are cut. Each width built a few times first, so the first one measured doesn't pay for the
+        // JIT and the font caches.
+        val widths = listOf(464, 300, 225)
+        repeat(3) {
+            for (px in widths) {
+                val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+                card.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+        }
+        for (px in widths) {
             val root = FrameLayout(activity)
             activity.setContentView(root)
             val w = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
