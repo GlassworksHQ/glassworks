@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Vitro's button-cards are as tall as Home Assistant's.** With Vitro on, a button-card with a name came out two to
+  four pixels shorter than Home Assistant draws it on the panel, with its name sitting a little high. Its name now
+  gets the same line height as on the panel, and its padding comes out the same at every width.
 - **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
   tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
   hidden there too, since it only opens when a mouse hovers over the card.
