@@ -8343,3 +8343,170 @@ GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDe
 | Values that end in `;` apply (a 50 px card, a 24 px icon at x 238) | `ButtonCardViewTest.stylesThatEndInASemicolonApply` |
 | `;`-ended values are kept, one that goes on past its `;` is dropped and routes to an island | `ButtonCardModelTest` |
 | A case's templates are merged before Vitro answers | `HaLayoutAnswersTest` |
+
+## Batch 8's device run triaged: every failing case, and what was quick to fix (2026-12-02)
+
+### Question
+
+Batch 8's CI device run (PR #1428, run 47030787609, head 152e83266) failed 10 of its 12 shards. Every failure but one was a
+case batch 8 added; the exception, `weather-forecast` at w150, is an older case that may have regressed. Which of these
+cards does Vitro draw wrong, which does the harness measure wrong, and which of them can be fixed quickly?
+
+### How we got here
+
+The artifacts of every failing shard (`gh run download 47030787609 -n vitro-parity-N`, shards 0 and 2 to 10) hold each
+screen's dumps and screenshots, so most cases could be read without a device: the strip shows what differs, and the
+dumps say where each side put each box and text. The local emulator run came after, to see which cases the head
+(batch 8's button-card fixes and island harness gaps, after 152e83266) already fixed, and to check the fixes below.
+
+**`weather-forecast` at w150 isn't the weather card.** Its only failing check is `shape` (SSIM 0.09), and two
+apexcharts-card cases on the same screen (`b139b`) fail at w150 with exactly the same 0.09. The worst square sits at the
+card's top corner, outside the weather icon and text. The screenshot shows why: the w150 cards sit in the row under
+`x-census-apexcharts-card-day-power-annotated` at w498, whose card (`grid_options.rows: 8`, a 504 px cell) holds a
+430 px chart plus its header and legend. On HA's page the card runs past its cell: its legend ("Solar: 2,843.5 W …")
+and its card background reach into the next row, behind the three w150 cards under it (`weather-forecast`,
+`all-series-columns`, `boolean-5min-delay`). So their rounded corners show the apexcharts card's fill on the web side
+and the page on Vitro's (**verified**, `b139b/web.png` against `vitro.png`, rows 2200 to 2460). Neither of the suspects
+batch 8 introduced is involved: the software canvas (`gfx.canvas.accelerated`) and `ChartView.MIDDLE_EM` only move
+chart labels, and the weather card has none. It isn't a regression of the weather card, and it needs no known entry: it
+goes away when the island draws its overflow (below) or when the screen's packing changes.
+
+**The rest, by what the strips and dumps show:**
+
+- *Chips with no entity.* `{"type": "entity"}` and `{"type": "weather"}` with no `entity`: Mushroom 5.3.0's chips
+  return `nothing` before they read one (`entity-chip.ts` 68, `weather-chip.ts` 57, the light and alarm chips at 69,
+  **read**), so HA draws an empty flex item and the next chip one gap in. Vitro drew a `mdi:home` chip in the primary color.
+- *Picture-glance.* HA colors its icons with `stateActive()` (`state-on`, white): a sensor's value is active. Vitro used
+  its own `isActive`, which is only `on`/`open`/`home`, so the thermometer was grey (region Δ0.12 to 0.14). At 150 px the
+  title's box is 4 px wide: GeckoView draws the first letter clipped ("F"), and Android's ellipsis drew a lone "…".
+- *Bubble separator.* `h4.bubble-name` has `text-overflow: ellipsis`, but the base card's styles make it `display: flex`
+  (`components/base-card/styles.css` 241 to 246, **read**), and a flex container draws no "…": HA clips "Today and to"
+  at its box. The box was wrong too: LinearLayout measured the name before it counted the line's 14 px end margin, so
+  Vitro's name had 104 of the 150 px where CSS's flex shrink leaves 90.
+- *button-card's tooltip.* `x-census-button-card-js-icon-styles-tooltip`'s island was 22 px taller than HA's card, with
+  "Arm the house" drawn under it. button-card 7.1.1 puts its tooltip in Web Awesome's `<wa-tooltip>`, which HA's page
+  defines and an island page didn't, so its `<span>` drew as a line. The island's check for missing HA elements looks
+  only at `ha-`, `hui-`, `state-` and `more-info-` names, so it never saw it.
+- *Markdown line boxes.* `x-census-markdown-sections-full-width` was 0.8, 1.07, 1.46 and 2.4 px taller than HA's card at
+  its four widths, which is 0.27 CSS px per line (3, 4, 5 and 9 lines). HA's markdown line is 1.6 × 14 = 22.4 CSS px,
+  33.6 device px at 1.5x. Vitro's `inlineView` gave each line box 34. `CssLineBoxSpan` already has the cumulative mode
+  that stacks lines unrounded as GeckoView does, but only the history cards used it.
+
+### What we changed
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `s-chip-entity-entity-unset`, `s-chip-weather-entity-unset` (all widths) | An entity, weather, light or alarm chip with no `entity` drew a default chip | It's an empty flex item, as for a missing entity (`MushroomChipsCardView`, `ENTITY_CHIPS`) | `CoreParityTest.entityChipsWithoutAnEntityDrawNothingButKeepTheirGap` |
+| `x-census-picture-glance-camera-ids-titled` (all widths) | Icons tinted by Vitro's `isActive`, the title cut by Android | Icons follow `HaStateActive`; the caption is a `GeckoCutText` | `CoreParityTest.aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn` |
+| `x-census-bubble-separator-name` (w150) | Ellipsis on a flex `h4`, and the name's box 14 px too wide | The name clips (`GeckoCutText.clip`); the line's end margin is the row's end padding | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` |
+| `x-census-button-card-js-icon-styles-tooltip` (w150, w498) | `wa-tooltip` undefined in the island page | A stand-in with a shadow root and no slot (`WebIslandCardView`) | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
+| `x-census-markdown-sections-full-width` (w150) | Markdown's line boxes rounded one by one | `inlineView`'s `CssLineBoxSpan` is cumulative | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` pass unchanged |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+The 26 failing cases plus every case with a Markdown card (26 more, More Info update notes and two whole views among
+them: 48 cases, 148 cards), on this Mac's `gw_devparity_api29` booted with CI's `-skin 1620x8100`, at the head with the
+fixes above, 2026-12-02 (**verified**): 112 match, 2 borderline, 34 differ. Every Markdown case matches at every width,
+the dialogs and views included, so stacking the lines unrounded broke none.
+
+| Case | CI (152e83266) | Here | Bucket | Cause and fix |
+|---|---|---|---|---|
+| `weather-forecast` | w150 shape 0.09 | match | a | Not the weather card: the w498 apexcharts card above it spilled into its corners (see `day-power-annotated`) |
+| `s-chip-entity-entity-unset`, `s-chip-weather-entity-unset` | all 4 | match | b | Fixed: a chip with no entity is an empty flex item |
+| `x-census-picture-glance-camera-ids-titled` | all 4 | match | b | Fixed: `stateActive` tint, Gecko's cut of the title |
+| `x-census-bubble-separator-name` | w150 text-cut | w150 match; w498 ink 100% | b | Fixed at w150. The new w498 failure is the apexcharts card above it spilling into its crop (`day-power-annotated`) |
+| `x-census-markdown-sections-full-width` | w150 size 2.7 | match | b | Fixed: cumulative line boxes |
+| `x-census-button-card-js-icon-styles-tooltip` | w150, w498 | match | b | Fixed: the `wa-tooltip` stand-in |
+| `x-census-button-card-nav-icon-styles` | all 4 | match | a | Fixed at the head by the trailing `;` (08d2d0211) |
+| `x-census-apexcharts-card-all-series-columns` | w150 | match | a | The same neighbor spill as `weather-forecast` |
+| `x-census-apexcharts-card-boolean-5min-delay` | w150 | w150 match; w498 borderline (ink 15.6%) | a | The same neighbor spill |
+| `x-census-apexcharts-card-day-power-annotated` | w150, w498 | w150 SSIM 0.31; w498 SSIM −0.04, region Δ0.12 | c | The island doesn't spill past a fixed grid cell (below) |
+| `x-census-apexcharts-card-donut-title` | w498 ink 20.4% | the same | c | The island is 1.6 device px taller than HA's card at w498 |
+| `x-census-apexcharts-card-statistics-mean-column` | w150, w498 | w498 ink 15.1%, SSIM 0.08 | c | The island draws other statistics columns than HA's page |
+| `x-census-button-card-blank`, `-icon-name-size`, `-legacy-action-style-list`, `-legacy-style`, `-select-highlight`, `-states-size` | size 2.7 at w324 or w672; ink at w150, w498 | the same | c | Native button-card is 1.5 to 2.7 px shorter than HA's |
+| `x-census-entities-named-rows-cardmod`, `x-census-vertical-stack-markdown-glance-cardmod`, `x-census-horizontal-stack-of-vertical-stacks` | all 4 | the same | c | card_mod's `border-left` on a built-in card isn't drawn; and the weight of "Humidity" |
+| `x-census-horizontal-stack-lights-icon-name` | w150 | the same | c | The light card under its dial's 100 px minimum |
+| `x-census-markdown-titled-sections-full-width` | all 4 | the same | c | Markdown tables at a narrow width; list and table rows a px or two apart |
+| `x-census-mini-graph-card-thresholds-extrema-style` | w150, w498 | the same | c | The island is 16 px taller, its graph lower |
+| `x-census-mushroom-title-cardmod-subtitle` | w150, w498 | the same | c | `vw` in an island page is the island's width |
+
+No case was a reference bug (d).
+
+### What's left (c)
+
+- **An island's card that runs past a fixed grid cell** (`day-power-annotated` at w150 and w498; through its neighbors, the
+  CI failures of `weather-forecast`, `all-series-columns` and `boolean-5min-delay` at w150, and this run's
+  `bubble-separator-name` at w498). `grid_options.rows: 8` gives a 504 px cell. The card holds a 430 px ApexCharts chart
+  (`apex_config.chart.height`), its header and its legend, and HA's `ha-card` grows past the cell, legend and fill drawn
+  over the next row. Vitro's island is the cell's height, so the legend is cut and the next row shows the page. The
+  island reports how far its card runs past its end across (`overflowEnd`, #1296) but not down. Likely files:
+  `WebIslandCardView.kt` (`overflowEndCss`, `applyOverflow`, `pageParams`), the island page's overflow report, and
+  `IslandSpill.kt` for what such a spill paints onto the native cards under it.
+- **apexcharts-card's island at w498** (`donut-title`): HA's card is 450.93 px (676.4 device px) and the island 678
+  device px, so the legend sits a px lower (ink 20.4%, mostly legend text, which an island's text gates don't
+  exclude). Every apexcharts island at w498 is 1 to 1.6 device px taller than HA's card while the w150 ones round to
+  it. HA's section is 497.8 px wide and Vitro's 498. Cause not read.
+- **apexcharts-card's statistics** (`statistics-mean-column`, w498): HA's page draws one mean column at about 17:30, the
+  island two smaller ones at about 13:30 and 00:30. The 5-minute statistics come from the fake's history, so the
+  island's `recorder/statistics_during_period` request (its start, end or period) likely differs from HA's page on the
+  device. The host harness matched this case. Likely files: the island's WebSocket bridge (`WebIslandCardView`'s
+  `callWs`), the fake's statistics (`tools/perf/fakeha.py`), the held clock in the island page (`heldClockScript`).
+- **Native button-card's height** (six cases): HA's card is the padding (4% of the width each way), a 1 px border each
+  way and 71.97 px of content for a 50 px icon and a 16.8 px name. Vitro's is 1.5 to 2.7 px shorter at every width:
+  its name's text box is 20.67 px, its padding rounds down to whole device px, and its total holds one border's
+  worth (for example `icon-name-size` at w672: HA 127.07, Vitro 124.67). Fails the 2 px size gate at w324 or w672, and the
+  25 px icon of `states-size` lands a device px off (ink 17 to 21%). Read from the dumps only. Likely files:
+  `ButtonCardView.kt` (`onMeasure`, `cardPadding`), `ButtonCardGrid.kt`, and button-card 7.1.1's `styles.ts`
+  (`ha-card { line-height: normal }`, `#img-cell`, the vertical layout's grid rows).
+- **card_mod `border-left` on built-in cards** (three cases, all four widths): `ha-card { border-left: 4px solid … }`.
+  Built-in cards stay native for card_mod they can't draw (`CardCompat`: "the island can't draw built-in cards yet"),
+  and `border-left` isn't in `CARD_PROPERTIES`, so Vitro draws the theme's 1 px border on every side. HA's content
+  also moves 3 px right and is 3 px narrower, which reflows the 150 px stacks ("H u m i d it y"). The weight of
+  "Humidity" (−10.3%) is a second difference: `ha-card { font-weight: bold }` plus `**Humidity**` is `bolder`, 900,
+  which Vitro's cascade computes (`MarkdownCss`); which face each side draws at 900 isn't read. Likely files:
+  `CardSurface.kt` (one uniform border today), `CardCompat.kt`, `VitroSupport.CARD_PROPERTIES`.
+- **The light card in a 63 px slot** (`horizontal-stack-lights-icon-name`, w150): HA keeps the dial at its 100 px
+  minimum (`#slider { min-width: 100px }`) and lets it overflow the card, and the name's words stay whole ("Dining"
+  overflows). Vitro clips the dial at the card and breaks "Din / ing". Likely files: `ExtendedCoreCards.kt`
+  (`LightCardView`, `BrightnessDialView`), the card's clip, and `cssWrap` with a longest-word width as button card has
+  (d065d76e8).
+- **Markdown at narrow widths** (`markdown-titled-sections-full-width`): at 150 px HA keeps each word in a table cell
+  whole and clips the table at the card ("Targe"), where Vitro breaks inside words ("Targ et", "Bedroo m") and grows
+  42.7 px. At every width the table's columns are a few px wider in Vitro, and list and table rows sit a px or two from
+  HA's (ink 33%). Likely file: `MarkdownRenderer.kt` (table layout, min-content of cells).
+- **mini-graph-card's island on GeckoView** (`thresholds-extrema-style`): the island is 16 px taller than HA's card at
+  both widths, with the graph that much lower; the extrema block matches. The host harness matched it, so it's
+  GeckoView's island page. Cause not read.
+- **`vw` in an island** (`mushroom-title-cardmod-subtitle`): `font-size: clamp(30px, 6vw, 44px)` is 44 px on HA's page
+  (6% of the 1080 px canvas) and 30 px in the island, whose viewport is the card. The census note saw this coming.
+  Likely files: `WebIslandCardView.kt` (its page's viewport, or `vw` in card_mod sheets rewritten to the dashboard's
+  width).
+
+### How to reproduce
+
+```sh
+for n in 0 2 3 4 5 6 7 8 9 10; do gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-$n -D <dir>/vitro-parity-$n; done
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<a port of your own>
+emulator -avd <avd> -port <port> -skin 1620x8100 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -timezone America/Chicago &
+./gradlew --no-daemon --max-workers=2 :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=arm64-v8a
+node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \
+  --out <out> --cases-file <the cases above, one a line>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<out>
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+  '-PvitroParityCases=x-census-entities-named-rows-cardmod,x-census-mushroom-entity-cardmod-horizontal-stripe' -PvitroParityRoutes=<routes.json>
+```
+
+On this Mac, `device.mjs`'s framework restart was replaced by `setprop ctl.restart zygote` for the run (a local edit
+to `lib/emulator.mjs`, reverted after), as earlier runs here did.
+
+### Tests
+
+| What | Where |
+|---|---|
+| An entity, weather, light or alarm chip with no entity is 0 × 0 and the next chip starts one gap in | `CoreParityTest.entityChipsWithoutAnEntityDrawNothingButKeepTheirGap` |
+| Picture-glance tints a sensor white and an `off` door grey; its 4 px title shows its text clipped, with no "…" | `CoreParityTest.aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn` (native graphics) |
+| A separator's long name clips in 90 of 150 px with no ellipsis; the line keeps 14 px from the end | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` (native graphics) |
+| The island page defines `wa-tooltip` with a shadow root and no slot | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
+| Markdown's own tests with cumulative line boxes | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` |
