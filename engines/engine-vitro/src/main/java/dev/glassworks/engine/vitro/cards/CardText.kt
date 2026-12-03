@@ -4,7 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.Context
 import android.text.TextUtils
+import android.util.TypedValue
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -37,6 +39,21 @@ internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, co
  * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
  */
 internal fun extLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+        textSize = sp
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        includeFontPadding = false
+    }
+
+private fun spToPx(context: Context, sp: Float): Float =
+    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
+
+/**
+ * A text at [sp]: a [GeckoCutText] when [cut], for an HA element that's `white-space: nowrap; overflow: hidden;
+ * text-overflow: ellipsis`, so its one line ends where GeckoView cuts it.
+ */
+internal fun graphLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
     (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
         textSize = sp
         setTextColor(color)
