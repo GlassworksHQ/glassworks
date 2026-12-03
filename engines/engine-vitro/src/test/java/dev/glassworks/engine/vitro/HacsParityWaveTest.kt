@@ -509,6 +509,56 @@ class HacsParityWaveTest {
     }
 
     @Test
+    fun autoEntitiesGlobListsItsMatchesInHassStatesOrder() {
+        // auto-entities 1.16.1 filters Object.keys(hass.states): the order HA added the entities, not their ids' order
+        // (x-census-auto-entities-glob-titled: temperature, power, battery).
+        val st = EntityStore()
+        st.applyCompressedEvent(
+            JSONObject(
+                """{"a": {"sensor.sensor_temperature": {"s": "21.42", "a": {"friendly_name": "Temperature"}},
+                    "light.kitchen": {"s": "on", "a": {"friendly_name": "Kitchen"}},
+                    "sensor.sensor_power": {"s": "1234.5", "a": {"friendly_name": "Power"}},
+                    "sensor.sensor_battery_low": {"s": "12", "a": {}}}}""",
+            ),
+        )
+        val glob = JSONObject("""{"filter": {"include": [{"entity_id": "sensor.*"}]}}""")
+        fun ids(raw: JSONObject) = AutoEntitiesFilter.evaluate(raw, st.ordered(), st::get).map { it.entityId }
+        assertEquals(listOf("sensor.sensor_temperature", "sensor.sensor_power", "sensor.sensor_battery_low"), ids(glob))
+        // One removed and added again goes last, as in hass.states.
+        st.applyCompressedEvent(JSONObject("""{"r": ["sensor.sensor_temperature"]}"""))
+        st.applyCompressedEvent(JSONObject("""{"a": {"sensor.sensor_temperature": {"s": "21.5", "a": {}}}}"""))
+        assertEquals(listOf("sensor.sensor_power", "sensor.sensor_battery_low", "sensor.sensor_temperature"), ids(glob))
+        // A sort still orders them.
+        assertEquals(
+            listOf("sensor.sensor_battery_low", "sensor.sensor_power", "sensor.sensor_temperature"),
+            ids(JSONObject("""{"filter": {"include": [{"entity_id": "sensor.*"}]}, "sort": {"method": "entity_id"}}""")),
+        )
+        // `name` matches the friendly_name attribute alone: an entity without one has none ("Sensor battery low" is
+        // only the name Vitro makes up from its id).
+        assertEquals(emptyList<String>(), ids(JSONObject("""{"filter": {"include": [{"name": "Sensor battery low"}]}}""")))
+        assertEquals(listOf("sensor.sensor_power"), ids(JSONObject("""{"filter": {"include": [{"name": "Pow*"}]}}""")))
+    }
+
+    @Test
+    fun autoEntitiesGlobIsTheRegexAutoEntitiesBuilds() {
+        // match.ts: `*` becomes `.*`, anchored, and nothing else is escaped, so a glob's dot matches any character.
+        assertTrue(AutoEntitiesFilter.matchValue("sensor.*", "sensor.sensor_power"))
+        assertTrue(AutoEntitiesFilter.matchValue("sensor.a*", "sensor_a_temp"))
+        assertTrue(AutoEntitiesFilter.matchValue("*_temp", "sensor.a_temp"))
+        assertFalse(AutoEntitiesFilter.matchValue("sensor.*", "binary_sensor.door"))
+        // Regex syntax in a glob is regex syntax: `[ab]` is a class.
+        assertTrue(AutoEntitiesFilter.matchValue("sensor.[ab]_*", "sensor.b_temp"))
+        // A glob that isn't a valid regex matches nothing, and under `not` never matches everything.
+        assertFalse(AutoEntitiesFilter.matchValue("sensor.(*", "sensor.(x"))
+        val st = store(entity("sensor.a_temp", "20"))
+        assertTrue(
+            AutoEntitiesFilter.evaluate(
+                JSONObject("""{"filter": {"include": [{"domain": "sensor", "not": {"entity_id": "sensor.(*"}}]}}"""), st.ordered(), st::get,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun autoEntitiesValueRulesAndCardsParam() {
         val temps = listOf(
             entity("sensor.a_temp", "19.5", "device_class" to "temperature"),

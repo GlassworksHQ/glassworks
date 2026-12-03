@@ -2214,6 +2214,10 @@ internal fun mediaProgressFraction(s: EntityState?, nowMs: Long = VitroClock.now
  * `group`, and the `not` / `or` / `and` combinators. Values are exact, `*` globs, `/regex/`, or a comparison
  * (`< 5`, `>= 20`, `!= off`, `== on`). A rule with a key Vitro can't evaluate (`area`, `device`, `integration`,
  * `label`, `template`, …) matches nothing, so an include never widens to everything.
+ *
+ * As auto-entities 1.16.1 does (`src/main.ts`, `src/filter.ts`, `src/match.ts`): each include rule walks every
+ * entity in the order HA's frontend holds them in `hass.states` ([EntityStore.ordered]), so its matches come in that
+ * order until a `sort` says otherwise; and an entity HA has no state for never matches a rule.
  */
 object AutoEntitiesFilter {
     /** One matched entity and the `options` its include rule gives its row or card. */
@@ -2222,6 +2226,7 @@ object AutoEntitiesFilter {
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
     internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
 
+    /** [states] in HA's `hass.states` order ([EntityStore.ordered]): unsorted matches keep it. */
     fun evaluate(raw: JSONObject, states: Collection<EntityState>, lookup: (String) -> EntityState?): List<Match> {
         val out = ArrayList<Match>()
         // Plain `entities:` first, as auto-entities lists them.
@@ -2236,7 +2241,8 @@ object AutoEntitiesFilter {
         val filter = raw.optJSONObject("filter") ?: JSONObject()
         val include = rules(filter.optJSONArray("include"))
         val exclude = rules(filter.optJSONArray("exclude"))
-        val ordered = states.sortedBy { it.entityId }
+        // Not sorted: auto-entities filters `Object.keys(hass.states)`, in the order HA added them.
+        val ordered = states.toList()
         for (rule in include) {
             val opts = rule.optJSONObject("options")
             var ruleMatches = ordered.filter { matches(rule, it, lookup) }.map { Match(it.entityId, opts) }
@@ -2263,7 +2269,9 @@ object AutoEntitiesFilter {
                 "domain" -> matchValue(v, s.domain)
                 "entity_id" -> matchValue(v, s.entityId)
                 "state" -> matchValue(v, s.state)
-                "name" -> matchValue(v, s.friendlyName)
+                // The `friendly_name` attribute itself (`entity.attributes?.friendly_name`): an entity without one
+                // has no name to match, never the one Vitro makes up from its id.
+                "name" -> matchValue(v, s.attributes["friendly_name"] as? String)
                 "attributes" -> (v as? JSONObject)?.let { attrs ->
                     attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeString(s, a)) }
                 } ?: false
@@ -2304,8 +2312,16 @@ object AutoEntitiesFilter {
     private fun isPattern(v: Any?): Boolean {
         if (v !is String) return v is Number || v is Boolean
         if (v.length >= 2 && v.startsWith("/") && v.endsWith("/")) return runCatching { Regex(v.substring(1, v.length - 1)) }.isSuccess
+        if ('*' in v) return globRegex(v) != null
         return true
     }
+
+    /**
+     * A `*` glob as auto-entities' matcher turns it into a regex: `*` becomes `.*`, anchored at both ends, and
+     * nothing else is escaped (its `.replace(/\./g, ".")` leaves a dot a dot, so `sensor.*` is `/^sensor..*$/`).
+     * Null when that isn't a valid regex, which auto-entities can't build either.
+     */
+    internal fun globRegex(glob: String): Regex? = runCatching { Regex("^" + glob.replace("*", ".*") + "$") }.getOrNull()
 
     /** An attribute as text, `a:b` reaching into a nested map. */
     private fun attributeString(s: EntityState, key: String): String? {
@@ -2349,10 +2365,7 @@ object AutoEntitiesFilter {
                 }
             }
         }
-        if ('*' in p) {
-            val re = p.split('*').joinToString(".*") { Regex.escape(it) }
-            return Regex("^$re$").matches(value)
-        }
+        if ('*' in p && globRegex(p)?.containsMatchIn(value) == true) return true
         return value == p
     }
 
@@ -2390,7 +2403,8 @@ object AutoEntitiesFilter {
             return when (method) {
                 "domain" -> m.entityId.substringBefore('.')
                 "entity_id" -> m.entityId
-                "name", "friendly_name" -> s?.friendlyName ?: m.entityId
+                // `attributes.friendly_name || entity_id.split(".")[1]` (auto-entities' `src/sort.ts`).
+                "name", "friendly_name" -> (s?.attributes?.get("friendly_name") as? String)?.ifEmpty { null } ?: m.entityId.substringAfter('.')
                 "state" -> s?.state
                 "attribute" -> s?.let { attributeString(it, attribute) }
                 "last_changed" -> s?.lastChanged?.toString()
@@ -2477,7 +2491,7 @@ class AutoEntitiesCardView(
      * page stays), the card draws what it matched as it can.
      */
     fun refresh() {
-        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.all().values, ctx.store::get)
+        val matches = AutoEntitiesFilter.evaluate(config.raw, ctx.store.ordered(), ctx.store::get)
         val sig = matches.joinToString("\n") { it.entityId + "|" + (it.options?.toString() ?: "") }
         if (sig == signature) return
         signature = sig

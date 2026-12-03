@@ -78,6 +78,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 
 ### Fixed
+- **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
+  auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
+  matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
+  than Home Assistant draws them. A picture entity card with its name and state hidden now has a name for screen
+  readers, its entity, as in Home Assistant.
 - **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
   names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
   the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,

@@ -5966,9 +5966,15 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdActionFor(config.raw, eid), eid)
             bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+            // hui-picture-entity-card labels nothing itself: what a screen reader reads is its footer, and without one
+            // (`show_name` and `show_state` both off) hui-image's picture, whose `alt` is the card's
+            // `entity` id. The warning that replaces the picture names itself.
+            val bareEntityPicture = config.type == "picture-entity" && !showName && !showState
             observe(eid) { s ->
                 // hui-picture-entity-card: hui-warning instead of the picture while the entity doesn't exist.
-                if (config.type == "picture-entity" && showEntityNotFound(eid, s)) return@observe
+                val notFound = config.type == "picture-entity" && showEntityNotFound(eid, s)
+                if (bareEntityPicture) contentDescription = if (notFound) null else config.entity
+                if (notFound) return@observe
                 applyStateFilter(s)
                 // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
                 if (glance) {

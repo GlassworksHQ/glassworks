@@ -1,0 +1,86 @@
+{
+ "title": "Census shape: a titled entities card of named switch rows, header toggle off (7 cards in 5 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.switch_on": "on",
+  "switch.switch_off": "off",
+  "switch.switch_outlet_on": "on"
+ },
+ "card": {
+  "type": "entities",
+  "title": "Outlets",
+  "show_header_toggle": false,
+  "entities": [
+   {
+    "entity": "switch.switch_on",
+    "name": "Heater"
+   },
+   {
+    "entity": "switch.switch_off",
+    "name": "Fountain"
+   },
+   {
+    "entity": "switch.switch_outlet_on",
+    "name": "Lights"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   },
+   "switch.switch_off": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   },
+   "switch.switch_outlet_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "outlet",
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_off",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_outlet_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

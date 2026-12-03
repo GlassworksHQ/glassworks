@@ -7009,3 +7009,213 @@ on the WSL build host (2026-12-02, **verified**):
 
 - The device run hasn't drawn the five masonry cases. That GeckoView draws them 265.3 px tall, as Vitro does, is
   **untested**; it follows from #1282's tile height and four tiles in one column.
+## Cases from the census sample's common shapes (2026-12-02)
+
+### Question
+
+The branch sweep (`s-*`) sets one config field at a time. Real dashboards set several at once, nest cards and theme
+them, and that's where earlier misses hid: a Mushroom template card with no icon, an island in a stack-in-card that
+ignored card_mod. Which option combinations do real dashboards use most on the cards Vitro draws, and does the corpus
+have them?
+
+### How we got here
+
+The island census's community sample (`tools/vitro-census/sample-manifest.json`) is the only record of real configs
+the project keeps, so the shapes come from it. A shape is a card's type and the set of keys it sets, with a nested
+object's own keys (`severity{green,red,yellow}`), a row list's key sets (`entities=[{entity,name}]`), `card_mod` as
+one key, and for a container the set of its cards' shapes, so the nesting depth is part of it. Tap, hold and
+double-tap actions and `view_layout` are left out: they don't change the drawing, and the sweep skips them too.
+
+The first ranking took "native" from `CensusLocalTest`, the census's verdict, and drafted 40 cases. The routes dump
+then sent 12 of them to HA's frontend: a gauge's `unit`, a sensor card's `line_color`, `vertical-stack-in-card`,
+`input_datetime` and `input_text` rows, an auto-entities `area` rule, a camera tile. `CensusLocalTest` only asks
+whether a card goes to an island. It never sees the view-level fallback (`webFallbackReason`) that `ParityRoute`
+checks first, so it counts 2,334 configs as native where the strict rule draws 1,557. The ranking was redone with
+the strict rule itself: each config was written as a temporary case into a throwaway detached worktree, routed by
+`ParityRoutesDumpTest`, and the worktree was removed (**verified**, 2026-12-02).
+
+### What we did
+
+| Step | Configs | Shapes |
+|---|---|---|
+| The pinned sample as fetched (92 files; `Shah-Home/automation` is gone, as in [the census note](vitro-island-census.md)), census.py's walk, folders with 5 or more cards | 3,772 | |
+| Routed natively by the strict rule (1,431 go to an island, 784 to HA's frontend) | 1,557 | |
+| Drawable by the harness: core cards and the community cards `cards.json` pins (custom:button-card, the largest left out, isn't pinned) | 1,340 | |
+| Standalone: not the inner card of auto-entities or entity-filter | 1,290 | 340 |
+| Already in the corpus (any card at any depth of any case, before this change) | 466 | 57 |
+
+From the shapes left, the cases take every shape with 6 or more configs, the 5-config shapes seen in 2 or more
+dashboards, and the most common grid shape (4 configs) so a grid is among the nestings. Left out: `vertical-stack` with
+no cards (12 configs: an empty `cards` or an `!include`) and entities cards with no `entities` (11 and 4), which HA
+shows as config errors; `picture-entity` with `camera_view: live` (6 in 2 dashboards), whose video the harness can
+only mask by hand; and the five 5-config shapes from a single dashboard. No `vertical-stack-in-card` config in the
+sample routes natively ("Vitro keeps the inner cards' borders and gaps"), so none of the 38 has one.
+
+Each shape is rebuilt in `combos.py` (`x-census-<shape>`, on the S1) with the matrix's made-up entities, a few
+made-up helpers on a "House" device and a camera showing the fixture picture. Names, texts and card_mod sheets are
+new; nothing from the sample is in the repo but these counts.
+
+| Shape | Configs | Dashboards | Case (`x-census-…`) |
+|---|---|---|---|
+| tile: color, icon, name | 26 | 1 | `tile-color-icon-name` |
+| entities: entity rows, header toggle off | 21 | 3 | `entities-rows-no-header-toggle` |
+| entity-button: icon, name | 18 | 3 | `entity-button-icon-name` |
+| vertical-stack: card_mod markdown over a card_mod glance | 16 | 1 | `vertical-stack-markdown-glance-cardmod` |
+| picture-entity: camera, no name, no state | 15 | 1 | `picture-entity-camera-bare` |
+| tile: icon, name | 13 | 2 | `tile-icon-name` |
+| entities: entity ids, title, header toggle off | 13 | 6 | `entities-ids-titled-no-header-toggle` |
+| picture-entity: camera, no state | 13 | 1 | `picture-entity-camera-no-state` |
+| glance: rows with icon and name, title, no state | 13 | 2 | `glance-icons-titled-no-state` |
+| entities: named rows, title, `grid_options` full width | 12 | 1 | `entities-sections-full-width` |
+| button: no entity, icon, name, no state, `grid_options` 6×2 | 12 | 1 | `button-no-entity-grid` |
+| light: icon, name | 12 | 2 | `light-icon-name` |
+| glance: card_mod, columns, named rows, no icons | 11 | 1 | `glance-cardmod-columns-no-icons` |
+| markdown: title, `grid_options` full width | 11 | 1 | `markdown-titled-sections-full-width` |
+| entities: named rows, header toggle off | 10 | 5 | `entities-named-rows-no-header-toggle` |
+| entities: entity rows, title | 10 | 4 | `entities-rows-titled` |
+| glance: rows with icon and name, title | 10 | 1 | `glance-icons-titled` |
+| entities: rows with last-changed and state color | 9 | 1 | `entities-last-changed-state-color` |
+| picture-entity: camera, name, no state | 9 | 1 | `picture-entity-camera-named-no-state` |
+| picture-entity: entity alone | 9 | 3 | `picture-entity-camera` |
+| entities: entity rows, title, header toggle off | 8 | 3 | `entities-rows-titled-no-header-toggle` |
+| tile: visibility | 8 | 1 | `tile-visibility` |
+| entities: named rows, card_mod | 8 | 1 | `entities-named-rows-cardmod` |
+| Mushroom template: vertical, fill_container, icon color | 8 | 1 | `mushroom-template-vertical-fill` |
+| entities: named rows, title, header toggle off | 7 | 5 | `entities-named-rows-titled-no-header-toggle` |
+| history-graph: named, 48 h, title, `grid_options` full width | 6 | 1 | `history-graph-timeline-48h-sections-full-width` |
+| Bubble Card button: switch, state, attribute, empty `button_action` | 6 | 1 | `bubble-button-switch-attribute` |
+| horizontal-stack of vertical-stacks (card_mod markdown and glance) | 6 | 1 | `horizontal-stack-of-vertical-stacks` |
+| entities: rows with icon and name, title, header toggle off | 6 | 2 | `entities-icon-name-rows-titled-no-header-toggle` |
+| Mushroom template: card_mod and color templates, vertical, features_position | 6 | 1 | `mushroom-template-cardmod-color-vertical` |
+| history-graph: named, hours_to_show, title | 5 | 3 | `history-graph-named-titled-24h` |
+| sensor: graph, detail, hours_to_show, name | 5 | 2 | `sensor-graph-detail-24h` |
+| heading: heading_style, icon | 5 | 2 | `heading-title-icon` |
+| auto-entities: an `include` filter into a titled entities card | 5 | 2 | `auto-entities-glob-titled` |
+| horizontal-stack of light cards with icon and name | 5 | 2 | `horizontal-stack-lights-icon-name` |
+| horizontal-stack of light cards | 5 | 2 | `horizontal-stack-lights` |
+| conditional: a card_mod Mushroom template card | 5 | 2 | `conditional-mushroom-template-cardmod` |
+| grid: tiles with color, icon, name | 4 | 1 | `grid-tiles-color-icon-name` |
+
+### Result
+
+All 38 route natively (`ParityRoutesDumpTest`), and the capture drew every one on the fake HA. On the host
+(`vitro-parity-generated`'s task with `-PvitroParityCases` set to the 38, `GW_VITRO_ISLAND_E2E=1`, 2026-12-02,
+**verified**), 36 match HA and 3 checks fail:
+
+| Case | What fails |
+|---|---|
+| `x-census-auto-entities-glob-titled` | Vitro draws the title and no rows (82 px tall, HA 219): the `entity_id: "sensor.*"` pattern matches nothing in Vitro, though the strict rule claims the card |
+| `x-census-markdown-titled-sections-full-width` | Vitro's card is 14.5 px taller than HA's (headings, a list and a table under a title) |
+| `x-census-picture-entity-camera-bare` (a11y) | With `show_name: false` the picture card has no accessible name, on the card and in its More Info view |
+
+None is in `open.json`, `baseline.json` or `a11y-open.json` yet, and no gate was changed. They're for the batch that
+triages them. With the 38 cases the corpus has 97 of the 340 native shapes, covering 857 configs (466 before). The top
+of what's left is the shapes set aside above.
+
+### How to reproduce
+
+`tools/vitro-census/shapes.py` does the grouping and the scratch-worktree routing (it refuses to write into the
+checkout it runs from):
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
+(cd /tmp/census-scratch && ./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*'     '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+python3 tools/vitro-census/shapes.py rank ~/census-sample --skip x-census-   # the ranking before these cases
+python3 tools/vitro-parity/combos.py --list | grep x-census          # the 38 cases
+./gradlew :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityCases='x-census-*' -PvitroParityRoutes=/tmp/routes.json
+tools/vitro-parity/run.sh --refresh --cases 'x-census-*'
+GW_VITRO_ISLAND_E2E=1 ./gradlew :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*' -PvitroParityCases='x-census-*'
+```
+
+## The census cases' three failures, traced (2026-12-02)
+
+### Question
+
+The census cases above left three checks failing on the host: an auto-entities card with an `entity_id: "sensor.*"`
+include drew its title and no rows (82 px tall, HA 219), a titled Markdown card in a full-width sections slot was
+14.5 px taller than HA's, and a camera `picture-entity` with `show_name: false` and `show_state: false` had no
+accessible name, on the card and with its More Info open. Each looked like a Vitro bug. Which part of each was one?
+
+### How we got here
+
+**auto-entities.** The first guess was the glob: Vitro escaped everything but `*`, and the filter sorted its matches
+by entity id. Reading auto-entities 1.16.1 (the release `tools/vitro-parity/cards.json` pins; `src/match.ts`,
+`src/filter.ts`, `src/main.ts`, `src/sort.ts`) showed three real differences, but none of them explains *no* rows:
+`sensor.*` matches the same three sensors either way. The reference did: its `states` was `{}`. The capture keeps
+the states of the entities a config names (`referencedEntities`), and a glob names none, so Vitro's store was empty.
+On a panel that never happens, because Vitro subscribes a view with auto-entities to every entity
+(`CardRouter.followsAllEntities`), so most of the 136 px was a capture gap (**verified**, 2026-12-02: the old
+reference, then a recapture with 3 states, the PNG byte for byte the same). What auto-entities does, and Vitro
+didn't (**read**, auto-entities 1.16.1):
+
+| Rule | auto-entities 1.16.1 | Vitro before |
+|---|---|---|
+| Order of an include's matches | `Object.keys(hass.states)`: the order HA added them (an entity removed and added again goes last) | sorted by entity id |
+| A `*` glob | `*` becomes `.*`, anchored, nothing else escaped (`.replace(/\./g, ".")` is a no-op), so a dot is any character and `[ab]` is a class | every other character escaped |
+| `name` | `entity.attributes?.friendly_name`: an entity without one has no name to match | Vitro's display name, made up from the id |
+| Sort by `name` | `friendly_name \|\| entity_id.split(".")[1]` | the made-up name |
+| An entity with no state | never matches a rule (`get_filter` needs `hass.states[id]`) | the same, since Vitro filters its store |
+
+HA's reference drew the three sensors in the fixture's order (temperature, power, battery), not the id order Vitro
+used.
+
+**Markdown.** HA's `ha-markdown` sheet at the pinned frontend (20261125.1, the chunk with `--markdown-table-padding-block`)
+is the one `MdCascade.HA` copies, rule for rule, apart from parts Vitro doesn't draw (`ha-alert`, `svg`, checkbox
+items, `div:has(>table){overflow:auto}`), so no margin is wrong. The harness's per-text `dy` put the drift in every
+block: +1.8 px after the h2, +0.28 px per list line, +1.9 px around the h3, +2.94 px per table row, and a probe test
+of the card's views at 1.5x showed where the rows went. A pipe table is `border-collapse: collapse` with 1 px cell
+borders. Each cell box took its whole border on both sides as padding (`(3.5 + 1) × 1.5 = 7` device px) and drew it,
+and `MdTableView` put the 2 device px collapse width between rows as well, so every shared border counted three times:
+33.33 CSS px a row against HA's 30.39 (22.4 + 2 × 3.5 + 1). In the collapsed model Chromium and Gecko both give a
+cell half of each border it shares. A collapsed table's cells now take their padding alone and the table draws the
+shared lines once: 30.67 px a row, the 0.27 px over HA being the line box in whole device px (**verified**, 2026-12-02).
+
+That left 6.5 px. Swapping Blink's `line-height: normal` (Roboto's 1.17 em hhea line) into `CssLineBoxSpan.normalLine`
+for one throwaway run (reverted) made the case match at 1.1 px (**verified**, 2026-12-02). So the rest is the
+headings: HA sets `h1…h6 { line-height: initial }`, and Vitro lays `normal` out as GeckoView does on Android's Roboto,
+a 1.32 em OS/2 typo line: a 20 px h2 is 26.67 CSS px there and 23.44 in Chromium, a 16.38 px h3 21.33 and 19.19.
+That's the choice `markdown-basic` and `markdown-img-natural` record in `baseline.json` (7.7 and 3.2 px), not a bug.
+
+**picture-entity.** `hui-picture-entity-card` at the pinned frontend sets no `aria-label` or `title` (its clickable
+`.image-container` has `tabindex` and a `role` of `"0"`, nothing else). What a screen reader names is the footer
+when it shows and otherwise `hui-image`'s still, `<img alt=${this.entity}>`: the card's entity id (**read**, chunk
+`98046`, `hui-image` in chunk `83079`). The live player's `Preview of the … camera.` is only for `camera_view: live`.
+Vitro now names a picture-entity card with no footer after its entity id, and leaves the name off while the
+"Entity not found" warning, which names itself, is in its place. More Info's walk failed on the same card behind the
+dialog, so the one fix covers both.
+
+### What changed
+
+- The capture (`tools/vitro-parity/capture.mjs`, `lib/states.mjs`): a config with auto-entities keeps every state the
+  page held, in the page's `hass.states` order (`followsAllEntities`, `snapshotStates(…, pageOrder)`); every other
+  case keeps its sorted, referenced states. `x-census-auto-entities-glob-titled` was recaptured.
+- `EntityStore.ordered()`: the entities in the order they first arrived. auto-entities and the matched-rows fallback
+  check read it, and `AutoEntitiesFilter` keeps that order, builds globs and matches `name` as auto-entities does.
+- `MarkdownRenderer`: a collapsed table's cells take no borders of their own.
+- `PictureCardView`: the bare picture-entity card's name.
+
+### Result
+
+Host, the 38 `x-census-*` cases (`vitro-parity-generated`'s task, `GW_VITRO_ISLAND_E2E=1`, `--no-daemon
+--max-workers=2`, with `VitroA11yCorpusTest`, 2026-12-02, **verified**): 37 match HA and the a11y walk passes.
+`x-census-markdown-titled-sections-full-width` is down from 14.5 to 6.5 px and still fails: what's left is GeckoView's
+`line-height: normal` above. It isn't in `baseline.json`; whether to record it there, as for `markdown-basic`, is the
+maintainer's call. The device run, which judges GeckoView, hasn't seen any of these cases yet (**untested**).
+
+### How to reproduce
+
+```sh
+# auto-entities' source at the pinned release (MIT), read only
+gh api 'repos/thomasloven/lovelace-auto-entities/contents/src/match.ts?ref=v1.16.1' --jq .content | base64 -d
+# the recapture: collect, then capture, for the one case
+node tools/vitro-parity/capture.mjs prepare --cases x-census-auto-entities-glob-titled
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  -PvitroParityCases=x-census-auto-entities-glob-titled -PvitroParityCollect=true
+node tools/vitro-parity/capture.mjs capture --cases x-census-auto-entities-glob-titled
+# the 38 cases
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*' '-PvitroParityCases=x-census-*'
+```

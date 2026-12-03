@@ -946,8 +946,9 @@ class WebFallbackTest {
         val garage = EntityState("cover.garage", "closed", mapOf("friendly_name" to "Garage"))
         fun reason(vararg states: EntityState) = WebFallback.matchedRowsReason(view, IslandScripts.ANY, states.toList()) { id -> states.firstOrNull { it.entityId == id } }
         assertNull(reason(lamp))
+        // The matches keep the states' order (HA's `hass.states`, where the lamp came first): the cover is the second row.
         assertEquals(
-            "a row `custom:auto-entities` matched: `entities` `entities[0]` (a `cover` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
+            "a row `custom:auto-entities` matched: `entities` `entities[1]` (a `cover` entity) isn't drawn natively: HA draws this domain's row with its own control or picture",
             reason(lamp, garage),
         )
         // The cover gone again: native again (nothing is remembered).

@@ -43,7 +43,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
 import { parseArgs, pick } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { applyEntityEvent, unmetExpectations } from './lib/states.mjs';
+import { applyEntityEvent, followsAllEntities, snapshotStates, unmetExpectations } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, referencedAreas } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
@@ -644,11 +644,6 @@ async function newPage(browser, frame, dark, now, cardModUrl, tz, fonts) {
   return { ctx, page, states, images, graphs };
 }
 
-/** A deep copy of the states of [ids] (sorted), as the page holds them right now. */
-function snapshotStates(states, ids) {
-  return JSON.parse(JSON.stringify(Object.fromEntries([...ids].sort().filter((id) => states[id]).map((id) => [id, states[id]]))));
-}
-
 /** The element HA renders a card type as: hui-tile-card, or the custom element's own name. */
 /**
  * The element HA's page shows for a card: its `hui-<type>-card`, a custom card's own tag, or HA's error card for a type
@@ -1080,6 +1075,8 @@ async function capture() {
             }, resources.map((r) => new URL(r.url, creds.origin).toString()));
           }
           const config = c.card ?? c.view_config ?? JSON.parse(readFileSync(join(corpusRoot, 'dashboards', `${c.dashboard}.json`), 'utf8'));
+          // A config with auto-entities keeps every state the page held, in its order (followsAllEntities).
+          const allStates = followsAllEntities(config);
           const outDir = join(refs, frame.id);
           mkdirSync(outDir, { recursive: true });
           let info, stable, clip, slots, png, texts, templates, ids, drawnStates, drawn, display, drawnGraphs, loadedAtShot, mode;
@@ -1099,7 +1096,8 @@ async function capture() {
             if (c.transition && fakeMode && !statesBefore) {
               const before = referencedEntities(config, states);
               for (const id of Object.keys(c.transition.states)) before.add(id);
-              statesBefore = snapshotStates(states, before);
+              if (allStates) for (const id of Object.keys(states)) before.add(id);
+              statesBefore = snapshotStates(states, before, allStates);
               if (c.card && info.slots.length) clipBefore = clipFor(info.slots[0], info);
               await fakePost('/vitro-parity/transition', { states: c.transition.states });
               await page.waitForTimeout(300);
@@ -1166,11 +1164,14 @@ async function capture() {
               clip = { x: 0, y: 0, width: info.docW, height: info.docH };
             }
             ids = referencedEntities(config, states);
+            // A card that filters every state (auto-entities) drew from all the page held: Vitro gets them all, in the
+            // page's order.
+            if (allStates) for (const id of Object.keys(states)) ids.add(id);
             if (c.more_info) ids.add(c.more_info);
             // The entities a case expects a state of are part of its snapshot even when HA has no state for them yet:
             // one that appears during the capture then starts it over, like any other change.
             for (const id of Object.keys(c.expect || {})) ids.add(id);
-            drawnStates = snapshotStates(states, ids);
+            drawnStates = snapshotStates(states, ids, allStates);
             // The history and statistics the graphs drew, as of the screenshot (an answer after it would be data HA
             // never showed: the same check as the states).
             drawnGraphs = snapshotCalls(graphs.calls).filter((call) => keepCall(call, fakeMode, config, c.more_info));
@@ -1198,7 +1199,7 @@ async function capture() {
             // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
             display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates, referencedAreas(config));
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
-            const sameStates = JSON.stringify(snapshotStates(states, ids)) === JSON.stringify(drawnStates);
+            const sameStates = JSON.stringify(snapshotStates(states, ids, allStates)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);
             const sameGraphs = JSON.stringify(graphs.calls.filter((call) => keepCall(call, fakeMode, config, c.more_info))) === JSON.stringify(drawnGraphs);
             // Only the drawn images' bodies: another card loading a picture meanwhile changes nothing here.
