@@ -13,6 +13,7 @@
  "expect": {
   "switch.switch_on": "on"
  },
+ "route": "frontend",
  "card": {
   "type": "picture-glance",
   "image": "/static/icons/favicon-192x192.png",

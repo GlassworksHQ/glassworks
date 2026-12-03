@@ -10,6 +10,7 @@
    "arm": "rtl-true"
   }
  ],
+ "route": "frontend",
  "card": {
   "type": "custom:layout-card",
   "layout_type": "masonry",

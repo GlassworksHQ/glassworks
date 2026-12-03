@@ -10,6 +10,7 @@
    "arm": "type-markdown-content-no-open-blinds"
   }
  ],
+ "route": "frontend",
  "card": {
   "type": "custom:auto-entities",
   "card": {
