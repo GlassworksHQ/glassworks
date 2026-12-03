@@ -214,6 +214,7 @@
       "script": "frames/aqara-s1-plus/tools/radio/frame-bundle.sh",
       "pubkey": "frames/aqara-s1-plus/tools/root/glassworks_bundle.pub",
       "keyring": "frame-agent/glassworks_bundle.keys",
+      "needsApp": "1.1.0",
       "assets": ["frame-bundle-aqara-s1-plus-{version}.zip"],
       "note": "Panels with the frame loader install this zip from Home Assistant's Frame update card and restart once. A 0.4.x panel gets the loader first, from the S1 app's radio bundle (the boot writer)."
     }
