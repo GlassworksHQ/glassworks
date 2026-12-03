@@ -1,0 +1,359 @@
+package dev.glassworks.shellyxl.relay
+
+import android.app.Application
+import android.content.Context
+import dev.glassworks.esphome.BinarySensorEntity
+import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.EventEntity
+import dev.glassworks.esphome.SelectEntity
+import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.DOWN
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F1
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F11
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F12
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F2
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F3
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.KEY_F4
+import dev.glassworks.shellyxl.relay.InputEvent.Companion.UP
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class RelayPaneTest {
+    /** A relay node in a temp file, counting writes, the way [SysfsRelayDriver] sees the real one. */
+    private class CountingRelay(val file: File) : RelayDriver {
+        private val real = SysfsRelayDriver(file)
+        var writes = 0
+        override fun read() = real.read()
+        override fun write(on: Boolean): Boolean { writes++; return real.write(on) }
+    }
+
+    /** A bezel LED node in a temp file, counting writes, the way [SysfsLedDriver] sees the real one. */
+    private class CountingLed(val file: File) : LedDriver {
+        private val real = SysfsLedDriver(file)
+        var writes = 0
+        override fun read() = real.read()
+        override fun write(on: Boolean): Boolean { writes++; return real.write(on) }
+    }
+
+    /** An input node the test pushes events into. */
+    private class FakeInput : InputEventSource {
+        var onEvent: ((InputEvent) -> Unit)? = null
+        override fun start(onEvent: (InputEvent) -> Unit) { this.onEvent = onEvent }
+        override fun stop() { onEvent = null }
+        fun push(e: InputEvent) = onEvent?.invoke(e)
+    }
+
+    private var published = 0
+    private val sent = CopyOnWriteArrayList<Pair<String, String>>()
+
+    private val ctx = PaneContext(
+        RuntimeEnvironment.getApplication(), { error("no prefs") },
+        DeviceIdentity(
+            name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
+            compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
+        ),
+        publishStates = { published++ }, emit = {}, entitiesChanged = {},
+        sendEvent = { e, type -> sent += e.objectId to type },
+        build = AppBuild("1.0.0", 10000, debug = false),
+    )
+
+    private fun node(text: String) = File(Files.createTempDirectory("strelay").toFile(), "relay1").apply { writeText(text) }
+    private fun leds(vararg texts: String = arrayOf("0\n", "0\n", "0\n", "0\n")): List<CountingLed> {
+        val dir = Files.createTempDirectory("leds").toFile()
+        return texts.mapIndexed { i, t -> CountingLed(File(dir, "gpio${147 + i}").apply { writeText(t) }) }
+    }
+    private fun key(ms: Long, code: Int, value: Int) = InputEvent(ms * 1000, InputEvent.EV_KEY, code, value)
+
+    @Test fun startingAndStoppingNeverWritesTheRelayOrLeds() {
+        for (state in listOf("0\n", "1\n")) {
+            val relay = CountingRelay(node(state))
+            val ledDrivers = leds("1\n", "0\n", "0\n", "1\n")
+            val cfg = MemoryRelayConfig(switchLinked = true, modes = listOf(ButtonMode.RELAY, ButtonMode.SWITCH, ButtonMode.BUTTON, ButtonMode.RELAY))
+            val p = RelayPane(ctx, relay, FakeInput(), FakeInput(), poll = null, leds = ledDrivers, config = cfg)
+            p.start(); p.stop(); p.start(); p.refresh(); p.stop()
+            assertEquals("no write for a relay that was $state", 0, relay.writes)
+            assertTrue("no LED writes on start/stop", ledDrivers.all { it.writes == 0 })
+            assertEquals(state, relay.file.readText())
+            assertEquals(state == "0\n", p.relayOn)
+            assertEquals(true, p.ledOn(1))
+            assertEquals(false, p.ledOn(2))
+        }
+    }
+
+    @Test fun homeAssistantsCommandWritesTheInvertedValue() {
+        val relay = CountingRelay(node("1\n"))
+        val p = RelayPane(ctx, relay, null, null, poll = null)
+        p.start()
+        assertEquals(false, p.relayOn)
+        p.setRelay(true)
+        assertEquals("0", relay.file.readText())
+        assertEquals(true, p.relayOn)
+        assertEquals("On", p.relayEntity.shownState())
+        p.setRelay(false)
+        assertEquals("1", relay.file.readText())
+        assertEquals(false, p.relayOn)
+        assertEquals(2, relay.writes)
+        assertTrue(published >= 2)
+    }
+
+    @Test fun aChangeFromElsewhereIsPickedUpByTheNextRead() {
+        val relay = CountingRelay(node("1\n"))
+        val ledDrivers = leds()
+        val p = RelayPane(ctx, relay, null, null, poll = null, leds = ledDrivers)
+        p.start()
+        val before = published
+        relay.file.writeText("0\n")
+        ledDrivers[2].file.writeText("1\n")
+        p.refresh()
+        assertEquals(true, p.relayOn)
+        assertEquals(true, p.ledOn(3))
+        assertEquals(before + 1, published)
+        p.refresh()
+        assertEquals("nothing new, nothing published", before + 1, published)
+        assertEquals(0, relay.writes)
+        assertTrue(ledDrivers.all { it.writes == 0 })
+    }
+
+    @Test fun theWallSwitchTogglesTheRelayWhenLinkedAndOnlyReportsWhenDetached() {
+        val sw = FakeInput()
+        val relay = CountingRelay(node("1\n"))
+        val cfg = MemoryRelayConfig(switchLinked = true)
+        val p = RelayPane(ctx, relay, sw, null, poll = null, config = cfg)
+        p.start()
+        assertNull(p.switchClosed)
+        assertNull("unknown until it changes", p.switchEntity.shownState())
+        sw.push(key(1, KEY_F11, DOWN)); sw.push(key(2, KEY_F11, UP))
+        assertEquals(true, p.switchClosed)
+        assertEquals("linked: wall switch turned relay on", true, p.relayOn)
+        assertEquals(1, relay.writes)
+
+        cfg.switchLinked = false
+        sw.push(key(3, KEY_F12, DOWN))
+        assertEquals(false, p.switchClosed)
+        assertEquals("detached: relay stayed on", true, p.relayOn)
+        assertEquals(1, relay.writes)
+        p.stop()
+        assertNull("a stopped pane hears nothing", sw.onEvent)
+    }
+
+    @Test fun buttonModesControlLocalLedAndRelayBehaviorWithoutDroppingEvents() {
+        val buttons = FakeInput()
+        val relay = CountingRelay(node("1\n"))
+        val ledDrivers = leds("0\n", "0\n", "0\n", "0\n")
+        val cfg = MemoryRelayConfig(
+            switchLinked = true,
+            modes = listOf(ButtonMode.RELAY, ButtonMode.SWITCH, ButtonMode.BUTTON, ButtonMode.BUTTON),
+        )
+        val p = RelayPane(ctx, relay, null, buttons, poll = null, leds = ledDrivers, config = cfg)
+        p.start()
+
+        // Button 3 (Button mode): event only, LED and relay untouched
+        buttons.push(key(1000, KEY_F3, DOWN)); buttons.push(key(1100, KEY_F3, UP))
+        assertEquals(false, p.ledOn(3))
+        assertEquals(false, p.relayOn)
+        assertEquals(0, ledDrivers[2].writes)
+
+        // Button 2 (Switch mode): short press toggles its LED locally; long press does not
+        buttons.push(key(2000, KEY_F2, DOWN)); buttons.push(key(2100, KEY_F2, UP))
+        assertEquals(true, p.ledOn(2))
+        assertEquals("1", ledDrivers[1].file.readText())
+        buttons.push(key(3000, KEY_F2, DOWN)); buttons.push(key(4500, KEY_F2, UP))
+        assertEquals("long press does not toggle LED", true, p.ledOn(2))
+        assertEquals("Button 2: long press", p.lastPress)
+
+        // Button 1 (Relay mode): short press toggles relay AND mirrors relay onto Button 1 LED
+        buttons.push(key(5000, KEY_F1, DOWN)); buttons.push(key(5100, KEY_F1, UP))
+        assertEquals(true, p.relayOn)
+        assertEquals(true, p.ledOn(1))
+
+        // HA turning relay off also turns Button 1 LED off, leaving Button 2's switch LED on
+        p.setRelay(false)
+        assertEquals(false, p.relayOn)
+        assertEquals(false, p.ledOn(1))
+        assertEquals(true, p.ledOn(2))
+
+        // Switching Button 4 to Relay mode syncs its LED to current relay state
+        p.setRelay(true)
+        p.setButtonMode(4, ButtonMode.RELAY)
+        assertEquals(true, p.ledOn(4))
+
+        // Long press on a Relay-mode button does not toggle the relay
+        buttons.push(key(6000, KEY_F4, DOWN)); buttons.push(key(7200, KEY_F4, UP))
+        assertEquals(true, p.relayOn)
+
+        assertEquals(
+            listOf("button_3" to "press", "button_2" to "press", "button_2" to "long_press", "button_1" to "press", "button_4" to "long_press"),
+            sent.toList(),
+        )
+    }
+
+    @Test fun theEntitiesAreNumberedAndConfigEntitiesRequireAuth() {
+        val p = RelayPane(ctx, CountingRelay(node("1\n")), null, null, poll = null, leds = leds())
+        val e = p.entities()
+        assertEquals(RelayPane.OBJECT_IDS, e.map { it.objectId })
+        assertEquals(
+            listOf(
+                "relay_1", "switch_input_1",
+                "button_1", "button_2", "button_3", "button_4",
+                "button_1_led", "button_2_led", "button_3_led", "button_4_led",
+                "wall_switch_link",
+                "button_1_mode", "button_2_mode", "button_3_mode", "button_4_mode",
+            ),
+            RelayPane.OBJECT_IDS,
+        )
+        assertTrue(e[0] is SwitchEntity)
+        assertTrue(e[1] is BinarySensorEntity)
+        assertTrue(e.subList(2, 6).all { it is EventEntity && it.eventTypes == listOf("press", "long_press") })
+        assertTrue(e.subList(6, 10).all { it is SwitchEntity && it.category == EntityCategory.NONE })
+        assertTrue(e[10] is SwitchEntity && e[10].category == EntityCategory.CONFIG && e[10].authOnly)
+        assertTrue(e.subList(11, 15).all { it is SelectEntity && it.category == EntityCategory.CONFIG && it.authOnly })
+    }
+
+    @Test fun thePaneSwitchIsOnByDefaultAndAConfigEntityHomeAssistantStartsDisabled() {
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-test", Context.MODE_PRIVATE)
+        file.edit().clear().commit()
+        val d = RelayDefinition(file)
+        assertEquals("relay", d.id)
+        assertEquals(setOf(dev.glassworks.frame.Capability.RELAY), d.requires)
+        assertTrue(d.switch.on)
+        assertTrue("wall switch linked by default", d.prefs.switchLinked)
+        assertEquals(ButtonMode.BUTTON, d.prefs.buttonMode(1))
+        val entity = d.switch.entity()
+        assertEquals("relay_pane", entity.objectId)
+        assertEquals(EntityCategory.CONFIG, entity.category)
+        assertTrue(entity.disabledByDefault)
+        d.switch.on = false
+        assertFalse(file.getBoolean(RelayDefinition.KEY_ENABLED, true))
+        d.switch.on = true
+        assertTrue(d.switch.on)
+        assertTrue("no page while the pane doesn't run", d.settings(null).isEmpty())
+    }
+
+    @Test fun thePageShowsStatusWallSwitchLinkAndFourButtonModes() {
+        val file = RuntimeEnvironment.getApplication().getSharedPreferences("relay-page-test", Context.MODE_PRIVATE)
+        file.edit().clear().commit()
+        val d = RelayDefinition(file)
+        val ledDrivers = leds()
+        val p = RelayPane(ctx, CountingRelay(node("0\n")), FakeInput(), null, poll = null, leds = ledDrivers, config = d.prefs)
+        p.start()
+        val items = d.settings(p).single().items
+        val infos = items.filterIsInstance<SettingsItem.Info>()
+        assertEquals(
+            listOf("Relay" to "On", "Wall switch" to "Not changed since the pane started", "Buttons" to "Home Assistant gets each press as an event"),
+            infos.map { it.title() to it.detail() },
+        )
+        val sw = items.filterIsInstance<SettingsItem.Switch>().single()
+        assertTrue(sw.value())
+        sw.save(false) {}
+        assertFalse(d.prefs.switchLinked)
+
+        val group = items.filterIsInstance<SettingsItem.Group>().single()
+        assertEquals("Bezel buttons", group.title)
+        val choices = group.items.map { it as SettingsItem.Choice }
+        assertEquals(4, choices.size)
+        choices[0].save(ButtonMode.RELAY.id) {}
+        assertEquals(ButtonMode.RELAY, d.prefs.buttonMode(1))
+        assertEquals("LED synced to relay on", true, p.ledOn(1))
+    }
+
+    /** The reader on a synthetic node: the bytes of 24-byte records, read in odd-sized chunks. */
+    @Test fun theReaderDeliversARawStream() {
+        val bytes = ByteArrayOutputStream().apply {
+            for (e in listOf(key(1, KEY_F11, DOWN), InputEvent(1, InputEvent.EV_SYN, 0, 0), key(2, KEY_F12, DOWN))) write(InputEventDecoder.encode(e, 24))
+        }.toByteArray()
+        val got = CopyOnWriteArrayList<InputEvent>()
+        val done = CountDownLatch(3)
+        var opens = 0
+        val reader = LinuxInputReader("test", { "/dev/input/event5" }, recordSize = 24, retryMs = 60_000, open = {
+            if (opens++ > 0) throw IOException("gone")
+            object : ByteArrayInputStream(bytes) {
+                override fun read(b: ByteArray): Int = super.read(b, 0, minOf(b.size, 7))
+            }
+        })
+        reader.start { got += it; done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        reader.stop()
+        assertEquals(listOf(KEY_F11, 0, KEY_F12), got.map { it.code })
+    }
+
+    @Test fun aStoppedReaderNeverDeliversIntoANewStart() {
+        val firstOpening = CountDownLatch(1)
+        val allowFirstOpen = CountDownLatch(1)
+        val secondDelivered = CountDownLatch(1)
+        val staleEvents = CopyOnWriteArrayList<InputEvent>()
+        val freshEvents = CopyOnWriteArrayList<InputEvent>()
+        val staleBytes = InputEventDecoder.encode(key(1, KEY_F11, DOWN), 24)
+        val freshBytes = InputEventDecoder.encode(key(2, KEY_F12, DOWN), 24)
+        val opens = java.util.concurrent.atomic.AtomicInteger(0)
+        val reader = LinuxInputReader("test", { "/dev/input/event5" }, recordSize = 24, retryMs = 60_000, open = {
+            when (opens.getAndIncrement()) {
+                0 -> {
+                    firstOpening.countDown()
+                    allowFirstOpen.await(5, TimeUnit.SECONDS)
+                    ByteArrayInputStream(staleBytes)
+                }
+                1 -> ByteArrayInputStream(freshBytes)
+                else -> throw IOException("gone")
+            }
+        })
+        reader.start { staleEvents += it }
+        assertTrue(firstOpening.await(5, TimeUnit.SECONDS))
+        reader.stop()
+        reader.start { freshEvents += it; secondDelivered.countDown() }
+        allowFirstOpen.countDown()
+        assertTrue(secondDelivered.await(5, TimeUnit.SECONDS))
+        Thread.sleep(50)
+        reader.stop()
+        assertTrue("stopped run must not emit after restart", staleEvents.isEmpty())
+        assertEquals(listOf(KEY_F12), freshEvents.map { it.code })
+    }
+
+    @Test fun refreshDoesNotOverwriteAConcurrentSetRelay() {
+        val readEntered = CountDownLatch(1)
+        val finishRead = CountDownLatch(1)
+        var hwState = false
+        val driver = object : RelayDriver {
+            override fun read(): Boolean {
+                readEntered.countDown()
+                finishRead.await(5, TimeUnit.SECONDS)
+                return hwState
+            }
+            override fun write(on: Boolean): Boolean {
+                hwState = on
+                return true
+            }
+        }
+        val p = RelayPane(ctx, driver, FakeInput(), null, poll = null, leds = leds())
+        val refreshThread = Thread { p.refresh() }.apply { start() }
+        assertTrue(readEntered.await(5, TimeUnit.SECONDS))
+        val writeThread = Thread { p.setRelay(true) }.apply { start() }
+        // Give setRelay time to reach the lock, then release refresh's hardware read.
+        Thread.sleep(30)
+        finishRead.countDown()
+        refreshThread.join(5_000)
+        writeThread.join(5_000)
+        assertEquals("write must win over concurrent refresh", true, p.relayOn)
+        assertEquals(true, hwState)
+    }
+}

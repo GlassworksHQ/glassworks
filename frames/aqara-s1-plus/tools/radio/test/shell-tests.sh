@@ -196,7 +196,8 @@ touch /dev/shm/cpcd/cpcd_0/ctrl.cpcd.sock
 
 # The boot image: helper + loader, bundle service, verifier, a throwaway test key, fake otbr.
 cp "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh" "$R/frames/aqara-s1-plus/tools/root/s1kiosk_bundle.sh" "$R/frames/aqara-s1-plus/tools/root/out/s1kiosk_verify" "$TB/"
-cp "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" "$TB/"; cp "$TB/s1kiosk_verify" "$TB/glassworks_verify"
+cp "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh" "$R/frame-agent/glassworks_agent_lib.sh" "$TB/"
+cp "$TB/s1kiosk_verify" "$TB/glassworks_verify"
 openssl genpkey -algorithm ed25519 -out "$T/key.pem" 2>/dev/null
 openssl pkey -in "$T/key.pem" -pubout -outform DER | tail -c 32 | xxd -p -c 64 > "$TB/s1kiosk_bundle.pub"
 cp "$TB/s1kiosk_bundle.pub" "$TB/glassworks_bundle.pub"
@@ -244,7 +245,7 @@ echo "$STOCK_SHA 0017" >> "$T/fw-apps"
 
 mkbundle() { # out version key extra-args...
   local out=$1 v=$2 k=$3; shift 3
-  python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version "$v" --key "$k" --out "$out" --created test --force "$@" >/dev/null
+  python3 "$R/frame-agent/make-bundle.py" --version "$v" --key "$k" --out "$out" --created test --force "$@" >/dev/null
 }
 stage() { # bundle-dir: copy it where the app stages it, owned by the kiosk
   rm -rf "$APP/files/radio/bundle-in"; cp -r "$1/radio-bundle" "$APP/files/radio/bundle-in"
@@ -266,15 +267,15 @@ mkbundle "$T/bx" 100 "$T/other.pem" --file "s1kiosk_radio.sh=$R/frames/aqara-s1-
 "$TB/s1kiosk_verify" "$TB/s1kiosk_bundle.pub" "$T/bx/radio-bundle/manifest" "$T/bx/radio-bundle/manifest.sig" 2>/dev/null
 check "verifier rejects another key (exit 1)" test $? = 1
 printf '\x7fELFfake' > "$T/zigbeed"
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bz" --file "sisdk/bin/zigbeed=$T/zigbeed" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bz" --file "sisdk/bin/zigbeed=$T/zigbeed" >/dev/null 2>&1
 check "make-bundle refuses to package zigbeed (MSLA)" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bp" --force --file "../x=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bp" --force --file "../x=$TB/ot-ctl" >/dev/null 2>&1
 check "make-bundle refuses a bad path" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 3020000 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 3020000 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "make-bundle refuses a version above the app's versionCode" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 30200 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 30200 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "...and accepts the versionCode itself" test $? = 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 30200 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 30200 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "...and needs --app-version (or --force)" test $? != 0
 
 # ------------------------------------------------------------------------------- bundle service
@@ -358,7 +359,7 @@ rm -f "$T/props/test.dev"
 # ------------------------------------------------------------------------------- frame loader
 echo "--- glassworks_loader.sh (frame bundles)"
 TBL=/tbl; mkdir -p "$TBL"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_loader.sh" "$TBL/"
+cp "$R/frame-agent/glassworks_loader.sh" "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh" "$TBL/"
 cp "$TB/s1kiosk_verify" "$TBL/glassworks_verify"; cp "$TB/s1kiosk_bundle.pub" "$TBL/glassworks_bundle.pub"
 printf 'boot-anim' > "$TBL/glassworks_bootanimation.zip"
 for s in agent netwatch firstboot update; do   # fake boot copies: they report how they were run
@@ -385,7 +386,7 @@ reset_frame() {
 }
 mkframe() { # out frame-version key extra-args...
   local out=$1 v=$2 k=$3; shift 3
-  python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --frame aqara-s1-plus --frame-version "$v" --key "$k" --out "$out" --created test "$@" >/dev/null
+  python3 "$R/frame-agent/make-bundle.py" --frame aqara-s1-plus --frame-version "$v" --key "$k" --out "$out" --created test "$@" >/dev/null
 }
 stage_frame() { # a bundle dir: put it where the app stages it, owned by the kiosk
   rm -rf "${APP:?}/files/frame"; mkdir -p "$APP/files/frame"; cp -r "$1" "$APP/files/frame/bundle-in"
@@ -430,7 +431,7 @@ s=$(install_frame); check "the same bundle again: nothing to do" has "$s" "alrea
 
 mkframe "$T/f0" 1.0.0 "$T/key.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
 stage_frame "$T/f0/frame-bundle"; s=$(install_frame); check "an older frame version is refused" has "$s" "below the floor"
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --frame other-frame --frame-version 2.0.0 --key "$T/key.pem" \
+python3 "$R/frame-agent/make-bundle.py" --frame other-frame --frame-version 2.0.0 --key "$T/key.pem" \
   --out "$T/fo" --created test --file "services/agent.sh=$T/svc-agent.sh:0700" >/dev/null
 stage_frame "$T/fo/frame-bundle"; s=$(install_frame); check "another frame's bundle is refused" has "$s" "a bundle for other-frame, not aqara-s1-plus"
 mkframe "$T/fx" 2.0.0 "$T/other.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
@@ -607,7 +608,8 @@ check "...with the hotspot name overlay where the agent looks for it, readable" 
 check "...with the Silicon Labs launcher the frame agent looks for" cmp -s "$T/fakert/zigbeed.sh" /data/glassworks/bundle/current/sisdk/zigbeed.sh
 check "...the runtime's loader stays executable" test "$(stat -c %a /data/glassworks/bundle/current/sisdk/lib/ld-linux-armhf.so.3)" = 755
 check "...and every slot script of the release" test -s /data/glassworks/bundle/current/services/agent.sh -a -s /data/glassworks/bundle/current/services/netwatch.sh \
-  -a -s /data/glassworks/bundle/current/services/firstboot.sh -a -s /data/glassworks/bundle/current/services/update.sh
+  -a -s /data/glassworks/bundle/current/services/firstboot.sh -a -s /data/glassworks/bundle/current/services/update.sh \
+  -a -s /data/glassworks/bundle/current/services/frame.sh -a -s /data/glassworks/bundle/current/services/agent_lib.sh
 
 reset_frame
 
@@ -1114,7 +1116,7 @@ check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^
 
 # ------------------------------------------------------------------------------- app updates
 echo "--- glassworks_update.sh"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_update.sh" "$TB/"
+cp "$R/frame-agent/glassworks_update.sh" "$TB/"
 # The compile after an update is off for the install cases; it has its own cases below.
 printf off > "$T/props/persist.glassworks.compile_after_update"; rm -f "$T/cmd.log"
 mkdir -p "$APP/files/update"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown -R 10050 "$APP/files/update"
@@ -1288,7 +1290,7 @@ check "...never makes a top-level /data directory (init would give it an encrypt
 check "...copies the boot image's busybox to where Magisk checks, executable" sh -c 'printf "%s\n" "$1" | grep -qx "    copy \${MAGISKTMP}/magisk-busybox /data/adb/magisk/busybox" && printf "%s\n" "$1" | grep -qx "    chmod 0755 /data/adb/magisk/busybox"' _ "$body"
 check "patch-boot-magisk.sh puts the busybox in the ramdisk (its overlay.list), from the Magisk APK" sh -c 'grep -qx "0700 overlay.d/sbin/magisk-busybox magisk-busybox" "$1" && grep -q "libbusybox.so\" \"\$W/p/magisk-busybox\"" "$1"' _ "$R/frames/aqara-s1-plus/tools/root/patch-boot-magisk.sh"
 check "...and so does the boot writer, from the same APK" sh -c 'grep -q "echo \"0700 overlay.d/sbin/magisk-busybox magisk-busybox\"" "$1" && grep -q "libbusybox.so\" \"\$W/p/magisk-busybox\"" "$1"' _ "$R/frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh"
-check "...and Kiln's overlay the same path and mode" sh -c 'grep -q "path: .overlay.d/sbin/magisk-busybox., mode: 0o700" "$1"' _ "$R/frames/aqara-s1-plus/installer/src/overlay.ts"
+check "...and Kiln's overlay the same path and mode" sh -c 'grep -q "frameAgentOverlay(" "$1" && grep -q "execMode: 0o700" "$1" && grep -q "magiskBusybox: .overlay.d/sbin/magisk-busybox." "$2" && grep -q "path: FRAME_AGENT_OVERLAY.magiskBusybox, mode: exec" "$2"' _ "$R/frames/aqara-s1-plus/installer/src/overlay.ts" "$R/kiln/packages/bootpatch/src/frame-agent.ts"
 
 # --------------------------------------------------------------- ActivityManager watchdog (#248)
 echo "--- glassworks_netwatch.sh: ActivityManager"
@@ -1465,7 +1467,7 @@ rm -f "$T"/props/persist.s1kiosk.* "$T/props/persist.glassworks.timezone"
 
 # ------------------------------------------------------------------------------------ first boot
 echo "--- glassworks_firstboot.sh"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_firstboot.sh" "$TB/"; echo 'QAAAAfake-key test@host' > "$TB/glassworks_adb_keys"
+cp "$R/frame-agent/glassworks_firstboot.sh" "$TB/"; echo 'QAAAAfake-key test@host' > "$TB/glassworks_adb_keys"
 fb() { rm -f "$T/settings.calls"; GW_BOOT="$TB" GWF_ROOT="$T/fbnew" GWF_OLD="$T/fbold" /system/bin/sh "$TB/glassworks_firstboot.sh" >/dev/null 2>&1; }
 mkdir -p "$T/fbold"; touch "$T/fbold/.firstboot-done"
 fb

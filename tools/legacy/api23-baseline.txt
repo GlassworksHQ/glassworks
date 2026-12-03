@@ -82,11 +82,13 @@ dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessNa
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTimestamp
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
+dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext
 dev/glassworks/platform/Platform.kt|android.content.Context#registerReceiver
 dev/glassworks/platform/Platform.kt|android.content.Intent#getParcelableExtra
 dev/glassworks/platform/Platform.kt|android.net.ConnectivityManager#registerDefaultNetworkCallback
 dev/glassworks/platform/Platform.kt|android.net.NetworkCapabilities#getTransportInfo
 dev/glassworks/platform/Platform.kt|android.os.Process#getStartElapsedRealtime
+dev/glassworks/platform/Platform.kt|android.os.PowerManager#getCurrentThermalStatus
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleHeld
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleAvailable

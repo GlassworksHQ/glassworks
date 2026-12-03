@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupRefused } from '@glassworks/kiln-core';
+import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { explain } from '../src/wizard/explain';
 
 describe('a failure, in words', () => {
@@ -128,5 +128,22 @@ describe('the panel\'s history in a failure', () => {
     const f = explain(new Error('transferIn: the device was disconnected'), 2, 'none', false, 'unknown');
     expect(f.body).toBe('This attempt wrote nothing. Kiln can\'t tell if an earlier try in this browser tab did. Plug the cable straight into this computer or try another USB port, then try again.');
     expect(f.wrote).toBe(false);
+  });
+
+  it('undo\'s factory reset refused: why, and the way on is the other choice, not the same Undo again', () => {
+    // after the give-back (apps changed earlier), and on a frame whose connect wrote a temporary loader
+    for (const [written, earlier] of [['none', 'apps'], ['verified', undefined]] as const) {
+      const f = explain(new WipeRefused('The panel already has a pending recovery command ("boot-recovery"), so Kiln stopped before scheduling a factory reset. Nothing was changed.'), 3, written, false, earlier);
+      expect(f.title).toBe('Kiln can\'t schedule a factory reset on this panel');
+      expect(f.happened).toBe('Kiln stopped before restoring anything.');
+      expect(f.fix).toMatch(/^Run Undo again and choose the option that keeps your settings\./);
+    }
+  });
+
+  it('undo\'s factory reset not scheduled: the original software is back, and how to finish', () => {
+    const f = explain(new WipeFailed('Your original software was restored, but Kiln couldn\'t schedule the factory reset (transfer error). Try again to finish resetting the panel.'), 3, 'verified');
+    expect(f.title).toBe('The factory reset wasn\'t scheduled'); // not "disconnected", for the transfer error inside
+    expect(f.happened).toBe('The original software is back on the panel.');
+    expect(f.fix).toBe('Run Undo again with the same option to finish, or reset the panel from its own settings.');
   });
 });

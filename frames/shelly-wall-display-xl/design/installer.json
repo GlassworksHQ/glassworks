@@ -1,0 +1,119 @@
+{
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
+  "route": "/shelly-wall-display-xl",
+  "releases": [
+    { "line": "shelly-wall-display-xl", "tag": "^shelly-wall-display-xl-v(\\d+\\.\\d+\\.\\d+)$", "assets": ["glassworks-shelly-wall-display-xl-{abi}-{version}.apk"], "why": "Glassworks for the Shelly Wall Display XL: shelly-wall-display-xl-vX.Y.Z, arm64-v8a APK" }
+  ],
+  "apk": { "line": "shelly-wall-display-xl", "asset": "xl-apk", "why": "The app is the newest Shelly Wall Display XL release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged xl-apk (local build) still wins for testing." },
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the top bezel button while plugging in USB-C starts the RockUSB Loader: no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "xl-rc", "xl-frame-sh", "loader-sh", "agent-lib-sh", "xl-agent-sh", "update-sh", "firstboot-sh"] },
+        { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
+        { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["xl-bootanimation", "xl-splash"] },
+        { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, closes stock TCP ADB (port 5555), and enforces ro.adb.secure=1 before adbd starts." } },
+        { "id": "app", "route": "set-up", "transport": "adb", "writes": true, "inputs": ["locale", "timezone", "clock"], "downloads": ["xl-apk"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep", "factory"],
+    "wipe": { "part": "misc", "why": "factory: after the restore Kiln writes Android's bootloader message to misc (recovery --wipe_data), so the panel's own recovery erases it at its next start. Only over an empty message, read back (kiln-core wipe.ts). Keep comes first: getting the original software back is what most people undo for, and a reset stays one choice away" }
+  },
+  "words": {
+    "name": "Shelly Wall Display XL",
+    "short": "Wall Display XL",
+    "the": "the panel",
+    "app": "Glassworks",
+    "photoAlt": "Close-up of the top-right bezel rocker on the Shelly Wall Display XL, with the white LED lit at the top press point (Button 1).",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer.",
+        "pick": "Rockchip Loader (2207:350a)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "Blake (2207:0006)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Plug it into this computer with Glassworks running.",
+        "pick": "Blake (2207:0006)"
+      }
+    },
+    "time": {
+      "total": "about 10 minutes",
+      "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
+    },
+    "recoveryNote": {
+      "title": "Use a USB-C to USB-A cable",
+      "body": "Avoid USB-C to USB-C cables — they can brown out the panel during flashing."
+    },
+    "recoverySteps": [
+      "**Power the panel off** — detach it from the wall base and unplug USB-C.",
+      "**Hold the top end of the upper bezel button**, right by the top LED on the right of the screen.",
+      "**Plug the USB-C to USB-A cable in** from this computer while you hold it.",
+      "**Let go after about 2 seconds.** The screen stays dark, which is normal."
+    ],
+    "felPick": "Rockchip Loader (2207:350a)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), add a udev rule once for 2207:350a, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Reset to Shelly factory settings",
+        "detail": "Restores Shelly's original software and erases the panel so it starts like new. Wi-Fi, settings, and pairing will be removed.",
+        "restored": "Your panel is restarting to erase itself. In a few minutes, Shelly's first-time setup will appear just like on a new panel. Keep it plugged in until then."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Restores Shelly's original software and launcher while keeping your Wi-Fi and panel settings.",
+        "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and turns Shelly's launcher back on before restoring your backup.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Shelly's launcher is back on",
+        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
+      "missing": {
+        "word": "A tap each",
+        "tone": "n",
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel)",
+      "Nothing to open: the top bezel button starts the installer"
+    ],
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo restores its original software.",
+    "why": "The picker's What you'll need bar, as research/hardware.md found the way in (the top bezel button, no disassembly). Its time line comes from words.time.total"
+  }
+}

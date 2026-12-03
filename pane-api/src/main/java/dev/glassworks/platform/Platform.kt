@@ -24,6 +24,7 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.system.Os
@@ -358,6 +359,15 @@ open class PlatformApi(
         if (hasProcessStartTime) Process.getStartElapsedRealtime()
         else procSelfStat()?.let(::procStatStartTicks)?.let { ticks -> ticksPerSecond().takeIf { it > 0 }?.let { ticks * 1000 / it } }
 
+    /** `PowerManager.getCurrentThermalStatus`, Android's own throttling level (Android 10). Below it there is none. */
+    val hasThermalStatus: Boolean get() = apiLevel >= 29
+
+    /** Android's thermal status now, a `PowerManager.THERMAL_STATUS_*`; null below Android 10 ([hasThermalStatus]). */
+    fun thermalStatus(context: Context): Int? {
+        if (!hasThermalStatus) return null
+        return context.getSystemService(PowerManager::class.java)?.currentThermalStatus
+    }
+
     /** The home screen is a role from Android 10 (`RoleManager.ROLE_HOME`), which an app asks for with Android's own dialog. */
     val hasHomeRole: Boolean get() = apiLevel >= 29
 
@@ -390,6 +400,10 @@ open class PlatformApi(
     fun intentExtra(intent: Intent, name: String): Intent? =
         if (apiLevel >= 33) Api33.intentExtra(intent, name)
         else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(name)
+
+    /** Device-protected storage context (Android 7+), readable before user unlock during Direct Boot. */
+    fun deviceProtectedContext(context: Context): Context =
+        if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
 
     // The calls above Android 10, each in a class of its own and reached only behind its query. Android 10's verifier
     // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and

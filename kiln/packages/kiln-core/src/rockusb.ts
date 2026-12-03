@@ -1,0 +1,298 @@
+// A Rockchip device over its RockUSB Loader, for the wizard (installer.json `transport` `rockusb`). Frame-neutral: the
+// frame names its chip, its partition layout, its two-copy loader partition and where the vendor read wall is
+// (`RockUsbLayout`), and how its temporary loader is made (`unlock`). Everything here keeps the engine's rules:
+//
+// - Before the first write, the connect step reads the GPT and the whole loader partition and checks both copies. The
+//   two copies of a stock loader are byte-identical, and Copy B is never written by anything here, so the stock loader
+//   stays on the device as Copy B for the whole run: a run that stops anywhere can take it back from there, and the
+//   install's backup (read through `RockUsbInstaller`) stores it with the rest before anything else is written.
+// - The connect step writes only Copy A, only the sectors that differ, reads the whole of Copy A back (it must be the
+//   temporary loader, byte for byte) and the whole of Copy B (it must still be stock), then restarts the device.
+// - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
+//   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
+import {
+  RockUsbDevice, SECTOR_SIZE, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  type Gpt, type GptPartition, type RockUsbTransport,
+} from '@glassworks/rockusb';
+import type { FrameUsb } from './frame';
+import type { InstallerLink, LoaderDevice } from './recipe';
+
+/** What a frame says about its device over RockUSB. */
+export interface RockUsbLayout {
+  /** The chip ids its Loader may report (readChipInfo). Any other is refused before anything is read. */
+  chips: readonly string[];
+  /** How many sectors from LBA 0 hold the GPT and its entries (the backup's `gpt`). */
+  gptSectors: number;
+  /** Partitions that must be there at exactly this start and size, or nothing is read or written. */
+  parts: Readonly<Record<string, { startLba: number; sectors: number }>>;
+  /** The loader partition: Copy A in its first `copyBytes`, Copy B in the next. */
+  loader: { part: string; copyBytes: number };
+  /** Where a stock loader's read wall starts, and the byte it fills reads past it with. Probed after the restart. */
+  readWall: { lba: number; sectors: number; fill: number };
+  /** The partitions the installer link may write, besides Copy A (only ever back to stock). */
+  writable: readonly string[];
+}
+
+/** The temporary loader, made from the stock Copy A (Copy B's bytes). No device access. */
+export type MakeLoader = (stockCopy: Uint8Array) => Promise<Uint8Array>;
+
+/** Copy A as the connect step found it: stock, the temporary loader, or the temporary loader partly written. */
+export type CopyAState = 'stock' | 'temporary' | 'partly';
+
+/** What the connect step read, before anything is written. */
+export interface LoaderRead {
+  chip: string;
+  gpt: Gpt;
+  gptBytes: Uint8Array;
+  /** The loader partition's start. */
+  loaderLba: number;
+  copyA: Uint8Array;
+  /** The stock loader: Copy B, never written. */
+  stock: Uint8Array;
+  /** The temporary loader made from `stock`. */
+  temporary: Uint8Array;
+  state: CopyAState;
+}
+
+/** The name the installer link gives Copy A of the loader partition: `<loader>_a`. */
+export const copyAName = (l: RockUsbLayout) => `${l.loader.part}_a`;
+
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+const firstDiff = (a: Uint8Array, b: Uint8Array) => a.findIndex((x, i) => x !== b[i]);
+const mib = (n: number) => `${Math.round(n / 1048576)} MiB`;
+
+/** Throws unless the GPT has every partition the frame names, at exactly its start and size. Returns the line to log. */
+export function checkRockUsbLayout(gpt: Gpt, l: RockUsbLayout): string {
+  for (const [name, want] of Object.entries(l.parts)) {
+    const p = findPartition(gpt.partitions, name);
+    if (!p) throw new Error(`the partition table has no ${name}. This isn't the device Kiln expects; nothing was changed.`);
+    if (p.startLba !== want.startLba || p.sectors !== want.sectors) {
+      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${want.sectors}. This isn't the layout Kiln expects; nothing was changed.`);
+    }
+  }
+  const loader = findPartition(gpt.partitions, l.loader.part);
+  if (!loader || loader.bytes < 2 * l.loader.copyBytes) throw new Error(`the ${l.loader.part} partition can't hold two ${mib(l.loader.copyBytes)} copies; nothing was changed.`);
+  return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
+}
+
+/**
+ * Copy A against the stock loader and the temporary one: stock, temporary, or partly the temporary one (each byte is
+ * the one or the other, as a write that stopped leaves it). Anything else is refused: nobody can say what it is.
+ */
+export function copyAState(copyA: Uint8Array, stock: Uint8Array, temporary: Uint8Array): CopyAState {
+  if (equal(copyA, stock)) return 'stock';
+  if (equal(copyA, temporary)) return 'temporary';
+  if (copyA.length === stock.length && copyA.every((x, i) => x === stock[i] || x === temporary[i])) return 'partly';
+  throw new Error(`the loader's Copy A is neither the stock loader (its Copy B) nor Kiln's temporary one (first difference at byte 0x${firstDiff(copyA, stock).toString(16)}). Nothing was changed.`);
+}
+
+/** The connect step's device: the RockUSB Loader the Connect click opened. Reads, then (`unlock`) writes Copy A. */
+export class RockUsbLoader implements LoaderDevice {
+  log: (line: string) => void = () => {};
+  readonly dev: RockUsbDevice;
+  /** What `read` found; the write uses it, so the two can't disagree. */
+  found?: LoaderRead;
+
+  constructor(transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
+
+  /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
+  async read(l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
+    this.found = await readLoader(this.dev, l, make);
+    return this.found;
+  }
+
+  /**
+   * Writes the temporary loader to Copy A (only the sectors that differ), reads Copy A back whole (the temporary
+   * loader, byte for byte) and Copy B whole (still stock), then restarts into it. Skips the write when Copy A already
+   * is the temporary loader (a run that stopped after it).
+   */
+  async unlock(l: RockUsbLayout, onProgress: (x: number) => void): Promise<void> {
+    const f = this.found;
+    if (!f) throw new Error('the loader was not read before the write. Nothing was written.');
+    const name = copyAName(l);
+    try {
+      if (f.state === 'temporary') this.log(`${name}: already Kiln's temporary loader; not written again`);
+      else {
+        onProgress(0); // report flash phase before the very first write starts
+        await writeChanged(this.dev, f.loaderLba, f.copyA, f.temporary, (x) => onProgress(0.8 * x));
+        await this.check(l, f.temporary, 'the temporary loader');
+        this.log(`${name} flashed and verified (the temporary loader); ${l.loader.part} Copy B read back: stock`);
+      }
+      onProgress(1);
+      await this.dev.reset(0);
+      this.log('restarting into the temporary loader');
+    } finally {
+      await this.dev.close().catch(() => {});
+    }
+  }
+
+  private async check(l: RockUsbLayout, want: Uint8Array, what: string) {
+    const f = this.found!;
+    const sectors = l.loader.copyBytes / SECTOR_SIZE;
+    const a = await this.dev.readLba(f.loaderLba, sectors);
+    if (!equal(a, want)) throw new Error(`Copy A read back differs from ${what} at byte 0x${firstDiff(a, want).toString(16)}. Copy B is still the stock loader: Try again.`);
+    const b = await this.dev.readLba(f.loaderLba + sectors, sectors);
+    if (!equal(b, f.stock)) throw new Error('Copy B changed, though Kiln never writes it. Stop here and keep the backup; nothing more was written.');
+  }
+}
+
+async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
+  const { chip } = await dev.readChipInfo();
+  if (!l.chips.includes(chip)) throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
+  const gptBytes = await dev.readLba(0, l.gptSectors);
+  let gpt: Gpt;
+  try { gpt = parseGpt(gptBytes); } catch (e) { throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`); }
+  checkRockUsbLayout(gpt, l);
+  const loader = findPartition(gpt.partitions, l.loader.part)!;
+  const sectors = l.loader.copyBytes / SECTOR_SIZE;
+  const copyA = await dev.readLba(loader.startLba, sectors);
+  const stock = await dev.readLba(loader.startLba + sectors, sectors);
+  // the temporary loader comes from Copy B: a stock loader the frame's code can't patch (signed, damaged) stops here
+  let temporary: Uint8Array;
+  try { temporary = await make(stock); } catch (e) { throw new Error(`the stock loader (Copy B) can't take Kiln's temporary change: ${(e as Error).message}. Nothing was changed.`); }
+  if (temporary.length !== stock.length) throw new Error('the temporary loader is not the size of a loader copy. Nothing was written.');
+  return { chip, gpt, gptBytes, loaderLba: loader.startLba, copyA, stock, temporary, state: copyAState(copyA, stock, temporary) };
+}
+
+/** Writes the sectors of `want` that differ from `have` (runs of them, in order), each run read back. */
+async function writeChanged(dev: RockUsbDevice, lba: number, have: Uint8Array, want: Uint8Array, onProgress: (x: number) => void) {
+  const n = want.length / SECTOR_SIZE;
+  const differs = (s: number) => !equal(have.subarray(s * SECTOR_SIZE, (s + 1) * SECTOR_SIZE), want.subarray(s * SECTOR_SIZE, (s + 1) * SECTOR_SIZE));
+  const runs: [number, number][] = [];
+  for (let s = 0; s < n; s++) {
+    if (!differs(s)) continue;
+    const last = runs.at(-1);
+    if (last && last[1] === s) last[1] = s + 1; else runs.push([s, s + 1]);
+  }
+  const total = runs.reduce((t, [a, b]) => t + b - a, 0) || 1;
+  let done = 0;
+  for (const [a, b] of runs) {
+    await dev.writeLbaAndVerify(lba + a, want.subarray(a * SECTOR_SIZE, b * SECTOR_SIZE));
+    done += b - a;
+    onProgress(done / total);
+  }
+}
+
+/**
+ * The install step's link: the device back in the temporary loader, answering fastboot's calls. Partitions by their GPT
+ * name, plus `gpt` (the table, read-only), the loader partition (read-only: the stock loader, both copies, as Copy B
+ * holds it) and `<loader>_a` (Copy A: reads give the stock copy, and a write must be exactly the stock copy).
+ */
+export class RockUsbInstaller implements InstallerLink {
+  log: (line: string) => void = () => {};
+
+  private constructor(readonly dev: RockUsbDevice, private readonly l: RockUsbLayout, private readonly found: LoaderRead) {}
+
+  /**
+   * Opens the device after the connect step's restart, read-only: the same chip and layout, Copy A the temporary loader
+   * and Copy B stock, and the read wall gone (a read past it gives real bytes, not the fill). Refuses otherwise: the
+   * backup it would take could hold the fill instead of the device's software.
+   */
+  static async open(transport: RockUsbTransport, l: RockUsbLayout, make: MakeLoader): Promise<RockUsbInstaller> {
+    const dev = new RockUsbDevice(transport);
+    const found = await readLoader(dev, l, make);
+    if (found.state !== 'temporary') {
+      throw new Error(`the device didn't start Kiln's temporary loader (Copy A is ${found.state === 'stock' ? 'stock' : 'only partly written'}). Connect it again: the connect step writes it again.`);
+    }
+    const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
+    if (probe.every((x) => x === l.readWall.fill)) {
+      throw new Error(`reads past LBA ${l.readWall.lba} still come back filled (0x${l.readWall.fill.toString(16)}): the temporary loader isn't running. Nothing was read or written; connect it again.`);
+    }
+    return new RockUsbInstaller(dev, l, found);
+  }
+
+  private part(name: string): GptPartition {
+    const p = findPartition(this.found.gpt.partitions, name);
+    if (!p) throw new Error(`no partition ${name}`);
+    return p;
+  }
+
+  async getvar(name: string): Promise<string> {
+    if (name === 'chip') return this.found.chip;
+    if (name === 'product') return `rockchip-${this.found.chip}`;
+    return '';
+  }
+
+  async partitionSize(name: string): Promise<number> {
+    if (name === 'gpt') return this.found.gptBytes.length;
+    if (name === copyAName(this.l)) return this.l.loader.copyBytes;
+    if (name === this.l.loader.part) return 2 * this.l.loader.copyBytes;
+    return this.part(name).bytes;
+  }
+
+  async readPartition(name: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
+    const done = (d: Uint8Array) => { onProgress?.(d.length, d.length); return d.slice(); };
+    if (name === 'gpt') return done(this.found.gptBytes);
+    // the stock loader, as Copy B holds it: Copy A is the temporary loader while this link is open
+    if (name === copyAName(this.l)) return done(this.found.stock);
+    if (name === this.l.loader.part) {
+      const both = new Uint8Array(2 * this.l.loader.copyBytes);
+      both.set(this.found.stock, 0);
+      both.set(this.found.stock, this.l.loader.copyBytes);
+      return done(both);
+    }
+    const p = this.part(name);
+    return this.dev.readLba(p.startLba, p.sectors, onProgress && ((d) => onProgress(d * SECTOR_SIZE, p.bytes)));
+  }
+
+  async flashVerified(name: string, data: Uint8Array, onProgress?: (phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
+    if (name === copyAName(this.l)) return this.restoreCopyA(data, onProgress);
+    if (!this.l.writable.includes(name)) throw new Error(`Kiln doesn't write ${name} on this device. Nothing was written.`);
+    const p = this.part(name);
+    const loader = this.part(this.l.loader.part);
+    if (p.startLba < loader.startLba + loader.sectors && loader.startLba < p.startLba + p.sectors) {
+      throw new Error(`${name} overlaps the ${this.l.loader.part} partition, which holds the stock loader in Copy B. Nothing was written.`);
+    }
+    if (data.length > p.bytes) throw new Error(`${name} is ${data.length} bytes, more than its ${p.bytes}-byte partition. Nothing was written.`);
+    // the whole partition, so the read-back covers every byte of it
+    const whole = new Uint8Array(p.bytes);
+    whole.set(data);
+    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
+      const half = t / 2;
+      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
+    }));
+  }
+
+  /** Copy A back to stock: only bytes equal to Copy B, the changed sectors written, Copy A and Copy B read back whole. */
+  private async restoreCopyA(data: Uint8Array, onProgress?: (phase: 'write' | 'verify', done: number, total: number) => void) {
+    const f = this.found;
+    if (!equal(data, f.stock)) throw new Error('that loader copy is not the stock loader this device holds in Copy B. Nothing was written.');
+    const sectors = this.l.loader.copyBytes / SECTOR_SIZE;
+    const now = await this.dev.readLba(f.loaderLba, sectors);
+    await writeChanged(this.dev, f.loaderLba, now, data, (x) => onProgress?.('write', x * data.length, data.length));
+    const a = await this.dev.readLba(f.loaderLba, sectors);
+    if (!equal(a, data)) throw new Error(`Copy A read back differs from the stock loader at byte 0x${firstDiff(a, data).toString(16)}. Copy B is still stock: Try again.`);
+    const b = await this.dev.readLba(f.loaderLba + sectors, sectors);
+    if (!equal(b, f.stock)) throw new Error('Copy B changed, though Kiln never writes it. Stop here and keep the backup.');
+    onProgress?.('verify', data.length, data.length);
+    this.log(`${this.l.loader.part} Copy B read back: stock`);
+  }
+
+  /** A normal restart: with Copy A stock again, into the device's own software. */
+  async reboot(): Promise<void> {
+    await this.dev.reset(0);
+    await this.dev.close().catch(() => {});
+  }
+}
+
+/**
+ * A RockUSB frame's USB for the wizard (FrameCode `usb`), over WebUSB: the Connect click's Loader, and the same device
+ * after its restart into the temporary loader, found again without a click when this browser may already open it.
+ */
+export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
+  const installer = async (d: USBDevice) => {
+    const t = await openWebUsbRockUsb(d);
+    try { return await RockUsbInstaller.open(t, l, make); } catch (e) { await t.close().catch(() => {}); throw e; }
+  };
+  return {
+    async requestLoader() {
+      const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      return new RockUsbLoader(await openWebUsbRockUsb(d));
+    },
+    async knownInstaller() {
+      const d = (await navigator.usb.getDevices()).find(isRockchip);
+      return d ? installer(d) : undefined;
+    },
+    requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
+  };
+}

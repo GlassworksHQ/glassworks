@@ -13,24 +13,27 @@ and glassworks.dev read them from here.
 | `<id>/design/installer.json` | Its install in Kiln, as data: route, touch, each flow's steps and transports, downloads, taps, way back (format: [frames as data](../docs/design/kiln/frames-as-data.md)). Every frame with a Kiln page has one |
 | `<id>/design/recovery.json` | The steps into recovery mode, as drawing data (format: [docs/design/kiln](../docs/design/kiln/README.md#the-recovery-section)) |
 
-| Frame | Status | Installer | Design |
-|---|---|---|---|
-| [`aqara-s1-plus`](aqara-s1-plus) | Stable | yes (`/aqara-s1-plus`) | `frame.json`, `recovery.json` |
-| [`lululemon-mirror`](lululemon-mirror) | Stable | yes (`/lululemon-mirror`): over fastboot, with Glassworks or the community image, or the app alone over adb onto it | `frame.json`, `recovery.json` |
-| [`generic-android`](generic-android) | Stable | yes (`/android`): the app over adb | `frame.json` only. Any Android device as an app, no root. It has no `display`: there is no one screen size |
-| [`google-pixel-tablet`](google-pixel-tablet) | Stable | none of its own: it installs as `generic-android` | `frame.json` only. A tested device: the generic app as it is |
-| [`samsung-galaxy-tab-a-10-1-2016`](samsung-galaxy-tab-a-10-1-2016) | Stable | none of its own: it installs as `generic-android` | `frame.json` only. A tested device, tested by the community on LineageOS |
+Every frame in this folder, and its status, as [glassworks.dev/frames](https://www.glassworks.dev/frames) shows them. The card is drawn from each `design/frame.json` at every deploy, so no list here needs updating when a frame is added or changes stage:
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/catalog-on-dark.svg">
+      <img alt="Every Glassworks frame and its status, from glassworks.dev/frames" src="https://www.glassworks.dev/frames/catalog-on-light.svg" width="760">
+    </picture>
+  </a>
+</p>
 
 ### Three kinds of device
 
 Every frame says which kind it is (`kind`; maintainer, #403, 2026-11-16). The site shows it on the card and
 the frame's page.
 
-| `kind` | Shown as | What | Frames |
-|---|---|---|---|
-| `full` | Full frame | Its own app and a Kiln recipe (FEL, boot patch, root) | `aqara-s1-plus` |
-| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own | `lululemon-mirror`, `generic-android` |
-| `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as | `google-pixel-tablet`, `samsung-galaxy-tab-a-10-1-2016` |
+| `kind` | Shown as | What |
+|---|---|---|
+| `full` | Full frame | Its own app and a Kiln recipe (FEL/RockUSB, boot patch, root) |
+| `device` | Device frame | The generic app, with a recipe or settings picked at runtime; no code of its own |
+| `tested` | Tested device | The generic app as it is, installed like on any Android device. No recipe, no code. `base` names the frame it installs as |
 
 `kindProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) checks it: a tested device has a
 `base` that is another kind of frame, and no `kiln`, `app` or `recovery`; no other kind has a `base`.
@@ -67,10 +70,10 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `dock` | Optional. `true` when the device sits on a dock (the Pixel Tablet's charging speaker dock): the app gives Home Assistant its *Docked* sensor from the start ([docs/esphome.md](../docs/esphome.md#docked)). The app's `GenericAndroid.KNOWN` follows it, and `GenericAndroidKnownTest` checks that it does. Leave it out otherwise |
 | `camera` | Optional. `maxPixels`: the most pixels the camera and its stream may run at, for a device whose memory can't hold more next to the page (the Mirror: 921600, 1280 × 720); leave it out for the camera pane's own limit, 1080p. `sensorDegrees` (0, 90, 180 or 270): how the camera's sensor really sits, for a device whose camera reports it wrong, so stills come out upright (the Mirror's says 0 and sits at 180); leave it out to go by Android's. The app's `DeviceFrame` follows both, and `DeviceFrameTest` checks that it does |
 | `app` | Optional, for a frame whose Kiln recipe installs another app than the S1 app: `id` (the package), `activity` (what adb starts it with, the one that trusts adb's extras), `home` (the activity or alias its MAIN+HOME+DEFAULT filter is on) and `admin` (its device admin receiver), full class names. The Mirror installs the legacy build of Glassworks for generic Android |
-| `boot` | Optional. The boot branding's limits: `androidApi` (the API level; 25+ gets trimmed frames), `splash` (the bootloader splash format, `allwinner-boot-resource`), `zipBudget` (the largest `bootanimation.zip`, bytes), `rotate` (90 or 270: frames turned counter-clockwise into a panel that stands turned, as the Mirror's does), `compactBudget` (also build `bootanimation-compact.zip` within this many bytes, to replace a stock boot animation in place) |
+| `boot` | Optional. The boot branding's limits: `androidApi` (the API level; 25+ gets trimmed frames), `splash` (the bootloader splash format, `allwinner-boot-resource` or `rockchip-rsce`), `zipBudget` (the largest `bootanimation.zip`, bytes), `rotate` (90 or 270: frames turned counter-clockwise into a panel that stands turned, as the Mirror's does), `compactBudget` (also build `bootanimation-compact.zip` within this many bytes, to replace a stock boot animation in place) |
 | `specs` | Hardware rows: `{ label, value }`. Labels: `Size`, `SoC`, `Android`, `Screen`, `Radio`, `Presence`, `Audio`, `Extras`, `Mount`, `Root` |
 | `panes` | The panes it rates, by pane id: `{ support, note? }`. Support is a status or `depends`, `unknown`, `no`. The ids are the app's (the pane catalog, below); `base`, the wall base's old id, still works. A pane it doesn't rate is worked out from `provides`, with the reason |
-| `provides` | Optional. The hardware it has, in the pane catalog's words: `microphone`, `speaker`, `silabs-radio`, `s1-wall-base`, `bluetooth-le`, `camera`. Leave it out when it varies by device (Generic Android); a pane that needs hardware then reads `depends` |
+| `provides` | Optional. The hardware it has, in the pane catalog's words: `microphone`, `speaker`, `silabs-radio`, `s1-wall-base`, `bluetooth-le`, `camera`, `relay`. Leave it out when it varies by device (Generic Android); a pane that needs hardware then reads `depends` |
 | `agent` | Optional. The frame's agent, the service outside the app that does what needs root: `{ "capabilities": [...] }`, in the spec's words (`radio-mode`, `time-zone`, …, [docs/frame-agent.md](../docs/frame-agent.md#capabilities)). Leave it out for a frame without one. Not on a tested device. `agentProblems()` checks it, and the app's agent contract test checks that the frame's code declares the same list |
 | `install` | `{ how, href? }`: one sentence on how it installs. `href` is only for a frame that installs from somewhere other than Kiln; a frame with `kiln` has none (the S1 installs from Kiln) |
 | `ratings` | The nine install ratings, each `{ value, detail?, label? }` (`label`: the card's tag in the frame's own words, e.g. the Mirror's reversibility): `difficulty`, `reversible`, `modifiesAndroid`, `root`, `opensDevice`, `vendorApps`, `wipes`, `backup`, `updates` |
@@ -174,12 +177,7 @@ shipped by us or not. The Mirror's image is credited even though it isn't our co
 from Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
 storing it.
 
-| Frame | Credits |
-|---|---|
-| `aqara-s1-plus` | sunxi-tools (linux-sunxi), the FEL protocol Kiln's recovery-mode step follows; Magisk (topjohnwu), the root the boot patch adds |
-| `lululemon-mirror` | Glass Panes (git-nimrod), the Android image it runs; research from repairman29, Onemoremichael and olm3ca; MDME's teardown |
-| `generic-android` | None |
-| `google-pixel-tablet` | None |
+Each frame's credits are in its `frame.json`. The site shows them on the frame's page, and Kiln at the step that uses them.
 
 ### `abis`
 
@@ -188,12 +186,7 @@ What the device runs, not what its release ships. The release builds the union o
 way), so today: `armeabi-v7a` and `arm64-v8a`. `ApkAbiListsTest` checks that the app's update check
 (`ApkAbi`) knows exactly that list.
 
-| Frame | `abis` | From |
-|---|---|---|
-| `aqara-s1-plus` | `armeabi-v7a` | The panel's 32-bit userspace (`ro.product.cpu.abilist` = `armeabi-v7a,armeabi`, read on a panel 2026-11-12) |
-| `lululemon-mirror` | `arm64-v8a`, `armeabi-v7a` | The community image's `ro.product.cpu.abilist` (`arm64-v8a,armeabi-v7a,armeabi`, read from its `system.img` 2026-11-12). Not read on a stock unit ([mirror-abis.md](lululemon-mirror/research/mirror-abis.md)) |
-| `generic-android` | `arm64-v8a`, `armeabi-v7a` | The ARM tablets and phones it targets. No x86 APK is built |
-| `google-pixel-tablet` | `arm64-v8a` | Tensor G2's 64-bit-only userspace, a public fact for the Pixel 7. Not read on a Pixel Tablet yet |
+Each frame gives its own list, with where the list came from, in its `frame.json`.
 
 ### `release`
 
@@ -206,12 +199,7 @@ it, and the plan comes out of it alone: adding a frame needs data here, not a ne
 | `lines` | Only in the frame whose app module builds the line: `{ "<line>": { title, tag, changelog, build, assets, … } }`. `tag` and `assets` use `{version}` and `{abi}`, and are the names panels and Kiln read, so they never change. `build` is `s1-kiosk` (the S1 app, with its radio bundle) or `gradle` (`task`, `apk`, `package`, `minSdk`, `writeSettings`). `abis: "every-frame"` builds every frame's ABIs; else the frame's own. `latest: true` on the one line whose stable release is `releases/latest` (the S1 app's) |
 | `frame` | Its own frame release, tagged `frames/<id>/v<version>`: `bundle` is `notice` (notes only, no files) or `signed` (a bundle signed with the frame bundle key: `script`, `pubkey`, `assets`), with `title`, `changelog` and an optional `note` for the run's summary. `versionFile`, when the frame's installer writes the frame version into the device: the file that declares it as `{ id: '<frame id>', version: '<version>' }` (the Mirror's `MIRROR_FRAME`). A frame release at another version fails the plan |
 
-| Frame | `app` | `frame` |
-|---|---|---|
-| `aqara-s1-plus` | `aqara-s1-plus` (defined here) | `signed`: `frame-bundle-aqara-s1-plus-<version>.zip` |
-| `generic-android` | `generic-android`, `generic-android-legacy` (both defined here) | none |
-| `google-pixel-tablet` | `generic-android` | none |
-| `lululemon-mirror` | `generic-android-legacy` | `notice`, notes from `lululemon-mirror/FRAME-CHANGELOG.md` |
+Each frame's `release` is in its `frame.json`; `tools/release/plan.py --version <version> --dry-run` prints what each one would ship.
 
 A signed bundle gets the S1's radio inputs (the Silicon Labs runtime, otbr-agent and ot-ctl, the hotspot name
 overlay) and is built as `<script> <version> <key> <out> <radio dir> <sisdk dir> <pubkey>`. A second frame with a
@@ -255,12 +243,7 @@ its render too**: run `node tools/showcase/render.mjs <id>` and add `"render": "
 Node 22+ and python3; the first run fetches the pinned frontend from PyPI (117 MB, checked by SHA-256)
 into `~/.cache/glassworks-perf`. Kiln's `catalog.ts` then imports the new file.
 
-| Frame | Size | Density | Shown | File |
-|---|---|---|---|---|
-| `aqara-s1-plus` | 1440×720 | 0.989 (fitted) | 1 row of 4 sections | 42.4 KiB |
-| `lululemon-mirror` | 1080×1920 | 0.94 (pinned) | 3 rows of 3 | 77.5 KiB |
-| `generic-android` | 1920×1200 | 0.867 (fitted) | 2 rows of 4 (the ninth section is below the edge) | 73.4 KiB |
-| `google-pixel-tablet` | 2560×1600 | 0.784 (fitted) | 3 rows: 4, 4 and 1 sections | 73.8 KiB |
+The script prints each render's size, density and layout as it writes it.
 
 `kiln/apps/kiln/test/frame-designs.test.ts` checks every `design/frame.json`: Kiln lists it, every
 rating and pane is there, `recovery` exists, the render is a WebP at the screen's size, and the mockup
@@ -359,15 +342,9 @@ sit beside `run` either. The site's build and Kiln's `frame-designs.test.ts` run
 
 ### Where the frames stand
 
-Worked out from today's data (2026-11-24):
-
-| Frame | Word | Why |
-|---|---|---|
-| `aqara-s1-plus` | Good | Everything that counts is ticked but hardware: the wall base sends no button presses over its UART, and the Ethernet base isn't supported ([base-protocol.md](aqara-s1-plus/research/base-protocol.md)) |
-| `lululemon-mirror` | Good | Install, silent updates, kiosk and setup come from the maintainer's end-to-end Kiln install from kiln.glassworks.dev on 2026-11-23 ([image-patch.md](lululemon-mirror/research/image-patch.md)) and the setup hotspot's run that day. Hardware isn't checked on the unit yet (`facts.hardware` is left out). Shown only: lululemon's bootloader logo stays (branding ✗), and no Clarity grade is published (proof ✗) |
-| `generic-android` | Good, unverified | Stable, in Kiln (`/android`). Install needs USB debugging turned on, and silent updates and hardware depend on the device. Its kiosk and setup facts aren't from a real unit yet |
-| `google-pixel-tablet` | Good | The root's run on 2026-11-17 (`run-node.ts --plan`, then `--install`, generic test build 9755076; Home Assistant added it and the QR sign-in loaded the dashboard) gives setup ✓. It installs through Generic Android in Kiln (`/android`), with USB debugging. Its *Silent updates* sensor, hardware and three kiosk checks aren't read yet |
-| `samsung-galaxy-tab-a-10-1-2016` | Good, unverified | Stable. Tested by the community on an unofficial 64-bit LineageOS build, with no recorded run, so every item is what we expect. It installs through Generic Android in Kiln (`/android`), with USB debugging. Samsung's own Android 8.1 on it runs a 32-bit userspace and isn't tested |
+Each frame's page on [glassworks.dev/frames](https://www.glassworks.dev/frames) shows its word and its
+checklist, worked out by `completeness()` from its `frame.json` at every deploy. They aren't copied here,
+where they would fall behind.
 
 ## What came from glassworks.dev
 

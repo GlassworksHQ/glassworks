@@ -6,6 +6,9 @@ package dev.glassworks.diagnostics
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Environment
 import android.os.Process
 import android.os.StatFs
@@ -23,6 +26,12 @@ interface Probe {
 
     /** Why the app's main process last ended, as an `ApplicationExitInfo.REASON_*`. Null when the platform doesn't say. */
     fun lastExitReason(): Int?
+
+    /** Whether the device has a battery, read once: then the pane has battery entities and [Sample.battery] is read. */
+    val hasBattery: Boolean get() = false
+
+    /** Whether Android tells its thermal status (Android 10): then the pane has the entity and [Sample.thermalStatus] is read. */
+    val hasThermalStatus: Boolean get() = false
 }
 
 /**
@@ -34,6 +43,8 @@ class AndroidProbe(
     private val context: Context,
     private val cpuThermalZone: String?,
     private val isContentProcess: (String) -> Boolean,
+    /** [dev.glassworks.frame.Frame.mayHaveBattery]: false (the default), and the probe never asks Android about a battery. */
+    mayHaveBattery: Boolean = false,
     private val proc: File = File("/proc"),
     private val thermal: File = File("/sys/class/thermal"),
 ) : Probe {
@@ -41,6 +52,12 @@ class AndroidProbe(
     private val ticksPerSecond = Os.sysconf(OsConstants._SC_CLK_TCK)
     private val cpus = Os.sysconf(OsConstants._SC_NPROCESSORS_CONF).toInt()
     private val temperature by lazy { cpuThermalZone?.let { findThermalZone(thermal, it) } }
+
+    /** Android's battery, when the frame may have one and it looks real ([isRealBattery]). Read once: a battery doesn't come and go. */
+    override val hasThermalStatus: Boolean = Platform.hasThermalStatus
+
+    override val hasBattery: Boolean = mayHaveBattery &&
+        batteryIntent()?.let { isRealBattery(it.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false), it.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)) } == true
 
     override fun sample(): Sample {
         // Android 5.1 and later list only this app's own processes.
@@ -64,8 +81,18 @@ class AndroidProbe(
             wifiLinkSpeed = wifi?.linkSpeedMbps,
             appStartElapsedMs = appStartElapsedMs(),
             storageTotalBytes = runCatching { StatFs(Environment.getDataDirectory().path).totalBytes }.getOrNull(),
+            battery = if (hasBattery) batteryIntent()?.let(::batteryReading) else null,
+            thermalStatus = runCatching { Platform.thermalStatus(context) }.getOrNull(),
         )
     }
+
+    /**
+     * The sticky `ACTION_BATTERY_CHANGED`, without a receiver: one binder call, and nothing stays registered. Null when
+     * Android has none or the call fails.
+     */
+    private fun batteryIntent(): Intent? =
+        runCatching { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+            .onFailure { EspHomeLog.w("diagnostics: can't read the battery", it) }.getOrNull()
 
     /** The process's start, once read: it never changes, so a later failed read doesn't lose it. */
     private var appStart: Long? = null
@@ -95,3 +122,12 @@ class AndroidProbe(
 
     private fun read(f: File): String? = runCatching { f.readText() }.getOrNull()
 }
+
+/** One battery broadcast as a [BatteryReading]. `temperature` is in tenths of a degree; absent, it is unknown. */
+fun batteryReading(intent: Intent): BatteryReading = BatteryReading(
+    level = batteryPercent(intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)),
+    temperatureC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE).takeIf { it != Int.MIN_VALUE }?.let { it / 10f },
+    status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN),
+    plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0),
+    health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN),
+)

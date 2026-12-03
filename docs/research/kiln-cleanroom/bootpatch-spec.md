@@ -34,18 +34,33 @@ read its shell, which is ours. You may also read Magisk's published documentatio
 
 | Export | Behaviour |
 |---|---|
-| `patchBoot(input: PatchInput): Promise<PatchResult>` | Take the binaries out of the APK with `extractMagiskPayload` (`apk.ts`, stays), then `patchBootImage` |
+| `patchBoot(input: PatchInput): Promise<PatchResult>` | Take the binaries for `input.abi` out of the APK with `extractMagiskPayload` (`apk.ts`, stays), then `patchBootImage` |
 | `patchBootImage(input: PatchImageInput): Promise<PatchResult>` | The patch, below |
 | `isMagiskPatched(boot: Uint8Array): Promise<boolean>` | True when the image's ramdisk is in the "Magisk" state (below) |
-| `interface PatchInput` | `{ boot: Uint8Array; magiskApk: Uint8Array; overlay: OverlayFile[]; preinitDevice?: string }` |
+| `interface PatchInput` | `{ boot: Uint8Array; magiskApk: Uint8Array; overlay: OverlayFile[]; preinitDevice?: string; abi?: MagiskAbi }`. `abi` defaults to `'armeabi-v7a'` |
 | `interface PatchImageInput` | `{ boot: Uint8Array; magisk: MagiskBinaries; overlay: OverlayFile[]; preinitDevice?: string }`. `preinitDevice` defaults to `'cache'` |
 | `interface PatchResult` | `{ image: Uint8Array; wasMagisk: boolean; magiskConfig: string; log: string[] }`. `log` lines are free text in your words |
 | `interface OverlayFile` | `{ path: string; mode: number; data: Uint8Array }` |
-| `magiskBusybox(magiskApk: Uint8Array): Promise<Uint8Array>` | `lib/armeabi-v7a/libbusybox.so` out of the APK, for a frame's overlay (the S1's `s1Overlay`) (`extractMagiskBusybox` in `apk.ts`). A zip read; it doesn't change the patch |
-| re-exports | `vbmetaFlags`, `withVbmetaFlags` (`vbmeta.ts`), `readBootlogo`, `replaceBootlogo` (`bootlogo.ts`), `loadCompressor` (`compress.ts`), `zipEntries`, `type ZipEntry`, `type MagiskBinaries` (`apk.ts`) |
+| `magiskBusybox(magiskApk: Uint8Array, abi?: MagiskAbi): Promise<Uint8Array>` | `lib/<abi>/libbusybox.so` out of the APK (default `armeabi-v7a`), for a frame's overlay (the S1's `s1Overlay`) (`extractMagiskBusybox` in `apk.ts`). A zip read; it doesn't change the patch |
+| re-exports | `vbmetaFlags`, `withVbmetaFlags` (`vbmeta.ts`), `readBootlogo`, `replaceBootlogo` (`bootlogo.ts`), `loadCompressor` (`compress.ts`), `zipEntries`, `type ZipEntry`, `type MagiskBinaries`, `type MagiskAbi` (`apk.ts`) |
 
-`MagiskBinaries` is `{ magiskinit, magisk, initLd }`: the three `armeabi-v7a` libraries from the APK
-(`libmagiskinit.so`, `libmagisk.so`, `libinit-ld.so`).
+`MagiskBinaries` is `{ magiskinit, magisk, initLd }`: the three libraries for one ABI from the APK
+(`lib/<abi>/libmagiskinit.so`, `lib/<abi>/libmagisk.so`, `lib/<abi>/libinit-ld.so`).
+
+`MagiskAbi` is `'armeabi-v7a' | 'arm64-v8a'`, the APK's `lib/` folder the binaries (and busybox) come
+from. The default is `armeabi-v7a`, the S1's 32-bit userspace, so a caller that names no ABI gets
+exactly what it got before the option existed. A frame with a 64-bit ramdisk (an AArch64 `/init`, such
+as the RK3566 Shelly Wall Display XL) passes `arm64-v8a`:
+
+| `abi` | Binaries read from the APK | ELF e_machine of `magiskinit` |
+|---|---|---|
+| `armeabi-v7a` (default) | `lib/armeabi-v7a/libmagiskinit.so`, `libmagisk.so`, `libinit-ld.so`, `libbusybox.so` | `0x28` (ARM) |
+| `arm64-v8a` | `lib/arm64-v8a/libmagiskinit.so`, `libmagisk.so`, `libinit-ld.so`, `libbusybox.so` | `0xb7` (AArch64) |
+
+The two scripts (`assets/boot_patch.sh`, `assets/util_functions.sh`) are the same for both ABIs and
+are still checked against Magisk v31.1's SHA-256. Nothing else in the patch depends on the ABI: the
+xz of `magisk` and `init-ld` picks its BCJ filter from the bytes (ARM-Thumb for ARM ELF, ARM64 for
+AArch64 ELF, under [BCJ detection](#the-webassembly-module)).
 
 ## Formats
 
@@ -137,7 +152,12 @@ panel uses. All refusals happen before any output.
 | if there is an AVB footer and `"AVB0"` at its vbmeta offset, the vbmeta block ends within the image | `truncated` |
 | every byte the repack would drop is zero: from the end of the last block to the vbmeta block (or, without AVB data, to the end of the image), and from the end of the vbmeta block to the footer | `unsupported` |
 
-**Out of scope.** Kiln patches only the S1's Allwinner boot image, which the golden tests cover. Images
+**Out of scope.** Kiln patches only boot images of this shape: the S1's Allwinner image, which the
+golden tests cover, and, with `abi: 'arm64-v8a'`, the Shelly Wall Display XL's RK3566 image (header v2,
+page 2048, raw ARM64 kernel, gzip ramdisk with an AArch64 `init`, non-empty second and DTB blocks, no
+AVB footer). The XL's was checked offline on a full backup on 2026-11-30 (**verified**): `patchBoot`
+with `arm64-v8a` keeps kernel, second and DTB, writes a valid SHA-1 id, decodes back to the APK's
+binaries, re-patches to the same image, and the default ABI is refused with `ABI mismatch`. Images
 that need vendor-specific handling, such as Samsung kernels that Magisk binary-patches or LG "bump"
 images, are not supported. The rewrite doesn't need to detect them by their bytes, and no vector
 covers them. The "every byte the repack would drop is zero" check refuses such images generically,
@@ -237,8 +257,17 @@ the SHA-1 of all of `I`'s bytes, in lower-case hex.
      after `=`, maybe empty), else `S`.
    - PREINITDEVICE: from the old config if there was one (same rule, maybe empty), else
      `preinitDevice`.
-4. **Add Magisk.** Keep a copy of the ramdisk as it is now (the *original*). Then set, replacing what
-   is there:
+4. **Add Magisk.** First refuse binaries for another CPU than the ramdisk's. Read the ELF e_machine
+   (the u16 at offset 18, little-endian when byte 5 is 1, big-endian when it is 2) of the ramdisk's
+   `init`, as it is now (after step 2, so a re-patch checks the restored stock `init`), and of
+   `magiskinit`. When both are ELF (`7f 45 4c 46`, at least 20 bytes, byte 5 is 1 or 2) and the two
+   values differ, refuse, with a message that contains `ABI mismatch` and names both machines and the
+   ABI to use instead. For example, `armeabi-v7a` binaries (`0x28`) on an AArch64 ramdisk (`0xb7`)
+   would give an image whose first process can't run. When `init` is missing, isn't a regular file
+   (a symlink), or either side isn't ELF, there is nothing to compare and the patch goes on (the
+   recorded vectors use a non-ELF `init` in some cases).
+
+   Then keep a copy of the ramdisk as it is now (the *original*), and set, replacing what is there:
    - `init`: regular file, mode `0750`, the `magiskinit` bytes;
    - `overlay.d`: directory, `0750`;
    - `overlay.d/sbin`: directory, `0750`;
@@ -381,6 +410,14 @@ above, with no Aqara bytes. A first test checks that the inputs are byte for byt
 - **20 refusals**, each with its required substring. They cover each row of the table above, both
   ramdisk states, the two DTB strings, and an image too small for the patched ramdisk.
 - **isMagiskPatched** on stock, patched, an old Magisk marker, and another root tool.
+- **arm64-v8a** ([`test/arm64.test.ts`](../../../kiln/packages/bootpatch/test/arm64.test.ts), added
+  2026-11-30, not part of the recorded file): the `abi` option on a synthetic APK (default
+  `armeabi-v7a`, `lib/arm64-v8a/` when asked, the path named when it's missing); a v2 image with an
+  ARM64 Image kernel, an AArch64 `init`, and second and DTB blocks, patched with AArch64 binaries
+  (second and DTB kept, the SHA-1 id recomputed, `magisk.xz` and `init-ld.xz` decode to the inputs,
+  a re-patch gives the same image); and the `ABI mismatch` refusal both ways, on a re-patch, and for a
+  big-endian ELF. With the Magisk v31.1 APK on the machine (the S1 goldens' `fixtures/`), `patchBoot`
+  with `abi: 'arm64-v8a'` on that image too.
 - **The compressors**: for 13 inputs (ELF for each machine, big-endian ELF, ARM64 and RISC-V Images,
   raw A32 code, 63 bytes of it, 70% A32 words, text, random, empty), the BCJ filter picked and the
   SHA-256 of gzip, of xz with sniff 4096, and of xz with sniff of the whole buffer. Plus round trips,

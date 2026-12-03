@@ -103,8 +103,7 @@ class RadioSectionView(private val context: Context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(legend(RoleStyle.ZIGBEE, "Zigbee"), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(22f) })
-            addView(legend(RoleStyle.THREAD, "Thread"), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(22f) })
-            addView(s.text(14f, SetupStyle.FA, SetupStyle.MEDIUM).apply { text = "β  experimental" })
+            addView(legend(RoleStyle.THREAD, "Thread"))
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(14f) })
         addView(offNote, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(16f) })
         addView(offLeave, LinearLayout.LayoutParams(-2, -2).apply { topMargin = s.px(10f) })

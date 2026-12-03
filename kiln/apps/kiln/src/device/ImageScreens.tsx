@@ -7,7 +7,6 @@ import { cap, fmtSize, pickInList, type DeviceFrame } from '@glassworks/kiln-cor
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { BuiltOn, Credit, stepCredits } from '../components/Credit';
-import { FRAMES } from '../frames/catalog';
 import { Recovery } from '../recovery/Recovery';
 import type { RailMark, RailStep } from '../wizard/state';
 import type { ImageSession, ImageState, WorkStep } from './imageSession';
@@ -75,7 +74,8 @@ export function imageLevel(s: ImageState, community = false): number {
 /** Who built the image the frame starts from, from its frame.json `credits` (frames/README.md#credits). */
 const imageCredits = (f: DeviceFrame) => stepCredits(f.id, f.credits, ['image']);
 /** The frame's reversibility, as its frame.json labels it (issue 146). */
-const reversible = (f: DeviceFrame) => FRAMES.find((x) => x.id === f.id)?.ratings.reversible.label;
+/** How far back an image install goes: its own words, not the frame's rating, which covers the frame's every way in. */
+const reversible = (f: DeviceFrame) => f.words['image.wayBack'];
 
 /** At the step that hands over the image: who built it, and whose its vendor files are. */
 function ImageCredit({ f }: { f: DeviceFrame }) {

@@ -42,9 +42,9 @@ class RadioTechPicker(context: Context) : LinearLayout(context) {
 
     private val techs = listOf(
         Tech("Zigbee", "For ZHA or Zigbee2MQTT", RoleStyle.ZIGBEE, RoleStyle.Glyph.HUB,
-            listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater β")),
+            listOf(RadioMode.ZIGBEE_TCP to "Coordinator", RadioMode.ZIGBEE_ROUTER to "Repeater")),
         Tech("Thread", "For Matter over Thread", RoleStyle.THREAD, RoleStyle.Glyph.GLOBE,
-            listOf(RadioMode.THREAD to "Border router", RadioMode.THREAD_ROUTER to "Repeater β")),
+            listOf(RadioMode.THREAD to "Border router", RadioMode.THREAD_ROUTER to "Repeater")),
     )
 
     private inner class Card(val tech: Tech) {
@@ -66,7 +66,7 @@ class RadioTechPicker(context: Context) : LinearLayout(context) {
                 setPadding(g.px(6f), g.px(8f), g.px(6f), g.px(8f))
                 isClickable = true
                 setOnClickListener { pick(m) }
-                contentDescription = "${tech.name} ${label.removeSuffix(" β")}"
+                contentDescription = "${tech.name} $label"
             }
         }
         val frame = Lit(context).apply {

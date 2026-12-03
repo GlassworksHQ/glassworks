@@ -16,7 +16,7 @@ import dev.glassworks.esphome.SwitchEntity
  * `--ez <key> true|false`.
  */
 class PaneSwitch(
-    private val file: SharedPreferences,
+    val file: SharedPreferences,
     /** The flag's key, and the adb extra's name. Panels keep it: never rename it. */
     val key: String,
     val default: Boolean,

@@ -12,10 +12,19 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
-- **Find the settings after setup.** When setup finishes on a touchscreen, a short hint next to the top-left
-  corner shows that tapping it five times opens the panel's settings. It goes away when you tap **Got it** or use the
-  corner, and doesn't come back. Screens without touch, like the lululemon Mirror, don't show it.
-- **Pick your Home Assistant dashboard anywhere.** Glassworks now fetches your Lovelace dashboards directly from Home Assistant as soon as the panel signs in. Choose which dashboard the panel shows right after signing in in Kiln or on the `/setup` page, anytime in **Home Assistant & dashboard** on the panel or the Manage page (reloading in place without restarting), or from the **Dashboard** select entity in Home Assistant, which is now enabled by default.
+- **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,
+  **Portrait (flipped)**, or **Auto** (on devices with a working orientation sensor) under **Screen → Rotation** on the
+  device or the Manage page to override the default orientation live without restarting. A matching **Screen rotation**
+  select entity is also available in Home Assistant (disabled by default).
+- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** (or on devices without a light sensor,
+  such as the lululemon Studio Mirror) now shows a **Brightness** slider on the device and the Manage page.
+- **Battery level and charging in Home Assistant.** A tablet with a battery now reports **Battery level** and
+  **Charging** on its ESPHome device, so an automation can switch a smart plug on at a low level and off at a high
+  one. **Battery temperature**, **Charger type** and **Battery health** are there too, off until you turn them on.
+  Devices without a battery, the lululemon Mirror included, don't get them.
+- **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the device
+  down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page, and
+  needs Android 10 or newer, so the legacy build doesn't have it.
 - **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
   *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
   with the device's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
@@ -48,8 +57,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
   page's Engine tile says the same in a few words and opens Labs.
 
-
 ### Changed
+- **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
+  settings page instead of **Screen**.
 - **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
   on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
   of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
@@ -75,7 +85,6 @@ line of each version is what Home Assistant shows on the update card. A change o
   and respond to taps exactly as before.
 - **The app starts faster.** The app now tells Android which of its code runs at start, so Android prepares that code
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
-
 
 ### Fixed
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
@@ -124,8 +133,6 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
   didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
   warning, as it already did when an entity went away later.
-- **Turning voice off as the microphone opens turns the microphone off.** If voice stopped at the moment the
-  microphone was opening, the microphone could stay on afterward, with nothing to turn it off until the app restarted.
 - **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
   Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
   without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
@@ -145,6 +152,56 @@ line of each version is what Home Assistant shows on the update card. A change o
   page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
   of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
   Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
+
+## [1.0.0] - 2026-12-01
+
+**Glassworks 1.0 is here — the first stable release for Android tablets and the lululemon Studio Mirror. Requires Home Assistant 2026.11 or newer for notifications.**
+
+Glassworks 1.0 brings everything from 0.9.0–0.9.2 together into our first stable release for both Android 8+ devices and the Android 6–7 legacy build (including the lululemon Studio Mirror): your own Home Assistant dashboard full screen, one native ESPHome device, local Assist voice, Sendspin audio, lighting-invariant camera presence, rich notifications, Bluetooth proxy, and browser Manage.
+
+**Upgrading**
+
+1. Update Home Assistant to 2026.11 or newer so it can set the device's encryption key (older versions can't send
+   `notify` messages).
+2. Install 1.0.0 from the update card. Both builds update in place from 0.2.0 or newer and keep their sign-in and
+   settings.
+3. On the Mirror, the app and the Mirror frame update separately. The frame changes only when Kiln flashes the Mirror
+   again.
+
+### Added
+- **Pick your dashboard anywhere.** Glassworks fetches your Home Assistant dashboards right after sign-in—choose one
+  during setup, switch anytime from Settings or Manage without restarting, or use the **Dashboard** select entity in
+  Home Assistant.
+- **One volume for everything the panel plays.** A new **Sound** page, your device's volume buttons, and Home
+  Assistant's *Speaker* volume and mute control voice, timers, notifications, Music Assistant, and dashboard sound
+  together (on fixed-volume devices such as some TV boxes, it sets everything except the dashboard's own sound).
+  **Critical alerts** still play at full volume even when muted.
+- **First-run settings hint.** Touchscreens show a short one-time hint after setup pointing to the 5-tap settings
+  corner.
+
+### Changed
+- **Stronger local security by default.** Sensitive Home Assistant controls (notifications, **Dashboard URL**,
+  **Sign out**, **Start Wi-Fi setup**, and **Open device settings**) now require an encrypted ESPHome connection (set
+  automatically by Home Assistant 2026.11+). Only your Home Assistant and configured secure hosts get microphone and
+  camera access, and another device on your network can no longer replace sign-in.
+- **Softer chimes and cleaner Kiln setup.** Voice wake and timers play gentler chimes, and Kiln asks for Chrome or
+  Edge up front, verifies app downloads against GitHub's published SHA-256, and explains USB driver or permission
+  errors clearly.
+- **Warmer, clearer first-boot onboarding.** Rewrote the setup screens across Wi-Fi, Home Assistant sign-in and
+  adoption, pane selection, camera and device setup, automatic updates, and the first-run settings hint with friendlier
+  wording, concrete Home Assistant steps, a live countdown while Bluetooth Wi-Fi setup is allowed, and a clear restart
+  prompt when Bluetooth setup times out.
+
+### Fixed
+- **Android 15+ (16 KB memory pages) and voice stability.** Switched the wake-word engine to LiteRT so 16 KB
+  memory-page devices run cleanly, and fixed an edge case where turning voice off as the microphone opened left it
+  active.
+- **lululemon Studio Mirror polish (legacy build).** Smooth upright camera streaming at full speed, clean backlight
+  sleep and wake without lines, reliable Wi-Fi and Bluetooth setup across restarts, and full Android 6 Bluetooth
+  proxy (*Listen and connect*) support.
+- **First-try sign-in and screen wake.** Bare addresses, `:80`/`:443` origins, and `.local` hosts sign in cleanly on
+  the first try; Manage pairing codes keep the screen awake; and setting the screen to stay on wakes a sleeping
+  display right away.
 
 ## [0.9.2] - 2026-11-28
 

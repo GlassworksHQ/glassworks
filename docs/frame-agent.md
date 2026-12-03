@@ -14,9 +14,11 @@ and the agent reports what it did.
 - **It is optional.** A frame without one is a full Glassworks frame. Generic Android, the Pixel
   Tablet and the Mirror have none today. Every pane and the core keep working without it: a feature
   that needs the agent says so where it would show, and nothing else breaks.
-- **One per frame.** A frame has one agent, not one root service per pane. On the S1 it is
-  `glassworks_agent` (renamed from `s1kiosk_radio` in #549). How a frame builds it inside, one script
-  or modules, is its own business (#640).
+- **One per frame.** A frame has one agent, not one root service per pane. On rooted frames the shared
+  POSIX/mksh implementation lives in [`frame-agent/`](../frame-agent/README.md), and each frame adds thin
+  config (`glassworks_frame.sh`), `init` slots (`glassworks.rc`), and any board-specific hooks. On the S1 it
+  is `glassworks_agent` (renamed from `s1kiosk_radio` in #549). How a frame builds it inside, one script or
+  modules, is its own business (#640).
 - **It decides nothing.** The app decides, and Home Assistant decides for the app. The agent applies
   what it is asked and reports back. It never changes a setting on its own.
 
@@ -159,6 +161,17 @@ Two S1 details sit outside the agent script but inside this contract. App update
 installs are separate init services (`s1kiosk_update`, `s1kiosk_bundle`; after #549, slots of the
 frame loader), so a bundle can never replace the code that checks bundles. The core doesn't see the
 difference: both are capabilities of the S1's agent.
+
+### The Shelly Wall Display XL
+
+The XL's agent ([frames/shelly-wall-display-xl/tools/root](../frames/shelly-wall-display-xl/tools/root)) uses the
+S1 frame loader's names above (contract 5), with its own app (`dev.glassworks.shelly_xl`) and no radio. It declares
+`app-updates`, `time-zone`, `bluetooth-address`, `hotspot-portal`, `hotspot-name` and `frame-bundle`, reports
+version `1` in `sys.glassworks.agent.version`, and is offered when `init.svc.glassworks_agent` is set. `time-zone`
+goes with the agent itself; `frame-bundle`'s marker is `ro.glassworks.frame.id` = `shelly-wall-display-xl`. Its
+`hotspot-name` puts two overlays on `/product` in one Magisk module: the hotspot's name, and the boot screen's
+"Glassworks is starting…". SELinux is permissive on its stock firmware, so the S1's threat model holds as it is. The
+app's side is `ShellyXlAgent`, with its contract driver `ShellyXlAgentContractTest`.
 
 ## In the code
 

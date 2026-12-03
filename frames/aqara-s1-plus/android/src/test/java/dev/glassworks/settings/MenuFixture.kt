@@ -78,6 +78,8 @@ object MenuFixture {
         dashboards: () -> List<dev.glassworks.dashboard.Dashboard> = { emptyList() },
         /** How Vitro draws the dashboard, for Labs; null while Vitro is off. */
         drawing: dev.glassworks.engine.Drawing? = null,
+        /** The frame's Device section, if any; [deviceSettings] appends to it. */
+        device: dev.glassworks.pane.SettingsSection? = null,
     ): KioskSettingsOverlay.Model {
         val core = CoreSettings(
             KioskPrefs(context), version, status = { status },
@@ -91,6 +93,8 @@ object MenuFixture {
             volume = volume,
             dashboards = dashboards,
             drawing = { drawing },
+            device = device,
+            deviceTitle = "S1 Plus",
         )
         val sections = paneSections(panes, blueprints, running)
         return KioskSettingsOverlay.Model(withHaLink(settingsOrder(core.sections(), sections), link), version, sections.map { it.id }.toSet())

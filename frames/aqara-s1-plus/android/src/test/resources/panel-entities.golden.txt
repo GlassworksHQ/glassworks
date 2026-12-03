@@ -47,6 +47,7 @@ reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|auth
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=
 screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always
+screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|disabledByDefault
 sendspin|733565411|SwitchEntity|Music Assistant player (Sendspin)|mdi:speaker-wireless||CONFIG|authOnly=true|options=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Music Assistant player status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|options=|disabledByDefault
@@ -54,6 +55,7 @@ signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authO
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|disabledByDefault
+thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|disabledByDefault
 thread_join|-501524074|TextSensorEntity|Thread join|mdi:transit-connection-variant||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 thread_join_ha|1683967752|ButtonEntity|Join Home Assistant's Thread network|mdi:qrcode-scan||CONFIG|authOnly=true|options=|disabledByDefault
@@ -73,5 +75,5 @@ wifi_link_speed|-1394914523|SensorEntity|Wi-Fi link speed|mdi:speedometer|data_r
 wifi_signal|-548641703|SensorEntity|Wi-Fi signal||signal_strength|DIAGNOSTIC|authOnly=false|options=
 zigbee_router_join|51692678|ButtonEntity|Join Zigbee network|mdi:zigbee||CONFIG|authOnly=true|options=|disabledByDefault
 zigbee_router_leave|1055594353|ButtonEntity|Leave Zigbee network|mdi:link-variant-off||CONFIG|authOnly=true|options=|disabledByDefault
-zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)|disabledByDefault
+zigbee_stack|1396009708|SelectEntity|Zigbee stack|mdi:layers-outline||CONFIG|authOnly=true|options=Aqara 7.3.3 (EZSP 12, ZHA),Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)|disabledByDefault
 zoom|-544021966|NumberEntity|Zoom|mdi:magnify-plus-outline||CONFIG|authOnly=false|options=|disabledByDefault

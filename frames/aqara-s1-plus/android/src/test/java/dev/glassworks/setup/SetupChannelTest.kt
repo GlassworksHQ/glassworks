@@ -114,9 +114,8 @@ class SetupChannelTest {
             val opt = opts.getJSONObject(i)
             val id = opt.getString("id")
             assertTrue(opt.getString("label").isNotEmpty() && opt.getString("detail").isNotEmpty())
-            // `experimental` and `repeater` only where true (optional in RadioOption).
-            if (id in setOf("zigbee_router", "thread_router")) assertEquals(true, opt.get("experimental"))
-            else assertFalse(opt.has("experimental"))
+            // `experimental` only where true (optional in RadioOption): no mode is experimental now.
+            assertFalse(opt.has("experimental"))
             if (id.endsWith("_router")) assertEquals(true, opt.get("repeater")) else assertFalse(opt.has("repeater"))
         }
     }

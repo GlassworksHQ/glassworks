@@ -5,7 +5,7 @@
 // The maths is the site's: fit the body to the stage, pose it for its mount, shade the sides that
 // face the viewer, and give the CSS-3D front glass the same transform. A dock part (the Pixel
 // Tablet dock) is built here, on the level floor, and drawn apart from the body so the body can lift off it.
-import type { DockPart, FrameModel, TubePart } from './frame';
+import type { ButtonPart, DockPart, FrameModel, TubePart } from './frame';
 import { PAINT } from './paint';
 
 type V3 = [number, number, number];
@@ -191,11 +191,23 @@ export type Dock = {
   pins?: { cx: number; cy: number; r: number }[];
 };
 
+/** A physical button drawn on the front face, positioned as % of the body. */
+export type Button = {
+  left: string;
+  top: string;
+  width: string;
+  height: string;
+  radius: string;
+  color: string;
+  dots: { left: string; top: string }[];
+};
+
 export type Geometry = {
   /** stage height in stage units (width is 100) */
   stageH: number;
   faces: Face[];
   parts: Line[];
+  buttons: Button[];
   floorShadow?: string;
   /** a dock part, drawn apart from the body so the body can lift off it */
   dock?: Dock;
@@ -230,6 +242,7 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
   const ring = outline(w, h, r);
   const tubes = (m.parts ?? []).filter((p): p is TubePart => p.kind === 'tube');
   const dockPart = (m.parts ?? []).find((p): p is DockPart => p.kind === 'dock');
+  const buttonParts = (m.parts ?? []).filter((p): p is ButtonPart => p.kind === 'button');
   const shell: V3[] = [
     ...ring.map((p): V3 => [p.x, p.y, d / 2]),
     ...ring.map((p): V3 => [p.x, p.y, -d / 2]),
@@ -348,10 +361,20 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
   const sw = w * k;
   const sh = h * k;
   const pct = (n: number) => `${f3(n)}%`;
+  const buttons: Button[] = buttonParts.map((b) => ({
+    left: pct((b.x / w) * 100),
+    top: pct((b.y / h) * 100),
+    width: pct((b.width / w) * 100),
+    height: pct((b.height / h) * 100),
+    radius: b.radius ? `calc(var(--u) * ${f3(b.radius * k)})` : '0',
+    color: either(b.color, b.dark?.color),
+    dots: (b.dots ?? []).map(([dx, dy]) => ({ left: pct((dx / b.width) * 100), top: pct((dy / b.height) * 100) })),
+  }));
   return {
     stageH,
     faces,
     parts,
+    buttons,
     floorShadow,
     dock: docked,
     vars: {
@@ -379,11 +402,12 @@ export function geometry(m: FrameModel, stageAspect: number, view: View = VIEWS[
 function screenBox(m: FrameModel): Record<string, string> {
   const { width: w, height: h } = m.body;
   const sc = m.screen.width && m.screen.height
-    ? { w: m.screen.width, h: m.screen.height, top: m.screen.top ?? m.bezel }
-    : { w: w - 2 * m.bezel, h: h - 2 * m.bezel, top: m.bezel };
+    ? { w: m.screen.width, h: m.screen.height, top: m.screen.top ?? m.bezel, left: m.screen.left }
+    : { w: w - 2 * m.bezel, h: h - 2 * m.bezel, top: m.bezel, left: m.screen.left };
+  const left = sc.left ?? (w - sc.w) / 2;
   const pct = (n: number) => `${f3(n)}%`;
   return {
-    '--scr-x': pct(((w - sc.w) / 2 / w) * 100),
+    '--scr-x': pct((left / w) * 100),
     '--scr-y': pct((sc.top / h) * 100),
     '--scr-w': pct((sc.w / w) * 100),
     '--scr-h': pct((sc.h / h) * 100),

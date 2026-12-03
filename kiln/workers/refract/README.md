@@ -35,6 +35,7 @@ Worker's bandwidth.
 | `GET /<id>` with a malformed or multi-part `Range` | 416, and GitHub isn't asked. `Content-Range: bytes */<size>` where the allowlist pins the size |
 | `GET /<id>` with a range past the end | 416, `Content-Range: bytes */<size>`, as plain text |
 | Too many downloads from one address | 429 with `Retry-After: 60` and a one-line reason |
+| GitHub rate-limiting a download (`429`) or answering `503` with `Retry-After` | 503 with `Retry-After` (GitHub's, or 15 s if absent), so Kiln waits and tries again |
 | `OPTIONS /<id>` | The CORS preflight: `GET, HEAD`, the `Range` and `If-Range` headers |
 | Any other path | 404, and GitHub is never asked |
 | Another method | 405 |
@@ -153,10 +154,20 @@ the file is sent whole. It counts on `SMALL_FILES` for the rate limit, as a rele
 - **Not the hash.** Refract streams; it never reads the whole file. Kiln checks the SHA-256 itself:
   against the allowlist's for another project's file, against the release's `.sha256` for an APK.
 
-When GitHub answers anything but 200, 206 or 416, or can't be reached, Refract answers 502 with a
-one-line reason. Kiln shows that as its own bug, with *Try again* and *Report this* (a prefilled
-issue). There is no download-and-select: the person never fetches a file by hand (maintainer,
-2026-11-19, #579).
+When `github.com` answers `429` (shared Cloudflare egress addresses can hit GitHub's web rate
+limit), Refract falls back to GitHub's REST API (`api.github.com`) to resolve the signed file-host
+redirect, sending the optional `GITHUB_TOKEN` Worker secret only to `api.github.com` if set and
+retrying without it if GitHub refuses the token. Refract also remembers a signed file-host redirect
+URL in the Worker isolate's memory (up to 5 minutes, well before its `se` or JWT `exp` expiry,
+storing no file bytes) so resumes and back-to-back downloads skip `github.com`, dropping it
+immediately if the file host rejects it.
+
+If GitHub still answers `429` (or `503` with a valid `Retry-After`), Refract answers `503` with
+`Retry-After` (forwarding GitHub's, or `15` when absent) so Kiln waits and tries again—resuming
+mid-file if bytes already arrived—instead of failing the install. When GitHub answers anything else
+besides 200, 206 or 416, or can't be reached, Refract answers 502 with a one-line reason. Kiln shows
+that as its own bug, with *Try again* and *Report this* (a prefilled issue). There is no
+download-and-select: the person never fetches a file by hand (maintainer, 2026-11-19, #579).
 
 ## Rate limits
 
@@ -192,7 +203,9 @@ behind one address (a carrier-grade NAT, a shared office) share the limits, so *
 - Every answer says `Cache-Control: no-store`, so browsers and other caches don't keep it.
 - Bytes go from GitHub to the person as they arrive. Refract never holds a whole release file. A
   repository file (at most 64 KiB) or a `.sha256` (at most 1 KiB) is held in memory while it's
-  checked, then sent and dropped.
+  checked, then sent and dropped. Only short-lived signed redirect URLs (and numeric release asset
+  IDs after an API fallback) stay in the isolate's memory for a few minutes to avoid repeating the
+  `github.com` redirect lookup on resumes.
 - It logs nothing itself. Cloudflare still counts requests in its analytics, as for any Worker. The
   rate limiters keep a per-address counter for a minute.
 
@@ -272,6 +285,17 @@ one. It turns off wrangler's telemetry. The first deploy:
   account. A deploy that adds one (`SMALL_FILES`, 1003, with Glassworks' release lines) creates it.
 
 `workers_dev` and preview URLs are off, so the Worker answers only at `refract.glassworks.dev`.
+
+To give the `api.github.com` 429 fallback its own 5,000 calls/hour quota instead of sharing
+Cloudflare's egress IP quota (60 calls/hour), set a read-only public-repo GitHub token as a Worker
+secret (not in `wrangler.json`):
+
+```sh
+kiln/workers/refract/node_modules/.bin/wrangler secret put GITHUB_TOKEN
+```
+
+Refract sends that token only to `api.github.com`, never to `github.com` or the file hosts, and
+automatically falls back to unauthenticated `api.github.com` if GitHub rejects it.
 
 With an API token instead of `wrangler login`, put `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` in the environment, never in a file. The token needs:

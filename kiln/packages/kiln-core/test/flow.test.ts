@@ -124,7 +124,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
   it('undo refuses a backup that lacks a restore part, and writes nothing', async () => {
     const u = new FakeUboot();
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', new Uint8Array(4096)]]), () => {}))
-      .rejects.toThrow('this backup has no vbmeta');
+      .rejects.toThrow('this backup is missing vbmeta');
     expect(u.flashed).toEqual([]);
   });
 
@@ -134,7 +134,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     const patched = new Uint8Array(4096); patched[0] = MARK;
     const u = new FakeUboot();
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', patched], ['vbmeta', new Uint8Array(4096)]]), () => {}))
-      .rejects.toThrow('this backup\'s boot is already patched (a re-run backup): use the one from your first install');
+      .rejects.toThrow('this backup was taken after an earlier install, so please choose the backup from your first install');
     expect(u.flashed).toEqual([]);
   });
 
@@ -146,14 +146,14 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     it('undo refuses a backup whose part is ours, and writes nothing', async () => {
       const u = new FakeUboot();
       await expect(restoreFromBackup(withOurs, new Fastboot(u), new Map([['boot', new Uint8Array(4096)], ['vbmeta', ours]]), () => {}))
-        .rejects.toThrow('this backup\'s verified-boot data is already ours, not the original: use the one from your first install');
+        .rejects.toThrow('this backup\'s verified-boot data is already modified, so please choose the backup from your first install');
       expect(u.flashed).toEqual([]);
       expect(u.rebooted).toBe(false);
     });
 
     it('a patched boot is still the refusal undo gives first', async () => {
       await expect(restoreFromBackup(withOurs, new Fastboot(new FakeUboot()), new Map([['boot', ours], ['vbmeta', ours]]), () => {}))
-        .rejects.toThrow('this backup\'s boot is already patched');
+        .rejects.toThrow('this backup was taken after an earlier install');
     });
 
     it('undo restores the backup when the part is not ours', async () => {

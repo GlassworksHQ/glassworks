@@ -1,0 +1,70 @@
+# The Shelly Wall Display XL frame's init services, injected by Magisk as overlay.d/glassworks.rc, as on the S1
+# (frames/aqara-s1-plus/tools/root/glassworks.rc has the reasons for each line). The scripts ship in overlay.d/sbin
+# (${MAGISKTMP}): the shared core from frame-agent/ (glassworks_loader.sh, glassworks_agent_lib.sh,
+# glassworks_update.sh, glassworks_firstboot.sh) alongside this frame's config (glassworks_frame.sh) and
+# agent entrypoint (glassworks_agent.sh). Every slot runs glassworks_loader.sh, which picks the slot's script
+# from the signed frame bundle or the boot image. init reads .rc files only at boot, so these slots are fixed.
+#
+# Nothing of Shelly's is changed: its rootcmd.sh (rootcmdservice, /vendor/etc/init/hw/init.rockchip.rc) and
+# stargate.rc run as before. The boot animation is a bind mount over /odm/media/bootanimation.zip, so the stock boot
+# image brings Shelly's back.
+
+# Magisk's own setup, which the Magisk app would make and our installers don't: busybox in /data/adb/magisk
+# (overlay.d/sbin/magisk-busybox, from the same official Magisk APK). Without it Magisk's post-fs-data loads no
+# module (docs/research/magisk-modules.md), and the agent's overlay module would never mount. Only init built-ins,
+# first. On the very first boot /data/adb doesn't exist yet: the copy fails harmlessly and the next boot has it.
+#
+# Then, once per boot, before the boot animation and the app: load a staged bundle, check the bundle, set
+# ro.glassworks.frame.id and ro.glassworks.frame.version, mount the boot animation. `exec` blocks init until done.
+on post-fs-data
+    mkdir /data/adb/magisk 0755 root root
+    copy ${MAGISKTMP}/magisk-busybox /data/adb/magisk/busybox
+    chmod 0755 /data/adb/magisk/busybox
+    exec u:r:su:s0 root root -- /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh boot
+
+# Stock /system/system/etc/init/hw/init.rc opens unauthenticated network ADB (service.adb.tcp.port=5555)
+# on every boot. Close TCP ADB immediately whenever init or stock scripts open it, leaving USB-only ADB.
+on property:service.adb.tcp.port=5555
+    setprop service.adb.tcp.port -1
+    restart adbd
+
+# The frame agent (docs/frame-agent.md): time zone, Bluetooth address, the setup hotspot's portal and name, and the
+# boot screen's words. Never exits.
+service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent
+    user root
+    group root system
+    seclabel u:r:su:s0
+    disabled
+
+# First-boot provisioning: authorizes the installer's adb key, keeps adb and turns Wi-Fi on. Runs once per panel.
+service glassworks_firstboot /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run firstboot
+    user root
+    group root system
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# App updates: the app stages files/update/pending.apk, sets sys.glassworks.update.status requested, then
+# ctl.start glassworks_update. It installs that one file, only as an update of dev.glassworks.shelly_xl.
+service glassworks_update /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run update
+    user root
+    group root system
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# Frame bundles: the app stages files/frame/bundle-in, sets sys.glassworks.bundle.status requested, then
+# ctl.start glassworks_bundle. Always the boot image's installer: a bundle can't replace it.
+service glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install
+    user root
+    group root system
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# settings(1), pm and `cmd overlay` need system_server, hence boot_completed. A disabled service has no init.svc.*
+# until it first runs, so init announces the update service here.
+on property:sys.boot_completed=1
+    setprop sys.glassworks.update.version 1
+    start glassworks_firstboot
+    start glassworks_agent

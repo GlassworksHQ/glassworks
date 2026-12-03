@@ -94,8 +94,8 @@ class SettingsMenuTest {
 
     @Test
     fun theS1sSectionsInOrder() {
-        assertEquals(listOf("dashboard", "screen", "appearance", "voice", "sendspin", "radio", "log", "security", "labs", "about"), menu().map { it.id })
-        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "Voice", "Music", "Radio", "Log", "Security", "Labs", "About"), menu().map { it.title })
+        assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "log", "security", "labs", "about"), menu().map { it.id })
+        assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Log", "Security", "Labs", "About"), menu().map { it.title })
         assertEquals("Zigbee / Thread radio", menu().first { it.id == "radio" }.heading)
     }
 
@@ -134,12 +134,13 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Wake when someone's near", "Presence range", "Turn off when idle", "Brightness", AqaraS1Plus.SETTINGS_TITLE,
+                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
             ),
             m["screen"],
         )
         // Experimental features, off by default: what Labs is, then Vitro.
         assertEquals(listOf("note", CoreSettings.VITRO_TITLE), m[CoreSettings.LABS])
+        assertEquals(listOf(AqaraS1Plus.SETTINGS_TITLE), m["device"])
         assertEquals(listOf("info", CoreSettings.LICENCES_TITLE), m["about"])
         assertEquals(listOf("info"), m["log"]) // the screen and sensor line moved here from About
     }
@@ -175,9 +176,9 @@ class SettingsMenuTest {
 
     @Test
     fun aqaraSettingsOnlyWhenItResolves() {
-        val screen = menu(deviceSettings = false).first { it.id == "screen" }
-        assertFalse(AqaraS1Plus.SETTINGS_TITLE in titles(screen.items))
-        assertEquals(4, screen.items.size) // everything else stays
+        val sections = menu(deviceSettings = false)
+        assertTrue(sections.none { AqaraS1Plus.SETTINGS_TITLE in titles(it.items) })
+        assertEquals(5, sections.first { it.id == "screen" }.items.size) // Screen keeps all its rows
     }
 
     @Test
@@ -201,7 +202,7 @@ class SettingsMenuTest {
         val problems = ArrayList<String?>()
         for (s in menu().filter { it.id == "dashboard" || it.id == "screen" }) for (i in s.items) when (i) {
             is SettingsItem.Text -> typed[i.title]?.let { v -> i.save(v) { problems += it } }
-            is SettingsItem.Switch -> i.save(i.title == "Brightness") { problems += it }
+            is SettingsItem.Switch -> i.save(i.title == CoreSettings.AUTO_BRIGHTNESS_TITLE) { problems += it }
             is SettingsItem.Slider -> i.save(2.1f) { problems += it }
             is SettingsItem.Duration -> i.save(300) { problems += it }
             else -> {}
@@ -426,5 +427,88 @@ class SettingsMenuTest {
         withCustom.save("Custom") { err = it }
         assertEquals(null, err)
         assertEquals(1, reloaded.size)
+    }
+
+    @Test
+    fun rotationRowLivesOnScreenIsPerPanelAndDoesNotRestart() {
+        val prefs = KioskPrefs(app)
+        var applied = 0
+        val items = screen(live = CoreSettings.Live(rotation = { applied++ }))
+        val row = items.filterIsInstance<SettingsItem.Choice>().single { it.title == CoreSettings.ROTATION_TITLE }
+        assertTrue("each panel owns its physical rotation", row.perPanel)
+        assertFalse("applies live without restart", SettingsChange.restarts(row))
+        assertEquals("default", row.value())
+        assertEquals("Default", SettingsChange.shown(row))
+        assertEquals(
+            listOf("Default", "Landscape", "Landscape (flipped)", "Portrait", "Portrait (flipped)"),
+            row.options().map { it.second },
+        )
+
+        var err: String? = "unset"
+        row.save("portrait") { err = it }
+        assertEquals(null, err)
+        assertEquals(dev.glassworks.screen.ScreenRotation.PORTRAIT, prefs.screenRotation)
+        assertEquals("Portrait", SettingsChange.shown(row))
+        assertEquals(1, applied)
+
+        row.save("bogus") { err = it }
+        assertTrue(err != null)
+        assertEquals(dev.glassworks.screen.ScreenRotation.PORTRAIT, prefs.screenRotation)
+        assertEquals(1, applied)
+
+        // Without an accelerometer (S1), Auto is hidden and rejected.
+        row.save("auto") { err = it }
+        assertTrue(err != null)
+        assertEquals(dev.glassworks.screen.ScreenRotation.PORTRAIT, prefs.screenRotation)
+
+        // With an accelerometer, Auto is offered and selectable.
+        val withAuto = MenuFixture.model(
+            app, radioDefinition(app, FixedReadout(off)),
+            live = CoreSettings.Live(rotation = { applied++ }),
+            hardware = MenuFixture.S1_HARDWARE.copy(autoRotate = true),
+        ).sections.first { it.id == "screen" }.items.filterIsInstance<SettingsItem.Choice>().single { it.title == CoreSettings.ROTATION_TITLE }
+        assertEquals(
+            listOf("Default", "Auto", "Landscape", "Landscape (flipped)", "Portrait", "Portrait (flipped)"),
+            withAuto.options().map { it.second },
+        )
+        withAuto.save("auto") { err = it }
+        assertEquals(null, err)
+        assertEquals(dev.glassworks.screen.ScreenRotation.AUTO, prefs.screenRotation)
+        assertEquals("Auto", SettingsChange.shown(withAuto))
+        assertEquals(2, applied)
+    }
+
+    @Test
+    fun brightnessSliderShowsWhenAutoBrightnessIsOffOrAbsent() {
+        val prefs = KioskPrefs(app)
+        val applied = ArrayList<Float>()
+        fun screenItems(light: Boolean) = MenuFixture.model(
+            app, radioDefinition(app, FixedReadout(off)),
+            live = CoreSettings.Live(manualBrightness = { applied += it }),
+            hardware = MenuFixture.S1_HARDWARE.copy(light = light),
+        ).sections.first { it.id == "screen" }.items
+
+        // Light sensor + auto brightness on: switch only, no manual slider.
+        prefs.autoBrightness = true
+        assertTrue(screenItems(light = true).none { it is SettingsItem.Slider && it.title == CoreSettings.BRIGHTNESS_TITLE })
+
+        // Light sensor + auto brightness off: switch + manual slider.
+        prefs.autoBrightness = false
+        val slider = screenItems(light = true).filterIsInstance<SettingsItem.Slider>().single { it.title == CoreSettings.BRIGHTNESS_TITLE }
+        assertEquals(1f, slider.min); assertEquals(100f, slider.max); assertEquals(1f, slider.step)
+        assertEquals("100 %", slider.shown(slider.value()))
+        var err: String? = "unset"
+        slider.save(65f) { err = it }
+        assertEquals(null, err)
+        assertEquals(0.65f, prefs.manualBrightness, 0.001f)
+        assertFalse(prefs.autoBrightness)
+        assertEquals(listOf(0.65f), applied)
+        assertEquals("65 %", slider.shown(slider.value()))
+
+        // No light sensor: no Auto brightness switch, manual slider is always shown.
+        prefs.autoBrightness = true
+        val noLight = screenItems(light = false)
+        assertTrue(noLight.none { it is SettingsItem.Switch && it.title == CoreSettings.AUTO_BRIGHTNESS_TITLE })
+        assertTrue(noLight.any { it is SettingsItem.Slider && it.title == CoreSettings.BRIGHTNESS_TITLE })
     }
 }

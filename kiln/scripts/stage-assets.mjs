@@ -30,6 +30,7 @@ const UBOOT = env('UBOOT_BUILD', join(homedir(), 'src/u-boot-s1/build-s1'));
 const MAGISK = env('MAGISK_APK', join(homedir(), 'src/magisk/Magisk-v31.1.apk'));
 const MAGISK_SHA256 = '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7';
 const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk'));
+const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
 const repo = (p) => join(REPO, p);
@@ -40,12 +41,16 @@ const assets = [
   { name: 'magisk', file: MAGISK, sha256: MAGISK_SHA256, license: 'GPL-3.0-only', source: 'https://github.com/topjohnwu/Magisk/releases/tag/v31.1' },
   { name: 'otbr-agent', file: repo('frames/aqara-s1-plus/tools/radio/out/otbr-agent'), license: 'BSD-3-Clause', source: `${SRC}/blob/main/frames/aqara-s1-plus/docs/radio.md (ot-br-posix, built by frames/aqara-s1-plus/tools/radio)` },
   { name: 'ot-ctl', file: repo('frames/aqara-s1-plus/tools/radio/out/ot-ctl'), license: 'BSD-3-Clause', source: `${SRC}/blob/main/frames/aqara-s1-plus/docs/radio.md (ot-br-posix, built by frames/aqara-s1-plus/tools/radio)` },
+  // Shared frame agent core (frame-agent/): reused by every rooted frame
+  { name: 'loader-sh', file: repo('frame-agent/glassworks_loader.sh'), license: 'MIT', source: `${SRC}/tree/main/frame-agent` },
+  { name: 'agent-lib-sh', file: repo('frame-agent/glassworks_agent_lib.sh'), license: 'MIT', source: `${SRC}/tree/main/frame-agent` },
+  { name: 'firstboot-sh', file: repo('frame-agent/glassworks_firstboot.sh'), license: 'MIT', source: `${SRC}/tree/main/frame-agent` },
+  { name: 'update-sh', file: repo('frame-agent/glassworks_update.sh'), license: 'MIT', source: `${SRC}/tree/main/frame-agent` },
+  // Aqara S1 Plus: frame config, init services, agent, netwatch, bundle verifier
   { name: 'rc', file: repo('frames/aqara-s1-plus/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
-  { name: 'loader-sh', file: repo('frames/aqara-s1-plus/tools/root/glassworks_loader.sh'), license: 'MIT', source: SRC },
+  { name: 'frame-sh', file: repo('frames/aqara-s1-plus/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
   { name: 'agent-sh', file: repo('frames/aqara-s1-plus/tools/radio/glassworks_agent.sh'), license: 'MIT', source: SRC },
-  { name: 'firstboot-sh', file: repo('frames/aqara-s1-plus/tools/root/glassworks_firstboot.sh'), license: 'MIT', source: SRC },
   { name: 'netwatch-sh', file: repo('frames/aqara-s1-plus/tools/root/glassworks_netwatch.sh'), license: 'MIT', source: SRC },
-  { name: 'update-sh', file: repo('frames/aqara-s1-plus/tools/root/glassworks_update.sh'), license: 'MIT', source: SRC },
   { name: 'bundle-pub', file: repo('frames/aqara-s1-plus/tools/root/glassworks_bundle.pub'), license: 'MIT', source: SRC },
   { name: 'verify', file: repo('frames/aqara-s1-plus/tools/root/out/s1kiosk_verify'), license: 'MIT AND BSD-2-Clause', source: `${SRC}/tree/main/frames/aqara-s1-plus/tools/root (s1kiosk_verify.c + Monocypher 4.0.3 + musl, frames/aqara-s1-plus/tools/root/build-verify.sh)` },
   { name: 'bootanimation', file: repo('branding/glass-tile/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/glass-tile` },
@@ -59,7 +64,14 @@ const assets = [
   { name: 'mirror-stock-probe-apk', file: repo('tools/mirror/stock-probe-app/prebuilt/stock-probe.apk'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
   { name: 'mirror-stock-probe-fiemap', file: repo('tools/mirror/stock-probe-app/prebuilt/libfiemap.so'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
   { name: 'mirror-stock-probe-cert', file: repo('tools/mirror/stock-probe-app/prebuilt/cert.hex'), license: 'MIT', source: `${SRC}/tree/main/tools/mirror/stock-probe-app` },
+  // Shelly Wall Display XL: frame config, init services, agent, boot animation, and Rockchip RSCE bootloader splash
+  { name: 'xl-rc', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'xl-frame-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-agent-sh', file: repo('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'xl-bootanimation', file: repo('branding/shelly-wall-display-xl/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
+  { name: 'xl-splash', file: repo('branding/shelly-wall-display-xl/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-xl` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
+  ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];
 
@@ -83,7 +95,7 @@ let missing = 0;
 const lock = REMOTE ? JSON.parse(readFileSync(join(WEB, 'assets.lock.json'), 'utf8')).assets : [];
 for (const a of assets) {
   const pinned = lock.find((l) => l.name === a.name);
-  if (REMOTE && a.name === 'kiosk-apk') continue;
+  if (REMOTE && (a.name === 'kiosk-apk' || a.name === 'xl-apk')) continue;
   let data;
   if (pinned) {
     data = await download(pinned.url);

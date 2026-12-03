@@ -69,14 +69,12 @@
               "id": "zigbee_router",
               "label": "Zigbee router (repeater)",
               "detail": "Joins the Zigbee network you already have.",
-              "experimental": true,
               "repeater": true
             },
             {
               "id": "thread_router",
               "label": "Thread router (repeater)",
               "detail": "Joins the Thread network you already have.",
-              "experimental": true,
               "repeater": true
             }
           ],
@@ -158,14 +156,12 @@
               "id": "zigbee_router",
               "label": "Zigbee router (repeater)",
               "detail": "Joins the Zigbee network you already have.",
-              "experimental": true,
               "repeater": true
             },
             {
               "id": "thread_router",
               "label": "Thread router (repeater)",
               "detail": "Joins the Thread network you already have.",
-              "experimental": true,
               "repeater": true
             }
           ],
@@ -246,14 +242,12 @@
               "id": "zigbee_router",
               "label": "Zigbee router (repeater)",
               "detail": "Joins the Zigbee network you already have.",
-              "experimental": true,
               "repeater": true
             },
             {
               "id": "thread_router",
               "label": "Thread router (repeater)",
               "detail": "Joins the Thread network you already have.",
-              "experimental": true,
               "repeater": true
             }
           ],
@@ -335,14 +329,12 @@
               "id": "zigbee_router",
               "label": "Zigbee router (repeater)",
               "detail": "Joins the Zigbee network you already have.",
-              "experimental": true,
               "repeater": true
             },
             {
               "id": "thread_router",
               "label": "Thread router (repeater)",
               "detail": "Joins the Thread network you already have.",
-              "experimental": true,
               "repeater": true
             }
           ],
@@ -436,14 +428,12 @@
               "id": "zigbee_router",
               "label": "Zigbee router (repeater)",
               "detail": "Joins the Zigbee network you already have.",
-              "experimental": true,
               "repeater": true
             },
             {
               "id": "thread_router",
               "label": "Thread router (repeater)",
               "detail": "Joins the Thread network you already have.",
-              "experimental": true,
               "repeater": true
             }
           ],

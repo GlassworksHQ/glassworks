@@ -62,13 +62,14 @@ NAMES = {'site': 'glassworks.dev', 'kiln': 'Kiln', 'installer': 's1.edm.sh', 're
 # the repo files kiln/scripts/stage-assets.mjs stages. Tests, mockups, Markdown and the Refract worker
 # (kiln/workers, its own job below) don't go into it. The workflow and this picker redeploy it, to try a change to them.
 KILN = (
-    'kiln', 'frames/*/installer', 'frames/*/design', 'packages', 'branding',
+    'kiln', 'frame-agent', 'frames/*/installer', 'frames/*/design', 'packages', 'branding',
     'frames/lululemon-mirror/overlay', 'tools/mirror/stock-probe-app/prebuilt', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio',
-    'frames/aqara-s1-plus/tools/install', 'docs/img/fel-button.jpg',  # the S1 recipe imports it
+    'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-xl/tools/root',
+    'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
     '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py',
-    '!**/*.md', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
-    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test',
+    '!**/*.md', '!frame-agent/test', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
+    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test',
 )
 
 # s1.edm.sh's redirect.

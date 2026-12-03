@@ -45,7 +45,7 @@ Glassworks is not a thin WebView wrapper. Most of the hard work lives in five la
 - **Hardware-matched panes:** Every capability (Assist voice, Timers, Sendspin audio, lighting-invariant camera presence, Zigbee/Thread radio, BLE proxy, Notifications, Diagnostics, and frame-specific panes like the S1 wall base) lives behind the [Pane API](../pane-api/src/main/java/dev/glassworks/README.md). Panes declare what hardware they `requires`; frames declare what they `provides`; disabled panes consume zero resources.
 - **Reusable MIT libraries:** Core protocol implementations live outside the app as standalone MIT-licensed libraries published on Maven Central and npm—including `esphome-api`, `esphome-api-android`, `improv`, `sendspin`, `voice`, `bluetooth-proxy`, `fel`, `fastboot`, `ext4`, and `improv-serial`—so other Home Assistant projects can adopt them directly.
 - **MPL-2.0 open core:** Glassworks Core (`core/`, `pane-api/`) uses file-level MPL-2.0 so hardware makers can ship custom frames or commercial hardware while improvements to core files stay open for everyone.
-- **Upstream contributions:** Bugs uncovered during bring-up go upstream rather than staying as local workarounds (such as Silicon Labs radio fixes in `zigpy/bellows`, ESPHome satellite fixes in Home Assistant Core, and A133 DDR4 fixes on the U-Boot mailing list).
+- **Upstream contributions:** Bugs uncovered during bring-up and parity testing go upstream rather than staying as local workarounds (such as Silicon Labs radio fixes in `zigpy/bellows`, ESPHome satellite fixes in Home Assistant Core, card sizing fixes in Home Assistant Frontend, Mushroom card fixes in `lovelace-mushroom`, and A133 DDR4 fixes on the U-Boot mailing list).
 
 ### 4. Honest, repeatable benchmarking (Clarity)
 

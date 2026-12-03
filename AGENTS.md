@@ -20,6 +20,7 @@ Breaking into hardware has its own playbook: [`docs/research/bringup.md`](docs/r
 | `frames/aqara-s1-plus/android` | The S1 app (`:kiosk`), the GeckoView kiosk app: code in `dev.glassworks.s1`, app id `sh.edm.s1kiosk` (never change it) | Kotlin, Android |
 | `frames/generic-android/android` | Glassworks for generic Android (`:generic-android`, `dev.glassworks.generic_android`): the core as an app for any Android 8+ device, no root | Kotlin, Android |
 | `core/`, `pane-api/` | The Glassworks core (`dev.glassworks.*`) and the pane API every pane builds on | Kotlin, Android |
+| `frame-agent/` | Shared POSIX/mksh root-side frame agent core (`glassworks_loader.sh`, `glassworks_agent_lib.sh`, `glassworks_update.sh`, `glassworks_firstboot.sh`) and its off-device test suite; each rooted frame provides thin `glassworks_frame.sh`, `glassworks.rc`, and `glassworks_agent.sh` hooks | `/system/bin/sh` (mksh) |
 | `engines/engine-gecko` | The GeckoView engine and the kiosk's web extension | Kotlin, JavaScript |
 | `engines/engine-vitro` | Vitro, the experimental native Lovelace renderer (Settings → Labs), wrapping GeckoView; its debug test app (`:vitro-test`) in `test-app/`. Its WebRTC cameras are `engines/engine-vitro-webrtc` on `libs/ha-webrtc`. Users' guide: [docs/vitro.md](docs/vitro.md), internals: [its README](engines/engine-vitro/README.md) | Kotlin, JavaScript |
 | `engines/conformance` | The engine contract every engine passes (`:engine-conformance`, emulator tests only): [docs/engine-contract.md](docs/engine-contract.md) | Kotlin |
@@ -44,6 +45,7 @@ npm run lint -w site && npm run build -w site        # glassworks.dev (site/), a
 frames/aqara-s1-plus/tools/install/test/install-tests.sh   # install scripts, off-device
 python3 tools/check-doc-links.py                     # relative links and #anchors in docs
 python3 tools/check-status.py                        # status tables and badges agree with frame.json and pane.json
+frame-agent/test/run.sh && frames/shelly-wall-display-xl/tools/root/test/run.sh  # shared frame-agent + Shelly XL root tests
 frames/aqara-s1-plus/tools/root/build-verify.sh && frames/aqara-s1-plus/tools/radio/test/run.sh  # root side, in an armhf container (Docker)
 python3 -m unittest discover -s branding/boot/test   # boot generator: frame targets and layout
 python3 -m unittest discover -s tools/size/test      # APK size per frame and pane (CI's size job)
@@ -133,7 +135,10 @@ in HA. If a request goes against it, say so and point at the page instead of bui
 - **Docs.** Update the frame README's status table (`frames/<id>/README.md`) and `docs/` when
   behaviour, entities or install steps change. A frame's or pane's status lives only in its `frame.json` or
   `pane.json`: change it there, then make the README tables and badges say the same
-  (`python3 tools/check-status.py` fails until they do). Keep `python3 tools/check-doc-links.py` passing.
+  (`python3 tools/check-status.py` fails until they do). Never list frames in a table by hand: show
+  the frame catalog card (`glassworks.dev/frames/catalog-on-*.svg`, drawn from every `frame.json`) or
+  point at the `frame.json` field. A feature's maturity (an experimental mode, a recommended install)
+  is a field in the data too, which the app and Kiln draw their tags from. Keep `python3 tools/check-doc-links.py` passing.
   The docs are also published at glassworks.dev/docs: a new doc file gets a line in
   `site/src/lib/docs/sources.ts`, and the site's build fails on a link it can't resolve.
 - Labels: `frame: …`, `pane: …`, `area: …` ([CONTRIBUTING.md](CONTRIBUTING.md#labels)).
@@ -206,8 +211,10 @@ and S1's own branding stay plain. The S1's own detail (status, install, radio, F
   [owner/repo](link) (licence).", and the body records the upstream commit. Keep upstream's
   copyright in `THIRD-PARTY-NOTICES.md`.
 - **Use the Glassworks info badges, not shields.io.** The licence badge is `badge-license-mit` for
-  MIT and `badge-license` for MPL-2.0. Pick the one status badge that's true now, and change it when
-  the stage changes.
+  MIT and `badge-license` for MPL-2.0. A status badge says what the data says: a frame's
+  `frame.json`, a pane's `pane.json`, a library's entry in `site/src/lib/libraries.json`, or the
+  project's, the core's and Kiln's in `site/src/lib/parts.json`. Change the stage there first; a badge
+  with nothing behind it fails `tools/check-status.py`.
 - Every image is a `<picture>` with `-on-dark.svg` and `-on-light.svg`, so it follows GitHub's theme.
   Alt text uses the brand's names: "Glassworks Core", "Glassworks Kiln", "<name>, a Glassworks library".
 

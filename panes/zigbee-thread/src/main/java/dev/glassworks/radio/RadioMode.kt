@@ -59,13 +59,20 @@ enum class RadioMode(val id: String, val label: String, val needsHelper: Boolean
  */
 enum class ZigbeeStack(val id: String, val label: String) {
     AQARA("aqara", "Aqara 7.3.3 (EZSP 12, ZHA)"),
-    SISDK("sisdk", "Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)");
+    SISDK("sisdk", "Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)");
 
     companion object {
         val DEFAULT = AQARA
         val LABELS: List<String> = entries.map { it.label }
-        fun fromLabel(label: String): ZigbeeStack? = entries.firstOrNull { it.label == label }
-        fun parse(stored: String?): ZigbeeStack = entries.firstOrNull { it.id == stored || it.label == stored } ?: DEFAULT
+
+        /**
+         * Labels before 1.1 (Silicon Labs' was tagged experimental), never offered. A setting saved under one still loads.
+         * Home Assistant's select only takes the options it was offered, so an automation needs the new label.
+         */
+        val LEGACY_LABELS: Map<String, ZigbeeStack> = mapOf("Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)" to SISDK)
+
+        fun fromLabel(label: String): ZigbeeStack? = entries.firstOrNull { it.label == label } ?: LEGACY_LABELS[label]
+        fun parse(stored: String?): ZigbeeStack = entries.firstOrNull { it.id == stored || it.label == stored } ?: LEGACY_LABELS[stored] ?: DEFAULT
     }
 }
 

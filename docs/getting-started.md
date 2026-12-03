@@ -6,15 +6,18 @@ Everything runs on your local network. There is no custom Home Assistant integra
 
 ## Supported devices
 
-Glassworks supports dedicated wall panels as well as standard Android tablets:
+Glassworks supports dedicated wall panels as well as standard Android tablets. Here's every supported device and its status:
 
-| Device | Support | How it installs |
-|---|---|---|
-| [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/README.md) | Stable | Rooted install from your browser with Kiln over USB-C. Supports every feature, including the built-in Zigbee/Thread radio, presence sensor, and wall base relays. |
-| [Generic Android](../frames/generic-android/README.md) | Stable | Installs as a regular Android app from Kiln or APK (Android 8+, plus a legacy build for Android 6–7). No root needed. Runs every feature your device's hardware supports, including tested tablets like the [Google Pixel Tablet](../frames/google-pixel-tablet/README.md) and the [Samsung Galaxy Tab A 10.1 (2016)](../frames/samsung-galaxy-tab-a-10-1-2016/README.md). |
-| [lululemon Studio Mirror](../frames/lululemon-mirror/README.md) | Stable | Installs the legacy Android build via Kiln onto the 40-inch mirror display over fastboot. |
+<p align="center">
+  <a href="https://www.glassworks.dev/frames">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/catalog-on-dark.svg">
+      <img alt="Every Glassworks frame and its status, from glassworks.dev/frames" src="https://www.glassworks.dev/frames/catalog-on-light.svg" width="760">
+    </picture>
+  </a>
+</p>
 
-You can also browse all supported and planned hardware with interactive 3D previews at [glassworks.dev/frames](https://www.glassworks.dev/frames).
+Open [glassworks.dev/frames](https://www.glassworks.dev/frames) to find your device's guide, with interactive 3D previews. The list is built from the device definitions each time the site updates, so it never falls behind.
 
 ## What you need
 

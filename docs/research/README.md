@@ -220,7 +220,7 @@ This page is the index of every note. Notes about one device live with its frame
 
 | File | What's in it |
 |---|---|
-| [bringup.md](bringup.md) | The method: how to break into a device step by step, and what the S1 taught us about FEL, U-Boot, fastboot and Android 10 |
+| [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
 | [vitro-device-parity.md](vitro-device-parity.md) | Vitro parity on an emulator, GeckoView against Vitro: why the host's text and pixels can't be trusted, and the device run as the visual judge, every card at 150/324/498/672 px with gates calibrated on the full run and a known list of real bugs |
@@ -317,6 +317,14 @@ This page is the index of every note. Notes about one device live with its frame
 | Note | Question |
 |---|---|
 | [window-layers.md](../../frames/google-pixel-tablet/research/window-layers.md) | Which SurfaceFlinger layer holds an app window's frames on Android 17: the ViewRootImpl's `VRI-<package>/<activity>#n`, not the window's own layer, and how Clarity reads Vitro's frames there (verified on the Pixel Tablet, 2026-11-26) |
+
+### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/shelly-wall-display-xl/research/hardware.md) | Day-1 bring-up on the RK3566-based Wall Display XL: identity, display, storage and exposed Android nodes over adb; a cold, button-only entry into Rockchip's RockUSB Loader; the 32 MiB read wall Shelly's own U-Boot adds on top of stock RockUSB; and the dual-copy FIT image that makes a one-instruction, non-bricking patch to one copy remove it, proven and then reversed on a real panel |
+| [hardware-interfaces.md](../../frames/shelly-wall-display-xl/research/hardware-interfaces.md) | Which nodes drive the Wall Display XL's latching mains relay (inverted: `0` is on), backlight, bezel buttons, radar, light and temperature sensors, speakers, microphones and radio, read from the stock firmware's init scripts, Shelly's launcher and the kernel device tree; why `/dev/ttyS5` is ruled out on this model; and a boot image with no dm-verity, no file encryption and `vbmeta` verification already disabled (read, with live `adb` cross-checks, 2026-11-30) |
+| [rsce-splash.md](../../frames/shelly-wall-display-xl/research/rsce-splash.md) | Where the Wall Display XL's power-on logo lives: `logo.bmp` and `logo_kernel.bmp` in Rockchip's `RSCE` resource container in `boot.img`'s `second` section, each file SHA-1-digested and checked by U-Boot; the stock 720×720 8-bit RLE8 format, the 800×1280 portrait panel, and a byte-identical offline rebuild with Glassworks logos (read, 2026-11-30, untested on a panel) |
 
 User-facing guides stay one level up, in [docs/](../README.md).
 

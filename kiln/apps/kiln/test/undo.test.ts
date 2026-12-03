@@ -22,11 +22,11 @@ async function setup() {
   return { session, meta, files, download };
 }
 
-describe('Undo\'s "Download this backup"', () => {
+describe('Undo\'s "Download backup"', () => {
   it('gives the browser\'s backup as the same zip Done gives', async () => {
     const { session, meta, files, download } = await setup();
     await session.openUndo();
-    expect(session.store.state.undo).toMatchObject({ source: 'browser', ready: true, inBrowser: 's1-backup-20261112-090000 · 9 partitions' });
+    expect(session.store.state.undo).toMatchObject({ source: 'browser', ready: true, inBrowser: 's1-backup-20261112-090000 · 9 files' });
     session.downloadUndoBackup();
     expect(download).toHaveBeenCalledTimes(1);
     const [name, blob] = download.mock.calls[0]!;

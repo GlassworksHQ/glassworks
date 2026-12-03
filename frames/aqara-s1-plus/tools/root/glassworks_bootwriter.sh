@@ -172,8 +172,8 @@ has overlay.d/s1kiosk_radio.rc || refuse "boot is a Magisk image without the 0.4
 # --- 4. the patch: the FEL install's, on this same image ---------------------------------------------------
 take() { ( cd "$W/cur" && "$MB" cpio ramdisk.cpio "extract $1 $W/p/$2" ) >/dev/null 2>&1; }
 cp "$W/export1.img" "$W/p/boot.img" || fail "no space for the work dir"
-for f in glassworks.rc glassworks_loader.sh glassworks_bundle.pub glassworks_agent.sh glassworks_firstboot.sh \
-    glassworks_netwatch.sh glassworks_update.sh patch-ramdisk.sh; do
+for f in glassworks.rc glassworks_frame.sh glassworks_loader.sh glassworks_bundle.pub glassworks_agent_lib.sh \
+    glassworks_agent.sh glassworks_firstboot.sh glassworks_netwatch.sh glassworks_update.sh patch-ramdisk.sh; do
   cp "$FILES/$f" "$W/p/" || fail "the bundle has no $f"
 done
 cp "$BOOTFILES/s1kiosk_verify" "$W/p/glassworks_verify" || fail "no s1kiosk_verify in this boot image"
@@ -181,10 +181,12 @@ for b in otbr-agent ot-ctl; do cp "$RADIOFILES/$b" "$W/p/" || fail "the bundle h
 take overlay.d/sbin/s1kiosk_adb_keys glassworks_adb_keys || : > "$W/p/glassworks_adb_keys"
 {
   echo "0644 overlay.d/glassworks.rc glassworks.rc"
+  echo "0644 overlay.d/sbin/glassworks_frame.sh glassworks_frame.sh"
   echo "0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh"
   echo "0700 overlay.d/sbin/glassworks_verify glassworks_verify"
   echo "0644 overlay.d/sbin/glassworks_bundle.pub glassworks_bundle.pub"
   echo "0600 overlay.d/sbin/glassworks_adb_keys glassworks_adb_keys"
+  echo "0644 overlay.d/sbin/glassworks_agent_lib.sh glassworks_agent_lib.sh"
   echo "0700 overlay.d/sbin/glassworks_agent.sh glassworks_agent.sh"
   echo "0700 overlay.d/sbin/otbr-agent otbr-agent"
   echo "0700 overlay.d/sbin/ot-ctl ot-ctl"

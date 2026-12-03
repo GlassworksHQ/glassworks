@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The XL's setup hotspot name: a static resource overlay of one string of Android 11's Wi-Fi resources
+     (com.android.wifi.resources, ServiceWifiResources.apk), so the local-only hotspot is called Glassworks_NNNN instead
+     of AndroidShare_NNNN. The string is in the target's overlayable WifiCustomization. Preinstalled on /product by the
+     frame agent's Magisk module (glassworks_agent.sh, "resource overlays"). No code, no permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.glassworks.shelly_xl.overlay.hotspotname">
+    <overlay
+        android:targetPackage="com.android.wifi.resources"
+        android:targetName="WifiCustomization"
+        android:isStatic="true"
+        android:priority="1" />
+    <application android:hasCode="false" android:label="Glassworks hotspot name" />
+</manifest>

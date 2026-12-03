@@ -22,6 +22,7 @@ describe('kindProblems', () => {
     expect(Object.fromEntries(all.map((f) => [f.id, f.kind]))).toEqual({
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
+      'shelly-wall-display-xl': 'full',
     });
     expect(read('google-pixel-tablet').base).toBe('generic-android');
   });

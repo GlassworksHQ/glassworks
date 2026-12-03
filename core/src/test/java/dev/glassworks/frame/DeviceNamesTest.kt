@@ -28,7 +28,7 @@ class DeviceNamesTest {
      * The list is today's devices, spelled out: **a new frame's name has to be added here** (a Sonoff panel, a Galaxy
      * Tab, …), or this scan reads past it and the shared app may name it (#502). `DeviceFrame`'s devices are here too.
      */
-    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show)\b""")
+    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show|Shelly|Wall Display|RK3566|Rockchip)\b""")
 
     /** Not a device: Material Design icon ids (`mdi:tablet-dashboard`). */
     private val notADevice = listOf(Regex("""mdi:[a-z0-9-]+"""))

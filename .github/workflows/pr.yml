@@ -980,7 +980,7 @@ jobs:
           node --test tools/vitro-parity/test/*.test.mjs
       - name: Docs links
         run: python3 tools/check-doc-links.py
-      - name: Status labels agree with frame.json and pane.json
+      - name: Status labels agree with the data
         run: python3 tools/check-status.py && python3 -m unittest discover -s tools/test -v
       # Here, in a required check: a map that pr.yml or docs/ci.md no longer follows fails the PR.
       - name: CI job selection (tools/ci/changes.py)
@@ -1269,10 +1269,18 @@ jobs:
         with:
           platforms: arm
 
-      - name: Build and self-test s1kiosk_verify
-        run: frames/aqara-s1-plus/tools/root/build-verify.sh
+      - name: Shared frame-agent tests
+        run: frame-agent/test/run.sh
 
-      - name: Root-side tests
+      - name: Shelly Wall Display XL root-side tests
+        run: frames/shelly-wall-display-xl/tools/root/test/run.sh
+
+      - name: Build and self-test glassworks_verify (armhf + aarch64)
+        run: |
+          frames/aqara-s1-plus/tools/root/build-verify.sh
+          frame-agent/verify/build.sh --arch aarch64
+
+      - name: Aqara S1 Plus root-side tests
         run: frames/aqara-s1-plus/tools/radio/test/run.sh
 
   size:
@@ -1544,6 +1552,8 @@ jobs:
             out: branding/glass-tile
           - frame: lululemon-mirror
             out: branding/lululemon-mirror
+          - frame: shelly-wall-display-xl
+            out: branding/shelly-wall-display-xl
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:

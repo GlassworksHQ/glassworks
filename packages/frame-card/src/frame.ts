@@ -20,8 +20,8 @@ export interface FrameModel {
   body: { shape: 'rect'; width: number; height: number; depth: number; radius: number };
   /** frame around the screen, mm */
   bezel: number;
-  /** without width and height, the screen is the face minus the bezel */
-  screen: { radius: number; width?: number; height?: number; top?: number };
+  /** without width and height, the screen is the face minus the bezel; without left, it is centred horizontally */
+  screen: { radius: number; width?: number; height?: number; top?: number; left?: number };
   /** the body's sides: the colour facing away from the light, and facing it */
   sides: Sides;
   finish: 'glass' | 'mirror';
@@ -31,10 +31,24 @@ export interface FrameModel {
   mount: 'wall' | 'floor' | 'lean' | 'desk';
   /** for lean and desk: how far the top tilts back, degrees */
   lean?: number;
-  /** parts outside the body: tubes that move with it, and a dock it sits in */
-  parts?: (TubePart | DockPart)[];
+  /** parts outside or on the body: tubes that move with it, a dock it sits in, and front face buttons */
+  parts?: (TubePart | DockPart | ButtonPart)[];
   /** the look on a dark page; a part's own colours have their own `dark` */
   dark?: DarkLook;
+}
+
+/** A physical button on the front face (e.g. a wall switch rocker): mm from the body's top-left corner. */
+export interface ButtonPart {
+  kind: 'button';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius?: number;
+  color: string;
+  /** optional indicator pinhole dots on the button, [x, y] mm from the button's top-left */
+  dots?: [number, number][];
+  dark?: { color: string };
 }
 
 /** A tube, e.g. a stand's leg: mm from the body's centre (x right, y down, z towards you), leaning with the body. */
@@ -101,7 +115,7 @@ export interface FrameDesign {
   /** the screen in px, upright, as people see it (the Mirror: 1080x1920; branding/boot reads it). A panel that stands turned says so with `boot.rotate` */
   display?: { width: number; height: number };
   /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer */
-  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number };
+  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
   abis?: Abi[];
   /** the device can sit on a dock (the Pixel Tablet): the app gives Home Assistant its Docked sensor from the start (docs/esphome.md#docked) */

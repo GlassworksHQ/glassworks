@@ -19,6 +19,7 @@ V=${1:?frame version}; KEY=${2:?key.pem}; OUT=${3:?out dir}; RADIO_IN=${4:?radio
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$HERE/../root"
 REPO="$(cd "$HERE/../../../.." && pwd)"
+FRAME_AGENT="$REPO/frame-agent"
 # The Silicon Labs runtime: zigbeed's launcher and the libraries it can't start without. CI also checks the
 # whole tree against sisdk-runtime.sha256; this catches a wrong or empty dir in a build by hand.
 for f in zigbeed.sh lib/ld-linux-armhf.so.3 lib/libc.so.6 lib/libcpc.so.3; do
@@ -36,11 +37,13 @@ W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
 # The manifest's "created": SOURCE_DATE_EPOCH (the release passes the tagged commit's time), so the same
 # inputs give the same zip, byte for byte. Without it, "unknown".
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
-python3 "$HERE/make-bundle.py" --frame aqara-s1-plus --frame-version "$V" --key "$KEY" --out "$W" ${PUB:+--pubkey "$PUB"} --created "$CREATED" \
+python3 "$FRAME_AGENT/make-bundle.py" --frame aqara-s1-plus --frame-version "$V" --key "$KEY" --out "$W" ${PUB:+--pubkey "$PUB"} --created "$CREATED" \
+  --file "services/frame.sh=$ROOT/glassworks_frame.sh:0644" \
+  --file "services/agent_lib.sh=$FRAME_AGENT/glassworks_agent_lib.sh:0644" \
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/netwatch.sh=$ROOT/glassworks_netwatch.sh:0700" \
-  --file "services/firstboot.sh=$ROOT/glassworks_firstboot.sh:0700" \
-  --file "services/update.sh=$ROOT/glassworks_update.sh:0700" \
+  --file "services/firstboot.sh=$FRAME_AGENT/glassworks_firstboot.sh:0700" \
+  --file "services/update.sh=$FRAME_AGENT/glassworks_update.sh:0700" \
   --file "otbr-agent=$RADIO_IN/otbr-agent:0700" \
   --file "ot-ctl=$RADIO_IN/ot-ctl:0700" \
   --file "hotspot-name.apk=$RADIO_IN/hotspot-name.apk:0644" \

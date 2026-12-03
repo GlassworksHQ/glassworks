@@ -66,7 +66,7 @@ These same credits are stored in [`design/frame.json`](design/frame.json) and di
 
 - **Supported hardware:** Original Qualcomm (MSM8916) Mirror units running stock software 1.x. Later revisions switched to an NXP i.MX8 board where only JTAG hardware access has been reported; those revisions are not supported. Note that screen size alone does not identify which board is inside ([see board revisions](research/revisions.md)).
 - **Android 6 legacy build:** Because the original Mirror runs Android 6.0.1, Kiln installs the dedicated legacy build of [Glassworks for Generic Android](../generic-android/README.md#the-legacy-build-android-6-and-7). It runs a frozen browser engine locked strictly to your Home Assistant address, starts upright in portrait mode, and guides you through Wi-Fi and Home Assistant sign-in from your phone or computer since the Mirror has no touchscreen.
-- **Keeping lululemon's system (experimental):** Kiln can also install Glassworks while keeping lululemon's own system in place, with a restore point that puts it back. It's new, and hasn't been through as many real Mirrors as the image install yet. See [Keeping lululemon's system](#keeping-lululemons-system).
+- **Keeping lululemon's system:** Kiln can also install Glassworks while keeping lululemon's own system in place, with a restore point that puts it back. See [Keeping lululemon's system](#keeping-lululemons-system).
 - **Performance grade:** Clarity v1: **E**. See [Performance](#performance) below.
 
 ## Performance
@@ -134,7 +134,7 @@ Choose **Glassworks on the stock software** on Kiln's first screen to keep lulul
 | App data | Starts fresh | Starts fresh |
 | Way back | Install the plain Glass Panes image | The restore point puts lululemon's system back as it was |
 | Updates | Install by themselves | Install by themselves (Glassworks is the Device Owner) |
-| Status | Stable | Experimental |
+| Status | Stable | Stable |
 
 1. **Prepare:** Pick the Glassworks APK and, if you like, your Wi-Fi network. Glassworks joins it on its first start, so the Mirror comes up online and ready for Home Assistant. You can also add it on the Mirror later.
 2. **First trip into fastboot:** Follow the same hardware guide as the image install. Kiln writes a small setup agent to the Mirror's app storage only, then restarts it. lululemon's system isn't touched.
@@ -173,6 +173,7 @@ If your Mirror already runs the Glass Panes image and you only want to install t
 | **Zigbee / Thread radio** | Not supported | No 802.15.4 radio hardware. |
 | **Time zone** | Not supported | Aqara S1 Plus only. |
 | **Wall base** | Not supported | Aqara S1 Plus only. |
+| **Relay** | Not supported | Shelly Wall Display XL only. |
 
 ## Research notes
 

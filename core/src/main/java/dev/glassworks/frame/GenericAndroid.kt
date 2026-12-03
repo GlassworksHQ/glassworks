@@ -55,6 +55,12 @@ class GenericAndroid(
 
     override val cameraSensorDegrees = deviceFrame?.cameraSensorDegrees
 
+    /** A device frame's own (the lululemon Mirror has none); any other device may run on a battery. */
+    override val mayHaveBattery = deviceFrame?.mayHaveBattery ?: true
+
+    /** A device frame's own (the lululemon Mirror does not auto-rotate); any other device may when it has an accelerometer. */
+    override val mayAutoRotate = deviceFrame?.mayAutoRotate ?: true
+
     /** A device frame's own ([SleepMode.BACKLIGHT_OFF] on the lululemon Mirror); Android's screen off on any other device. */
     override val sleepMode: SleepMode = deviceFrame?.sleepMode ?: SleepMode.LOCK
 

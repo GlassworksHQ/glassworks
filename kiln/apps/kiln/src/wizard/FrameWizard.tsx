@@ -22,11 +22,14 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
 function realSession(frame: KilnFrame): Session {
   // the staged blobs, and the app from its newest release (installer.json `apk`)
   const assets = frameAssets(frame, new Assets<string>('/assets/'));
+  // a frame with its own USB (installer.json transport rockusb): its loader at Connect, its installer link after the
+  // restart; every other frame, FEL and U-Boot's fastboot
+  const usb = frame.usb;
   return new Session({
     recipe: frame.recipe,
     frame,
-    devices: webUsbDevices,
-    requestFel: () => FelDevice.request(),
+    devices: usb ? { ...webUsbDevices, knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller } : webUsbDevices,
+    requestFel: usb ? () => usb.requestLoader() : () => FelDevice.request(),
     asset: (n, p) => assets.asset(n, p),
     hasAsset: (n) => assets.hasAsset(n),
     fetchAhead: assets.fetchAhead,

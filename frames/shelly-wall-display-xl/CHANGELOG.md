@@ -1,0 +1,39 @@
+# Changelog: Glassworks for Shelly Wall Display XL
+
+What changed in each release of Glassworks for the Shelly Wall Display XL (`dev.glassworks.shelly_xl`), for people
+running one. The S1 app's changes live in the repo's [CHANGELOG.md](../../CHANGELOG.md), and the generic Android app's
+changes live in [frames/generic-android/CHANGELOG.md](../generic-android/CHANGELOG.md).
+
+A version's section is the release notes of `shelly-wall-display-xl-v<version>`. The first line of each version is what
+Home Assistant shows on the update card.
+
+## [Unreleased]
+
+### Changed
+- **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
+  Shelly's launcher with your Wi-Fi and settings. **Reset to Shelly factory settings** first brings back Shelly's launcher and
+  removes Glassworks when Android is running, then restores the original software and has the panel erase itself on
+  its next start, so it comes back to Shelly's first-run setup with nothing to do on the screen. Before, it asked you to reset from Shelly's settings, which the install had turned off. Comes with Kiln; the
+  panel needs no update.
+
+## [0.1.0] - 2026-12-01
+
+**First beta release of Glassworks for the Shelly Wall Display XL.**
+
+Turn the Shelly Wall Display XL into an open Home Assistant wall panel over USB without opening the case—with full
+local hardware control, Assist voice, Sendspin audio, browser Kiln installation, and one-click Undo back to stock
+Shelly software.
+
+### Added
+- **Full-screen Home Assistant dashboard and native ESPHome device.** Runs your Home Assistant dashboard on GeckoView
+  with Noise-encrypted ESPHome entities, radar presence wake, ambient light sensing, and browser Manage.
+- **Relay, wall switch, and bezel button pane (on by default).** Controls the latching mains relay, reports the wired
+  wall switch input with an optional local link toggle, and exposes all four physical bezel buttons and their LEDs—each
+  button configurable as a Home Assistant event button, a stateful switch, or a local relay toggle.
+- **On-board climate and hardware sensors.** Exposes the built-in CHT8305 room temperature and humidity sensors alongside
+  RK3566 SoC temperature diagnostics.
+- **Hardened USB ADB and silent updates.** Closes stock firmware's unauthenticated network ADB (port 5555), enforces
+  RSA key authentication (`ro.adb.secure=1`), lets you manage approved USB computers in Manage → Security, and installs
+  app updates silently from Home Assistant.
+- **Glassworks boot splash and animation.** Replaces the Rockchip RSCE bootloader splash and binds a 1280 × 800
+  Glassworks boot animation without touching `/system` or `/odm`.

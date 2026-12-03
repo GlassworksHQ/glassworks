@@ -42,6 +42,8 @@ import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
+import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.settings.CornerHint
@@ -269,9 +271,11 @@ open class MainActivity : Activity() {
             Log.w(TAG, "Vitro: turned off after the app crashed at start; this start uses the browser engine")
             Toast.makeText(this, dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         }
-        // The frame's orientation. The S1's manifest already asks for landscape: no change there.
+        // The frame's orientation, or the user's Screen → Rotation override. The S1's manifest already asks for
+        // landscape, so Default makes no change there.
         val orientation = glassworks.frame.orientation
-        screenOrientation(orientation).let { if (requestedOrientation != it) requestedOrientation = it }
+        val rotation = prefs.screenRotation.effective(ScreenHardware.canAutoRotate(glassworks.frame, this))
+        applyOrientation()
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // 8 bits per channel: the dithered backdrop/voice glows would band again on an RGB565 surface.
@@ -283,15 +287,22 @@ open class MainActivity : Activity() {
         }
 
         // Bake the dithered backdrop now, before the first frame (the overlays fill this full-screen window, in the
-        // frame's orientation); until it is ready the loading screen draws 8-bit gradients.
+        // effective orientation); until it is ready the loading screen draws 8-bit gradients.
         val real = android.graphics.Point().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(it) }
         val (long, short) = maxOf(real.x, real.y) to minOf(real.x, real.y)
-        when (orientation) {
-            Orientation.LANDSCAPE -> Backdrop.prewarm(long, short)
-            Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> Backdrop.prewarm(short, long)
-            Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
+        when (rotation) {
+            ScreenRotation.LANDSCAPE, ScreenRotation.LANDSCAPE_FLIPPED -> Backdrop.prewarm(long, short)
+            ScreenRotation.PORTRAIT, ScreenRotation.PORTRAIT_FLIPPED -> Backdrop.prewarm(short, long)
+            ScreenRotation.AUTO -> Backdrop.prewarm(real.x, real.y)
+            ScreenRotation.DEFAULT -> when (orientation) {
+                Orientation.LANDSCAPE -> Backdrop.prewarm(long, short)
+                Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> Backdrop.prewarm(short, long)
+                Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
+            }
         }
-        loadingOverlay = LoadingOverlay(this, glassworks.frame.bootRest).apply { onAction = ::openWifiSettings }
+        // Only carry on the landscape boot-animation frame when starting in Default or Landscape.
+        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == ScreenRotation.LANDSCAPE }
+        loadingOverlay = LoadingOverlay(this, bootRest).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
@@ -1111,6 +1122,12 @@ open class MainActivity : Activity() {
             pushConfig()
         }
         intent.getStringExtra("screen_mode")?.let { prefs.screenMode = it }
+        intent.getStringExtra("screen_rotation")?.let { raw ->
+            ScreenRotation.parse(raw)?.let { r ->
+                prefs.screenRotation = r
+                if (fromNewIntent) applyOrientation()
+            }
+        }
         if (intent.hasExtra("idle_off_sec")) prefs.idleOffSec = intent.getIntExtra("idle_off_sec", 120)
         if (intent.hasExtra("presence_range_m")) {
             prefs.presenceRangeM = intent.getFloatExtra("presence_range_m", 0f)
@@ -1169,6 +1186,12 @@ open class MainActivity : Activity() {
             return
         }
         page?.load(url)
+    }
+
+    private fun applyOrientation() {
+        val autoRotate = ScreenHardware.canAutoRotate(glassworks.frame, this)
+        val wanted = screenOrientation(glassworks.frame.orientation, prefs.screenRotation, autoRotate)
+        if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
     // ---- immersive full screen
@@ -1789,6 +1812,10 @@ open class MainActivity : Activity() {
             Orientation.ANY -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             Orientation.PORTRAIT_FIXED -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+
+        /** The activity's requested orientation when [rotation] overrides the frame's [orientation]. Public for tests. */
+        fun screenOrientation(orientation: Orientation, rotation: ScreenRotation, autoRotate: Boolean = true): Int =
+            rotation.effective(autoRotate).activityOrientation ?: screenOrientation(orientation)
 
         /** Onboarding/dashboard background (#0a0b0f), also used to cover the page until first paint. */
         private const val BACKGROUND = 0xFF0A0B0F.toInt()

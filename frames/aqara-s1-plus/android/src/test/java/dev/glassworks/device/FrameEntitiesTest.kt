@@ -49,33 +49,33 @@ class FrameEntitiesTest {
     /** The core's screen entities and the camera's presence, in the order the S1 lists them. */
     private val screenIds = listOf(
         "screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness",
-        "presence_range", "camera_presence",
+        "presence_range", "screen_rotation", "camera_presence",
     )
 
     private class Case(val name: String, val frame: () -> Frame, val screen: List<String>, val setup: () -> Unit = {})
 
     private val cases = listOf(
         Case("aqara-s1-plus", ::AqaraS1Plus, screenIds - "camera_presence"),
-        Case("generic, no sensors, no camera", { generic() }, listOf("screen", "screen_mode", "idle_timeout")),
+        Case("generic, no sensors, no camera", { generic() }, listOf("screen", "screen_mode", "idle_timeout", "screen_rotation")),
         Case(
             "generic, light sensor", { generic() },
-            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness"),
+            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation"),
         ) { sensor(Sensor.TYPE_LIGHT) },
         Case(
             "generic, proximity and light sensors", { generic() },
-            listOf("screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness"),
+            listOf("screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation"),
         ) { sensor(Sensor.TYPE_PROXIMITY); sensor(Sensor.TYPE_LIGHT) },
         Case(
             "generic, a stub proximity sensor (range 0)", { generic() },
-            listOf("screen", "screen_mode", "idle_timeout"),
+            listOf("screen", "screen_mode", "idle_timeout", "screen_rotation"),
         ) { sensor(Sensor.TYPE_PROXIMITY, maxRange = 0f) },
         Case(
             "google-pixel-tablet: a light sensor and a camera", { generic() },
-            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "camera_presence"),
+            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation", "camera_presence"),
         ) { sensor(Sensor.TYPE_LIGHT); camera() },
         Case(
             "lululemon-mirror: a camera, no sensors, no touch", { generic(dev.glassworks.s1.frame.TestFrames.MIRROR_PROPS) },
-            listOf("screen", "screen_mode", "idle_timeout", "camera_presence"),
+            listOf("screen", "screen_mode", "idle_timeout", "screen_rotation", "camera_presence"),
         ) { camera(); keysOnly() },
     )
 
