@@ -433,7 +433,9 @@ class DeviceParityRun {
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
                 val r = slotRects[k]; val inset = (8 * density).toInt()
                 finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
-                    flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+                    (flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset) ||
+                        // Or composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
+                        partlyComposited(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset))
             }
             older?.recycle()
             if (prev != null && prev !== cap) prev.recycle()
@@ -561,7 +563,10 @@ class DeviceParityRun {
             total = islands.size
             val shot = screenshot()
             fun rect(s: JSONObject) = intArrayOf(s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset)
-            val flats = islands.map { s -> val r = rect(s); flat(shot, r[0], r[1], r[2], r[3]) }
+            // Only partly composited: drawn down to a line, pure black below it to the island's bottom
+            // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for.
+            val partial = islands.map { s -> val r = rect(s); partlyComposited(shot, r[0], r[1], r[2], r[3], inset) }
+            val flats = islands.mapIndexed { k, s -> val r = rect(s); partial[k] || flat(shot, r[0], r[1], r[2], r[3]) }
             drawn = flats.count { !it }
             val crops = islands.map { s -> val r = rect(s); cropHash(shot, r[0], r[1], r[2], r[3]) }
             shot.recycle()
@@ -593,7 +598,7 @@ class DeviceParityRun {
             val pagesIn = done == total || (!reported && now - t0 > ISLAND_UNREPORTED_MS)
             // Drawn, or a page that has been done a while and draws nothing.
             val shown = islands.indices.count { k ->
-                !flats[k] || islands[k].optJSONArray("islandIds")?.optString(0)?.let { id -> doneSince[id]?.let { now - it >= ISLAND_EMPTY_MS } } == true
+                !flats[k] || !partial[k] && islands[k].optJSONArray("islandIds")?.optString(0)?.let { id -> doneSince[id]?.let { now - it >= ISLAND_EMPTY_MS } } == true
             }
             if (shown == total && pagesIn) {
                 if (inSince == 0L) inSince = now
@@ -654,6 +659,20 @@ class DeviceParityRun {
             if (Math.abs(Color.red(p) - Color.red(first)) + Math.abs(Color.green(p) - Color.green(first)) + Math.abs(Color.blue(p) - Color.blue(first)) > 24) return false
         }
         return true
+    }
+
+    /**
+     * Whether a rect of [b] is only partly composited: its bottom [minRows] rows or more pure black all across
+     * ([IslandComposite]). [minRows] is the island inset, 8 dp.
+     */
+    private fun partlyComposited(b: Bitmap, x: Int, y: Int, w: Int, h: Int, minRows: Int): Boolean {
+        if (w <= 0 || h <= 0) return false
+        val x0 = x.coerceIn(0, b.width - 1); val y0 = y.coerceIn(0, b.height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, b.width); val y1 = (y + h).coerceIn(y0 + 1, b.height)
+        val rw = x1 - x0; val rh = y1 - y0
+        val px = IntArray(rw * rh)
+        b.getPixels(px, 0, rw, x0, y0, rw, rh)
+        return IslandComposite.partlyComposited(px, rw, rh, 0, 0, rw, rh, minRows)
     }
 
     private fun screenshot(): Bitmap {

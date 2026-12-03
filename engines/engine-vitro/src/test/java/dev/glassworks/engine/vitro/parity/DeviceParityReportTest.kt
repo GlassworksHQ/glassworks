@@ -354,7 +354,10 @@ class DeviceParityReportTest {
                     "its island never drew".takeIf { undrawnIsland(vit, wIdx, vIdx) { wi, vi, inset ->
                         // One flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its
                         // empty pill): the island drew what HA draws, so its capture is the card's look.
-                        sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset))
+                        sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)) ||
+                            // Black to its bottom on both sides (#1442's test, IslandComposite): HA's card is that black
+                            // too, so the island drew it, and its capture is judged.
+                            blackBottom(wpx, wb.width, wb.height, webPx(ws[wi]), inset) && blackBottom(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)
                     } },
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
@@ -473,6 +476,10 @@ class DeviceParityReportTest {
     }
 
     private fun sameFlatFill(a: Int?, b: Int?): Boolean = a != null && b != null && near(a, b)
+
+    /** Whether a slot's inside ([r] less [inset]) is pure black over its bottom [inset] rows or more (DeviceParityRun's `partlyComposited`). */
+    private fun blackBottom(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Boolean =
+        dev.glassworks.engine.vitro.device.IslandComposite.partlyComposited(px, w, h, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset)
 
     private fun near(a: Int, b: Int): Boolean =
         abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b)) <= 24

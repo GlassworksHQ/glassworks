@@ -1,0 +1,51 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+/**
+ * Whether an island's GeckoView surface reached the screen only in part: its top drawn, and below one line, down to the
+ * island's bottom, nothing but the pure black of a surface never composited.
+ *
+ * The device run called an island undrawn only when its whole inside was one flat fill (DeviceParityRun's `flat`). On
+ * CI's emulator a screen of twelve apexcharts islands drew some of them only down to a line: the title and the top of
+ * the chart, then opaque #000000 to the card's bottom (#1442; shard 8 of run 47073588026, twice, and of run
+ * 47063149165: `x-census-apexcharts-card-offset-states`, `-pie-energy`, `-line-title` and more at w150 and w498). Such
+ * an island counted as drawn, was captured, and failed the run as a regression, while the same screen matched on the
+ * local emulator. HA's cards and page are never that black: its dark theme's card is #1c1c1c and its page #18181b, and a
+ * light theme is lighter still. So only exact opaque black counts, never a near-black, and only a band that reaches the
+ * island's bottom edge, as an uncomposited part does.
+ */
+internal object IslandComposite {
+    /** Opaque pure black: what a GeckoView surface shows where nothing was composited yet. */
+    const val BLACK: Int = 0xFF000000.toInt()
+
+    /**
+     * How many rows, counted up from the bottom of the rect [x], [y], [w] x [h] of [px] (a screenshot [stride] px wide
+     * and [height] tall), are pure [BLACK] all the way across (every third px sampled, as `flat` samples).
+     */
+    fun blackRowsAtBottom(px: IntArray, stride: Int, height: Int, x: Int, y: Int, w: Int, h: Int): Int {
+        if (w <= 0 || h <= 0 || stride <= 0 || height <= 0) return 0
+        val x0 = x.coerceIn(0, stride - 1); val y0 = y.coerceIn(0, height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, stride); val y1 = (y + h).coerceIn(y0 + 1, height)
+        var rows = 0
+        for (yy in y1 - 1 downTo y0) {
+            var xx = x0
+            while (xx < x1) {
+                if (px[yy * stride + xx] != BLACK) return rows
+                xx += 3
+            }
+            rows++
+        }
+        return rows
+    }
+
+    /**
+     * Whether the rect's bottom [minRows] rows or more are pure black: an island only partly composited. [minRows] is
+     * 8 dp at the screen's density in the run, enough that a card's own black line (a border, a chart's axis) never
+     * counts; the CI bands were 100 px and more.
+     */
+    fun partlyComposited(px: IntArray, stride: Int, height: Int, x: Int, y: Int, w: Int, h: Int, minRows: Int): Boolean =
+        blackRowsAtBottom(px, stride, height, x, y, w, h) >= minRows.coerceAtLeast(1)
+}

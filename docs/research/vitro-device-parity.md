@@ -9692,3 +9692,20 @@ Run with `./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest 
 
 `VitroEngineTest.aFullViewportIslandFillsTheScreen` fails on this branch's base too: the inline page holds `100vh` in
 the viewport-length rewrite b0661b76a added, which the test says it mustn't. This change adds no `vh` or `vw`.
+
+## An island composited only down to a line counts as undrawn (#1442, 2026-12-03)
+
+**The problem.** Batch 8's run on `dd5415faf` failed shard 8 twice, on eight apexcharts island cards of one screen (`b140`, twelve islands): `x-census-apexcharts-card-line-title`, `-offset-states` and `-pie-energy` at w150 and w498, and `-power-kw-chrome` and `-radialbar-voltage-colorized` at w498. The run on `6f69e1e70` failed three others on the same screen at w150. Nothing that draws had changed between those heads: only a unit test and the two judging lists. Vitro's captures showed each card's title and the top of its chart, then pure black down to the card's bottom.
+
+**What it was.** These islands weren't drawn wrong. Their GeckoView surfaces were composited only partway: the island page was done, and its surface had reached the screen only down to a line. The run already sets an island aside as undrawn when its whole inside is one flat fill (`DeviceParityRun`'s `flat`), but a partly composited island isn't flat, so it counted as drawn, was captured, and was judged a regression. The same screen draws all 40 of its cards matching on the local emulator (verified 2026-12-03).
+
+**The rule.** `IslandComposite` (in `src/deviceParity`, shared by the run and the report) asks whether an island's inside ends in a band of exact opaque `#000000` reaching its bottom edge, every third px across, at least the island's 8 dp inset tall. HA never draws that black: its dark card is `#1c1c1c` and its page `#18181b`. Two places use it:
+- The island wait counts such an island as not drawn and keeps waiting for it. Unlike a flat island whose page is done, it is never taken for a card that draws nothing.
+- After the capture, the island goes into `undrawnIslands`, and the report calls the card unsettled ("its island never drew"). That happens unless HA's card shows the same black band, in which case the island drew what HA draws and the card is judged.
+
+**Evidence** (verified 2026-12-03 with a Python copy of the rule over the shards' own `vitro.png` captures):
+- On `dd5415faf`'s shard 8, it flags exactly the eight failing cards, plus one the flat test already caught.
+- On `6f69e1e70`'s shard 8, it flags exactly that run's three failing cards, plus two already caught.
+- On every other screen with islands it flags nothing: 84 of them, across all twelve shards of `152e83266` and shards 5–7 of `6f69e1e70`.
+
+Why GeckoView leaves some surfaces partly composited on CI's busy emulator is still open (#1442).
