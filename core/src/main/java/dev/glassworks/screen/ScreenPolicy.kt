@@ -666,15 +666,21 @@ class ScreenPolicy(
     }
 
     /**
-     * Current brightness (0.01..1) for the manual brightness slider: saved manual level if set, else the active
-     * window brightness, else Android's system brightness, else full (1f). Safe from any thread.
+     * Effective awake brightness (0.01..1) for the manual Brightness slider: saved manual level (or [savedManual]
+     * before [start]), else the active window brightness, else Android's system brightness (treating 0 as a valid
+     * reading rather than falling back to 100%), with [visibleFloor] applied so backlight-off frames (the Mirror)
+     * report the awake window's real 10% floor. Safe from any thread.
      */
-    fun currentBrightness(): Float {
-        val raw = (if (::prefs.isInitialized) prefs.manualBrightness.takeIf { it > 0f } else null)
-            ?: brightness.takeIf { it > 0f }
-            ?: systemBrightness()?.takeIf { it > 0f }
-            ?: 1f
-        return raw.coerceIn(0.01f, 1f)
+    fun currentBrightness(savedManual: Float = -1f): Float {
+        val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
+        val sys = systemBrightness()
+        val effective = when {
+            manual != null -> awakeBrightness(manual, sys, visibleFloor)
+            brightness >= 0f -> awakeBrightness(brightness, sys, visibleFloor)
+            sys != null -> awakeBrightness(-1f, sys, visibleFloor).let { if (it >= 0f) it else sys }
+            else -> 1f
+        }
+        return effective.coerceIn(0.01f, 1f)
     }
 
     private fun updateBrightness(immediate: Boolean = false) {

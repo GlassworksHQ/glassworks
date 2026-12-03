@@ -100,7 +100,7 @@ object S1Settings {
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
             device = device,
             deviceTitle = frameName(runtime),
-            brightnessLevel = { prefs.manualBrightness.takeIf { it > 0f } ?: runtime.screen.currentBrightness() },
+            brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
