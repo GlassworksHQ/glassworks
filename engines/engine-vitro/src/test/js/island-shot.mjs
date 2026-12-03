@@ -3,7 +3,7 @@
 // saved as a PNG with a transparent background, to be laid over Vitro's render where the island sits.
 //
 //   node island-shot.mjs <job.json>      job: {"islands": [{"name", "url", "width", "density", "dark", "png", "now"?}],
-//                                              "roboto"?: <HA's static/fonts/roboto folder>}
+//                                              "roboto"?: <HA's static/fonts/roboto folder>, "timeZone"?: <IANA zone>}
 //
 // Waits until the card has drawn, the page has settled it (and sent its sizes, which the panel resizes the island's
 // slot by) and it stopped changing (two equal shots in a row), then shoots the page as tall as its content. Every wait
@@ -49,6 +49,10 @@ try {
       deviceScaleFactor: s.density,
       colorScheme: s.dark ? 'dark' : 'light',
       reducedMotion: 'reduce',
+      // The panel's zone, which the harness gives Vitro (HA's, as capture.mjs gives HA's page): a card's local times
+      // (apexcharts-card's `span: {start: day}`, mini-graph-card's `group_by: date`) start where HA's did, not at the
+      // host's midnight.
+      ...(job.timeZone ? { timezoneId: job.timeZone } : {}),
     });
     // Loopback only, as the header says: a card that asks a CDN for anything gets nothing, here as on CI.
     await ctx.route((url) => !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), (route) => route.abort());
