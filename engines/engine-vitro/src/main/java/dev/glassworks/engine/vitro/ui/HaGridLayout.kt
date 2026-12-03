@@ -358,6 +358,16 @@ object HaCssGrid {
  * spans one row (`grid-row: span 1.3` isn't valid CSS, so the browser spans one) and is that much of a row tall.
  */
 data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = rows?.toDouble()) {
+    /** What a card spec's grid arm reads: [minimums]' and [defaults]' parameters and locals, for [card]. */
+    internal class GridProbe(val card: CardConfig, val state: dev.glassworks.engine.vitro.data.EntityState?) {
+        val raw: org.json.JSONObject = card.raw
+        fun tileFeatureLayout(raw: org.json.JSONObject): Pair<Boolean, Int> = HaGridSize.tileFeatureLayout(raw)
+        fun featureRows(raw: org.json.JSONObject): Int = HaGridSize.featureRows(raw)
+        fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean = HaGridSize.buttonHasIconAndText(raw)
+        fun mushroomGrid(type: String, raw: org.json.JSONObject, s: dev.glassworks.engine.vitro.data.EntityState?): Triple<Int, Int, Int> =
+            HaGridSize.mushroomGrid(type, raw, s)
+    }
+
     companion object {
         /** The keys of HA's `LovelaceGridOptions`: what a card's `getGridOptions()` and a config's `grid_options` hold. */
         internal val GRID_KEYS = listOf("columns", "rows", "min_columns", "max_columns", "min_rows", "max_rows")

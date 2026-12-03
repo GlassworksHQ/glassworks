@@ -1607,6 +1607,37 @@ object HaCardSize {
         return raw.optBoolean("show_header_toggle", false)
     }
 
+    /** What a [dev.glassworks.engine.vitro.cards.MasonrySize.Static] arm reads: [intSize]'s locals, for [card]. */
+    internal class SizeProbe(val card: CardConfig) {
+        val raw: JSONObject = card.raw
+        fun has(key: String) = raw.has(key) && !raw.isNull(key)
+        fun titled() = card.title != null
+        fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
+        fun showHeaderToggle(raw: JSONObject): Boolean = HaCardSize.showHeaderToggle(raw)
+    }
+
+    /**
+     * What a [dev.glassworks.engine.vitro.cards.MasonrySize.Live] arm reads: [size]'s parameters and locals, for
+     * [card]. [innerStateless] is worked out by [size] before its own checks, as it always was.
+     */
+    internal class LiveSizeProbe(
+        val card: CardConfig,
+        val state: (CardConfig) -> EntityState?,
+        val shown: (CardConfig) -> Boolean,
+        val stateless: Boolean,
+        val innerStateless: Boolean,
+    ) {
+        val raw: JSONObject = card.raw
+        fun of(c: CardConfig): Double = HaCardSize.size(c, state, shown, innerStateless)
+        fun has(key: String) = raw.has(key) && !raw.isNull(key)
+        fun titled() = card.title != null
+        fun headerFooter() = (if (has("header")) 3 else 0) + (if (has("footer")) 3 else 0)
+        fun size(card: CardConfig, state: (CardConfig) -> EntityState?, shown: (CardConfig) -> Boolean, stateless: Boolean): Double =
+            HaCardSize.size(card, state, shown, stateless)
+        fun mushroomSize(card: CardConfig, s: EntityState?, stateless: Boolean): Int = HaCardSize.mushroomSize(card, s, stateless)
+        fun mushroomTemplateSize(raw: JSONObject): Int = HaCardSize.mushroomTemplateSize(raw)
+    }
+
     private fun intSize(card: CardConfig): Int {
         val raw = card.raw
         fun has(key: String) = raw.has(key) && !raw.isNull(key)

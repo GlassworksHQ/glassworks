@@ -543,16 +543,6 @@ class VitroView(
         }
     }
 
-    /**
-     * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar or a
-     * forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid holding one.
-     */
-    private fun isHeavyCard(card: CardConfig): Boolean = when {
-        card.type in HEAVY_CARD_TYPES -> true
-        card.type == "entities" -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS
-        else -> card.childCards.any(::isHeavyCard)
-    }
-
 
     /** The card layers of the view being built ([cacheCardAsLayer]); null outside a build. */
     private var buildingLayers: CardLayerBudget? = null
@@ -3258,7 +3248,7 @@ class VitroView(
 
     companion object {
         /** Mushroom 5.3.0's cards that render `nothing` without an `entity` (`!this._config.entity` in their render). */
-        private val MUSHROOM_ENTITY_CARDS = setOf(
+        internal val MUSHROOM_ENTITY_CARDS = setOf(
             "custom:mushroom-alarm-control-panel-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card",
             "custom:mushroom-fan-card", "custom:mushroom-entity-card", "custom:mushroom-humidifier-card",
             "custom:mushroom-lock-card", "custom:mushroom-light-card", "custom:mushroom-select-card",
@@ -3309,6 +3299,17 @@ class VitroView(
          * HA's card sizes only estimate a card's height, so a little more than the screen, not to leave its foot empty.
          */
         internal const val FIRST_SCREEN_SHARE = 1.25
+
+        /**
+         * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar
+         * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
+         * holding one. It reads nothing of the view, and the card registry's tests ask it directly.
+         */
+        internal fun isHeavyCard(card: CardConfig): Boolean = when {
+            card.type in HEAVY_CARD_TYPES -> true
+            card.type == "entities" -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS
+            else -> card.childCards.any(::isHeavyCard)
+        }
 
         /** Cards that take long to make ([isHeavyCard]): each starts a chunk of its own. */
         private val HEAVY_CARD_TYPES = setOf("history-graph", "statistics-graph", "map", "logbook", "calendar", "weather-forecast")

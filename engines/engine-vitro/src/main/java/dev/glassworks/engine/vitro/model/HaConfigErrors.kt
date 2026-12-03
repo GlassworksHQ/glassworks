@@ -130,6 +130,35 @@ object HaConfigErrors {
         }
     }
 
+    /** What a card spec's `configError` reads: [of]'s parameters and locals, and this object's helpers, for one config. */
+    internal class ConfigProbe(val type: String, val raw: JSONObject) {
+        fun truthy(key: String): Boolean = when (val v = raw.opt(key)) {
+            null, JSONObject.NULL, false -> false
+            is String -> v.isNotEmpty()
+            is Number -> v.toDouble() != 0.0 && !v.toDouble().isNaN()
+            else -> true
+        }
+        fun str(key: String): String? = (raw.opt(key) as? String)?.takeIf { it.isNotEmpty() }
+        fun domainOf(key: String): String? = str(key)?.substringBefore('.')
+        fun entityCard(): String? = when {
+            !truthy("entity") -> "Entity must be specified"
+            !isValidEntityId(raw.optString("entity")) -> "Invalid entity"
+            else -> null
+        }
+        fun inDomain(vararg domains: String, message: String): String? =
+            if (!truthy("entity") || domainOf("entity") !in domains) message else null
+
+        val SENSOR_DOMAINS: Set<String> get() = HaConfigErrors.SENSOR_DOMAINS
+        val BUBBLE_ENTITY_TYPES: Set<String> get() = HaConfigErrors.BUBBLE_ENTITY_TYPES
+        fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean = HaConfigErrors.hasImage(raw, truthy)
+        fun lengthOf(v: Any?): Int? = HaConfigErrors.lengthOf(v)
+        fun conditionsError(raw: JSONObject): String? = HaConfigErrors.conditionsError(raw)
+        fun processConfigEntities(entities: JSONArray, checkEntityId: Boolean = true): String? =
+            HaConfigErrors.processConfigEntities(entities, checkEntityId)
+        fun entityFilterError(raw: JSONObject): String? = HaConfigErrors.entityFilterError(raw)
+        fun logbookError(raw: JSONObject): String? = HaConfigErrors.logbookError(raw)
+    }
+
     /** hui-picture-elements-card's and hui-picture-glance-card's image check. */
     private fun hasImage(raw: JSONObject, truthy: (String) -> Boolean): Boolean =
         (truthy("image") || truthy("image_entity") || truthy("camera_image") || truthy("state_image")) &&

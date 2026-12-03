@@ -254,6 +254,11 @@ object CardCompat {
         }
     }
 
+    /** What a card spec's `optionCheck` reads: [checkOptions]' locals, and the reasons and notes it adds to. */
+    internal class OptionProbe(val raw: JSONObject, val reasons: MutableSet<String>, val notes: MutableSet<String>) {
+        val KNOWN_SWIPER_NAMES: Set<String> get() = CardCompat.KNOWN_SWIPER_NAMES
+    }
+
     /** Swiper's own parameter names, which a reason may name; any other key is the dashboard's text and isn't shown. */
     private val KNOWN_SWIPER_NAMES = setOf(
         "effect", "navigation", "scrollbar", "direction", "freeMode", "autoHeight", "watchOverflow", "slidesPerGroup",
