@@ -488,6 +488,15 @@ class DeviceOwner(unittest.TestCase):
         log = self.commands(tmp).split("--ez restart true")[0]
         self.assertIn("ps -A -o PID,NAME", log)
 
+    def test_a_late_start_line_for_the_running_process_is_not_the_restarts(self):
+        """The process the pid check found running isn't the restart's, even when its own start line comes late
+        (a relaunch after a stop whose lines were lost): the restart's new process, after the app's 0.6 s alarm, is."""
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DEVICE_OWNER="silent", FAKE_LATE_START_LINE="1", GW_PERF_FORCE_STOP_GRACE_S="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual((c["launch"], c["force_stop_ignored"]), ("app-restart", "pid"))
+        self.assertGreaterEqual(c["proc_mono"] - c["stop_mono"], 0.5)
+
     def test_a_restart_that_starts_no_new_process_fails_the_run(self):
         """Not a cold start: the run fails instead of timing the old process."""
         tmp = tempfile.mkdtemp()

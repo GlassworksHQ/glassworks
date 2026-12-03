@@ -994,7 +994,7 @@ def cmd_coldstart(dev, a):
         threading.Thread(target=keep_awake, daemon=True).start()
         threading.Thread(target=cpu_clock, daemon=True).start()
     size = screen_size(dev) if ref else None
-    proc_re = re.compile(rf"Start proc \d+:{re.escape(dev.package)}/")
+    proc_re = re.compile(rf"Start proc (\d+):{re.escape(dev.package)}/")
     child_re = re.compile(CHILD_PROC_RE.format(pkg=re.escape(dev.package)))
     app_restart_re = re.compile(APP_RESTART_RE.format(pkg=re.escape(dev.package)))
 
@@ -1114,9 +1114,13 @@ def cmd_coldstart(dev, a):
                 if proc_re.search(msg):
                     st["proc_since_stop"] = True    # a new process: the force-stop's line was lost, not ignored
                 return False
-        if st.get("app_restart_at") is not None and res["proc_mono"] is None and not proc_re.search(msg):
+        if st.get("app_restart_at") is not None and res["proc_mono"] is None:
+            m = proc_re.search(msg)
             # The old process's last lines, between the restart intent and its exit: none of them is the restart's.
-            return False
+            # Nor is the start of the process the pid check found running: a relaunch after a stop whose lines were
+            # lost, whose own line came late (CodeRabbit). The restart ends that process too; its successor is timed.
+            if not m or int(m.group(1)) == st.get("running_pid"):
+                return False
         if res["proc_mono"] is None and proc_re.search(msg):
             res["proc_mono"] = rec["mono"]
             res["launch"] = res["launch"] or "relaunched-by-system"
@@ -1395,9 +1399,10 @@ def cmd_coldstart(dev, a):
                 st["pid_checked"] = True
                 if drain():
                     break
-                if res["stop_mono"] is None and not st.get("stop_ignored") and not st.get("proc_since_stop") \
-                        and dev.package in dev.pids(()):
-                    st["stop_ignored"] = "pid"
+                if res["stop_mono"] is None and not st.get("stop_ignored") and not st.get("proc_since_stop"):
+                    pid = dev.pids(()).get(dev.package)
+                    if pid is not None:
+                        st["stop_ignored"], st["running_pid"] = "pid", int(pid)
             if st.get("stop_ignored"):
                 app_restart(st["stop_ignored"])
                 continue

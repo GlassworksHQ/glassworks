@@ -10,6 +10,7 @@ runner can't read; FAKE_SF_HISTORY: how many frames `--latency` keeps (127, the 
 `am force-stop` leaves it running and ActivityManager logs that it ignored the request (FAKE_DEVICE_OWNER=silent: no
 line, the app just keeps its process); `--ez restart true` ends its process and an alarm starts a new one 0.6 s later
 (MainActivity.restartProcess), unless FAKE_RESTART_NO_PROC (the extra taken as a plain start: no new process).
+FAKE_LATE_START_LINE: a late `Start proc` line for the running process right after the restart intent.
 
 State lives in $FAKE_ADB_STATE (a directory): the nonce of the page the runner opened, the taps it
 sent, and the time ranges in which the fake screen paints. logcat, SurfaceFlinger and the fake page
@@ -968,6 +969,10 @@ def logcat(fmt):
         if state("app_restart.json"):
             save("app_restart.json", None)
             line("ActivityTaskManager", f"START u0 {{flg=0x10000000 cmp={PKG}/{ACTIVITY} (has extras)}} from uid 2000", pid=1918)
+            if os.environ.get("FAKE_LATE_START_LINE"):
+                # A late line for the process that was already running (a relaunch after a stop whose lines were
+                # lost): it is not the restart's process.
+                line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
             if not os.environ.get("FAKE_RESTART_NO_PROC"):
                 line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
                 save("session_up.json", False)
