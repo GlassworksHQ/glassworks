@@ -20,7 +20,7 @@
 #   Android 7 every rounded card keeps its clip, as before.
 # CardSurface.kt: GradientDrawable.getColors and getColor behind Platform.hasGradientDrawableGetters (surfaceFill, the
 #   card's one fill an island paints under its own card; below Android 7 it reads none).
-# SmallCoreCards.kt: android.icu.text.BreakIterator behind Platform.hasIcuBreakIterator (the plant card's readings
+# PlantStatusCard.kt: android.icu.text.BreakIterator behind Platform.hasIcuBreakIterator (the plant card's readings
 #   row measures a reading's min-content width as CSS does); below it, java.text.BreakIterator.
 # GeckoUnderline.kt: Paint.getUnderlinePosition and getUnderlineThickness behind Platform.hasPaintUnderlineMetrics (a
 #   link's underline at the font's own offset); below Android 10, Roboto's.
@@ -37,10 +37,10 @@ dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIter
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#setText
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.widget.TextView#setFallbackLineSpacing
 dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.View#setAccessibilityPaneTitle
-dev/glassworks/engine/vitro/cards/SmallCoreCards.kt|android.icu.text.BreakIterator#first
-dev/glassworks/engine/vitro/cards/SmallCoreCards.kt|android.icu.text.BreakIterator#getLineInstance
-dev/glassworks/engine/vitro/cards/SmallCoreCards.kt|android.icu.text.BreakIterator#next
-dev/glassworks/engine/vitro/cards/SmallCoreCards.kt|android.icu.text.BreakIterator#setText
+dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#first
+dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#getLineInstance
+dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#next
+dev/glassworks/engine/vitro/cards/PlantStatusCard.kt|android.icu.text.BreakIterator#setText
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#build
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setFontVariationSettings
 dev/glassworks/engine/vitro/fonts/WebFonts.kt|android.graphics.Typeface.Builder#setItalic

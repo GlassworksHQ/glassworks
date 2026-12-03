@@ -1,0 +1,221 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.max
+
+/**
+ * HA's `statistic` card (`hui-statistic-card`): the entity card's layout (the name, 16 px medium and secondary, on a
+ * 40 px line with the icon right of it; the value at 28 px with its unit at 16 px on one baseline) showing one
+ * statistic of the entity or external statistic over its `period`: `recorder/statistic_during_period`'s `stat_type`
+ * (`change`, `max`, `mean`, `min`), fetched again every five minutes. A blank value until it answers, `?` when it has
+ * no value, HA's error in place of the card when the call fails. The card opens more-info, except for an external
+ * statistic (an id with `:`).
+ */
+class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    private val raw = config.raw
+    private val statisticId = config.entity.orEmpty()
+    private val external = ':' in statisticId
+    private val nameView = smallText(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val iconView = MdiIconView(ctx.context)
+    private val valueView = smallText(ctx, 28f, ctx.theme.primaryTextColor)
+    private val unitView = smallText(ctx, 16f, ctx.theme.secondaryTextColor)
+    private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val error = smallText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        maxLines = 3
+        visibility = GONE
+        val p = ctx.px(16f)
+        setPadding(p, p, p, p)
+    }
+    private var metadata: JSONObject? = null
+
+    /** What the last fetch gave: null before it answered, NaN for HA's `null` (shown as `?`). */
+    internal var value: Double? = null
+        private set
+    private var running = false
+    private val refetch = Runnable { fetch(); scheduleRefetch() }
+
+    init {
+        val header = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
+            addView(nameView, LinearLayout.LayoutParams(0, ctx.px(40f), 1f))
+            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+        }
+        body.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val info = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = true
+            setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
+            addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
+        }
+        lineBox(valueView, 28f)
+        lineBox(unitView, 16f)
+        // `ha-card { height: 100%; flex-direction: column; justify-content: space-between }`: in a taller slot (a
+        // sections grid's two rows) the value sits at the bottom.
+        body.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))
+        body.addView(info, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(4f) })
+        addView(body, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(error, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (!external) {
+            isClickable = true
+            setOnClickListener { ctx.openMoreInfo(statisticId) }
+            VitroAccess.role(this, A11yRole.BUTTON)
+        }
+        if (statisticId.isNotEmpty() && !external) observe(statisticId) { render() } else render()
+        fetchMetadata()
+        fetch()
+    }
+
+    private fun lineBox(tv: TextView, cssPx: Float) {
+        val fm = tv.paint.fontMetrics
+        val half = ((1.2f * cssPx * ctx.dp * ctx.theme.fontScale - (fm.descent - fm.ascent)) / 2f).coerceAtLeast(0f).toInt()
+        tv.setPadding(0, half, 0, half)
+    }
+
+    /** The `period` HA sends: the config's object, else `{calendar: {period: month}}` when it has none. */
+    internal fun periodFields(msg: JSONObject) {
+        val period = raw.optJSONObject("period") ?: JSONObject().put("calendar", JSONObject().put("period", "month"))
+        period.optJSONObject("fixed_period")?.let { fp ->
+            msg.put("fixed_period", JSONObject().apply {
+                fp.opt("start")?.let { put("start_time", it) }
+                fp.opt("end")?.let { put("end_time", it) }
+            })
+        }
+        period.optJSONObject("calendar")?.let { c ->
+            val cal = JSONObject(c.toString())
+            if (cal.optString("period") == "week" && !cal.has("first_weekday")) {
+                // HA's first weekday for the user's locale; the panel's locale stands in for it.
+                val first = Calendar.getInstance(Locale.getDefault()).firstDayOfWeek
+                cal.put("first_weekday", listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")[(first - 1).coerceIn(0, 6)])
+            }
+            msg.put("calendar", cal)
+        }
+        period.optJSONObject("rolling_window")?.let { msg.put("rolling_window", it) }
+    }
+
+    /** Bumped by each fetch: a reply to an older one (still in flight across a detach) is dropped. */
+    private var fetchGeneration = 0
+
+    private fun fetch() {
+        if (statisticId.isEmpty()) return
+        val msg = JSONObject().put("type", "recorder/statistic_during_period").put("statistic_id", statisticId)
+        periodFields(msg)
+        val generation = ++fetchGeneration
+        ctx.callWs(msg) { ok, result, err ->
+            ctx.main.post {
+                if (generation != fetchGeneration) return@post
+                if (!ok) {
+                    showError(err?.optString("message", "").orEmpty().ifEmpty { "Unknown error" })
+                    return@post
+                }
+                val stats = result as? JSONObject
+                val type = raw.optString("stat_type", "")
+                value = when {
+                    stats == null || !stats.has(type) || stats.isNull(type) -> Double.NaN
+                    else -> stats.optDouble(type, Double.NaN)
+                }
+                showError(null)
+                render()
+            }
+        }
+    }
+
+    private fun fetchMetadata() {
+        if (statisticId.isEmpty()) return
+        val msg = JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray().put(statisticId))
+        ctx.callWs(msg) { ok, result, _ ->
+            ctx.main.post {
+                if (!ok) return@post
+                metadata = (result as? JSONArray)?.optJSONObject(0)
+                render()
+            }
+        }
+    }
+
+    private fun showError(message: String?) {
+        error.text = message.orEmpty()
+        error.visibility = if (message == null) GONE else VISIBLE
+        body.visibility = if (message == null) VISIBLE else INVISIBLE
+    }
+
+    private fun render() {
+        val s = if (external) null else ctx.store[statisticId]
+        // hui-statistic-card: `(name ? formatEntityName(stateObj, name) : "") || getStatisticLabel(…)`, and
+        // getStatisticLabel names an entity HA has a state for by DEFAULT_ENTITY_NAME (which may be empty), anything
+        // else by the statistic's metadata name or its id.
+        nameView.text = config.nameFor(statisticId, s)?.ifEmpty { null }
+            ?: s?.let { HaEntityName.formatDefault(statisticId, it.friendlyName) }
+            ?: metadata?.optString("name", "")?.takeIf { it.isNotEmpty() && metadata?.isNull("name") == false }
+            ?: statisticId
+        // ha-state-icon draws nothing without a state (an entity that doesn't exist, an external statistic) unless the
+        // card sets an icon, and its `.icon` box then has no width: the name takes the whole header (a statistic whose
+        // entity HA removed shows "Average today" where a 24 px gap would cut it).
+        iconView.visibility = if (s == null && config.icon == null) GONE else VISIBLE
+        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), ctx.theme.stateIconColor)
+        valueView.text = when (val v = value) {
+            null -> ""
+            // `formatNumber(value, locale, getNumberFormatOptions(undefined, entity))`: the user's number format and
+            // the entity's display precision.
+            else -> if (v.isNaN()) "?" else dev.glassworks.engine.vitro.data.HaFormat.formatNumber(
+                v, options = HaDisplay.displayPrecision(statisticId)?.let { dev.glassworks.engine.vitro.data.HaFormat.NumberOptions(it, it) },
+            )
+        }
+        val unit = raw.optString("unit", "").ifEmpty { null }
+            ?: (s?.attributes?.get("unit_of_measurement") as? String)
+            ?: metadata?.optString("statistics_unit_of_measurement", "")?.takeIf { metadata?.isNull("statistics_unit_of_measurement") == false }
+        unitView.text = unit.orEmpty()
+        unitView.visibility = if (unit.isNullOrEmpty()) GONE else VISIBLE
+        contentDescription = nameView.text
+    }
+
+    private fun scheduleRefetch() {
+        ctx.main.removeCallbacks(refetch)
+        if (running) ctx.main.postDelayed(refetch, 5 * 60_000L)
+    }
+
+    /** Attached before: a later attach (a layout that moved the card) fetches again, as HA does on reconnect. */
+    private var attachedBefore = false
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        running = true
+        if (attachedBefore) fetch()
+        attachedBefore = true
+        scheduleRefetch()
+    }
+
+    override fun onDetachedFromWindow() {
+        running = false
+        ctx.main.removeCallbacks(refetch)
+        super.onDetachedFromWindow()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// plant-status
+// ---------------------------------------------------------------------------------------------

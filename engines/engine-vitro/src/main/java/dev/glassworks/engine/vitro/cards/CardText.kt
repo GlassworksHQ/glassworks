@@ -1,0 +1,33 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.text.TextUtils
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.ui.Inter
+import dev.glassworks.engine.vitro.ui.cssTypeface
+
+/**
+ * A one-line text cut where GeckoView cuts it ([GeckoCutText]): every one of these is HA's `white-space: nowrap;
+ * overflow: hidden; text-overflow: ellipsis` (ha-tile-info.ts:130-138 for the tile-like cards, hui-statistic-card.ts:
+ * 454-462 and 477-481), or sets its own lines ([wraps]).
+ */
+internal fun smallText(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): TextView =
+    GeckoCutText(ctx.context).smallStyle(ctx, cssPx, color, weight)
+
+/** [smallText]'s look on any text view: [cssPx] in the theme's scale, one line, ellipsized. */
+internal fun <T : TextView> T.smallStyle(ctx: VitroCardContext, cssPx: Float, color: Int, weight: Int = Inter.REGULAR): T =
+    apply {
+        val sp = ctx.scaledSp(cssPx)
+        textSize = sp
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
