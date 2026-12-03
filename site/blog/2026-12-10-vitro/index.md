@@ -76,18 +76,35 @@ So we set one non-negotiable rule: **Home Assistant's own browser render is the 
 - If Home Assistant strips something (like inline `style=` attributes in Markdown), Vitro strips it too, so you never build a dashboard that only looks right on one engine.
 - If a custom card uses something Vitro can't draw faithfully, Vitro refuses to fake it and routes that card to a Tier 3 micro-island instead.
 
-We don't eyeball that bar. Every pull request runs an automated **visual parity harness** (`tools/vitro-parity`) in CI, both against headless Chromium and directly on Android against real GeckoView, comparing hundreds of card and layout cases at the exact screen sizes and densities of the S1 Plus, the Mirror, and a tablet. It diffs every case on pixels, ink, shape, card bounds, and text cuts, and fails CI whenever a card drifts. Comparing cards pixel-for-pixel against real Home Assistant even caught upstream bugs, like thermostat and humidifier dial sizing when an entity appears after load ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260)) and the Mushroom select card handling an entity with no options ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974)), which we sent right back upstream.
+We don't eyeball that bar. Every pull request runs an automated **parity harness** (`tools/vitro-parity`) across **more than 2,000 card, layout, and live-transition cases**, split cleanly into two halves:
+
+- **Host structural checks** (headless Chromium against Robolectric) verify card bounds, slot counts, font sizes, disabled controls, accessibility, and live entity transitions (entities appearing, disappearing, and changing state in place).
+- **On-device Android visual parity** (12 CI shards on Android) renders real Home Assistant in GeckoView side by side with real Vitro using Android's actual HWUI, Skia, Minikin, and Roboto across four card widths (`150`, `324`, `498`, and `672 px`), diffing ink, shape, visible characters, ellipsis cuts, text weight, and size.
 
 ### When Home Assistant breaks, Vitro breaks the same way
 
 Taking "Home Assistant's own render is the spec" literally leads to some genuinely funny engineering work. When Vitro draws something *cleaner* than the browser, our parity suite still flags it as a mismatch, so we go port the browser's exact quirk:
 
-- **A dead `text-overflow: ellipsis` on picture-entity cards:** Home Assistant sets `text-overflow: ellipsis` on `.footer.both`, which is a flex container where CSS `text-overflow` does nothing. On a narrow card, the browser clips `"Bedroom Strip Acc"` straight off the right edge with no ellipsis and shoves the `"Off"` state completely out of sight. Vitro originally drew a tidy ellipsized name with the state intact; we changed it to clip the exact same way Home Assistant does.
+- **A dead `text-overflow: ellipsis` on picture-entity cards:** Home Assistant set `text-overflow: ellipsis` on `.footer.both`, which is a flex container where CSS `text-overflow` does nothing. On a narrow card, the browser clipped `"Bedroom Strip Acc"` straight off the right edge with no ellipsis and shoved the `"Off"` state completely out of sight. Vitro originally drew a tidy ellipsized name with the state intact; we changed it to clip the exact same way Home Assistant did.
 - **Two-pixel ghost borders on empty Mushroom template cards:** When a Mushroom template card has nothing configured, its grid helper returns zero rows, Home Assistant's grid formula clamps the cell height to `0 px`, and the card's top and bottom borders spill two pixels into the gap. Vitro faithfully draws that exact two-pixel sliver.
 - **Matching a one-pixel ECharts canvas smear:** On a 1.5× display, ECharts truncates its chart bitmap (`958.5 × 478.5` down to `958 × 478`), and GeckoView bilinear-stretches it across a `959 × 479` snapped box, smearing grid lines slightly and letting the right plot border spill one pixel past the chart box. Vitro was drawing the lines *too crisp*, so we matched the truncation, stretch, and one-pixel overhang, right down to ECharts measuring the Chinese character `国` to pick its 12 px label height.
 - **Squeezed cards that refuse a lone `"…"`:** On narrow glance and Mushroom cards where not even one letter fits before an ellipsis, GeckoView drops the marker and clips the raw opening letters (`"Liv"`, `"21"`, `"Ec"`), and on narrow heat/cool climate cards it halves the row and slices the `−` and `+` buttons right at each box's edge. Even `white-space: nowrap` Markdown tables overflow straight out of narrow cards instead of breaking letter by letter. Vitro matches every single cut.
 
-It sounds slightly unhinged until you put two screens side by side and realize those one-pixel quirks are why you can't tell which panel is running a browser and which one is native Android. Even better, we aren't leaving those quirks there forever: whenever our parity work surfaces a genuine bug or rough edge in Home Assistant or a popular card, we're upstreaming fixes back to those repos too. That way the bugs eventually disappear for everyone, and Vitro picks up the cleaner render right alongside upstream.
+It sounds slightly unhinged until you put two screens side by side and realize those one-pixel quirks are why you can't tell which panel is running a browser and which one is native Android.
+
+### Fixing those bugs upstream for everyone
+
+The best side effect of comparing 2,000+ cases pixel by pixel is that we keep uncovering real bugs hiding inside Home Assistant and popular HACS cards. We went through every copied quirk in Vitro and cataloged **138 upstream behaviors** across Home Assistant frontend, Mushroom, Bubble Card, ECharts, formatjs, and Gecko, separating **37 real user-facing bugs** from browser details and intentional design choices (and catching a few Vitro bugs along the way too, like missing localized strings on FullCalendar cards).
+
+We aren't just copying those bugs and walking away. Five fixes uncovered by Vitro's parity suite are **already merged upstream**:
+
+- **Truncating long names in the `picture-entity` card footer** ([home-assistant/frontend#56344](https://github.com/home-assistant/frontend/pull/56344)): the exact flex-container clipping bug described above
+- **Fixing durations losing a minute or second to floating-point error** ([home-assistant/frontend#56343](https://github.com/home-assistant/frontend/pull/56343))
+- **Stopping `formatNumber` from caching formatters built before locale data finished loading** ([home-assistant/frontend#56342](https://github.com/home-assistant/frontend/pull/56342)), a sneaky race that left non-English dashboards stuck showing English number formatting
+- **Fixing thermostat and humidifier dial sizing when an entity appears after load** ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260))
+- **Fixing the Mushroom select card when an entity has no options** ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
+
+As upstream fixes ship in new Home Assistant releases, those bugs disappear for every Home Assistant user on earth, and Vitro updates to the cleaner render right alongside upstream.
 
 <!-- [Add side-by-side screenshot here: Home Assistant in Chrome (left) vs. Vitro on the lululemon Mirror or Aqara S1 Plus (right). Caption: "Try telling which side is Chrome and which side is native Android."] -->
 
@@ -166,7 +183,7 @@ When a $140 32-bit wall switch can open a 120-card Home Assistant dashboard in 0
 You don't even have to touch a panel to see how your dashboard fares:
 
 1. **Test your dashboard right in your browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)** on `glassworks.dev/blueprints`. It runs 100% client-side (nothing leaves your machine) and tells you card by card what renders natively and what triggers an island. There is also a copyable prompt right above it if you want to convert a custom JS card to pure Vitro-native YAML.
-2. **Flip the switch in Labs.** On any Glassworks 1.1 panel (or from its Manage page), open **Settings → Labs** and enable **Vitro renderer**. The app restarts into Vitro. It's experimental and off by default; turn it off anytime and you're immediately back on GeckoView, with nothing touched in Home Assistant.
+2. **Flip the switch in Labs.** On any Glassworks 1.1 panel (or from its Manage page), open **Settings → Labs** and enable **Vitro renderer**. The app restarts into Vitro. It's experimental and off by default, and includes an automatic crash guard that falls back to GeckoView after repeated failed starts so you can never lock yourself out of a wall panel. Turn it off anytime and you're immediately back on GeckoView, with nothing touched in Home Assistant.
 
 Vitro gets better with every real dashboard we throw at it. Try yours, send us any card that looks even slightly off compared to Home Assistant, and come talk about it in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) or on [Discord](https://discord.gg/hHpf77fBMj).
 
