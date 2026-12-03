@@ -314,6 +314,8 @@ class CoreParityTest {
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn() {
+        // The card asks for its picture: the test waits for that load before it ends (awaitImageLoads).
+        val pendingBefore = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
         val store = EntityStore()
         store.putLocal(EntityState("binary_sensor.door", "off", mapOf("device_class" to "door", "friendly_name" to "Door")))
         store.putLocal(EntityState("binary_sensor.motion", "on", mapOf("device_class" to "motion", "friendly_name" to "Hall")))
@@ -336,6 +338,7 @@ class CoreParityTest {
         assertEquals("Front door", shown)
         assertTrue(title.layout.getEllipsisCount(0) == 0)
         assertTrue("${title.width}", title.width < title.paint.measureText("F…"))
+        awaitImageLoads(pendingBefore)
     }
 
     @Test
