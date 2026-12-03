@@ -1889,6 +1889,33 @@ class Build(unittest.TestCase):
         self.assertEqual(r["launch"], ["relaunched-by-system"])
         self.assertEqual(r["stop_to_dashboard_ms"]["median"], 3900)   # stopped at 9.5 s, settled at 13.4 s
 
+    def test_a_force_stop_that_worked_says_nothing_of_the_app_restart(self):
+        md = R.markdown(self.rep)
+        self.assertNotIn("app-restart", md)
+        self.assertIn("; force-stop to a settled dashboard 3900 ms", md)
+
+    def test_the_restart_line_says_when_the_app_restarted_itself(self):
+        """A Device Owner app Android won't force-stop (perfrun.py app_restart): the same grade, and the report says how."""
+        before = self.rep["grade"]
+        for k in (1, 2, 3):
+            with open(os.path.join(self.dir, f"refstart-{k}.json")) as f:
+                c = json.load(f)
+            c.update(launch="app-restart", stop_via="app-restart", force_stop_ignored="logcat", stop_mono=19.4)
+            self.write(f"refstart-{k}.json", c)
+            with open(os.path.join(self.dir, f"coldstart-{k}.json")) as f:
+                c = json.load(f)
+            c.update(launch="app-restart", stop_via="app-restart", force_stop_ignored="logcat")
+            self.write(f"coldstart-{k}.json", c)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"]["launch"], ["app-restart"])
+        self.assertEqual(rep["graded"]["reference"]["start_ms"], self.rep["graded"]["reference"]["start_ms"])
+        self.assertEqual((rep["grade"]["grade"], rep["grade"]["headline"]), (before["grade"], before["headline"]))
+        md = R.markdown(rep)
+        line = next(l for l in md.splitlines() if l.startswith("Restart, app process to"))
+        self.assertIn("app-restart; first page about:blank", line)
+        self.assertIn(R.APP_RESTART_NOTE, line)
+        self.assertIn("; stop (the force-stop, or the app restart where Android ignored it) to a settled dashboard 3900 ms", md)
+
     def test_a_failed_cold_start_is_counted_not_graded(self):
         self.write("coldstart-4.json", {"run": 4, "ttid_ms": 900, "launch": "relaunched-by-system",
                                         "error": "dashboard did not finish loading within 120 s (no GeckoView:PageStop)"})

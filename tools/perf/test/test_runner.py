@@ -445,6 +445,105 @@ class HomeRelaunch(unittest.TestCase):
         self.assertGreater(c["engine_mono"], c["proc_mono"])
 
 
+class DeviceOwner(unittest.TestCase):
+    """The Shelly Wall Display XL (Android 11, 2026-12-03): the app is the Device Owner, a protected package, so Android
+    ignores `am force-stop`. The runner then has the app restart itself (`--ez restart true`: a new process) and times
+    that restart as any other, from the new process's start; the run's file says how the app was restarted."""
+
+    def commands(self, tmp):
+        with open(os.path.join(tmp, "state", "commands.log")) as f:
+            return f.read()
+
+    def test_an_ignored_force_stop_restarts_the_app_with_its_own_restart(self):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DEVICE_OWNER="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertIn("Android ignored the force-stop", p.stderr)
+        self.assertEqual((c["launch"], c["stop_via"], c["force_stop_ignored"]), ("app-restart", "app-restart", "logcat"))
+        self.assertIsNone(c["am_total_ms"])
+        # The stop mark is the restart intent's line, before the new process the app's alarm starts.
+        self.assertIsNotNone(c["stop_mono"])
+        self.assertLess(c["stop_mono"], c["proc_mono"])
+        self.assertGreater(c["engine_mono"], c["proc_mono"])
+        self.assertEqual(c["restart_page"]["tier"], "start")
+        self.assertEqual(sorted(c["tiers"]), ["heavy", "light", "typical", "typical-nocam"])
+        self.assertTrue(all("step" in e and "page" in e for e in c["tiers"].values()))
+        with open(os.path.join(tmp, "state", "app_restarts.json")) as f:
+            self.assertEqual(json.load(f), 1)                                  # once, after the ignored stop
+        log = self.commands(tmp)
+        self.assertLess(log.index("am force-stop sh.edm.s1kiosk"), log.index("--ez restart true"))
+        self.assertNotIn("ps -A -o PID,NAME", log.split("--ez restart true")[0])  # the log line said it: no ps
+        # Graded as any restart: from the new process's start to the start view usable.
+        r = report.reference_run(c)
+        self.assertIsNone(r.get("start_error"), r.get("start_error"))
+        self.assertGreater(r["start_ms"], 0)
+        self.assertEqual(r["launch"], "app-restart")
+
+    def test_a_silently_ignored_force_stop_is_found_by_the_process_the_app_kept(self):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DEVICE_OWNER="silent", GW_PERF_FORCE_STOP_GRACE_S="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual((c["launch"], c["force_stop_ignored"]), ("app-restart", "pid"))
+        self.assertLess(c["stop_mono"], c["proc_mono"])
+        log = self.commands(tmp).split("--ez restart true")[0]
+        self.assertIn("ps -A -o PID,NAME", log)
+
+    def test_a_restart_that_starts_no_new_process_fails_the_run(self):
+        """Not a cold start: the run fails instead of timing the old process."""
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DEVICE_OWNER="1", FAKE_RESTART_NO_PROC="1", GW_PERF_APP_RESTART_WAIT_S="3")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("no new process", c["error"])
+        self.assertIsNone(c["proc_mono"])
+        self.assertEqual(c["tiers"], {})
+
+    def test_real_use_cold_start_on_a_device_owner(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_DEVICE_OWNER="1")
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "coldstart",
+                            "--out", tmp, "--run", "1", "--settle", "3"], env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        with open(os.path.join(tmp, "coldstart-1.json")) as f:
+            c = json.load(f)
+        self.assertEqual((c["launch"], c["stop_via"]), ("app-restart", "app-restart"))
+        self.assertIsNotNone(c["page_stop_mono"])
+        self.assertIsNotNone(report.coldstart_run(c)["stop_to_dashboard_ms"])
+        self.assertNotIn("am start -W", self.commands(tmp))    # the app's own restart started it, nothing else
+
+    def test_run_sh_grades_a_device_owner_and_restores_it_the_same_way(self):
+        """The whole run on the Device Owner, with an idle sample that fails: the graded run restarts the app with its own
+        restart, and the exit trap's restore of the dashboard does too (its force-stop left the app on the same pid)."""
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_DEVICE_OWNER="1", FAKE_IDLE_FAILS="1", GW_PERF_COLD_SETTLE="0", GW_PERF_RUN_GAP="0",
+                              GW_PERF_BETWEEN_QUIET="0.3", FAKE_HA_URL=f"http://127.0.0.1:{port(95)}")
+        p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", os.path.join(tmp, "out"), "--port", port(95),
+                            "--taps", "0", "--skip-synthetic", "--skip-real-use"],
+                           env=env, capture_output=True, text=True, timeout=300)
+        self.assertNotEqual(p.returncode, 0)                       # the idle sample after graded run 1 failed
+        with open(os.path.join(tmp, "out", "refstart-1.json")) as f:
+            c = json.load(f)
+        self.assertIsNone(c["error"], c["error"])
+        self.assertEqual(c["launch"], "app-restart")
+        self.assertIn("restoring the dashboard", p.stderr)
+        self.assertIn("Android ignored the force-stop (the app is protected): restarting it with its own restart", p.stderr)
+        restore = self.commands(tmp).rsplit("am force-stop", 1)[1]
+        self.assertIn("pidof sh.edm.s1kiosk", restore)
+        self.assertIn("am start -n sh.edm.s1kiosk/.MainActivity --ez restart true", restore)
+
+    def test_a_force_stop_that_works_is_unchanged(self):
+        """The S1, the tablet, the Mirror: the force-stop works, and nothing of the fallback runs or shows."""
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp)
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertEqual(c["launch"], "am-start")
+        for k in ("stop_via", "force_stop_ignored"):
+            self.assertNotIn(k, c)
+        log = self.commands(tmp)
+        self.assertNotIn("--ez restart true", log)
+        self.assertNotIn("pidof", log)
+        self.assertNotIn("Android ignored", p.stderr)
+
+
 def refstart(tmp, run=1, taps=0, **env_extra):
     with FakeHA() as ha:
         # As run.sh leaves it for the graded part: the kiosk points at the reference dashboard's start view.
