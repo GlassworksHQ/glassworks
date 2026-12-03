@@ -63,6 +63,8 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
+    // Lines that fit fill as CSS's do, not balanced as Android's default breaker leaves them.
+    cssWrap()
 }
 
 /**
@@ -72,7 +74,7 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * box's end: a glance card's "Downstairs" in a card 150 px wide is 1.4 px wider than its title's box, and stays one
  * line where Android broke it into "Downstair" / "s" and the entities under it moved down a line.
  *
- * While every word fits, it is the TextView it was: Android breaks it at the same spaces. Once one doesn't, it shows the
+ * While every word fits, it is the TextView it was, breaking greedily ([cssWrap]) at the same spaces CSS does. Once one doesn't, it shows the
  * lines GeckoView breaks ([GeckoWrap.breakLines], in app units), start-aligned, and measures itself as wide as the widest
  * of them, past the width its parent offers, so its own content box doesn't cut the word (its parent, as HA's card, may).
  * [getText] then answers those lines; TalkBack reads the whole text from the content description. Right to left, or in a

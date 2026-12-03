@@ -433,6 +433,11 @@ class DeviceParityReportTest {
             errors += "${c.key}: ${knownFile.name} lists ${v.stale.joinToString()}, which pass${if (v.stale.size == 1) "es" else ""} by a clear margin now " +
                 "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
         }
+        // A pull request's own case (affected.py's) whose screen spent its halvings (#1447) wasn't judged at all: fail the run
+        // rather than let the bisect cap hide a regression in the very cases the pull request can change.
+        if (affected != null) unsettled.filter { it.case in affected }.forEach { c ->
+            errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect"
+        }
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
