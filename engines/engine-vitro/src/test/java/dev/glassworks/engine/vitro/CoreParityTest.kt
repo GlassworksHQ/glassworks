@@ -289,6 +289,52 @@ class CoreParityTest {
     }
 
     @Test
+    fun entityChipsWithoutAnEntityDrawNothingButKeepTheirGap() {
+        // Mushroom's entity, weather, light and alarm chips return `nothing` before they read an entity: an empty flex
+        // item, so the row's gap still falls before the next chip (s-chip-entity-entity-unset, -weather-entity-unset).
+        for (type in listOf("entity", "weather", "light", "alarm-control-panel")) {
+            val chips = MushroomChipsCardView(
+                context(EntityStore()),
+                card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "$type"}, {"type": "action"}]}"""),
+            )
+            val dp = activity.resources.displayMetrics.density
+            chips.measure(View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            chips.layout(0, 0, chips.measuredWidth, chips.measuredHeight)
+            val (empty, action) = (0 until chips.childCount).map { chips.getChildAt(it) }
+            assertEquals(type, View.INVISIBLE, empty.visibility)
+            assertEquals(type, 0, empty.width)
+            assertEquals(type, 0, empty.height)
+            assertTrue(type, (empty as ViewGroup).all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().none { it.icon == "mdi:home" })
+            // The action chip starts one gap (--chip-spacing, 8 px) past the empty one.
+            assertEquals(type, chips.paddingLeft + 8 * dp, action.left.toFloat(), 1f)
+            assertEquals(type, View.VISIBLE, action.visibility)
+        }
+    }
+
+    @Test
+    fun aNarrowPictureGlanceShowsItsTitlesFirstLetterAndASensorIconIsOn() {
+        val store = EntityStore()
+        store.putLocal(EntityState("binary_sensor.door", "off", mapOf("device_class" to "door", "friendly_name" to "Door")))
+        store.putLocal(EntityState("binary_sensor.motion", "on", mapOf("device_class" to "motion", "friendly_name" to "Hall")))
+        store.putLocal(EntityState("sensor.temperature", "21.42", mapOf("device_class" to "temperature", "unit_of_measurement" to "°C", "friendly_name" to "Room")))
+        val glance = dev.glassworks.engine.vitro.cards.PictureCardView(context(store), card(
+            """{"type": "picture-glance", "title": "Front door", "image": "/local/porch.png",
+               "entities": ["binary_sensor.door", "binary_sensor.motion", "sensor.temperature"]}""",
+        ))
+        ShadowLooper.idleMainLooper()
+        val dp = activity.resources.displayMetrics.density
+        glance.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        glance.layout(0, 0, glance.measuredWidth, glance.measuredHeight)
+        // HA's `stateActive`: a sensor's value is on (white), an `off` door isn't (#a9a9a9), a motion that is, white.
+        val tints = glance.all().filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().map { it.tintColor }
+        assertEquals(listOf(0xFFA9A9A9.toInt(), android.graphics.Color.WHITE, android.graphics.Color.WHITE), tints)
+        // The title's box is narrower than "F…": GeckoView shows the first letters clipped, never a lone "…".
+        val title = glance.all().filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Front door" }
+        val shown = (title.transformationMethod?.getTransformation(title.text, title) ?: title.text).toString()
+        assertTrue("shows \"$shown\"", shown.startsWith("F"))
+    }
+
+    @Test
     fun chipVariablesFromCardModSizeColorAndJustifyTheChips() {
         val chips = MushroomChipsCardView(
             context(EntityStore()),
