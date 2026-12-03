@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.text.BoringLayout
 import android.text.Layout
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
@@ -555,7 +556,14 @@ internal class EntityRowView(
         private var plain = Float.NaN
 
         private fun plainWidth(): Float {
-            if (plain.isNaN()) plain = paint.measureText(text, 0, text.length)
+            if (plain.isNaN()) {
+                // The boring metrics a measure already found give it free: their width is rounded up, which for a whole
+                // px box fits exactly where the float width does ([cutKeep]'s boxes are whole px, as a TextView's
+                // BoringLayout decides). Only for the very text with no spans, whose width BoringLayout and measureText
+                // agree on.
+                val m = boring.takeIf { boringDir != null && layoutText === text && text !is Spanned }
+                plain = m?.width?.toFloat() ?: paint.measureText(text, 0, text.length)
+            }
             return plain
         }
 
@@ -695,7 +703,9 @@ internal class EntityRowView(
             val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
-            val m = (if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
+            // The whole text is what [boring] already measured (same text, paint and direction; right to left left above).
+            val m = (if (keep == GeckoTextCut.WHOLE && layoutText === text) boring(dir)
+                else if (Platform.hasBoringFallbackLineSpacing) Api33.isBoring(shown, paint, dir) else BoringLayout.isBoring(shown, paint)) ?: return null
             return if (Platform.hasBoringFallbackLineSpacing) Api33.make(shown, paint, width, alignment, m)
                 else BoringLayout.make(shown, paint, width, alignment, 1f, 0f, m, false)
         }
