@@ -32,6 +32,8 @@ const BLOBS: Record<string, Uint8Array> = {
   'xl-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'update-sh': enc.encode('#!/system/bin/sh\n'),
   'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
+  'xl-verify': enc.encode('verify'),
+  'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
   'xl-apk': enc.encode('glassworks'),
 };
 const COPY_SECTORS = SIM_LAYOUT.loader.copyBytes / 512;

@@ -13,6 +13,8 @@ export const XL_OVERLAY = {
   updateSh: FRAME_AGENT_OVERLAY.updateSh,
   firstbootSh: FRAME_AGENT_OVERLAY.firstbootSh,
   magiskBusybox: FRAME_AGENT_OVERLAY.magiskBusybox,
+  verify: FRAME_AGENT_OVERLAY.verify,
+  bundleKeys: FRAME_AGENT_OVERLAY.bundleKeys,
   adbKeys: FRAME_AGENT_OVERLAY.adbKeys,
   bootAnimation: FRAME_AGENT_OVERLAY.bootAnimation,
   /** Android 11 runtime resource overlays, staged by glassworks_agent.sh from $BOOT into its Magisk overlay module. */
@@ -40,6 +42,10 @@ export interface XlOverlayInputs {
   firstbootSh: Uint8Array;
   /** lib/arm64-v8a/libbusybox.so from the Magisk APK (`magiskBusybox(apk, 'arm64-v8a')`): Magisk loads no module without it. */
   magiskBusybox: Uint8Array;
+  /** Static arm64 Ed25519 + SLH-DSA bundle verifier and safe copier (`glassworks_verify-pq-aarch64`). */
+  verify: Uint8Array;
+  /** Hybrid bundle signing keyring (`frame-agent/glassworks_bundle.keys`). */
+  bundleKeys: Uint8Array;
   /** The installer's adb public key line (`QAAAA... name`), authorized before `adbd` starts with `ro.adb.secure=1`. */
   adbKeys?: Uint8Array;
   /** The boot animation (every entry STORED); omit for stock. */
@@ -50,6 +56,7 @@ export interface XlOverlayInputs {
 
 const EM_AARCH64 = 0xb7;
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
+const isArm64Elf = (b: Uint8Array) => b.length >= 20 && text(b.subarray(1, 4)) === 'ELF' && (b[18]! | (b[19]! << 8)) === EM_AARCH64;
 
 /** The OverlayFile list, in a fixed order. Throws on input the device couldn't use, before any write. */
 export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
@@ -64,9 +71,11 @@ export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
   ] as const) {
     if (!text(sh.subarray(0, 32)).startsWith('#!')) throw new Error(`${name} is not a script (no #! line)`);
   }
-  const bb = i.magiskBusybox;
-  if (bb.length < 20 || text(bb.subarray(1, 4)) !== 'ELF' || (bb[18]! | (bb[19]! << 8)) !== EM_AARCH64) {
+  if (!isArm64Elf(i.magiskBusybox)) {
     throw new Error('the Magisk busybox is not an arm64 ELF (take it from lib/arm64-v8a/)');
+  }
+  if (!isArm64Elf(i.verify)) {
+    throw new Error('glassworks_verify is not an arm64 ELF (build with frame-agent/verify/build.sh --pq --arch aarch64)');
   }
   const extra: OverlayFile[] = [];
   for (const name of XL_RROS) {
@@ -84,10 +93,11 @@ export function xlOverlay(i: XlOverlayInputs): OverlayFile[] {
     updateSh: i.updateSh,
     firstbootSh: i.firstbootSh,
     magiskBusybox: i.magiskBusybox,
+    verify: i.verify,
+    bundleKeys: i.bundleKeys,
     adbKeys: i.adbKeys,
     bootAnimation: i.bootAnimation,
     execMode: 0o755,
     extra,
-    bundleTrustPending: 'https://github.com/GlassworksHQ/glassworks/issues/1432',
   });
 }

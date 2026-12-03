@@ -53,16 +53,20 @@ export const ARM64_MAGISK = {
   initLd: elf(EM_AARCH64, pattern(800, 92)),
 };
 export const ARM64_BUSYBOX = elf(EM_AARCH64, pattern(500, 93));
+export const ARM64_VERIFY = elf(EM_AARCH64, pattern(600, 94));
+export const BUNDLE_KEYS = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`);
 
 /** The root side's files, made up, as the overlay checks them. */
 export const ROOT_FILES = {
-  rc: enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\n'),
+  rc: enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n    disabled\nservice glassworks_bundle /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh install\n    oneshot\n    disabled\n'),
   frameSh: enc.encode('FRAME_ID=shelly-wall-display-xl\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.shelly_xl\n'),
   loaderSh: enc.encode('#!/system/bin/sh\necho loader\n'),
   agentLibSh: enc.encode('# shared agent lib\n'),
   agentSh: enc.encode('#!/system/bin/sh\necho agent\n'),
   updateSh: enc.encode('#!/system/bin/sh\necho update\n'),
   firstbootSh: enc.encode('#!/system/bin/sh\necho firstboot\n'),
+  verify: ARM64_VERIFY,
+  bundleKeys: BUNDLE_KEYS,
 };
 
 export interface FakeXlOptions {

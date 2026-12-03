@@ -37,6 +37,13 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frame-agent/verify (glassworks_verify.c --pq + Monocypher 4.0.3 + slhdsa-c + musl; reproducible with frames/aqara-s1-plus/tools/root/build-verify.sh)"
     },
     {
+      "name": "xl-verify",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/verify/v2.0.0/glassworks_verify-pq-aarch64",
+      "sha256": "ab4979992429c0797fed1b7d6968f7d8d33e2e17e8499fd8e236cf43c4b19c97",
+      "license": "MIT AND BSD-2-Clause",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frame-agent/verify (glassworks_verify.c --pq + Monocypher 4.0.3 + slhdsa-c + musl; reproducible with frame-agent/verify/build.sh --pq --arch aarch64)"
+    },
+    {
       "name": "magisk",
       "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
       "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7",

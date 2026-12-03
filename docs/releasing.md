@@ -210,7 +210,9 @@ The frames' data says it, not the workflow: each frame's `release` block in `fra
 | The S1 app | `aqara-s1-plus-v1.2.3` | `s1-kiosk-<version>.apk`, `s1-kiosk-arm64-v8a-<version>.apk` | `CHANGELOG.md` | `aqara-s1-plus` |
 | Glassworks for generic Android | `generic-android-v1.2.3` | `glassworks-generic-android-<abi>-<version>.apk` | `frames/generic-android/CHANGELOG.md` | `generic-android`, `google-pixel-tablet` |
 | Its legacy build | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-<abi>-<version>.apk` | `frames/generic-android/CHANGELOG.md` | `generic-android`, `lululemon-mirror` |
+| The Shelly XL app | `shelly-wall-display-xl-v1.2.3` | `glassworks-shelly-wall-display-xl-<abi>-<version>.apk` | `frames/shelly-wall-display-xl/CHANGELOG.md` | `shelly-wall-display-xl` |
 | The S1 frame | `frames/aqara-s1-plus/v1.2.3` | `frame-bundle-aqara-s1-plus-<version>.zip` | `frames/aqara-s1-plus/FRAME-CHANGELOG.md` | |
+| The Shelly XL frame | `frames/shelly-wall-display-xl/v1.2.3` | `frame-bundle-shelly-wall-display-xl-<version>.zip` | `frames/shelly-wall-display-xl/FRAME-CHANGELOG.md` | |
 | The Mirror frame | `frames/lululemon-mirror/v1.2.3` | none: a notice | `frames/lululemon-mirror/FRAME-CHANGELOG.md` | |
 
 Each file comes with its `.sha256`. The tags and file names are the ones the apps' update checks (`ReleaseLine`,
@@ -547,6 +549,7 @@ compares it with the frame's newest release ([esphome.md](esphome.md#frame-updat
 | Frame | Tag | Release | Who sets the version on the device |
 |---|---|---|---|
 | Aqara S1 Plus | `frames/aqara-s1-plus/v1.2.3` | The signed frame bundle ([above](#the-s1-frame-bundle)) | The loader in its boot image, at boot |
+| Shelly Wall Display XL | `frames/shelly-wall-display-xl/v1.2.3` | The hybrid-signed frame bundle (`frames/shelly-wall-display-xl/tools/root/frame-bundle.sh`) | The loader in its boot image, at boot |
 | lululemon Mirror | `frames/lululemon-mirror/v1.2.3` | A notice: notes, no files | Kiln, in `build.prop`, when it flashes the Mirror (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
 
 The tag is `frames/<frame id>/v<version>`, the frame's folder in this repo, like a library's `libs/<name>/v<version>`.
