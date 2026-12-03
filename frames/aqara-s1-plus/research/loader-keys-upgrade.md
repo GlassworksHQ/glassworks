@@ -118,6 +118,18 @@ So the question was what changes between "0.4.3 image to loader image" and "load
    - The undo: the backup written back with `dd conv=fsync`, read back `d88098ec…`, the carried signature removed, a
      restart. The panel came back as before: frame 1.0.0 `ok`, agent v5, `thread_router`, dev su.
 
+4. **The dev S1, run 2** (2026-12-03, verified; the same panel and setup, the four-file upgrade).
+   - The writer: `restarting`, the new image `09083917…` read back, one restart, booted in about 40 s. In `/sbin`: the
+     hybrid verifier, the loader, the keyring and `glassworks_frame.sh`, each byte for byte what the bundle carried.
+   - The hybrid loader loaded the carried bundle: `sys.glassworks.bundle.state` `ok 1.0.0`, `ro.glassworks.frame.version`
+     `1.0.0`, the published state `ok 1.0.0 1000000 -`. The agent ran (contract v5) and the radio came back as a Thread
+     router (`thread_router: joined as router`). Dev su still worked.
+   - The boot image's loader, `glassworks_loader.sh check`: the loaded bundle `1.0.0 1000000`; a root copy of it without
+     `manifest.pqsig` refused (`manifest.pqsig missing`); one with a `manifest.pqsig` changed by a byte refused
+     (`bad signature (not signed with both of the project's keys)`).
+   - The undo: the backup written back, read back `d88098ec…`, the carried signature and the staged files removed, a
+     restart. The panel came back exactly as before (frame 1.0.0 `ok`, agent v5, `thread_router`, app 0.9.4, dev su).
+
 ## Result
 
 | Step | What the keys mode does | Evidence |
@@ -125,7 +137,7 @@ So the question was what changes between "0.4.3 image to loader image" and "load
 | Trigger | The frame agent of a loaded bundle that carries `bootwriter/`, while the boot image has no keyring. Never the boot copy or a developer override | shell tests |
 | Signature | Takes `files/frame/manifest.pqsig` with `verify --copy` and checks it with the new verifier and keyring against the loaded manifest, before Magisk or boot. Refuses a missing, symlinked, foreign or mismatched one | shell tests, `FrameInstallerTest` |
 | Image | Magisk-patched, with the loader, its verifier and `glassworks.rc`, and no keyring. One that has it already is left alone | shell tests |
-| Patch | `magiskboot cpio add` of the four files (verifier and loader 0700, frame config and keyring 0644, as `patch-boot-magisk.sh`), repacked. Refused unless the ramdisk read back is the old one plus exactly those four, and kernel, dtb and header are the panel's | shell tests; the three-file swap verified on the dev S1; the byte-for-byte comparison above (not yet run) |
+| Patch | `magiskboot cpio add` of the four files (verifier and loader 0700, frame config and keyring 0644, as `patch-boot-magisk.sh`), repacked. Refused unless the ramdisk read back is the old one plus exactly those four, and kernel, dtb and header are the panel's | shell tests; verified on the dev S1 (run 2); the byte-for-byte comparison above (not yet run) |
 | Carry | `manifest.pqsig` into the loaded bundle (root 0600) just before the write. Today's loader ignores it, so a restored backup still loads the bundle | shell tests |
 | Write | The writer's own: backup, readback, restore on a mismatch, forced-mismatch switch, one restart | shell tests |
 | After | The agent checks the loader ran, the services are up, boot holds the image written, the radio mode kept, and the keyring is in the boot image. Its record goes to Manage's *Frame loader* row | shell tests |
@@ -151,8 +163,10 @@ directly (the keyring line follows the `.pub` line, as in `patch-boot-magisk.sh`
 
 ## Open questions
 
-- The panel run with the four-file upgrade (run 2): the loader must start, load the carried bundle (`ok 1.0.0`) and
-  run the agent. Run 1 verified everything up to that point on hardware.
+- The whole path through the app (a frame update installed from Home Assistant, the agent starting the writer, the
+  app's kept signature) needs a bundle signed with the production keys, so it can only run once a dual-signed release
+  exists. Runs 1 and 2 ran the writer by hand with the environment the agent passes it; the agent's trigger and the
+  app's half are covered off-device (the S1 suite and `FrameInstallerTest`).
 - The byte-for-byte comparison (attempt 1) and a local run of the shell cases, once Docker works on the Mac.
 - A panel that installed the first dual-signed release with an app from before this change has no kept signature:
   the writer refuses, and the next frame update (installed by the new app) brings the upgrade again.
