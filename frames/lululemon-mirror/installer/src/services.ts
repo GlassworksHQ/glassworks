@@ -3,7 +3,7 @@
 // (MIRROR_OWNER_ADB_FINGERPRINT), and on a match writes the key and answers "OK". Since image 3 it also
 // lets in any key listed in /data/misc/adb/adb_keys (isListedInUserKeyFile; read 2026-11-22), which is
 // how Kiln's fresh userdata gets this browser in. adbd itself ignores that file (verified 2026-11-16).
-// The constant is still there in image 3, now a key Glass Panes never published, so every unit on the
+// The constant is still there since image 3, a key Glass Panes never published, so every unit on the
 // image as released lets that computer in. Kiln puts the fingerprint of the installer's own key in its
 // place, so a Mirror Kiln installs, Glassworks or Glass Panes (the `system-key` step), lets in only the
 // browser that installed it.
@@ -19,11 +19,11 @@ import { zipEntry } from '@glassworks/app-adb';
 export const GLASS_PANES_KEY_FINGERPRINT = 'D1:13:60:89:B6:16:00:75:63:92:56:96:F5:46:42:4A';
 
 /**
- * The fingerprint the pinned image (mirror-android-3) hardcodes in services.jar, read from its
- * UsbDebuggingManager on 2026-11-22: a key Glass Panes didn't publish. Kiln looks for exactly this
+ * The fingerprint the pinned image (lemonglass-panes-2ao-v1.0.1226) hardcodes in services.jar, read from its
+ * UsbDebuggingManager on 2026-12-03 (image 3's was A1:EC:24:9E:…): a key Glass Panes didn't publish. Kiln looks for exactly this
  * value in services.jar and puts this browser's in its place.
  */
-export const IMAGE_OWNER_FINGERPRINT = 'A1:EC:24:9E:F0:8B:80:55:C5:A7:0A:89:A4:F0:D5:8B';
+export const IMAGE_OWNER_FINGERPRINT = '9B:D7:32:84:C4:D9:8D:C7:3C:57:94:F4:3E:49:36:9F';
 
 export const SERVICES_JAR = '/framework/services.jar';
 

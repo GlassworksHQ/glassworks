@@ -51,10 +51,13 @@ The ids today:
 | `glass-panes/mirror-android-3/system.img` | [git-nimrod/glass-panes `mirror-android-3`](https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3) | 1,074,051,108 bytes |
 | `glass-panes/mirror-android-3/userdata.sparse` | the same release | 154,952,764 bytes |
 | `glass-panes/mirror-android-3/SHA256SUMS` | the same release | 159 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` | [git-nimrod/glass-panes `lemonglass-panes-2ao-v1.0.1226`](https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226) | 1,087,125,540 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse` | the same release (the same file as image 3's) | 154,952,764 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/SHA256SUMS` | the same release | 159 bytes |
 
 So Kiln downloads the Mirror's image from
-`https://refract.glassworks.dev/glass-panes/mirror-android-3/system.img` (image 1's ids left the
-allowlist on 2026-11-16, when Kiln moved to image 2). Image 2's ids and the project key stay until the
+`https://refract.glassworks.dev/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` (image 1's ids left the
+allowlist on 2026-11-16, when Kiln moved to image 2). Image 2's and image 3's ids and the project key stay until the
 Kiln that still asks for them is replaced; then they go, as image 1's did. Kiln's Glass Panes install
 (#579) downloads `userdata.sparse` too, the way back from Glassworks. Kiln writes neither as published:
 the system image with this browser's adb key in place of the one its `services.jar` hardcodes, and the

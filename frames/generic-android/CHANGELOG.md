@@ -12,6 +12,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **The Mirror's Manage page names Glass Panes' newest image.** A Mirror flashed with the lemon glass panes 2AO
+  v1.0.1226 release outside Kiln shows that image by name, as it does images 1 to 3. Comes with the legacy build.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,
   **Portrait (flipped)**, or **Auto** (on devices with a working orientation sensor) under **Screen → Rotation** on the
   device or the Manage page to override the default orientation live without restarting. A matching **Screen rotation**

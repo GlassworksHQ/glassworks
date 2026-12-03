@@ -18,15 +18,17 @@ import { UNUSED_APPS } from './unused';
 export const GLASS_PANES = {
   /** The project and its developer: credited where the image is downloaded and on Done. */
   project: { name: 'Glass Panes', href: 'https://github.com/git-nimrod/glass-panes', developer: 'git-nimrod', developerHref: 'https://github.com/git-nimrod' },
-  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3',
+  /** The pinned release's tag (published 2026-12-02): Kiln shows it on both Mirror options, so it's plain which image goes on. */
+  tag: 'lemonglass-panes-2ao-v1.0.1226',
+  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226',
   system: {
     name: 'system.img',
-    url: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-3/system.img',
-    size: 1_074_051_108,
-    sha256: 'bd7f2e33599a2ceaac5e442fabcadf9a0aa5b31f3be4db2d2e1303711f4bec19',
+    url: 'https://github.com/git-nimrod/glass-panes/releases/download/lemonglass-panes-2ao-v1.0.1226/system.img',
+    size: 1_087_125_540,
+    sha256: '7f5fcb462c90a0aba0a94756996e739e8774ae9dce1572aa9acae2ee16aabd65',
   },
-  /** Its build.prop's fingerprint: read from the image on 2026-11-22 (image 2's was …/11120023:…, image 1's …/11041605:…). */
-  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys',
+  /** Its build.prop's fingerprint: read from the image on 2026-12-03 (image 3's was …/11212248:…, image 2's …/11120023:…, image 1's …/11041605:…). */
+  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys',
 } as const;
 
 /**

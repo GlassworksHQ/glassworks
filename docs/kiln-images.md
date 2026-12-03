@@ -40,12 +40,12 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
   licence: 'MIT; the image’s parts keep their own',
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
   support: { name: 'Glass Panes on GitHub', href: 'https://github.com/git-nimrod/glass-panes/issues' },
-  release: { name: 'mirror-android-3', href: 'https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3' },
+  release: { name: 'lemonglass-panes-2ao-v1.0.1226', href: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226' },
   next: { name: 'its README', href: 'https://github.com/git-nimrod/glass-panes#readme' },
   files: [
-    { name: 'system.img', url: 'https://github.com/…/system.img', refract: 'glass-panes/mirror-android-3/system.img',
-      size: 1074051108, sha256: 'bd7f2e33…ec19' },
-    { name: 'userdata.sparse', url: 'https://github.com/…/userdata.sparse', refract: 'glass-panes/mirror-android-3/userdata.sparse',
+    { name: 'system.img', url: 'https://github.com/…/system.img', refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img',
+      size: 1087125540, sha256: '7f5fcb46…bd65' },
+    { name: 'userdata.sparse', url: 'https://github.com/…/userdata.sparse', refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse',
       size: 154952764, sha256: '81eb5648…c521d' },
   ],
   steps: [

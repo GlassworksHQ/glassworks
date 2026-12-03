@@ -109,6 +109,9 @@ describe('the choice', () => {
     expect(embers()).toEqual(['Continue with Glassworks on the stock software']);
     expect(screen.getByRole('radio', { name: 'Glassworks' }).querySelector('a')).toBeNull(); // no link inside the radio
     expect(card('Glassworks').querySelector('a')!.textContent).toBe('glassworks.dev');
+    // which image release goes on, on each card that flashes one; the stock install keeps lululemon's system
+    expect(card('Glassworks').textContent).toContain(`Image release ${GLASS_PANES.tag}`);
+    expect(card('Glassworks on the stock software').textContent).not.toContain('Image release');
     expect(rail()).toEqual(['Mirror', 'Choose', 'Prepare', 'Fastboot', 'Copy', 'Install', 'Set up', 'Done']);
     const more = screen.getByRole('button', { name: 'Show community images (1)' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
@@ -175,8 +178,8 @@ describe('Glass Panes', () => {
     f.understand(true);
     await f.flash();
     expect(calls).toEqual([
-      'download https://refract.test/glass-panes/mirror-android-3/system.img',
-      'download https://refract.test/glass-panes/mirror-android-3/userdata.sparse',
+      'download https://refract.test/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img',
+      'download https://refract.test/glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse',
       'read system size', 'read userdata size',
       // system: this browser's key in a copy, in place of the one its services.jar hardcodes, hashed against its pin as it is read
       'system-key system.img -> system+key',
@@ -283,7 +286,7 @@ describe('Glass Panes', () => {
     expect(alert).not.toMatch(/proxy|Refract|SHA-256/); // the plumbing stays in the technical log and the report (#672)
     const report = new URL(screen.getByRole('link', { name: 'Report this' }).getAttribute('href')!);
     expect(report.origin + report.pathname).toBe('https://github.com/GlassworksHQ/glassworks/issues/new');
-    const file = d === 'image-download-bad' ? 'userdata.sparse (154952764 bytes)' : 'system.img (1074051108 bytes)';
+    const file = d === 'image-download-bad' ? 'userdata.sparse (154952764 bytes)' : 'system.img (1087125540 bytes)';
     expect(report.searchParams.get('body')).toContain(`Image: glass-panes\nFile: ${file}\nWhat Kiln saw: `);
     expect(embers()).toEqual(['Try again']);
     expect(document.querySelector('input[type="file"]')).toBeNull();
@@ -401,6 +404,13 @@ describe('every image screen', () => {
     const hrefs = [...document.querySelectorAll('.card a[href^="https://github.com/"]')].map((a) => a.getAttribute('href'));
     expect(hrefs.length).toBeGreaterThan(0);
     expect(hrefs).toEqual([...new Set(hrefs)]);
+  });
+
+  it.each(['flash-image', 'image-download'] as const)('%s names the image release it downloads, linked to it', async (d) => {
+    await show(d);
+    const tag = [...document.querySelectorAll('.card a')].find((a) => a.textContent === GLASS_PANES.tag);
+    expect(tag?.closest('span')?.textContent).toBe(`Image release ${GLASS_PANES.tag}`);
+    expect(tag?.getAttribute('href')).toBe(GLASS_PANES.release);
   });
 
   it('the stack stays empty while a community image installs: its layers are Glassworks\' layers', async () => {

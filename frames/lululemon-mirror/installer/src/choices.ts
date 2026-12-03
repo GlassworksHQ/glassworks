@@ -14,10 +14,12 @@ export const MIRROR_ACCESS: FrameAccess = {
 };
 
 /** Refract's ids for the Glass Panes release files (kiln/workers/refract/allowlist.json). */
-const onRefract = <F extends { name: string }>(f: F) => ({ ...f, refract: `glass-panes/mirror-android-3/${f.name}` });
+const onRefract = <F extends { name: string }>(f: F) => ({ ...f, refract: `glass-panes/${GLASS_PANES.tag}/${f.name}` });
 const SYSTEM = onRefract(GLASS_PANES.system);
 const USERDATA = onRefract(GLASS_PANES_USERDATA);
 const panes = GLASS_PANES.project;
+/** The release both replace options flash: on their cards and download screens. */
+const RELEASE = { name: GLASS_PANES.tag, href: GLASS_PANES.release };
 
 export const GLASSWORKS_IMAGE: ImageRecipe = {
   id: 'glassworks',
@@ -29,6 +31,7 @@ export const GLASSWORKS_IMAGE: ImageRecipe = {
   summary: 'Replaces lululemon’s system with the Glass Panes image, then puts your Home Assistant dashboard on the glass.',
   advice: { tag: 'alternative', trade: 'Faster, but there’s no way back to lululemon’s software afterward.' },
   support: { name: 'Glassworks on GitHub', href: 'https://github.com/GlassworksHQ/glassworks/issues' },
+  release: RELEASE,
   files: [SYSTEM],
   steps: [
     { do: 'download', file: SYSTEM.name },
@@ -89,7 +92,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
   support: { name: 'Glass Panes on GitHub', href: `${panes.href}/issues` },
   vendor: 'Its vendor files belong to Qualcomm and Quectel.',
-  release: { name: 'mirror-android-3', href: GLASS_PANES.release },
+  release: RELEASE,
   next: { name: 'its README', href: `${panes.href}#readme` },
   files: [SYSTEM, USERDATA],
   steps: [
@@ -97,7 +100,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
     { do: 'download', file: USERDATA.name },
     { do: 'fastboot' },
     // this browser's adb key in a copy of its system image, in place of the one its services.jar lets in without
-    // asking (one file, one fingerprint in it): image 3's is a key Glass Panes never published, so every Mirror on
+    // asking (one file, one fingerprint in it): the image's is a key Glass Panes never published, so every Mirror on
     // the image as released lets that computer in, and nobody on the Mirror can take it back
     { do: 'system-key', file: SYSTEM.name, makes: 'system+key' },
     // this browser's adb key in a copy of its userdata, in place of the published project key (one file), as the

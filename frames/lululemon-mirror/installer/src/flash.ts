@@ -295,7 +295,7 @@ export async function firstBoot(p: PanelShell, o: { haUrl?: string; locale?: str
 /** Glass Panes' userdata, as its release publishes it: Kiln's Glass Panes install (choices.ts) and the CLI's way back. */
 export const GLASS_PANES_USERDATA = {
   name: 'userdata.sparse',
-  url: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-3/userdata.sparse',
+  url: 'https://github.com/git-nimrod/glass-panes/releases/download/lemonglass-panes-2ao-v1.0.1226/userdata.sparse',
   size: 154_952_764,
   sha256: '81eb5648ec0b5ed13d520e90c597c9ff50f3ea57524e9d9554c2a71dc94c521d',
 } as const;

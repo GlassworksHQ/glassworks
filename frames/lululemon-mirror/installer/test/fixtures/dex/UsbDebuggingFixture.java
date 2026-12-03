@@ -15,7 +15,7 @@ import java.lang.annotation.RetentionPolicy;
 
 @Note(value = "Bravo note", more = {"Echo", "0 zero", "F last", "z last"})
 public class UsbDebuggingFixture {
-    static final String OWNER = "A1:EC:24:9E:F0:8B:80:55:C5:A7:0A:89:A4:F0:D5:8B";
+    static final String OWNER = "9B:D7:32:84:C4:D9:8D:C7:3C:57:94:F4:3E:49:36:9F";
     static final String EARLY = "0 early";
     static String mutable = "Alpha";
 
