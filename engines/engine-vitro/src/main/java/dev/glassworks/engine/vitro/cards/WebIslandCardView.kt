@@ -220,6 +220,14 @@ class WebIslandCardView(
         private set
 
     /**
+     * Whether this card's page may hold a trim other than none: it was told one ([syncTrim], a connect), or it was
+     * handed over from an earlier card ([adopted]), which may have told it its own cell's. Such a page hears the trim on
+     * every connect, none included: [syncTrim] tells only a change, so a view rebuilt where the trim is 0 would never tell
+     * the page that kept the earlier cell's 0.2. A new page starts at none and needs telling only of one.
+     */
+    @Volatile private var trimTold = adopted != null
+
+    /**
      * How far the card's content runs past the bottom of its slot in its page, CSS px, as the page last reported it (0:
      * none). Only a slot of a fixed height can be run past (a sections grid's `grid_options.rows`): HA's grid gives the
      * card that height and doesn't clip it, so a card taller than its rows draws over the next row, which it doesn't
@@ -368,9 +376,13 @@ class WebIslandCardView(
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
                         if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
-                        // The cell's exact width, before the card is made: the card's first layout is HA's width.
-                        if (trimCss > 0f) send(trimMessage(trimCss))
                         send(themeMessage())
+                        // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
+                        // HA's width. None too, to a page that may hold another ([trimTold]).
+                        if (trimCss > 0f || trimTold) {
+                            trimTold = true
+                            send(trimMessage(trimCss))
+                        }
                         send(authMessage(currentToken(), currentUser()))
                         // The slot as it is now: a page handed over from a slot of another height, or one the card's
                         // grid answer resized while this socket was down, takes it before the card draws.
@@ -689,6 +701,9 @@ class WebIslandCardView(
                 // How far it runs past the bottom of a fixed grid slot; a page that doesn't say has none.
                 val bottom = msg.optDouble("overflowBottom", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
                 ctx.main.post {
+                    // Only a fixed slot can be run past: a report from one whose rows turned `auto` since the page
+                    // measured (its grid message still on the way) would grow an auto row's island by that much.
+                    val bottom = if (gridNow?.heightCss != null) bottom else 0f
                     if (minW != null && minW != minContentCss) {
                         minContentCss = minW
                         requestLayout()
@@ -951,6 +966,11 @@ class WebIslandCardView(
         if (grid == null || slot == gridNow) return
         gridNow = slot
         synchronized(seedLock) { senders.forEach { it(gridMessage(slot)) } }
+        // A slot as tall as its card can't be run past: the reach below ends now, not at the page's next report.
+        if (slot.heightCss == null && overflowBottomCss > 0f) {
+            overflowBottomCss = 0f
+            applyOverflow()
+        }
     }
 
     /** The dashboard's window in CSS px as the pages were last told it (the page's own copy is baked in at its start). */
@@ -1305,6 +1325,7 @@ class WebIslandCardView(
         val now = exactTrimCss()
         if (now == trimCss) return
         trimCss = now
+        if (now > 0f) trimTold = true
         val msg = trimMessage(now)
         synchronized(seedLock) { senders.forEach { it(msg) } }
     }
@@ -4778,6 +4799,20 @@ function vitroReportCover() {
   vitroCoverKey = key;
   sendBridge(c ? Object.assign({ type: 'cover' }, c) : { type: 'cover' });
 }
+// What the resize observer watches of the card besides #mount: its element, its ha-card and that card's element children
+// (or its shadow root's, with no ha-card), where a part that draws late (a chart's legend) grows. At most 32 children.
+function vitroCardBoxes(el) {
+  if (!el || el.nodeType !== 1) return [];
+  const boxes = [el];
+  const root = el.shadowRoot;
+  const card = root && typeof root.querySelector === 'function' ? root.querySelector('ha-card') : null;
+  if (card) boxes.push(card);
+  const holder = card || root;
+  const kids = holder && holder.children ? Array.from(holder.children).slice(0, 32) : [];
+  for (const k of kids) if (k && k.nodeType === 1) boxes.push(k);
+  return boxes;
+}
+let watchCard = () => {};
 function wireResize() {
   resizeWired = true;
   const mount = document.getElementById('mount');
@@ -4793,6 +4828,7 @@ function wireResize() {
     // 0 px before the card's first render is a card that hasn't drawn yet: reporting it would collapse the island
     // and flash. After it, 0 px is a card that draws nothing (a wrapper with no match), which HA gives no height.
     if (h === 0 && !cardSettled) return;
+    watchCard();
     const minW = wantMinContent ? vitroMinContentWidth(mount) : -1;
     // Read after the height: the layout is clean by then, so it costs no second one. The page's direction is its
     // language's (`<html dir>`).
@@ -4821,7 +4857,19 @@ function wireResize() {
     if (timer) clearTimeout(timer);
     timer = setTimeout(reportSize, 50);
   };
-  if (window.ResizeObserver) new ResizeObserver(() => scheduleResize()).observe(mount);
+  const observer = window.ResizeObserver ? new ResizeObserver(() => scheduleResize()) : null;
+  if (observer) observer.observe(mount);
+  // The card's own boxes too (vitroCardBoxes), kept current at each report: a fixed slot's #mount never resizes, so
+  // content that grows late inside the card (a chart's legend after the settle's last recheck) was measured only on
+  // the card's next update.
+  let observed = [];
+  watchCard = () => {
+    if (!observer || VITRO_FILL) return;
+    const now = vitroCardBoxes(cardEl);
+    for (const b of observed) if (!now.includes(b) && typeof observer.unobserve === 'function') observer.unobserve(b);
+    for (const b of now) if (!observed.includes(b)) observer.observe(b);
+    observed = now;
+  };
   // force: report even what's unchanged (a minContent request).
   resizeNow = (force) => {
     if (force === true) lastMin = -2;
@@ -5002,7 +5050,8 @@ function settleCard(el) {
     // How its card is drawn, now and as card-mod's late styles land (it applies them as its element connects).
     vitroReportCover();
     // Its size too: a card that draws late inside a fixed slot (a chart's legend once the chart has rendered) runs past
-    // its bottom without resizing #mount, which the resize observer watches. reportSize reads the cover as well.
+    // its bottom without resizing #mount. The resize observer watches the card's own boxes for that as well
+    // (vitroCardBoxes); these rechecks catch what grows deeper inside. reportSize reads the cover as well.
     for (const ms of VITRO_COVER_RECHECK_MS) setTimeout(() => { if (cardEl === el) { if (resizeNow && !VITRO_FILL) resizeNow(); else vitroReportCover(); } }, ms);
     vitroCardSize(el).then((size) => {
       const n = Number(size);
