@@ -190,20 +190,28 @@ jobs:
             { echo "::error::the Silicon Labs runtime does not match frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256"; exit 1; }
           find . -type f -exec chmod 0644 {} +
           chmod 0755 zigbeed.sh lib/ld-linux-armhf.so.3
-          # otbr-agent/ot-ctl: the pinned border-router build the web installer ships (kiln/assets.lock.json).
+          # otbr-agent/ot-ctl: the pinned border-router build the web installer ships (kiln/assets.lock.json). And the
+          # boot image's verifier Kiln ships, as glassworks_verify, when it is the hybrid build (#1430: it has the
+          # --hybrid mode): the bundles then carry the boot writer's files for the hybrid loader (bootwriter-files.sh).
           cd "$GITHUB_WORKSPACE"; mkdir -p "$RUNNER_TEMP/radio-in"
           python3 - "$RUNNER_TEMP/radio-in" <<'PY'
           import hashlib, json, sys, urllib.request
           out = sys.argv[1]
           for a in json.load(open('kiln/assets.lock.json'))['assets']:
-              if a['name'] not in ('otbr-agent', 'ot-ctl'):
+              if a['name'] not in ('otbr-agent', 'ot-ctl', 'verify'):
                   continue
               data = urllib.request.urlopen(a['url']).read()
               h = hashlib.sha256(data).hexdigest()
               if h != a['sha256']:
                   sys.exit(f"{a['name']}: sha256 {h}, expected {a['sha256']}")
-              open(f"{out}/{a['name']}", 'wb').write(data)
-              print(a['name'], len(data), h)
+              name = a['name']
+              if name == 'verify':
+                  if b'--hybrid' not in data:
+                      print('verify: the Ed25519-only build: no boot writer files for the hybrid loader')
+                      continue
+                  name = 'glassworks_verify'
+              open(f"{out}/{name}", 'wb').write(data)
+              print(name, len(data), h)
           PY
 
       # The S1's setup hotspot name (#197): a one-string resource overlay, built here from the committed sources
@@ -253,7 +261,8 @@ jobs:
           IFS=. read -r major minor patch <<< "$VERSION"
           code=$((major * 10000 + minor * 100 + patch))   # = the APK's versionCode: only ever goes up
           # The boot writer (#139, route 2): a 0.4.3 boot image gets the frame loader from this bundle, over the air
-          frames/aqara-s1-plus/tools/root/bootwriter-files.sh "$RUNNER_TEMP/bootwriter"
+          frames/aqara-s1-plus/tools/root/bootwriter-files.sh "$RUNNER_TEMP/bootwriter" \
+            $([ -e "$RUNNER_TEMP/radio-in/glassworks_verify" ] && echo "$RUNNER_TEMP/radio-in/glassworks_verify")
           python3 frame-agent/make-bundle.py --version "$code" --app-version "$VERSION" \
             --key "$RUNNER_TEMP/radio-bundle.pem" \
             --out "$RUNNER_TEMP/signed" --pubkey frames/aqara-s1-plus/tools/root/glassworks_bundle.pub \
