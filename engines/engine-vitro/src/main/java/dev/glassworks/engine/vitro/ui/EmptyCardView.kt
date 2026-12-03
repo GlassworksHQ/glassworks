@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CardSpec
 
 /**
  * A card that draws nothing but holds its slot, as `custom:mushroom-empty-card` does outside the editor: its grid cell
@@ -13,3 +14,11 @@ import android.view.View
  * the view leaves where a pinned or deferred card goes; it runs no card code, so it needs no [ContainedCard].
  */
 class EmptyCardView(context: Context) : View(context)
+
+internal object MushroomEmptyCardSpec : CardSpec(
+    type = "custom:mushroom-empty-card",
+    // Mushroom's empty card draws nothing outside the editor; it only holds its grid slot.
+    build = { EmptyCardView(context) },
+    // Mushroom's empty card: 6 columns, 1 row.
+    gridDefaults = { HaGridSize(6, 1) },
+)

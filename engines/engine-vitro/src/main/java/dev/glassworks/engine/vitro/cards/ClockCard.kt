@@ -33,6 +33,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA's `clock` card (digital style), built from the same DOM and styles as `hui-clock-card` and
@@ -1069,3 +1070,17 @@ internal class ClockDate private constructor(private val preset: String?, privat
     }
 }
 
+internal object ClockCardSpec : CardSpec(
+    type = "clock",
+    build = { ClockCardView(ctx, card) },
+    masonry = MasonrySize.Static { if (raw.optString("clock_size") == "small") 1 else 2 },
+    gridDefaults = {
+        val size = raw.optString("clock_size", "small")
+        if (raw.optString("clock_style") == "analog") {
+            HaGridSize(6, when (size) { "medium" -> 3; "large" -> 4; else -> 2 })
+        } else {
+            HaGridSize(6, when (size) { "medium", "large" -> 2; else -> 1 })
+        }
+    },
+    fullHeight = true,
+)

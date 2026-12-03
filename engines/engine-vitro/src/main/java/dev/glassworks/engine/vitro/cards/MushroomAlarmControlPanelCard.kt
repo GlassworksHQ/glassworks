@@ -102,3 +102,12 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-vacuum-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomAlarmControlPanelCardSpec : CardSpec(
+    type = "custom:mushroom-alarm-control-panel-card",
+    build = { MushroomAlarmControlPanelCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

@@ -383,3 +383,17 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
 // ---------------------------------------------------------------------------------------------
 // humidifier
 // ---------------------------------------------------------------------------------------------
+
+internal object PictureElementsCardSpec : CardSpec(
+    type = "picture-elements",
+    build = { PictureElementsCardView(ctx, card) },
+    masonry = MasonrySize.Static { 4 },
+    fullHeight = true,
+    configError = {
+        when {
+            !hasImage(raw, ::truthy) -> "Image required"
+            raw.opt("elements") !is JSONArray -> "Elements required"
+            else -> null
+        }
+    },
+)

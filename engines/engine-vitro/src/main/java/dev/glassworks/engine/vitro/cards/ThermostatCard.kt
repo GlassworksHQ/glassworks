@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import org.json.JSONObject
 import java.util.Locale
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 private const val HEAT_COLOR = 0xFFFF6F22.toInt()
 private const val COOL_COLOR = 0xFF2196F3.toInt()
@@ -438,3 +439,15 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 ?.ifEmpty { null } ?: "°C"
     }
 }
+
+internal object ThermostatCardSpec : CardSpec(
+    type = "thermostat",
+    build = { ThermostatCardView(ctx, card) },
+    masonry = MasonrySize.Static { 7 },
+    gridMinimums = { HaGridSize(6, 2 + featureRows(card.raw)) },
+    // hui-thermostat-card's and hui-humidifier-card's getGridOptions: 12 columns, 5 rows (and two thirds of
+    // a row per feature, rounded up).
+    gridDefaults = { HaGridSize(12, 5 + featureRows(raw)) },
+    fullHeight = true,
+    configError = { inDomain("climate", "water_heater", message = "Specify an entity from within the climate or water_heater domain") },
+)

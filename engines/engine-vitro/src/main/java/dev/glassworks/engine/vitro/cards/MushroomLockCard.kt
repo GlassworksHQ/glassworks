@@ -49,3 +49,12 @@ class MushroomLockCardView(ctx: VitroCardContext, config: CardConfig) : Mushroom
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-alarm-control-panel-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomLockCardSpec : CardSpec(
+    type = "custom:mushroom-lock-card",
+    build = { MushroomLockCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

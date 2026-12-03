@@ -45,6 +45,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 // custom:button-card (custom-cards/button-card v7.0.1, MIT) drawn natively: its `_cardHtml`, `_gridHtml` and
 // `_getIconHtml`, its stylesheet (src/styles.ts: the grid of each `layout`) and its color rules, ported. Configs with
@@ -1372,3 +1373,13 @@ internal object ButtonCardColors {
         "state-valve-active-color" to "var(--blue-color)",
     )
 }
+
+internal object CustomButtonCardSpec : CardSpec(
+    type = "custom:button-card",
+    build = { CustomButtonCardView(ctx, card) },
+    // button-card's getCardSize: its `card_size`, 3 by default.
+    masonry = MasonrySize.Static { (raw.opt("card_size") as? Number)?.toInt()?.takeIf { it > 0 } ?: 3 },
+    // button-card answers only with `section_mode`: 6 columns, 2 rows; otherwise the full width.
+    gridDefaults = { if (raw.optBoolean("section_mode", false)) HaGridSize(6, 2) else HaGridSize(12, null) },
+    optionCheck = { ButtonCardCompat.check(raw, reasons, notes) },
+)

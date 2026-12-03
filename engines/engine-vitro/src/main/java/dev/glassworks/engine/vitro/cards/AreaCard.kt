@@ -30,6 +30,7 @@ import org.json.JSONArray
 import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `area` card, as HA 2026's `hui-area-card` draws it. The default (`display_type: picture`) is a header
@@ -347,3 +348,20 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 // ---------------------------------------------------------------------------------------------
 // picture-elements
 // ---------------------------------------------------------------------------------------------
+
+internal object AreaCardSpec : CardSpec(
+    type = "area",
+    build = { AreaCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        val compact = raw.optString("display_type", "picture") == "compact"
+        val features = raw.optJSONArray("features")?.length() ?: 0
+        1 + (if (compact) (if (raw.optBoolean("vertical", false)) 1 else 0) else 2) + features
+    },
+    // hui-area-card's getGridOptions: 6 columns; one row for the tile, two more for the picture (not
+    // compact), one more for a vertical compact tile. Its features aren't drawn yet, so they add none.
+    gridDefaults = {
+        val compact = AreaCardConfig.displayType(raw) == "compact"
+        HaGridSize(6, 1 + (if (compact) 0 else 2) + (if (compact && raw.optBoolean("vertical", false)) 1 else 0))
+    },
+    configError = { if (!truthy("area")) "Specify an area" else null },
+)

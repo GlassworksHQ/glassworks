@@ -64,3 +64,12 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-number-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomHumidifierCardSpec : CardSpec(
+    type = "custom:mushroom-humidifier-card",
+    build = { MushroomHumidifierCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

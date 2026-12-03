@@ -4,14 +4,91 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.MushroomEmptyCardSpec
+
 /**
- * Every [CardSpec], by type. A plain list of top-level `val`s: no reflection and no classpath scanning, so it works on
+ * Every [CardSpec], by type. A plain list of objects: no reflection and no classpath scanning, so it works on
  * API 23 and would survive R8. A lookup replaces each `when (card.type)` the specs came from; those compiled to a
  * `hashCode` switch, so a lookup costs about the same.
  */
 internal object CardSpecs {
-    /** Every spec, one line each, sorted by type. CardSpecsTest checks this list against VitroSupport. */
-    private val ALL: List<CardSpec> = listOf()
+    /** Every spec, one line each, sorted by name. CardSpecsTest checks this list against VitroSupport. */
+    private val ALL: List<CardSpec> = listOf(
+        AlarmPanelCardSpec,
+        AlertCardSpec,
+        AreaCardSpec,
+        AutoEntitiesCardSpec,
+        BarCardSpec,
+        BubbleCardSpec,
+        ButtonCardSpec,
+        CalendarCardSpec,
+        ClockCardSpec,
+        ClockWeatherCardSpec,
+        ConditionalCardSpec,
+        CustomButtonCardSpec,
+        DateCardSpec,
+        EntitiesCardSpec,
+        EntityButtonCardSpec,
+        EntityCardSpec,
+        EntityFilterCardSpec,
+        ErrorCardSpec,
+        GaugeCardSpec,
+        GlanceCardSpec,
+        GridCardSpec,
+        HeadingCardSpec,
+        HistoryGraphCardSpec,
+        HorizontalStackCardSpec,
+        HumidifierCardSpec,
+        IframeCardSpec,
+        LayoutCardSpec,
+        LegacyWeatherCardSpec,
+        LightCardSpec,
+        LogbookCardSpec,
+        MapCardSpec,
+        MarkdownCardSpec,
+        MediaControlCardSpec,
+        MiniGraphCardSpec,
+        MiniMediaPlayerCardSpec,
+        ModernCircularGaugeCardSpec,
+        MushroomAlarmControlPanelCardSpec,
+        MushroomChipsCardSpec,
+        MushroomClimateCardSpec,
+        MushroomCoverCardSpec,
+        MushroomEmptyCardSpec,
+        MushroomEntityCardSpec,
+        MushroomFanCardSpec,
+        MushroomHumidifierCardSpec,
+        MushroomLightCardSpec,
+        MushroomLockCardSpec,
+        MushroomMediaPlayerCardSpec,
+        MushroomNumberCardSpec,
+        MushroomPersonCardSpec,
+        MushroomSelectCardSpec,
+        MushroomTemplateCardSpec,
+        MushroomTitleCardSpec,
+        MushroomUpdateCardSpec,
+        MushroomVacuumCardSpec,
+        PictureCardSpec,
+        PictureElementsCardSpec,
+        PictureEntityCardSpec,
+        PictureGlanceCardSpec,
+        PlantStatusCardSpec,
+        SectionCardSpec,
+        SensorCardSpec,
+        ShoppingListCardSpec,
+        ShortcutCardSpec,
+        StackInCardSpec,
+        StatisticCardSpec,
+        StatisticsGraphCardSpec,
+        SwipeCardSpec,
+        ThermostatCardSpec,
+        TileCardSpec,
+        TodoListCardSpec,
+        ToggleGroupCardSpec,
+        VerticalStackCardSpec,
+        VerticalStackInCardSpec,
+        WeatherForecastCardSpec,
+    )
 
     private val byType: Map<String, CardSpec> = HashMap<String, CardSpec>(ALL.size * 2).also { m ->
         for (s in ALL) check(m.put(s.type, s) == null) { "two CardSpecs for ${s.type}" }

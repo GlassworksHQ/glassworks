@@ -365,3 +365,8 @@ private class SparklineCanvasView(
         }
     }
 }
+
+internal object MiniGraphCardSpec : CardSpec(
+    type = "custom:mini-graph-card",
+    build = { SensorGraphCardView(ctx, card) },
+)

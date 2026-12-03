@@ -509,3 +509,8 @@ class LayoutCardView(
         }
     }
 }
+
+internal object LayoutCardSpec : CardSpec(
+    type = "custom:layout-card",
+    build = { LayoutCardView(ctx, card, childBuilder) },
+)

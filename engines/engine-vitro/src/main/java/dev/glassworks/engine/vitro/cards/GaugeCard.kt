@@ -427,3 +427,11 @@ private class GaugeCanvasView(
         const val DESCENT_EM = 4.02f / 16f
     }
 }
+
+internal object GaugeCardSpec : CardSpec(
+    type = "gauge",
+    build = { GaugeCardView(ctx, card) },
+    masonry = MasonrySize.Static { 4 },
+    fullHeight = true,
+    configError = { entityCard() },
+)

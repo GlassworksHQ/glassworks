@@ -393,3 +393,13 @@ internal object HaDisplayValue {
         else -> v.toString()
     }
 }
+
+internal object PlantStatusCardSpec : CardSpec(
+    type = "plant-status",
+    build = {
+        if (card.entity?.substringBefore('.') == "plant") PlantStatusCardView(ctx, card)
+            else HaErrorCardView(ctx, "Specify an entity from within the plant domain")
+    },
+    masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
+)

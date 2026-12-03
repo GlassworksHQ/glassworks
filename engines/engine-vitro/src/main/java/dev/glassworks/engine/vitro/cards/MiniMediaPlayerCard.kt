@@ -326,3 +326,8 @@ internal class MediaProgressView(private val ctx: VitroCardContext) : View(ctx.c
         canvas.drawRect(0f, 0f, w * fraction, h, fill)
     }
 }
+
+internal object MiniMediaPlayerCardSpec : CardSpec(
+    type = "custom:mini-media-player",
+    build = { MiniMediaPlayerCardView(ctx, card) },
+)

@@ -44,6 +44,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /** Native HA `weather-forecast` (`hui-weather-forecast-card`) + `custom:clock-weather-card`. */
 class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
@@ -730,3 +731,27 @@ class WeatherIconView(context: Context) : View(context) {
         canvas.restore()
     }
 }
+
+internal object ClockWeatherCardSpec : CardSpec(
+    type = "custom:clock-weather-card",
+    build = { WeatherCardView(ctx, card) },
+)
+
+internal object WeatherForecastCardSpec : CardSpec(
+    type = "weather-forecast",
+    build = { WeatherCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        1 + (if (raw.opt("show_current") != false) 1 else 0) + (if (raw.opt("show_forecast") != false) 1 else 0) +
+            (if (raw.optString("forecast_type") == "daily") 1 else 0)
+    },
+    // hui-weather-forecast-card's getGridOptions: one row, one for the current conditions, one for the
+    // forecast and one more for a daily one.
+    gridDefaults = {
+        val current = raw.optBoolean("show_current", true)
+        val forecast = raw.optBoolean("show_forecast", true)
+        HaGridSize(12, 1 + (if (current) 1 else 0) + (if (forecast) 1 + (if (raw.optString("forecast_type") == "daily") 1 else 0) else 0))
+    },
+    fullHeight = true,
+    heavy = { true },
+    configError = { entityCard() },
+)

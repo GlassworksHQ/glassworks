@@ -94,3 +94,9 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
         }
     }
 }
+
+internal object ShoppingListCardSpec : CardSpec(
+    type = "shopping-list",
+    build = { ShoppingListCardView(ctx, card) },
+    masonry = MasonrySize.Static { (if (titled()) 2 else 0) + 3 },
+)

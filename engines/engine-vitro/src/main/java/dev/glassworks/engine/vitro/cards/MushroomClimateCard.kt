@@ -282,3 +282,12 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mushroom-select-card
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomClimateCardSpec : CardSpec(
+    type = "custom:mushroom-climate-card",
+    build = { MushroomClimateCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * HA 2026's `shortcut` card (`hui-shortcut-card`): a tile with an icon in `--tile-color` (the card's `color`, else
@@ -60,3 +61,11 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
 // ---------------------------------------------------------------------------------------------
 // alert
 // ---------------------------------------------------------------------------------------------
+
+internal object ShortcutCardSpec : CardSpec(
+    type = "shortcut",
+    build = { ShortcutCardView(ctx, card) },
+    masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
+    // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
+    gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },
+)

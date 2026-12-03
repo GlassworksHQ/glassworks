@@ -272,3 +272,8 @@ internal class BarFillView(context: Context, private val trackColor: Int, privat
         const val FILL_MS = 240L
     }
 }
+
+internal object BarCardSpec : CardSpec(
+    type = "custom:bar-card",
+    build = { BarCardView(ctx, card) },
+)

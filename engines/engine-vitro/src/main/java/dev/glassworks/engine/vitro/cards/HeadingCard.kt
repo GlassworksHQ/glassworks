@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -383,3 +384,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
     }
 }
+
+internal object HeadingCardSpec : CardSpec(
+    type = "heading",
+    build = { HeadingCardView(ctx, card) },
+    masonry = MasonrySize.Static { 1 },
+    gridDefaults = { HaGridSize(null, null) },
+)

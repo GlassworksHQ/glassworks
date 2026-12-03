@@ -4,7 +4,10 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.MasonrySize
 import dev.glassworks.engine.vitro.compat.CardCompat
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
@@ -160,6 +163,77 @@ class CardAnswersGoldenTest {
      * The golden's text: `answers`, each distinct answer once, and `cards`, each card's key and type with the index of
      * its answer (most cards answer alike, so the file stays small). One entry a line, so a change reads as a diff.
      */
+    /**
+     * [answers], with every per-type part asked of [CardSpecs] directly, in the order of checks the tables had (the
+     * plan's section 2.2): the specs' copies of the arms against the tables they were copied from. A container's cards
+     * are asked through the code in place, and each of them is asked through its own spec on its own line. Grid sizes
+     * after `grid_options` and CardCompat's verdict stay the code's: [optionChecksMatch] holds the checks' arms.
+     */
+    private fun answersThroughSpecs(card: CardConfig, store: EntityStore): String {
+        val state: (CardConfig) -> dev.glassworks.engine.vitro.data.EntityState? = { c -> c.entity?.let { store[it] } }
+        val own = state(card)
+        val verdict = CardCompat.check(card)
+        fun err(c: CardConfig) = CardSpecs[c.type]?.configError?.invoke(HaConfigErrors.ConfigProbe(c.type, c.raw))
+        // HaCardSize.size's order: the config error, a live arm, an island's answer, then a static arm.
+        fun size(c: CardConfig, state: (CardConfig) -> dev.glassworks.engine.vitro.data.EntityState?, shown: (CardConfig) -> Boolean): Double {
+            val innerStateless = !shown(c)
+            if (err(c) != null) return 1.0
+            val spec = CardSpecs[c.type]
+            (spec?.masonry as? MasonrySize.Live)?.let { return it.size(HaCardSize.LiveSizeProbe(c, state, shown, false, innerStateless)) }
+            return IslandCardSizes.size(c.raw) ?: ((spec?.masonry as? MasonrySize.Static)?.size?.invoke(HaCardSize.SizeProbe(c)) ?: 1).toDouble()
+        }
+        fun min(s: dev.glassworks.engine.vitro.data.EntityState?) = if (err(card) != null) HaGridSize(6, 1)
+            else CardSpecs[card.type]?.gridMinimums?.invoke(HaGridSize.GridProbe(card, s)) ?: HaGridSize(null, null)
+        fun def(s: dev.glassworks.engine.vitro.data.EntityState?) = if (err(card) != null) HaGridSize(6, 1)
+            else CardSpecs[card.type]?.gridDefaults?.invoke(HaGridSize.GridProbe(card, s)) ?: HaGridSize(12, null)
+        fun heavy(c: CardConfig): Boolean = CardSpecs[c.type]?.heavy?.invoke(c) ?: c.childCards.any(::heavy)
+        return listOf(
+            "err=" + err(card),
+            "m=" + size(card, { null }, { true }),
+            "ms=" + size(card, state) { true },
+            "mh=" + size(card, state) { false },
+            "gmin=" + grid(min(null)),
+            "gmins=" + grid(min(own)),
+            "gdef=" + grid(def(null)),
+            "gdefs=" + grid(def(own)),
+            "gof=" + grid(HaGridSize.of(card)),
+            "gofs=" + grid(HaGridSize.of(card, own)),
+            "full=" + (CardSpecs[card.type]?.fullHeight == true),
+            "heavy=" + heavy(card),
+            "empty=" + (CardSpecs[card.type]?.emptyWithoutEntity == true),
+            "compat=" + verdict.route + " " + verdict.reasons + " " + verdict.notes,
+        ).joinToString("|")
+    }
+
+    @Test fun theSpecsAnswerAsTheGolden() {
+        val want = answersIn(golden.readText())
+        val diffs = ArrayList<String>()
+        for ((key, card, store) in cards()) {
+            val k = "$key ${card.type}"
+            val got = answersThroughSpecs(card, store)
+            if (want[k] != got) diffs += "$k\n  was ${want[k]}\n  now $got"
+        }
+        assertTrue("${diffs.size} cards answer differently through the specs:\n" + diffs.take(20).joinToString("\n"), diffs.isEmpty())
+    }
+
+    /** Each spec's optionCheck adds what checkOptions' arm for its type added, for every card asked. */
+    @Test fun optionChecksMatch() {
+        val old = CardCompat::class.java.getDeclaredMethod("checkOptions", CardConfig::class.java, MutableSet::class.java, MutableSet::class.java)
+            .apply { isAccessible = true }
+        val diffs = ArrayList<String>()
+        for ((key, card, _) in cards()) {
+            val r1 = LinkedHashSet<String>()
+            val n1 = LinkedHashSet<String>()
+            old.invoke(CardCompat, card, r1, n1)
+            val r2 = LinkedHashSet<String>()
+            val n2 = LinkedHashSet<String>()
+            if (!card.nativeOnly) r2 += card.unsupportedOptions
+            CardSpecs[card.type]?.optionCheck?.invoke(CardCompat.OptionProbe(card.raw, r2, n2))
+            if (r1.toList() != r2.toList() || n1.toList() != n2.toList()) diffs += "$key ${card.type}: $r1 $n1 / $r2 $n2"
+        }
+        assertTrue(diffs.take(20).joinToString("\n"), diffs.isEmpty())
+    }
+
     private fun render(all: List<Triple<String, CardConfig, EntityStore>>): String = buildString {
         val lines = all.map { (key, card, store) -> "$key ${card.type}" to answers(card, store) }
         val distinct = lines.map { it.second }.distinct().sorted()

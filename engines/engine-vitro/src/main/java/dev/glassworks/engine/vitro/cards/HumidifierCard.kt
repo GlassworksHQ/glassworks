@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `humidifier` card (`hui-humidifier-card`): laid out as the thermostat card (a title row, the 262 px dial
@@ -17,3 +18,15 @@ class HumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Thermostat
 // ---------------------------------------------------------------------------------------------
 // logbook
 // ---------------------------------------------------------------------------------------------
+
+internal object HumidifierCardSpec : CardSpec(
+    type = "humidifier",
+    build = { HumidifierCardView(ctx, card) },
+    masonry = MasonrySize.Static { 7 },
+    gridMinimums = { HaGridSize(6, 2 + featureRows(card.raw)) },
+    // hui-thermostat-card's and hui-humidifier-card's getGridOptions: 12 columns, 5 rows (and two thirds of
+    // a row per feature, rounded up).
+    gridDefaults = { HaGridSize(12, 5 + featureRows(raw)) },
+    fullHeight = true,
+    configError = { inDomain("humidifier", message = "Specify an entity from within the humidifier domain") },
+)

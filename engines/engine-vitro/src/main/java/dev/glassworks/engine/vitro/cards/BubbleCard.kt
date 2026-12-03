@@ -995,3 +995,16 @@ internal object TimestampTextBridge {
         dev.glassworks.engine.vitro.ui.TimestampText.show(view, s, view.text?.toString().orEmpty(), ctx.now, { ctx.store[it] }, ctx.main, relative)
     }
 }
+
+internal object BubbleCardSpec : CardSpec(
+    type = "custom:bubble-card",
+    build = { BubbleCardView(ctx, card) },
+    // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
+    configError = {
+        when {
+            !truthy("card_type") -> "Card type is required"
+            raw.opt("card_type") in BUBBLE_ENTITY_TYPES && !truthy("entity") && raw.opt("button_type") != "name" -> "Entity is required"
+            else -> null
+        }
+    },
+)

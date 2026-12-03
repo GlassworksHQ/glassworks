@@ -334,3 +334,8 @@ internal class GaugeRingView(
         const val SWEEP_MS = 240L
     }
 }
+
+internal object ModernCircularGaugeCardSpec : CardSpec(
+    type = "custom:modern-circular-gauge",
+    build = { ModernCircularGaugeCardView(ctx, card) },
+)

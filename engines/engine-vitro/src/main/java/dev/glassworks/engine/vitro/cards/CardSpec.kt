@@ -25,8 +25,12 @@ typealias CardBuilder = (CardConfig) -> View
  * Each lambda's receiver gives it what the `when` arm it was copied from had in scope (the probes: [HaCardSize.SizeProbe],
  * [HaCardSize.LiveSizeProbe], [HaGridSize.GridProbe], [HaConfigErrors.ConfigProbe], [CardCompat.OptionProbe]), so each
  * arm's text moved here unchanged and the order of checks around it stayed where it was.
+ *
+ * Each spec is an object of its own (`internal object TileCardSpec : CardSpec(…)`), never a top-level `val`: a `val`
+ * lives in its file's facade class, so the registry's first lookup would run every card file's top-level initializers
+ * (colors made through android.graphics among them), at cold start and in the layouts' plain JVM tests.
  */
-internal class CardSpec(
+internal abstract class CardSpec(
     val type: String,
     /** Null: Vitro sizes this type but never builds it (an island or HA's frontend draws it). */
     val build: (CardBuild.() -> View)?,

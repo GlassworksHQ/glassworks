@@ -25,6 +25,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.compat.VitroSupport
 
 /**
  * `custom:swipe-card`: its cards side by side in a Swiper pager, one page (or `slidesPerView`) at a time. The pager is as
@@ -247,3 +248,23 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 }
+
+internal object SwipeCardSpec : CardSpec(
+    type = "custom:swipe-card",
+    build = { SwipeCardView(ctx, card, childBuilder) },
+    optionCheck = {
+        val params = raw.optJSONObject("parameters") ?: JSONObject()
+        for (k in params.keys()) {
+            if (k !in VitroSupport.SWIPE_CARD_PARAMETERS) reasons += "swipe-card has a Swiper parameter Vitro doesn't run natively" + (if (k in KNOWN_SWIPER_NAMES) " (`$k`)" else "")
+        }
+        params.opt("pagination")?.let { p ->
+            val type = (p as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
+            if (type !in setOf("bullets", "fraction")) reasons += "swipe-card `pagination.type` isn't one Vitro draws natively"
+            if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) reasons += "swipe-card `dynamicBullets` isn't drawn natively"
+        }
+        params.opt("slidesPerView")?.let { v ->
+            if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) reasons += "swipe-card `slidesPerView` isn't a value Vitro draws natively"
+        }
+        if (raw.has("card_width")) reasons += "swipe-card `card_width` isn't drawn natively"
+    },
+)

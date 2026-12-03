@@ -43,6 +43,7 @@ import java.util.TimeZone
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
 data class CalendarEvent(
@@ -1337,3 +1338,22 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
     }
 }
+
+internal object CalendarCardSpec : CardSpec(
+    type = "calendar",
+    build = { CalendarCardView(ctx, card) },
+    masonry = MasonrySize.Static { 12 },
+    // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
+    gridDefaults = { HaGridSize(12, 6) },
+    fullHeight = true,
+    heavy = { true },
+    configError = {
+        val e = raw.opt("entities")
+        when {
+            // `!config.entities?.length`: a list's length, a string's, anything else's undefined.
+            (lengthOf(e) ?: 0) == 0 -> "Entities must be specified"
+            e !is JSONArray -> "Entities need to be an array"
+            else -> null
+        }
+    },
+)

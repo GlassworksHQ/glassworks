@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * `custom:mushroom-fan-card` with controls: the percentage under the name, and the percentage slider (green), the
@@ -56,3 +57,12 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val GREEN = 0xFF4CAF50.toInt()
     }
 }
+
+internal object MushroomFanCardSpec : CardSpec(
+    type = "custom:mushroom-fan-card",
+    build = { if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomFanCardView(ctx, card) else TileCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

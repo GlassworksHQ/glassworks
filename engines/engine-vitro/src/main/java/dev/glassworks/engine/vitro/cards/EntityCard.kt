@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Native HA `entity` card (`hui-entity-card`), and the `sensor` card, which is an entity card with a graph footer
@@ -217,3 +218,25 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 // ---------------------------------------------------------------------------------------------
 // light
 // ---------------------------------------------------------------------------------------------
+
+internal object EntityCardSpec : CardSpec(
+    type = "entity",
+    build = { EntityCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 + (if (has("footer")) 3 else 0) },
+    gridMinimums = { HaGridSize(6, 2) },
+    // hui-entity-card's (and so hui-sensor-card's) getGridOptions: 6 columns, 2 rows.
+    gridDefaults = { HaGridSize(6, 2) },
+    fullHeight = true,
+    configError = { entityCard() },
+)
+
+internal object SensorCardSpec : CardSpec(
+    type = "sensor",
+    build = { EntityCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 + (if (raw.optString("graph") == "line") 3 else 0) },
+    gridMinimums = { HaGridSize(6, 2) },
+    // hui-entity-card's (and so hui-sensor-card's) getGridOptions: 6 columns, 2 rows.
+    gridDefaults = { HaGridSize(6, 2) },
+    fullHeight = true,
+    configError = { if (!truthy("entity") || domainOf("entity") !in SENSOR_DOMAINS) "Specify an entity from within the sensor domain" else null },
+)

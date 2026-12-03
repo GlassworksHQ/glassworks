@@ -172,3 +172,12 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
 // ---------------------------------------------------------------------------------------------------------------
 // custom:mini-media-player
 // ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomSelectCardSpec : CardSpec(
+    type = "custom:mushroom-select-card",
+    build = { MushroomSelectCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

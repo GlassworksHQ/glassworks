@@ -752,3 +752,11 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 // ---------------------------------------------------------------------------------------------
 // area
 // ---------------------------------------------------------------------------------------------
+
+internal object TodoListCardSpec : CardSpec(
+    type = "todo-list",
+    build = { TodoListCardView(ctx, card) },
+    masonry = MasonrySize.Static { (if (titled()) 2 else 0) + 3 },
+    fullHeight = true,
+    configError = { inDomain("todo", message = "Specify an entity from within the todo domain") },
+)

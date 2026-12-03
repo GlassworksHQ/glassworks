@@ -163,3 +163,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         }
     }
 }
+
+internal object MushroomTitleCardSpec : CardSpec(
+    type = "custom:mushroom-title-card",
+    build = { MushroomTitleCardView(ctx, card) },
+)

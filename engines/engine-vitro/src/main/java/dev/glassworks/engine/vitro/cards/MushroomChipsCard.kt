@@ -655,3 +655,8 @@ internal class ChipStyle(
         }
     }
 }
+
+internal object MushroomChipsCardSpec : CardSpec(
+    type = "custom:mushroom-chips-card",
+    build = { MushroomChipsCardView(ctx, card) },
+)
