@@ -133,13 +133,13 @@ export function worst(bands: (Band | null)[]): Band | null {
 export function frameBand(st: FrameRun | null | undefined, rubric: Rubric): Band | null {
   if (!st || !st.n) return null;
   const m = rubric.metrics;
-  return worst([band(st.p95_ms, m.frame_p95_ms), band(st.jank_pct, m.frame_jank_pct), band(st.frozen_pct, m.frame_frozen_pct)]);
+  return worst([band(st.p95_ms, m.frame_p95_ms!), band(st.jank_pct, m.frame_jank_pct!), band(st.frozen_pct, m.frame_frozen_pct!)]);
 }
 
 /** The middle band of several runs, the worse of the two middles for an even count. */
 export function medianBand(bands: (Band | null)[]): Band | null {
   const bs = bands.filter((b): b is Band => !!b).sort((a, b) => ORDER[a] - ORDER[b]);
-  return bs.length ? bs[Math.floor(bs.length / 2)] : null;
+  return bs.length ? (bs[Math.floor(bs.length / 2)] ?? null) : null;
 }
 
 /** A run record that stands for a task the view never got to measure, measured as failing: the view didn't finish
@@ -231,7 +231,7 @@ export function cameraLevel(run: CameraRun | null | undefined, rubric: Rubric): 
 export function medianLevel(levels: (string | null)[], rubric: Rubric): string | null {
   const order = rubric.grade.scroll_levels.map((l) => l.level).concat([rubric.grade.below]);
   const ls = levels.filter((l): l is string => !!l).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return ls.length ? ls[Math.floor(ls.length / 2)] : null;
+  return ls.length ? (ls[Math.floor(ls.length / 2)] ?? null) : null;
 }
 
 /** Each task's band on one page. The camera task is `none` on a page without streams; on a frame without
@@ -239,12 +239,12 @@ export function medianLevel(levels: (string | null)[], rubric: Rubric): string |
 export function tierBands(tier: TierInputs | undefined, rubric: Rubric, page?: string, touch = true): Bands {
   const t = tier || {};
   const out: Bands = {
-    tap: band(t.inp_ms, rubric.metrics.inp_ms),
+    tap: band(t.inp_ms, rubric.metrics.inp_ms!),
     scroll: t.scroll_level ?? null,
     updates: t.updates_level ?? null,
-    load: band(t.load_ms, rubric.metrics.load_ms),
+    load: band(t.load_ms, rubric.metrics.load_ms!),
     camera: page !== undefined && rubric.grade.camera_pages.includes(page) ? (t.camera_level ?? null) : "none",
-    blocking: band(t.blocking_ms, rubric.metrics.blocking_ms),
+    blocking: band(t.blocking_ms, rubric.metrics.blocking_ms!),
     dialog: t.dialog_level ?? null,
   };
   if (touch === false) for (const task of rubric.grade.no_touch.tasks) out[task] = rubric.grade.no_touch.value;
@@ -273,7 +273,8 @@ function levelRank(level: Level, rubric: Rubric): number {
 /** The best each task can be: the first of its levels (scroll, live updates, the camera, dialogs), else good. Every
  * level accepts it, so a missing measurement set to it holds no page back: gradeBands grades with it for the best case. */
 export function bestValue(task: string, rubric: Rubric): string {
-  const levels = (rubric.grade as unknown as Record<string, unknown>)[rubric.grade.tasks[task]];
+  const key = rubric.grade.tasks[task];
+  const levels = key !== undefined ? (rubric.grade as unknown as Record<string, unknown>)[key] : undefined;
   return Array.isArray(levels) ? (levels[0] as { level: string }).level : "good";
 }
 
@@ -308,9 +309,9 @@ export function gradeBands(tiers: Record<string, TierInputs>, startMs: number | 
     levels[t] = pageLevel(bands[t], rubric);
     bestLevels[t] = pageLevel(Object.fromEntries(Object.entries(bands[t]).map(([task, b]) => [task, b ?? bestValue(task, rubric)])), rubric);
   }
-  const start = band(startMs, rubric.metrics.start_ms);
+  const start = band(startMs, rubric.metrics.start_ms!);
   const missing: string[] = [];
-  for (const t of R.pages) for (const [task, b] of Object.entries(bands[t])) if (b === null) missing.push(`${t}.${task}`);
+  for (const t of R.pages) for (const [task, b] of Object.entries(bands[t]!)) if (b === null) missing.push(`${t}.${task}`);
   if (!start) missing.push("start");
   const [letter, capped] = letterOf(levels, start, rubric);
   // The worst case is the letter, but for a missing restart: the letter doesn't cap it, the worst case does.
@@ -344,8 +345,8 @@ export function nextLimits(g: Grade, rubric: Rubric): { page: string; needs: str
   const up = letters.includes(g.grade) ? letters[letters.indexOf(g.grade) - 1] : letters[letters.length - 1];
   const needs = rubric.grade.letters.find((l) => l.letter === up)!.needs;
   return rubric.grade.pages
-    .filter((t) => t in needs && levelRank(g.levels![t] ?? null, rubric) < levelRank(needs[t], rubric))
-    .map((t) => ({ page: t, needs: needs[t], tasks: limits(g.bands![t], needs[t], rubric) }));
+    .filter((t) => t in needs && levelRank(g.levels![t] ?? null, rubric) < levelRank(needs[t] ?? null, rubric))
+    .map((t) => ({ page: t, needs: needs[t]!, tasks: limits(g.bands![t]!, needs[t]!, rubric) }));
 }
 
 /** A summary's measurements -> each page's inputs and the restart. */

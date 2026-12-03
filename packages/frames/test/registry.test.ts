@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ENGINE, FRAMES, INSTALLERS } from '../src/catalog';
+import { ENGINE, FRAMES, INSTALLERS, deriveClarity } from '../src/catalog';
 import { KILN } from '../src/kiln';
 
 const repo = join(import.meta.dirname, '../../..');
@@ -30,5 +30,14 @@ describe('the frames registry', () => {
   it('gives each route to one frame', () => {
     const routes = Object.values(INSTALLERS).map((i) => i.route);
     expect(new Set(routes).size).toBe(routes.length);
+  });
+
+  it('deriveClarity preserves provisional, re-measure, and not-comparable states', () => {
+    expect(deriveClarity({ schema: 'glassworks.perf-summary/3', clarity: 1, protocol_version: 1, measured_on: '2026-11-20', pages: {} }))
+      .toMatchObject({ state: 'graded', provisional: true });
+    expect(deriveClarity({ schema: 'glassworks.perf-summary/2', clarity: 1, protocol_version: 1, measured_on: '2026-11-20', pages: {} }))
+      .toMatchObject({ state: 're-measure' });
+    expect(deriveClarity({ schema: 'glassworks.perf-summary/3', clarity: 1, protocol_version: 1, measured_on: '2026-11-20', not_comparable: 'custom test', pages: {} }))
+      .toMatchObject({ state: 'not-comparable', why: expect.stringMatching(/custom test/) });
   });
 });

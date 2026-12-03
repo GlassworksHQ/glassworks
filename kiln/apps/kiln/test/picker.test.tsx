@@ -11,7 +11,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 import { ships } from '@glassworks/frame-card';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { Picker } from '../src/components/Picker';
-import { FRAMES, installsAs, kilnRoute } from '../src/frames/catalog';
+import { CLARITY, FRAMES, installsAs, kilnRoute } from '../src/frames/catalog';
 import { registry } from '../src/wizard/registry';
 import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
@@ -110,18 +110,24 @@ describe('the picker', () => {
   });
 });
 
-describe('the picker, calm for a first visit and a returning one (#672)', () => {
+describe('the picker, split 3D catalog + sticky inspector rail', () => {
   const group = (id: string) => document.querySelector<HTMLElement>(`[aria-labelledby="${id}"]`)!;
   const names = (id: string) => [...group(id).querySelectorAll('[role=radio]')].map((r) => r.getAttribute('aria-label'));
 
   // the frames Kiln can't install yet, from their data: Coming soon shows only while there is one
   const soon = FRAMES.filter((f) => !(ships(f.status) && kilnRoute(f)));
 
-  it('puts the frames Kiln installs first, and the ones to come in their own group, none of them pickable', () => {
+  it('groups Full frames first, then More Kiln frames, then Any Android + tested devices, and Coming soon disabled', () => {
     render(<Picker />);
-    expect(screen.getByRole('heading', { name: 'Ready to install' })).toBeTruthy();
-    expect(names('ready')).toEqual(expect.arrayContaining(['Aqara S1 Plus']));
-    expect(names('ready').every((n) => !/not installable/.test(n ?? ''))).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Full frames' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'More Kiln frames' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Any Android tablet or phone' })).toBeTruthy();
+    expect(names('full-frames')).toEqual(expect.arrayContaining(['Aqara S1 Plus']));
+    expect(names('more-frames')).toEqual(expect.arrayContaining(['lululemon Studio Mirror']));
+    expect(names('android-group')).toEqual(expect.arrayContaining(['Generic Android', 'Google Pixel Tablet', 'Samsung Galaxy Tab A 10.1 (2016)']));
+    const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
+    const allInstallable = [...ready.querySelectorAll('[role=radio]')].map((r) => r.getAttribute('aria-label'));
+    expect(allInstallable.every((n) => !/not installable/.test(n ?? ''))).toBe(true);
     if (soon.length === 0) {
       expect(screen.queryByRole('heading', { name: 'Coming soon' })).toBeNull();
       return;
@@ -131,15 +137,118 @@ describe('the picker, calm for a first visit and a returning one (#672)', () => 
     expect([...group('soon').querySelectorAll('[role=radio]')].every((r) => r.hasAttribute('disabled') || r.getAttribute('data-disabled') !== null)).toBe(true);
   });
 
-  it('puts what you\'ll need first, keeps Continue last and pinned, and shows no "Your panel" card (the maintainer, #672)', () => {
+  it('keeps What you\'ll need, Clarity and the single Ember Continue action in the sticky inspector rail, with no "Your panel" card', () => {
     render(<Picker />);
-    const order = [...document.querySelectorAll('[aria-labelledby="needs"], [aria-labelledby="ready"], [aria-labelledby="soon"]')].map((e) => e.getAttribute('aria-labelledby'));
-    expect(order).toEqual(soon.length ? ['needs', 'ready', 'soon'] : ['needs', 'ready']);
-    const section = document.querySelector('section.picker')!;
-    const continueRow = screen.getByRole('button', { name: 'Continue' }).closest('.foot')!;
-    expect(section.lastElementChild).toBe(continueRow);
-    expect(continueRow.className).toMatch(/sticky/);
+    const rail = screen.getByRole('complementary', { name: 'Selected panel' });
+    expect(within(rail).getByRole('heading', { name: 'Aqara S1 Plus' })).toBeTruthy();
+    expect(within(rail).getByRole('group', { name: "What you'll need" })).toBeTruthy();
+    expect(within(rail).getByRole('button', { name: 'Continue' }).className).toMatch(/\bember\b/);
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
     expect(screen.queryByText('Your panel')).toBeNull();
+  });
+
+  it('shows derived Clarity grades on measured frames and "not measured yet" on unmeasured ones', () => {
+    render(<Picker />);
+    const rail = screen.getByRole('complementary', { name: 'Selected panel' });
+    const s1Clarity = CLARITY['aqara-s1-plus']!;
+    expect(s1Clarity.state).toBe('graded');
+    if (s1Clarity.state === 'graded') {
+      expect(within(rail).getByText(`${s1Clarity.name} ${s1Clarity.grade}`)).toBeTruthy();
+    }
+    expect(within(rail).getByRole('link', { name: /Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
+    const pixelClarity = CLARITY['google-pixel-tablet']!;
+    expect(pixelClarity.state).toBe('graded');
+    if (pixelClarity.state === 'graded') {
+      expect(within(rail).getByText(`${pixelClarity.name} ${pixelClarity.grade}`)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' }));
+    expect(within(rail).getByText('Clarity · not measured yet')).toBeTruthy();
+  });
+
+  it('filters panels by install characteristics, reconciles selection, and disables Continue on empty results', () => {
+    render(<Picker />);
+    const rail = screen.getByRole('complementary', { name: 'Selected panel' });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hardware panes/ }));
+    expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Custom OS/ }));
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
+    // Selection reconciles to the first visible Custom OS panel instead of targeting the hidden S1
+    expect(within(rail).getByRole('heading', { name: 'lululemon Studio Mirror' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search panels' });
+    fireEvent.change(search, { target: { value: 'Pixel' } });
+    expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
+    expect(within(rail).getByRole('heading', { name: 'Google Pixel Tablet' })).toBeTruthy();
+    fireEvent.click(within(rail).getByRole('button', { name: 'Continue' }));
+    expect(router.push).toHaveBeenLastCalledWith('/android');
+
+    fireEvent.change(search, { target: { value: 'nonexistent-xyz' } });
+    expect(screen.getByText(/No panels match that filter/)).toBeTruthy();
+    expect(within(rail).getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
+  });
+
+  it('on narrow viewports: ignores synthetic arrow-key clicks, opens on pointer click or Details, and restores focus on close or resize', () => {
+    const prev = window.matchMedia;
+    let isNarrow = true;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((q: string) => ({
+      get matches() { return q.includes('980px') ? isNarrow : false; },
+      media: q,
+      addEventListener(_: string, fn: () => void) { if (q.includes('980px')) listeners.add(fn); },
+      removeEventListener(_: string, fn: () => void) { listeners.delete(fn); },
+    })) as never;
+    try {
+      render(<Picker />);
+      expect(screen.queryByRole('complementary', { name: 'Selected panel' })).toBeNull();
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+
+      // Programmatic click (detail: 0, as Radix RadioGroup dispatches on arrow-key navigation) selects without opening the modal
+      const mirrorRadio = screen.getByRole('radio', { name: 'lululemon Studio Mirror' });
+      fireEvent.click(mirrorRadio, { detail: 0 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mirrorRadio).toHaveProperty('dataset.state', 'checked');
+
+      // Explicit pointer click (detail: 1) opens the sheet and restores focus to that card on close
+      fireEvent.click(mirrorRadio, { detail: 1 });
+      const cardDialog = screen.getByRole('dialog');
+      expect(within(cardDialog).getByRole('heading', { name: 'lululemon Studio Mirror' })).toBeTruthy();
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+      fireEvent.click(within(cardDialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(mirrorRadio);
+
+      // Opening via the Details button restores focus back to Details on close
+      const detailsBtn = screen.getByRole('button', { name: 'Details' });
+      fireEvent.click(detailsBtn);
+      const detailsDialog = screen.getByRole('dialog');
+      expect(within(detailsDialog).getByRole('button', { name: 'Continue' })).toBeTruthy();
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+      fireEvent.click(within(detailsDialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(detailsBtn);
+
+      // Widening past 980px while Details sheet is open unmounts Details and falls back to the checked radio
+      fireEvent.click(detailsBtn);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      act(() => {
+        isNarrow = false;
+        for (const fn of listeners) fn();
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(mirrorRadio);
+    } finally {
+      window.matchMedia = prev;
+    }
   });
 
   it('says what the picked frame needs, from its data, and its way back', () => {
