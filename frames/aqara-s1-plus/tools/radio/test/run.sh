@@ -19,8 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends mksh python3 op
 EOF
 # Hybrid-signed bundles for the loader's keyring cases (#1430): signing with SLH-DSA needs OpenSSL 3.5, which
 # Debian bookworm doesn't have, so they're made here in a pinned Alpine 3.22 container with throwaway keys.
-PQFIX=$(mktemp -d); trap 'rm -rf "$PQFIX"' EXIT
-docker run --rm -v "$REPO":/repo:ro -v "$PQFIX":/out \
+PQFIX=$(mktemp -d); trap 'rm -rf "$PQFIX" || true' EXIT
+# The container writes as root; on a Linux host the files go back to this user, or the trap can't remove them.
+docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$REPO":/repo:ro -v "$PQFIX":/out \
   alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -euc '
   apk add --no-cache python3 openssl >/dev/null
   cd /out
@@ -37,7 +38,7 @@ docker run --rm -v "$REPO":/repo:ro -v "$PQFIX":/out \
   mb hybrid2 1.0.2 --key edA.pem --pq-key pqA.pem --keyring keys
   mb edonly 1.0.3 --key edA.pem
   mb mixed 1.0.3 --key edA.pem --pq-key pqB.pem
-  rm -f ./*.pem; chmod -R a+rX /out'
+  rm -f ./*.pem; chmod -R a+rX /out; chown -R "$OWNER" /out'
 extra=()
 if [ -n "${STOCK_GBL:-}" ]; then extra=(-v "$(cd "$(dirname "$STOCK_GBL")" && pwd)/$(basename "$STOCK_GBL"):/stock.gbl:ro"); fi
 docker run --rm --platform linux/arm/v7 -v "$REPO":/repo:ro -v "$PQFIX":/pqfix:ro "${extra[@]}" "$IMAGE" bash /repo/frames/aqara-s1-plus/tools/radio/test/shell-tests.sh
