@@ -389,6 +389,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     companion object {
         /** How long a case's images may take to load from the fixture server before the case fails. */
         const val IMAGE_TIMEOUT_MS = 10_000L
+
+        /**
+         * How long a render first waits for picture loads already counted when it starts: one still on the image pool
+         * lands within its connect and read timeouts (CardSurface: 5 s and 8 s), and one that never lands never will.
+         */
+        @Volatile internal var landingMs = 15_000L
+
+        /**
+         * Picture loads counted in [VitroCardContext.pendingImageLoads] that will never be counted down: their answer
+         * was posted to the main looper of a test that ended, and Robolectric dropped it with that looper. Found once, by
+         * waiting out [landingMs], and not waited for again.
+         */
+        @Volatile internal var lostImageLoads = 0
     }
 
     fun render(case: ParityCase, ref: ParityReference?): VitroRender {
@@ -455,7 +468,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     private fun renderWithDisplay(case: ParityCase, ref: ParityReference?): VitroRender {
-        imagesAtStart = VitroCardContext.pendingImageLoads.get()
+        imagesAtStart = landInFlightImages()
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
@@ -719,20 +732,44 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     /**
+     * The picture loads counted when this render started that will never be counted down ([lostImageLoads]): [settle]
+     * waits for the count to come back to it, not to 0.
+     *
+     * [VitroCardContext.pendingImageLoads] is one count for the whole test process. A load hands its picture back
+     * through the main looper, and Robolectric drops a test's pending main-looper messages when the test ends, so a load
+     * whose answer was already posted when its test ended is never counted down. Waiting for 0 then times out every
+     * parity render after it (CI, exp/vitro run 47094986531: FontViewsTest and three ParityHarnessSelfTest renders,
+     * "1 image … still pending after 10000 ms", each passing on its own). A load still on the image pool when its test
+     * ended, or when an earlier case in the same test timed out on it, does land, in this render's looper: a floor taken
+     * before it landed would let its count-down stand in for this render's own picture, so it's waited for first
+     * ([landInFlightImages]).
+     */
+    private var imagesAtStart = 0
+
+    /**
+     * Runs the main looper until every picture load already counted has landed, for up to [landingMs] (none of this
+     * render's own has started yet), and returns what's left: loads that will never land, remembered in
+     * [lostImageLoads] so later renders don't wait for them again.
+     */
+    private fun landInFlightImages(): Int {
+        val count = VitroCardContext.pendingImageLoads
+        if (count.get() > lostImageLoads) {
+            val until = System.nanoTime() + landingMs * 1_000_000L
+            while (count.get() > lostImageLoads && System.nanoTime() < until) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+                Thread.sleep(10)
+            }
+        }
+        // More than before: those are lost too. Fewer: a load counted as lost did land after all (it can't go below 0).
+        lostImageLoads = count.get().coerceAtLeast(0)
+        return lostImageLoads
+    }
+
+    /**
      * Runs the case until it has settled, then lays [view] out at [w] x [h] again: the window's own pass, which runs
      * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
      * at that height the page's bottom would stay black. The kiosk has no system bars.
      */
-    /**
-     * The picture loads in flight when this render started ([VitroCardContext.pendingImageLoads] is one count for the
-     * whole test process). A load an earlier test started and didn't wait for is never counted down: it hands its
-     * picture back through the main looper, and Robolectric drops a test's pending main-looper messages when the test
-     * ends. So [settle] waits for the loads this render started, not for the count to reach 0, or one test that left a
-     * load behind times out every parity render after it (CI, exp/vitro run 47094986531: FontViewsTest and three
-     * ParityHarnessSelfTest renders, "1 image … still pending after 10000 ms", each passing on its own).
-     */
-    private var imagesAtStart = 0
-
     private fun settle(view: View, ref: ParityReference?, w: Int, h: Int) {
         repeat(8) { step(view) }
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a

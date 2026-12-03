@@ -470,19 +470,45 @@ class ParityHarnessSelfTest {
     @Test
     fun aPictureLoadAnEarlierTestLeftBehindDoesntHoldUpARender() {
         // An earlier test's load whose answer Robolectric dropped with that test's looper: the shared count stays one up.
-        val leaked = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads
-        leaked.incrementAndGet()
+        val count = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads
+        val landing = ParityRenderer.landingMs
+        ParityRenderer.landingMs = 3_000
+        count.incrementAndGet()
         try {
-            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
-            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
-            val tile = ParityCase.parse("t", JSONObject().put("card", JSONObject().put("type", "tile").put("entity", "sensor.x")))
-            // Settles on its own loads (none), not on the count reaching 0, which it never would.
-            val render = ParityRenderer(activity, frame, root, null).render(tile, null)
-            assertTrue(render.slots.isNotEmpty())
+            // The first render waits the landing time for it, then counts it lost; the next doesn't wait again.
+            val t1 = System.nanoTime()
+            tileRender()
+            assertTrue("the first render waited for it to land", (System.nanoTime() - t1) / 1_000_000 >= 3_000)
+            assertEquals(count.get(), ParityRenderer.lostImageLoads)
+            val t0 = System.nanoTime()
+            tileRender()
+            assertTrue("a lost load is waited for once", (System.nanoTime() - t0) / 1_000_000 < 3_000)
         } finally {
-            leaked.decrementAndGet()
+            count.decrementAndGet()
+            ParityRenderer.landingMs = landing
         }
+    }
+
+    @Test
+    fun aPictureLoadStillInFlightWhenARenderStartsLandsBeforeItsFloorIsTaken() {
+        // A load an earlier case started, still on the image pool: it lands through this render's main looper. The floor
+        // is taken after it lands, so its count-down can't stand in for one of this render's own pictures.
+        val count = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads
+        count.incrementAndGet()
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread { Thread.sleep(400); main.post { count.decrementAndGet() } }.start()
+        val t0 = System.nanoTime()
+        tileRender()
+        assertTrue("the render waited for the load to land", (System.nanoTime() - t0) / 1_000_000 >= 400)
+        assertEquals(0, ParityRenderer.lostImageLoads)
+    }
+
+    private fun tileRender(): VitroRender {
+        org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val tile = ParityCase.parse("t", JSONObject().put("card", JSONObject().put("type", "tile").put("entity", "sensor.x")))
+        return ParityRenderer(activity, frame, root, null).render(tile, null).also { assertTrue(it.slots.isNotEmpty()) }
     }
 
     @Test
