@@ -51,6 +51,9 @@ grep -qE '^[0-9a-f]{64}$' "$HERE/glassworks_bundle.pub" || { echo "$HERE/glasswo
 KEYS="$FRAME_AGENT/glassworks_bundle.keys"
 python3 -c 'import re, sys; sys.exit(not re.fullmatch(r"([0-9a-f]{64} [0-9a-f]{64}\n){1,4}", open(sys.argv[1]).read()))' "$KEYS" ||
   { echo "$KEYS is not a keyring (1 to 4 lines of '<ed25519 hex> <slh-dsa hex>')"; exit 1; }
+# With the keyring the loader runs `glassworks_verify --hybrid`: an Ed25519-only build would refuse every bundle.
+grep -qaF -- --hybrid "$HERE/out/s1kiosk_verify" ||
+  { echo "$HERE/out/s1kiosk_verify is the Ed25519-only verifier: rebuild it with frames/aqara-s1-plus/tools/root/build-verify.sh"; exit 1; }
 [ "$(head -c 8 "$IN")" = "ANDROID!" ] || { echo "$IN is not an Android boot image"; exit 1; }
 
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
