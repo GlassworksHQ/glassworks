@@ -304,6 +304,7 @@ export function Picker() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const detailsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const catalogRef = useRef<HTMLDivElement | null>(null);
   const wasSheetOpenRef = useRef(false);
 
   useEffect(() => {
@@ -357,7 +358,9 @@ export function Picker() {
 
   useEffect(() => {
     if (wasSheetOpenRef.current && !mobileSheetOpen) {
-      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : detailsBtnRef.current;
+      const target = (returnFocusRef.current?.isConnected ? returnFocusRef.current : null)
+        ?? (detailsBtnRef.current?.isConnected ? detailsBtnRef.current : null)
+        ?? catalogRef.current?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]');
       target?.focus();
     }
     wasSheetOpenRef.current = mobileSheetOpen;
@@ -426,7 +429,7 @@ export function Picker() {
           </div>
 
           <div className={p.split}>
-            <div className={p.catalog}>
+            <div className={p.catalog} ref={catalogRef}>
               <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label="Ready to install" className={p.catalog}>
                 {fullFrames.length > 0 && (
                   <>

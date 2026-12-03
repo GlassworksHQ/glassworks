@@ -197,9 +197,16 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(within(rail).getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
   });
 
-  it('on narrow viewports: ignores synthetic arrow-key clicks, opens on pointer click or Details, and restores focus on close', () => {
+  it('on narrow viewports: ignores synthetic arrow-key clicks, opens on pointer click or Details, and restores focus on close or resize', () => {
     const prev = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('980px'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+    let isNarrow = true;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((q: string) => ({
+      get matches() { return q.includes('980px') ? isNarrow : false; },
+      media: q,
+      addEventListener(_: string, fn: () => void) { if (q.includes('980px')) listeners.add(fn); },
+      removeEventListener(_: string, fn: () => void) { listeners.delete(fn); },
+    })) as never;
     try {
       render(<Picker />);
       expect(screen.queryByRole('complementary', { name: 'Selected panel' })).toBeNull();
@@ -229,6 +236,16 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
       fireEvent.click(within(detailsDialog).getByRole('button', { name: 'Close' }));
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.activeElement).toBe(detailsBtn);
+
+      // Widening past 980px while Details sheet is open unmounts Details and falls back to the checked radio
+      fireEvent.click(detailsBtn);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      act(() => {
+        isNarrow = false;
+        for (const fn of listeners) fn();
+      });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(mirrorRadio);
     } finally {
       window.matchMedia = prev;
     }
