@@ -115,10 +115,15 @@ def lines_and_frames(frames):
     frame_rel = {}
     for fid in sorted(frames):
         fr = (frames[fid].get('release') or {}).get('frame')
+        caps = set(((frames[fid].get('agent') or {}).get('capabilities')) or ())
+        if 'frame-bundle' in caps and (not fr or fr.get('bundle') != 'signed'):
+            raise PlanError(f'{fid}: agent.capabilities declares frame-bundle without a signed release.frame')
         if not fr:
             continue
         if fr.get('bundle') not in BUNDLES:
             raise PlanError(f'{fid}: release.frame.bundle must be one of {", ".join(BUNDLES)}')
+        if fr['bundle'] == 'signed' and 'frame-bundle' not in caps:
+            raise PlanError(f'{fid}: release.frame.bundle is signed, but agent.capabilities lacks frame-bundle')
         for k in ('title', 'changelog'):
             if not fr.get(k):
                 raise PlanError(f'{fid}: release.frame has no {k}')
