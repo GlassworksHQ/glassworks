@@ -937,7 +937,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
                 val x = when (justify) {
                     "flex-start", "start", "left" -> pl
                     "flex-end", "end", "right" -> w - pr - c.measuredWidth
-                    else -> pl + (w - pl - pr - c.measuredWidth) / 2
+                    // GeckoView halves the free room in app units and snaps the icon to the nearest device px, a half
+                    // going right: a 50 px icon (75 device px) in a 324 px card at 1.5x, 484 px inside its borders
+                    // (1 px each, floored), is 204.5 px in and drawn at 205, where halving whole px put it at 204, a px
+                    // left of HA's at 324 and 672 (#1436). Across only: GeckoView puts the cell's top a fraction of a
+                    // px down (the card's `4%` padding), so the same rounding down the card isn't known to hold.
+                    else -> pl + GeckoSnap.snap(GeckoSnap.au((w - pl - pr - c.measuredWidth).toFloat(), ctx.dp) / 2, ctx.dp)
                 }
                 val y = when (alignItems) {
                     "flex-start", "start" -> pt
