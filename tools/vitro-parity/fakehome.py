@@ -1150,10 +1150,17 @@ def still_video_args(still_path):
     """ffmpeg's arguments for an HLS loop of one picture, as camera.py's streams are made (H.264 main, fMP4 segments of
     camera.SEGMENT_S, no B-frames, bitexact, one thread), with every frame an IDR at one fixed quantizer: each frame
     is coded alone from the same picture, so each decodes to the same pixels. With P-frames, each would refine the
-    last a little, and the picture would change within each segment. Even sides, as yuv420p needs."""
+    last a little, and the picture would change within each segment.
+
+    Its width is the picture's, up to a multiple of 64, and its height keeps the picture's shape (even, as yuv420p
+    needs): GeckoView on the API 29 emulator showed a 480 px wide video (camera.png's) about 7% too wide, anchored at
+    its left edge (the building at 201-472 px of a 631 px card where the picture puts it at 189-442), and the same
+    picture at 512 x 288 where it belongs (local device runs, 2026-12-02, picture-glance-camera-live: SSIM -0.25 to
+    0.97 at 498 px). A panel's own decoder doesn't do that; a still that needs no padding to the decoder's 64 px
+    alignment keeps the emulator's out of the comparison."""
     import camera
     return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(camera.FPS), "-i", still_path,
-            "-t", str(STILL_LOOP_S), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+            "-t", str(STILL_LOOP_S), "-vf", "scale=ceil(iw/64)*64:-2,format=yuv420p",
             "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-bf", "0",
             "-g", "1", "-keyint_min", "1", "-sc_threshold", "0", "-qp", "18",
             "-threads", "1", "-x264-params", "threads=1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
