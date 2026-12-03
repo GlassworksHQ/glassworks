@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -58,7 +57,8 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }.apply { orientation = LinearLayout.VERTICAL; unclip() }
         if (textOnly) unclip()
         if (hasHeader) {
-            col.addView(TextView(ctx.context).apply {
+            // ha-card's `h1.card-header`, as the glance card's: a word wider than the card stays whole ([CssBlockText]).
+            col.addView(CssBlockText(ctx.context).apply {
                 text = config.title
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f * ctx.dp)
                 setTextColor(ctx.theme.primaryTextColor)

@@ -177,6 +177,34 @@ class StateControlCardsTest {
     }
 
     @Test
+    fun aLightCardTallerThanItsContentCentersTheDialAndName() {
+        // x-census-horizontal-stack-lights-icon-name at w150 (#1438): a horizontal stack makes "Sofa" as tall as the
+        // two-line "Dining table" beside it. hui-light-card's `.content` is a column with `justify-content: center` in a
+        // card of `height: 100%`, so the dial and the name sit half the difference lower; Vitro had them at the top.
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "on", dimmable + mapOf("brightness" to 128, "friendly_name" to "Desk")))
+        val ctx = context(store)
+        val card = LightCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk", "name": "Sofa"}""")))
+        val width = View.MeasureSpec.makeMeasureSpec(ctx.px(71f), View.MeasureSpec.EXACTLY)
+        card.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val natural = card.measuredHeight
+        val dial = all(card).filterIsInstance<BrightnessDialView>().single()
+        fun topInCard(v: View): Int {
+            var y = 0
+            var at: View = v
+            while (at !== card) { y += at.top; at = at.parent as View }
+            return y
+        }
+        card.layout(0, 0, card.measuredWidth, natural)
+        val dialTop = topInCard(dial)
+        val extra = ctx.px(40f)
+        card.measure(width, View.MeasureSpec.makeMeasureSpec(natural + extra, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, natural + extra)
+        assertEquals(natural + extra, card.height)
+        assertEquals("the content moves down half the extra height", dialTop + extra / 2, topInCard(dial))
+    }
+
+    @Test
     fun theLightDialRunsOneToAHundredOnEveryPath() {
         // HA's ha-control-circular-slider for the light: min 1, max 100. A quarter sweep is 26 %, the start 1 %.
         assertEquals(26, BrightnessDialView.percentAt(0.25f))
