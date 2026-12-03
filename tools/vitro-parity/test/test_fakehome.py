@@ -362,6 +362,26 @@ class Home(unittest.TestCase):
         self.assertEqual([r["state"] for r in rows], ["20.0", "21.0", "21.5"])
         self.assertNotIn("entity_id", rows[1])
 
+    def test_rest_history_as_apexcharts_reads_it(self):
+        # apexcharts-card asks for full state objects (no minimal_response or no_attributes) with
+        # significant_changes_only=0, and with skip_initial_state when it extends a cached history.
+        self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
+                   "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})
+        start = H.iso(H.NOW - 86400).replace("+00:00", "Z")
+        q = {"filter_entity_id": ["sensor.t"], "end_time": [H.iso(H.NOW)], "significant_changes_only": ["0"]}
+        rows = json.loads(H.http_get(f"/api/history/period/{start}", q)[1])[0]
+        self.assertEqual([r["state"] for r in rows], ["20.0", "21.0", "21.5"])
+        self.assertTrue(all(r["entity_id"] == "sensor.t" and r["attributes"]["unit_of_measurement"] == "°C"
+                            and r["last_updated"] == r["last_changed"] for r in rows))
+        self.assertEqual(rows[0]["last_changed"], H.iso(H.NOW - 86400))
+        # skip_initial_state leaves out the state held at the start, and keeps every change after it.
+        skipped = json.loads(H.http_get(f"/api/history/period/{start}", {**q, "skip_initial_state": [""]})[1])[0]
+        self.assertEqual(skipped, rows[1:])
+        # An entity with no series whose last change is inside the window keeps that change.
+        self.case({"states": {"sensor.u": {"state": "3", "last_changed": "-5m", "attributes": {}}}})
+        only = json.loads(H.http_get(f"/api/history/period/{start}", {"filter_entity_id": ["sensor.u"], "skip_initial_state": [""]})[1])[0]
+        self.assertEqual([r["state"] for r in only], ["3"])
+
     def test_a_series_is_the_one_timeline_of_state_history_and_statistics(self):
         # The fixture's own state and time say otherwise: the series wins, for the live state too.
         self.case({"states": {"sensor.p": {"state": "999", "last_changed": "-5h", "attributes": {"state_class": "measurement"}},
@@ -805,7 +825,7 @@ class Corpus(unittest.TestCase):
                         query = {"filter_entity_id": [",".join(req["entity_ids"])]}
                         if req.get("end_time"):
                             query["end_time"] = [req["end_time"]]
-                        for flag in ("minimal_response", "no_attributes"):
+                        for flag in ("minimal_response", "no_attributes", "skip_initial_state"):
                             if req.get(flag):
                                 query[flag] = [""]
                         code, body, _ = H.http_get(f"/api/history/period/{req['start_time']}", query)

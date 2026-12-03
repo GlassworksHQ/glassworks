@@ -7620,6 +7620,8 @@ apexcharts-card stays as the census found it: 87 configs, all to an island, 82 o
 dashboards, in 62 shapes. The most common shape has 6 configs (`apex_config`, `graph_span`, `grid_options`, `header`,
 `series`, `yaxis`). None is drawable until it's pinned.
 
+On the maintainer's call later the same day, apexcharts-card v2.2.3 is pinned too (MIT; its ApexCharts 5.3.3 used under ApexCharts' free tier, for test references only, never redistributed), and `combos.py` rebuilt its 13 most common shapes (`x-census-apexcharts-card-*`, 33 of its 87 configs; with its 5 configs inside containers counted on their own, `rank` finds 67 shapes) on the fake's REST history, which now honors `skip_initial_state`, and its 5-minute statistics, with the capture dropping the card's IndexedDB cache before each load; all 13 route to an island (`ParityRoutesDumpTest`, **verified** 2026-12-02), and their references are **untested** until the corpus host captures them.
+
 From button-card's shapes, the cases take the 13 most common native ones (5 or more configs each) and the 7 most common
 island ones that don't name a missing template, including the JavaScript-template idioms of the sample. Those are
 `state` rules with `operator: template` and a JavaScript tap action, JavaScript card styles, a JavaScript icon and icon

@@ -40,7 +40,8 @@ ROWLISTS = ("entities", "chips", "features", "elements", "badges")
 # The community cards the harness can draw (tools/vitro-parity/cards.json's Lovelace resources).
 PINNED = ("custom:mushroom-", "custom:stack-in-card", "custom:layout-card", "custom:auto-entities", "custom:mini-graph-card",
           "custom:mini-media-player", "custom:bubble-card", "custom:vertical-stack-in-card", "custom:bar-card",
-          "custom:clock-weather-card", "custom:modern-circular-gauge", "custom:button-card")
+          "custom:clock-weather-card", "custom:modern-circular-gauge", "custom:button-card",
+          "custom:apexcharts-card")
 BUTTON_CARD = "custom:button-card"
 JS = re.compile(r"^\s*\[\[\[.*\]\]\]\s*$", re.S)
 

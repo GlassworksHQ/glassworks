@@ -1,0 +1,63 @@
+{
+ "title": "Census shape: a titled 6-hour line chart of one sensor, nothing else set (3 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "header": {
+   "show": true,
+   "title": "Heat pump"
+  },
+  "graph_span": "6h",
+  "series": [
+   {
+    "entity": "sensor.house_heat_pump_power"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_heat_pump_power": {
+    "state": "464",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Heat Pump Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Heat Pump Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_heat_pump_power": {
+    "wave": {
+     "min": 300,
+     "max": 2100,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 5.2
+    }
+   }
+  }
+ }
+}

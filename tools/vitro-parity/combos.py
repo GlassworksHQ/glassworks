@@ -231,6 +231,28 @@ HELPERS = {
     "sensor.house_humidity": ("72", {"state_class": "measurement", "unit_of_measurement": "%", "device_class": "humidity"}, "-3m", "Humidity"),
     "sensor.house_watering_minutes": ("14", {"state_class": "measurement", "unit_of_measurement": "min", "icon": "mdi:sprinkler"}, "-5h", "Watering Minutes"),
 }
+# The apexcharts-card shapes' series (power, price, network, voltage and per-room energy sensors), on the same House
+# device. A graphed one gets a history series (_wave), which sets its state.
+_W = {"state_class": "measurement", "unit_of_measurement": "W", "device_class": "power"}
+_KWH = {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy"}
+_V = {"state_class": "measurement", "unit_of_measurement": "V", "device_class": "voltage"}
+_MBIT = {"state_class": "measurement", "unit_of_measurement": "Mbit/s", "device_class": "data_rate"}
+HELPERS.update({
+    "sensor.house_solar_power": ("0", dict(_W), "-1m", "Solar Power"),
+    "sensor.house_grid_power": ("0", dict(_W), "-1m", "Grid Power"),
+    "sensor.house_battery_power": ("0", dict(_W), "-1m", "Battery Power"),
+    "sensor.house_heat_pump_power": ("0", dict(_W), "-1m", "Heat Pump Power"),
+    "sensor.house_download_speed": ("0", dict(_MBIT), "-1m", "Download Speed"),
+    "sensor.house_upload_speed": ("0", dict(_MBIT), "-1m", "Upload Speed"),
+    "sensor.house_phase_1_voltage": ("231.4", dict(_V), "-1m", "Phase 1 Voltage"),
+    "sensor.house_phase_2_voltage": ("229.8", dict(_V), "-1m", "Phase 2 Voltage"),
+    "sensor.house_phase_3_voltage": ("233.1", dict(_V), "-1m", "Phase 3 Voltage"),
+    "sensor.house_kitchen_energy": ("3.42", dict(_KWH), "-4m", "Kitchen Energy"),
+    "sensor.house_laundry_energy": ("2.17", dict(_KWH), "-9m", "Laundry Energy"),
+    "sensor.house_office_energy": ("1.36", dict(_KWH), "-6m", "Office Energy"),
+    "sensor.house_heating_energy": ("6.85", dict(_KWH), "-2m", "Heating Energy"),
+    "sensor.house_lighting_energy": ("0.94", dict(_KWH), "-12m", "Lighting Energy"),
+})
 CAMERA = "camera.porch"
 CAMERA_STATE = {"state": "idle", "last_changed": "-6h", "attributes": {
     "friendly_name": "Porch Camera", "supported_features": 0, "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}
@@ -818,10 +840,125 @@ def census_button_cards():
     ]
 
 
+# apexcharts-card (pinned in cards.json since v2.2.3). Vitro hands every config of it to an island (it has no native
+# apex chart), so each case draws its island for real. The series are the House sensors' made-up history and statistics.
+SOLAR, GRID, HOME_BATTERY, HEAT_PUMP = (f"sensor.house_{x}_power" for x in ("solar", "grid", "battery", "heat_pump"))
+DOWN, UP = "sensor.house_download_speed", "sensor.house_upload_speed"
+PHASES = [f"sensor.house_phase_{n}_voltage" for n in (1, 2, 3)]
+ROOMS_KWH = [f"sensor.house_{x}_energy" for x in ("kitchen", "laundry", "office", "heating", "lighting")]
+POWER_WAVES = {SOLAR: (0, 3400, 1.1), GRID: (-1800, 2600, 4.0), HOME_BATTERY: (-1500, 1500, 2.3), HEAT_PUMP: (300, 2100, 5.2)}
+
+
+def _apex(**o):
+    return dict({"type": "custom:apexcharts-card"}, **o)
+
+
+def _power_fixture(*eids, step="5m"):
+    """The House power sensors [eids], each with a day of made-up history (W)."""
+    fx = _census_fixture([], list(eids))
+    for e in eids:
+        lo, hi, phase = POWER_WAVES[e]
+        _wave(fx, e, lo, hi, step=step, decimals=0, phase=phase)
+    return fx
+
+
+def _kw(e, name, color):
+    """A power series drawn in kW, averaged by 5 minutes, as the sample's most common shape draws its series."""
+    return {"entity": e, "name": name, "unit": "kW", "stroke_width": 2, "curve": "straight",
+            "transform": "return x === null ? null : Number(x) / 1000;", "group_by": {"func": "avg", "duration": "5min"}, "color": color}
+
+
+def _area(e, name, color, kind, opacity=None, transform=None):
+    """A series of the annotated day chart: smoothed, averaged by 10 minutes, not drawn past its last point."""
+    return {"entity": e, "name": name, "type": kind, **({"transform": transform} if transform else {}), "color": color, "curve": "smooth",
+            "stroke_width": 2, **({"opacity": opacity} if opacity is not None else {}), "extend_to": False,
+            "group_by": {"func": "avg", "duration": "10min"}}
+
+
+def census_apexcharts():
+    """(slug, configs, dashboards, what, card, fixture): the census sample's most common apexcharts-card shapes (tools/
+    vitro-census/shapes.py rank --route island --card custom:apexcharts-card), every one with 2 or more configs, then
+    single configs for keys the sample uses that those leave out: `statistics`, `stacked` (alone and in the minimal
+    layout) and `all_series_config`. All go to an island."""
+    return [
+        ("apexcharts-card-power-kw-chrome", 6, 1, "a 2-hour line chart of three power sensors in kW, averaged by 5 minutes, its legend and toolbar set by apex_config",
+         _apex(header={"show": True, "title": "Power flow"}, graph_span="2h",
+               series=[_kw(SOLAR, "Solar", "rgb(240, 180, 40)"), _kw(GRID, "Grid", "rgb(70, 130, 220)"), _kw(HOME_BATTERY, "Battery", "rgb(60, 170, 110)")],
+               yaxis=[{"decimals": 1, "apex_config": {"title": {"text": "kW"}}}], grid_options={"columns": "full", "rows": "auto"},
+               apex_config={"chart": {"fontFamily": "inherit", "toolbar": {"show": False}},
+                            "legend": {"show": True, "position": "bottom", "fontSize": "12px"}}),
+         _power_fixture(SOLAR, GRID, HOME_BATTERY)),
+        ("apexcharts-card-pie-energy", 5, 2, "a pie of five rooms' energy, its states left out of the header",
+         _apex(header={"show": True, "title": "Energy by room", "show_states": False}, chart_type="pie",
+               series=[{"entity": e, "name": n, "float_precision": 2} for e, n in zip(ROOMS_KWH, ("Kitchen", "Laundry", "Office", "Heating", "Lighting"))]),
+         _census_fixture([], ROOMS_KWH)),
+        ("apexcharts-card-radialbar-voltage-colorized", 3, 1, "a radial bar of three phase voltages between set bounds, their states colored in the header",
+         _apex(chart_type="radialBar", header={"colorize_states": True, "show": True, "show_states": True, "title": "Mains voltage"},
+               series=[{"entity": e, "max": 245, "min": 215, "name": f"Phase {n}"} for n, e in enumerate(PHASES, 1)]),
+         _census_fixture([], PHASES)),
+        ("apexcharts-card-boolean-5min-delay", 3, 1, "a 5-minute chart of an on/off helper turned into 1 and 0, drawn after a delay",
+         _apex(update_delay="3s", graph_span="5min", series=[{"entity": GUEST, "transform": "return x === 'on' ? 1 : 0;"}]),
+         _timeline(_census_fixture([], [GUEST]), GUEST, ("-30m", "off"), ("-4m", "on"), ("-150s", "off"), ("-70s", "on"))),
+        ("apexcharts-card-color-threshold-header", 3, 1, "a 30-minute chart colored by thresholds, its header state colored by the same thresholds",
+         _apex(graph_span="30min", header={"show": True, "show_states": True, "colorize_states": True}, experimental={"color_threshold": True},
+               series=[{"entity": TEMP, "transform": "return x - 2;", "show": {"header_color_threshold": True}, "color_threshold": [
+                   {"value": 16, "color": "rgb(40, 110, 200)", "opacity": 0}, {"value": 18, "color": "rgb(40, 170, 120)"},
+                   {"value": 20, "color": "rgb(230, 170, 30)"}, {"value": 22, "color": "rgb(210, 60, 50)"}]}]),
+         _wave(_census_fixture([("sensor", "temperature")]), TEMP, 19.6, 23.4, step="1m", decimals=2, phase=2.6)),
+        ("apexcharts-card-line-title", 3, 2, "a titled 6-hour line chart of one sensor, nothing else set",
+         _apex(header={"show": True, "title": "Heat pump"}, graph_span="6h", series=[{"entity": HEAT_PUMP}]),
+         _power_fixture(HEAT_PUMP)),
+        ("apexcharts-card-day-power-annotated", 2, 1, "a tall chart of today from midnight, power as areas and lines, with a now marker, a zero line and apex_config for its fill, grid, stroke and tooltip",
+         _apex(grid_options={"columns": "full", "rows": 8}, header={"show": True, "title": "Today", "show_states": True, "colorize_states": True},
+               graph_span="24h", span={"start": "day"}, now={"show": True, "label": "Now"}, update_interval="1min",
+               yaxis=[{"id": "power", "decimals": 0, "apex_config": {"title": {"text": "Power (W)"}}}],
+               apex_config={"chart": {"height": 430, "toolbar": {"show": True}, "zoom": {"enabled": True}}, "dataLabels": {"enabled": False},
+                            "stroke": {"curve": "smooth"}, "grid": {"strokeDashArray": 4}, "fill": {"type": "solid"}, "legend": {"show": True},
+                            "tooltip": {"shared": True, "intersect": False},
+                            "annotations": {"yaxis": [{"y": 0, "borderWidth": 2, "strokeDashArray": 0, "label": {"show": False}}]}},
+               series=[_area(SOLAR, "Solar", "rgb(240, 180, 40)", "area", opacity=0.24), _area(GRID, "Grid", "rgb(70, 130, 220)", "area", opacity=0.3),
+                       _area(HOME_BATTERY, "Battery", "rgb(60, 170, 110)", "line", transform="return -x;"),
+                       _area(HEAT_PUMP, "Heat pump", "rgb(200, 80, 160)", "line")]),
+         _power_fixture(SOLAR, GRID, HOME_BATTERY, HEAT_PUMP)),
+        ("apexcharts-card-donut-title", 2, 1, "a titled donut of two network speeds, one labeled in percent",
+         _apex(chart_type="donut", header={"show": True, "title": "Network"},
+               series=[{"entity": DOWN, "unit": "Mbit/s", "show": {"datalabels": "percent"}}, {"entity": UP}]),
+         _census_fixture([], [DOWN, UP])),
+        ("apexcharts-card-offset-states", 2, 1, "an hour of a sensor next to the same sensor an hour earlier, both states in the header",
+         _apex(graph_span="1h", header={"show": True, "show_states": True},
+               series=[{"entity": TEMP, "name": "Now"}, {"entity": TEMP, "name": "An hour ago", "offset": "-1h", "show": {"offset_in_name": False}}]),
+         _wave(_census_fixture([("sensor", "temperature")]), TEMP, 19.6, 23.4, step="2m", decimals=2, phase=0.9)),
+        # Single configs, for keys the shapes above leave out.
+        ("apexcharts-card-statistics-mean-column", 1, 1, "a day of a sensor's 5-minute mean statistics as columns, next to another's history as a line, uncached",
+         _apex(cache=False, graph_span="1d", header={"show": True, "title": "Heat pump", "show_states": True,
+                                                    "title_actions": {"tap_action": {"action": "more-info", "entity": HEAT_PUMP}}},
+               all_series_config={"stroke_width": 1},
+               series=[{"entity": HEAT_PUMP, "type": "column", "statistics": {"type": "mean", "period": "5minute"}}, {"entity": GRID}]),
+         _power_fixture(HEAT_PUMP, GRID)),
+        ("apexcharts-card-stacked-colorized", 1, 1, "a 12-hour stacked line chart of three power sensors averaged by 2 minutes, their states colored in the header",
+         _apex(chart_type="line", graph_span="12h", header={"colorize_states": True, "show": True, "show_states": True, "title": "Stacked"},
+               stacked=True, series=[{"entity": e, "group_by": {"duration": "2m", "func": "avg"}, "name": n, "stroke_width": 3}
+                                     for e, n in ((SOLAR, "Solar"), (GRID, "Grid"), (HEAT_PUMP, "Heat pump"))]),
+         _power_fixture(SOLAR, GRID, HEAT_PUMP, step="2m")),
+        ("apexcharts-card-minimal-stacked-areas", 1, 1, "a minimal 15-minute chart of two network speeds as stacked areas, its header floating over it",
+         _apex(stacked=True, series=[{"entity": DOWN, "name": "Down", "unit": "Mbit/s", "type": "area", "curve": "smooth"},
+                                     {"entity": UP, "name": "Up", "type": "area", "stroke_width": 20}],
+               graph_span="15min", cache=True, layout="minimal", header={"floating": True}),
+         _wave(_wave(_census_fixture([], [DOWN, UP]), DOWN, 40, 310, period="20m", step="30s", decimals=1, phase=1.7),
+               UP, 4, 38, period="15m", step="30s", decimals=1, phase=0.6)),
+        ("apexcharts-card-all-series-columns", 1, 1, "an hour of two sensors as columns set once for all series, one grouped by its last value, one by its first starting from the last",
+         _apex(graph_span="1h", all_series_config={"type": "column"},
+               series=[{"entity": SOLAR, "name": "Solar", "group_by": {"func": "last", "duration": "10min"}},
+                       {"entity": GRID, "name": "Grid", "group_by": {"func": "first", "duration": "10min", "start_with_last": True}}]),
+         _power_fixture(SOLAR, GRID)),
+    ]
+
+
 def census_cases():
     out = {}
     shapes = [(s + (None,), False) for s in census_shapes()] + [(s + (None,), True) for s in census_islands()] + \
-        [((slug, n, dash, what, card, fx, tpl), islands) for slug, n, dash, what, card, fx, islands, tpl in census_button_cards()]
+        [((slug, n, dash, what, card, fx, tpl), islands) for slug, n, dash, what, card, fx, islands, tpl in census_button_cards()] + \
+        [(s + (None,), True) for s in census_apexcharts()]
     for (slug, n, dash, what, card, fx, templates), islands in shapes:
         # A refresh writes no reference while a stateful entity is in another state (sensors and the camera aside).
         expect = {e: s["state"] for e, s in fx.get("states", {}).items()

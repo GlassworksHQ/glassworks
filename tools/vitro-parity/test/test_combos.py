@@ -53,7 +53,8 @@ class CombosTest(unittest.TestCase):
         self.assertNotIn("/api/", text)
 
     def test_the_census_island_shapes_draw_their_islands(self):
-        islands = {f"x-census-{s[0]}" for s in C.census_islands()} | {f"x-census-{s[0]}" for s in C.census_button_cards() if s[6]}
+        islands = {f"x-census-{s[0]}" for s in C.census_islands()} | {f"x-census-{s[0]}" for s in C.census_button_cards() if s[6]} | \
+            {f"x-census-{s[0]}" for s in C.census_apexcharts()}
         self.assertGreaterEqual(len(islands), 20)
         cases = C.with_routes(C.census_cases(), None)
         for cid, case in cases.items():
@@ -63,9 +64,10 @@ class CombosTest(unittest.TestCase):
                 self.assertEqual(case.get("route"), "island", f"{cid}: run ParityRoutesDumpTest, then combos.py --routes")
         types = {t for cid in islands for t in re.findall(r'"type": "(custom:[^"]+)"', json.dumps(cases[cid]["card"]))}
         self.assertLessEqual({"custom:mushroom-template-card", "custom:mini-graph-card", "custom:mini-media-player", "custom:bar-card",
-                              "custom:bubble-card"}, types)
+                              "custom:bubble-card", "custom:apexcharts-card"}, types)
         # The capture's scrub refuses hex that could be part of a MAC, so the rebuilt shapes' colors are digits only.
-        added = json.dumps([s[4] for s in C.census_shapes_2() + C.census_islands()] + [[s[4], s[7]] for s in C.census_button_cards()])
+        added = json.dumps([s[4] for s in C.census_shapes_2() + C.census_islands() + C.census_apexcharts()] +
+                           [[s[4], s[7]] for s in C.census_button_cards()])
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b", added), re.findall(r"#[0-9]{3,8}\b", added))
 
     def test_the_census_button_cards_route_as_their_shapes_and_bring_their_templates(self):
@@ -91,6 +93,31 @@ class CombosTest(unittest.TestCase):
         for case in cases.values():
             for name, t in case.get("button_card_templates", {}).items():
                 self.assertEqual(seen.setdefault(name, t), t, name)
+
+    def test_the_census_apexcharts_shapes_draw_from_the_fixtures_series(self):
+        rows = C.census_apexcharts()
+        self.assertTrue(10 <= len(rows) <= 15, len(rows))
+        cases = C.with_routes(C.census_cases(), None)
+        stats = 0
+        for slug, _n, _dash, _what, card, fx, in rows:
+            case = cases[f"x-census-{slug}"]
+            self.assertEqual(card["type"], "custom:apexcharts-card", slug)
+            self.assertTrue(case["islands"], slug)
+            self.assertEqual(case.get("route"), "island", f"{slug}: run ParityRoutesDumpTest, then combos.py --routes")
+            for s in card["series"]:
+                e = s["entity"]
+                self.assertIn(e, fx["states"], f"{slug}: {e}")
+                # A chart over time draws the entity's history: a series in the fixture, not one flat state. A pie,
+                # donut or radial bar shows each entity's state alone.
+                if card.get("chart_type", "line") in ("line", "scatter"):
+                    self.assertIn(e, fx.get("history", {}), f"{slug}: {e} has no history series")
+                if "statistics" in s:
+                    stats += 1
+                    self.assertIn(fx["states"][e]["attributes"].get("state_class"), ("measurement", "total", "total_increasing"), slug)
+            # Made-up names only: the House helpers and the matrix's entities.
+            self.assertTrue(all(e.startswith(("sensor.house_", "input_boolean.house_")) or e in (C.TEMP, C.POWER)
+                                for e in fx["states"]), slug)
+        self.assertGreaterEqual(stats, 1, "a shape draws the recorder's statistics")
 
     def test_the_dashboards_run_on_every_frame(self):
         for cid, case in C.dashboard_cases().items():

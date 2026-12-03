@@ -61,3 +61,17 @@ x-census-button-card-picture-background-no-name
 x-census-button-card-js-card-styles
 x-census-button-card-js-icon-styles-tooltip
 x-census-button-card-js-custom-field-html
+# apexcharts-card's census shapes, drawn in islands (docs/research/vitro-device-parity.md#pinning-button-card-and-its-census-shapes-2026-12-02)
+x-census-apexcharts-card-power-kw-chrome
+x-census-apexcharts-card-pie-energy
+x-census-apexcharts-card-radialbar-voltage-colorized
+x-census-apexcharts-card-boolean-5min-delay
+x-census-apexcharts-card-color-threshold-header
+x-census-apexcharts-card-line-title
+x-census-apexcharts-card-day-power-annotated
+x-census-apexcharts-card-donut-title
+x-census-apexcharts-card-offset-states
+x-census-apexcharts-card-statistics-mean-column
+x-census-apexcharts-card-stacked-colorized
+x-census-apexcharts-card-minimal-stacked-areas
+x-census-apexcharts-card-all-series-columns
