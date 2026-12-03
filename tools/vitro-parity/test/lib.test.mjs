@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
 import { denyPattern, scrubStates, scrubText } from '../lib/scrub.mjs';
+import { ANDROID_SANS_ALIASES, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
   assert.deepEqual(parseArgs(['capture', '--frames', 's1,tablet', '--root', '/tmp/x']), { cmd: 'capture', frames: 's1,tablet', root: '/tmp/x' });
@@ -476,4 +477,21 @@ test('keepCall keeps the user list only from the fake HA and only for a logbook 
   assert.equal(keepCall(users, true, { type: 'tile' }, 'binary_sensor.door'), true);
   assert.equal(keepCall(users, false, { type: 'tile' }, 'binary_sensor.door'), false);
   assert.equal(keepCall({ request: { type: 'history/stream' } }, false, { type: 'tile' }), true);
+});
+
+// An island page draws as a panel resolves its families: HA's Roboto under its own name and under each family Android
+// aliases to its sans, so ApexCharts' "Helvetica, Arial, sans-serif" measures Roboto, not the host's DejaVu Sans.
+test('islandFontFaces gives each Roboto weight as Roboto and as each Android sans alias', () => {
+  const read = (path) => Buffer.from(path);
+  const faces = islandFontFaces('/fonts', read);
+  assert.deepEqual(ANDROID_SANS_ALIASES, ['Arial', 'Helvetica', 'Tahoma', 'Verdana']);
+  assert.equal(faces.length, 4 * 5);
+  for (const family of ['Roboto', 'Arial', 'Helvetica', 'Tahoma', 'Verdana']) {
+    assert.deepEqual(faces.filter((f) => f.family === family).map((f) => [f.weight, Buffer.from(f.data, 'base64').toString()]), [
+      ['300', '/fonts/Roboto-Light.woff2'], ['400', '/fonts/Roboto-Regular.woff2'],
+      ['500', '/fonts/Roboto-Medium.woff2'], ['700', '/fonts/Roboto-Bold.woff2'],
+    ]);
+  }
+  // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
+  assert.deepEqual(islandFontFaces(null, read), []);
 });

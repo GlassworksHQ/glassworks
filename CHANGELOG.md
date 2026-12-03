@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
+  tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
+  hidden there too, since it only opens when a mouse hovers over the card.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller

@@ -204,3 +204,25 @@ test('the island draws HA\'s slider and icon button as HA does', { skip: !lib &&
     disabled: '0.5 not-allowed',
   });
 });
+
+// Web Awesome's wa-tooltip, which HA's frontend defines and button-card draws its `tooltip` in: closed, HA's takes no
+// room (its host is out of the flow) and draws no text. Undefined in the island, its text drew under the card's name
+// and the island was 22 px taller than HA's card (x-census-button-card-js-icon-styles-tooltip).
+test("the island's wa-tooltip takes no room and draws no text, as HA's closed tooltip", { skip: !lib && !required ? why : false }, async () => {
+  assert.ok(lib, why);
+  const r = await lib.probeIsland(ROOT, join(CASES, 'test-tooltip.json'), {
+    evaluate: `c => {
+      const card = c.shadowRoot.querySelector('ha-card');
+      const tip = c.shadowRoot.querySelector('wa-tooltip');
+      const with_ = card.getBoundingClientRect().height;
+      const range = document.createRange();
+      range.selectNodeContents(tip);
+      const textBoxes = range.getClientRects().length;
+      const position = getComputedStyle(tip).position;
+      tip.remove();
+      const without = card.getBoundingClientRect().height;
+      return { defined: !!customElements.get('wa-tooltip'), position, textBoxes, extra: with_ - without };
+    }`,
+  });
+  assert.deepEqual(r.evaluated, { defined: true, position: 'absolute', textBoxes: 0, extra: 0 });
+});
