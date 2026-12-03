@@ -146,6 +146,7 @@ class FrameInstaller(
         model.onPhase(a, FrameUpdateModel.Phase.RESTARTING, now(), "Frame $v is staged. Restarting the panel to finish")
         onChange()
         sleep(RESTART_NOTICE_MS) // Home Assistant's card and the Device page show it first
+        keepPqSig()
         stage.deleteRecursively() // the loader is done: it staged its own copy
         bundle.restart()
         sleep(RESTART_WAIT_MS)
@@ -178,6 +179,19 @@ class FrameInstaller(
         return "its bundle service is still running" to false
     }
 
+    /**
+     * The staged bundle's SLH-DSA signature (#1430), kept next to the staging dir as [KEPT_PQSIG]: loaders from before
+     * hybrid signing never copy `manifest.pqsig`, so the boot writer's keys mode takes it from here (with
+     * `glassworks_verify --copy`, and checks it) to carry the loaded bundle over to the loader that requires both. A
+     * bundle without one leaves none, so a kept signature always belongs to the bundle staged last.
+     */
+    private fun keepPqSig() {
+        val kept = File(stage.parentFile, KEPT_PQSIG)
+        val sig = File(stage, KEPT_PQSIG)
+        runCatching { if (sig.isFile) sig.copyTo(kept, overwrite = true) else kept.delete() }
+            .onFailure { log("cannot keep $KEPT_PQSIG: ${it.message}") }
+    }
+
     private fun expired(a: FrameUpdateModel.Attempt): Boolean {
         model.expire(now())?.let { why ->
             log("frame update $why")
@@ -196,6 +210,8 @@ class FrameInstaller(
     companion object {
         /** Where the zip downloads, in the app's files dir: apart from the staging dir the loader reads. */
         const val DOWNLOAD_DIR = "frame-update"
+        /** The staged bundle's `manifest.pqsig`, kept beside the staging dir for the boot writer (glassworks_bootwriter.sh). */
+        const val KEPT_PQSIG = "manifest.pqsig"
         const val APP_BUSY = "an app update is installing. Try again once it's done."
         const val SERVICE_BUSY = "the panel's bundle service is busy. Try again in a minute."
         const val NO_LOADER = "the panel's loader hasn't written its record. Try again after a restart."
