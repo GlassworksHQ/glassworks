@@ -276,15 +276,20 @@ class NeedsApp(Fixture):
     def test_alone_before_any_such_app_fails(self):
         self.sections(app=['1.1.0'], s1_frame=['1.1.0'])
         for released in ([], ['aqara-s1-plus-v1.0.9']):
-            p = self.plan('1.1.0', what='aqara-s1-plus:frame', released=released)
+            p = self.plan('1.1.0', what='aqara-s1-plus:frame', released=released, stable=released)
             self.assertEqual(['frames/aqara-s1-plus/v1.1.0: its bundle needs the aqara-s1-plus app 1.1.0 or later, and '
-                              'no such app is released or due in this run: release the app first, or both together'],
+                              'no such app is released (stable) or due in this run: release the app first, or both together'],
                              p['errors'], released)
 
     def test_alone_after_the_app_is_released_passes(self):
         self.sections(s1_frame=['1.1.1'])
-        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'], stable=['aqara-s1-plus-v1.1.0'])
         self.assertEqual([], p['errors'])
+
+    def test_alone_after_only_a_beta_of_the_app_fails(self):
+        self.sections(s1_frame=['1.1.1'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'])
+        self.assertTrue(any('released (stable)' in e for e in p['errors']))
         self.assertEqual({('frame', 'aqara-s1-plus')}, due(p))
 
     def test_with_an_app_too_old_fails(self):
