@@ -9,6 +9,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Ready for post-quantum frame updates.** The app installs frame updates that carry a post-quantum signature
+  alongside the current one. Frame updates from now on need this version of the app.
 - **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
   Aqara's apps with your Wi-Fi and settings. **Reset to Aqara factory settings** first brings back Aqara's apps and removes
   Glassworks when Android is running, then restores the original software and has the panel erase itself on its next

@@ -122,7 +122,7 @@ frame-agent/make-bundle.py --frame <id> --frame-version <v> --key ed25519.pem \
   --pq-key slh-dsa.pem --keyring glassworks_bundle.keys --out OUT --file ...
 ```
 
-Apps from before hybrid signing refuse a bundle zip that holds `manifest.pqsig`, because it isn't one of the files the manifest lists. Turn on hybrid signing in releases only after the app that accepts it has shipped.
+Apps from before hybrid signing refuse a bundle zip that holds `manifest.pqsig`, because it isn't one of the files the manifest lists. A frame's release signs both ways once its `frame.json` names a `keyring` (`release.frame.keyring`), so its changelog says which app version it needs.
 
 ## Running the tests
 

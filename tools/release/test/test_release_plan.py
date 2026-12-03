@@ -116,6 +116,19 @@ class TheRepoFrames(unittest.TestCase):
             self.assertTrue((ROOT / s1[k]).is_file(), s1[k])
         self.assertIn('Frame update', s1['note'])  # how panels install the zip: the summary says so
 
+    def test_the_s1_keyring_pairs_the_release_key_first(self):
+        # #1430: line 1 is the CI pair, so its Ed25519 half is the key every boot image already trusts.
+        s1 = self.frame_rel['aqara-s1-plus']
+        lines = (ROOT / s1['keyring']).read_text().splitlines()
+        self.assertTrue(1 <= len(lines) <= 4, 'glassworks_verify --hybrid takes 1 to 4 pairs')
+        for l in lines:
+            self.assertRegex(l, r'^[0-9a-f]{64} [0-9a-f]{64}$')
+        self.assertEqual((ROOT / s1['pubkey']).read_text().strip(), lines[0].split()[0])
+        self.assertEqual(len(lines), len({l.split()[1] for l in lines}), 'each pair has its own SLH-DSA key')
+        p = plan_mod.plan(ROOT, '1.2.3', dry_run=True)
+        item = next(i for i in p['items'] if (i['kind'], i['name']) == ('frame', 'aqara-s1-plus'))
+        self.assertEqual(s1['keyring'], item['keyring'])
+
     def test_the_mirror_names_where_kiln_sets_its_frame_version(self):
         mirror = self.frame_rel['lululemon-mirror']
         self.assertEqual(MIRROR_VERSION_FILE, mirror['versionFile'])

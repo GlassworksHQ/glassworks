@@ -124,6 +124,8 @@ def lines_and_frames(frames):
                 raise PlanError(f'{fid}: release.frame has no {k}')
         if fr['bundle'] == 'signed' and not (fr.get('script') and fr.get('pubkey') and fr.get('assets')):
             raise PlanError(f'{fid}: a signed frame bundle names its script, pubkey and assets')
+        if 'keyring' in fr and not (fr['bundle'] == 'signed' and isinstance(fr['keyring'], str) and fr['keyring']):
+            raise PlanError(f'{fid}: release.frame.keyring is the path of a signed bundle\'s keyring (Ed25519 + SLH-DSA)')
         if fr['bundle'] == 'notice' and fr.get('assets'):
             raise PlanError(f'{fid}: a notice has no assets')
         if 'versionFile' in fr and not (isinstance(fr['versionFile'], str) and fr['versionFile']):
@@ -264,6 +266,8 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
         }
         if fr['bundle'] == 'signed':
             item.update(script=fr['script'], pubkey=fr['pubkey'])
+            if fr.get('keyring'):
+                item['keyring'] = fr['keyring']
         if fr.get('note'):
             item['note'] = fr['note']
         explicit = picked is not None and ('frame', fid) in picked

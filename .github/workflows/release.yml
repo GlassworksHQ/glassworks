@@ -142,7 +142,8 @@ jobs:
   sign-bundle:
     needs: [plan, inputs]
     if: needs.plan.outputs.sign == 'true'
-    runs-on: ubuntu-24.04
+    # 26.04: OpenSSL 3.5, the first with SLH-DSA, for frames whose bundles are hybrid-signed (#1430)
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     environment: radio-signing
     env:
@@ -227,6 +228,23 @@ jobs:
           umask 077
           printf '%s\n' "$S1_RADIO_BUNDLE_KEY" > "$RUNNER_TEMP/radio-bundle.pem"
 
+      # The SLH-DSA half of hybrid signing (#1430), for frames whose release names a keyring.
+      - name: The post-quantum bundle key
+        if: env.FRAMES != ''
+        env:
+          GLASSWORKS_BUNDLE_PQ_KEY: ${{ secrets.GLASSWORKS_BUNDLE_PQ_KEY }}
+        run: |
+          need=""
+          for id in $FRAMES; do
+            item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
+            [ -n "$(jq -r '.keyring // empty' <<< "$item")" ] && need=1
+          done
+          [ -n "$need" ] || { echo "no frame names a keyring: Ed25519 only"; exit 0; }
+          [ -n "$GLASSWORKS_BUNDLE_PQ_KEY" ] || { echo "::error::secret GLASSWORKS_BUNDLE_PQ_KEY is not set in the radio-signing environment (docs/releasing.md)"; exit 1; }
+          openssl version | grep -Eq '^OpenSSL 3\.([5-9]|[1-9][0-9])' || { echo "::error::$(openssl version) can't sign SLH-DSA (needs 3.5)"; exit 1; }
+          umask 077
+          printf '%s\n' "$GLASSWORKS_BUNDLE_PQ_KEY" > "$RUNNER_TEMP/bundle-pq.pem"
+
       - name: Sign the radio bundle
         if: env.KIOSK_DUE == 'true'
         run: |
@@ -252,12 +270,16 @@ jobs:
           for id in $FRAMES; do
             # Every fact from the commit: the script that builds the bundle, the public key it is checked with, its files.
             item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
-            script="$(jq -r .script <<< "$item")" pub="$(jq -r .pubkey <<< "$item")"
+            script="$(jq -r .script <<< "$item")" pub="$(jq -r .pubkey <<< "$item")" keyring="$(jq -r '.keyring // empty' <<< "$item")"
             out="$RUNNER_TEMP/frame-out/$id" dist="$RUNNER_TEMP/frame-bundles/$id"
             mkdir -p "$dist"
             # The manifest's "created" is the commit's time, so a rebuild gives the same bytes but for
             # hotspot-name.apk, which build.sh signs with a key made for each build.
-            SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
+            # A keyring: also sign with the SLH-DSA key, and check both signatures against it (make-bundle.py --keyring).
+            pq=()
+            [ -n "$keyring" ] && pq=(PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring")
+            env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" \
+              "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
               "$RUNNER_TEMP/radio-in" "$RUNNER_TEMP/sisdk" "$pub"
             for zip in $(jq -r '.assets[] | select(endswith(".sha256") | not)' <<< "$item"); do
               cp "$out/$zip" "$dist/"
@@ -267,7 +289,7 @@ jobs:
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/radio-bundle.pem"
+        run: rm -f "$RUNNER_TEMP/radio-bundle.pem" "$RUNNER_TEMP/bundle-pq.pem"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: env.KIOSK_DUE == 'true'
