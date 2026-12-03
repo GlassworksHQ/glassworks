@@ -34,6 +34,7 @@ dev/glassworks/platform/Platform.kt|android.app.ActivityOptions#setPendingIntent
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessName
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
+dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext
 dev/glassworks/platform/Platform.kt|android.content.Context#registerReceiver
 dev/glassworks/platform/Platform.kt|android.content.Intent#getParcelableExtra
 dev/glassworks/platform/Platform.kt|android.net.ConnectivityManager#registerDefaultNetworkCallback
