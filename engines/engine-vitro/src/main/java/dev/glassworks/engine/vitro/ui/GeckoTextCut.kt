@@ -2,8 +2,8 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import android.os.Build
 import android.text.TextPaint
+import dev.glassworks.platform.Platform
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -248,9 +248,9 @@ internal object GeckoTextCut {
         companion object {
             fun of(p: Paint, au: Int, text: String) = MeasureKey(
                 text, p.typeface, p.textSize, p.letterSpacing, p.fontFeatureSettings, p.textScaleX, p.flags, p.hinting,
-                if (Build.VERSION.SDK_INT >= 24) Api24.locales(p) else p.textLocale.toString(),
-                if (Build.VERSION.SDK_INT >= 26) Api26.variations(p) else null,
-                if (Build.VERSION.SDK_INT >= 29) Api29.wordSpacing(p) else 0f,
+                if (Platform.hasLocaleList) Api24.locales(p) else p.textLocale.toString(),
+                if (Platform.hasPaintFontVariations) Api26.variations(p) else null,
+                if (Platform.hasPaintWordSpacing) Api29.wordSpacing(p) else 0f,
                 au,
             )
         }

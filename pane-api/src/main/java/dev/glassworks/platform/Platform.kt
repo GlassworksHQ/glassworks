@@ -150,6 +150,12 @@ open class PlatformApi(
     /** `Paint.getUnderlinePosition` and `getUnderlineThickness` read the font's own underline (Android 10). */
     val hasPaintUnderlineMetrics: Boolean get() = apiLevel >= 29
 
+    /** `Paint.getFontVariationSettings` exists (Android 8). Below it, a paint has no variation settings. */
+    val hasPaintFontVariations: Boolean get() = apiLevel >= 26
+
+    /** `Paint.getWordSpacing` exists (Android 10). Below it, a paint's word spacing is always 0. */
+    val hasPaintWordSpacing: Boolean get() = apiLevel >= 29
+
     /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.

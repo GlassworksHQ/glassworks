@@ -43,6 +43,8 @@ class PlatformTest {
         Triple("hasSettingsPanel", 29) { it.hasSettingsPanel },
         Triple("hasFontBuilder", 29) { it.hasFontBuilder },
         Triple("hasPaintUnderlineMetrics", 29) { it.hasPaintUnderlineMetrics },
+        Triple("hasPaintFontVariations", 26) { it.hasPaintFontVariations },
+        Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
         Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
