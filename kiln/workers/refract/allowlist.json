@@ -6,7 +6,7 @@
     "name": "system.img",
     "size": 850905808,
     "sha256": "bdb6b8445296666162256affa968d590075f56a8ad2229930f8502b9703e35c1",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/mirror-android-2/userdata.sparse": {
     "owner": "git-nimrod",
@@ -15,7 +15,7 @@
     "name": "userdata.sparse",
     "size": 154944572,
     "sha256": "74b1f57ac20ce7c56065083a2bc3ddd283493be29d851fd04efc156ec96cf908",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/mirror-android-2/SHA256SUMS": {
     "owner": "git-nimrod",
@@ -24,7 +24,7 @@
     "name": "SHA256SUMS",
     "size": 159,
     "sha256": "c3cbc37798b30c1245db0f7dbda74ee56e05f64bebffd5ff2e527cfb1674d02a",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/project-key/adbkey": {
     "owner": "git-nimrod",
@@ -33,7 +33,7 @@
     "path": "mirror-app/android/project-key/adbkey",
     "size": 1704,
     "sha256": "89908fe23b497864d623c2e6567df4a6a9e4bfa7c8281f78e5ce61cb6c38da2d",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/mirror-android-3/system.img": {
     "owner": "git-nimrod",
@@ -42,7 +42,7 @@
     "name": "system.img",
     "size": 1074051108,
     "sha256": "bd7f2e33599a2ceaac5e442fabcadf9a0aa5b31f3be4db2d2e1303711f4bec19",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/mirror-android-3/userdata.sparse": {
     "owner": "git-nimrod",
@@ -51,7 +51,7 @@
     "name": "userdata.sparse",
     "size": 154952764,
     "sha256": "81eb5648ec0b5ed13d520e90c597c9ff50f3ea57524e9d9554c2a71dc94c521d",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/mirror-android-3/SHA256SUMS": {
     "owner": "git-nimrod",
@@ -60,7 +60,7 @@
     "name": "SHA256SUMS",
     "size": 159,
     "sha256": "cf9660a286d3a16f9ef66f94559713ceb1c0247b454c2dfda78c663096b7bd87",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img": {
     "owner": "git-nimrod",
@@ -69,7 +69,7 @@
     "name": "system.img",
     "size": 1087125540,
     "sha256": "7f5fcb462c90a0aba0a94756996e739e8774ae9dce1572aa9acae2ee16aabd65",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse": {
     "owner": "git-nimrod",
@@ -78,7 +78,7 @@
     "name": "userdata.sparse",
     "size": 154952764,
     "sha256": "81eb5648ec0b5ed13d520e90c597c9ff50f3ea57524e9d9554c2a71dc94c521d",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glass-panes/lemonglass-panes-2ao-v1.0.1226/SHA256SUMS": {
     "owner": "git-nimrod",
@@ -87,7 +87,7 @@
     "name": "SHA256SUMS",
     "size": 159,
     "sha256": "fdc78ef2f300723be536b4131b95cc9b095f6fbce8af2b3ef62f6beb4a31b0d3",
-    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+    "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
   },
   "glassworks-device-bins/lululemon-mirror-selinux-permissive-v1/selinux_permissive.ko": {
     "owner": "GlassworksHQ",

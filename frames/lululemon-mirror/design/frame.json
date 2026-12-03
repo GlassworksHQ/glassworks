@@ -328,7 +328,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Glass Panes image"
+      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Lemon Glass Panes image"
     },
     "modifiesAndroid": {
       "value": "yes",
@@ -366,7 +366,7 @@
       },
       "what": "Android image",
       "project": {
-        "name": "Glass Panes",
+        "name": "Lemon Glass Panes",
         "href": "https://github.com/git-nimrod/glass-panes"
       },
       "licence": "MIT for the project's code; the image's parts keep their own licences",

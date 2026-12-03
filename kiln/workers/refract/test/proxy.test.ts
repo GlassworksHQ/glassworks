@@ -135,7 +135,7 @@ describe('the allowlist', () => {
 
   it("pins both images to the release's own SHA256SUMS", () => {
     expect(SUMS_TEXT).toContain(`${allowlist[IMG].sha256}  system.img`);
-    // Kiln's Glass Panes install (#579) downloads userdata.sparse too
+    // Kiln's Lemon Glass Panes install (#579) downloads userdata.sparse too
     expect(SUMS_TEXT).toContain(`${allowlist[USERDATA].sha256}  userdata.sparse`);
     expect(allowlist[USERDATA].size).toBe(154944572);
   });
@@ -579,7 +579,7 @@ describe('credit', () => {
       source: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-2/system.img',
       size: 850905808,
       sha256: allowlist[IMG].sha256,
-      credit: { name: 'git-nimrod', project: 'Glass Panes', line: 'Built by git-nimrod as part of Glass Panes.' },
+      credit: { name: 'git-nimrod', project: 'Lemon Glass Panes', line: 'Built by git-nimrod as part of Lemon Glass Panes.' },
     });
     expect(seen).toEqual([]);
   });

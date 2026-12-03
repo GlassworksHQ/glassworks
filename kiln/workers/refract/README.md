@@ -46,7 +46,7 @@ The ids today:
 |---|---|---|
 | `glass-panes/mirror-android-2/system.img` | [git-nimrod/glass-panes `mirror-android-2`](https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-2) | 850,905,808 bytes |
 | `glass-panes/mirror-android-2/userdata.sparse` | the same release | 154,944,572 bytes |
-| `glass-panes/project-key/adbkey` | [the Glass Panes repository](https://github.com/git-nimrod/glass-panes/tree/8ea31141cecc9d3e42ceb72ec08f92bd8ed38801/mirror-app/android/project-key) at commit `8ea31141`: the project adb key its images trust, published on purpose | 1,704 bytes |
+| `glass-panes/project-key/adbkey` | [the Lemon Glass Panes repository](https://github.com/git-nimrod/glass-panes/tree/8ea31141cecc9d3e42ceb72ec08f92bd8ed38801/mirror-app/android/project-key) at commit `8ea31141`: the project adb key its images trust, published on purpose | 1,704 bytes |
 | `glass-panes/mirror-android-2/SHA256SUMS` | the same release | 159 bytes |
 | `glass-panes/mirror-android-3/system.img` | [git-nimrod/glass-panes `mirror-android-3`](https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3) | 1,074,051,108 bytes |
 | `glass-panes/mirror-android-3/userdata.sparse` | the same release | 154,952,764 bytes |
@@ -58,7 +58,7 @@ The ids today:
 So Kiln downloads the Mirror's image from
 `https://refract.glassworks.dev/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` (image 1's ids left the
 allowlist on 2026-11-16, when Kiln moved to image 2). Image 2's and image 3's ids and the project key stay until the
-Kiln that still asks for them is replaced; then they go, as image 1's did. Kiln's Glass Panes install
+Kiln that still asks for them is replaced; then they go, as image 1's did. Kiln's Lemon Glass Panes install
 (#579) downloads `userdata.sparse` too, the way back from Glassworks. Kiln writes neither as published:
 the system image with this browser's adb key in place of the one its `services.jar` hardcodes, and the
 userdata with this browser's key in place of the project key (one file each). What Refract serves still
@@ -121,7 +121,7 @@ What differs from an allowlisted file:
 
 ## Files from a repository
 
-A few small files aren't release assets but live in a project's repository: Glass Panes' published
+A few small files aren't release assets but live in a project's repository: Lemon Glass Panes' published
 adb key, which Kiln uses for one `svc wifi enable` after its first start (#579 follow-up,
 maintainer 2026-11-19). An allowlist entry for one has `commit` (all 40 hex digits, never a branch)
 and `path` instead of `tag` and `name`:
@@ -232,7 +232,7 @@ ETag, Link, Retry-After`.
    "glass-panes/mirror-android-2/system.img": {
      "owner": "git-nimrod", "repo": "glass-panes", "tag": "mirror-android-2", "name": "system.img",
      "size": 850905808, "sha256": "bdb6b844…e35c1",
-     "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+     "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
    }
    ```
    `credit.name` is who made it, as they publish; `credit.url` is the project's page; `credit.project`
@@ -325,7 +325,7 @@ in about 15 s with the right SHA-256, `Cache-Control: no-store` and no `cf-cache
 The maintainer decided on 2026-11-15 that Kiln downloads the Mirror's community image through
 Refract, knowingly accepting that our Worker transmits the files. The image's release grants no
 licence for its Qualcomm and Quectel vendor binaries. Refract streams them and stores nothing,
-credits Glass Panes on every answer and at `/`. Kiln kept download-and-select as a fallback until
+credits Lemon Glass Panes on every answer and at `/`. Kiln kept download-and-select as a fallback until
 2026-11-19, when the maintainer dropped it (#579): a download Refract can't serve is Kiln's bug.
 The reasoning and the earlier decision are in
 `frames/lululemon-mirror/research/community-image-terms.md`.
