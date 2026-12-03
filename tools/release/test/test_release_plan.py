@@ -5,6 +5,7 @@ nothing else. Run from the repo root: python3 -m unittest discover -s tools/rele
 """
 import importlib.util
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -138,12 +139,42 @@ class TheRepoFrames(unittest.TestCase):
 
     def test_a_signed_frame_may_name_only_a_keyring(self):
         # #1432: the Shelly XL is hybrid from day one, with no Ed25519-only key of its own.
-        frames = {'x': {'release': {'frame': {'bundle': 'signed', 'title': 't', 'changelog': 'c', 'script': 's',
-                                               'keyring': 'k', 'assets': ['a.zip']}}}}
+        frames = {'x': {'agent': {'capabilities': ['frame-bundle']},
+                        'release': {'frame': {'bundle': 'signed', 'title': 't', 'changelog': 'c', 'script': 's',
+                                              'keyring': 'k', 'assets': ['a.zip']}}}}
         self.assertEqual('k', plan_mod.lines_and_frames(frames)[2]['x']['keyring'])
         frames['x']['release']['frame'].pop('keyring')
         with self.assertRaises(plan_mod.PlanError):
             plan_mod.lines_and_frames(frames)
+
+    def test_every_signed_frame_has_executable_script_valid_keys_and_root_loader_files(self):
+        # Repo-wide invariant: no frame can ship a signed release.frame without its script, keys and root loader files.
+        signed = [fid for fid, fr in self.frame_rel.items() if fr['bundle'] == 'signed']
+        self.assertTrue(len(signed) >= 2, signed)
+        for fid in signed:
+            fr = self.frame_rel[fid]
+            script = ROOT / fr['script']
+            self.assertTrue(script.is_file(), f'{fid}: missing {fr["script"]}')
+            self.assertTrue(os.access(script, os.X_OK), f'{fid}: {fr["script"]} is not executable')
+            self.assertTrue((ROOT / fr['changelog']).is_file(), f'{fid}: missing {fr["changelog"]}')
+            if fr.get('keyring'):
+                with (ROOT / fr['keyring']).open(encoding='utf-8', newline='') as f:
+                    raw = f.read()
+                self.assertNotIn('\r', raw, f'{fid}: CRLF in {fr["keyring"]}')
+                lines = raw.splitlines()
+                self.assertTrue(1 <= len(lines) <= 4, f'{fid}: {fr["keyring"]} must have 1 to 4 lines')
+                for line in lines:
+                    self.assertRegex(line, r'^[0-9a-f]{64} [0-9a-f]{64}$', f'{fid}: bad keyring line')
+                self.assertEqual(len(lines), len({line.split()[1] for line in lines}), f'{fid}: reused SLH-DSA key')
+            rc = ROOT / 'frames' / fid / 'tools/root/glassworks.rc'
+            self.assertTrue(rc.is_file(), f'{fid}: missing {rc}')
+            self.assertRegex(rc.read_text(), r'(?m)^\s*service\s+\S+.*glassworks_loader\.sh\s+install\b',
+                             f'{fid}: glassworks.rc lacks the bundle install service')
+            frame_sh = ROOT / 'frames' / fid / 'tools/root/glassworks_frame.sh'
+            self.assertTrue(frame_sh.is_file(), f'{fid}: missing {frame_sh}')
+            sh_text = frame_sh.read_text()
+            self.assertRegex(sh_text, rf'(?m)^FRAME_ID={re.escape(fid)}$')
+            self.assertRegex(sh_text, r'(?m)^BOOT_FRAME_VERSION=\d+\.\d+\.\d+$')
 
     def test_the_mirror_names_where_kiln_sets_its_frame_version(self):
         mirror = self.frame_rel['lululemon-mirror']
@@ -528,6 +559,19 @@ class BadData(Fixture):
         self.edit('aqara-s1-plus', lambda d: d['release']['frame'].pop('script'))
         with self.assertRaises(PlanError):
             self.plan()
+
+    def test_frame_bundle_capability_and_signed_release_must_agree(self):
+        # #1432: declaring frame-bundle in agent.capabilities without a signed release.frame must fail loudly.
+        self.edit('shelly-wall-display-xl', lambda d: d['release'].pop('frame'))
+        with self.assertRaises(PlanError) as e:
+            self.plan()
+        self.assertIn('without a signed release.frame', str(e.exception))
+
+    def test_signed_release_requires_frame_bundle_capability(self):
+        self.edit('shelly-wall-display-xl', lambda d: d['agent']['capabilities'].remove('frame-bundle'))
+        with self.assertRaises(PlanError) as e:
+            self.plan()
+        self.assertIn('lacks frame-bundle', str(e.exception))
 
     def test_an_unknown_recipe(self):
         self.edit('generic-android', lambda d: d['release']['lines']['generic-android'].update(build='make'))
