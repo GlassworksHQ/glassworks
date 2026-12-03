@@ -104,7 +104,7 @@ We aren't just copying those bugs and walking away. Five fixes uncovered by Vitr
 - **Fixing thermostat and humidifier dial sizing when an entity appears after load** ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260))
 - **Fixing the Mushroom select card when an entity has no options** ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
 
-As upstream fixes ship in new Home Assistant releases, those bugs disappear for every Home Assistant user on earth, and Vitro updates to the cleaner render right alongside upstream.
+As those upstream fixes roll out, the bugs disappear for every Home Assistant user, and Vitro already ships the fixed version without making you wait.
 
 <!-- [Add side-by-side screenshot here: Home Assistant in Chrome (left) vs. Vitro on the lululemon Mirror or Aqara S1 Plus (right). Caption: "Try telling which side is Chrome and which side is native Android."] -->
 
