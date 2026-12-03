@@ -678,7 +678,7 @@ private class TwoLineLabels(
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         for ((v, shown) in listOf(first to w, second to content)) {
-            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl, resources.displayMetrics.density)
+            val squeezed = EntityRowView.squeezes(v.text, v.paint, content, rtl)
             // Only a change is set: each asks for a layout again.
             val ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
             if (v.ellipsize != ellipsize) v.ellipsize = ellipsize
@@ -850,7 +850,7 @@ private class EntityRowLayout(context: android.content.Context, private val endP
     private fun squeezeName() {
         val n = name ?: return
         val boxWidth = n.width
-        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL, resources.displayMetrics.density)
+        val squeezed = EntityRowView.squeezes(n.text, n.paint, boxWidth, layoutDirection == LAYOUT_DIRECTION_RTL)
         // Each change asks for one more layout; the next pass finds it already set.
         n.ellipsize = if (squeezed) null else TextUtils.TruncateAt.END
         n.setHorizontallyScrolling(squeezed)

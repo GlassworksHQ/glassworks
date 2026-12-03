@@ -16,7 +16,6 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,14 +23,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * [GeckoTextCut]'s shortcuts give the answers its full measure gives: [GeckoTextCut.surelyFits] says a text fits only
- * where [GeckoTextCut.keep] keeps it whole, over a corpus of names, fonts, sizes and densities and every box around
- * each text's edge; the "…" kept per font and the advances kept per text are the ones measured afresh, as the copied
- * TextPaint measured them before the scratch paint.
+ * [GeckoTextCut]'s caches give the answers its full measure gives: the "…" kept per font and the advances kept per text
+ * are the ones measured afresh, as the copied TextPaint measured them before the scratch paint.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -59,72 +55,6 @@ class GeckoTextCutFastPathTest {
     private fun paint(face: Typeface, size: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         cssTypeface = face
         textSize = size
-    }
-
-    @Test
-    fun aTextSaidToFitIsOneGeckoKeepsWholeAtEveryBox() {
-        var fast = 0
-        var checked = 0
-        var combos = 0
-        var combosWithAFastBox = 0
-        for (face in fonts()) for (size in sizes) for (density in densities) for (name in names) {
-            combos++
-            val p = paint(face, size)
-            val au = GeckoTextCut.appUnitsPerDevPx(density)
-            val adv = GeckoTextCut.advances(name, p, au)
-            val marker = GeckoTextCut.markerWidth(p, au)
-            val android = p.measureText(name, 0, name.length)
-            // Every whole px box up to well past the text (a row's name box is whole px), and every hundredth of a px
-            // across the stretch where the two measures meet (an exact CSS box is a fraction).
-            val boxes = (0..ceil(android + 40f).toInt()).map { it.toFloat() } +
-                (0..2000).map { android - 5f + it * 0.01f }.filter { it >= 0f }
-            var any = false
-            for (box in boxes) {
-                checked++
-                if (!GeckoTextCut.surelyFits(android, name.length, p, box, density)) continue
-                fast++
-                any = true
-                // keep()'s own answer on the advances it measures, at the box as it rounds it.
-                val slow = GeckoTextCut.keep(name, adv, GeckoTextCut.toAppUnits(box, au), marker)
-                assertEquals("\"$name\" ${face.weight} $size px at $density in $box px: the shortcut says whole", GeckoTextCut.WHOLE, slow)
-            }
-            if (any) combosWithAFastBox++
-        }
-        // The shortcut is taken: every text has boxes wide enough for it.
-        assertEquals("every text finds boxes it surely fits ($checked boxes, $fast fast)", combos, combosWithAFastBox)
-    }
-
-    @Test
-    fun theShortcutHoldsAtItsOwnEdgeWithTheFullMeasure() {
-        // At the narrowest box the shortcut takes, keep() itself (the measure at 32x through the paint) keeps it whole.
-        for (face in fonts()) for (size in sizes) for (density in densities) for (name in names) {
-            val p = paint(face, size)
-            val android = p.measureText(name, 0, name.length)
-            var lo = 0f
-            var hi = android * 2f + 100f
-            assertTrue(GeckoTextCut.surelyFits(android, name.length, p, hi, density))
-            repeat(40) {
-                val mid = (lo + hi) / 2f
-                if (GeckoTextCut.surelyFits(android, name.length, p, mid, density)) hi = mid else lo = mid
-            }
-            assertEquals("\"$name\" at its shortcut's edge, $hi px", GeckoTextCut.WHOLE, GeckoTextCut.keep(name, p, hi, density))
-            // The margin is small: within a px and a few hundredths a char of Android's own width.
-            assertTrue("\"$name\": edge $hi for $android px", hi - android < 1f + name.length * 0.06f * size / 12f)
-        }
-    }
-
-    @Test
-    fun noShortcutForWhatItCantBound() {
-        val p = paint(VitroFonts.system(400), 21f)
-        assertTrue(GeckoTextCut.surelyFits(100f, 10, p, 400f, 1.5f))
-        // Letter spacing is rounded per cluster in Gecko: keep() decides.
-        val spaced = paint(VitroFonts.system(400), 21f).apply { setCssLetterSpacing(0.05f) }
-        assertFalse(GeckoTextCut.surelyFits(100f, 10, spaced, 400f, 1.5f))
-        // A hinted paint's advances aren't its outline's.
-        val hinted = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = VitroFonts.system(400); textSize = 21f; hinting = Paint.HINTING_ON }
-        assertFalse(GeckoTextCut.surelyFits(100f, 10, hinted, 400f, 1.5f))
-        assertFalse("an empty text", GeckoTextCut.surelyFits(0f, 0, p, 400f, 1.5f))
-        assertFalse("no room", GeckoTextCut.surelyFits(100f, 10, p, 100f, 1.5f))
     }
 
     /** The "…" as markerWidth measured it before its cache: through a TextPaint copied for it. */

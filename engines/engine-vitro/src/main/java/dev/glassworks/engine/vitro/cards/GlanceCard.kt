@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -370,7 +371,8 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     private fun check(width: Int) {
         // The box GlanceGrid gives it to a fraction of a px, else its own.
         val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
-        val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else GeckoTextCut.keep(text, paint, box, resources.displayMetrics.density)
+        // Android's own cut ([NativeCut]) at that box: which characters stay may be a character or two off Gecko's.
+        val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else NativeCut.keep(text, paint, box)
         val on = text.isNotEmpty() && (box <= 0f || layoutDirection != LAYOUT_DIRECTION_RTL && keep == GeckoTextCut.CLIP)
         val over = text.isNotEmpty() && box > 0f && keep != GeckoTextCut.WHOLE
         if (over != overflows) {

@@ -352,9 +352,10 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
-        // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut where
-        // GeckoView cuts them ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px
-        // box at 324 px by a fraction where Android's fit it (s-row-text-icon-mdi-lamp, "Bins go out tonig…").
+        // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut by Android's
+        // own ellipsis ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px box at
+        // 324 px by a fraction where Android's fit it, so HA shows "Bins go out tonig…" and Vitro the whole sentence
+        // (s-row-text-icon-mdi-lamp), within the device gate's slack.
         val name = GeckoCutText(ctx.context)
         text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))

@@ -155,8 +155,8 @@ class ParityGatesTest {
         val merged = ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(run("On · 35 minutes ago")))
         assertTrue(merged.first().problems.isEmpty())
         assertTrue(merged.last().problems.single().startsWith(ParityGates.EXTRA))
-        // The ellipsis elsewhere (the reported case).
-        val cut = ParityGates.matchTexts(listOf(run("10:20 A…", "10:20 AM")), listOf(run("10:20 …", "10:20 AM"))).single()
+        // The ellipsis elsewhere, past the slack ([cutsWithinTwoCharactersPass] has the edges).
+        val cut = ParityGates.matchTexts(listOf(run("10:20 AM…", "10:20 AM UTC")), listOf(run("10:20 …", "10:20 AM UTC"))).single()
         assertTrue(cut.problems.single(), cut.problems.single().startsWith("cut differently"))
         // Another line count.
         val lines = ParityGates.matchTexts(listOf(run("Living room", lines = 1)), listOf(run("Living room", lines = 2))).single()
@@ -173,6 +173,59 @@ class ParityGatesTest {
         assertTrue(extra.any { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true })
         // Split nodes still match one merged run, each in its own place.
         assertTrue(ParityGates.matchTexts(listOf(run("On"), run("35 minutes ago")), listOf(run("On · 35 minutes ago"))).all { it.problems.isEmpty() })
+    }
+
+    @Test
+    fun cutsWithinTwoCharactersPass() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        val name = "Living Room Lamp"
+        // Both cut, one text: the kept stems may be CUT_SLACK_CHARS apart, either way round.
+        assertTrue(problems(run("Living…", name), run("Living…", name)).isEmpty())
+        assertTrue(problems(run("Living…", name), run("Livin…", name)).isEmpty())
+        assertTrue(problems(run("Living…", name), run("Livi…", name)).isEmpty())
+        assertTrue(problems(run("Livi…", name), run("Living…", name)).isEmpty())
+        // Three apart is a different cut.
+        val three = problems(run("Living…", name), run("Liv…", name))
+        assertTrue(three.toString(), three.single().startsWith("cut differently"))
+        assertTrue(problems(run("Liv…", name), run("Living…", name)).single().startsWith("cut differently"))
+        // A blank counts as a character: "Living R…" keeps two more than "Living…".
+        assertTrue(problems(run("Living R…", name), run("Living…", name)).isEmpty())
+        // Two characters apart, but on another line count: a problem.
+        assertTrue(problems(run("Living…", name, lines = 1), run("Livin…", name, lines = 2)).single().startsWith("cut differently"))
+        // Two characters apart, but not the same characters: another text.
+        assertTrue(problems(run("Living…", name), run("Lovin…", name)).isNotEmpty())
+    }
+
+    @Test
+    fun oneSideCutPassesOnlyWhenTheOtherBarelyFits() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        // The web cuts "Router" to "Route…" in its 75.5 px; Vitro shows it whole: one character more than the stem.
+        assertTrue(problems(at("Route…", 0, 72), at("Router", 0, 74)).isEmpty())
+        // Either way round.
+        assertTrue(problems(at("Router", 0, 74), at("Route…", 0, 72)).isEmpty())
+        // Two characters past the stem but no wider than the cut box and a glyph: "Wifi" against "Wi…" (narrow "i"s).
+        assertTrue(problems(at("Wi…", 0, 30), at("Wifi", 0, 34)).isEmpty())
+        // Two characters past the stem and wider by more than a glyph: the whole text clearly fits one box and not the
+        // other, or runs out of its box instead of being cut.
+        val clear = problems(at("Route…", 0, 72), at("Router 2", 0, 100))
+        assertTrue(clear.toString(), clear.single().startsWith("cut differently"))
+        assertTrue(problems(at("Living…", 0, 60), at("Living Room Lamp", 0, 150)).single().startsWith("cut differently"))
+        // Without boxes only the character rule applies.
+        assertTrue(problems(run("Wi…", "Wifi"), run("Wifi")).single().startsWith("cut differently"))
+        // Another line count still differs.
+        assertTrue(problems(at("Route…", 0, 72), at("Router", 0, 74, lines = 2)).single().startsWith("cut differently"))
+        // The whole side must start with what the cut side keeps.
+        assertTrue(problems(at("Route…", 0, 72), at("Rooter", 0, 74)).isNotEmpty())
+    }
+
+    @Test
+    fun exactTextsAndOtherCharactersStayExact() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        // Neither side cut: the same text exactly, or another one.
+        assertTrue(problems(run("Kitchen"), run("Kitchen")).isEmpty())
+        assertTrue(problems(run("On", "On"), run("Off", "On")).single().startsWith("shows other characters"))
+        // Neither side cut, another line count: still the line problem.
+        assertTrue(problems(run("Kitchen", lines = 1), run("Kitchen", lines = 2)).single().contains("line"))
     }
 
     /** A web run on one line, in screen px (the device run's: run 46671479930, `w150/s-alert-base`, at 1.5x). */

@@ -17,6 +17,17 @@ The third round adds Gecko's clip with no marker for the texts HA clips bare
 Device: Android emulator, API 29 `default` x86_64 (the CI image), the device run's canvas at density 1.5, GeckoView
 159. Tools: `tools/vitro-parity/device.mjs` with #1382's probe, and `DeviceParityReportTest`.
 
+**Update (2026-12-03): one-line labels went back to Android's ellipsis.** Copying Gecko's cut point exactly cost a
+measure at 32 times the font size on the main thread for every cut label (an entities row asked it several times per
+layout), only because the device parity gate failed on a cut a single character off. The maintainer agreed to loosen
+that gate instead: two cuts of one text now pass when their kept characters are at most two apart
+(`ParityGates.CUT_SLACK_CHARS`), or when one side shows the text whole and it barely fits (one character past the
+other side's cut, or within one average glyph of its box). `GeckoCutText`, the entities row's name and the glance
+card's lines now cut with `NativeCut` (Android's own widths, at full speed) and keep only how GeckoView *shows* a cut:
+no lone "…" where no letter fits (the text clipped at its box), the "…" as a run of its own, and the cut at an exact
+fractional box. `GeckoTextCut` and `GeckoWrap` still decide where a text wraps and how many lines it takes, and cut the
+lines they break, since that sets a card's height. The rounds below describe the exact port as it was.
+
 ## Question
 
 After #1382 made the device run's web probe read a cut as Gecko draws it (app units, no slack), 33 card widths still

@@ -570,7 +570,7 @@ class DeviceParityReportTest {
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
-        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact, size ≤ 2 px. " +
+        val gatesLine = "Gates: ink ≤ ${pct(ParityGates.MAX_INK_SHARE)}, shape SSIM ≥ ${ParityGates.MIN_SSIM}, region color Δ ≤ ${ParityGates.MAX_REGION}, weight ±${pct(ParityGates.MAX_WEIGHT)}, width ±${pct(ParityGates.MAX_WIDTH)}, visible text exact (a cut within ${ParityGates.CUT_SLACK_CHARS} characters), size ≤ 2 px. " +
             "Widths ${WIDTHS.joinToString("/")} CSS px."
         File(dir, "report.md").writeText(buildString {
             appendLine("# Vitro device parity")
