@@ -494,13 +494,23 @@ class ParityHarnessSelfTest {
         // A load an earlier case started, still on the image pool: it lands through this render's main looper. The floor
         // is taken after it lands, so its count-down can't stand in for one of this render's own pictures.
         val count = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads
-        count.incrementAndGet()
-        val main = android.os.Handler(android.os.Looper.getMainLooper())
-        Thread { Thread.sleep(400); main.post { count.decrementAndGet() } }.start()
-        val t0 = System.nanoTime()
+        // Loads earlier tests in this process left that will never land: the floor this test expects back.
         tileRender()
-        assertTrue("the render waited for the load to land", (System.nanoTime() - t0) / 1_000_000 >= 400)
-        assertEquals(0, ParityRenderer.lostImageLoads)
+        val lost = ParityRenderer.lostImageLoads
+        count.incrementAndGet()
+        val landed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val pool = Thread { Thread.sleep(400); main.post { if (landed.compareAndSet(false, true)) count.decrementAndGet() } }.apply { start() }
+        try {
+            val t0 = System.nanoTime()
+            tileRender()
+            assertTrue("the render waited for the load to land", (System.nanoTime() - t0) / 1_000_000 >= 400)
+            assertEquals("nothing more counted lost", lost, ParityRenderer.lostImageLoads)
+        } finally {
+            // A render that threw before the load landed: its answer would be dropped with this test's looper.
+            pool.join()
+            if (landed.compareAndSet(false, true)) count.decrementAndGet()
+        }
     }
 
     private fun tileRender(): VitroRender {

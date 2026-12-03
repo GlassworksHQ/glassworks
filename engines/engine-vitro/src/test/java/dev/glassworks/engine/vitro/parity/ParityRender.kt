@@ -405,6 +405,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     fun render(case: ParityCase, ref: ParityReference?): VitroRender {
+        // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
+        // callbacks run under the old case's display and locale, not this one's.
+        imagesAtStart = landInFlightImages()
         // HaDisplay and HaLocale are process-wide: hold the case's display data and its user's language and formats
         // while it renders, and nothing after. The browser's own locale and zone are the harness's (en-US, HA's zone),
         // as capture.mjs gives Chromium.
@@ -468,7 +471,6 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     private fun renderWithDisplay(case: ParityCase, ref: ParityReference?): VitroRender {
-        imagesAtStart = landInFlightImages()
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
@@ -761,6 +763,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
         }
         // More than before: those are lost too. Fewer: a load counted as lost did land after all (it can't go below 0).
+        // One counted as lost can still land later only when a case timed out with more slow loads than the pool runs
+        // at once (3 threads, up to 13 s each); that case has already failed the run.
         lostImageLoads = count.get().coerceAtLeast(0)
         return lostImageLoads
     }
