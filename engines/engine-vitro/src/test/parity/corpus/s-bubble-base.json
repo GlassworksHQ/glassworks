@@ -34,10 +34,6 @@
    "arm": "light-light-on-dimmed"
   },
   {
-   "field": "force_icon",
-   "arm": "unset"
-  },
-  {
    "field": "icon",
    "arm": "unset"
   },
@@ -51,14 +47,6 @@
   },
   {
    "field": "rows",
-   "arm": "unset"
-  },
-  {
-   "field": "scrolling_effect",
-   "arm": "unset"
-  },
-  {
-   "field": "show_attribute",
    "arm": "unset"
   },
   {

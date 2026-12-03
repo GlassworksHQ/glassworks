@@ -46,14 +46,6 @@
    "arm": "unset"
   },
   {
-   "field": "state_filter",
-   "arm": "unset"
-  },
-  {
-   "field": "state_image",
-   "arm": "unset"
-  },
-  {
    "field": "title",
    "arm": "unset"
   }

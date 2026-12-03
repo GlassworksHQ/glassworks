@@ -1,16 +1,18 @@
 {
- "title": "card:picture-elements: state_image = {\"off\": \"/local/vitro-harness-fixtures/images/album.png\"} (branch sweep)",
+ "title": "card:picture-elements: state_filter = {\"on\": \"sepia(100%)\"}, with entity = \"switch.switch_on\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
  ],
  "branches": [
   {
-   "field": "state_image",
-   "arm": "off-local-vitro-harness-fixtures-images-"
+   "field": "state_filter",
+   "arm": "on-sepia-100"
   }
  ],
- "route": "frontend",
+ "expect": {
+  "switch.switch_on": "on"
+ },
  "card": {
   "type": "picture-elements",
   "image": "/static/icons/favicon-192x192.png",
@@ -32,8 +34,9 @@
     }
    }
   ],
-  "state_image": {
-   "off": "/local/vitro-harness-fixtures/images/album.png"
+  "entity": "switch.switch_on",
+  "state_filter": {
+   "on": "sepia(100%)"
   }
  },
  "fixture": {
@@ -68,6 +71,13 @@
      "unit_of_measurement": "%",
      "friendly_name": "Office Printer Black ink"
     }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
    }
   },
   "entities": [
@@ -86,6 +96,13 @@
     "di": "dev-office-printer",
     "en": "Black ink",
     "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
    }
   ],
   "devices": [
@@ -96,6 +113,10 @@
    {
     "id": "dev-office-printer",
     "name": "Office Printer"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
    }
   ]
  }

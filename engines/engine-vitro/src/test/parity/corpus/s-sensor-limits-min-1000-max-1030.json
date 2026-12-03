@@ -1,5 +1,5 @@
 {
- "title": "card:sensor: limits = {\"min\": 1000, \"max\": 1030} (branch sweep)",
+ "title": "card:sensor: limits = {\"min\": 1000, \"max\": 1030}, with graph = \"line\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -14,6 +14,7 @@
   "type": "sensor",
   "entity": "sensor.living_room_pressure",
   "name": "Pressure",
+  "graph": "line",
   "limits": {
    "min": 1000,
    "max": 1030

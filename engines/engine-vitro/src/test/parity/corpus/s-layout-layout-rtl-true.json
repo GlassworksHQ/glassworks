@@ -1,5 +1,5 @@
 {
- "title": "card:custom:layout-card: layout = {\"rtl\": true}, with layout_type = \"masonry\" (branch sweep)",
+ "title": "card:custom:layout-card: layout = {\"width\": 200, \"rtl\": true}, with layout_type = \"masonry\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -10,7 +10,6 @@
    "arm": "rtl-true"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "custom:layout-card",
   "layout_type": "masonry",
@@ -33,6 +32,7 @@
    }
   ],
   "layout": {
+   "width": 200,
    "rtl": true
   }
  },
