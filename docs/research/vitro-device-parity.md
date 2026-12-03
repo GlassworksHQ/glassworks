@@ -6696,3 +6696,127 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+
+## More Info and stylesheet cases on the device (#1258, 2026-12-02)
+
+### Question
+
+The device run is Vitro's visual judge, and `lib/batches.mjs`'s `skipReason` left two groups out: the 24 More Info
+cases (`more_info`: `more-info-*` and `ha2611-more-info-update-notes`) and the 3 cases with their own stylesheets
+(`resources`: `font-cardmod`, `font-markdown`, `font-theme-web`). Nothing judged how they look; the host checks their
+structure only. Can the device run draw them, on both sides, the way the host capture does?
+
+### How we got here
+
+**More Info.** The run compared cards only: every crop is a card's rect, read from each side's dump. The host capture
+already compares a dialog (capture.mjs's `openMoreInfo` and `DIALOG_JS`, `ParityRender`'s `view.openMoreInfo`): it
+opens the dialog over the card's view once the card settled, and crops the dialog's surface as the one slot. Three
+ways to bring that to the device were weighed:
+
+- *A second capture on every More Info screen* (the cards first, then the dialog): the cards are drawn elsewhere
+  already (the same card types, in other cases), and a second capture doubles the screen's time and the code's paths.
+- *A dialog-only page* (HA's `more-info-entity-id` URL, no card): HA's frontend would open it, but Vitro has no such
+  URL, and the host opens it over the card's view. Rejected to stay like the host.
+- *The dialog as the screen's slot, once the cards are in* (chosen): a More Info case gets a screen of its own (its
+  batch key is the case), its card is drawn at the four widths as any card, and when the screen is ready the test
+  opens the entity's More Info on each side and waits again, now for the dialog. Each side's dump then holds one slot,
+  the dialog's surface, and only the texts inside it, so the rest of the run (stability, the held clock, blank
+  checks, moving slots, the report's crops and gates) works on it unchanged. It's keyed `dialog/<case>`.
+
+How each side opens it, as a tap on the card would: on the web side the probe (`moreInfoDialog`, `lib/devicepage.mjs`)
+sends HA's `hass-more-info` to `home-assistant` and reads the dialog the same way capture.mjs does (the `<dialog>` in
+the `wa-dialog` or `wa-drawer` that `ha-adaptive-dialog` picked, once `ha-more-info-info` is in); in Vitro the test
+calls `VitroView.openMoreInfo`, and `VitroDump` reads the sheet's surface (`MoreInfoSheet.surface`). A text under the
+scrim isn't the dialog's even where it lies inside the dialog's rect: on the web side only texts the dialog holds count
+(no geometric fallback), in Vitro only the sheet's views are read. The emulator's animations are off for the whole run
+(`lib/emulator.mjs`), as the host turns them off while its sheet draws.
+
+**The masks.** The first emulator run of the dialogs (12 cases) failed 11 of them, 7 with one same pair of numbers:
+shape SSIM 0.00 and region Δ0.39. The side-by-side showed why: HA's dialog has Settings (a gear) and its ⋮ menu in
+its header, which the fake's admin user sees and Vitro's sheet leaves out by design. The host masks exactly that
+(`masks` in 17 of the More Info cases, "HA's admin-only Settings and menu buttons"), but the device report never read
+a case's masks: until now every device unit was a card, and the one card case with masks (a live camera) is judged
+unsettled by rule. So a More Info case's dialog now takes its case's masks as the host reads them (CSS px from the
+slot's top-left, a negative x from HA's slot's right edge), out of the pixel diff, the ink and the shape on both
+crops; cards keep every pixel. Compared again with the masks (the same captures), 5 of those 12 matched, and the 7 that
+still fail show what the dialog draws differently (below).
+
+**Stylesheets.** The host capture adds a case's sheets to its page itself (a `<link>` per sheet, as HA's
+`loadLovelaceResources` does) and Vitro's host test gets them from `ParityRender`'s `lovelace/resources` answer. On the
+device neither side can be reached that way: HA's page is GeckoView's and Vitro asks the fake HA. So the fake lists the
+screen's sheets as Lovelace resources (`lovelace/resources`, after the community cards), from `POST /vitro-parity/case`'s
+new `resources`, until the next screen: HA's frontend loads them as on a panel, and Vitro's `WebFonts` loads the fonts
+they declare. The files were already served at `/local/vitro-harness-fixtures/` from the corpus's `fixtures/`. A
+sheet reaches every card on its page, so the sheets are in the batch key: only cases with the same ones share a screen.
+
+**`affected.py`.** It mirrors `skipReason` (`drawn`), and treated the More Info sheet's code as never on a device
+screen. Now a change to `cards/MoreInfo*.kt`, or to what `VitroView` names only where the sheet opens, picks the More
+Info cases (a pseudo card type, `(more info)`, as `(island)` stands for every island).
+
+`route: frontend` cases stay skipped: Vitro hands their view to HA's frontend, so both sides would be HA's.
+
+### Results
+
+`gw_devparity_api29` (API 29, SwiftShader), 1.5x on the 1080 × 5400 canvas, `tools/vitro-parity/device.sh --cases …`
+on this branch, two runs of 12 and 16 screens (2026-12-02, **verified**). Every case was drawn and compared on both
+sides: each More Info screen's dump held one slot on each side, the dialog (`b000 web: 1 slots, 22 texts`, `b000
+vitro: 1 slots, 19 texts`), and no screen failed, timed out or went unready. A More Info screen took about 30 s (12
+screens in 341 s). The first run's captures were compared again after the masks change (the same PNGs and dumps).
+
+| Group | Compared | Match | Fails, and on what |
+|---|---:|---:|---|
+| More Info dialogs | 24 | 12 | 12, in four families below |
+| Stylesheet cases, four widths each | 12 | 7 | `font-cardmod` at all 4 widths: weight −13.5% to −13.8% on "Off" (Vitro's lighter); `font-markdown` at w150: size Δ2.7 px |
+| Controls (`tile-light`, `entities`, `vertical-stack`) | 12 | 12 | none: the run is unchanged for cards |
+
+The dialogs that match: `more-info-alarm-disarmed`, `-activity-binary-sensor`, `-activity-sensor`, `-alert-idle`,
+`-alert-on`, `-input-select`, `-number-slider`, `-select`, `-sensor-history`, `-sensor-statistics`,
+`-vacuum-cleaning`, `-vacuum-docked`. The ones that fail, by what the side-by-sides show (**verified** by eye on the
+report's strips; the causes in Vitro's code are **untested**):
+
+| Family | Cases | What differs |
+|---|---|---|
+| A relative day's capital | `more-info-activity-binary-sensor-quiet`, `-activity-device-tracker-quiet`, `-activity-sensor-quiet`, `-input-button`, `-input-number-box` | HA's Activity reads "Yesterday", Vitro's "yesterday" |
+| A device tracker's state | `more-info-activity-device-tracker` | HA "Away", Vitro "Not home" (the state row and the Activity entries) |
+| An update entity's dialog | `ha2611-more-info-update-notes`, `more-info-update-notes`, `-update-installing`, `-update-skipped` | Vitro's state row reads "On" where HA's reads "Update available"; the header's device name weighs −19.7%; the versions block sits tighter (the dialog 6.7 to 8.7 px shorter); Vitro's footer has square bottom corners |
+| A timestamp entity's history colors | `more-info-button`, `more-info-event` | the timeline bars and the Activity dots take other colors than HA's (HA: blue, amber, red; Vitro: amber, red, teal, or purple, pink, brown) |
+
+Both sides drew each sheet's font (Pacifico, Comic Neue, the theme's web font) on the stylesheet screens: the web
+dump's `family` names it and the strips show it on both sides. Nothing was added to `device-known.json`; the root
+files these from CI's run.
+
+### What it rules out
+
+- That the dialog crops are off: the alert, select and sensor dialogs match within 0.5% ink, so the crop, the
+  readiness and the held clock hold for a dialog as for a card.
+- That a case's stylesheet needs a page of its own on the device: through `lovelace/resources` HA's page loads it on
+  the screen's first load, as a panel's does.
+
+### What is unconfirmed
+
+- CI's emulator (x86_64, `swangle_indirect`) hasn't drawn these yet; the root's CI run is the first.
+- An entity whose More Info Vitro hands to HA's frontend (`MoreInfoRoute`) would show no sheet; none of the 24 does.
+  The report then lists the case with the ones the device doesn't compare, which is untested on the emulator.
+- The first emulator start for these runs died right after the framework restart (`Failed to find ColorBuffer`, the
+  local QEMU crash in this note's earlier sections); the second start ran both runs cleanly. The local runs use
+  `setprop ctl.restart zygote` in place of `stop`/`start`, reverted after each run.
+- `picture-glance-camera-live` still isn't masked on the device: the masks apply to a dialog only, and that case stays
+  unsettled by its live-camera rule.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<your port>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
+  --cases 'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack' --out build/vitro-parity-device-mi
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A More Info case gets a screen of its own that names its entity; stylesheet cases share a screen only with the same sheets; every `more_info` and `resources` case is drawn now | `test/batches.test.mjs` |
+| The probe opens HA's More Info once, reads the dialog as the one slot and only its texts | `test/devicepage.e2e.test.mjs` (`GW_VITRO_DEVICEPAGE_E2E=1`) |
+| The fake lists a screen's sheets after the cards' and drops them with the next case; only `type: css` under the fixtures folder | `test/test_fakehome.py` |
+| More Info code reaches the More Info cases in `affected.py` | `test/test_affected.py` |
+| `dialog/<case>` keys in reports and `device-known.json` | `DeviceKnownTest` |

@@ -416,6 +416,31 @@ class Home(unittest.TestCase):
             H.http_post("/vitro-parity/held", json.dumps({"now": bad}))
             self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {}, bad)
 
+    def test_a_screens_stylesheets_are_lovelace_resources_until_the_next_case(self):
+        # The device run sends a screen's own stylesheets with its case (a case's `resources`): HA's page and Vitro read
+        # them from lovelace/resources, after the cards', as a panel lists them. The next case without any drops them,
+        # and the host capture (which adds them to its page itself) sends none.
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            cards = call({"type": "lovelace/resources"})[0]["result"]
+            sheet = {"type": "css", "url": "/local/vitro-harness-fixtures/fonts/cardmod.css"}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b000", "fixture": {}, "resources": [sheet]}))
+            got = call({"type": "lovelace/resources"})[0]["result"]
+            self.assertEqual(got[:len(cards)], cards)
+            self.assertEqual(got[len(cards):], [{"id": "vitro-parity-case-0", **sheet}])
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b001", "fixture": {}}))
+            self.assertEqual(call({"type": "lovelace/resources"})[0]["result"], cards)
+            # Only a stylesheet under the fixtures folder.
+            for bad in ({"type": "module", "url": sheet["url"]}, {"type": "css", "url": "/local/x.css"},
+                        {"type": "css", "url": "/local/vitro-harness-fixtures/../x.css"},
+                        {"type": "css", "url": "/local/vitro-harness-fixtures/a.css?v=1"}, "x"):
+                with self.assertRaises(ValueError, msg=bad):
+                    H.case_resources([bad])
+        finally:
+            fakeha.Handler.hub = hub
+            H.CASE["resources"] = []
+
     def test_community_cards_are_pinned(self):
         res = {r["url"].split("/")[2] for r in H._cards.resources(H.CARDS)}
         for name in ("lovelace-mushroom", "lovelace-card-mod", "mini-graph-card", "Bubble-Card", "clock-weather-card"):

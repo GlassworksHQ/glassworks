@@ -292,14 +292,35 @@ object VitroDump {
         }
     }
 
-    /** The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], px: true}, screen px. */
-    fun dump(root: View, density: Float): JSONObject {
+    /**
+     * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], px: true}, screen px. With
+     * [dialog] (a More Info screen once its sheet was asked for), the one slot is the open More Info sheet's surface,
+     * as the web probe reads HA's dialog (lib/devicepage.mjs, `moreInfo`), with its texts; none while no sheet is open.
+     */
+    fun dump(root: View, density: Float, dialog: Boolean = false): JSONObject {
         val vv = vitroView(root)
         val slots = JSONArray()
         val texts = JSONArray()
         val described = JSONArray()
         val charts = JSONArray()
-        if (vv != null) {
+        val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
+        if (sheet != null) {
+            val at = screen(sheet)
+            val wide = sheet.layoutParams.let { it != null && it.width != ViewGroup.LayoutParams.MATCH_PARENT }
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", sheet.width).put("h", sheet.height)
+                .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            val runs = drawnTexts(sheet).mapNotNull { d -> run(d, sheet, 0, density)?.let { d.view to it } }
+            val under = covered(runs)
+            runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+            all(sheet).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, sheet) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height))
+            }
+            all(sheet).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, sheet) }
+                .forEach { d -> described.put(JSONObject().put("slot", 0).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
+        }
+        if (vv != null && !dialog) {
             val columns = masonryColumns(vv)
             for ((i, pair) in slots(vv).withIndex()) {
                 val (v, section) = pair

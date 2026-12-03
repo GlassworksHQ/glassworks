@@ -40,7 +40,9 @@ import java.util.concurrent.atomic.AtomicReference
  * The driver serves the plan on `control` (an instrumentation argument, reached through `adb reverse`): `GET /next`
  * hands out the next batch until `{done: true}`, `POST /begin` asks it to point the fake Home Assistant at the batch's
  * merged fixture (and to set this emulator's clock to the fake's instant) before each engine draws, `POST /transition`
- * has the fake push a transition screen's change once its cards drew their states before, `POST /png` takes each
+ * has the fake push a transition screen's change once its cards drew their states before, a More Info screen
+ * (`moreInfo`: an entity id) opens that entity's More Info on each side once its cards drew (HA's dialog through the
+ * web probe, Vitro's sheet) and captures the dialog as its one slot, `POST /png` takes each
  * engine's screenshot (raw bytes) and `POST /result` its dump. A batch that crashes this process or times out is
  * the driver's to split and retry, so one card's crash fails that card alone.
  *
@@ -184,16 +186,21 @@ class DeviceParityRun {
             fun pinClock() {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
             }
+            // A More Info screen (lib/batches.mjs): the entity whose More Info opens once the cards have drawn. From then
+            // on ([dialogOpen]) each side's dump reads the dialog as the one slot: HA's `ha-more-info-dialog` (the web
+            // probe opens it as a card's tap does) and Vitro's sheet.
+            val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
+            var dialogOpen = false
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
-                "web" -> webProbe(control, freeze)?.also { d ->
+                "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null)?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
                     d.put("viewX", at[0]).put("viewY", at[1])
                 }
                 // A capture's dump first holds Vitro's own endless animations still, as the web probe's freeze cancels
                 // the ones on HA's page (HoldsStill): a marquee caught at another point of its loop each time never settles.
-                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density) }
+                else -> onMain { if (freeze) holdStill(page.view); VitroDump.dump(page.view, density, dialog = dialogOpen) }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
             // When the render thread lags (CI's emulator, islands loading), a layout can change and the screen keep
@@ -274,6 +281,21 @@ class DeviceParityRun {
                 val now = SystemClock.elapsedRealtime()
                 val deadline = maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs - ISLAND_CAPTURE_RESERVE_MS))
                 waitForIslands(control, page, density, deadline)
+            }
+            // A More Info screen, once its cards are in: the entity's More Info opens over them, as a tap on its card opens
+            // it (Vitro's through VitroView, HA's through the web probe's next request), and the screen waits again, now
+            // for the dialog, its one slot, within a budget of its own. Emulator animations are off (lib/emulator.mjs), as
+            // the host harness turns them off while its sheet draws, so the sheet stands where it ends.
+            if (ready && moreInfo != null) {
+                dialogOpen = true
+                if (engine == "vitro") onMain {
+                    val vv = VitroDump.vitroView(page.view)
+                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
+                }
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(1, otherSlots = null)
+                // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
+                if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
             // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
             // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
@@ -619,9 +641,13 @@ class DeviceParityRun {
         return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).also { b.recycle() } else b
     }
 
-    /** Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. */
-    private fun webProbe(control: String, freeze: Boolean): JSONObject? {
-        val id = JSONObject(http("POST", "$control/probe/request", JSONObject().put("freeze", freeze).toString().toByteArray())).getString("id")
+    /**
+     * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
+     * [moreInfo], the probe opens that entity's More Info if it isn't open yet and reads its dialog (lib/devicepage.mjs).
+     */
+    private fun webProbe(control: String, freeze: Boolean, moreInfo: String? = null): JSONObject? {
+        val ask = JSONObject().put("freeze", freeze).apply { if (moreInfo != null) put("moreInfo", moreInfo) }
+        val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val t0 = SystemClock.elapsedRealtime()
         while (SystemClock.elapsedRealtime() - t0 < 10_000) {
             val m = JSONObject(http("GET", "$control/probe/result?id=$id").ifBlank { "{}" })
