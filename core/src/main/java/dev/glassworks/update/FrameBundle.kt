@@ -15,8 +15,9 @@ import java.util.zip.ZipFile
  * A frame release's bundle zip (`frame-bundle-<id>-<version>.zip`, frames/aqara-s1-plus/tools/radio/frame-bundle.sh),
  * unpacked into the app's one staging dir for the frame's loader (#139). The app is only the courier: the loader checks
  * the signature and every file again before it stages anything. What this adds is that nothing but the bundle's own
- * files ever lands in the staging dir: the zip may hold `manifest`, `manifest.sig` and the files the manifest lists, at
- * the listed size and SHA-256, and nothing else. No directory entries, no links, no paths outside the loader's rule, no
+ * files ever lands in the staging dir: the zip may hold `manifest`, `manifest.sig`, `manifest.pqsig` (the hybrid
+ * signature's SLH-DSA half, #1430; optional, and loaders that check only Ed25519 never read it) and the files the
+ * manifest lists, at the listed size and SHA-256, and nothing else. No directory entries, no links, no paths outside the loader's rule, no
  * name twice. Pure JVM.
  */
 object FrameBundleZip {
@@ -25,6 +26,8 @@ object FrameBundleZip {
     const val MAX_TOTAL = 96L * 1024 * 1024
     const val MAX_MANIFEST = 65536
     const val MAX_SIG = 256
+    /** SLH-DSA-SHA2-128s in hex (15712 digits) and a line break, with room to spare. */
+    const val MAX_PQSIG = 16384
 
     /** The largest zip a release may offer: [MAX_TOTAL] stored, plus the zip's own headers. */
     const val MAX_ZIP = MAX_TOTAL + 8L * 1024 * 1024
@@ -36,6 +39,7 @@ object FrameBundleZip {
     private val NUM = Regex("^[0-9]{1,9}$")
     private const val MANIFEST = "manifest"
     private const val SIG = "manifest.sig"
+    private const val PQSIG = "manifest.pqsig"
 
     /** Why a zip isn't staged. Its message is a short reason for the update card. */
     class Refused(message: String) : IOException(message)
@@ -49,7 +53,7 @@ object FrameBundleZip {
     /** One entry as the zip's central directory has it. [unixMode]: the mode a Unix zip records, else null. */
     class Entry(val name: String, val flags: Int, val method: Int, val size: Long, val unixMode: Int?, val dosAttributes: Int)
 
-    fun goodPath(p: String) = p.length <= 160 && PATH.matches(p) && p != MANIFEST && p != SIG
+    fun goodPath(p: String) = p.length <= 160 && PATH.matches(p) && p != MANIFEST && p != SIG && p != PQSIG
 
     /** The manifest's frame and files, for a bundle in [format] (its first line); throws [Refused]. */
     fun parseManifest(text: String, format: String): Manifest {
@@ -167,11 +171,15 @@ object FrameBundleZip {
                 val manifestBytes = open(MANIFEST).use { readCapped(it, MAX_MANIFEST) } ?: throw Refused("the manifest is too large")
                 val sig = open(SIG).use { readCapped(it, MAX_SIG) } ?: throw Refused("manifest.sig is too large")
                 if (sig.isEmpty()) throw Refused("manifest.sig is empty")
+                val pqSig = if (PQSIG !in names) null else {
+                    open(PQSIG).use { readCapped(it, MAX_PQSIG) }?.also { if (it.isEmpty()) throw Refused("manifest.pqsig is empty") }
+                        ?: throw Refused("manifest.pqsig is too large")
+                }
                 val m = parseManifest(String(manifestBytes, Charsets.UTF_8), format)
                 if (m.frameId != frameId) throw Refused("a bundle for ${m.frameId.take(40)}, not $frameId")
                 if (m.frameVersion != version) throw Refused("the bundle says ${m.frameVersion.take(20)}, the release $version")
                 val listed = m.files.associateBy { it.path }
-                for (n in names) if (n != MANIFEST && n != SIG && n !in listed) throw Refused("$n isn't in the manifest")
+                for (n in names) if (n != MANIFEST && n != SIG && n != PQSIG && n !in listed) throw Refused("$n isn't in the manifest")
                 for (l in m.files) {
                     if (l.path !in names) throw Refused("${l.path} is missing")
                     if (entries.first { it.name == l.path }.size != l.size) throw Refused("${l.path} isn't the size the manifest says")
@@ -179,6 +187,7 @@ object FrameBundleZip {
                 mkdirPrivate(tmp)
                 write(tmp, MANIFEST, manifestBytes)
                 write(tmp, SIG, sig)
+                pqSig?.let { write(tmp, PQSIG, it) }
                 for (l in m.files) open(l.path).use { copyChecked(it, l, file(tmp, l.path)) }
                 if (!tmp.renameTo(dest)) throw IOException("cannot move the bundle into ${dest.name}")
                 return m
