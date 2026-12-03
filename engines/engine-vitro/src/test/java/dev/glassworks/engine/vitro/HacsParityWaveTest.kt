@@ -559,6 +559,55 @@ class HacsParityWaveTest {
     }
 
     @Test
+    fun autoEntitiesGlobIsAnchoredAtTheVeryEndAndNeverThrows() {
+        // JS's `$` is the end of the text; Java's `$` would also match before a final line break.
+        assertFalse(AutoEntitiesFilter.matchValue("sensor.*", "sensor.a\n"))
+        assertTrue(AutoEntitiesFilter.matchValue("sensor.*", "sensor.a"))
+        // A glob whose match recurses deep (Java's regex walks `(a|b)+` by recursion) matches nothing, never throws.
+        val long = "ab".repeat(100_000)
+        assertFalse(AutoEntitiesFilter.matchValue("(a|b)+c*", long))
+        val st = store(entity("sensor.a", "1", "note" to long))
+        assertTrue(
+            AutoEntitiesFilter.evaluate(
+                JSONObject("""{"filter": {"include": [{"attributes": {"note": "(a|b)+c*"}}]}}"""), st.ordered(), st::get,
+            ).isEmpty(),
+        )
+        // The same for a `/regex/`.
+        assertFalse(AutoEntitiesFilter.matchValue("/^(a|b)+c/", long))
+    }
+
+    @Test
+    fun autoEntitiesSortsNamesAsLocaleCompareDoes() {
+        // auto-entities compares text with localeCompare: case doesn't put every capital first.
+        val st = store(
+            entity("sensor.sensor_temperature", "21", "friendly_name" to "Temperature"),
+            entity("sensor.sensor_power", "1234", "friendly_name" to "Power"),
+            // No friendly_name: sorted as `sensor_battery_low`, the id's part after the dot.
+            entity("sensor.sensor_battery_low", "12"),
+        )
+        fun ids(sort: String) = AutoEntitiesFilter.evaluate(
+            JSONObject("""{"filter": {"include": [{"entity_id": "sensor.*"}]}, "sort": $sort}"""), st.ordered(), st::get,
+        ).map { it.entityId }
+        assertEquals(
+            listOf("sensor.sensor_power", "sensor.sensor_battery_low", "sensor.sensor_temperature"),
+            ids("""{"method": "name"}"""),
+        )
+        assertEquals(
+            listOf("sensor.sensor_temperature", "sensor.sensor_battery_low", "sensor.sensor_power"),
+            ids("""{"method": "name", "reverse": true}"""),
+        )
+        // States compare as text the same way: `b` between `A` and `C`.
+        val states = store(entity("input_select.x", "C"), entity("input_select.y", "b"), entity("input_select.z", "A"))
+        assertEquals(
+            listOf("input_select.z", "input_select.y", "input_select.x"),
+            AutoEntitiesFilter.evaluate(
+                JSONObject("""{"filter": {"include": [{"domain": "input_select"}]}, "sort": {"method": "state"}}"""),
+                states.ordered(), states::get,
+            ).map { it.entityId },
+        )
+    }
+
+    @Test
     fun autoEntitiesValueRulesAndCardsParam() {
         val temps = listOf(
             entity("sensor.a_temp", "19.5", "device_class" to "temperature"),

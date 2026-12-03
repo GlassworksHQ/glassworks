@@ -7272,7 +7272,7 @@ didn't (**read**, auto-entities 1.16.1):
 | Order of an include's matches | `Object.keys(hass.states)`: the order HA added them (an entity removed and added again goes last) | sorted by entity id |
 | A `*` glob | `*` becomes `.*`, anchored, nothing else escaped (`.replace(/\./g, ".")` is a no-op), so a dot is any character and `[ab]` is a class | every other character escaped |
 | `name` | `entity.attributes?.friendly_name`: an entity without one has no name to match | Vitro's display name, made up from the id |
-| Sort by `name` | `friendly_name \|\| entity_id.split(".")[1]` | the made-up name |
+| Sort by `name` | `friendly_name \|\| entity_id.split(".")[1]`, compared with `localeCompare` (so `Power, sensor_battery_low, Temperature`) | the made-up name, by code point (capitals first) |
 | An entity with no state | never matches a rule (`get_filter` needs `hass.states[id]`) | the same, since Vitro filters its store |
 
 HA's reference drew the three sensors in the fixture's order (temperature, power, battery), not the id order Vitro
@@ -7308,8 +7308,23 @@ dialog, so the one fix covers both.
 - The capture (`tools/vitro-parity/capture.mjs`, `lib/states.mjs`): a config with auto-entities keeps every state the
   page held, in the page's `hass.states` order (`followsAllEntities`, `snapshotStates(…, pageOrder)`); every other
   case keeps its sorted, referenced states. `x-census-auto-entities-glob-titled` was recaptured.
-- `EntityStore.ordered()`: the entities in the order they first arrived. auto-entities and the matched-rows fallback
-  check read it, and `AutoEntitiesFilter` keeps that order, builds globs and matches `name` as auto-entities does.
+- `EntityStore.ordered()`: the entities in the order they arrived. auto-entities, the matched-rows fallback check and
+  an island's first `hass.states` read it, and `AutoEntitiesFilter` keeps that order, builds globs and matches `name`
+  as auto-entities does.
+
+A review of the first version found that arrival alone isn't HA's order. Vitro subscribes one view at a time: a view
+without auto-entities follows the dashboard's entities (the current view's first), and a view with auto-entities
+follows every entity. An entity kept the number it got from the first subscription that brought it, so opening a view
+that shows `sensor.sensor_power` before the auto-entities view listed power, temperature, battery, where HA lists
+temperature, power, battery. HA's frontend has one subscription to every entity, and on a reconnect it takes its whole
+collection from the new subscription's first snapshot (the review's reading of the frontend; not re-read here). So the store now numbers every entity afresh, in the
+snapshot's key order, when an every-entity subscription's first event lands (after removing what it lacks); a
+narrower subscription's snapshot moves nothing (**verified** in `EntityStoreTest`, 2026-12-02). The same review
+tightened the rest: `ordered()` copies each entity's number under one lock with the state map and sorts the copy (a
+sort reading numbers the socket thread changes can throw "Comparison method violates its general contract"); a glob
+or `/regex/` compiles once per pattern, and one that throws while matching (a deep `(a|b)+`) matches nothing; the
+glob's end anchor is `\z`, since JS's `$` doesn't match before a final line break and Java's does; and text sort keys
+compare with a `java.text.Collator` for HA's language, as `localeCompare` does.
 - `MarkdownRenderer`: a collapsed table's cells take no borders of their own.
 - `PictureCardView`: the bare picture-entity card's name.
 

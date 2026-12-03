@@ -43,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /** The Markdown engine (marked, HA's sanitizer, the cascade, layout), HA's sections grid, the clock and stack-in-card. */
 @RunWith(RobolectricTestRunner::class)
@@ -325,6 +326,37 @@ class MarkdownEngineTest {
         assertEquals(107, cells[1].left)
         assertEquals(297, cells[1].width)
         assertNotNull(cells[0].background)
+    }
+
+    @Test
+    fun aCollapsedTableDrawsEachBorderOnceBetweenItsCells() {
+        // HA's pipe tables are `border-collapse: collapse` with 1 px cell borders: each border is one 1 px line the
+        // cells share, never also in each cell's own padding (which gave a row 2 px more than HA's).
+        val dp = activity.resources.displayMetrics.density
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render(
+            "| A |\n|---|\n| 1 |\n| 2 |",
+            into,
+            renderer.defaultRootStyle(),
+            MdSheet.parse("ha-markdown-element { --markdown-table-padding-inline: 0; --markdown-table-padding-block: 0 } " +
+                "ha-markdown-element th, ha-markdown-element td { height: 40px }"),
+        )
+        measure(into, 408)
+        val table = into.all().filterIsInstance<MdTableView>().single()
+        val cells = (0 until table.childCount).map { table.getChildAt(it) }
+        val line = (1 * dp).roundToInt()
+        val row = (40 * dp).roundToInt()
+        assertEquals(3, cells.size)
+        cells.forEachIndexed { i, cell ->
+            assertEquals(listOf(0, 0, 0, 0), listOf(cell.paddingLeft, cell.paddingTop, cell.paddingRight, cell.paddingBottom))
+            assertNull(cell.background)
+            assertEquals(row, cell.height)
+            assertEquals(line + i * (row + line), cell.top)
+            assertEquals(line, cell.left)
+        }
+        // Three rows, four lines.
+        assertEquals(3 * row + 4 * line, table.height)
     }
 
     /** The parity corpus's markdown-table: an icon column 32 px wide, three nowrap text columns, the table 100% wide. */

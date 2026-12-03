@@ -291,10 +291,12 @@ class EntityStore {
 
     /**
      * When each entity arrived, for [ordered]: HA's frontend keeps `hass.states` in the order its subscription added
-     * them (an entity removed and added again goes last), and auto-entities lists its matches in that order.
+     * them (an entity removed and added again goes last), and auto-entities lists its matches in that order. Written
+     * with [states] under [orderLock], so [ordered] never reads one without the other.
      */
-    private val arrival = ConcurrentHashMap<String, Long>()
-    private val arrivals = AtomicLong(0)
+    private val arrival = HashMap<String, Long>()
+    private var arrivals = 0L
+    private val orderLock = Any()
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
 
@@ -322,18 +324,34 @@ class EntityStore {
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
 
-    /** Every entity in the order HA's frontend holds them in `hass.states`: the order they first arrived in. */
-    fun ordered(): List<EntityState> = states.values.sortedWith(compareBy({ arrival[it.entityId] ?: Long.MAX_VALUE }, { it.entityId }))
+    /**
+     * Every entity in the order HA's frontend holds them in `hass.states`: the order they arrived in, renumbered by
+     * each every-entity snapshot ([applyCompressedEvent]). Any thread: each entity's number is copied under
+     * [orderLock] and the copy sorted, so the socket thread writing meanwhile can't change a key under the sort.
+     */
+    fun ordered(): List<EntityState> {
+        val keyed = synchronized(orderLock) { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
+        return keyed.sortedWith(compareBy({ it.second }, { it.first.entityId })).map { it.first }
+    }
 
     /** Stores [entity] as [id]'s state, noting when an entity new to the store arrived ([ordered]). */
-    private fun put(id: String, entity: EntityState): EntityState? {
+    private fun put(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
         val prev = states.put(id, entity)
-        if (prev == null) arrival[id] = arrivals.incrementAndGet()
-        return prev
+        if (prev == null) arrival[id] = ++arrivals
+        prev
     }
 
     /** Forgets [id]'s state, and when it arrived: back again, it goes last. */
-    private fun remove(id: String): EntityState? = states.remove(id)?.also { arrival.remove(id) }
+    private fun remove(id: String): EntityState? = synchronized(orderLock) { states.remove(id)?.also { arrival.remove(id) } }
+
+    /**
+     * Numbers [ids] afresh, in their order, after every entity numbered before ([ordered]). HA's frontend takes its
+     * whole `hass.states` from a new every-entity subscription's first snapshot, so its order is that snapshot's,
+     * whatever order narrower subscriptions brought the entities in before.
+     */
+    private fun renumber(ids: Iterator<String>) = synchronized(orderLock) {
+        for (id in ids) if (states.containsKey(id)) arrival[id] = ++arrivals
+    }
 
     /** How many listeners follow [entityId] now ([subscribe]). Tests. */
     internal fun listenerCount(entityId: String): Int = listeners[entityId]?.size ?: 0
@@ -464,6 +482,10 @@ class EntityStore {
                 for (id in scope) {
                     if (!added.has(id) && remove(id) != null) changed += id
                 }
+                // Every entity: the store holds this snapshot alone now, and in its order, as HA's frontend does after
+                // it (the first subscription, a view that follows every entity after one that followed a few, a
+                // reconnect). A place an entity took through a narrower subscription isn't kept.
+                if (snapshotScope.isEmpty()) renumber(added.keys())
             }
         }
 
@@ -552,8 +574,10 @@ class EntityStore {
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
         val gone = LinkedHashSet(states.keys)
-        states.clear()
-        arrival.clear()
+        synchronized(orderLock) {
+            states.clear()
+            arrival.clear()
+        }
         if (gone.isNotEmpty()) dispatch(gone)
     }
 

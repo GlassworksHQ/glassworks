@@ -94,6 +94,73 @@ class EntityStoreTest {
         assertNotNull(store["sensor.a"])
     }
 
+    /**
+     * A JSON object whose keys come in [order], as on Android and in HA's messages: plain-JVM org.json keeps its keys
+     * in a HashMap.
+     */
+    private class OrderedJson(private val order: List<String>) : JSONObject() {
+        override fun keys(): MutableIterator<String> = order.toMutableList().iterator()
+    }
+
+    /** A `subscribe_entities` event adding [ids], in that order. */
+    private fun added(vararg ids: String): JSONObject {
+        val a = OrderedJson(ids.toList())
+        for (id in ids) a.put(id, JSONObject().put("s", "1"))
+        return JSONObject().put("a", a)
+    }
+
+    private fun EntityStore.orderedIds() = ordered().map { it.entityId }
+
+    @Test
+    fun anEveryEntitySnapshotSetsHassStatesOrder() {
+        // A view that follows only b opened first, then one that follows every entity (auto-entities): HA's frontend
+        // holds the full snapshot in its own order, whichever entity Vitro heard of first.
+        val store = EntityStore()
+        store.applyCompressedEvent(added("sensor.b"), snapshotScope = setOf("sensor.b"))
+        store.applyCompressedEvent(added("sensor.a", "sensor.b", "sensor.c"), snapshotScope = emptySet())
+        assertEquals(listOf("sensor.a", "sensor.b", "sensor.c"), store.orderedIds())
+        // A diff adds a new entity last, and one removed and back goes last too.
+        store.applyCompressedEvent(added("sensor.d"))
+        store.applyCompressedEvent(event("""{"r": ["sensor.a"]}"""))
+        store.applyCompressedEvent(added("sensor.a"))
+        assertEquals(listOf("sensor.b", "sensor.c", "sensor.d", "sensor.a"), store.orderedIds())
+        // A narrower subscription's snapshot moves nothing.
+        store.applyCompressedEvent(added("sensor.d", "sensor.b"), snapshotScope = setOf("sensor.d", "sensor.b"))
+        assertEquals(listOf("sensor.b", "sensor.c", "sensor.d", "sensor.a"), store.orderedIds())
+        // A reconnect's every-entity snapshot replaces the order with its own, after what's gone is removed.
+        store.applyCompressedEvent(added("sensor.c", "sensor.a", "sensor.e", "sensor.b"), snapshotScope = emptySet())
+        assertEquals(listOf("sensor.c", "sensor.a", "sensor.e", "sensor.b"), store.orderedIds())
+        assertNull(store["sensor.d"])
+    }
+
+    @Test
+    fun orderedSortsWhileTheSocketWrites() {
+        // The socket's thread adds and removes entities while the main thread reads the order: a sort over numbers
+        // that change under it can throw ("Comparison method violates its general contract").
+        val store = EntityStore()
+        for (i in 0 until 200) store.putLocal(entity("sensor.s$i", "1"))
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val writer = Thread {
+            var i = 0
+            while (!stop.get()) {
+                val id = "sensor.s${i % 200}"
+                store.applyCompressedEvent(event("""{"r": ["$id"]}"""))
+                store.putLocal(entity(id, "2"))
+                i++
+            }
+        }
+        writer.start()
+        try {
+            repeat(300) {
+                val ids = store.orderedIds()
+                assertEquals(ids.size, ids.toSet().size)
+            }
+        } finally {
+            stop.set(true)
+            writer.join()
+        }
+    }
+
     @Test
     fun aRetiredSubscriptionsSnapshotMarkNeverLands() {
         val store = storeWithLamp()
