@@ -6991,8 +6991,9 @@ the gate. The base case passed through its baseline entry, not because the grid 
 ### Result
 
 There is no Vitro change. A 268 px card would put the tile back at Chrome's 84 px and undo #1282 on the device, which
-judges how a card looks. The five cases have the grid cases' known host drift. This branch adds no `baseline.json`
-entries, so they stay `regression` on the host until that's decided.
+judges how a card looks. The five cases have the grid cases' known host drift. They get the grid cases'
+`baseline.json` entries, the same way (`bounds` 2.7, measured `pixel` and `region`, the #1282 reason): the five turn
+from `regression` to known drift, and no other result changes (verified 2026-12-02, host harness, 34 results).
 
 Host harness, `VitroParityHarnessTest` with `GW_VITRO_ISLAND_E2E=1`, every `s-layout-layout*` and
 `x-layout-card-*` case plus `layout-card`, `-masonry`, `-horizontal` and `-vertical` (46 results over the frames),
