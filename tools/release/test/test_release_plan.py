@@ -219,6 +219,7 @@ class Due(Fixture):
 
     def test_one_point_oh_with_every_section(self):
         self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_xl=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'])
+        self.edit('aqara-s1-plus', lambda d: d['release']['frame'].pop('needsApp'))  # NeedsApp covers it
         p = self.plan()
         self.assertEqual([], p['errors'])
         self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
@@ -257,6 +258,55 @@ class Due(Fixture):
         self.assertTrue(any('not an app version' in e for e in p['errors']))
         self.sections(s1_frame=['0.0.0'])
         self.assertTrue(self.plan('0.0.0', what='aqara-s1-plus:frame')['errors'])
+
+
+class NeedsApp(Fixture):
+    """The S1 frame bundle is signed both ways, which apps before 1.1.0 refuse: it waits for an app that takes it."""
+
+    def test_the_repo_s1_frame_needs_app_1_1(self):
+        data = json.loads((ROOT / 'frames/aqara-s1-plus/design/frame.json').read_text())
+        self.assertEqual('1.1.0', data['release']['frame']['needsApp'])
+
+    def test_released_with_the_app_passes(self):
+        self.sections(app=['1.1.0'], s1_frame=['1.1.0'])
+        p = self.plan('1.1.0', what='aqara-s1-plus')
+        self.assertEqual([], p['errors'])
+        self.assertEqual({('line', 'aqara-s1-plus'), ('frame', 'aqara-s1-plus')}, due(p))
+
+    def test_alone_before_any_such_app_fails(self):
+        self.sections(app=['1.1.0'], s1_frame=['1.1.0'])
+        for released in ([], ['aqara-s1-plus-v1.0.9']):
+            p = self.plan('1.1.0', what='aqara-s1-plus:frame', released=released, stable=released)
+            self.assertEqual(['frames/aqara-s1-plus/v1.1.0: its bundle needs the aqara-s1-plus app 1.1.0 or later, and '
+                              'no such app is released (stable) or due in this run: release the app first, or both together'],
+                             p['errors'], released)
+
+    def test_alone_after_the_app_is_released_passes(self):
+        self.sections(s1_frame=['1.1.1'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'], stable=['aqara-s1-plus-v1.1.0'])
+        self.assertEqual([], p['errors'])
+
+    def test_alone_after_only_a_beta_of_the_app_fails(self):
+        self.sections(s1_frame=['1.1.1'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'])
+        self.assertTrue(any('released (stable)' in e for e in p['errors']))
+        self.assertEqual({('frame', 'aqara-s1-plus')}, due(p))
+
+    def test_with_an_app_too_old_fails(self):
+        self.sections(app=['1.0.5'], s1_frame=['1.0.5'])
+        self.assertTrue(self.plan('1.0.5', what='aqara-s1-plus')['errors'])
+
+    def test_a_dry_run_only_warns(self):
+        self.sections(s1_frame=['1.1.0'])
+        p = self.plan('1.1.0', what='aqara-s1-plus:frame', dry_run=True)
+        self.assertEqual([], p['errors'])
+        self.assertTrue(any('a real run would fail' in w for w in p['warnings']))
+
+    def test_bad_data_fails(self):
+        for bad in ('1.1', 7, ''):
+            self.edit('aqara-s1-plus', lambda d: d['release']['frame'].__setitem__('needsApp', bad))
+            with self.assertRaises(PlanError):
+                self.plan('1.1.0')
 
 
 class What(Fixture):
@@ -402,7 +452,9 @@ class DryRun(Fixture):
         p = self.plan(dry_run=True)
         self.assertEqual(6, len(due(p)))
         self.assertEqual({'Unreleased'}, {i['notes'] for i in p['items']})
-        self.assertEqual(6, len(p['warnings']))
+        # One per item, and the S1 frame's: at 1.0.0 the S1 app is older than the 1.1.0 its bundle needs.
+        self.assertEqual(7, len(p['warnings']))
+        self.assertTrue(any('needs the aqara-s1-plus app 1.1.0' in w for w in p['warnings']))
         self.assertIn('dry run', plan_mod.summary(p))
         self.assertIn('not published', plan_mod.summary(p))
 

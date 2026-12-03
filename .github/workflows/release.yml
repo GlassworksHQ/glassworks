@@ -99,11 +99,13 @@ jobs:
       - name: The plan, from the frames' data
         id: plan
         run: |
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
-            > "$RUNNER_TEMP/released"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName,isPrerelease \
+            > "$RUNNER_TEMP/releases.json"
+          jq -r '.[].tagName' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/released"
+          jq -r '.[] | select(.isPrerelease | not) | .tagName' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/stable"
           dry=(); [ "$DRY_RUN" = true ] && dry=(--dry-run)
           python3 tools/release/plan.py --version "$VERSION" --what "$WHAT" --channel "$CHANNEL" "${dry[@]}" \
-            --released "$RUNNER_TEMP/released" --json "$RUNNER_TEMP/plan.json" \
+            --released "$RUNNER_TEMP/released" --stable "$RUNNER_TEMP/stable" --json "$RUNNER_TEMP/plan.json" \
             --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
 
       - name: Each due item higher than its line's last release or beta, and its notes

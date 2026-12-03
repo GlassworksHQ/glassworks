@@ -118,6 +118,9 @@ class Publish(unittest.TestCase):
         self.assertIn('github.triggering_actor', JOBS['plan'])
         self.assertIn('[ "$role" = admin ]', JOBS['plan'])
         self.assertIn('tools/release/check-newer-than-released.sh', JOBS['plan'])
+        # needsApp counts only stable app releases: the plan gets them apart from every release.
+        self.assertIn('select(.isPrerelease | not)', JOBS['plan'])
+        self.assertIn('--stable "$RUNNER_TEMP/stable"', JOBS['plan'])
 
     def test_no_release_deploys_the_installer(self):
         # Kiln reads the releases at run time (its release route): a release redeploys nothing.
