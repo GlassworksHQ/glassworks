@@ -57,10 +57,10 @@ internal abstract class CardSpec(
 
 /** A card type's masonry size: whether an island's recorded answer can replace it decides which kind it is. */
 internal sealed class MasonrySize {
-    /** `intSize`: from the config alone. An island's recorded getCardSize wins when it has one (IslandCardSizes). */
+    /** From the config alone. An island's recorded getCardSize wins when it has one (IslandCardSizes). */
     class Static(val size: HaCardSize.SizeProbe.() -> Int) : MasonrySize()
 
-    /** `size()`'s own arms: from the state or the cards inside. An island's answer never applies. */
+    /** From the state or the cards inside (HaCardSize.size asks it first). An island's answer never applies. */
     class Live(val size: HaCardSize.LiveSizeProbe.() -> Double) : MasonrySize()
 }
 

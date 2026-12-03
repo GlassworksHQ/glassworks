@@ -25,67 +25,17 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
-import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
-import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
-import dev.glassworks.engine.vitro.cards.LegacyWeatherCardView
 import dev.glassworks.engine.vitro.cards.SwipeCardView
-import dev.glassworks.engine.vitro.cards.AreaCardView
-import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
+import dev.glassworks.engine.vitro.cards.CardHost
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.AlertCardView
-import dev.glassworks.engine.vitro.cards.DateCardView
-import dev.glassworks.engine.vitro.cards.IframeCardView
-import dev.glassworks.engine.vitro.cards.PlantStatusCardView
-import dev.glassworks.engine.vitro.cards.ShoppingListCardView
-import dev.glassworks.engine.vitro.cards.ShortcutCardView
-import dev.glassworks.engine.vitro.cards.SmallCardConfigs
-import dev.glassworks.engine.vitro.cards.StatisticCardView
-import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
-import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
-import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
-import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
-import dev.glassworks.engine.vitro.cards.MushroomLockCardView
-import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
-import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
-import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
-import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
-import dev.glassworks.engine.vitro.cards.StackInCardView
-import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
-import dev.glassworks.engine.vitro.cards.BarCardView
-import dev.glassworks.engine.vitro.cards.BubbleCardView
-import dev.glassworks.engine.vitro.cards.ButtonCardView
-import dev.glassworks.engine.vitro.cards.CalendarCardView
-import dev.glassworks.engine.vitro.cards.ClockCardView
-import dev.glassworks.engine.vitro.cards.EntitiesCardView
-import dev.glassworks.engine.vitro.cards.EntityCardView
-import dev.glassworks.engine.vitro.cards.GaugeCardView
-import dev.glassworks.engine.vitro.cards.GlanceCardView
-import dev.glassworks.engine.vitro.cards.HeadingCardView
-import dev.glassworks.engine.vitro.cards.HumidifierCardView
-import dev.glassworks.engine.vitro.cards.LightCardView
-import dev.glassworks.engine.vitro.cards.LogbookCardView
-import dev.glassworks.engine.vitro.cards.MarkdownCardView
-import dev.glassworks.engine.vitro.cards.MediaControlCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
-import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
-import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
-import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
-import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
-import dev.glassworks.engine.vitro.cards.MushroomFanCardView
-import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
-import dev.glassworks.engine.vitro.cards.PictureElementsCardView
-import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
-import dev.glassworks.engine.vitro.cards.SensorGraphCardView
-import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
-import dev.glassworks.engine.vitro.cards.ThermostatCardView
-import dev.glassworks.engine.vitro.cards.TileCardView
-import dev.glassworks.engine.vitro.cards.TodoListCardView
-import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
@@ -99,7 +49,6 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.fonts.WebFonts
@@ -1933,7 +1882,7 @@ class VitroView(
         if (!mod.positionFixed) return false
         // A fixed card still lives in its section: when the section hides, so does the card.
         val view = wrapVisibility(card, buildCard(card, ctx, fillViewport = false, layout = layout), ctx, sectionVisibility)
-        sink += view to pinnedLayoutParams(mod, fillsHeight = card.type in HA_CARD_FULL_HEIGHT)
+        sink += view to pinnedLayoutParams(mod, fillsHeight = CardSpecs[card.type]?.fullHeight == true)
         return true
     }
 
@@ -2858,122 +2807,57 @@ class VitroView(
                 v.setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
             }
         }
+        val spec = CardSpecs[card.type]
         // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
         val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
             WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
         } else if (HaConfigErrors.of(card) != null) {
             // The card's setConfig throws for this config: HA draws hui-error-card in its place.
             HaErrorCardView(ctx, HaConfigErrors.of(card)!!)
-        } else if (card.type in MUSHROOM_ENTITY_CARDS && card.entity == null) {
+        } else if (spec?.emptyWithoutEntity == true && card.entity == null) {
             // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot, which
             // still holds its grid cell (the card's getGridOptions). Its own class, not a bare View: a bare View in a
             // grid is where a pinned or deferred card was taken out.
             EmptyCardView(context)
-        } else when (card.type) {
-            // Layout containers
-            "vertical-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gapBetweenShown(verticalGap, vertical = true)
-                card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            // VitroView's side of a card's build: HA's stacks, grid and conditional card, whose code stays here (it
+            // owns their gaps and padding), and the island.
+            val host = object : CardHost {
+                override fun stateForBuild(card: CardConfig): EntityState? = this@VitroView.stateForBuild(card)
+                override fun adoptIsland(key: String): WebIslandCardView.Island? = this@VitroView.adoptIsland(key)
+                // Arbitrary unrecognized custom cards (Tier 3) -> stripped Micro-Web Island
+                override fun island(b: CardBuild): View = WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
+                override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gapBetweenShown(verticalGap, vertical = true)
+                    card.childCards.forEach { child ->
+                        addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    }
+                })
+                override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gapBetweenShown(horizontalGap, vertical = false)
+                    val childH = if (card.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
+                    card.childCards.forEach { child ->
+                        addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
+                    }
+                })
+                // HA's `square` is on unless the config turns it off (`square !== false`).
+                override fun grid(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, GridCardLayout(context, card.gridColumns(), gridGap, square = card.raw.opt("square") != false).apply {
+                    card.childCards.forEach { child ->
+                        addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    }
+                })
+                override fun conditional(b: CardBuild): View {
+                    val child = card.childCards.firstOrNull()
+                    // The conditional card stands in for its card, in the grid as anywhere else.
+                    return if (child == null) View(context) else buildCard(child, ctx, fillViewport, layout = ctx.cardLayout)
                 }
-            })
-            "horizontal-stack" -> stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gapBetweenShown(horizontalGap, vertical = false)
-                val childH = if (card.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
-                card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
-                }
-            })
-            // HA's `square` is on unless the config turns it off (`square !== false`).
-            "grid" -> stackHost(card, ctx, ::applyStackPadding, GridCardLayout(context, card.gridColumns(), gridGap, square = card.raw.opt("square") != false).apply {
-                card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }
-            })
-            "conditional" -> {
-                val child = card.childCards.firstOrNull()
-                // The conditional card stands in for its card, in the grid as anywhere else.
-                if (child == null) View(context) else buildCard(child, ctx, fillViewport, layout = ctx.cardLayout)
             }
-            // Tier 1: Built-in HA cards
-            // hui-tile-card's setConfig throws without an entity, and HA shows its error card in the tile's place.
-            "tile" -> if (card.entity != null) TileCardView(ctx, card) else HaErrorCardView(ctx, "Specify an entity")
-            "entities" -> EntitiesCardView(ctx, card)
-            // HA wraps the passing entities in its inner card (an entities card by default): its title and toggle.
-            "entity-filter" -> EntitiesCardView(ctx, EntityFilterConfig.innerCard(card))
-            "glance" -> GlanceCardView(ctx, card)
-            "button" -> ButtonCardView(ctx, card)
-            // HA's legacy alias: `hui-entity-button-card` is the button card, and without an entity HA shows its error.
-            "entity-button" -> if (card.entity != null) ButtonCardView(ctx, card) else HaErrorCardView(ctx, "Entity must be specified")
-            "heading" -> HeadingCardView(ctx, card)
-            "clock" -> ClockCardView(ctx, card)
-            "sensor" -> EntityCardView(ctx, card)
-            "history-graph" -> HistoryGraphCardView(ctx, card)
-            "gauge" -> GaugeCardView(ctx, card)
-            "thermostat" -> ThermostatCardView(ctx, card)
-            "weather-forecast" -> WeatherCardView(ctx, card)
-            "markdown" -> MarkdownCardView(ctx, card)
-            "picture", "picture-entity", "picture-glance" -> PictureCardView(ctx, card)
-            "media-control" -> MediaControlCardView(ctx, card)
-            "entity" -> EntityCardView(ctx, card)
-            "light" -> LightCardView(ctx, card)
-            "alarm-panel" -> AlarmPanelCardView(ctx, card)
-            "todo-list" -> TodoListCardView(ctx, card)
-            "statistics-graph" -> StatisticsGraphCardView(ctx, card)
-            "area" -> AreaCardView(ctx, card)
-            "picture-elements" -> PictureElementsCardView(ctx, card)
-            "humidifier" -> HumidifierCardView(ctx, card)
-            "calendar" -> CalendarCardView(ctx, card)
-            "logbook" -> LogbookCardView(ctx, card)
-            "shopping-list" -> ShoppingListCardView(ctx, card)
-            "section" -> HaErrorCardView(ctx, SmallCardConfigs.SECTION_CARD_ERROR)
-            "statistic" -> SmallCardConfigs.statisticError(card)?.let { HaErrorCardView(ctx, it) } ?: StatisticCardView(ctx, card)
-            "date" -> SmallCardConfigs.dateError(card)?.let { HaErrorCardView(ctx, it) } ?: DateCardView(ctx, card)
-            "plant-status" -> if (card.entity?.substringBefore('.') == "plant") PlantStatusCardView(ctx, card)
-                else HaErrorCardView(ctx, "Specify an entity from within the plant domain")
-            "toggle-group" -> if ((card.raw.optJSONArray("entities")?.length() ?: 0) > 0) ToggleGroupCardView(ctx, card)
-                else HaErrorCardView(ctx, "Entities are required")
-            "shortcut" -> ShortcutCardView(ctx, card)
-            "alert" -> SmallCardConfigs.alertError(card)?.let { HaErrorCardView(ctx, it) } ?: AlertCardView(ctx, card)
-            "iframe" -> SmallCardConfigs.iframeError(card)?.let { HaErrorCardView(ctx, it) }
-                ?: IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
-            // Tier 2: Popular HACS Fast-Paths
-            // Mushroom's light, fan and cover cards with their controls row; without one, the tile draws them.
-            "custom:mushroom-light-card" -> if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomLightCardView(ctx, card) else TileCardView(ctx, card)
-            "custom:mushroom-fan-card" -> if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomFanCardView(ctx, card) else TileCardView(ctx, card)
-            "custom:mushroom-cover-card" -> if (HaGridSize.mushroomHasControls(card.type, card.raw, stateForBuild(card))) MushroomCoverCardView(ctx, card) else TileCardView(ctx, card)
-            "custom:mushroom-entity-card",
-            "custom:mushroom-person-card",
-            "custom:mushroom-template-card" -> TileCardView(ctx, card)
-            "custom:mushroom-title-card" -> MushroomTitleCardView(ctx, card)
-            "custom:mushroom-chips-card" -> MushroomChipsCardView(ctx, card)
-            "custom:mushroom-climate-card" -> MushroomClimateCardView(ctx, card)
-            "custom:bubble-card" -> BubbleCardView(ctx, card)
-            "custom:mini-graph-card" -> SensorGraphCardView(ctx, card)
-            "custom:clock-weather-card" -> WeatherCardView(ctx, card)
-            "custom:modern-circular-gauge" -> ModernCircularGaugeCardView(ctx, card)
-            "custom:bar-card" -> BarCardView(ctx, card)
-            "custom:mushroom-media-player-card" -> MushroomMediaPlayerCardView(ctx, card)
-            "custom:mushroom-lock-card" -> MushroomLockCardView(ctx, card)
-            "custom:mushroom-alarm-control-panel-card" -> MushroomAlarmControlPanelCardView(ctx, card)
-            "custom:mushroom-vacuum-card" -> MushroomVacuumCardView(ctx, card)
-            "custom:mushroom-humidifier-card" -> MushroomHumidifierCardView(ctx, card)
-            "custom:mushroom-number-card" -> MushroomNumberCardView(ctx, card)
-            "custom:mushroom-select-card" -> MushroomSelectCardView(ctx, card)
-            "custom:mini-media-player" -> MiniMediaPlayerCardView(ctx, card)
-            "custom:auto-entities" -> AutoEntitiesCardView(ctx, card, childBuilder)
-            "custom:stack-in-card" -> StackInCardView(ctx, card, childBuilder)
-            "custom:vertical-stack-in-card" -> VerticalStackInCardView(ctx, card, childBuilder)
-            "custom:layout-card" -> LayoutCardView(ctx, card, childBuilder)
-            "custom:button-card" -> CustomButtonCardView(ctx, card)
-            // Mushroom's empty card draws nothing outside the editor; it only holds its grid slot.
-            "custom:mushroom-empty-card" -> EmptyCardView(context)
-            "custom:swipe-card" -> SwipeCardView(ctx, card, childBuilder)
-            "custom:weather-card" -> LegacyWeatherCardView(ctx, card)
-            // Tier 3: Arbitrary unrecognized custom cards -> stripped Micro-Web Island
-            else -> WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
+            val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)
+            // Built-in HA cards (Tier 1) and popular HACS cards (Tier 2) by their specs; any other type, or one Vitro
+            // only sizes, in an island.
+            spec?.build?.invoke(b) ?: b.island()
         }
         (built as? CardSurface)?.let { surface ->
             // A conditional's child keeps its own type.
@@ -3247,15 +3131,6 @@ class VitroView(
     }
 
     companion object {
-        /** Mushroom 5.3.0's cards that render `nothing` without an `entity` (`!this._config.entity` in their render). */
-        internal val MUSHROOM_ENTITY_CARDS = setOf(
-            "custom:mushroom-alarm-control-panel-card", "custom:mushroom-cover-card", "custom:mushroom-climate-card",
-            "custom:mushroom-fan-card", "custom:mushroom-entity-card", "custom:mushroom-humidifier-card",
-            "custom:mushroom-lock-card", "custom:mushroom-light-card", "custom:mushroom-select-card",
-            "custom:mushroom-media-player-card", "custom:mushroom-vacuum-card", "custom:mushroom-person-card",
-            "custom:mushroom-number-card",
-        )
-
         /**
          * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
          * an island attached into a card that already has a layer (an auto-entities or conditional child made later,
@@ -3303,19 +3178,11 @@ class VitroView(
         /**
          * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar
          * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
-         * holding one. It reads nothing of the view, and the card registry's tests ask it directly.
+         * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view, and the card
+         * registry's tests ask it directly.
          */
-        internal fun isHeavyCard(card: CardConfig): Boolean = when {
-            card.type in HEAVY_CARD_TYPES -> true
-            card.type == "entities" -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS
-            else -> card.childCards.any(::isHeavyCard)
-        }
-
-        /** Cards that take long to make ([isHeavyCard]): each starts a chunk of its own. */
-        private val HEAVY_CARD_TYPES = setOf("history-graph", "statistics-graph", "map", "logbook", "calendar", "weather-forecast")
-
-        /** An entities card with this many rows or more takes long to make ([isHeavyCard]). */
-        private const val HEAVY_ENTITY_ROWS = 10
+        internal fun isHeavyCard(card: CardConfig): Boolean =
+            CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)
 
         /** Whether a card is drawn through a hardware layer: never when it casts a shadow, which the layer's bounds would clip. */
         internal fun cardLayerWanted(themeElevationDp: Float, viewElevation: Float): Boolean =

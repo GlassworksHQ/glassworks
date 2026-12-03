@@ -8,6 +8,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
@@ -57,14 +58,12 @@ object HaMasonry {
  * HA's cards whose own `ha-card` style is `height: 100%` (frontend 20261125.1: each card module's styles, the tile's in
  * `tile-card-style.ts`; the sensor card extends the entity card's). Area, heading and the sankey cards aren't; a custom
  * card's is its own and unknown, so it keeps its height. A card pinned with card-mod's `position: fixed` resolves that
- * 100% against the viewport ([VitroView.pinnedLayoutParams]).
+ * 100% against the viewport ([VitroView.pinnedLayoutParams]). Each type's spec says it (CardSpec.fullHeight); this
+ * set of them is what the tests ask.
  */
-internal val HA_CARD_FULL_HEIGHT = setOf(
-    "alarm-panel", "button", "entity-button", "calendar", "clock", "entities", "entity", "gauge", "glance", "history-graph",
-    "humidifier", "iframe", "light", "logbook", "map", "markdown", "media-control", "picture", "picture-elements",
-    "picture-entity", "picture-glance", "plant-status", "sensor", "statistic", "statistics-graph", "thermostat",
-    "tile", "todo-list", "weather-forecast",
-)
+internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
+    CardSpecs.types.filterTo(HashSet()) { CardSpecs[it]?.fullHeight == true }
+}
 
 /**
  * The masonry view's `#columns`: a row of `flex: 1 0 0` columns, each at most [maxColumnPx] wide (500 px, 600 under a

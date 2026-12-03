@@ -154,7 +154,7 @@ class CardAnswersGoldenTest {
             "gofs=" + grid(HaGridSize.of(card, own)),
             "full=" + (card.type in HA_CARD_FULL_HEIGHT),
             "heavy=" + VitroView.isHeavyCard(card),
-            "empty=" + (card.type in VitroView.MUSHROOM_ENTITY_CARDS),
+            "empty=" + (CardSpecs[card.type]?.emptyWithoutEntity == true),
             "compat=" + verdict.route + " " + verdict.reasons + " " + verdict.notes,
         ).joinToString("|")
     }
