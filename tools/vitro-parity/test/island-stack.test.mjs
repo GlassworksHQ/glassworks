@@ -12,7 +12,7 @@ import vm from 'node:vm';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const KT = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt'), 'utf8');
 const start = KT.indexOf('let vitroStackKeep = null;');
-const end = KT.indexOf("// card-mod's second way in");
+const end = KT.indexOf("// How card-mod styles the island's own card");
 assert.ok(start > 0 && end > start, "the stack functions are where this test looks for them");
 const SOURCE = KT.slice(start, end);
 

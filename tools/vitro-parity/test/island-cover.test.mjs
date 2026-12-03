@@ -79,6 +79,9 @@ function page(w, h) {
     sendBridge: (m) => sent.push(JSON.parse(JSON.stringify(m))),
     vitroMinContentWidth: () => -1,
     vitroOverflowEnd: () => 0,
+    vitroOverflowBottom: () => 0,
+    VITRO_LAYOUT: 'masonry',
+    vitroSlotFixed: false,
     vitroPinMount: () => {},
   });
   ctx.window.ResizeObserver = ctx.ResizeObserver;
