@@ -771,7 +771,11 @@ class Handler(BaseHTTPRequestHandler):
         if not st:
             return self.send_bytes(404, b"", "text/plain")
         cfg, prof = D.TIERS["CAMERA"], camera.PROFILES[st["profile"]]
-        loop = camera.segments(st["profile"])
+        # A home may play a video of its own for a camera (the parity harness's still: fakehome.camera_video), as
+        # (segments in its loop, its folder()); else camera.py's loop. The folder is asked only for a segment.
+        own = getattr(D, "camera_video", None)
+        loop, folder = (own(st["camera"], st["profile"]) if own else
+                        (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"])))
         name = m.group(2)
         Handler.hub.hls_fetch(m.group(1), st["camera"], name)
         if name == "master_playlist.m3u8":
@@ -794,7 +798,7 @@ class Handler(BaseHTTPRequestHandler):
                 lines += [f"#EXTINF:{cfg['segmentS']:.6f},", f"segment/{n}.m4s"]
             return self.send_bytes(200, ("\n".join(lines) + "\n").encode(), "application/vnd.apple.mpegurl")
         try:
-            d = os.path.join(camera.root(), st["profile"])
+            d = folder()
         except camera.Unavailable as e:
             # No ffmpeg (only the fake runs; run.sh checks first): say why, don't end the request thread.
             Handler.hub.record({"t": time.time(), "camera_error": str(e)})
@@ -808,15 +812,22 @@ class Handler(BaseHTTPRequestHandler):
     def mjpeg(self, cam):
         """HA's camera_proxy_stream: the camera as multipart JPEG pictures at its frame rate, for as long
         as the client reads (camera.mjpeg_frames, decoded from the same segments). The fake checks no
-        token, as its sign-in accepts anyone."""
-        prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
-        if not prof:
-            return self.send_bytes(404, b"", "text/plain")
-        try:
-            frames = camera.mjpeg_frames(prof)
-        except camera.Unavailable as e:
-            Handler.hub.record({"t": time.time(), "camera_error": str(e)})
-            return self.send_bytes(500, str(e).encode(), "text/plain")
+        token, as its sign-in accepts anyone. A home may send pictures of its own for a camera (the parity
+        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second)."""
+        own = getattr(D, "camera_mjpeg", None)
+        mine = own and own(cam)
+        if mine:
+            ctype, frames, fps = mine
+        else:
+            prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
+            if not prof:
+                return self.send_bytes(404, b"", "text/plain")
+            try:
+                frames = camera.mjpeg_frames(prof)
+            except camera.Unavailable as e:
+                Handler.hub.record({"t": time.time(), "camera_error": str(e)})
+                return self.send_bytes(500, str(e).encode(), "text/plain")
+            ctype, fps = "image/jpeg", camera.FPS
         self.send_response(200)
         self.send_header("Content-Type", "multipart/x-mixed-replace;boundary=frame")
         self.send_header("Cache-Control", "no-store")
@@ -830,11 +841,11 @@ class Handler(BaseHTTPRequestHandler):
             t0, k = time.monotonic(), 0
             while True:
                 part = frames[k % len(frames)]
-                self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(part) + part + b"\r\n")
+                self.wfile.write(b"--frame\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n" % (ctype.encode(), len(part)) + part + b"\r\n")
                 self.wfile.flush()
                 k += 1
                 Handler.hub.mjpeg_frame(n)
-                time.sleep(max(0.0, t0 + k / camera.FPS - time.monotonic()))
+                time.sleep(max(0.0, t0 + k / fps - time.monotonic()))
         except OSError:
             pass                        # the client went (BrokenPipe, reset): the stream ends with it
         finally:

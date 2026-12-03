@@ -1062,6 +1062,11 @@ jobs:
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
           python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
           python3 tools/vitro-parity/cards.py fetch
+      # A live camera's HLS stream is a video of its one still (fakehome.py, #1275), made with ffmpeg (bitexact).
+      - name: ffmpeg
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg
       # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
       - name: The selected cases
         if: needs.vitro-parity-select.outputs.mode == 'selected'

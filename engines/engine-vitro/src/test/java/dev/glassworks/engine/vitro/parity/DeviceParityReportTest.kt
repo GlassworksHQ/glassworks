@@ -327,8 +327,6 @@ class DeviceParityReportTest {
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
-                    // A live camera's frame is never the same twice, on either side: its card is never judged on pixels.
-                    "it shows a live camera".takeIf { ParityCaseRoute.liveCamera(corpus, id) },
                     // HA's masonry view kept a card where a size that answered past HA's 500 ms put it, even after the
                     // probe had it lay the view out again (lib/devicepage.mjs, masonrySettle): the web capture is a layout
                     // of that timeout, not of the cards.
@@ -462,10 +460,6 @@ class DeviceParityReportTest {
 
     /** A corpus case's declared `route`, for the note on a case the device routes elsewhere. */
     private object ParityCaseRoute {
-        /** Whether a corpus case shows a camera's live video anywhere in its card (`camera_view: live`). */
-        fun liveCamera(corpus: File, id: String): Boolean =
-            File(corpus, "corpus/$id.json").takeIf { it.isFile }?.readText()?.let { Regex("\"camera_view\"\\s*:\\s*\"live\"").containsMatchIn(it) } == true
-
         fun declared(corpus: File, id: String): String =
             File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()).optString("route", "native") } ?: "native"
     }

@@ -6696,3 +6696,65 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+
+## A live camera shows one still on both sides (#1275, 2026-12-02)
+
+### Question
+`picture-glance-camera-live` (#1275) could never close. The device run reported it *unsettled* by rule
+(`DeviceParityReportTest`: "it shows a live camera"), and an unsettled case is never judged, so the issue's family
+never matched. [Cards that never held still](#cards-that-never-held-still-2026-12-02) left it there and suggested
+masking the video on the device. How do we judge a live camera card without either engine's video moment in it?
+
+### How we got here
+- **Two streams never show the same frame.** The fake played Clarity's camera loop: `testsrc` with its burnt-in
+  counter (`tools/perf/camera.py`), 15 fps, over HLS and MJPEG. HA's page in GeckoView and Vitro's player each start
+  the stream at their own moment, so the two screenshots show different frames, and each side changes between its own
+  two last screenshots. That is why the rule existed.
+- **Options weighed.** Keep the rule (the issue never closes). Mask the video area on the device as the host does
+  (the card's largest part goes unchecked, and the device run has no masks today). Or make the video hold still. The
+  maintainer chose the last: the fake serves one fixed picture on every camera path, both engines draw that picture,
+  and the comparison checks the card's layout around it with every gate as it is.
+- **Which paths a live camera takes.** Read from `LiveCameraFeed.kt` and `tools/perf/fakeha.py`: the poster and
+  snapshot polling use `/api/camera_proxy/<entity>`, MJPEG uses `/api/camera_proxy_stream/<entity>`, and HLS asks
+  `camera/stream` over the WebSocket, then fetches `/api/hls/<token>/…`. WebRTC needs the fake's aiortc peer, which
+  the harness's home never starts (no `WEBRTC_CAMERAS`), so an offer fails on both sides and HLS plays. The corpus's
+  only live camera, `camera.clarity_hls_1`, offers HLS alone.
+- **The snapshot already matched.** `fakehome.py` served a camera's `entity_picture` from `fixtures/images/` as its
+  `/api/camera_proxy` picture, so HA's poster and Vitro's still were already one drawn picture
+  (`fixture_images.py`'s `camera.png`). MJPEG and HLS still played the counter.
+- **An HLS still that really holds still.** A video of one picture coded with P-frames isn't one picture: each P-frame
+  codes a little of what the IDR's quantizer lost, so the decoded picture creeps through each segment, and a bitrate
+  target can give each IDR another quantizer. So every frame is an IDR (`-g 1`) at one fixed quantizer (`-qp 18`),
+  bitexact and one thread. Each frame is then coded alone from the same picture, and each decodes to the same pixels.
+- **Dead end, avoided:** reusing Clarity's per-profile 120-segment loop with a shorter still loop under it. The
+  playlist's `EXT-X-DISCONTINUITY` is placed by the loop's length, so a 4-segment still under a 120-segment count would
+  jump its timestamps back with no discontinuity marked. `fakeha.py` now asks the home for its loop length too.
+
+### What changed
+| Change | Where |
+|---|---|
+| A camera's one still: its fixture `entity_picture`, else `fixtures/images/camera.png`, served as its snapshot | `fakehome.py` `camera_still`, `http_get` |
+| MJPEG: the snapshot's bytes again and again, twice a second, with their own type (`image/png`) | `fakehome.py` `camera_mjpeg`, `fakeha.py` `mjpeg` (a home's `camera_mjpeg` hook) |
+| HLS: a 4-segment loop of the still, all IDR at `-qp 18`, made once per picture with ffmpeg into the perf cache | `fakehome.py` `camera_video`, `still_video`, `fakeha.py` `hls` (a home's `camera_video` hook) |
+| The device run judges a live camera's card like any other: the "it shows a live camera" rule is gone | `DeviceParityReportTest` |
+| The device job installs ffmpeg, which the HLS still needs | `.github/workflows/pr.yml` (`vitro-parity`) |
+
+Clarity's own camera streams are unchanged: a home without the hooks plays `camera.py`'s loop as before. The host
+capture is unchanged too: headless Chromium still shows the poster, which is the same picture as before, and the
+video's area stays masked there.
+
+### Confidence
+- **Verified** (2026-12-02, WSL Ubuntu 24.04, ffmpeg with libx264, `test_fakehome.Cameras`): over HTTP, the snapshot
+  and three MJPEG parts are byte for byte `camera.png`. The HLS playlist wraps at segment 4 with one discontinuity.
+  Segment 4 is segment 0's bytes. The 60 frames of the loop decode to one `framemd5`, and two encodes are the same
+  bytes.
+- **Read:** the camera paths in `LiveCameraFeed.kt`, `MjpegStreamPlayer.kt` (decodes any picture `BitmapFactory`
+  reads, PNG included) and `fakeha.py`, and that GeckoView's `<img>` shows a `multipart/x-mixed-replace` stream of
+  PNG parts.
+- **Untested:** the device run itself. No emulator ran here; the next CI device run is the check. If HA's page or
+  Vitro shows the poster where the other shows the decoded video, the two differ only by the H.264 quantizer's loss
+  at `-qp 18`. If either one's stream fails, it shows the poster, which is the same picture.
+
+### What it leaves
+`s1/s-picture-glance-aspect_ratio-2-1`, the other case in #1275, has no camera: it shows `/static/icons/favicon-192x192.png`
+at 2:1. Its SSIM of 0.76 is about how the picture fills that box, not about a stream, so this change doesn't touch it.
