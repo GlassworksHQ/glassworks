@@ -1,5 +1,5 @@
 {
- "title": "card:custom:auto-entities: else = {\"type\": \"markdown\", \"content\": \"No open blinds\"} (branch sweep)",
+ "title": "card:custom:auto-entities: else = {\"type\": \"markdown\", \"content\": \"No open blinds\"}, with filter = {\"include\": [{\"entity_id\": \"cover.office_blind\", \"state\": \"closed\"}]} (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -21,15 +21,7 @@
    "include": [
     {
      "entity_id": "cover.office_blind",
-     "state": "open"
-    },
-    {
-     "entity_id": "cover.patio_blinds",
-     "state": "open"
-    },
-    {
-     "entity_id": "cover.patio",
-     "state": "open"
+     "state": "closed"
     }
    ]
   },

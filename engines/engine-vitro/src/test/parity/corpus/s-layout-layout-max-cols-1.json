@@ -1,5 +1,5 @@
 {
- "title": "card:custom:layout-card: layout = {\"max_cols\": 1}, with layout_type = \"masonry\" (branch sweep)",
+ "title": "card:custom:layout-card: layout = {\"width\": 200, \"min_height\": 2, \"max_cols\": 1}, with layout_type = \"masonry\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -32,6 +32,8 @@
    }
   ],
   "layout": {
+   "width": 200,
+   "min_height": 2,
    "max_cols": 1
   }
  },

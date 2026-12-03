@@ -1,5 +1,5 @@
 {
- "title": "card:picture-glance: state_filter = [] (branch sweep)",
+ "title": "card:picture-glance: state_filter = [], with entity = \"switch.switch_on\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -10,6 +10,9 @@
    "arm": "empty-list"
   }
  ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
  "card": {
   "type": "picture-glance",
   "image": "/static/icons/favicon-192x192.png",
@@ -17,6 +20,7 @@
    "light.bedroom_accent",
    "light.reading_lamp"
   ],
+  "entity": "switch.switch_on",
   "state_filter": []
  },
  "fixture": {
@@ -54,6 +58,13 @@
      "friendly_name": "Reading Lamp Reading",
      "supported_features": 8
     }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
    }
   },
   "entities": [
@@ -74,6 +85,13 @@
     "di": "dev-reading-lamp",
     "en": "Reading",
     "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
    }
   ],
   "devices": [
@@ -84,6 +102,10 @@
    {
     "id": "dev-reading-lamp",
     "name": "Reading Lamp"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
    }
   ]
  }

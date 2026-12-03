@@ -1,0 +1,180 @@
+{
+ "title": "Census shape: a 2-hour line chart of three power sensors in kW, averaged by 5 minutes, its legend and toolbar set by apex_config (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "header": {
+   "show": true,
+   "title": "Power flow"
+  },
+  "graph_span": "2h",
+  "series": [
+   {
+    "entity": "sensor.house_solar_power",
+    "name": "Solar",
+    "unit": "kW",
+    "stroke_width": 2,
+    "curve": "straight",
+    "transform": "return x === null ? null : Number(x) / 1000;",
+    "group_by": {
+     "func": "avg",
+     "duration": "5min"
+    },
+    "color": "rgb(240, 180, 40)"
+   },
+   {
+    "entity": "sensor.house_grid_power",
+    "name": "Grid",
+    "unit": "kW",
+    "stroke_width": 2,
+    "curve": "straight",
+    "transform": "return x === null ? null : Number(x) / 1000;",
+    "group_by": {
+     "func": "avg",
+     "duration": "5min"
+    },
+    "color": "rgb(70, 130, 220)"
+   },
+   {
+    "entity": "sensor.house_battery_power",
+    "name": "Battery",
+    "unit": "kW",
+    "stroke_width": 2,
+    "curve": "straight",
+    "transform": "return x === null ? null : Number(x) / 1000;",
+    "group_by": {
+     "func": "avg",
+     "duration": "5min"
+    },
+    "color": "rgb(60, 170, 110)"
+   }
+  ],
+  "yaxis": [
+   {
+    "decimals": 1,
+    "apex_config": {
+     "title": {
+      "text": "kW"
+     }
+    }
+   }
+  ],
+  "grid_options": {
+   "columns": "full",
+   "rows": "auto"
+  },
+  "apex_config": {
+   "chart": {
+    "fontFamily": "inherit",
+    "toolbar": {
+     "show": false
+    }
+   },
+   "legend": {
+    "show": true,
+    "position": "bottom",
+    "fontSize": "12px"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_solar_power": {
+    "state": "2726",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Solar Power"
+    }
+   },
+   "sensor.house_grid_power": {
+    "state": "-750",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Grid Power"
+    }
+   },
+   "sensor.house_battery_power": {
+    "state": "838",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Battery Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_solar_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Solar Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Grid Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_battery_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Battery Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_solar_power": {
+    "wave": {
+     "min": 0,
+     "max": 3400,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 1.1
+    }
+   },
+   "sensor.house_grid_power": {
+    "wave": {
+     "min": -1800,
+     "max": 2600,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 4.0
+    }
+   },
+   "sensor.house_battery_power": {
+    "wave": {
+     "min": -1500,
+     "max": 1500,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 2.3
+    }
+   }
+  }
+ }
+}

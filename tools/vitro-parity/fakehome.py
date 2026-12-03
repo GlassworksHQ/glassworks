@@ -1093,17 +1093,23 @@ def _release_notes(m):
 # ---- HTTP: the harness's own routes, fixtures, community cards, REST history
 
 def _rest_history(path, query):
-    """GET /api/history/period/<start>?filter_entity_id=a,b&end_time=..&minimal_response&no_attributes: full state
-    objects for each entity's first row (unless minimal), as HA's REST API answers (mini-graph-card asks this way)."""
+    """GET /api/history/period/<start>?filter_entity_id=a,b&end_time=..&minimal_response&no_attributes
+    &skip_initial_state: full state objects for each entity's first row (unless minimal), as HA's REST API answers
+    (mini-graph-card and apexcharts-card ask this way). With skip_initial_state, the state an entity already had at the
+    start isn't sent, only its changes after it (apexcharts-card asks so when it extends a cached history)."""
     start = urllib_unquote(path[len("/api/history/period/"):]) or None
     ids = [i for i in (query.get("filter_entity_id", [""])[0]).split(",") if i]
     minimal = "minimal_response" in query
     no_attr = "no_attributes" in query
     rows = history(ids, start, query.get("end_time", [None])[0], no_attr, minimal)
+    t0 = round(parse_time(start) if start else NOW - 86400, 6)
     out = []
     for eid in ids:
         lst = []
-        for i, r in enumerate(rows.get(eid, [])):
+        kept = rows.get(eid, [])
+        if "skip_initial_state" in query and kept and kept[0]["lu"] == t0:
+            kept = kept[1:]
+        for i, r in enumerate(kept):
             t = iso(r["lu"])
             if i == 0 or not minimal:
                 lst.append({"entity_id": eid, "state": r["s"], "attributes": r.get("a", {}), "last_changed": t, "last_updated": t})

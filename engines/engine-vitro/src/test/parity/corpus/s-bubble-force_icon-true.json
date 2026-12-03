@@ -1,5 +1,5 @@
 {
- "title": "card:custom:bubble-card: force_icon = true (branch sweep)",
+ "title": "card:custom:bubble-card: force_icon = true, with entity = \"person.picture\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -11,13 +11,14 @@
   }
  ],
  "expect": {
-  "light.light_on_dimmed": "on"
+  "light.light_on_dimmed": "on",
+  "person.picture": "home"
  },
  "card": {
   "type": "custom:bubble-card",
   "card_type": "button",
   "button_type": "switch",
-  "entity": "light.light_on_dimmed",
+  "entity": "person.picture",
   "force_icon": true
  },
  "fixture": {
@@ -34,6 +35,17 @@
      "brightness": 166,
      "friendly_name": "Kitchen Pendant"
     }
+   },
+   "person.picture": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "robin",
+     "device_trackers": [],
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+     "friendly_name": "Robin"
+    }
    }
   },
   "entities": [
@@ -43,6 +55,10 @@
     "di": "dev-kitchen",
     "en": "Pendant",
     "np": "device"
+   },
+   {
+    "ei": "person.picture",
+    "pl": "person"
    }
   ],
   "devices": [

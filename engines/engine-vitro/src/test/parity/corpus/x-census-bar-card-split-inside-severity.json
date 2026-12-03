@@ -1,0 +1,61 @@
+{
+ "title": "Census shape: bar-card for a battery, split from the center, its blank title inside and HA's badge colors by severity (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:bar-card",
+  "entity": "sensor.sensor_battery_low",
+  "align": "center-split",
+  "title": " ",
+  "title_position": "inside",
+  "height": "24px",
+  "padding": "0px",
+  "severity": [
+   {
+    "value": 30,
+    "color": "var(--label-badge-red)"
+   },
+   {
+    "value": 70,
+    "color": "var(--label-badge-yellow)"
+   },
+   {
+    "value": 100,
+    "color": "var(--label-badge-green)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_battery_low": {
+    "state": "12",
+    "last_changed": "-2h",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_battery_low",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

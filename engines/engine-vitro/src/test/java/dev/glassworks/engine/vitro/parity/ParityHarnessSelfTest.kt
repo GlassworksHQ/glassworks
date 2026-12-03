@@ -405,6 +405,21 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aCasesButtonCardTemplatesSitAtTheTopOfItsDashboard() {
+        val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+        val card = JSONObject().put("type", "custom:button-card").put("template", "row").put("entity", "sensor.x")
+        val templates = JSONObject().put("row", JSONObject().put("show_icon", false).put("color_type", "card"))
+        val with = ParityCase.parse("t", JSONObject().put("card", card).put("button_card_templates", templates))
+        assertEquals(templates.toString(), with.dashboardJson(root).getJSONObject("button_card_templates").toString())
+        // Vitro merges them when it parses the dashboard: the card is drawn natively. Without them its template is
+        // missing, and it goes to an island, where button-card shows its error as in HA.
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(with, root)!!.first)
+        val without = ParityCase.parse("t", JSONObject().put("card", card))
+        assertFalse(without.dashboardJson(root).has("button_card_templates"))
+        assertEquals(ParityRoute.ISLAND, ParityRoute.of(without, root)!!.first)
+    }
+
+    @Test
     fun theReferencesDisplayDataReachesTheCardsAndIsDroppedAfter() {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()

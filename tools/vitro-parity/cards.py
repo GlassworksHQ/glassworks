@@ -54,6 +54,16 @@ CARDS = [
      "main": "clock-weather-card.js", "assets": [".js", ".svg"]},
     {"name": "modern-circular-gauge", "repo": "selvalt7/modern-circular-gauge", "tag": "v0.15.0", "license": "MIT",
      "main": "modern-circular-gauge.js", "assets": ["modern-circular-gauge.js"]},
+    # The census's most used community card (docs/research/vitro-device-parity.md). Its bundle's dependencies are MIT,
+    # BSD-3-Clause, ISC and Apache-2.0.
+    {"name": "button-card", "repo": "custom-cards/button-card", "tag": "v7.1.1", "license": "MIT",
+     "main": "button-card.js", "assets": ["button-card.js"]},
+    # The census's next card, at the release HACS users run (maintainer's call, 2026-12-02). The card is MIT, but its
+    # bundle includes ApexCharts 5.3.3, which is dual-licensed: a community licence, free for organizations under 2
+    # million USD of revenue (the project's case), or a paid one. It only draws test references, in CI and on
+    # developers' machines: downloaded into the cache, never committed, shipped in an app or redistributed.
+    {"name": "apexcharts-card", "repo": "RomRider/apexcharts-card", "tag": "v2.2.3", "license": "MIT",
+     "main": "apexcharts-card.js", "assets": ["apexcharts-card.js"]},
     # The tablet's blank island (#885). AGPL-3.0: downloaded into the cache for the harness only, never committed or
     # shipped in an app. On demand: served at /hacsfiles/ but not a Lovelace resource of the fake, so the other cases'
     # pages don't load it (it bundles its own Mushroom elements and wraps customElements.define).

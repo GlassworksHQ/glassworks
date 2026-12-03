@@ -8,6 +8,10 @@
   {
    "field": "attribute",
    "arm": "brightness"
+  },
+  {
+   "field": "show_attribute",
+   "arm": "unset"
   }
  ],
  "expect": {

@@ -2,8 +2,8 @@
 """The branch sweep: one parity case per branch arm the upstream source has, from branches.json.
 
 What it touches: writes `corpus/s-*.json` in engines/engine-vitro/src/test/parity (and deletes the ones it wrote before
-that it no longer makes). `coverage` reads harness reports and writes only the files it's told to. No network, no HA,
-no device.
+that it no longer makes). `coverage` reads harness reports and writes only the files it's told to; `unchanged` reads the
+committed references and writes nothing. No network, no HA, no device.
 
     python3 tools/vitro-parity/sweep.py                     write the cases
     python3 tools/vitro-parity/sweep.py --check             exit 1 when the committed cases differ from what it makes (CI)
@@ -11,6 +11,7 @@ no device.
     python3 tools/vitro-parity/sweep.py --routes FILE       stamp each case's route from the harness's route dump
     python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
     python3 tools/vitro-parity/sweep.py coverage --report <dir>  every report.json under it (CI's shard artifacts)
+    python3 tools/vitro-parity/sweep.py unchanged           list the sampled cases whose reference draws what their control's does
 
 Why it exists: hand-written cases, and the state matrix, cover what someone thought of. Two misses on 2026-11-28 were
 an option left out (a Mushroom template card without `icon`, which Mushroom draws without one) and a combination. The
@@ -32,6 +33,7 @@ import json
 import os
 import re
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -216,7 +218,7 @@ KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None,
 # the base config's own or the sample entity, which joins the fixture. Ranked from the community sample of the island
 # census (docs/research/vitro-island-census.md): the fields real dashboards set most come first.
 F_SWITCH = SAMPLES["entity"]
-OFF_IMAGE = {"off": "/local/vitro-harness-fixtures/images/album.png"}
+ALBUM = "/local/vitro-harness-fixtures/images/album.png"
 FIELD_SAMPLES = {
     # hui-gauge-card.ts: the old format's thresholds and the new format's segments (the base reads 74 %)
     ("card:gauge", "severity"): {"green": 0, "yellow": 50, "red": 80},
@@ -224,7 +226,8 @@ FIELD_SAMPLES = {
     # fragment to the capture's scrub; a named color would be handed to HA's frontend, not drawn by Vitro)
     ("card:gauge", "segments"): [{"from": 0, "color": "#993333"}, {"from": 25, "color": "#996600"}, {"from": 50, "color": "#339933"}],
     # Bubble Card's editor: switches (bubble-card-editor.js), read with `??` (state-content.js, base-card/changes.js);
-    # each the value that isn't the default, so the arm draws something the base doesn't
+    # each the value that isn't the default, so the arm draws something the base doesn't. show_attribute, force_icon
+    # and scrolling_effect draw only with what FIELD_CONTEXT gives them.
     ("card:custom:bubble-card", "show_last_changed"): True,
     ("card:custom:bubble-card", "show_last_updated"): True,
     ("card:custom:bubble-card", "show_attribute"): True,
@@ -233,13 +236,16 @@ FIELD_SAMPLES = {
     ("card:custom:bubble-card", "force_icon"): True,
     # hui-entity-filter-card.ts: the card the matching entities go to, over its `entities` base
     ("card:entity-filter", "card"): {"type": "glance"},
-    # hui-image.ts: a picture per state and a CSS filter per state, keyed by the entity's state (the bases' are off)
-    ("card:picture-entity", "state_image"): OFF_IMAGE,
-    ("card:picture-entity", "state_filter"): {"off": "grayscale(100%)"},
-    ("card:picture-glance", "state_image"): OFF_IMAGE,
-    ("card:picture-glance", "state_filter"): {"off": "grayscale(100%)"},
-    ("card:picture-elements", "state_image"): OFF_IMAGE,
-    ("card:picture-elements", "state_filter"): {"off": "grayscale(100%)"},
+    # hui-image.ts: a picture per state and a CSS filter per state, keyed by the state of the card's `entity`
+    # (picture-entity's base light is off; FIELD_CONTEXT gives the other two the sample switch, which is on: without an
+    # entity hui-image keys them on "unavailable"). The filter isn't grayscale(100%), hui-image's own for an entity
+    # that is off, so the arm draws something the entity alone doesn't.
+    ("card:picture-entity", "state_image"): {"off": ALBUM},
+    ("card:picture-entity", "state_filter"): {"off": "sepia(100%)"},
+    ("card:picture-glance", "state_image"): {"on": ALBUM},
+    ("card:picture-glance", "state_filter"): {"on": "sepia(100%)"},
+    ("card:picture-elements", "state_image"): {"on": ALBUM},
+    ("card:picture-elements", "state_filter"): {"on": "sepia(100%)"},
     # stack-in-card.ts: what the stack keeps of its children's look (each false unless kept)
     ("card:custom:stack-in-card", "keep"): {"background": True, "margin": True},
     # hui-entities-card.ts: a header and a footer element (createHeaderFooterElement)
@@ -253,7 +259,7 @@ FIELD_SAMPLES = {
     ("card:custom:mushroom-vacuum-card", "commands"): ["start_pause", "return_home"],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
     ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
-    # hui-sensor-card.ts: the graph footer's limits (the base reads about 1017 hPa)
+    # hui-sensor-card.ts: the line graph's limits (the base reads about 1017 hPa; FIELD_CONTEXT draws the graph)
     ("card:sensor", "limits"): {"min": 1000, "max": 1030},
     # hui-divider-row.ts: a style map
     ("row:divider", "style"): {"height": "2px", "margin": "8px 0"},
@@ -272,11 +278,18 @@ FIELD_SAMPLES = {
     ("card:shopping-list", "due_date_period"): {"calendar": {"period": "day"}},
     # hui-entity-filter-card.ts: a state condition instead of `state_filter` (HA refuses both at once: FIELD_WITH)
     ("card:entity-filter", "conditions"): [{"condition": "state", "state": "on"}],
-    # auto-entities main.ts: the card shown when nothing matches, and entities listed before the filter's
+    # auto-entities main.ts: the card shown when nothing matches (FIELD_CONTEXT makes the filter match nothing), and
+    # entities listed before the filter's
     ("card:custom:auto-entities", "else"): {"type": "markdown", "content": "No open blinds"},
     ("card:custom:auto-entities", "entities"): ["cover.office_blind"],
-    # Bubble Card style-processor.js: the card's module list; `!default` leaves out the default module
-    ("card:custom:bubble-card", "modules"): ["!default"],
+}
+
+# A field no sample value draws anything for in the harness, with why: its value arms have no case.
+NO_SAMPLE = {
+    # style-processor.js:407: `!default` leaves out a `default` module only when the user's module YAML (or the modules
+    # sensor) has one, and the harness serves neither, so ["!default"] draws exactly what the base draws
+    ("card:custom:bubble-card", "modules"): "`!default` only drops a user's own `default` module (style-processor.js), "
+                                            "and the harness has no module YAML: nothing to leave out",
 }
 
 # A value for one key of an object field, for an arm that sets it ({"keep": {"margin": "$set"}}). The key joins the
@@ -322,21 +335,70 @@ SUB_SAMPLES = {
 # Other fields an arm's path needs besides its own, by (target, field, key) (key None for the whole field): `"unset"`
 # drops one. A field of its own here is the base its key joins instead of the base config's value.
 MASONRY = {"layout_type": "masonry", "layout": {}}
+# Two masonry columns: the base's card is about 500 px wide, and masonry makes floor(width / layout.width) columns
+# (300 px each unless set), so with the default it has one, and the keys that place cards in columns change nothing.
+# Masonry also fills a column until its cards weigh min_height (5 unless set) and drops the columns left empty, so the
+# base's four tiles (1 each) need min_height 2 to reach the second column: with width 200 alone it draws one column
+# (2026-12-02, the capture host). min_height's own arm starts from the width alone and is what draws the two.
+MASONRY_2 = {"layout_type": "masonry", "layout": {"width": 200, "min_height": 2}}
+MASONRY_W200 = {"layout_type": "masonry", "layout": {"width": 200}}
 FIELD_WITH = {
     # base-column-layout.ts and masonry.ts read these; grid.ts doesn't
-    **{("card:custom:layout-card", "layout", k): MASONRY
-       for k in ("card_margin", "column_widths", "max_cols", "max_width", "min_height", "reflow", "rtl", "width")},
+    **{("card:custom:layout-card", "layout", k): MASONRY for k in ("card_margin", "max_width", "reflow", "width")},
+    # ...and these only change a layout of more than one column (max_cols caps the count, min_height fills a column
+    # before the next, rtl orders them, column_widths sizes them): two, so each compares with the width case
+    **{("card:custom:layout-card", "layout", k): MASONRY_2 for k in ("column_widths", "max_cols", "rtl")},
+    ("card:custom:layout-card", "layout", "min_height"): MASONRY_W200,
     # hui-logbook-card.ts: `entities` comes before `target` (validateTarget)
     ("card:logbook", "target", None): {"entities": "unset"},
     ("card:logbook", "target", "entity_id"): {"entities": "unset"},
     ("card:entity-filter", "conditions", None): {"state_filter": "unset"},
+    # hui-area-card.ts: exclude_entities is read only for the alert and sensor classes asked for, so it leaves out the
+    # area's motion sensor (FIELD_ENTITIES) from the motion alert the alert_classes case draws
+    ("card:area", "exclude_entities", None): {"alert_classes": ["motion"]},
 }
 
-# Entities an arm's path needs in the fixture, by (target, field): [(domain, variant)] and the area they're in.
+# Other fields every arm of a field is drawn with, by (target, field), where the field changes the drawing only in their
+# presence: its arm left out, drawn with them too, is then the case its other arms compare with (unchanged_drawings).
+FIELD_CONTEXT = {
+    # state-content.js legacyStateContent: show_attribute shows `attribute`, and nothing without one
+    ("card:custom:bubble-card", "show_attribute"): {"attribute": "brightness"},
+    # text-scrolling.js: scrolling_effect only changes a name too long for its line (scrolls, or wraps to two lines)
+    ("card:custom:bubble-card", "scrolling_effect"): {"name": f"Ceiling Light Over The Desk In The {matrix.LONG_ROOM}"},
+    # icon.js getImage: force_icon draws the icon instead of the entity's picture, and the base light has none
+    ("card:custom:bubble-card", "force_icon"): {"entity": E("person", "picture")},
+    # hui-sensor-card.ts: limits are read only for `graph: line`
+    ("card:sensor", "limits"): {"graph": "line"},
+    # hui-image.ts: the state keys are the card's `entity`'s state (FIELD_SAMPLES)
+    ("card:picture-glance", "state_image"): {"entity": F_SWITCH},
+    ("card:picture-glance", "state_filter"): {"entity": F_SWITCH},
+    ("card:picture-elements", "state_image"): {"entity": F_SWITCH},
+    ("card:picture-elements", "state_filter"): {"entity": F_SWITCH},
+    # auto-entities main.ts render: `else` is drawn only when the filter matches nothing (the base's covers are open)
+    ("card:custom:auto-entities", "else"): {"filter": {"include": [{"entity_id": "cover.office_blind", "state": "closed"}]}},
+}
+
+# Entities an arm's path needs in the fixture, by (target, field): [(domain, variant)] and the area they're in. (An
+# entity of the state matrix that a value or FIELD_CONTEXT names joins the fixture by itself.)
 FIELD_ENTITIES = {
     ("card:area", "alert_classes"): ([("binary_sensor", "motion")], "kitchen"),
     ("card:area", "sensor_classes"): ([("sensor", "temperature")], "kitchen"),
+    ("card:area", "exclude_entities"): ([("binary_sensor", "motion")], "kitchen"),
 }
+
+# The state matrix's entities by id: one a value names (exactly, as a whole string) joins the case's fixture.
+MATRIX_ENTITIES = {E(d, v): (d, v) for d, spec in matrix.DOMAINS.items() for v in spec["states"]}
+
+
+def named_entities(value):
+    """The state matrix entities [value] names: each string in it, at any depth, that is one's id."""
+    if isinstance(value, str):
+        return [MATRIX_ENTITIES[value]] if value in MATRIX_ENTITIES else []
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [p for v in value for p in named_entities(v)]
+    return []
 
 # Fields that only change what a tap does, where the name doesn't say so (BEHAVIOR). Leaving one out is the base's.
 BEHAVIOR_FIELDS = {
@@ -456,7 +518,7 @@ def plan():
         branches = json.load(fh)
     base = bases()
     cases, arms = {}, []
-    by_config = {}
+    by_config, base_case, controls = {}, {}, []
 
     def add(target, title, card, fx, expect, covers):
         key = json.dumps(card, sort_keys=True)
@@ -499,7 +561,7 @@ def plan():
                 for a in spec["arms"]:
                     arms.append({"target": target, "field": f, "arm": a["value"], "skip": "HA draws nothing for its minimal config: no card to compare"})
             continue
-        add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
+        base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
         for f, spec in sorted(fields.items()):
             for a in spec["arms"]:
                 rec = {"target": target, "field": f, "arm": a["value"]}
@@ -514,16 +576,25 @@ def plan():
                     rec["skip"] = "covered by the field's own values"
                     arms.append(rec)
                     continue
-                # FIELD_WITH and FIELD_ENTITIES hold for the arms that take a sample value, not the field's literals
+                # FIELD_WITH and FIELD_ENTITIES hold for the arms that take a sample value, not the field's literals;
+                # FIELD_CONTEXT for every arm
                 sampled = a["value"] == "$set" or (isinstance(a["value"], dict) and "$set" in a["value"].values())
+                if sampled and (target, f) in NO_SAMPLE:
+                    rec["skip"] = NO_SAMPLE[(target, f)]
+                    arms.append(rec)
+                    continue
                 key = next(iter(a["value"])) if isinstance(a["value"], dict) and len(a["value"]) == 1 else None
-                with_ = FIELD_WITH.get((target, f, key), {}) if sampled else {}
+                with_ = dict(FIELD_CONTEXT.get((target, f), {}), **(FIELD_WITH.get((target, f, key), {}) if sampled else {}))
                 base_value = with_[f] if f in with_ else inner(target, card0).get(f)
                 value, why = resolve(a["value"], f, spec["kind"], base_value, target)
                 if why:
                     rec["skip"] = why
                     arms.append(rec)
                     continue
+                # An arm whose value comes from the tables above claims to draw what its control doesn't: the same
+                # config with the field as the minimal config has it (and FIELD_WITH's, FIELD_CONTEXT's fields kept).
+                tabled = sampled and ((target, f) in FIELD_SAMPLES or (target, f) in FIELD_ENTITIES or bool(with_) or (
+                    isinstance(a["value"], dict) and any((target, f, k) in SUB_SAMPLES for k, v in a["value"].items() if v == "$set")))
                 c = copy.deepcopy(card)
                 o = inner(target, c)
                 also = []
@@ -548,11 +619,14 @@ def plan():
                     continue
                 cfx, cexpect = fx, expect
                 pairs, area = FIELD_ENTITIES.get((target, f), ([], None)) if sampled else ([], None)
-                if F_SWITCH in json.dumps(value) and F_SWITCH not in fx.get("states", {}):
-                    # the sample entity joins the fixture, as any entity a case names (`entity`, or a heading's badge)
-                    pairs = pairs + [("switch", "on")]
                 if pairs:
                     cfx, cexpect = join_fixture(fx, expect, pairs, area)
+                # a matrix entity the value or the context names joins the fixture, as any entity a case names (the
+                # sample switch as `entity`, or in a heading's badge), compared as a whole string: a longer id that
+                # starts with it is another entity
+                named = [p for p in dict.fromkeys(named_entities([value] + list(with_.values()))) if E(*p) not in cfx.get("states", {})]
+                if named:
+                    cfx, cexpect = join_fixture(cfx, cexpect, named)
                 # an arm on one key of an object is named by that key, not by the base's keys it joined
                 label = {k: value[k] for k in a["value"]} if isinstance(a["value"], dict) and isinstance(value, dict) else value
                 title = f"{target}: {f} = {'left out' if value == 'unset' else json.dumps(value, ensure_ascii=False)}"
@@ -563,8 +637,21 @@ def plan():
                     rec["skip"] = "no case: " + UNCAPTURED[uncaptured_id(target, f, label)]
                 else:
                     rec["case"] = cid
+                    if tabled:
+                        ctrl = copy.deepcopy(c)
+                        oc = inner(target, ctrl)
+                        if f in with_:
+                            oc[f] = copy.deepcopy(with_[f])
+                        elif f in obj:
+                            oc[f] = copy.deepcopy(obj[f])
+                        else:
+                            oc.pop(f, None)
+                        controls.append((rec, target, json.dumps(ctrl, sort_keys=True)))
                 arms.append(rec)
                 del obj
+    # Each tabled arm's control: the case of its control config, or the target's base when no case has that config.
+    for rec, target, key in controls:
+        rec["control"] = by_config.get(key, base_case.get(target))
     for c in cases.values():
         seen = []
         for b in c["branches"]:
@@ -617,6 +704,108 @@ def with_routes(cases, routes):
             c.clear()
             c.update(items[:i] + extra + items[i:])
     return cases
+
+
+# ---- arms that draw nothing new
+
+# Cases whose drawing is meant to be their control's, by id, with why: unchanged_drawings leaves them out.
+SAME_DRAWING = {}
+
+
+def png_pixels(path):
+    """(width, height, bytes per pixel, rows) of an 8-bit, non-interlaced PNG (what the capture writes), unfiltered."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    i, idat, head = 8, [], None
+    while i < len(data):
+        n = int.from_bytes(data[i:i + 4], "big")
+        kind, chunk = data[i + 4:i + 8], data[i + 8:i + 8 + n]
+        if kind == b"IHDR":
+            head = chunk
+        elif kind == b"IDAT":
+            idat.append(chunk)
+        i += 12 + n
+    w, h = int.from_bytes(head[0:4], "big"), int.from_bytes(head[4:8], "big")
+    depth, color, interlace = head[8], head[9], head[12]
+    if depth != 8 or interlace:
+        raise ValueError(f"{path}: only 8-bit, non-interlaced PNGs")
+    bpp = {0: 1, 2: 3, 4: 2, 6: 4}[color]
+    raw, stride, rows, prev = zlib.decompress(b"".join(idat)), w * bpp, [], bytearray(w * bpp)
+    for y in range(h):
+        o = y * (stride + 1)
+        f, line = raw[o], bytearray(raw[o + 1:o + 1 + stride])
+        if f == 1:
+            for x in range(bpp, stride):
+                line[x] = (line[x] + line[x - bpp]) & 255
+        elif f == 2:
+            line = bytearray((a + b) & 255 for a, b in zip(line, prev))
+        elif f == 3:
+            for x in range(stride):
+                line[x] = (line[x] + (((line[x - bpp] if x >= bpp else 0) + prev[x]) >> 1)) & 255
+        elif f == 4:
+            for x in range(stride):
+                a, b, c = (line[x - bpp], prev[x], prev[x - bpp]) if x >= bpp else (0, prev[x], 0)
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append(bytes(line))
+        prev = line
+    return w, h, bpp, rows
+
+
+def same_drawing(refs, case_a, case_b):
+    """Whether two references draw the same thing: the same crop and slots, the same texts (string, size, weight, color
+    and whether it's cut), and the same pixels outside the text boxes. The boxes are left out because hosts measure text a little
+    differently (2026-12-02: "Kitchen Pendant" at 13px/600 was 93 px wide in a WSL capture, 96.28 px on the capture
+    host), so two references from different hosts compare by what they draw rather than by their fonts."""
+    def meta(cid):
+        with open(os.path.join(refs, cid + ".json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    ja, jb = meta(case_a), meta(case_b)
+    if (ja["clip"]["width"], ja["clip"]["height"]) != (jb["clip"]["width"], jb["clip"]["height"]):
+        return False
+    if [(s["w"], s["h"], s.get("type")) for s in ja.get("slots", [])] != [(s["w"], s["h"], s.get("type")) for s in jb.get("slots", [])]:
+        return False
+    # Whether a text is cut counts too: a name that wraps and one cut on its line differ only inside their boxes.
+    texts = lambda j: [(t.get("slot"), t.get("text"), t.get("size"), t.get("weight"), t.get("color"), bool(t.get("clipped")))  # noqa: E731
+                       for t in j.get("texts", [])]
+    if texts(ja) != texts(jb):
+        return False
+    wa, ha, ba, ra = png_pixels(os.path.join(refs, case_a + ".png"))
+    wb, hb, bb, rb = png_pixels(os.path.join(refs, case_b + ".png"))
+    if (wa, ha, ba) != (wb, hb, bb):
+        return False
+    boxes = []
+    for j in (ja, jb):
+        d = j.get("viewport", {}).get("density", 1)
+        for t in j.get("texts", []):
+            s = j["slots"][t["slot"]]
+            x, y = s["x"] - j["clip"]["x"] + t["x"], s["y"] - j["clip"]["y"] + t["y"]
+            boxes.append((int((x - 3) * d), int((y - 3) * d), int((x + t["w"] + 3) * d) + 1, int((y + t["h"] + 3) * d) + 1))
+    for y in range(ha):
+        if ra[y] == rb[y]:
+            continue
+        for x in range(wa):
+            if ra[y][x * ba:(x + 1) * ba] != rb[y][x * ba:(x + 1) * ba] and not any(
+                    x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in boxes):
+                return False
+    return True
+
+
+def unchanged_drawings(cases, arms, refs=None):
+    """[(case, control)] for each native case an arm from the sample tables (FIELD_SAMPLES, SUB_SAMPLES, FIELD_WITH,
+    FIELD_CONTEXT, FIELD_ENTITIES) made, whose reference draws what its control's does: the arm claims a path it
+    doesn't take, and its case passes whatever Vitro does with the field. Cases without both references are left out
+    (test_every_case_vitro_draws_has_its_references asks for them)."""
+    refs = refs or os.path.join(PARITY, "refs", "s1")
+    out = []
+    for cid, ctrl in sorted({(a["case"], a["control"]) for a in arms if a.get("control") and a.get("case")}):
+        if cid == ctrl or cid in SAME_DRAWING or any(cases[c].get("route", "native") != "native" for c in (cid, ctrl)):
+            continue
+        if not all(os.path.isfile(os.path.join(refs, c + ext)) for c in (cid, ctrl) for ext in (".png", ".json")):
+            continue
+        if same_drawing(refs, cid, ctrl):
+            out.append((cid, ctrl))
+    return out
 
 
 # ---- coverage
@@ -694,7 +883,7 @@ def coverage(report_path, out_md=None, out_json=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("command", nargs="?", choices=["coverage"])
+    ap.add_argument("command", nargs="?", choices=["coverage", "unchanged"])
     ap.add_argument("--check", action="store_true", help="fail when the committed cases differ from the generated ones")
     ap.add_argument("--list", nargs="?", const="*", metavar="GLOB", help="print the case ids (matching GLOB)")
     ap.add_argument("--routes", metavar="FILE", help="the harness's route dump (ParityRoutesDumpTest) to stamp routes from")
@@ -711,6 +900,11 @@ def main(argv=None):
         with open(a.routes, encoding="utf-8") as fh:
             routes = {k: v["route"] for k, v in json.load(fh).items()}
     with_routes(cases, routes)
+    if a.command == "unchanged":
+        same = unchanged_drawings(cases, arms)
+        for cid, ctrl in same:
+            print(f"{cid} draws what {ctrl} draws")
+        return 1 if same else 0
     if a.list:
         print("\n".join(c for c in cases if fnmatch.fnmatch(c, a.list)))
         return 0
@@ -731,7 +925,8 @@ def main(argv=None):
     for cid in stale:
         os.remove(os.path.join(CORPUS, cid + ".json"))
     for cid in changed:
-        with open(os.path.join(CORPUS, cid + ".json"), "w", encoding="utf-8") as fh:
+        # newline: the corpus is LF on every host (text mode would write CRLF on Windows)
+        with open(os.path.join(CORPUS, cid + ".json"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(dump(cases[cid]))
     skipped = sum(1 for x in arms if x.get("skip"))
     print(f"sweep.py: {len(cases)} cases for {len(arms)} arms ({skipped} without a case), {len(changed)} written, {len(stale)} removed")

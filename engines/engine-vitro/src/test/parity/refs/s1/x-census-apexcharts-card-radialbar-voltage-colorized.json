@@ -1,0 +1,342 @@
+{
+ "case": "x-census-apexcharts-card-radialbar-voltage-colorized",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 528
+ },
+ "docSize": {
+  "width": 960,
+  "height": 560
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 511.83,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Mains voltage",
+   "x": 17,
+   "y": 12,
+   "w": 100.52,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "231.4",
+   "x": 17,
+   "y": 44.59,
+   "w": 64.34,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(255, 152, 0)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "V",
+   "x": 81.34,
+   "y": 54.59,
+   "w": 8.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 1",
+   "x": 17,
+   "y": 81.91,
+   "w": 39.44,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "229.8",
+   "x": 213.36,
+   "y": 44.59,
+   "w": 64.34,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(52, 152, 219)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "V",
+   "x": 277.7,
+   "y": 54.59,
+   "w": 8.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 2",
+   "x": 213.36,
+   "y": 81.91,
+   "w": 39.44,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "233.1",
+   "x": 409.72,
+   "y": 44.59,
+   "w": 64.34,
+   "h": 29,
+   "size": 25.2,
+   "weight": 500,
+   "color": "rgb(231, 76, 60)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "V",
+   "x": 474.06,
+   "y": 54.59,
+   "w": 8.92,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 3",
+   "x": 409.72,
+   "y": 81.91,
+   "w": 39.44,
+   "h": 13,
+   "size": 11.2,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 1:",
+   "x": 100.41,
+   "y": 493.83,
+   "w": 47.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "54.7 %",
+   "x": 151.11,
+   "y": 493.83,
+   "w": 37.36,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 2:",
+   "x": 213.47,
+   "y": 493.83,
+   "w": 47.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "49.3 %",
+   "x": 264.17,
+   "y": 493.83,
+   "w": 37.36,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Phase 3:",
+   "x": 326.53,
+   "y": 493.83,
+   "w": 47.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "60.3 %",
+   "x": 377.23,
+   "y": 493.83,
+   "w": 37.36,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_phase_1_voltage": {
+   "s": "231.4",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "V",
+    "device_class": "voltage",
+    "friendly_name": "House Phase 1 Voltage"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.house_phase_2_voltage": {
+   "s": "229.8",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "V",
+    "device_class": "voltage",
+    "friendly_name": "House Phase 2 Voltage"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  },
+  "sensor.house_phase_3_voltage": {
+   "s": "233.1",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "V",
+    "device_class": "voltage",
+    "friendly_name": "House Phase 3 Voltage"
+   },
+   "lc": 1794499620,
+   "lu": 1794499620
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_phase_1_voltage",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Phase 1 Voltage",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_phase_2_voltage",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Phase 2 Voltage",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_phase_3_voltage",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Phase 3 Voltage",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "voltage": {
+      "default": "mdi:sine-wave"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ }
+}

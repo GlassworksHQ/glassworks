@@ -129,11 +129,11 @@
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/s-layout-layout-card-margin-16px-4px": {
-  "pixel": 0.0203,
+  "pixel": 0.0136,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
-  "region": 0.04,
+  "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/s-layout-layout-margin-0px-4px-0px-4px": {
@@ -145,27 +145,19 @@
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/s-layout-layout-max-cols-1": {
-  "pixel": 0.0235,
-  "bounds": 2.7,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.04,
-  "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
- },
- "s1/s-layout-layout-max-width-400": {
-  "pixel": 0.0222,
+  "pixel": 0.0131,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
   "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
- "s1/s-layout-layout-min-height-2": {
-  "pixel": 0.0235,
+ "s1/s-layout-layout-max-width-400": {
+  "pixel": 0.0145,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
-  "region": 0.04,
+  "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/s-layout-layout-padding-4px-0px-4px-0px": {
@@ -177,11 +169,11 @@
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/s-layout-layout-width-200": {
-  "pixel": 0.0208,
+  "pixel": 0.0131,
   "bounds": 2.7,
   "font": 0,
   "missingText": 0,
-  "region": 0.04,
+  "region": 0.03,
   "reason": "Tiles at GeckoView's height: the layout-card's tiles are each a device px shorter than in the Chrome-drawn reference, as GeckoView snaps the tile's container (#1282), so the card is up to 2.7 px shorter; the device run judges the look (2026-11-30, fake HA)"
  },
  "s1/t-layout-added-to-removed": {
@@ -359,6 +351,14 @@
   "missingText": 0,
   "region": 0.12,
   "reason": "Island page drawn by CI's Linux Chromium: just past the threshold there (pixels and the text's region shade), matching HA on macOS where the reference was taken (#1077 is the island text offset)"
+ },
+ "s1/x-census-markdown-titled-sections-full-width": {
+  "pixel": 0.0255,
+  "bounds": 6.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.1,
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so the card's h2 and h3 headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in. The device run matches GeckoView line for line; against Chromium the card is 6.5 px taller (2026-12-02, fake HA, #1235)"
  },
  "s1/x-stack-in-card-island-cardmod-light": {
   "pixel": 0.024,

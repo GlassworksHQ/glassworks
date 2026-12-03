@@ -57,6 +57,92 @@ class SweepTest(unittest.TestCase):
         self.assertTrue(S.same_inputs(old, {"card": {"type": "custom:x"}, "fixture": {"states": {}}}))
         self.assertFalse(S.same_inputs(old, {"card": {"type": "custom:x", "icon": "mdi:lamp"}, "fixture": {"states": {}}}))
 
+    def test_an_arm_from_the_sample_tables_draws_something_its_control_doesnt(self):
+        # A sample value that takes a path drawing what the base draws (a state_filter keyed on a state the card's
+        # entity isn't in, sensor limits without `graph: line`) counts its arm as covered while nothing tests it
+        # (2026-12-02). Each such case's reference must differ from its control's: the same config without the field.
+        # The cases RECAPTURE.txt lists have stale references until the capture host takes them again.
+        stale = set()
+        recapture = os.path.join(os.path.dirname(HERE), "RECAPTURE.txt")
+        if os.path.isfile(recapture):
+            with open(recapture, encoding="utf-8") as fh:
+                stale = {line.strip() for line in fh if line.strip()}
+        same = [(c, ctrl) for c, ctrl in S.unchanged_drawings(self.cases, self.arms) if c not in stale and ctrl not in stale]
+        self.assertEqual(same, [], "each draws what its control draws: give the sample a path that changes the drawing "
+                                   "(FIELD_WITH, FIELD_CONTEXT, FIELD_ENTITIES), or leave the arm skipped with why (NO_SAMPLE)")
+
+    def test_every_arm_from_the_sample_tables_names_a_control(self):
+        for a in self.arms:
+            if a.get("control"):
+                self.assertIn(a["control"], self.cases, a)
+        # an arm that only makes sense next to another field compares with the field left out, drawn with it too
+        attr = next(a for a in self.arms if a["target"] == "card:custom:bubble-card" and a["field"] == "show_attribute" and a.get("control"))
+        self.assertEqual(self.cases[attr["control"]]["card"].get("attribute"), "brightness")
+        self.assertNotIn("show_attribute", self.cases[attr["control"]]["card"])
+
+    def test_same_drawing_looks_past_the_hosts_fonts_only(self):
+        # Two references whose pixels differ only inside a text box draw the same; a pixel outside one, or another
+        # text, doesn't. The second PNG of each pair is written with PNG's Sub filter, so the decoder's unfiltering
+        # is what makes it equal.
+        import struct
+        import zlib
+
+        def png(path, rows, sub=False):
+            raw = b""
+            for r in rows:
+                if sub:
+                    raw += b"\x01" + bytes([r[0]]) + bytes((r[i] - r[i - 1]) & 255 for i in range(1, len(r)))
+                else:
+                    raw += b"\x00" + bytes(r)
+            chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))  # noqa: E731
+            with open(path, "wb") as fh:
+                fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 0, 0, 0, 0))
+                         + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+        def ref(d, cid, rows, text="Kitchen Pendant", w=4, sub=False, clipped=False):
+            png(os.path.join(d, cid + ".png"), rows, sub)
+            with open(os.path.join(d, cid + ".json"), "w", encoding="utf-8") as fh:
+                json.dump({"viewport": {"density": 1}, "clip": {"x": 0, "y": 0, "width": 40, "height": 20},
+                           "slots": [{"x": 0, "y": 0, "w": 40, "h": 20}],
+                           "texts": [{"slot": 0, "text": text, "x": 10, "y": 10, "w": w, "h": 4, "size": 13, "weight": 600,
+                                     "clipped": clipped}]}, fh)
+
+        base = [[(x * 7 + y) & 255 for x in range(40)] for y in range(20)]
+        in_text = [r[:] for r in base]
+        in_text[11][12] ^= 255
+        outside = [r[:] for r in base]
+        outside[2][30] ^= 255
+        with tempfile.TemporaryDirectory() as d:
+            ref(d, "a", base)
+            ref(d, "b", in_text, w=5, sub=True)
+            ref(d, "c", outside, sub=True)
+            ref(d, "e", base, text="Kitchen Pendant 66 %")
+            self.assertTrue(S.same_drawing(d, "a", "b"))
+            self.assertFalse(S.same_drawing(d, "a", "c"))
+            self.assertFalse(S.same_drawing(d, "a", "e"))
+            # the same text, cut on its line where the other wraps: only the boxes differ, and still not the same
+            ref(d, "f", base, clipped=True)
+            self.assertFalse(S.same_drawing(d, "a", "f"))
+
+    def test_no_case_id_reads_as_a_mac_fragment(self):
+        # The capture scrubs MAC fragments from what it records (lib/scrub.mjs), the case id among them: a generated id
+        # holding one ("s-gauge-segments-db4437…" from a color) is refused at capture time, so none may.
+        import re
+        with open(os.path.join(os.path.dirname(HERE), "lib", "scrub.mjs"), encoding="utf-8") as fh:
+            m = re.search(r"^const MAC_FRAGMENT = /(.+)/([a-z]*);$", fh.read(), re.M)
+        mac = re.compile(m.group(1), re.I if "i" in m.group(2) else 0)
+        self.assertTrue(mac.search("s-gauge-segments-from-0-color-db4437"))
+        self.assertEqual([cid for cid in self.cases if mac.search(cid)], [])
+
+    def test_a_sample_entity_joins_the_fixture_by_its_whole_id(self):
+        # The sample switch joins a case's fixture when a value names it: as a whole string, not as part of a longer
+        # id that starts with it.
+        self.assertEqual(S.named_entities({"badges": [{"entity": S.F_SWITCH}]}), [("switch", "on")])
+        self.assertEqual(S.named_entities(S.F_SWITCH + "_2"), [])
+        self.assertEqual(S.named_entities(f"{{{{ states('{S.F_SWITCH}') }}}}"), [])
+        heading = self.cases["s-heading-badges-type-entity-entity-switch-switch-on"]
+        self.assertIn(S.F_SWITCH, heading["fixture"]["states"])
+
     def test_tap_behavior_gets_no_case(self):
         for a in self.arms:
             if a["field"] and a["field"].endswith("tap_action"):

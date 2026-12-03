@@ -1,0 +1,48 @@
+{
+ "title": "Census shape: a Mushroom template card of a templated value over a label, its empty icon hidden by card_mod (16 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "{{ states('sensor.sensor_power') }} W",
+  "secondary": "Solar",
+  "icon": "",
+  "card_mod": {
+   "style": "ha-card {\n  background: var(--card-background-color) !important;\n  border: 1px solid var(--divider-color) !important;\n  border-radius: 16px !important;\n  box-shadow: none !important;\n  padding: 16px !important;\n}\nmushroom-shape-icon { display: none !important; }\nmushroom-state-info { padding-left: 0 !important; width: 100% !important; }\nmushroom-state-info > div {\n  display: flex !important;\n  flex-direction: column-reverse !important;\n  gap: 6px !important;\n}\n.container .primary {\n  font-size: 28px !important;\n  font-weight: 400 !important;\n  line-height: 1 !important;\n  white-space: normal !important;\n}\n.container .secondary {\n  font-size: 11px !important;\n  font-weight: 500 !important;\n  letter-spacing: 0.08em !important;\n  text-transform: uppercase !important;\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_power": {
+    "state": "1234.5",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

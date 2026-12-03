@@ -1,0 +1,19 @@
+{
+ "title": "Census shape: a button-card with no entity, an icon of a set size and a name (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:button-card",
+  "icon": "mdi:power",
+  "size": "50px",
+  "name": "All off",
+  "tap_action": {
+   "action": "none"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

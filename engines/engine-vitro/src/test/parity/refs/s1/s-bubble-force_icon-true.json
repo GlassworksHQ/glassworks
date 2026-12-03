@@ -33,10 +33,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Kitchen Pendant",
+   "text": "Robin",
    "x": 60,
    "y": 20,
-   "w": 93,
+   "w": 33.7,
    "h": 15,
    "size": 13,
    "weight": 600,
@@ -58,6 +58,18 @@
    },
    "lc": 1794497580,
    "lu": 1794497580
+  },
+  "person.picture": {
+   "s": "home",
+   "a": {
+    "editable": true,
+    "id": "robin",
+    "device_trackers": [],
+    "entity_picture": "/local/vitro-harness-fixtures/images/person.png",
+    "friendly_name": "Robin"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
   }
  },
  "templates": {},
@@ -69,6 +81,10 @@
     "di": "device-1",
     "en": "Pendant",
     "np": "device"
+   },
+   {
+    "ei": "person.picture",
+    "pl": "person"
    }
   ],
   "devices": [
@@ -79,7 +95,8 @@
   ],
   "requested": {
    "domains": [
-    "light"
+    "light",
+    "person"
    ],
    "platforms": []
   },
@@ -98,6 +115,14 @@
          "off": "mdi:star-off"
         }
        }
+      }
+     }
+    },
+    "person": {
+     "_": {
+      "default": "mdi:account",
+      "state": {
+       "not_home": "mdi:account-arrow-right"
       }
      }
     }
@@ -136,7 +161,14 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.person.entity_component._.state.home": "Home",
+    "component.person.entity_component._.state.not_home": "Away",
+    "component.person.entity_component._.state_attributes.device_trackers.name": "Device trackers",
+    "component.person.entity_component._.state_attributes.gps_accuracy.name": "GPS accuracy",
+    "component.person.entity_component._.state_attributes.latitude.name": "Latitude",
+    "component.person.entity_component._.state_attributes.longitude.name": "Longitude",
+    "component.person.entity_component._.state_attributes.source.name": "Source"
    },
    "entity": {}
   }

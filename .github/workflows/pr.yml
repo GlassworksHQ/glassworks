@@ -87,6 +87,10 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # How many shards vitro-parity-generated splits the generated parity cases into: its command and
+  # vitro-parity-coverage's count of their reports read it. Its matrix can't (a matrix reads no env), so it lists
+  # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
+  VITRO_GENERATED_SHARDS: 3
 
 # A new push to a PR cancels the PR's older run, and a new push to a branch (main, exp/vitro) cancels that branch's
 # older push run: only the newest commit's results count, and the runners go to it. The nightly run and a manual run
@@ -438,21 +442,23 @@ jobs:
             || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
-  # transitions t-*), beside app-tests, in three shards side by side, one runner each (#1188): in one job they took
-  # 30 minutes, and up to 50 while island cases waited for each card to settle (#1185). A case's shard is the CRC-32 of its
-  # id mod 3 (-PvitroParityShard, ParityFiles.shardOf), so each case runs in exactly one and a new case never moves
-  # another; about 490 cases a shard. Each shard uploads its own report (vitro-parity-generated-report-<shard>), which
-  # vitro-parity-issues reads with every other parity report; vitro-parity-coverage merges the shards' branch coverage.
+  # transitions t-*), beside app-tests, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188): in one
+  # job they took 30 minutes, and up to 50 while island cases waited for each card to settle (#1185). A case's shard is
+  # the CRC-32 of its id mod the shard count (-PvitroParityShard, ParityFiles.shardOf), so each case runs in exactly one
+  # and a new case never moves another; about 490 cases a shard in three. Each shard uploads its own report
+  # (vitro-parity-generated-report-<shard>), which vitro-parity-issues reads with every other parity report;
+  # vitro-parity-coverage merges the shards' branch coverage.
   vitro-parity-generated:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        # 0 .. VITRO_GENERATED_SHARDS - 1 (tools/ci/test/test_changes.py)
         shard: [0, 1, 2]
-    name: vitro-parity-generated (${{ matrix.shard }} of 3)
+    name: vitro-parity-generated (${{ matrix.shard }} of ${{ strategy.job-total }})
     permissions:
       contents: read
       issues: read
@@ -521,13 +527,13 @@ jobs:
 
       # This shard's generated cases: Vitro against HA's references, islands drawn, and the a11y walk over the same
       # cases. app-tests' engine-vitro-parity shard runs every other case.
-      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of 3)
+      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
         env:
           GW_VITRO_ISLAND_E2E: '1'
           SHARD: ${{ matrix.shard }}
         run: >-
           ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/3"
+          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"
 
       # Every run, so vitro-parity-coverage can merge the shards' branch coverage: the report's results alone, without
       # its strips. Named outside vitro-parity-*, so vitro-parity-issues doesn't read this report twice.
@@ -584,11 +590,11 @@ jobs:
       - name: Vitro branch coverage
         env:
           RESULTS: ${{ runner.temp }}/generated-results
-          SHARDS: ${{ needs.vitro-parity-generated.result }}
+          GENERATED: ${{ needs.vitro-parity-generated.result }}
         run: |
           n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
-          if [ "$n" -ne 3 ]; then
-            echo "Coverage from $n of 3 shards' results (vitro-parity-generated: $SHARDS): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -ne "$VITRO_GENERATED_SHARDS" ]; then
+            echo "Coverage from $n of $VITRO_GENERATED_SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
           fi
           [ "$n" -gt 0 ] || exit 0
           python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"

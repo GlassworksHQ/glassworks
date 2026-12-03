@@ -35,11 +35,24 @@
    "clipped": false,
    "text": "Kitchen Pendant",
    "x": 60,
-   "y": 20,
-   "w": 93,
+   "y": 11,
+   "w": 96.28,
    "h": 15,
    "size": 13,
    "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "65%",
+   "x": 60,
+   "y": 30,
+   "w": 22.27,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

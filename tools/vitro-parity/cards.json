@@ -834,6 +834,32 @@
    }
   },
   {
+   "name": "button-card",
+   "repo": "custom-cards/button-card",
+   "version": "v7.1.1",
+   "license": "MIT",
+   "main": "button-card.js",
+   "files": {
+    "button-card.js": {
+     "url": "https://github.com/custom-cards/button-card/releases/download/v7.1.1/button-card.js",
+     "sha256": "c0a6266473621edb052170eb4a8793f634c568115e7ec0f9e928a64d3f290521"
+    }
+   }
+  },
+  {
+   "name": "apexcharts-card",
+   "repo": "RomRider/apexcharts-card",
+   "version": "v2.2.3",
+   "license": "MIT",
+   "main": "apexcharts-card.js",
+   "files": {
+    "apexcharts-card.js": {
+     "url": "https://github.com/RomRider/apexcharts-card/releases/download/v2.2.3/apexcharts-card.js",
+     "sha256": "346780707773fb90c45e9eeaf8acb010d16a8089e86563a242cc4e1d8995f718"
+    }
+   }
+  },
+  {
    "name": "better-thermostat-ui-card",
    "repo": "KartoffelToby/better-thermostat-ui-card",
    "version": "3.4.0",

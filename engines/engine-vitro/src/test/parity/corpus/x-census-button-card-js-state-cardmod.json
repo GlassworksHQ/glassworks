@@ -1,0 +1,95 @@
+{
+ "title": "Census shape: a button-card for a humidifier whose `state` rules and tap action are JavaScript templates, card_mod clearing its card (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "humidifier.humidifier_on": "on"
+ },
+ "route": "island",
+ "card": {
+  "type": "custom:button-card",
+  "card_mod": {
+   "style": "ha-card {\n  box-shadow: none;\n  border: none;\n}\n"
+  },
+  "entity": "humidifier.humidifier_on",
+  "icon": "mdi:air-humidifier",
+  "show_name": false,
+  "styles": {
+   "card": [
+    {
+     "height": "60px"
+    }
+   ]
+  },
+  "hold_action": {
+   "action": "more-info"
+  },
+  "tap_action": {
+   "action": "[[[ return entity.state === 'off' ? 'toggle' : 'more-info'; ]]]"
+  },
+  "state": [
+   {
+    "operator": "template",
+    "value": "[[[ return entity.state === 'on' && entity.attributes.mode === 'normal'; ]]]",
+    "styles": {
+     "icon": [
+      {
+       "color": "var(--state-active-color)"
+      }
+     ]
+    }
+   },
+   {
+    "operator": "default",
+    "styles": {
+     "icon": [
+      {
+       "color": "[[[ return entity.state === 'unavailable' ? 'var(--state-unavailable-color)' : 'var(--state-icon-color)'; ]]]"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "humidifier.humidifier_on": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "supported_features": 1,
+     "friendly_name": "Nursery Humidifier"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "humidifier.humidifier_on",
+    "pl": "demo",
+    "di": "dev-nursery",
+    "en": "Humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-nursery",
+    "name": "Nursery"
+   }
+  ]
+ }
+}

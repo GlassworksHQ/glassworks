@@ -1,5 +1,5 @@
 {
- "title": "card:custom:bubble-card: scrolling_effect = false (branch sweep)",
+ "title": "card:custom:bubble-card: scrolling_effect = false, with name = \"Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -18,6 +18,7 @@
   "card_type": "button",
   "button_type": "switch",
   "entity": "light.light_on_dimmed",
+  "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
   "scrolling_effect": false
  },
  "fixture": {

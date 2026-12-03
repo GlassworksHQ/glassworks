@@ -28,10 +28,6 @@
   {
    "field": "hours_to_show",
    "arm": "unset"
-  },
-  {
-   "field": "limits",
-   "arm": "unset"
   }
  ],
  "card": {
