@@ -1257,7 +1257,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
         val tv = textView(block)
         val strut = lineBox(block, 0, 0)
-        sb.setSpan(CssLineBoxSpan(runs, strut), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
+        // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
+        // at 150 px was 2.4 CSS px taller than HA's card).
+        sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         tv.text = sb
         tv.gravity = when (block.textAlign) {
             "center" -> Gravity.CENTER_HORIZONTAL
