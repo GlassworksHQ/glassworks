@@ -94,6 +94,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // `vw` and `vh` are the panel's screen, the kiosk's full-screen viewport, in CSS px.
         context.resources.displayMetrics.let { m -> ButtonCardCss.viewport(m.widthPixels / m.density, m.heightPixels / m.density) }
         clipChildren = false
+        // `#container` doesn't clip: a part centered in a row smaller than it (a name in a card whose `height` leaves
+        // no content box) overflows the grid, and only ha-card's `overflow: hidden` cuts it.
+        grid.clipChildren = false
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (!blank) {
             surface.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
@@ -662,7 +665,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             else -> null
         }
         surface.cssPadding(cardPadding.map { px(it.px(wCss)) })
-        val minH = cardMinHeight?.let { px(it.px(0f)) } ?: 0
+        // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
+        // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
+        val minH = max(cardMinHeight?.let { px(it.px(0f)) } ?: 0, surface.paddingTop + surface.paddingBottom)
         surface.measure(
             MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
             if (definite != null) MeasureSpec.makeMeasureSpec(max(definite, minH), MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
@@ -815,6 +820,23 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun clearDefaultInnerPadding() = Unit
+
+        init {
+            // ha-card's `overflow: hidden` cuts at its padding box, inside the border: what overflows the grid shows in
+            // the card's padding (a name centered on a content box of 0), where a ViewGroup's clipToPadding would cut it.
+            // Nor does the card clip each child to its own bounds: a grid 0 px tall would be skipped whole (quickReject in
+            // software, its RenderNode's clip on the device). [dispatchDraw] cuts at the padding box instead.
+            clipToPadding = false
+            clipChildren = false
+        }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            val b = contentInsetPx
+            val save = canvas.save()
+            canvas.clipRect(b, b, width - b, height - b)
+            super.dispatchDraw(canvas)
+            canvas.restoreToCount(save)
+        }
     }
 
     // -------------------------------------------------------------------------------------------------------------

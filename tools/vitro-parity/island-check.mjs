@@ -39,7 +39,7 @@ const frame = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).fram
 // The island's stand-ins for HA's elements: what an island page defines besides the card's own script.
 const shims = new Set([...readFileSync(ISLAND, 'utf8').matchAll(/(?:vitroDefine|customElements\.define)\('([a-z0-9-]+)'/g)].map((m) => m[1]));
 
-const { origin, home, now, path } = await startFake(ROOT, CORPUS, { cards: [c.card], fixture: c.fixture, id: 'island-check' });
+const { origin, home, now, path } = await startFake(ROOT, CORPUS, { cards: [c.card], fixture: c.fixture, id: 'island-check', templates: c.button_card_templates });
 const moduleUrl = `/hacsfiles/${pin.name}/${pin.main}?hacstag=${pin.version}`;
 const tag = String(c.card.type || '').replace(/^custom:/, '');
 

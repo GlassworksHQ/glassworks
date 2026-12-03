@@ -292,7 +292,7 @@ Home Assistant is read-only for the harness, apart from its own dashboard, so a 
 
 ### Cases with button-card templates
 
-A custom:button-card that names a template (`template: tile_base`) needs the dashboard's `button_card_templates`. A case carries them under the same key, next to its `card`: `"button_card_templates": {"tile_base": {...}}`. Vitro gets them at the top of the dashboard it parses, where it merges them into the card, and the capture puts every case's templates at the top of the harness dashboard, where button-card reads them on HA's page. That dashboard holds one set for all cases, so a template name two cases define differently fails the capture. Give each case's templates names of their own.
+A custom:button-card that names a template (`template: tile_base`) needs the dashboard's `button_card_templates`. A case carries them under the same key, next to its `card`: `"button_card_templates": {"tile_base": {...}}`. Vitro gets them at the top of the dashboard it parses, where it merges them into the card, and the capture puts every case's templates at the top of the harness dashboard, where button-card reads them on HA's page. That dashboard holds one set for all cases, so a template name two cases define differently fails the capture. Give each case's templates names of their own. `layout-probe.mjs` puts every case's templates at the top of its page's dashboard the same way, and `island-check.mjs` the case's own: without them, a button-card that names a template is an error card on HA's page, and a stack of them answers `getCardSize()` as error cards do.
 
 ### Adding a case
 

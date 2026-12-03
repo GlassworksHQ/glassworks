@@ -14,8 +14,12 @@ import java.util.Locale
 
 /**
  * The CSS in button-card's `styles:` lists, read the way the browser reads lit's `styleMap` on each element: each
- * entry is one declaration, a value the browser rejects (a stray `;`, unbalanced brackets) is dropped, ` !important`
- * is kept apart, and a number becomes its text. The checker ([dev.glassworks.engine.vitro.compat.CardCompat]) and the
+ * entry is one declaration, a value the browser rejects (unbalanced brackets, a brace) is dropped, ` !important` is
+ * kept apart, and a number becomes its text. lit writes an element's first render as its `style` attribute's text,
+ * `name:value;` per entry, so a value that ends in `;` (`width: 24px;`) is a whole declaration there and applies; later
+ * renders set each property with `setProperty`, which rejects it and leaves the first render's value in place. A value
+ * with more after its `;` sets more than its own property in that text: [spills] finds it, and the checker sends it to
+ * an island. The checker ([dev.glassworks.engine.vitro.compat.CardCompat]) and the
  * native card read styles through here, so they agree on what's drawn.
  */
 object ButtonCardCss {
@@ -68,6 +72,8 @@ object ButtonCardCss {
     private fun toDecl(name: String, rawValue: String): Decl? {
         // Comments first, quote-aware: a quoted `/*` is text, and a comment after `!important` doesn't hide it.
         var v = ThemeResolver.stripCssComments(rawValue).trim()
+        // `24px;`: the attribute text lit's first render writes is `width:24px;;`, where the empty declaration is nothing.
+        trailingSemicolon(v)?.let { v = it } ?: return null
         var important = false
         if (v.endsWith("!important")) {
             important = true
@@ -75,6 +81,54 @@ object ButtonCardCss {
         }
         if (v.isEmpty() || !balanced(v)) return null
         return Decl(name.trim(), v, important)
+    }
+
+    /**
+     * [v] without the `;`s it ends in (outside quotes and brackets), or null when text follows its first `;`: more
+     * declarations in the attribute's text ([spills]), which this port doesn't apply.
+     */
+    private fun trailingSemicolon(v: String): String? {
+        val i = topLevelSemicolon(v)
+        if (i < 0) return v
+        val rest = v.substring(i)
+        return if (rest.all { it == ';' || it.isWhitespace() }) v.substring(0, i).trim() else null
+    }
+
+    /** The index of [v]'s first `;` outside quotes and brackets, or -1. */
+    private fun topLevelSemicolon(v: String): Int {
+        var depth = 0
+        var quote = 0.toChar()
+        for ((i, c) in v.withIndex()) {
+            if (quote != 0.toChar()) {
+                if (c == quote) quote = 0.toChar()
+                continue
+            }
+            when (c) {
+                '"', '\'' -> quote = c
+                '(' -> depth++
+                ')' -> depth--
+                ';' -> if (depth <= 0) return i
+            }
+        }
+        return -1
+    }
+
+    /**
+     * Whether a style list holds a value that goes on past its `;` (`red; font-size: 20px`): in the `style` attribute's
+     * text lit's first render writes, that sets more properties than its own, which this port doesn't apply.
+     */
+    fun spills(list: Any?): Boolean {
+        if (list !is JSONArray) return false
+        for (i in 0 until list.length()) {
+            val entry = list.opt(i) as? JSONObject ?: continue
+            for (k in entry.keys()) {
+                val raw = entry.opt(k) as? String ?: continue
+                if (ButtonCardJs.isJs(raw)) continue
+                val v = ThemeResolver.stripCssComments(raw).trim()
+                if (topLevelSemicolon(v) >= 0 && trailingSemicolon(v) == null) return true
+            }
+        }
+        return false
     }
 
     /** No `;`, `{` or `}` outside quotes, and brackets that close: anything else is a value the browser rejects. */
