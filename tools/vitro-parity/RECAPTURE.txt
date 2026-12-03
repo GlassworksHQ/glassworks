@@ -1,0 +1,41 @@
+# Cases whose HA references still need capturing, on the corpus host (the Mac): WSL Chromium measures text
+# differently, so they were not captured where they were written. Capture them, commit the refs, and clear this list.
+#   GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
+# The island ones (`"islands": true`) are compared only with GW_VITRO_ISLAND_E2E=1 (or -PvitroParityIslands=true).
+#
+# The census sample next tier, drawn natively (docs/research/vitro-device-parity.md#the-census-samples-next-tier-and-its-island-shapes-2026-12-02)
+x-census-entities-icon-name-rows-titled
+x-census-glance-icons-named
+x-census-glance-rows-titled
+x-census-horizontal-stack-entity-buttons-icon-name
+x-census-picture-glance-camera-ids-titled
+x-census-entity-icon-name
+x-census-markdown-sections-full-width
+x-census-sensor-graph-line
+x-census-auto-entities-include-sorted-titled
+x-census-bubble-separator-name
+# The census sample island shapes, drawn in islands
+x-census-mushroom-template-cardmod-nav-vertical
+x-census-mushroom-template-cardmod-stat
+x-census-mushroom-template-cardmod-horizontal-stripe
+x-census-mushroom-title-cardmod
+x-census-mini-media-player-bare
+x-census-mini-media-player-cover
+x-census-mini-graph-card-week-line-no-icon
+x-census-mini-graph-card-thresholds-24h
+x-census-mini-media-player-full-cover-progress-source
+x-census-bar-card-split-inside-severity
+x-census-mini-graph-card-cardmod-big-state
+x-census-mini-graph-card-thresholds-extrema-style
+x-census-vertical-stack-markdown-mushroom-cardmod
+x-census-mushroom-entity-cardmod-horizontal-stripe
+x-census-mini-graph-card-two-axes-labels
+x-census-mini-graph-card-bounds-small
+x-census-bubble-separator-large-sub-buttons
+x-census-mini-media-player-speaker-group
+x-census-mushroom-title-cardmod-subtitle
+x-census-horizontal-stack-cardmod-mushroom-nav
+x-census-mini-graph-card-weekly-bars
+x-census-conditional-mushroom-light-fill-brightness
+x-census-mushroom-light-fill-brightness
+x-census-mushroom-template-cardmod-alert-inner

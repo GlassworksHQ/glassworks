@@ -1,0 +1,74 @@
+{
+ "title": "Census shape: a short mini-graph-card of a battery between fixed bounds, with a small state (7 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "height": 60,
+  "font_size": 60,
+  "lower_bound": 0,
+  "upper_bound": 100,
+  "line_width": 2,
+  "entities": [
+   {
+    "entity": "sensor.sensor_battery_low",
+    "name": "Remote"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_battery_low": {
+    "state": "12",
+    "last_changed": -7200,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_battery_low",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_battery_low": {
+    "steps": [
+     [
+      "-24h",
+      "19"
+     ],
+     [
+      "-17h",
+      "17"
+     ],
+     [
+      "-9h",
+      "14"
+     ],
+     [
+      "-2h",
+      "12"
+     ]
+    ]
+   }
+  }
+ }
+}

@@ -7425,3 +7425,144 @@ tools/vitro-parity/device.sh --cases 'entities*,m-entities-*,locale-*-entities,s
 python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" on both sides
 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*EntitiesColumnTest*'
 ```
+
+## The census sample's next tier and its island shapes (2026-12-02)
+
+### Question
+
+[The first census set](#cases-from-the-census-samples-common-shapes-2026-12-02) covered the native shapes with 6 or
+more configs. Two gaps were left: the native shapes just below that line, and every shape Vitro hands to its island web
+view. The corpus's island cases are one card at a time (the sweep's `s-*`) or Mushroom's lock card in each container
+(`x-*-island-*`), and none matches a shape from the sample. Island bugs come from integration: the island's size and
+slot, card_mod reaching into the card, and HA's variables and themes. Which island shapes do real dashboards use most,
+and can the harness draw them?
+
+### How we got here
+
+The sample is the same: `sample.py fetch` from the pinned manifest gives the 92 files the first set used, byte for byte
+(`Shah-Home/automation` is still gone). The strict rule was run again over all 3,772 configs in a throwaway worktree on
+this branch's base, which holds the first set's fixes. Its routes match the first run's for every config (0 of 3,772
+differ, **verified** 2026-12-02), so the counts below line up with the first set's.
+
+For the islands, `shapes.py rank` gained `--route island`. It ranks the configs the strict rule sends to an island (a
+card built in an island at any depth, as `ParityRoute` reads it), keeps the ones whose custom cards are all pinned in
+`cards.json`, and counts a shape as covered only by a case that draws its islands for real (`"islands": true`).
+Without that flag the committed corpus loads no card scripts, and the case compares Vitro's native fallback instead of
+the island. Most island configs can't be drawn: button-card (331 configs, plus 19 with card-modder), apexcharts-card
+(87) and a long tail of unpinned cards make up 776 of the 1,431. What's left is Mushroom with card_mod, mini-graph-card,
+mini-media-player, bar-card and Bubble Card.
+
+Island shapes come mostly from one dashboard each, so the 2-dashboard rule for natives would leave almost none. The
+island cut is every shape with 6 or more configs, plus the one shape with 3 or more configs from 2 or more dashboards.
+The routes dump gives the reason each sample config goes to an island. Each rebuilt card keeps that reason:
+
+| What sends the sample's card to an island | Shapes |
+|---|---|
+| A card_mod selector inside the card (`mushroom-shape-icon`, `.header`, `.container .primary`) | 6 |
+| `border-left` in a Mushroom card's card_mod (one is the vertical stack, whose first island child is a Mushroom entity card) | 3 |
+| The whole card: mini-graph-card 0.13.0 (7) and mini-media-player 1.16.12 (4), for their graph, bars and cover art | 11 |
+| The whole card: bar-card 3.2.0 | 1 |
+| Bubble Card's `sub_button` (1), Mushroom light's `fill_container` (2) | 3 |
+
+### What we did
+
+| Step | Native | Island |
+|---|---|---|
+| Configs the strict rule routes this way | 1,557 | 1,431 |
+| Drawable by the harness (core cards and the cards `cards.json` pins) | 1,340 | 655 |
+| Standalone (not the inner card of auto-entities or entity-filter) | 1,290 in 340 shapes | 655 in 299 shapes |
+| In the corpus before this change | 97 shapes, 857 configs | 0 |
+| Picked here | 10 shapes, 36 configs | 24 shapes, 234 configs |
+| In the corpus after | 107 shapes, 893 configs | 24 shapes, 234 configs |
+
+Native: every remaining shape with 3 to 5 configs seen in 2 or more dashboards. None with 5 configs was left; the
+5-config shapes from one dashboard, the empty `vertical-stack`, the entities card with no rows and the live camera stay
+out for the first set's reasons. The configs count only those the strict rule draws natively (the glance has a fifth
+config that goes to HA's frontend, and the auto-entities shape five more).
+
+Each shape is rebuilt in `combos.py` (`census_shapes_2`, `census_islands`) with the matrix's made-up entities and
+helpers on the made-up "House" device (two more scripts and a watering sensor were added). The graphs get made-up
+waves or steps of history, each state set where its series is at the home's `now`, as `fakehome.py sync` writes it
+(`_wave` reads the fake HA's own `Series`). The speaker group uses the matrix's three made-up media players. Names, texts, colors
+and card_mod sheets are new, and each sheet keeps only the selector or property that sends the card to an island. Hex
+colors are digits only, since the capture's scrub refuses hex that could be part of a MAC. A check script compared
+each rebuilt card with `shapes.shape()`: all 34 are exactly their sample shapes. Nothing from the sample is in the
+repo but these counts.
+
+Native (`x-census-…`, on the S1):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| entities: rows with icon and name, title | 4 | 2 | `entities-icon-name-rows-titled` | native |
+| glance: rows with icon and name | 4 | 3 | `glance-icons-named` | native |
+| glance: entity rows, title | 4 | 2 | `glance-rows-titled` | native |
+| horizontal-stack of entity-buttons with icon and name | 4 | 2 | `horizontal-stack-entity-buttons-icon-name` | native |
+| picture-glance: camera still, entity ids, title | 4 | 2 | `picture-glance-camera-ids-titled` | native |
+| entity: icon, name | 4 | 2 | `entity-icon-name` | native |
+| markdown: `grid_options` full width | 3 | 2 | `markdown-sections-full-width` | native |
+| sensor: graph | 3 | 3 | `sensor-graph-line` | native |
+| auto-entities: `include` patterns, `sort` by name, into a titled entities card | 3 | 2 | `auto-entities-include-sorted-titled` | native |
+| Bubble Card separator: name | 3 | 2 | `bubble-separator-name` | native |
+
+Island (`x-census-…`, on the S1, `"islands": true`):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| Mushroom template: card_mod (inside), icon, vertical, primary | 36 | 1 | `mushroom-template-cardmod-nav-vertical` | island |
+| Mushroom template: card_mod (inside), empty icon, primary, secondary | 16 | 1 | `mushroom-template-cardmod-stat` | island |
+| Mushroom template: card_mod (`border-left`), icon color, horizontal | 16 | 1 | `mushroom-template-cardmod-horizontal-stripe` | island |
+| Mushroom title: card_mod (inside), title | 14 | 1 | `mushroom-title-cardmod` | island |
+| mini-media-player: entity | 12 | 3 | `mini-media-player-bare` | island |
+| mini-media-player: artwork | 10 | 3 | `mini-media-player-cover` | island |
+| mini-graph-card: a week, points per hour, `show` graph and icon | 10 | 1 | `mini-graph-card-week-line-no-icon` | island |
+| mini-graph-card: color thresholds, `index`, 24 h, lower bound | 9 | 1 | `mini-graph-card-thresholds-24h` | island |
+| mini-media-player: full-cover art, border, icon, progress, source | 8 | 1 | `mini-media-player-full-cover-progress-source` | island |
+| bar-card: center-split, inside title, height, padding, severity | 8 | 1 | `bar-card-split-inside-severity` | island |
+| mini-graph-card: card_mod, font size, height, line color and width | 8 | 1 | `mini-graph-card-cardmod-big-state` | island |
+| mini-graph-card: animate, thresholds, extrema, legacy `style` | 8 | 1 | `mini-graph-card-thresholds-extrema-style` | island |
+| vertical-stack: card_mod markdown, Mushroom entity and templates with card_mod | 8 | 1 | `vertical-stack-markdown-mushroom-cardmod` | island |
+| Mushroom entity: card_mod (`border-left`), icon, horizontal, name | 8 | 1 | `mushroom-entity-cardmod-horizontal-stripe` | island |
+| mini-graph-card: two axes, labels on both, minimum ranges | 8 | 1 | `mini-graph-card-two-axes-labels` | island |
+| mini-graph-card: font size, height, line width, bounds | 7 | 1 | `mini-graph-card-bounds-small` | island |
+| Bubble Card separator: large, icon, modules, sub-buttons | 7 | 1 | `bubble-separator-large-sub-buttons` | island |
+| mini-media-player: artwork, `hide`, speaker group | 7 | 1 | `mini-media-player-speaker-group` | island |
+| Mushroom title: card_mod (inside, a `vw` font size), title, subtitle | 6 | 1 | `mushroom-title-cardmod-subtitle` | island |
+| horizontal-stack with card_mod on its host, of Mushroom navigation templates | 6 | 1 | `horizontal-stack-cardmod-mushroom-nav` | island |
+| mini-graph-card: daily maximum bars, a week, icon, color, unit | 6 | 1 | `mini-graph-card-weekly-bars` | island |
+| conditional: a Mushroom light card, `fill_container`, brightness | 6 | 1 | `conditional-mushroom-light-fill-brightness` | island |
+| Mushroom light: `fill_container`, horizontal, brightness | 6 | 1 | `mushroom-light-fill-brightness` | island |
+| Mushroom template: card_mod (inside), icon color, primary, secondary | 4 | 2 | `mushroom-template-cardmod-alert-inner` | island |
+
+Two shapes test something the island page has to get right beyond the card itself. The subtitle title card sizes its
+title with `clamp(…, 6vw, …)`, and a `vw` in an island page is the island's width, not the screen's. The navigation
+bar's horizontal stack styles its own `:host` with card_mod around four islands.
+
+### Result
+
+All 34 route as intended (`ParityRoutesDumpTest` over the whole corpus, then `combos.py --routes`, 2026-12-02,
+**verified**): the 10 native shapes natively, and the 24 island shapes to an island for the same reason as their sample
+configs. `sweep.py --routes` changed nothing. `combos.py --check` and `sweep.py --check` pass.
+
+The HA references weren't captured on the machine that wrote the cases. WSL's Chromium measures text differently from
+the corpus's capture host, so the 34 ids are in `tools/vitro-parity/RECAPTURE.txt` for a capture there. Until then,
+`test_combos`'s references check fails on exactly these 34 cases (68 files), and the harness hasn't compared any of
+them (**untested**).
+
+### How to reproduce
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch
+(cd /tmp/census-scratch && ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+    '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+python3 tools/vitro-census/shapes.py rank ~/census-sample --top 400                   # native, what the corpus lacks
+python3 tools/vitro-census/shapes.py rank ~/census-sample --top 400 --route island    # island
+python3 tools/vitro-parity/combos.py
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityRoutes=/tmp/routes.json
+python3 tools/vitro-parity/combos.py --routes /tmp/routes.json && python3 tools/vitro-parity/sweep.py --routes /tmp/routes.json
+python3 tools/vitro-parity/combos.py --check && python3 -m unittest tools/vitro-parity/test/test_combos.py
+# on the capture host
+GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
+```
