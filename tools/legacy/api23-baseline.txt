@@ -6,6 +6,8 @@
 # that a file makes again is already known there. A new call, or a known one in a new file, fails.
 # AppManage.kt: DevicePolicyManager.reboot behind Platform.hasDeviceOwnerReboot (#198 Phase B).
 # MarkdownRenderer.kt: TextView.setFallbackLineSpacing behind Platform.hasFallbackLineSpacing (Vitro, #797).
+# MarkdownRenderer.kt: android.icu.text.BreakIterator behind Platform.hasIcuBreakIterator (a table cell's widest word,
+#   its min-content width as CSS measures it); below it, java.text.BreakIterator.
 # EntityRowView.kt: StaticLayout.Builder.setUseLineSpacingFromFallbacks behind Platform.hasFallbackLineSpacing, and
 #   BoringLayout's isBoring and make with fallback line spacing behind Platform.hasBoringFallbackLineSpacing (the
 #   entities row that draws its own text lays it out as a TextView does on each Android).
@@ -29,6 +31,10 @@ dev/glassworks/diagnostics/AndroidProbe.kt|android.os.Process#getStartElapsedRea
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#isBoring
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#make
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.StaticLayout.Builder#setUseLineSpacingFromFallbacks
+dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#first
+dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#getLineInstance
+dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#next
+dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.icu.text.BreakIterator#setText
 dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.widget.TextView#setFallbackLineSpacing
 dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.View#setAccessibilityPaneTitle
 dev/glassworks/engine/vitro/cards/SmallCoreCards.kt|android.icu.text.BreakIterator#first
