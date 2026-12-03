@@ -345,7 +345,7 @@ The OpenThread Border Router build described in section 2. Release `installer-fi
 
 ### `s1kiosk_verify`
 
-The bundle signature checker in the S1's boot image. Since #1430 it is the hybrid build below (release
+The bundle signature checker in the S1's boot image. It is the hybrid build below (release
 `blobs/verify/v2.0.0`, `glassworks_verify-pq-armhf`, sha256 `3f94b6aa…3ce1`). Earlier images carry the Ed25519-only
 build from release `installer-files-3` (sha256 `6aa0dd83…9f80`), which has the same notices minus slhdsa-c.
 

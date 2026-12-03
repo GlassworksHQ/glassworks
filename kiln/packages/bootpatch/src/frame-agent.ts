@@ -87,6 +87,9 @@ export function frameAgentOverlay(i: FrameAgentOverlayInputs): OverlayFile[] {
   if (i.bundleKeys !== undefined && !/^([0-9a-f]{64} [0-9a-f]{64}\n){1,4}$/.test(text(i.bundleKeys))) {
     throw new Error('bundleKeys is not a keyring: 1 to 4 lines of "<ed25519 hex> <slh-dsa hex>"');
   }
+  if (i.bundleKeys !== undefined && i.verify !== undefined && !text(i.verify).includes('--hybrid')) {
+    throw new Error('bundleKeys needs the hybrid verifier (frame-agent/verify/build.sh --pq): this one has no --hybrid');
+  }
   if (i.verify !== undefined && !i.verify.length) {
     throw new Error('empty verifier');
   }
