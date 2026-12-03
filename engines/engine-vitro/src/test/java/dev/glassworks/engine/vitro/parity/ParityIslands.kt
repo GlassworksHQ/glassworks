@@ -73,7 +73,8 @@ object ParityIslands {
     /**
      * HA's own Roboto (the pinned frontend's `static/fonts/roboto`): the font an island page draws in by default,
      * Android's system sans on a panel. Headless Chromium on a desk or CI has none, so island-shot.mjs adds these faces
-     * as capture.mjs adds them to HA's page. From the cache, else fetched and checked by frontend_pin.py (once per
+     * as capture.mjs adds them to HA's page, and also under the families Android aliases to its sans (Arial, Helvetica,
+     * …: tools/vitro-parity/lib/panel-fonts.mjs). From the cache, else fetched and checked by frontend_pin.py (once per
      * cache); null when that fails, and the island draws in Chromium's own sans.
      */
     private val roboto: File? by lazy {

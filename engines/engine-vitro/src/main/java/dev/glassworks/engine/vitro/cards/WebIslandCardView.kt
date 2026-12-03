@@ -3041,6 +3041,17 @@ vitroDefine('action-handler', class extends HTMLElement {
 vitroDefine('ha-ripple', class extends HTMLElement {});
 vitroDefine('ha-spinner', class extends HTMLElement {});
 vitroDefine('ha-formfield', class extends HTMLElement {});
+// Web Awesome's tooltip, which HA's frontend defines (frontend 20261125.1, @home-assistant/webawesome, MIT): button-card
+// draws its `tooltip` in one beside the card. HA's host is `display: inline-block; position: absolute`, out of the flow,
+// and its popup shows the text only while it's open (a pointer hovers its anchor, or focuses it). Undefined, it drew its
+// text in the card's flow under the name: an island 22 px taller than HA's card. The stand-in takes no room and its
+// shadow root has no slot, so the text doesn't draw, and it never opens: a panel's finger doesn't hover.
+vitroDefine('wa-tooltip', class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host { display: inline-block; position: absolute; }</style>';
+  }
+});
 vitroDefine('mwc-menu', class extends HTMLElement {});
 vitroDefine('mwc-list-item', class extends HTMLElement {});
 vitroDefine('ha-input', class extends HTMLElement {

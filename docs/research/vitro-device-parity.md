@@ -8221,7 +8221,7 @@ new reference.
 
 The four regressions are in what the island draws, not in what it's fed: every call it makes matches HA's. ApexCharts
 thins its time axis when labels would overlap, and the island page drops alternate ticks that HA's page keeps; the
-tooltip card's extra height is the island's own. They're left to the lanes that own those cards.
+tooltip card's extra height is the island's own. [The next section](#batch-8s-last-island-regressions-the-panels-sans-and-button-cards-tooltip-2026-12-02) finds both causes.
 
 The island's `get_services`, which follows its subscriptions, is still answered "unknown command" (the island branch of
 `callWs` for a command no reference holds), where HA's page got the fake's services. No case draws differently for it
@@ -8343,3 +8343,96 @@ GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDe
 | Values that end in `;` apply (a 50 px card, a 24 px icon at x 238) | `ButtonCardViewTest.stylesThatEndInASemicolonApply` |
 | `;`-ended values are kept, one that goes on past its `;` is dropped and routes to an island | `ButtonCardModelTest` |
 | A case's templates are merged before Vitro answers | `HaLayoutAnswersTest` |
+
+## Batch 8's last island regressions: the panel's sans, and button-card's tooltip (2026-12-02)
+
+### Question
+
+With [the island's calls fixed](#batch-8s-island-errors-rest-history-has-page-subscriptions-and-the-islands-time-zone-2026-12-02),
+four island cases still drew differently from HA's page. Three apexcharts-card charts dropped every other time label
+(`color-threshold-header`, `offset-states`, `boolean-5min-delay`), and `x-census-button-card-js-icon-styles-tooltip`
+was 22.1 px taller than HA's card (283.3 px against 261.2 px). Was the cause in the island page, the island server or
+the harness, and what does a panel draw?
+
+### How we got here
+
+**The charts.** ApexCharts hides a time label that would overlap its neighbor, and it measures each label in the font
+it draws it in. So the island had to be drawing at another width, density or font than HA's page. The width (500 CSS px)
+and density (1.5) were HA's, but the font wasn't: in the report's crop, the island's axis labels, the y axis's too,
+were wider and in another face than HA's.
+
+ApexCharts draws its text in `chart.fontFamily`, which apexcharts-card leaves at ApexCharts' default,
+`"Helvetica, Arial, sans-serif"` (**read**, apexcharts-card v2.2.3's bundle, in the chart defaults beside
+`foreColor:"#373d3f"`). HA's page, captured on the Mac, drew it in Helvetica, and every label HA drew has exactly
+Helvetica's (and Arial's) advances. "09:40:00 am" at 12 px is 66.72 px wide in the reference: six digits at 0.556 em,
+two colons and a space at 0.278 em, an `a` at 0.556 em and an `m` at 0.833 em make 5.56 em, or 66.7 px. `10:03:10` is
+46.72 px, Arial's width too (**verified**, the committed references of the three cases).
+
+The island shot runs in headless Chromium on the harness host, which has neither family. In WSL, `fc-match Arial`,
+`fc-match Helvetica` and `fc-match sans-serif` all give DejaVu Sans, the host's only sans (**verified**, WSL Ubuntu
+24.04, 2026-12-02). DejaVu Sans is about 15 % wider. "09:40:00 am" comes to about 76.7 px, more than the 73.3 px
+between HA's ticks, so ApexCharts kept every other label.
+
+What does a panel draw? Islands run in GeckoView on Android, whose font config aliases Arial, Helvetica, Tahoma and
+Verdana to `sans-serif`, which is Roboto (`<alias name="arial" to="sans-serif" />` and the three after it; **read**,
+AOSP `frameworks/base/data/fonts/fonts.xml` on `android10-release`). Whether or not Gecko reads those aliases,
+ApexCharts' list ends at `sans-serif`, so a panel draws these labels in Roboto, whose advances are close to Arial's
+(about 66.3 px for "09:40:00 am") (**untested** on the panel). The island shot already added HA's Roboto as the page's
+own font. It now adds the same faces under each of Android's four aliases too (`tools/vitro-parity/lib/panel-fonts.mjs`,
+used by `island-shot.mjs`), so a card that names one of them measures its text as on a panel, not in the host's
+fallback. This fix is to the harness's model of the panel. The island page itself is unchanged: on a panel it already
+gets Roboto.
+
+Among the pinned cards, only apexcharts-card names one of these families in what it draws. Bubble Card names Verdana,
+but only in a console banner (**verified**, a grep of the card cache). Text set in the generic `sans-serif` alone still
+falls to the host's sans in the shot, because Chromium can't make a face added from bytes the generic family. No pinned
+card draws in it alone today.
+
+**The tooltip.** The report's island crop showed "Arm the h…" under the card: the card's `tooltip` text, drawn in the
+flow. button-card 7.1.1 draws a `tooltip` in `<wa-tooltip id="tooltip" for="card">` beside the card and doesn't define
+that element itself. It's Web Awesome's tooltip, which HA's frontend defines (**read**, button-card's bundle and the
+20261125.1 frontend). HA's host is `display: inline-block; position: absolute`, and its popup shows the text only while
+it's open (a pointer hovers its anchor, or focuses it), so it takes no room in HA's card. The island page had no
+`wa-tooltip`, and an undefined element draws its text inline. The frontend watch didn't report it either, because `wa-`
+isn't one of HA's prefixes. The page now defines a stand-in, as it does for HA's other elements: out of the flow, with
+a shadow root and no slot, so the text doesn't draw. It never opens, and a finger on a panel can't hover to open it
+anyway. HA's `ha-tooltip`, which scheduler-card draws, is still left to the frontend watch.
+
+### Result
+
+| Case | Before | After |
+|---|---|---|
+| `x-census-apexcharts-card-color-threshold-header` | regression: 14/17 texts, pixels 6.6 % | match: 17/17, 1.2 % |
+| `x-census-apexcharts-card-offset-states` | regression: 19/23, 6.6 % | match: 23/23, 1.2 % |
+| `x-census-apexcharts-card-boolean-5min-delay` | regression: 8/13, 2.8 % | match: 13/13, 0.9 % |
+| `x-census-button-card-js-icon-styles-tooltip` | regression: bounds Δ22.1 px | match: bounds Δ0.1 px |
+| The other 10 apexcharts-card islands | match, pixels 0.8 % to 8.8 %, region Δ up to 0.32 | match, pixels 0.2 % to 1.4 %, region Δ up to 0.07 |
+| The other button-card and mini-graph-card islands | match | match, with the same numbers |
+
+All 92 `x-*` cases with `"islands": true` ran on the host harness with islands: 89 match and 3 are regressions
+(**verified**, WSL Ubuntu 24.04, 2026-12-02). The three are `x-census-bubble-separator-large-sub-buttons` (one HA text
+missing), `x-census-mushroom-title-cardmod` (bounds Δ32.0 px) and `x-census-mushroom-title-cardmod-subtitle`
+(bounds Δ20.8 px, font Δ20.0 px). They fail with the same numbers on fbcaf6f94, before this change (**verified**, the
+same three cases run there), and none of them names a family this change aliases or draws a tooltip. No reference or
+baseline entry changed. The other 153 island cases weren't run, because none of the cards they draw names an aliased
+family or draws `wa-tooltip`.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && grep -l '"islands": true' x-*.json | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  "-PvitroParityCases=$CASES"
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' \
+  -PvitroIslandCase=$(ls $PWD/tools/vitro-parity/island-cases/test-*.json | paste -sd, -)
+GW_VITRO_ISLAND_E2E=1 node --test tools/vitro-parity/test/island-detect.e2e.test.mjs
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The island shot gets each Roboto weight as Roboto and as Arial, Helvetica, Tahoma and Verdana | `lib.test.mjs` |
+| The island's `wa-tooltip` is out of the flow, draws no text and adds no height (without the stand-in, its text draws and the card is 22.4 px taller) | `island-detect.e2e.test.mjs`, `island-cases/test-tooltip.json` |
+| A card with a `wa-tooltip` doesn't hand off to HA's frontend | `island-detect.e2e.test.mjs` (every `test-*.json`) |
