@@ -16,10 +16,13 @@ enum class Capability(val id: String) {
     SILABS_RADIO("silabs-radio"),
     S1_WALL_BASE("s1-wall-base"),
     BLUETOOTH_LE("bluetooth-le"),
-    CAMERA("camera");
+    CAMERA("camera"),
+
+    /** A mains relay the panel switches itself, with its wall switch input (the Shelly Wall Display XL's). */
+    RELAY("relay");
 
     companion object {
-        /** The ones a device says it has, by its `PackageManager` features ([hasFeature]). No feature names a Silicon Labs radio or an S1 wall base. */
+        /** The ones a device says it has, by its `PackageManager` features ([hasFeature]). No feature names a Silicon Labs radio, an S1 wall base or a relay. */
         fun ofDevice(hasFeature: (String) -> Boolean): Set<Capability> = buildSet {
             if (hasFeature(PackageManager.FEATURE_MICROPHONE)) add(MICROPHONE)
             if (hasFeature(PackageManager.FEATURE_AUDIO_OUTPUT)) add(SPEAKER)

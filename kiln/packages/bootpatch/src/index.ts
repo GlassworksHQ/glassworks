@@ -3,18 +3,23 @@
 // Written clean-room from docs/research/kiln-cleanroom/bootpatch-spec.md ("Public API to keep").
 //
 // Kiln's boot image patcher: the reference CLI's Magisk patch (patch-boot-magisk.sh), byte for byte, plus the
-// partition edits around it (vbmeta flags, boot logo). The files a frame adds to the ramdisk are its own
+// partition edits around it (vbmeta flags, boot logo, Rockchip resource splashes). The files a frame adds to the ramdisk are its own
 // (frames/<id>/installer), passed in as `overlay`.
 
-import { extractMagiskBusybox, extractMagiskPayload, type MagiskBinaries } from './apk';
+import { type MagiskAbi, type MagiskBinaries, extractMagiskBusybox, extractMagiskPayload } from './apk';
 import { loadCompressor } from './compress';
 import { type OverlayFile, type PatchImageInput, type PatchResult, openBoot, patchWith, ramdiskState } from './patch';
 
 export type { OverlayFile, PatchImageInput, PatchResult };
 export { vbmetaFlags, withVbmetaFlags } from './vbmeta';
 export { readBootlogo, replaceBootlogo } from './bootlogo';
+export {
+  type BmpInfo, type Rsce, type RsceEntry, RSCE_LOGOS, bootSecond, checkSplashBmp, isRsce, parseRsce, readBootRsce,
+  replaceBootRsceEntries, replaceBootRsceLogos, replaceBootSecond, replaceRsceEntries, rsceHashMismatches,
+} from './rsce';
 export { loadCompressor } from './compress';
-export { zipEntries, type ZipEntry, type MagiskBinaries } from './apk';
+export { zipEntries, type ZipEntry, type MagiskBinaries, type MagiskAbi } from './apk';
+export { FRAME_AGENT_OVERLAY, frameAgentOverlay, type FrameAgentOverlayInputs } from './frame-agent';
 
 export interface PatchInput {
   boot: Uint8Array;
@@ -22,6 +27,8 @@ export interface PatchInput {
   magiskApk: Uint8Array;
   overlay: OverlayFile[];
   preinitDevice?: string;
+  /** Which `lib/<abi>/` of the APK the binaries come from. Default `armeabi-v7a`. It must match the ramdisk's `/init`. */
+  abi?: MagiskAbi;
 }
 
 /** Patch a stock or Magisk-patched boot image with Magisk's binaries and Kiln's overlay files. */
@@ -32,14 +39,17 @@ export async function patchBootImage(input: PatchImageInput): Promise<PatchResul
 /** `patchBootImage`, with the binaries taken out of the Magisk APK. */
 export async function patchBoot(input: PatchInput): Promise<PatchResult> {
   const comp = await loadCompressor();
-  const { magiskinit, magisk, initLd } = await extractMagiskPayload(input.magiskApk, comp);
+  const { magiskinit, magisk, initLd } = await extractMagiskPayload(input.magiskApk, comp, input.abi);
   const binaries: MagiskBinaries = { magiskinit, magisk, initLd };
   return patchWith({ boot: input.boot, magisk: binaries, overlay: input.overlay, preinitDevice: input.preinitDevice }, comp);
 }
 
-/** Magisk's own busybox from the Magisk APK (the same one `patchBoot` takes), for a frame's overlay (Magisk loads no module without it). */
-export async function magiskBusybox(magiskApk: Uint8Array): Promise<Uint8Array> {
-  return extractMagiskBusybox(magiskApk, await loadCompressor());
+/**
+ * Magisk's own busybox from the Magisk APK (the same one `patchBoot` takes), for a frame's overlay (Magisk loads no
+ * module without it). `abi` defaults to `armeabi-v7a`; pass the one the frame patches with.
+ */
+export async function magiskBusybox(magiskApk: Uint8Array, abi?: MagiskAbi): Promise<Uint8Array> {
+  return extractMagiskBusybox(magiskApk, await loadCompressor(), abi);
 }
 
 /** True when the image's ramdisk has been patched by Magisk. */

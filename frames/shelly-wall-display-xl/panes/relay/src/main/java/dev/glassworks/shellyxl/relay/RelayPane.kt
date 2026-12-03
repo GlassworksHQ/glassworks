@@ -1,0 +1,254 @@
+package dev.glassworks.shellyxl.relay
+
+import android.util.Log
+import dev.glassworks.esphome.ApiEntity
+import dev.glassworks.esphome.BinarySensorEntity
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.EventEntity
+import dev.glassworks.esphome.SelectEntity
+import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.pane.Pane
+import dev.glassworks.pane.PaneContext
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * The relay pane: the panel's mains relay, its wall switch input, its four bezel buttons and their LEDs, as Home
+ * Assistant entities, with optional local linking that works even when Home Assistant is unreachable.
+ *
+ * - **Relay** (`relay_1`): a switch. Read at start and every [pollMs]; starting, stopping or restarting never writes it.
+ * - **Wall switch** (`switch_input_1`): a binary sensor, unknown until the switch first changes. When
+ *   [RelayConfig.switchLinked] is on, each state change also toggles `relay_1` locally.
+ * - **Button 1** to **Button 4** (`button_1` … `button_4`): event entities, `press` and `long_press`.
+ * - **Button 1 LED** to **Button 4 LED** (`button_1_led` … `button_4_led`): switches for each bezel button's LED.
+ * - **Configuration** (`wall_switch_link`, `button_1_mode` … `button_4_mode`): choose detached vs. linked wall switch
+ *   and per-button mode (`Button`, `Switch`, or `Relay`) without ever changing which entities exist.
+ */
+class RelayPane(
+    private val ctx: PaneContext,
+    private val relay: RelayDriver,
+    private val wallSwitch: InputEventSource?,
+    private val buttons: InputEventSource?,
+    private val poll: ScheduledExecutorService?,
+    private val pollMs: Long = POLL_MS,
+    private val leds: List<LedDriver> = emptyList(),
+    private val config: RelayConfig = MemoryRelayConfig(),
+) : Pane {
+    override val id = "relay"
+
+    /** The relay as last read: true closed (on), null unknown. */
+    @Volatile var relayOn: Boolean? = null
+        private set
+
+    /** The wall switch as last reported: true closed, null not seen since the pane started. */
+    @Volatile var switchClosed: Boolean? = null
+        private set
+
+    /** The last button event, for the settings page ("Button 2: long press"). */
+    @Volatile var lastPress: String? = null
+        private set
+
+    private val lock = Any()
+    private val ledStates = arrayOfNulls<Boolean>(RelayKeys.BUTTONS.size)
+    private var polling: ScheduledFuture<*>? = null
+    private val presses = ButtonPresses()
+
+    /** The bezel LED [n] (`1..4`) as last read: true lit, false off, null unknown. */
+    fun ledOn(n: Int): Boolean? = synchronized(lock) { ledStates.getOrNull(n - 1) }
+
+    val relayEntity = SwitchEntity(
+        RELAY_1, "Relay", "mdi:electric-switch", deviceClass = "switch",
+        get = { relayOn == true }, set = { on -> setRelay(on) },
+    )
+
+    val switchEntity = BinarySensorEntity(SWITCH_INPUT_1, "Wall switch", "mdi:light-switch", get = { switchClosed })
+
+    val buttonEntities: List<EventEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+        EventEntity(buttonId(n), "Button $n", "mdi:gesture-tap-button", deviceClass = "button", eventTypes = ButtonPresses.EVENT_TYPES)
+    }
+
+    val ledEntities: List<SwitchEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+        SwitchEntity(ledId(n), "Button $n LED", "mdi:led-on", get = { ledOn(n) == true }, set = { on -> setLed(n, on) })
+    }
+
+    val switchLinkEntity = SwitchEntity(
+        WALL_SWITCH_LINK, "Wall switch linked to relay", "mdi:link-variant", EntityCategory.CONFIG,
+        get = { config.switchLinked },
+        set = { on ->
+            config.switchLinked = on
+            ctx.publishStates()
+        },
+    ).apply { authOnly = true }
+
+    val buttonModeEntities: List<SelectEntity> = (1..RelayKeys.BUTTONS.size).map { n ->
+        SelectEntity(
+            buttonModeId(n), "Button $n mode", "mdi:tune", EntityCategory.CONFIG,
+            options = ButtonMode.LABELS,
+            get = { config.buttonMode(n).label },
+            set = { label -> ButtonMode.fromLabel(label)?.let { setButtonMode(n, it) } },
+        ).apply { authOnly = true }
+    }
+
+    override fun entities(): List<ApiEntity> =
+        listOf(relayEntity, switchEntity) + buttonEntities + ledEntities + listOf(switchLinkEntity) + buttonModeEntities
+
+    /** Reads the relay and LEDs (never writes them), then listens to the wall switch and the buttons. */
+    override fun start() {
+        refresh(syncRelayLeds = false)
+        wallSwitch?.start(::onSwitchEvent)
+        buttons?.start(::onButtonEvent)
+        synchronized(lock) {
+            polling?.cancel(false)
+            polling = poll?.scheduleWithFixedDelay({ refresh(syncRelayLeds = true) }, pollMs, pollMs, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    /** Stops listening. The relay and LEDs stay as they are. */
+    override fun stop() {
+        synchronized(lock) { polling?.cancel(false); polling = null }
+        wallSwitch?.stop()
+        buttons?.stop()
+    }
+
+    /** Writes the relay and mirrors the resulting state to any bezel button in [ButtonMode.RELAY]. */
+    fun setRelay(on: Boolean) {
+        synchronized(lock) { writeRelayLocked(on) }
+        ctx.publishStates()
+    }
+
+    /** Toggles the relay locally from its current read state. Does nothing if the relay cannot be read. */
+    fun toggleRelay() {
+        val toggled = synchronized(lock) {
+            val current = relayOn ?: relay.read() ?: return@synchronized false
+            writeRelayLocked(!current)
+            true
+        }
+        if (toggled) ctx.publishStates()
+    }
+
+    /** Writes bezel button LED [n] (`1..4`). */
+    fun setLed(n: Int, on: Boolean) {
+        synchronized(lock) { writeLedLocked(n, on) }
+        ctx.publishStates()
+    }
+
+    /** Toggles bezel button LED [n] (`1..4`) locally. */
+    fun toggleLed(n: Int) {
+        synchronized(lock) {
+            val current = ledStates.getOrNull(n - 1) ?: leds.getOrNull(n - 1)?.read() ?: false
+            writeLedLocked(n, !current)
+        }
+        ctx.publishStates()
+    }
+
+    /** Updates button [n]'s local mode, syncing its LED to the relay right away if set to [ButtonMode.RELAY]. */
+    fun setButtonMode(n: Int, mode: ButtonMode) {
+        config.setButtonMode(n, mode)
+        if (mode == ButtonMode.RELAY) {
+            synchronized(lock) {
+                val state = relayOn ?: relay.read()
+                if (state != null) writeLedLocked(n, state)
+            }
+        }
+        ctx.publishStates()
+    }
+
+    /** Publishes updated configuration states (e.g. changed on the settings page). */
+    fun onConfigChanged() {
+        ctx.publishStates()
+    }
+
+    /** Reads the relay and LEDs again and tells Home Assistant when any changed. */
+    fun refresh(syncRelayLeds: Boolean = false) {
+        val changed = synchronized(lock) {
+            val nowRelay = relay.read()
+            val nowLeds = leds.map { it.read() }
+            var any = false
+            for (i in nowLeds.indices) {
+                if (i < ledStates.size && nowLeds[i] != ledStates[i]) {
+                    ledStates[i] = nowLeds[i]
+                    any = true
+                }
+            }
+            val prevRelay = relayOn
+            if (nowRelay != prevRelay) {
+                relayOn = nowRelay
+                any = true
+                if (syncRelayLeds && prevRelay != null && nowRelay != null) syncRelayLedsLocked(nowRelay)
+            }
+            any
+        }
+        if (changed) ctx.publishStates()
+    }
+
+    private fun writeRelayLocked(on: Boolean) {
+        if (!relay.write(on)) Log.w(TAG, "relay: the write (${if (on) "on" else "off"}) failed")
+        // What the node says now, not what was asked: a refused write shows as the state it left.
+        relayOn = relay.read() ?: relayOn
+        relayOn?.let { syncRelayLedsLocked(it) }
+    }
+
+    private fun syncRelayLedsLocked(on: Boolean) {
+        for (n in 1..RelayKeys.BUTTONS.size) {
+            if (config.buttonMode(n) == ButtonMode.RELAY) writeLedLocked(n, on)
+        }
+    }
+
+    private fun writeLedLocked(n: Int, on: Boolean) {
+        val driver = leds.getOrNull(n - 1) ?: return
+        if (!driver.write(on)) Log.w(TAG, "led $n: the write (${if (on) "on" else "off"}) failed")
+        ledStates[n - 1] = driver.read() ?: ledStates[n - 1]
+    }
+
+    internal fun onSwitchEvent(e: InputEvent) {
+        val closed = RelayKeys.switchState(e) ?: return
+        synchronized(lock) {
+            if (closed == switchClosed) return
+            switchClosed = closed
+        }
+        if (config.switchLinked) {
+            toggleRelay()
+        } else {
+            ctx.publishStates()
+        }
+    }
+
+    internal fun onButtonEvent(e: InputEvent) {
+        val hit = synchronized(lock) {
+            val h = presses.on(e) ?: return
+            lastPress = "Button ${h.first}: ${if (h.second == ButtonPresses.LONG_PRESS) "long press" else "press"}"
+            h
+        }
+        val (n, type) = hit
+        ctx.sendEvent(buttonEntities[n - 1], type)
+        if (type == ButtonPresses.PRESS) {
+            when (config.buttonMode(n)) {
+                ButtonMode.BUTTON -> Unit
+                ButtonMode.SWITCH -> toggleLed(n)
+                ButtonMode.RELAY -> toggleRelay()
+            }
+        }
+    }
+
+    companion object {
+        const val RELAY_1 = "relay_1"
+        const val SWITCH_INPUT_1 = "switch_input_1"
+        const val WALL_SWITCH_LINK = "wall_switch_link"
+        fun buttonId(n: Int) = "button_$n"
+        fun ledId(n: Int) = "button_${n}_led"
+        fun buttonModeId(n: Int) = "button_${n}_mode"
+
+        /** Every object id the pane adds, in order. */
+        val OBJECT_IDS: List<String> = listOf(RELAY_1, SWITCH_INPUT_1) +
+            (1..RelayKeys.BUTTONS.size).map(::buttonId) +
+            (1..RelayKeys.BUTTONS.size).map(::ledId) +
+            listOf(WALL_SWITCH_LINK) +
+            (1..RelayKeys.BUTTONS.size).map(::buttonModeId)
+
+        /** How often the relay and LED nodes are read again, for a change nobody told the pane about. */
+        const val POLL_MS = 5_000L
+
+        private const val TAG = "Glassworks.Relay"
+    }
+}

@@ -140,7 +140,7 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     companion object {
         const val TITLE = "Settings are in this corner"
-        const val DETAIL = "Tap it five times, quickly, to open them."
+        const val DETAIL = "Tap this corner five times quickly to open Settings anytime."
         private const val CARD_MAX_DP = 320f
         private const val RING_DP = 22f
         private const val PULSES = 4

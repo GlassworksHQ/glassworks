@@ -91,7 +91,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 🎵 **Music Assistant player** | Native Sendspin player that streams synchronized multi-room audio alongside your other Sendspin speakers ([Sendspin guide](../../docs/sendspin.md)). |
 | 🔔 **Rich notifications** | Show alerts from Home Assistant right over your dashboard with camera snapshots, action buttons, and chimes, or open a full-screen or half-screen doorbell view ([Notifications guide](../../docs/notifications.md)). |
 | 👋 **Smart wake and dimming** | Wakes smoothly as you approach, sleeps when the room is empty, and adapts brightness to ambient light using the built-in sensors. Pair it with [Panel night mode](../../docs/blueprints.md) to dim at night ([Sensors guide](docs/sensors.md)). |
-| 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or experimental Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
+| 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
 | 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). |
 | 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
@@ -131,11 +131,11 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once (checked on a panel with a test release). The first frame release comes with Glassworks 1.0 |
 | Persistent time zone across reboots | ✅ Works (requires boot software from v0.4.0+) |
 | Radio: Zigbee coordinator for **ZHA** | ✅ Verified (choose *keep the radio's network settings*; see [Known issues](#known-issues)) |
-| Radio: Zigbee coordinator for **Zigbee2MQTT** | 🧪 Experimental · `ember` adapter forms networks and pairs devices; long-term soak testing ongoing |
+| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining. Pairing real devices hasn't been tested on the panel yet |
 | Radio: **Thread border router** | ✅ Works · verified standalone with Matter devices and alongside existing border routers (must share Home Assistant's network) |
-| Radio: **Zigbee router** and **Thread router** repeaters | 🧪 Experimental · verified joining existing home networks |
+| Radio: **Zigbee router** and **Thread router** repeaters | ✅ Works · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
-| Radio firmware flashing | 🧪 Experimental · verified re-flashing Aqara's stock image; no third-party firmware offered yet |
+| Radio firmware flashing | ✅ Works · verified re-flashing Aqara's stock image; no third-party firmware offered yet |
 | Wall base relays | ✅ Verified · driver checked against an emulator matching Aqara's `bracket_cli` and now on a physical wall base: relays, buttons, and live power and energy readings (protection states so far only on the emulator) |
 | Wi-Fi setup over Bluetooth (Improv) | 🧪 Implemented; lightly tested |
 | Streamlined default HA entity list | 🧪 Checking upgrades on existing Home Assistant installs |
@@ -222,9 +222,9 @@ See [Command line in docs/install.md](docs/install.md#command-line) for all opti
 Glassworks lets you assign the S1 Plus's built-in Silicon Labs EFR32 radio to one role at a time—either from **Settings → Radio** on the panel (with helpful phone QR codes for Home Assistant setup) or via **Radio mode** on the panel's Home Assistant device page:
 
 - **Zigbee coordinator (ZHA):** Radio type `EZSP`, serial path `socket://<panel IP>:6638`.
-- **Zigbee coordinator (Zigbee2MQTT, experimental):** Switch **Zigbee stack** to *Silicon Labs 8.2.2* first (downloaded automatically from Silicon Labs), then configure `adapter: ember` and `port: tcp://<panel IP>:6638`.
+- **Zigbee coordinator (Zigbee2MQTT):** Switch **Zigbee stack** to *Silicon Labs 8.2.2* first (downloaded automatically from Silicon Labs), then configure `adapter: ember` and `port: tcp://<panel IP>:6638`.
 - **Thread border router:** Hosts a Thread network for Home Assistant's OpenThread Border Router integration.
-- **Zigbee or Thread router (repeater, experimental):** Joins and extends your existing Zigbee or Thread mesh.
+- **Zigbee or Thread router (repeater):** Joins and extends your existing Zigbee or Thread mesh.
 
 By default, only Home Assistant is allowed to connect to the radio ports. Read the [step-by-step radio guide](docs/radio-guide.md) or dive into the [technical radio reference](docs/radio.md).
 
@@ -249,7 +249,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 - **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup from your **first** install—it is the only copy of your original Aqara software.
 - **Verified writes and hardware checks:** Every flashed partition is read back and compared byte for byte. Kiln also checks the SoC ID and partition layout before writing anything and stops if it sees unfamiliar hardware.
 - **Minimal footprint:** Only `boot`, `vbmeta` flags, and the boot splash are modified. Android's `system` and `vendor` partitions are untouched, and Aqara's stock apps are disabled reversibly rather than deleted.
-- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **As it came from Aqara** to restore the original partitions and factory reset, or **Keep its settings** to bring back Aqara's apps while preserving Wi-Fi.
+- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
 - **Hard to brick:** FEL recovery mode lives in the A133 chip's read-only mask ROM and cannot be erased. As long as you have your original backup, you can always recover the panel.
 
 > [!WARNING]
@@ -280,7 +280,7 @@ No. A brand-new panel that has never been paired with Aqara works right away. If
 <details>
 <summary><b>Will my existing Aqara Zigbee devices stay paired?</b></summary>
 
-Not through Aqara's hub software, which Glassworks disables. Instead, you can run the panel's radio as a Zigbee coordinator for Home Assistant (ZHA or experimental Zigbee2MQTT) and pair your Zigbee devices directly to Home Assistant.
+Not through Aqara's hub software, which Glassworks disables. Instead, you can run the panel's radio as a Zigbee coordinator for Home Assistant (ZHA or Zigbee2MQTT) and pair your Zigbee devices directly to Home Assistant.
 </details>
 
 <details>
@@ -327,6 +327,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
 | Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
+| Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from the frame's declared hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 

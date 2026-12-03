@@ -135,7 +135,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
     const written = this.s.wrote ? 'verified' : this.s.touched ? 'maybe' : 'none';
-    this.dispatch({ type: 'fail', failure: explain(e, at, written, installed, this.s.changed) });
+    this.dispatch({ type: 'fail', failure: explain(e, at, written, installed, this.s.changed, this.pickAt()) });
+  }
+
+  /** The rail step whose device list is the recovery-mode one (explain's `pickAt`). */
+  protected pickAt(): number {
+    return 1;
   }
 
   /**

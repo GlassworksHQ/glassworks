@@ -5,6 +5,8 @@
 package dev.glassworks.diagnostics
 
 import android.app.Application
+import android.os.BatteryManager
+import android.os.PowerManager
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.platform.AppBuild
 import org.junit.After
@@ -43,10 +45,14 @@ class DiagnosticsPaneTest {
     private var published = 0
     private val samples = ArrayDeque<Sample>()
     private var exitReason: Int? = null
+    private var hasBattery = false
+    private var hasThermalStatus = false
 
     private val probe = object : Probe {
         override fun sample() = samples.removeFirst()
         override fun lastExitReason() = exitReason
+        override val hasBattery get() = this@DiagnosticsPaneTest.hasBattery
+        override val hasThermalStatus get() = this@DiagnosticsPaneTest.hasThermalStatus
     }
 
     private fun pane(hasTemperature: Boolean = true) = DiagnosticsPane(
@@ -109,6 +115,68 @@ class DiagnosticsPaneTest {
         val ids = pane(hasTemperature = false).entities().map { it.objectId }
         assertFalse("cpu_temperature" in ids)
         assertEquals(11, ids.size)
+    }
+
+    @Test fun thermalStatusIsThereFromAndroid10AndSentOnAnyChange() {
+        assertFalse("thermal_status" in pane().entities().map { it.objectId })
+        hasThermalStatus = true
+        val p = pane()
+        val e = entity(p, "thermal_status")
+        assertTrue("off until turned on", e.disabledByDefault)
+        assertEquals(13, p.entities().size)
+        samples += sample(0, CpuTimes(1000, 800), ticks = 100, thermal = PowerManager.THERMAL_STATUS_NONE)
+        samples += sample(60_000, CpuTimes(1400, 1100), ticks = 100, thermal = PowerManager.THERMAL_STATUS_NONE)
+        samples += sample(120_000, CpuTimes(1800, 1400), ticks = 100, thermal = PowerManager.THERMAL_STATUS_SEVERE)
+        p.tick()
+        assertEquals("none", text(p, "thermal_status"))
+        p.tick()
+        assertEquals("CPU's first share only", 2, published)
+        p.tick()
+        assertEquals("severe", text(p, "thermal_status"))
+        assertEquals(3, published)
+        p.stop()
+        assertNull(text(p, "thermal_status"))
+    }
+
+    @Test fun aDeviceWithABatteryHasItsEntities() {
+        hasBattery = true
+        val entities = pane().entities()
+        val battery = listOf("battery_level", "battery_temperature", "charging", "charger_type", "battery_health")
+        assertTrue(entities.map { it.objectId }.containsAll(battery))
+        assertEquals("level and charging are on, for a charge loop", setOf("battery_level", "charging"), entities.filter { it.objectId in battery && !it.disabledByDefault }.map { it.objectId }.toSet())
+        assertTrue(entities.all { it.category == EntityCategory.DIAGNOSTIC })
+        assertEquals(17, entities.size)
+    }
+
+    @Test fun theBatteryGoesToHomeAssistantAndAPlugChangeGoesAtOnce() {
+        hasBattery = true
+        val p = pane()
+        val charging = BatteryReading(19f, 30.4f, BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_PLUGGED_AC, BatteryManager.BATTERY_HEALTH_GOOD)
+        samples += sample(0, CpuTimes(1000, 800), ticks = 100, battery = charging)
+        p.tick()
+        assertEquals(19f, value(p, "battery_level"))
+        assertEquals(30.4f, value(p, "battery_temperature")!!, 0.001f)
+        assertEquals(true, binary(p, "charging"))
+        assertEquals("AC", text(p, "charger_type"))
+        assertEquals("good", text(p, "battery_health"))
+        assertEquals(1, published)
+
+        // The plug went off: no band holds it back, though nothing else moved.
+        samples += sample(60_000, CpuTimes(1400, 1100), ticks = 100, battery = charging.copy(status = BatteryManager.BATTERY_STATUS_DISCHARGING, plugged = 0))
+        samples += sample(120_000, CpuTimes(1800, 1400), ticks = 100, battery = charging.copy(status = BatteryManager.BATTERY_STATUS_DISCHARGING, plugged = 0))
+        p.tick()
+        assertEquals(false, binary(p, "charging"))
+        assertEquals("none", text(p, "charger_type"))
+        assertEquals(2, published)
+        p.tick()
+        assertEquals("nothing moved", 2, published)
+
+        samples += sample(180_000, CpuTimes(2200, 1700), ticks = 100, battery = null)
+        p.tick()
+        assertNull("a failed read is unknown", binary(p, "charging"))
+        assertNull(value(p, "battery_level"))
+        p.stop()
+        assertNull(text(p, "charger_type"))
     }
 
     @Test fun cpuNeedsTwoSamplesAndTheRestShowAfterTheFirst() {
@@ -196,16 +264,22 @@ class DiagnosticsPaneTest {
         return if (m.bool(3)) null else m.float(2)
     }
 
+    private fun binary(p: DiagnosticsPane, id: String): Boolean? {
+        val m = ProtoMessage(entity(p, id).state()!!.toByteArray())
+        return if (m.bool(3)) null else m.bool(2)
+    }
+
     private fun text(p: DiagnosticsPane, id: String): String? {
         val m = ProtoMessage(entity(p, id).state()!!.toByteArray())
         return if (m.bool(3)) null else m.string(2)
     }
 
-    private fun sample(elapsedMs: Long, cpu: CpuTimes, ticks: Long, temperature: Float = 48f, rssi: Int? = -55) = Sample(
+    private fun sample(elapsedMs: Long, cpu: CpuTimes, ticks: Long, temperature: Float = 48f, rssi: Int? = -55, battery: BatteryReading? = null, thermal: Int? = null) = Sample(
         elapsedMs = 3_600_000 + elapsedMs, wallMs = WALL_MS + elapsedMs, cpu = cpu,
         appTicks = mapOf(4242 to ticks), ticksPerSecond = 100, cpus = 4, contentProcesses = 2,
         cpuTemperature = temperature, memoryAvailableBytes = 512L shl 20, appPssBytes = 300L shl 20,
         storageFreeBytes = 1536L shl 20, wifiRssi = rssi, wifiLinkSpeed = 72, appStartElapsedMs = 3_000_000,
+        battery = battery, thermalStatus = thermal,
     )
 
     private companion object {

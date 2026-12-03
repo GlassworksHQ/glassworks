@@ -10,9 +10,11 @@
 set -euo pipefail
 OUT=${1:?usage: bootwriter-files.sh <out-dir>}
 HERE="$(cd "$(dirname "$0")" && pwd)"
+FRAME_AGENT="$HERE/../../../../frame-agent"
 rm -rf "$OUT"; mkdir -p "$OUT"
-cp "$HERE/glassworks_bootwriter.sh" "$HERE/patch-ramdisk.sh" "$HERE/glassworks.rc" "$HERE/glassworks_loader.sh" \
-  "$HERE/glassworks_bundle.pub" "$HERE/glassworks_firstboot.sh" "$HERE/glassworks_netwatch.sh" \
-  "$HERE/glassworks_update.sh" "$HERE/../radio/glassworks_agent.sh" "$OUT/"
+cp "$HERE/glassworks_bootwriter.sh" "$HERE/patch-ramdisk.sh" "$HERE/glassworks.rc" "$HERE/glassworks_frame.sh" \
+  "$FRAME_AGENT/glassworks_loader.sh" "$FRAME_AGENT/glassworks_agent_lib.sh" "$FRAME_AGENT/glassworks_firstboot.sh" \
+  "$FRAME_AGENT/glassworks_update.sh" "$HERE/glassworks_bundle.pub" "$HERE/glassworks_netwatch.sh" \
+  "$HERE/../radio/glassworks_agent.sh" "$OUT/"
 chmod 0644 "$OUT"/*
 ls "$OUT"

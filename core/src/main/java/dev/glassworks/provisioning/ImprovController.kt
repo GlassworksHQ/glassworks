@@ -62,6 +62,7 @@ object ImprovController {
     const val STOP_DELAY_MS = 10_000L
     /** The log's name for [ImprovSelfAuth]'s authorization. */
     private const val NO_TOUCH_WINDOW = "no-touch window (5 min)"
+    private const val WINDOW_EXPIRED = "window expired"
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -94,7 +95,7 @@ object ImprovController {
     val setupFacts: ImprovFacts
         get() {
             val s = session
-            if (!initialized || s == null) return ImprovFacts(startError = startError)
+            if (!initialized || s == null) return ImprovFacts(startError = startError, expired = expired)
             return ImprovFacts(
                 running = true,
                 advertising = advertising,
@@ -126,6 +127,8 @@ object ImprovController {
     private val clients = HashSet<String>()
     /** Why the last start failed / advertising stopped by itself; cleared by the next start. */
     private var startError: String? = null
+    /** The last Bluetooth setup window closed on its timeout (cleared on next start or explicit stop). */
+    private var expired = false
     /** The Wi-Fi attempt in flight belongs to the installer (progress goes there), not to Improv. */
     private var installerJoining = false
 
@@ -220,7 +223,7 @@ object ImprovController {
         val s = ImprovSelfAuth.session(effects, input)
         session = s
         reason = why; auto = isAuto; failure = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
-        startError = null; advertising = false; clients.clear()
+        startError = null; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
         s.start(requireAuthorization = !selfAuth, now = now)
         if (!server.start(s.state, s.capabilities)) {
@@ -256,6 +259,7 @@ object ImprovController {
         overlay.hide()
         advertising = false
         clients.clear()
+        expired = (why == WINDOW_EXPIRED)
         status = "off ($why)"
         notifyHost()
     }
@@ -479,7 +483,7 @@ object ImprovController {
             val now = SystemClock.elapsedRealtime()
             s.tick(now)
             if (now >= windowEndsAt && s.state != ImprovState.PROVISIONING && s.state != ImprovState.PROVISIONED) {
-                stop("window expired")
+                stop(WINDOW_EXPIRED)
                 return
             }
             if ((overlay.isShown || inline()) && s.state != ImprovState.PROVISIONED) app.glassworks.screen.userActivity()
@@ -588,9 +592,9 @@ object ImprovController {
             ) else ImprovOverlay.Model(
                 label = "Wi-Fi setup · Bluetooth",
                 title = "Allow Wi-Fi setup over Bluetooth?",
-                body = (if (auto) "This panel has no network. " else "") +
-                    "Home Assistant or improv-wifi.com on a phone can send Wi-Fi details over Bluetooth. " +
-                    "Only allow this if you're setting it up now.",
+                body = (if (auto) "This panel isn't connected to Wi-Fi. " else "") +
+                    "Home Assistant (Settings → Devices & services) or improv-wifi.com can send Wi-Fi settings over Bluetooth. " +
+                    "Tap Allow only if you're setting up this panel now.",
                 primary = "Allow" to { authorize("button") },
                 secondary = "Not now" to { stop("dismissed on panel") },
             )
@@ -601,7 +605,7 @@ object ImprovController {
                     label = "Wi-Fi setup · allowed for ${left / 60}:${"%02d".format(left % 60)}",
                     title = if (fail != null) "Couldn't connect to $connectingSsid" else "Ready for Wi-Fi details",
                     body = if (fail != null) WifiStep.failureText(fail) else
-                        "Open the Bluetooth setup prompt for this panel in Home Assistant and enter your Wi-Fi." +
+                        "Enter your Wi-Fi network and password in Home Assistant." +
                             if (!wifi.legacyApiAllowed) " You'll then be asked to approve the network in a notification." else "",
                     secondary = ("Stop" to { stop("stopped on panel") }).takeIf { input == Input.TOUCH },
                     accent = if (fail != null) ImprovOverlay.ROSE else ImprovOverlay.SKY,

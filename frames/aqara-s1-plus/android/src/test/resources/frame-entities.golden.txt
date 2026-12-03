@@ -7,6 +7,7 @@ screen_mode
 idle_timeout
 max_brightness
 presence_range
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -76,11 +77,13 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, no sensors, no camera
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -126,6 +129,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, light sensor
 screen
@@ -134,6 +138,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -179,6 +184,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, proximity and light sensors
 screen
@@ -188,6 +194,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -233,11 +240,13 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## generic, a stub proximity sensor (range 0)
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -283,6 +292,7 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## google-pixel-tablet: a light sensor and a camera
 screen
@@ -291,6 +301,7 @@ illuminance
 screen_mode
 idle_timeout
 max_brightness
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -343,11 +354,13 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 
 ## lululemon-mirror: a camera, no sensors, no touch
 screen
 screen_mode
 idle_timeout
+screen_rotation
 dashboard_url
 zoom
 reload_dashboard
@@ -401,4 +414,5 @@ uptime
 app_uptime
 web_content_processes
 last_restart_reason
+thermal_status
 

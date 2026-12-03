@@ -1,0 +1,25 @@
+{
+  "name": "@glassworks/shelly-wall-display-xl-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's recipe for the Shelly Wall Display XL: RockUSB Loader through the top bezel button, a temporary loader in Copy A only, backup, boot patch, and provisioning over adb.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts",
+    "./fakes": "./test/fakes.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/app-adb": "0.0.0",
+    "@glassworks/bootpatch": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0",
+    "@glassworks/rockusb": "0.1.0"
+  }
+}

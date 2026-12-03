@@ -608,7 +608,7 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    Panes (`PaneDefinition.setupSteps`, each with a `title` for its row and a `screen` for the card).
    A pane with steps but no card is left out, with an error in the `Glassworks` log.
    **Radio**: "What should the radio do?", technology first (`radio/ui/RadioTechPicker.kt`): Zigbee
-   (Coordinator, Repeater β) or Thread (Border router, Repeater β), no Off (that is the Panes card).
+   (Coordinator, Repeater) or Thread (Border router, Repeater), no Off (that is the Panes card).
    Continue applies it through the same request as the installer's `radio.set_mode`, within 30 s
    ("The radio didn't answer. Try again, or turn it off on Panes."). Then the mode's follow-up card,
    the one Settings → Radio shows: the ZHA serial path, the QR codes, or Join for a Thread router. The

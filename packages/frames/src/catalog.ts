@@ -2,21 +2,29 @@
 // installer.json, the format in docs/design/kiln/frames-as-data.md). Only JSON and images: the picker, the routes and
 // the release route read it without loading any frame's code. kiln.ts loads that, for the frames in ENGINE.
 import type { FrameDesign } from '@glassworks/frame-card';
+import { gradeSummary, type Rubric, type Summary } from '../../../tools/perf/grade';
+import rubricJson from '../../../tools/perf/page/rubric.json';
+import s1PlusClarity from '../../../frames/aqara-s1-plus/clarity/clarity.json';
 import s1Plus from '../../../frames/aqara-s1-plus/design/frame.json';
 import s1PlusInstaller from '../../../frames/aqara-s1-plus/design/installer.json';
 import s1PlusRender from '../../../frames/aqara-s1-plus/design/render.webp';
 import genericAndroid from '../../../frames/generic-android/design/frame.json';
 import genericAndroidInstaller from '../../../frames/generic-android/design/installer.json';
 import genericAndroidRender from '../../../frames/generic-android/design/render.webp';
+import pixelTabletClarity from '../../../frames/google-pixel-tablet/clarity/clarity.json';
 import pixelTablet from '../../../frames/google-pixel-tablet/design/frame.json';
 import pixelTabletRender from '../../../frames/google-pixel-tablet/design/render.webp';
+import mirrorClarity from '../../../frames/lululemon-mirror/clarity/clarity.json';
 import mirror from '../../../frames/lululemon-mirror/design/frame.json';
 import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.json';
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
+import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
+import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, shellyXl] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -38,16 +46,70 @@ export const RENDERS: Record<string, string> = {
   [genericAndroid.id]: url(genericAndroidRender),
   [pixelTablet.id]: url(pixelTabletRender),
   [galaxyTabA2016.id]: url(galaxyTabA2016Render),
+  [shellyXl.id]: url(shellyXlRender),
 };
 
+/** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
+export type FrameClarity =
+  | { state: 'graded'; name: string; grade: string; meaning: string; band: 'ok' | 'mid' | 'bad'; provisional: boolean }
+  | { state: 're-measure' | 'not-comparable'; name: string; why: string };
+
+const RUBRIC = rubricJson as unknown as Rubric;
+const CLARITY_NAME = RUBRIC.name ?? 'Clarity';
+const CLARITY_SCHEMA = 'glassworks.perf-summary/3';
+const CLARITY_BAND = (letter: string): 'ok' | 'mid' | 'bad' =>
+  letter === 'A+' || letter === 'A' || letter === 'B' ? 'ok' : letter === 'C' || letter === 'D' ? 'mid' : 'bad';
+
+export function deriveClarity(summary: unknown): FrameClarity {
+  const s = summary as Summary & { schema?: string };
+  const g = gradeSummary(s, RUBRIC);
+  if (g.status === 'graded' && s.schema !== CLARITY_SCHEMA) {
+    return {
+      state: 're-measure',
+      name: CLARITY_NAME,
+      why: `Measured with an older summary (${s.schema ?? 'unknown'}), before ${CLARITY_NAME} v${RUBRIC.clarity}.`,
+    };
+  }
+  if (g.status === 'graded' && g.grade) {
+    return {
+      state: 'graded',
+      name: CLARITY_NAME,
+      grade: g.grade,
+      meaning: g.meaning ?? '',
+      band: CLARITY_BAND(g.grade),
+      provisional: Boolean(g.provisional),
+    };
+  }
+  return {
+    state: g.status === 'not-comparable' ? 'not-comparable' : 're-measure',
+    name: CLARITY_NAME,
+    why: g.why ?? (g.status === 'not-comparable' ? 'Not comparable to other panels.' : 'Needs to be measured again.'),
+  };
+}
+
+/** Published Clarity summaries, by frame id (tracks every frame with a clarity.json regardless of grading state). */
+const PUBLISHED_CLARITY: readonly (readonly [string, unknown])[] = [
+  [s1Plus.id, s1PlusClarity],
+  [pixelTablet.id, pixelTabletClarity],
+  [mirror.id, mirrorClarity],
+];
+
+/** Clarity results by frame id, derived from each measured frame's `frames/<id>/clarity/clarity.json`. */
+export const CLARITY: Record<string, FrameClarity> = Object.fromEntries(
+  PUBLISHED_CLARITY.map(([id, summary]) => [id, deriveClarity(summary)]),
+);
+
 /** Frames with a published Clarity result (`frames/<id>/clarity/clarity.json`); kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */
-export const MEASURED: ReadonlySet<string> = new Set([s1Plus.id, pixelTablet.id, mirror.id]);
+export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]) => id));
 
 /** A frame's release line: its tags (`{version}` is the version) and the files a tag may serve (`{abi}`: one per frame.json `abis`). */
 export interface Release { line: string; tag: string; assets: string[] }
 
-/** How a flow step reaches the device. `agent`: the frame's own agent on the running device (an in-place install's bundle). */
-export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'none'] as const;
+/**
+ * How a flow step reaches the device. `agent`: the frame's own agent on the running device (an in-place install's
+ * bundle). `rockusb`: a Rockchip device's RockUSB Loader, through the frame's own USB (kiln-core `FrameUsb`, rockusb.ts).
+ */
+export const FLOW_TRANSPORTS = ['fel', 'fastboot', 'adb', 'usb', 'agent', 'rockusb', 'none'] as const;
 export type FlowTransport = (typeof FLOW_TRANSPORTS)[number];
 
 /** Which of the engine's flows runs a flow: whole images, the app alone, or the stock software changed in place. */
@@ -117,10 +179,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [s1Plus.id]: installer(s1PlusInstaller),
   [mirror.id]: installer(mirrorInstaller),
   [genericAndroid.id]: installer(genericAndroidInstaller),
+  [shellyXl.id]: installer(shellyXlInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, genericAndroid.id, shellyXl.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

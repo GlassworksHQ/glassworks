@@ -46,7 +46,7 @@ def main():
     ap.add_argument("--width", type=int, help="the display's width in px, as people see it")
     ap.add_argument("--height", type=int, help="the display's height in px")
     ap.add_argument("--android-api", type=int, help="Android's API level; 25+ gets trimmed frames")
-    ap.add_argument("--splash", help="the bootloader splash format (allwinner-boot-resource)")
+    ap.add_argument("--splash", help="the bootloader splash format (allwinner-boot-resource or rockchip-rsce)")
     ap.add_argument("--zip-budget", type=int, help="the largest bootanimation.zip allowed, in bytes")
     ap.add_argument("--rotate", type=int, choices=(90, 270),
                     help="turn each frame this many degrees counter-clockwise into the panel's framebuffer")

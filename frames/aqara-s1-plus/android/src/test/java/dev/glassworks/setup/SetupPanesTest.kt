@@ -284,21 +284,21 @@ class SetupPanesTest {
     @Test
     fun addItByHandFoldsAgainOnAnotherStep() {
         val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
-        shown(s, "Add it by hand")!!.performClick()
+        shown(s, "Show manual address")!!.performClick()
         Mockup.idle()
         assertTrue(shown(s, "192.0.2.10 · port 6053") != null)
         all(s, View::class.java).first { it.contentDescription == "Wi-Fi" && it.isClickable }.performClick()
         Mockup.idle()
         all(s, View::class.java).first { it.contentDescription == "Home Assistant" && it.isClickable }.performClick()
         Mockup.idle()
-        all(s, View::class.java).first { it.contentDescription == "Add it" && it.isClickable }.performClick()
+        all(s, View::class.java).first { it.contentDescription == "Add panel" && it.isClickable }.performClick()
         Mockup.idle()
-        assertTrue(shown(s, "Add it by hand") != null) // folded again
-        shown(s, "Add it by hand")!!.performClick()
+        assertTrue(shown(s, "Show manual address") != null) // folded again
+        shown(s, "Show manual address")!!.performClick()
         s.hide()
         s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
         Mockup.idle()
-        assertTrue(shown(s, "Add it by hand") != null) // and after the screen was closed
+        assertTrue(shown(s, "Show manual address") != null) // and after the screen was closed
     }
 
     @Test

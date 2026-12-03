@@ -413,7 +413,8 @@ own module, `engines/engine-vitro-webrtc`, which registers the `WEB_RTC` player 
 (`camera/CameraStream.kt`) when an app calls `VitroWebRtc.register()`.
 
 It's a module of its own because libwebrtc is big, adding about 4.6 MB to an `armeabi-v7a` APK and 6.3 MB to an
-`arm64-v8a` one, so an app chooses to carry it. The S1 app and Glassworks for generic Android both do.
+`arm64-v8a` one, so an app chooses to carry it. The S1 app, Glassworks for generic Android and the Shelly Wall Display XL
+app do.
 
 On Vitro, the player is muted, letterboxed in a view the card sizes to the picture, and closes its connection as
 soon as it's paused (a hidden view, or HA's page in front), as the HLS player does. It reconnects when a connection

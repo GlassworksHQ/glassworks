@@ -12,12 +12,12 @@ import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
 import { explain, type Written } from './explain';
-import { firstStart, type Changed } from './state';
+import { firstStart, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-apps-back', 'undo-still-on', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
+  'done', 'done-old-boot', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -59,8 +59,8 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
         { id: 'off', label: 'Off', detail: 'The radio stays idle. Choose this if you don\'t use Zigbee or Thread here.' },
         { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: 'Home Assistant runs a Zigbee network (ZHA) on this panel\'s radio, over the network.' },
         { id: 'thread', label: 'Thread border router', detail: 'Runs a Thread network for Matter devices, through Home Assistant\'s OpenThread Border Router integration.' },
-        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', experimental: true, repeater: true },
-        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', experimental: true, repeater: true },
+        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', repeater: true },
+        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', repeater: true },
       ],
     },
   };
@@ -276,7 +276,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install.', sub: `${why.charAt(0).toUpperCase()}${why.slice(1)}. This step changed nothing on the panel.`, link: { href: frame.help.undo, text: 'Undo by hand' } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install', sub: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}. Your panel is safe and nothing was changed.`, link: { href: frame.help.undo, text: 'Manual restore guide' } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -365,17 +365,39 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'undo':
       await session.openUndo();
       return;
-    case 'undo-refused': // what the give-back shows for a backup undo can't restore: one with only boot
+    case 'undo-refused': // what Backup shows for a backup undo can't restore: one with only boot
       await session.openUndo();
       await refused(plan, new Map([['boot', new Uint8Array(16)]]));
       return;
-    case 'undo-apps-back': // "Keep its settings" after the apps are back: the backup is the one they were checked against
+    case 'undo-remove': // step 2 (Remove Glassworks) with "Keep your settings"
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true, note: { kind: 'ok', title: frame.undo.keep.back, sub: 'Glassworks is removed. Next, put the original software back: Continue, then recovery mode.' } } });
+      dispatch({ type: 'undo', patch: { depth: 'keep' } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
-    case 'undo-still-on': // the apps are back, but Android would not remove or disable Glassworks
+    case 'undo-remove-factory': // step 2 (Remove Glassworks) with "Reset to factory settings" (offers Skip)
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: frame.undo.keep.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or choose "${frame.undo.factory.title}".` } } });
+      dispatch({ type: 'undo', patch: { depth: 'factory' } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-removing': // step 2 while removing Glassworks over USB
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'busy', title: frame.undo.giveBack.giving, sub: `Removing ${frame.app} and turning the original apps back on…` } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
+      dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      return;
+    case 'undo-still-on': // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: 'Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or switch to a factory reset.' } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: 'Couldn\'t reach the panel over USB', sub: `No panel was selected. The factory reset will remove ${frame.app} instead.` } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it
       await session.openUndo();
@@ -387,17 +409,18 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await refused(theirs, new Map(plan.restore.map((p) => [p, new Uint8Array(16)])));
       return;
     }
-    case 'undo-connect':
+    case 'undo-connect': // step 3 (Recovery) after skipping step 2 in factory mode
       await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: true } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
     case 'restore':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 40_000 });
-      progress(0.45, 'flash', 'Putting the original software back', 'Writing boot');
+      progress(0.45, 'flash', 'Restoring original software', 'Writing boot');
       return;
     case 'undo-done':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: 'The original software is back', body: 'One last step, on the panel: swipe down, tap Settings on the app\'s notification, then Advanced settings → Factory reset.' } });
+      dispatch({ type: 'done', done: { title: 'Original software restored', body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
       return;
     case 'error':
       install();

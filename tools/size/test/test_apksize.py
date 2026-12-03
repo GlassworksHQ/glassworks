@@ -284,10 +284,11 @@ class Budgets(unittest.TestCase):
         self.assertIn("+10.0 kB", A.markdown(rep))
 
     def test_the_s1s_budgets(self):
-        """The frame's own file has a size budget per ABI and per switchable pane."""
+        """The frame's own file has a size budget per ABI and per pane the S1 ships."""
         s1 = A.read_json(os.path.join(ROOT, "frames", "aqara-s1-plus", "budgets.json"))
         self.assertEqual(set(s1["size"]["apk_max_bytes"]), {"armeabi-v7a", "arm64-v8a"})
-        for pid in PARTS["panes"]:
+        for pid in pane_ids_in(main_sources(ROOT, frame="aqara-s1-plus")):
+            self.assertIn(pid, PARTS["panes"])
             self.assertIsInstance(s1["panes"][pid]["size_max_bytes"], int, pid)
 
     def test_the_generic_apps_budgets(self):

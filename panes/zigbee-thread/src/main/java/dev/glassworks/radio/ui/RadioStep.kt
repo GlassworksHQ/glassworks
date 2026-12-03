@@ -11,8 +11,9 @@ import dev.glassworks.radio.RadioMode
  *  - Off (default) and Zigbee coordinator (ZHA over TCP): verified end to end with bellows.
  *  - Thread border router: verified with real Matter devices, as the only border router and next to
  *    an existing one (must be on Home Assistant's network).
- *  - Zigbee router (repeater) and Thread router (repeater) ([Option.repeater]), experimental: both
- *    joined a real home network. Both need the v2 root helper.
+ *  - Zigbee router (repeater) and Thread router (repeater) ([Option.repeater]): both joined a real home
+ *    network. Both need the v2 root helper.
+ * [Option.experimental] tags a mode that isn't verified yet; none is now.
  * [COMING_SOON] is empty now; it stays for roles that are shown but not selectable.
  * Skipping the step means Off. Everything can be changed later with the panel's `Radio mode` select
  * in Home Assistant, which is the same RadioController path.
@@ -50,12 +51,12 @@ object RadioStep {
         Option(
             RadioMode.ZIGBEE_ROUTER, "Zigbee router (repeater)",
             "Joins the Zigbee network you already have.",
-            experimental = true, repeater = true,
+            repeater = true,
         ),
         Option(
             RadioMode.THREAD_ROUTER, "Thread router (repeater)",
             "Joins the Thread network you already have.",
-            experimental = true, repeater = true,
+            repeater = true,
         ),
     )
 

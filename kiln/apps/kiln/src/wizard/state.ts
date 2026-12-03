@@ -6,7 +6,7 @@ import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
-import type { AppPhase, AppSettings, KilnFrame } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -16,7 +16,7 @@ export type Flow = 'install' | 'undo';
  */
 export type Changed = 'written' | 'apps' | 'unknown';
 const OUTRANKS: Record<Changed, number> = { unknown: 0, apps: 1, written: 2 };
-export type Screen = 'connect' | 'firing' | 'setup' | 'done' | 'undo' | 'error';
+export type Screen = 'connect' | 'firing' | 'setup' | 'done' | 'undo' | 'undo-remove' | 'error';
 
 export interface Network { ssid: string; rssi: number; secure: boolean }
 
@@ -94,15 +94,25 @@ export interface UndoState {
   ready: boolean;
   /** a backup file is being checked */
   checking?: boolean;
-  depth: 'factory' | 'keep';
+  /** The depth picked on Undo; unset, the frame's first (`undoDepth`). */
+  depth?: UndoDepth;
+  /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
   appsBack: boolean;
+  /**
+   * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
+   * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
+   */
+  tried?: boolean;
+  /** Remove Glassworks was skipped on purpose (factory only), as opposed to tried and stopped short. */
+  skipped?: boolean;
   /**
    * The apps were given back against this backup, so it is the one to restore: no other may be
    * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
    */
   locked?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
-  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string } };
+  /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
+  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
 }
 
 export interface DoneState {
@@ -188,7 +198,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
-    undo: { ready: false, depth: 'factory', appsBack: false },
+    undo: { ready: false, appsBack: false },
   };
 }
 
@@ -203,6 +213,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'start':
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined,
+        // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: 'Starting', sub: '', started: a.now },
       };
     case 'progress': {
@@ -254,7 +266,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
 
 export const STEPS: Record<Flow, readonly string[]> = {
   install: ['Panel', 'Connect', 'Install', 'Set up', 'Done'],
-  undo: ['Backup', 'Connect', 'Restore', 'Done'],
+  undo: ['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done'],
 };
 
 export type RailMark = 'done' | 'now' | 'turn' | 'bad' | 'todo';
@@ -264,7 +276,7 @@ export function railIndex(s: WizardState): number {
   if (s.screen === 'error') return s.failure?.at ?? 1;
   const at: Record<Flow, Partial<Record<Screen, number>>> = {
     install: { connect: 1, firing: 2, setup: 3, done: 4 },
-    undo: { undo: 0, connect: 1, firing: 2, done: 3 },
+    undo: { undo: 0, 'undo-remove': 1, connect: 2, firing: 3, done: 4 },
   };
   return at[s.flow][s.screen] ?? 0;
 }
@@ -346,12 +358,14 @@ const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 /** The plain log: what is done and what is happening, in words, not partition names. */
 export function milestones(s: WizardState, panelName: string): Milestone[] {
   const { overall, phase } = s.progress;
-  const at = ORDER.indexOf(phase);
+  // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
+  // knows flash was touched, but visually it is still the loader step, not the final write step.
+  const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [`Found your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Started the installer in memory', overall >= 0.01, at >= 3],
+        ['Started the temporary installer', overall >= 0.01, at >= 3],
         ['Restoring your original software', at >= 3, restarting],
         ['Restarting the panel', restarting, false],
       ]
@@ -383,13 +397,15 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
 export function firingSteps(s: WizardState, panelName: string): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
-  const at = ORDER.indexOf(phase);
+  // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
+  // knows flash was touched, but visually it is still the loader step, not the final write step.
+  const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [`Find your ${panelName}`, overall > 0, overall >= 0.01],
-        ['Start the installer in its memory', overall >= 0.01, at >= 3],
-        ['Put your original software back and check it', at >= 3, restarting],
+        ['Start the temporary installer', overall >= 0.01, at >= 3],
+        ['Restore and verify your original software', at >= 3, restarting],
         ['Restart the panel', restarting, false],
       ]
     : [
@@ -415,3 +431,16 @@ export function eta(s: WizardState, now: number): string {
 
 /** Whether leaving the page now could interrupt a write (the leave-page warning). */
 export const busyWriting = (s: WizardState) => s.screen === 'firing' && s.progress.phase !== 'boot';
+
+/** Undo's depths for a frame, in the order Undo offers them (installer.json `wayBack.depths`). */
+export const undoDepths = (frame: Pick<KilnFrame, 'wayBack'>): readonly UndoDepth[] => frame.wayBack?.depths ?? ['factory', 'keep'];
+
+/** The depth Undo goes to: the one picked, else the frame's first. */
+export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): UndoDepth => {
+  const offered = undoDepths(frame);
+  return u.depth && offered.includes(u.depth) ? u.depth : offered[0]!;
+};
+
+/** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  u.appsBack || (undoDepth(u, frame) === 'factory' && !!u.tried);

@@ -294,7 +294,7 @@ class S1Panes : AppParts {
             runtime.paneDefinitions(ctx).filterIsInstance<RadioDefinition>().map { it.pane(paneContext, panelIp = host::ipAddress) } +
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +
             listOfNotNull(CameraWiring.pane(runtime, host)) +
-            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.engine::isContentProcess, exec)
+            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.frame.mayHaveBattery, runtime.engine::isContentProcess, exec)
         // Timers ride with Assist (their pane.json requires the same): without it they go too.
         if (assistPane.id in host.cantRun) panes = panes.filter { it !is TimersPane }
         else host.cancelVoice = assistPane::cancel

@@ -45,14 +45,14 @@ All of it at the frame level, in `frames/<id>/`. A new frame needs no change und
 | Touch: can the person tap the device's screen during the install? | `design/installer.json` `touch` | `true` / `false` |
 | Its flows, and each flow's steps in order | `installer.json` `flows.<flow>.steps` | S1: connect, install, first-boot, app |
 | Which of the engine's flows runs each flow | flow `engine`: `image` (whole images over fastboot), `app` (the app alone over adb), `in-place` (the device's own software changed in place) | Mirror: `fastboot` is `image`, `stock` is `in-place`, `app` is `app` |
-| Each step's transport | step `transport`: `fel`, `fastboot`, `adb`, `usb`, `agent`, `none` | Mirror install: `fastboot`; its in-place `receive`: `agent` |
+| Each step's transport | step `transport`: `fel`, `fastboot`, `adb`, `usb`, `agent`, `rockusb`, `none` | Mirror install: `fastboot`; its in-place `receive`: `agent`; the Wall Display XL: `rockusb` |
 | How the engine enters that transport | step `enter`: `button` (with `reachable`), `loader`, `boot` (with the key the image trusts), `usb-debugging`, `adb-reboot-bootloader` | Mirror fastboot: a button inside the case today; `adb-reboot-bootloader` in phase 2 |
 | What the person gives | step `inputs` | Mirror: APK, Home Assistant, Wi-Fi |
 | What the step checks before it writes | step `checks` | S1: chip, layout, boot read twice |
 | What it downloads | step `downloads`: pinned assets or release files | S1: `uboot-spl`, `uboot`; Mirror: the Glass Panes image |
 | Whether it writes, and whether the device restarts after | step `writes`, `reboots` | S1 install: both |
 | Taps on the device's own screen | step `taps`; none on a frame without touch | Android: `allow-usb-debugging` |
-| Its way back | `installer.json` `wayBack`, or a flow's own `wayBack` | S1: restore the backup; Mirror: flash the Glass Panes images, and for its `stock` flow, `restore-blocks` |
+| Its way back | `installer.json` `wayBack`, or a flow's own `wayBack` | S1: restore the backup, keep its settings first, factory reset through `misc`; Mirror: flash the Glass Panes images, and for its `stock` flow, `restore-blocks` |
 | Words that name its hardware | `installer.json` `words`: the USB names at each "your turn", help links, the way back's words, the Silent updates words by state, and, optionally, how long the install and its steps usually take (`time`) and the numbered steps into recovery mode (`recoverySteps`) | "USB Device (1f3a:efe8)", "about 10 minutes" |
 | Recovery drawing | `design/recovery.json` | (unchanged) |
 
@@ -66,6 +66,40 @@ agent's HTTP port and path, and its Bluetooth GATT service and characteristics):
 copy first, then the local network, then Bluetooth, and a file the person downloads from the agent's
 own page at any time. The step is read-only. Kiln checks the bundle (SHA-256, serial, the run's
 signature) and then the frame's code does, before it is kept.
+
+**The `rockusb` transport.** A Rockchip frame's install reaches the device through its RockUSB Loader instead of
+FEL and fastboot, on the same wizard and with the same contract. The frame's code declares its USB
+(`FrameCode.usb`: the loader the Connect click opens, and the installer link the device comes back as) with
+kiln-core's frame-neutral RockUSB link (`rockusb.ts`, over `@glassworks/rockusb`) and its own layout
+(`RockUsbLayout`: chip ids, the partitions it insists on, its two-copy loader partition, where the vendor read
+wall starts, the partitions it may write). Two rules hold for every such frame:
+
+- **A connect step that writes says so.** When the loader must go on flash to start (unlike FEL's RAM boot), the
+  recipe's `fel.writes` gives the words the screen shows instead of "nothing is written", and its progress counts
+  as a write. It may write only Copy A of the loader, only after reading the GPT and both copies, and only while
+  Copy B (never written) holds the stock loader, so a run that stops anywhere can take the stock loader back.
+- **What the connect step changed goes back before the restart.** `writesAfterBoot` writes it from the backup after
+  boot, each part in `backup.parts` and `backup.restore`, and the link refuses any Copy A that isn't Copy B's bytes.
+  Undo restores the same parts in the same order.
+
+The installer link writes a partition whole and reads all of it back, and its first check on opening is that the
+read wall is gone: a backup taken through a capped read would hold the fill, not the device's software.
+
+**`wayBack: restore-backup`.** `{ "how": "restore-backup", "depths": ["keep", "factory"], "wipe": { "part": "misc" } }`
+gives the frame Undo's routes and the backup restore (its recipe's `backup.restore`). `depths` are the
+choices Undo offers, in that order, the first picked: `keep` gives the device back to its own apps
+over adb and needs it to finish, then restores; `factory` tries the same give-back first and goes on
+whatever comes of it (no device picked, Android unreachable, Glassworks still on), so it needs no
+running Android. The give-back is there for a reset that doesn't run. `wipe` (optional,
+`factory` only) names the partition that takes Android's bootloader message. After every restore
+part is written and read back, Kiln writes `boot-recovery` / `recovery --wipe_data` there and reads it
+back, so the device's own recovery factory-resets it at its next start
+(`kiln/packages/kiln-core/src/wipe.ts`). It reads the partition with the backup's checks, before
+anything is written, and refuses one whose message isn't empty (or already this request). Recovery
+clears the message when it's done, so afterwards the partition is what Kiln read. The message sits at
+offset 0, AOSP's place; a frame whose bootloader reads it elsewhere must not declare `wipe` (the
+Wall Display XL's research note checks its U-Boot's offset). `frameWayBack` in kiln-core checks the
+field where it comes in. Its RockUSB layout must also list the partition in `writable`.
 
 **`wayBack: restore-blocks`.** For an in-place flow, `{ "how": "restore-blocks", "restore": "<file>" }`
 names the restore image its `in-place` step makes. Before the first write of what `in-place` built,

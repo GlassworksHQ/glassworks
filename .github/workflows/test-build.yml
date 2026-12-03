@@ -107,8 +107,10 @@ jobs:
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
       - name: Unit tests
-        # Every module's JVM unit tests, whatever modules the branch has (AGP 9: debug variant only).
-        run: ./gradlew --no-daemon test
+        # Every module's JVM unit tests, whatever modules the branch has (AGP 9: debug variant only), except Vitro's
+        # engine: its suite (the parity corpus) runs over an hour on one runner, past this job's limit, and pr.yml runs it
+        # in shards on every pull request that can change it (app-tests, vitro-parity).
+        run: ./gradlew --no-daemon test -x :engine-vitro:testDebugUnitTest
 
       - name: Release keystore
         env:

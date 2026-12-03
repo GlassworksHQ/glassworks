@@ -96,6 +96,7 @@ export async function docsTracks(): Promise<NavTrack[]> {
             ...byUrl("/docs/what-makes-a-pane"),
             ...byUrl("/docs/frames"),
             ...byUrl("/docs/frame-agent"),
+            ...byUrl("/docs/core/frame-agent"),
             ...byUrl("/docs/core/pane-api"),
             { label: "Panes", href: "/docs/panes", aside: String(PANES.length) },
             {

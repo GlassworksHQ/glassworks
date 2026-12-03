@@ -1,0 +1,33 @@
+{
+  "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, its font and each output. Rebuild and commit them together; branding.test.ts compares.",
+  "target": {
+    "name": "Shelly Wall Display XL",
+    "width": 1280,
+    "height": 800,
+    "android_api": 30,
+    "splash": "rockchip-rsce",
+    "zip_budget": null,
+    "rotate": null,
+    "compact_budget": null
+  },
+  "inputs": {
+    "branding/boot/generate.py": "a63d5d40670242187d567c1e2f9af9607760a7dc0b2cb16cd81227cfe870d63b",
+    "branding/boot/stack.py": "9fb0bc0c19541b111d1a00c3333819830e0ac10e40f19d6230dba918f1818e17",
+    "branding/boot/formats.py": "1f25139c40319dd14f56501531937cf9c129e406e6f200b3540f1df92146537a",
+    "branding/boot/target.py": "cfa3b13b1bebad0c324ec26a2a763bac45b8245652aca41f358f483cf9e16934",
+    "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
+    "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "outputs": {
+    "bootlogo.bmp": "e38c0ce2cc31d9664236b9b2f0da73b5e40893c8449b033fa3045dc615ec1713",
+    "bootanimation.zip": "1d8643dc1e1d2bfd35a5686be07105216e17525b1630a7f48cf4560945168e3d",
+    "splash-landscape.png": "3547b3e72d1d760dc58819526d15c0f82e235c5ef8d26a91889a3b53c9deb822",
+    "preview.webp": "1447f57a3720fab7e306893f455427accc8e6a958b8e16197bb4fd4c868e40eb"
+  },
+  "tools": {
+    "pillow": "13.0.0",
+    "numpy": "2.4.6",
+    "pyoxipng": "9.1.1",
+    "uharfbuzz": "0.57.0"
+  }
+}

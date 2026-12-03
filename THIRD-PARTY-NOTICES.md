@@ -101,8 +101,9 @@ build if one is missing here.
 
 ### libwebrtc (Vitro's WebRTC camera streams)
 
-With Vitro on, the S1 app and Glassworks for generic Android play Home Assistant cameras over WebRTC with the
-[`ha-webrtc`](libs/ha-webrtc/README.md) library, which runs on libwebrtc. Both APKs carry it.
+With Vitro on, the S1 app, Glassworks for generic Android and the Shelly Wall Display XL's app play Home Assistant
+cameras over WebRTC with the [`ha-webrtc`](libs/ha-webrtc/README.md) library, which runs on libwebrtc. All three APKs
+carry it.
 
 - **WebRTC Android SDK** 150.7871.04, prefixed: `io.github.webrtc-sdk:android-prefixed:150.7871.04`, the
   webrtc-sdk project's build of Chromium's WebRTC M150 (branch-heads/7871) with its Java package renamed to

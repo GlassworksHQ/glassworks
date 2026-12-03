@@ -1,0 +1,128 @@
+// The RockUSB loader and installer link (src/rockusb.ts) on rockusb's simulated Loader, with a made-up layout and a
+// made-up temporary loader: what is read before the first write, that Copy B is never written, that every write is read
+// back, and what each refuses. Names no frame: a frame brings its layout and its loader patch.
+import { RockUsbDevice, SECTOR_SIZE, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
+import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/fakes';
+import { describe, expect, it } from 'vitest';
+import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
+import type { Recipe } from '../src/recipe';
+import { RockUsbInstaller, RockUsbLoader, copyAState, type RockUsbLayout } from '../src/rockusb';
+
+const COPY = 64 * 1024;
+const LAYOUT: RockUsbLayout = {
+  chips: ['3568'],
+  gptSectors: 34,
+  parts: { uboot: { startLba: 0x4000, sectors: 0x2000 }, boot: { startLba: 0xc800, sectors: 256 }, recovery: { startLba: 0xc900, sectors: 64 } },
+  loader: { part: 'uboot', copyBytes: COPY },
+  readWall: { lba: 65536, sectors: 4, fill: 0xcc },
+  writable: ['boot'],
+};
+const make = async (stock: Uint8Array) => (await patchUbootReadLimit(stock, { autoLoader: true })).patched;
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** A Loader whose two loader copies are the same stock FIT, padded to the copy size, with the layout's GPT. */
+async function device() {
+  const { fit } = await buildUbootFit({ autoLoader: true });
+  const stock = new Uint8Array(COPY);
+  stock.set(fit);
+  const temporary = await make(stock);
+  // the fake keeps its copies 2 MiB apart; this layout's copies are 64 KiB, so Copy B is written here by hand
+  const fake = new FakeRockUsbDevice({ gpt: buildGpt(Object.entries(LAYOUT.parts).map(([name, p]) => ({ name, ...p }))), ubootStockA: stock, ubootPatchedA: temporary });
+  await new RockUsbDevice(fake).writeLba(0x4000 + COPY / SECTOR_SIZE, stock);
+  const writes: number[] = [];
+  const t: RockUsbTransport = {
+    bulkOut: async (d) => { if (d.length === 31 && d[15] === 0x15) writes.push(new DataView(d.buffer, d.byteOffset + 15).getUint32(2, false)); return fake.bulkOut(d); },
+    bulkIn: (n) => fake.bulkIn(n),
+    close: async () => {},
+  };
+  const copyB = () => fake.rawSectors(0x4000 + COPY / SECTOR_SIZE, COPY / SECTOR_SIZE);
+  return { fake, stock, temporary, t, writes, copyB, copyA: () => fake.rawSectors(0x4000, COPY / SECTOR_SIZE) };
+}
+
+describe('Copy A', () => {
+  it('is stock, the temporary loader, partly it, or refused', () => {
+    const s = Uint8Array.of(1, 2, 3, 4), t = Uint8Array.of(1, 9, 3, 9);
+    expect(copyAState(s, s, t)).toBe('stock');
+    expect(copyAState(t, s, t)).toBe('temporary');
+    expect(copyAState(Uint8Array.of(1, 9, 3, 4), s, t)).toBe('partly');
+    expect(() => copyAState(Uint8Array.of(7, 2, 3, 4), s, t)).toThrow(/neither the stock loader/);
+  });
+});
+
+describe('the loader and the link', () => {
+  it('reads first, writes only changed Copy A sectors, reads both copies back, never writes Copy B', async () => {
+    const d = await device();
+    const loader = new RockUsbLoader(d.t);
+    const found = await loader.read(LAYOUT, make);
+    expect(found.state).toBe('stock');
+    expect(d.writes).toEqual([]);
+    await loader.unlock(LAYOUT, () => {});
+    expect(equal(d.copyA(), d.temporary)).toBe(true);
+    expect(equal(d.copyB(), d.stock)).toBe(true);
+    expect(d.writes.every((lba) => lba >= 0x4000 && lba < 0x4000 + COPY / SECTOR_SIZE)).toBe(true);
+    expect(d.fake.unlocked).toBe(true);
+  });
+
+  it('through InstallFlow: backs up, writes boot whole, puts Copy A back, and undo restores it all', async () => {
+    const d = await device();
+    const bootSize = LAYOUT.parts.boot!.sectors * SECTOR_SIZE;
+    await new RockUsbDevice(d.fake).writeLba(0xc800, new Uint8Array(bootSize).fill(7));
+    const recipe: Recipe<'x', unknown, object, RockUsbLoader> = {
+      fel: { checkChip: async (l) => (await l.read(LAYOUT, make)).chip, loader: [], boot: (l, _x, on) => l.unlock(LAYOUT, on), writes: { title: 't', sub: 's' } },
+      checkLayout: async () => 'ok',
+      backup: { parts: ['gpt', 'uboot', 'uboot_a', 'boot'], restore: ['boot', 'uboot_a'], idPrefix: 'b', db: 'b', isPatched: async (b) => b[0] === 9 },
+      patching: '',
+      patchBoot: async ({ backup }) => { const b = backup.get('boot')!.slice(0, 4096); b[0] = 9; return b; },
+      writesBeforeBoot: async () => [],
+      writesAfterBoot: async ({ backup }) => [{ part: 'uboot_a', data: backup.get('uboot_a')!, what: 'back' }],
+      setUp: async () => ({}),
+    };
+    const saved: Map<string, Uint8Array>[] = [];
+    const progress: string[] = [];
+    const ui: FlowUi = { log: () => {}, progress: (p) => progress.push(p.phase), partition: () => {}, ask: (_k, a) => a() };
+    const link = () => RockUsbInstaller.open(d.t, LAYOUT, make);
+    const deps = {
+      asset: async () => new Uint8Array(), hasAsset: async () => false, key: { publicKey: 'QAAAA' } as never, sleep: async () => {},
+      backups: { save: async (_m: unknown, files: { part: string; data: Uint8Array }[]) => { saved.push(new Map(files.map((f) => [f.part, f.data]))); }, original: async () => undefined },
+      devices: { knownFastboot: link, requestFastboot: link, knownAdb: async () => undefined, requestAdb: () => new Promise<never>(() => {}) },
+    };
+    const flow = new InstallFlow(recipe, deps, ui);
+    await flow.bootFromFel(new RockUsbLoader(d.t));
+    expect(progress).toContain('flash'); // a writing boot counts as a write
+    await flow.install(await flow.connectFastboot());
+    expect(equal(d.copyA(), d.stock)).toBe(true);
+    expect(equal(d.copyB(), d.stock)).toBe(true);
+    expect(d.fake.rawSectors(0xc800, 1)[0]).toBe(9);
+    expect(d.fake.rawSectors(0xc800 + 8, 1).every((b) => b === 0)).toBe(true); // written whole: the rest of the partition zeroed
+    expect(equal(saved[0]!.get('uboot_a')!, d.stock)).toBe(true);
+    expect(saved[0]!.get('boot')!.every((b) => b === 7)).toBe(true);
+    // undo
+    const again = new InstallFlow(recipe, deps, ui);
+    await again.bootFromFel(new RockUsbLoader(d.t));
+    await restoreFromBackup(recipe.backup, await again.connectFastboot(), saved[0]!, () => {});
+    expect(d.fake.rawSectors(0xc800, LAYOUT.parts.boot!.sectors).every((b) => b === 7)).toBe(true);
+    expect(equal(d.copyA(), d.stock)).toBe(true);
+    expect(d.writes.some((lba) => lba >= 0x4000 + COPY / SECTOR_SIZE && lba < 0x4000 + 2 * COPY / SECTOR_SIZE)).toBe(false);
+  });
+
+  it('refuses another chip and another layout before reading the loader', async () => {
+    const d = await device();
+    await expect(new RockUsbLoader(d.t).read({ ...LAYOUT, chips: ['3399'] }, make)).rejects.toThrow(/the chip says 3568, not 3399/);
+    await expect(new RockUsbLoader(d.t).read({ ...LAYOUT, parts: { ...LAYOUT.parts, boot: { startLba: 1, sectors: 1 } } }, make)).rejects.toThrow(/boot is at LBA/);
+    expect(d.writes).toEqual([]);
+  });
+
+  it('a writing boot must be put back: InstallFlow refuses a recipe whose after-boot write it doesn\'t back up', async () => {
+    const d = await device();
+    const recipe = {
+      fel: { checkChip: async () => '', loader: [], boot: async () => {} },
+      checkLayout: async () => 'ok',
+      backup: { parts: ['boot'], restore: ['boot'], idPrefix: 'b', db: 'b', isPatched: async () => false },
+      patching: '', patchBoot: async () => Uint8Array.of(1), writesBeforeBoot: async () => [],
+      writesAfterBoot: async () => [{ part: 'uboot_a', data: d.stock, what: '' }], setUp: async () => ({}),
+    } as unknown as Recipe<'x', unknown, object>;
+    const fb = { log: () => {}, getvar: async () => '', partitionSize: async () => 4, readPartition: async () => Uint8Array.of(0, 0, 0, 0), flashVerified: async () => { throw new Error('wrote'); }, reboot: async () => {} };
+    const flow = new InstallFlow(recipe, { asset: async () => new Uint8Array(), hasAsset: async () => false, key: { publicKey: '' } as never, backups: { save: async () => {}, original: async () => undefined }, devices: {} as never }, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_k, a) => a() });
+    await expect(flow.install(fb as never)).rejects.toThrow(/writes uboot_a without backing it up/);
+  });
+});

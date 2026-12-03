@@ -41,6 +41,6 @@ class PerPanelSettingsTest {
             dashboards = { listOf(dev.glassworks.dashboard.Dashboard("tablet", "Tablet")) },
         )
         val ownChoices = withDashes.sections().values.flatMap { it.items }.filterIsInstance<SettingsItem.Choice>().filter { it.perPanel }.map { it.title }
-        assertEquals(listOf(CoreSettings.DASHBOARD_ROW_TITLE), ownChoices)
+        assertEquals(listOf(CoreSettings.DASHBOARD_ROW_TITLE, CoreSettings.ROTATION_TITLE), ownChoices)
     }
 }

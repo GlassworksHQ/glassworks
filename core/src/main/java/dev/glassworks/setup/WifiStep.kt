@@ -30,6 +30,8 @@ data class ImprovFacts(
     val startError: String? = null,
     /** Joining needs the user to approve a Wi-Fi suggestion notification (no legacy Wi-Fi API). */
     val needsApproval: Boolean = false,
+    /** The Bluetooth setup window timed out and can be restarted. */
+    val expired: Boolean = false,
 )
 
 /** Wi-Fi details sent from the computer (web installer, over Improv Serial): one attempt. */
@@ -58,6 +60,8 @@ object WifiStep {
         val detail: String,
         val tone: Tone,
         val actions: List<Action>,
+        /** True when the Bluetooth provisioning window closed on its timeout (as opposed to dismissed or never started). */
+        val expired: Boolean = false,
     )
 
     /**
@@ -68,31 +72,38 @@ object WifiStep {
         val label = "Bluetooth setup"
         if (!f.running) {
             val err = f.startError
-            return if (err != null) ImprovLine(
-                Phase.UNAVAILABLE, "$label · off", "Bluetooth setup couldn't start",
-                "${sentence(err)} Choose a network here instead, or try again.", Tone.ROSE, listOf(Action.RETRY),
-            ) else ImprovLine(
-                // Short, as when it is on: the card's line above says how Home Assistant sends it (#468).
-                Phase.OFF, "$label · off", "Bluetooth setup is off",
-                "Then Home Assistant can add the panel.",
-                Tone.MUTED, listOf(Action.START),
-            )
+            return when {
+                err != null -> ImprovLine(
+                    Phase.UNAVAILABLE, "$label · off", "Bluetooth setup couldn't start",
+                    "${sentence(err)} Try again or choose another way to connect.", Tone.ROSE, listOf(Action.RETRY),
+                )
+                f.expired -> ImprovLine(
+                    Phase.OFF, "$label · timed out", "Bluetooth setup timed out",
+                    "Turn it back on to send your Wi-Fi from Home Assistant.",
+                    Tone.MUTED, listOf(Action.START), expired = true,
+                )
+                else -> ImprovLine(
+                    Phase.OFF, "$label · off", "Bluetooth setup is off",
+                    "Turn it on so Home Assistant can send your Wi-Fi over Bluetooth.",
+                    Tone.MUTED, listOf(Action.START),
+                )
+            }
         }
         val ssid = f.ssid.ifBlank { null }
         return when (f.state) {
             null, ImprovState.AUTHORIZATION_REQUIRED -> when {
                 !f.advertising -> ImprovLine(
-                    Phase.STARTING, "$label · starting", "Starting Bluetooth…",
-                    "The panel shows up in Home Assistant a few seconds after this.", Tone.AMBER, listOf(Action.NOT_NOW),
+                    Phase.STARTING, "$label · starting", "Starting Bluetooth setup…",
+                    "This panel will appear in Home Assistant in a few seconds.", Tone.AMBER, listOf(Action.NOT_NOW),
                 )
                 f.clients > 0 -> ImprovLine(
-                    Phase.ASKING, "$label · on · device connected", "A device wants to send Wi-Fi",
-                    "Allow it only if you're setting up this panel now.",
+                    Phase.ASKING, "$label · device connected", "A device wants to send Wi-Fi",
+                    "Tap Allow if you're setting up this panel from Home Assistant or your phone.",
                     Tone.AMBER, listOf(Action.ALLOW, Action.NOT_NOW),
                 )
                 else -> ImprovLine(
-                    Phase.READY, "$label · on", "Bluetooth setup is on",
-                    "Add the panel in Home Assistant, then tap Allow here.",
+                    Phase.READY, "$label · ready", "Bluetooth setup is ready",
+                    "In Home Assistant, open Settings → Devices & services, click Add under Discovered (Improv via BLE), then tap Allow here.",
                     Tone.AMBER, listOf(Action.ALLOW, Action.NOT_NOW),
                 )
             }
@@ -110,7 +121,7 @@ object WifiStep {
                     Tone.ROSE, listOf(Action.STOP),
                 ) else ImprovLine(
                     Phase.AUTHORIZED, "$label · allowed for ${clock(f.authLeftMs)}", "Waiting for Wi-Fi details",
-                    "Enter your Wi-Fi details in Home Assistant's Bluetooth setup dialog." + approval(f),
+                    "Enter your Wi-Fi network and password in Home Assistant." + approval(f),
                     Tone.AMBER, listOf(Action.STOP),
                 )
             }
@@ -121,7 +132,7 @@ object WifiStep {
             )
             ImprovState.PROVISIONED -> ImprovLine(
                 Phase.CONNECTED, "$label · done", if (ssid != null) "Connected to $ssid" else "The panel is online",
-                "Bluetooth setup turns itself off in a few seconds.", Tone.GREEN, emptyList(),
+                "Bluetooth setup will turn off automatically in a few seconds.", Tone.GREEN, emptyList(),
             )
         }
     }
@@ -130,7 +141,7 @@ object WifiStep {
         if (f.needsApproval) " The panel will then ask you to approve the network in a notification." else ""
 
     /** Without touch, while it is open by itself: where to send the Wi-Fi from. */
-    private const val NO_TOUCH_HOW = "Open Home Assistant or improv-wifi.com on your phone to send the Wi-Fi."
+    private const val NO_TOUCH_HOW = "Open Home Assistant (Settings → Devices & services) or improv-wifi.com on your phone to send your Wi-Fi."
 
     /** m:ss, rounded up (the overlay's countdown). */
     fun clock(ms: Long): String {

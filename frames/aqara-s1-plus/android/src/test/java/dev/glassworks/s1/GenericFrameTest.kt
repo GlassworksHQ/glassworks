@@ -216,14 +216,16 @@ class GenericFrameTest {
         assertEquals(words(s1.getJSONArray("provides")), AqaraS1Plus().provides.map { it.id }.toSet())
         assertFalse("generic has no fixed list: it depends on the device", JSONObject(File(repo, "frames/generic-android/design/frame.json").readText()).has("provides"))
 
-        val paneJson = RepoFiles.sources(atLeast = 8) { it.name == "pane.json" }
-            .map { JSONObject(it.readText()) }.associate { it.getString("id") to words(it.getJSONArray("requires")) }
+        val files = RepoFiles.sources(atLeast = 8) { it.name == "pane.json" }.map { JSONObject(it.readText()) }
+        val paneJson = files.associate { it.getString("id") to words(it.getJSONArray("requires")) }
+        // Another frame's own pane (the Shelly XL's relay) is gated by that frame's app, not this one.
+        val othersOwn = files.filter { it.optString("frame", "aqara-s1-plus") != "aqara-s1-plus" }.map { it.getString("id") }.toSet()
         val definitions = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app)
         for (d in definitions) assertEquals(d.id, paneJson.getValue(d.id), d.requires.map { it.id }.toSet())
         // The other way: a pane.json that requires something has a definition that gates it, or rides with one.
         val ridesWith = mapOf("timers" to "assist")
         val byId = definitions.associateBy { it.id }
-        for ((id, req) in paneJson.filterValues { it.isNotEmpty() }) {
+        for ((id, req) in paneJson.filterValues { it.isNotEmpty() }.filterKeys { it !in othersOwn }) {
             val gate = byId[ridesWith[id] ?: id]
             assertTrue("$id requires $req but no definition gates it", gate != null)
             assertEquals(id, req, gate!!.requires.map { it.id }.toSet())

@@ -34,7 +34,7 @@ export function radioPlan(mode: string, ip: string, haUrl: string, allowed: stri
           kv: [['Radio type', 'EZSP'], ['Serial path', `socket://${ip}:6638`, true], ['Port speed', 'Leave as is (115200)']],
           link: 'https://my.home-assistant.io/redirect/config_flow_start/?domain=zha' },
         { title: 'Pair your Zigbee devices', body: 'Opens Home Assistant\'s Zigbee “Add device”, which starts pairing for a few minutes. Put each device in pairing mode.', link: zhaAdd },
-        { title: 'Using Zigbee2MQTT instead? (experimental)', body: 'On the panel\'s ESPHome device in Home Assistant, set Zigbee stack to Silicon Labs 8.2.2. The panel downloads it from Silicon Labs, which takes a minute. Then point Zigbee2MQTT at the panel. If you installed the panel with an older version of Kiln, run Kiln once more to update its system software first.',
+        { title: 'Using Zigbee2MQTT instead?', body: 'On the panel\'s ESPHome device in Home Assistant, set Zigbee stack to Silicon Labs 8.2.2. The panel downloads it from Silicon Labs, which takes a minute. Then point Zigbee2MQTT at the panel. If you installed the panel with an older version of Kiln, run Kiln once more to update its system software first.',
           kv: [['adapter', 'ember'], ['port', `tcp://${ip}:6638`, true]] },
       ],
     },
@@ -46,14 +46,14 @@ export function radioPlan(mode: string, ip: string, haUrl: string, allowed: stri
       ],
     },
     zigbee_router: {
-      title: 'Join your Zigbee network', lead: 'The panel is now a Zigbee router (repeater, experimental). It joins your existing network and extends it.',
+      title: 'Join your Zigbee network', lead: 'The panel is now a Zigbee router (repeater). It joins your existing network and extends it.',
       steps: [
         { title: 'Open pairing in Home Assistant', body: 'Opens your Zigbee “Add device”, which lets new devices join for a few minutes.', link: zhaAdd },
         { title: 'Tell the panel to join', body: 'In Home Assistant, open the panel\'s ESPHome device and press Join Zigbee network. It shows up in ZHA as a router.' },
       ],
     },
     thread_router: (app.code ?? 0) >= THREAD_FROM_HA ? {
-      title: 'Join your Thread network', lead: 'The panel is now a Thread router (repeater, experimental). It gets your Thread network from Home Assistant and extends it.',
+      title: 'Join your Thread network', lead: 'The panel is now a Thread router (repeater). It gets your Thread network from Home Assistant and extends it.',
       steps: [
         { title: 'Let the panel get it from Home Assistant', body: 'On the panel\'s ESPHome device in Home Assistant, press Join Home Assistant\'s Thread network. Or tap Get it from Home Assistant on the panel\'s Thread router card. The panel reads your preferred Thread network from Home Assistant itself. Home Assistant gives it only to administrators: if the panel isn\'t signed in as one, it shows a QR code. Scan it and sign in as an administrator on your phone; the panel uses that sign-in once.',
           link: esphome, primary: 'Open the panel in Home Assistant' },
@@ -61,7 +61,7 @@ export function radioPlan(mode: string, ip: string, haUrl: string, allowed: stri
       ],
     } : {
       title: 'Join your Thread network',
-      lead: `The panel is now a Thread router (repeater, experimental). Glassworks ${app.version ?? 'on this panel'} can't get your Thread network from Home Assistant itself; newer versions can. Until it updates, More help shows how to give it the network by hand.`,
+      lead: `The panel is now a Thread router (repeater). Glassworks ${app.version ?? 'on this panel'} can't get your Thread network from Home Assistant itself; newer versions can. Until it updates, More help shows how to give it the network by hand.`,
       steps: [joining],
       more: [
         { title: 'Give it your Thread network\'s dataset', body: 'In ESPHome, open the panel\'s device → Configuration and paste the dataset into Thread dataset. Spaces or line breaks in the copy are fine. The dataset contains the network key: paste it only there. It is never shown again.',

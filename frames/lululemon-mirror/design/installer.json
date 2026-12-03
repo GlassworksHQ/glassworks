@@ -92,6 +92,7 @@
       "confirm.title": "This replaces lululemon’s software for good",
       "confirm.lede": "The Mirror's bootloader can't read its original software back, so Kiln can't create a backup before replacing it. You can always return to the plain Glass Panes image from Kiln.",
       "confirm.understand": "I understand lululemon's original software can't be restored.",
+      "image.wayBack": "Reversible to the community image, not to lululemon's software",
       "adb.firstStart": "Its first start takes a few minutes, and the screen stays dark until it’s ready. Click Connect now: Kiln waits for it and goes on by itself.",
       "done.noTouch": "Because the Mirror has no touchscreen, hide the other launcher again or plug in a USB mouse to choose Glassworks, then Always.",
       "done.noHomeFix": "Install a build of Glassworks made for Android 6 over USB.",
@@ -192,7 +193,7 @@
       "A micro-USB data cable",
       "On a first install from lululemon's software, a screwdriver for the back cover"
     ],
-    "wayBack": "The Mirror's bootloader can't read its software back, so the Glassworks image has no backup, and Kiln can always install the plain Glass Panes image instead. The experimental install on the stock software keeps lululemon's system and saves a restore point first.",
+    "wayBack": "The Mirror's bootloader can't read its software back, so the Glassworks image has no backup, and Kiln can always install the plain Glass Panes image instead. The install on the stock software keeps lululemon's system and saves a restore point first.",
     "why": "The picker's What you'll need bar (#672), as the frame's README and its fastboot steps say it"
   }
 }

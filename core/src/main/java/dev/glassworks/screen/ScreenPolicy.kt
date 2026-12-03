@@ -280,7 +280,12 @@ class ScreenPolicy(
 
     val isAdmin: Boolean get() = started && dpm.isAdminActive(adminComponent)
 
+    @Suppress("DEPRECATION")
     fun removeAdmin() {
+        if (started && dpm.isDeviceOwnerApp(ctx.packageName)) {
+            runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
+                .onFailure { Log.w(logTag, "clearDeviceOwnerApp failed", it) }
+        }
         if (isAdmin) dpm.removeActiveAdmin(adminComponent)
     }
 
@@ -653,11 +658,29 @@ class ScreenPolicy(
         brightnessObserver = observer
     }
 
-    /** Fixed brightness from Home Assistant: turns auto brightness off (main thread). */
+    /** Fixed brightness from Home Assistant or settings: turns auto brightness off (main thread). */
     fun setManualBrightness(b: Float) {
         prefs.manualBrightness = b.coerceIn(0.01f, 1f)
         prefs.autoBrightness = false
         refreshBrightness()
+    }
+
+    /**
+     * Effective awake brightness (0.01..1) for the manual Brightness slider: saved manual level (or [savedManual]
+     * before [start]), else the active window brightness, else Android's system brightness (treating 0 as a valid
+     * reading rather than falling back to 100%), with [visibleFloor] applied so backlight-off frames (the Mirror)
+     * report the awake window's real 10% floor. Safe from any thread.
+     */
+    fun currentBrightness(savedManual: Float = -1f): Float {
+        val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
+        val sys = systemBrightness()
+        val effective = when {
+            manual != null -> awakeBrightness(manual, sys, visibleFloor)
+            brightness >= 0f -> awakeBrightness(brightness, sys, visibleFloor)
+            sys != null -> awakeBrightness(-1f, sys, visibleFloor).let { if (it >= 0f) it else sys }
+            else -> 1f
+        }
+        return effective.coerceIn(0.01f, 1f)
     }
 
     private fun updateBrightness(immediate: Boolean = false) {

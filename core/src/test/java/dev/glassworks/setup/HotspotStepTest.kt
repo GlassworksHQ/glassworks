@@ -44,7 +44,7 @@ class HotspotStepTest {
     @Test
     fun `starting - its own card at once, with the spinner and Close it, before the QR code`() {
         val c = HotspotStep.card(SetupHotspot.View.Starting, ready, null)
-        assertEquals("Starting the setup Wi-Fi…", c.title)
+        assertEquals("Starting setup Wi-Fi…", c.title)
         assertTrue("the spinner's line", c.waiting != null)
         assertNull("no QR code yet", c.qr)
         assertNull(c.status)

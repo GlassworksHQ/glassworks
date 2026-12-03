@@ -159,7 +159,7 @@ class SettingsMockups {
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = false
         shot("settings-16-screen-scrolled", menu(radioRunning = true), "screen") { o ->
             Mockup.layout(o)
-            o.previewScrollTo(Mockup.label(o, "Brightness"), alignBottom = true)
+            o.previewScrollTo(Mockup.label(o, CoreSettings.AUTO_BRIGHTNESS_TITLE), alignBottom = true)
         }
     }
 }

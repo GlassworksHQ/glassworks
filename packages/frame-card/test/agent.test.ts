@@ -14,8 +14,9 @@ describe('agentProblems', () => {
   });
 
   it('knows which frames have an agent', () => {
-    expect(ids.filter((id) => read(id).agent).sort()).toEqual(['aqara-s1-plus']);
+    expect(ids.filter((id) => read(id).agent).sort()).toEqual(['aqara-s1-plus', 'shelly-wall-display-xl']);
     expect(keyProblems(read('aqara-s1-plus'))).toEqual([]);
+    expect(keyProblems(read('shelly-wall-display-xl'))).toEqual([]);
   });
 
   it('passes a frame without one', () => {

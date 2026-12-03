@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words Android shows under the boot animation while it starts or updates: a static resource overlay of two
+     framework-res strings. Shelly's own vendor overlay (/vendor/overlay/framework-res__auto_generated_rro_vendor.apk)
+     sets them too; a /product overlay comes after /vendor's, so this one wins. Preinstalled on /product by the frame
+     agent's Magisk module (glassworks_agent.sh, "resource overlays"). No code, no permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.glassworks.shelly_xl.overlay.bootstrings">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" android:label="Glassworks boot screen" />
+</manifest>

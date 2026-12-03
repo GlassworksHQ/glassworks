@@ -16,6 +16,14 @@ Facts this file relies on:
     header, of the panel's portrait framebuffer: the landscape picture rotated 90 degrees clockwise
     (PIL: landscape.transpose(ROTATE_270)). tools/branding/set-bootlogo.py and Kiln's
     replaceBootlogo() swap it in place, so its size must stay exactly the stock file's.
+  * Rockchip resource splash (logo.bmp and logo_kernel.bmp in the boot image's RSCE container),
+    read 2026-11-30 from a stock Shelly Wall Display XL boot image and its U-Boot
+    (frames/shelly-wall-display-xl/research/rsce-splash.md): stock is an 8-bit BMP, BI_RLE8,
+    bottom-up, a 40-byte header and a 256-entry palette, holding the landscape picture rotated
+    90 degrees clockwise (the panel stands portrait). Its RLE uses only encoded runs, an
+    end-of-line after every row and an end-of-bitmap; we write the same subset. U-Boot refuses
+    compressed 24-bit BMPs, and the whole-panel 8-bit picture stays small. Kiln's
+    replaceBootRsceLogos() writes it as both files.
 """
 import dataclasses
 import datetime
@@ -110,6 +118,83 @@ def write_bmp(target, landscape, path):
     with open(path, "wb") as f:
         f.write(bmp_header(*img.size))
         f.write(np.ascontiguousarray(arr).tobytes())
+
+
+def rockchip_size(target):
+    """The Rockchip splash's stored size: the whole panel, which stands portrait (the screen turned)."""
+    return (target.height, target.width)
+
+
+def palette_image(img):
+    """img (RGB) as (indices, palette): exact when it has 256 colours or fewer, ordered by how
+    often each is used (then by value), so the background is index 0; else median cut, no dither."""
+    a = np.asarray(img.convert("RGB"), np.uint32)
+    packed = (a[..., 0] << 16) | (a[..., 1] << 8) | a[..., 2]
+    colours, inverse, counts = np.unique(packed.ravel(), return_inverse=True, return_counts=True)
+    if len(colours) > 256:
+        q = img.convert("RGB").quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        pal = q.getpalette()[:3 * 256]
+        return np.asarray(q, np.uint8), [tuple(pal[i:i + 3]) for i in range(0, len(pal), 3)]
+    order = sorted(range(len(colours)), key=lambda i: (-counts[i], int(colours[i])))
+    rank = np.empty(len(colours), np.uint8)
+    rank[order] = np.arange(len(colours), dtype=np.uint8)
+    pal = [(int(colours[i]) >> 16, (int(colours[i]) >> 8) & 255, int(colours[i]) & 255) for i in order]
+    return rank[inverse].reshape(packed.shape), pal
+
+
+def rle8(rows):
+    """BI_RLE8 of the rows (in file order): encoded runs of at most 255 only, an end-of-line after
+    every row, then the end-of-bitmap. No absolute or delta runs, as in the stock file."""
+    out = bytearray()
+    for row in rows:
+        cuts = np.flatnonzero(np.diff(row)) + 1
+        for start, end in zip(np.concatenate(([0], cuts)), np.concatenate((cuts, [len(row)]))):
+            n, v = int(end - start), int(row[start])
+            while n:
+                k = min(n, 255)
+                out += bytes((k, v))
+                n -= k
+        out += b"\0\0"
+    return bytes(out + b"\0\1")
+
+
+def rle8_ops(data, width):
+    """The ops in an RLE8 stream: {'run', 'eol', 'eob', 'other'} counts; raises if a row overflows."""
+    ops, x, i = {"run": 0, "eol": 0, "eob": 0, "other": 0}, 0, 0
+    while i + 1 < len(data):
+        n, v = data[i], data[i + 1]
+        i += 2
+        if n:
+            ops["run"] += 1
+            x += n
+            if x > width:
+                raise ValueError(f"an RLE8 row runs past {width} px")
+        elif v == 0:
+            ops["eol"] += 1
+            x = 0
+        elif v == 1:
+            ops["eob"] += 1
+            break
+        else:
+            ops["other"] += 1
+            break
+    ops["trailing"] = len(data) - i
+    return ops
+
+
+def rockchip_header(w, h, image_size):
+    return (b"BM" + struct.pack("<IHHI", 1078 + image_size, 0, 0, 1078)
+            + struct.pack("<IiiHHIIiiII", 40, w, h, 1, 8, 1, image_size, 2835, 2835, 256, 256))
+
+
+def rockchip_bmp(target, landscape):
+    """The Rockchip splash: the landscape picture turned 90 degrees clockwise, 8-bit RLE8, bottom-up."""
+    img = landscape.transpose(Image.Transpose.ROTATE_270)
+    assert img.size == rockchip_size(target), img.size
+    idx, pal = palette_image(img)
+    data = rle8(idx[::-1])
+    palette = b"".join(bytes((b, g, r, 0)) for r, g, b in pal).ljust(1024, b"\0")
+    return rockchip_header(*img.size, len(data)) + palette + data
 
 
 # ---------------------------------------------------------------- animation
@@ -304,8 +389,11 @@ def build(target, out, render, n_intro, n_loop, splash_name, extra=None):
 
     with open(os.path.join(stage, "splash-landscape.png"), "wb") as f:
         f.write(png_bytes(splash))
-    if target.splash:
+    if target.splash == "allwinner-boot-resource":
         write_bmp(target, splash, os.path.join(stage, "bootlogo.bmp"))
+    elif target.splash == "rockchip-rsce":
+        with open(os.path.join(stage, "bootlogo.bmp"), "wb") as f:
+            f.write(rockchip_bmp(target, splash))
     write_preview(os.path.join(stage, "preview.webp"), small)
     problems = validate(target, stage)
     if extra:
@@ -332,6 +420,33 @@ def build(target, out, render, n_intro, n_loop, splash_name, extra=None):
 
 
 # ---------------------------------------------------------------- validation
+def check_rockchip_bmp(target, d, landscape):
+    """The Rockchip splash's problems: its header, its RLE8 subset, and that Pillow decodes it,
+    turned back, to the landscape picture (exactly when that has 256 colours or fewer)."""
+    P = []
+    w, h = rockchip_size(target)
+    size = len(d) - 1078
+    if d[:54] != rockchip_header(w, h, size):
+        P.append(f"bmp header differs from the stock layout ({w}x{h}, 8-bit RLE8, bottom-up, 256 colours)")
+        return P
+    try:
+        ops = rle8_ops(d[1078:], w)
+    except ValueError as e:
+        return P + [str(e)]
+    if ops["other"] or ops["eob"] != 1 or ops["trailing"] or ops["eol"] != h:
+        P.append(f"bmp RLE8 is not the stock subset (runs, {h} ends of line, one end of bitmap): {ops}")
+    land = Image.open(io.BytesIO(d)).convert("RGB").transpose(Image.Transpose.ROTATE_90)
+    if land.size != target.screen:
+        return P + [f"bmp decodes to {land.size} turned, not {target.screen}"]
+    a, b = np.asarray(land, np.int16), np.asarray(landscape.convert("RGB"), np.int16)
+    exact = landscape.convert("RGB").getcolors(256) is not None
+    if exact and not np.array_equal(a, b):
+        P.append("bmp rotated CCW != splash-landscape.png")
+    elif not exact and np.abs(a - b).mean() > 4:
+        P.append(f"bmp is {np.abs(a - b).mean():.2f} levels off splash-landscape.png on average")
+    return P
+
+
 TRIM_RE = re.compile(r"^(\d+)x(\d+)\+(\d+)\+(\d+)$")
 
 
@@ -375,6 +490,8 @@ def validate(target, out):
         land = Image.open(os.path.join(out, "bootlogo.bmp")).transpose(Image.Transpose.ROTATE_90)
         if land.size != target.screen or not np.array_equal(np.asarray(land), np.asarray(prev)):
             P.append("bmp rotated CCW != splash-landscape.png")
+    elif target.splash == "rockchip-rsce":
+        P += check_rockchip_bmp(target, open(os.path.join(out, "bootlogo.bmp"), "rb").read(), prev)
 
     zp = os.path.join(out, "bootanimation.zip")
     if target.zip_budget and os.path.getsize(zp) > target.zip_budget:

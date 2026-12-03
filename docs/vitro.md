@@ -7,7 +7,7 @@ Vitro is an experimental way for Glassworks to show your Home Assistant dashboar
 
 ## Where it runs
 
-Vitro comes with every Glassworks app: the Aqara S1 Plus app, Glassworks for generic Android (Android 8 and newer), and that app's legacy build for Android 6 and 7, which the lululemon Studio Mirror runs. It has been tried most on the S1 Plus and on Android tablets. The legacy build has seen the least testing so far, so expect rough edges there.
+Vitro comes with every Glassworks app: the Aqara S1 Plus app, the Shelly Wall Display XL app, Glassworks for generic Android (Android 8 and newer), and that app's legacy build for Android 6 and 7, which the lululemon Studio Mirror runs. It has been tried most on the S1 Plus and on Android tablets. The legacy build has seen the least testing so far, so expect rough edges there.
 
 ## Turn it on
 

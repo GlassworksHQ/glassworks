@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { Shell, useBrowserChip } from '../components/Shell';
 import type { KilnFrame } from '@glassworks/kiln-core';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, YourTurn } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, YourTurn } from './screens';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, stackLevel, type RailStep, type WizardState } from './state';
@@ -20,15 +20,20 @@ function announce(s: WizardState, frame: KilnFrame): string {
 }
 
 /**
- * The wizard's rail with its way back (docs/design/kiln/navigation.md): from Connect to the picker, from the undo's
- * Connect to its backup step, while nothing runs. Once the new software is written, the steps before are locked.
+ * The wizard's rail with its way back (docs/design/kiln/navigation.md): from Connect to the picker, and on Undo back to
+ * Backup (and Remove Glassworks when it was skipped), while nothing runs. Once the new software is written, the steps
+ * before are locked.
  */
 export function wizardNav(s: WizardState, session: Session): RailStep[] {
   const idle = status(s) === 'idle' && !s.busy;
   const written = s.wrote || (s.flow === 'install' && (s.screen === 'setup' || s.screen === 'done'));
   return rail(s, session.standard.steps).map((x, i) => {
     if (x.mark !== 'done') return x;
-    if (idle && s.screen === 'connect' && i === 0) return { ...x, go: s.flow === 'install' ? { href: '/' } : { run: () => void session.click('undo', () => session.openUndo()) } };
+    if (idle && s.flow === 'install' && s.screen === 'connect' && i === 0) return { ...x, go: { href: '/' } };
+    if (idle && s.flow === 'undo' && (s.screen === 'undo-remove' || s.screen === 'connect')) {
+      if (i === 0) return { ...x, go: { run: () => void session.click('undo', () => session.openUndo()) } };
+      if (i === 1 && s.screen === 'connect' && !s.undo.appsBack) return { ...x, go: { run: () => session.undoBackToRemove() } };
+    }
     return written && s.flow === 'install' && i < 3 ? { ...x, lock: true } : x;
   });
 }
@@ -53,6 +58,7 @@ export function Wizard({ session, frame, base }: { session: Session; frame: Kiln
         : s.screen === 'setup' ? <SetUp {...sp} />
         : s.screen === 'done' ? <Done {...sp} />
         : s.screen === 'undo' ? <Undo {...p} />
+        : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
       <p className="visually-hidden" aria-live="polite">{announce(s, frame)}</p>

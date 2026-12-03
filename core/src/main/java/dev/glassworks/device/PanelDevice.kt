@@ -26,6 +26,8 @@ import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.screen.ScreenRotation
+import dev.glassworks.secrets.SecretPrefs
 import java.io.IOException
 import java.net.NetworkInterface
 import java.net.URI
@@ -180,6 +182,18 @@ class PanelDevice(
     /** Each pane's on/off, by pane id ([dev.glassworks.pane.PaneDefinition.switch]). A pane with none always runs. */
     private val switches: Map<String, PaneSwitch> =
         runtime.paneDefinitions(ctx).mapNotNull { d -> d.switch?.let { d.id to it } }.toMap()
+    /**
+     * Distinct settings files owned by pane switches outside `kiosk.xml`, deduplicated by the underlying Android
+     * [SharedPreferences] so listening on both [prefs] and [switches] never fires [prefListener] twice for one write.
+     */
+    private val extraSwitchFiles: List<SharedPreferences> = run {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<SharedPreferences, Boolean>())
+        seen += prefs.rawFile
+        switches.values.mapNotNull { sw ->
+            val raw = (sw.file as? SecretPrefs)?.raw ?: sw.file
+            if (seen.add(raw)) sw.file else null
+        }
+    }
     /** The ids of the panes started now. esphome-main. */
     private val started = HashSet<String>()
 
@@ -243,6 +257,7 @@ class PanelDevice(
     fun stop() {
         synchronized(lifecycle) { stopped = true }
         prefs.unregisterListener(prefListener)
+        extraSwitchFiles.forEach { it.unregisterOnSharedPreferenceChangeListener(prefListener) }
         // A newer device may have set its own already.
         if (volume.onChange === volumeListener) volume.onChange = null
         screen.removeListener(screenListener)
@@ -316,6 +331,7 @@ class PanelDevice(
         startServerWhenKeyed(SystemClock.elapsedRealtime())
         unlessStopped {
             prefs.registerListener(prefListener)
+            extraSwitchFiles.forEach { it.registerOnSharedPreferenceChangeListener(prefListener) }
             // A key stored after the server started and before the listener above: no event came for it.
             exec.execute { onApiKeyPrefChanged() }
             screen.addListener(screenListener)
@@ -355,7 +371,7 @@ class PanelDevice(
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
         val hardware = ScreenHardware.of(frame, runtime.paneDefinitions(ctx), ctx)
-        coreEntities = buildEntities().filter { hardware.backs(it.objectId) } + switches.values.map { it.entity() }
+        coreEntities = buildEntities(hardware).filter { hardware.backs(it.objectId) } + switches.values.map { it.entity() }
         appliedDashboards = DashboardOptions.parse(prefs.dashboardsJson).orEmpty()
         dashboardRebuild = StableChange(dashboardOptions(appliedDashboards))
         entities = assemble()
@@ -629,7 +645,7 @@ class PanelDevice(
         else -> true
     }
 
-    private fun buildEntities(): List<ApiEntity> = listOf(
+    private fun buildEntities(hardware: ScreenHardware): List<ApiEntity> = listOf(
         // --- screen & sensors
         // CONFIG (#591): Home Assistant then leaves the screen out of a room's "lights off" and out of Assist.
         BrightnessLightEntity(
@@ -679,6 +695,17 @@ class PanelDevice(
             "presence_range", "Presence range", "mdi:signal-distance-variant", disabledByDefault = true, min = 0f, max = 2.5f, step = 0.1f,
             unit = "m", mode = 2, deviceClass = "distance",
             get = { prefs.presenceRangeM }, set = { prefs.presenceRangeM = it; ui { screen.applyPresenceRange() } },
+        ),
+        SelectEntity(
+            "screen_rotation", "Screen rotation", "mdi:screen-rotation",
+            disabledByDefault = true, options = ScreenRotation.labels(hardware.autoRotate),
+            get = { prefs.screenRotation.effective(hardware.autoRotate).label },
+            set = { label ->
+                ScreenRotation.fromLabel(label)?.takeIf { it != ScreenRotation.AUTO || hardware.autoRotate }?.let { r ->
+                    prefs.screenRotation = r
+                    toActivity { putExtra("screen_rotation", r.id) }
+                }
+            },
         ),
         // --- kiosk
         // authOnly (#847) here and on open_settings, improv_ble and sign_out: on a panel with no ESPHome key yet anyone

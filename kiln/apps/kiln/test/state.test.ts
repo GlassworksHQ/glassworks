@@ -7,6 +7,12 @@ const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' 
 const marks = (s: WizardState) => rail(s).map((r) => r.mark).join(' ');
 
 describe('wizard state', () => {
+  it('an install starts undo afresh: a give-back before it, and its backup lock, no longer count', () => {
+    const before = reduce(initial('undo'), { type: 'undo', patch: { ready: true, appsBack: true, tried: true, locked: true, depth: 'keep' } });
+    expect(reduce(before, { type: 'start', flow: 'install', now: 0 }).undo).toEqual({ ready: false, appsBack: false });
+    expect(reduce(before, { type: 'start', flow: 'undo', now: 0 }).undo).toBe(before.undo); // undo's own restore keeps it
+  });
+
   it('never moves the progress bar backwards', () => {
     const s = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.6, 'patch'), progress(0.4, 'flash', 'Writing'));
     expect(s.progress.overall).toBe(0.6);
@@ -43,8 +49,10 @@ describe('wizard state', () => {
     const failed = reduce(s, { type: 'fail', failure: { title: '', body: '', wrote: false, tips: [], raw: '', at: 2 } });
     expect(marks(failed)).toBe('done done bad todo todo');
     expect(marks(reduce(s, { type: 'done', done: { title: '', body: '' } }))).toBe('done done done done done');
-    expect(rail(initial('undo')).map((r) => r.name)).toEqual(['Backup', 'Connect', 'Restore', 'Done']);
-    expect(marks(initial('undo'))).toBe('now todo todo todo');
+    expect(rail(initial('undo')).map((r) => r.name)).toEqual(['Backup', 'Remove Glassworks', 'Recovery', 'Restore', 'Done']);
+    expect(marks(initial('undo'))).toBe('now todo todo todo todo');
+    expect(marks(reduce(initial('undo'), { type: 'go', screen: 'undo-remove', flow: 'undo' }))).toBe('done now todo todo todo');
+    expect(marks(reduce(initial('undo'), { type: 'go', screen: 'connect', flow: 'undo' }))).toBe('done done now todo todo');
   });
 
   it('sets the stack layer by layer', () => {
@@ -81,6 +89,24 @@ describe('wizard state', () => {
     ]);
     s = reduce(s, progress(0.98, 'verify'));
     expect(marks().slice(-2)).toEqual(['✓ Write the new software and check every write', '● Restart the panel']);
+  });
+
+  it('keeps a writing loader connect step (overall <= 0.05, phase flash) on the loader row without bouncing', () => {
+    const undo = run(initial('undo'), { type: 'start', flow: 'undo', now: 0 }, progress(0.03, 'flash'));
+    expect(undo.touched).toBe(true);
+    expect(firingSteps(undo, 'Wall Display XL').map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
+      '✓ Find your Wall Display XL',
+      '● Start the temporary installer',
+      '· Restore and verify your original software',
+      '· Restart the panel',
+    ]);
+    const install = run(initial(), { type: 'start', flow: 'install', now: 0 }, progress(0.03, 'flash'));
+    expect(install.touched).toBe(true);
+    expect(firingSteps(install, 'Wall Display XL').slice(0, 3).map((m) => `${m.done ? '✓' : m.reached ? '●' : '·'} ${m.text}`)).toEqual([
+      '✓ Find your Wall Display XL',
+      '● Start the installer in its memory',
+      '· Back up your original software and check the copy',
+    ]);
   });
 
   it('estimates the time left only once there is enough to go on', () => {

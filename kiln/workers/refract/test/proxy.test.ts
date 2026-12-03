@@ -419,6 +419,57 @@ describe('when the release changed or GitHub fails', () => {
     expect(await res.text()).toBe(`GitHub answered ${status}\n`);
   });
 
+  it('answers 503 with Retry-After when GitHub rate-limits (429) and the API fallback is also unavailable', async () => {
+    releases = (req) => {
+      const host = new URL(req.url).host;
+      if (host === 'github.com') return new MfResponse('too many', { status: 429, headers: { 'Retry-After': '42' } });
+      if (host === 'api.github.com') return new MfResponse('rate limited', { status: 403 });
+      return undefined;
+    };
+    const res = await get(SUMS);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('42');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(KILN);
+    expect(await res.text()).toBe('GitHub answered 429\n');
+  });
+
+  it.each([undefined, '0', 'soon'])('defaults Retry-After to 15 s on GitHub 429 when GitHub sends %j', async (ra) => {
+    releases = (req) => {
+      const host = new URL(req.url).host;
+      if (host === 'github.com') return new MfResponse('too many', { status: 429, headers: ra !== undefined ? { 'Retry-After': ra } : {} });
+      if (host === 'api.github.com') return new MfResponse('rate limited', { status: 429 });
+      return undefined;
+    };
+    const res = await get(SUMS);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('15');
+    expect(await res.text()).toBe('GitHub answered 429\n');
+  });
+
+  it('answers 503 with Retry-After when GitHub answers 503 with a valid Retry-After, or when the file host answers 429', async () => {
+    releases = () => new MfResponse('busy', { status: 503, headers: { 'Retry-After': '25' } });
+    let res = await get(SUMS);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('25');
+    expect(await res.text()).toBe('GitHub answered 503\n');
+
+    releases = (req) => (new URL(req.url).host === 'release-assets.githubusercontent.com'
+      ? new MfResponse('slow down', { status: 429, headers: { 'Retry-After': '20' } })
+      : undefined);
+    res = await get(SUMS);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('20');
+    expect(await res.text()).toBe('GitHub answered 429\n');
+  });
+
+  it('answers 503 with Retry-After when raw.githubusercontent.com answers 429', async () => {
+    raw = () => new MfResponse('slow down', { status: 429, headers: { 'Retry-After': '30' } });
+    const res = await get(KEY);
+    expect(res.status).toBe(503);
+    expect(res.headers.get('Retry-After')).toBe('30');
+    expect(await res.text()).toBe('GitHub answered 429\n');
+  });
+
   it("answers 502 when GitHub can't be reached", async () => {
     const down = worker({ node: (_req: IncomingMessage, res: ServerResponse) => res.socket?.destroy() });
     try {
@@ -757,5 +808,233 @@ describe("Glassworks' own release files (releases.json)", () => {
     const index = (await (await get('')).json()) as { releases: { url: string; lines: unknown } };
     expect(index.releases.url).toBe('https://refract.glassworks.dev/glassworks/<tag>/<name>');
     expect(index.releases.lines).toEqual(lines.lines);
+  });
+});
+
+/** Builds a realistic signed release-assets redirect URL with `se` and/or `jwt` `exp`. */
+function signedRedirect(name: string, o: { seMs?: number; expMs?: number; tag?: string } = {}): string {
+  const u = new URL(`https://release-assets.githubusercontent.com/fake/${name}`);
+  if (o.tag) u.searchParams.set('v', o.tag);
+  if (o.seMs !== undefined) u.searchParams.set('se', new Date(o.seMs).toISOString());
+  if (o.expMs !== undefined) {
+    const b64 = (x: unknown) => Buffer.from(JSON.stringify(x)).toString('base64url');
+    u.searchParams.set('jwt', `${b64({ typ: 'JWT', alg: 'HS256' })}.${b64({ exp: Math.floor(o.expMs / 1000) })}.sig`);
+  }
+  return u.href;
+}
+
+describe('GitHub 429 fallback (api.github.com) and signed redirect reuse', () => {
+  it('falls back to api.github.com when github.com answers 429, streams a Range, and sends no cache', async () => {
+    const reqs: MfRequest[] = [];
+    const iso = worker(async (req: MfRequest) => {
+      reqs.push(req);
+      const u = new URL(req.url);
+      if (u.host === 'github.com') return new MfResponse('rate limited', { status: 429, headers: { 'Retry-After': '60' } });
+      if (u.host === 'api.github.com' && u.pathname === '/repos/git-nimrod/glass-panes/releases/tags/mirror-android-2') {
+        return new MfResponse(JSON.stringify({ assets: [{ id: 12345, name: 'system.img' }, { id: 12346, name: 'SHA256SUMS' }] }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (u.host === 'api.github.com' && u.pathname === '/repos/git-nimrod/glass-panes/releases/assets/12345') {
+        expect(req.headers.get('Accept')).toBe('application/octet-stream');
+        return new MfResponse(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/fake/system.img?sig=api' } });
+      }
+      return github(req);
+    });
+    await iso.ready;
+    try {
+      const res = await get(IMG, { headers: { Range: 'bytes=850905800-' } }, iso);
+      expect(res.status).toBe(206);
+      expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...pick(pattern, 850905800, 850905807)]);
+      expect(reqs.map((r) => new URL(r.url).host)).toEqual([
+        'github.com',
+        'api.github.com',
+        'api.github.com',
+        'release-assets.githubusercontent.com',
+      ]);
+      for (const r of reqs) expect(r.cf).toMatchObject({ cacheLevel: 'bypass', cacheControl: 'no-store' });
+    } finally {
+      await iso.dispose();
+    }
+  });
+
+  it('sends GITHUB_TOKEN only to api.github.com, never to github.com or the file host, and falls back unauthenticated on 401', async () => {
+    const auths: [string, string | null][] = [];
+    let rejectToken = false;
+    const iso = worker(async (req: MfRequest) => {
+      const u = new URL(req.url);
+      auths.push([u.host, req.headers.get('Authorization')]);
+      if (u.host === 'github.com') return new MfResponse('rate limited', { status: 429 });
+      if (u.host === 'api.github.com') {
+        if (rejectToken && req.headers.get('Authorization')) return new MfResponse('Bad credentials', { status: 401 });
+        if (u.pathname.endsWith('/tags/mirror-android-2')) {
+          return new MfResponse(JSON.stringify({ assets: [{ id: 99, name: 'SHA256SUMS' }] }), { headers: { 'Content-Type': 'application/json' } });
+        }
+        if (u.pathname.endsWith('/assets/99')) {
+          return new MfResponse(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/fake/SHA256SUMS?sig=t' } });
+        }
+      }
+      return github(req);
+    }, { ...config.vars, UPSTREAM_TIMEOUT_MS: String(TIMEOUT_MS), GITHUB_TOKEN: 'ghp_testtoken' });
+    await iso.ready;
+    try {
+      let res = await get(SUMS, {}, iso);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(SUMS_TEXT);
+      expect(auths).toEqual([
+        ['github.com', null],
+        ['api.github.com', 'Bearer ghp_testtoken'],
+        ['api.github.com', 'Bearer ghp_testtoken'],
+        ['release-assets.githubusercontent.com', null],
+      ]);
+
+      // Once rejected with 401, the isolate retries unauthenticated and stops sending the token on later calls
+      auths.length = 0;
+      rejectToken = true;
+      res = await get(SUMS, {}, iso);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(SUMS_TEXT);
+      expect(auths).toEqual([
+        ['github.com', null],
+        ['api.github.com', 'Bearer ghp_testtoken'],
+        ['api.github.com', null],
+        ['release-assets.githubusercontent.com', null],
+      ]);
+
+      auths.length = 0;
+      res = await get(SUMS, {}, iso);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(SUMS_TEXT);
+      expect(auths).toEqual([
+        ['github.com', null],
+        ['api.github.com', null],
+        ['release-assets.githubusercontent.com', null],
+      ]);
+    } finally {
+      await iso.dispose();
+    }
+  });
+
+  it('refuses an untrusted redirect returned by api.github.com with 502 without fetching it', async () => {
+    const hosts: string[] = [];
+    const iso = worker(async (req: MfRequest) => {
+      const u = new URL(req.url);
+      hosts.push(u.host);
+      if (u.host === 'github.com') return new MfResponse('rate limited', { status: 429 });
+      if (u.host === 'api.github.com' && u.pathname.endsWith('/tags/mirror-android-2')) {
+        return new MfResponse(JSON.stringify({ assets: [{ id: 77, name: 'SHA256SUMS' }] }), { headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.host === 'api.github.com' && u.pathname.endsWith('/assets/77')) {
+        return new MfResponse(null, { status: 302, headers: { Location: 'https://evil.example/SHA256SUMS' } });
+      }
+      return github(req);
+    });
+    await iso.ready;
+    try {
+      const res = await get(SUMS, {}, iso);
+      expect(res.status).toBe(502);
+      expect(await res.text()).toContain("isn't GitHub's file host");
+      expect(hosts).not.toContain('evil.example');
+    } finally {
+      await iso.dispose();
+    }
+  });
+
+  it('re-fetches the tag if a remembered asset ID returns 404 on a later API fallback', async () => {
+    let currentId = 100;
+    const paths: string[] = [];
+    const iso = worker(async (req: MfRequest) => {
+      const u = new URL(req.url);
+      paths.push(u.pathname);
+      if (u.host === 'github.com') return new MfResponse('rate limited', { status: 429 });
+      if (u.host === 'api.github.com' && u.pathname.endsWith('/tags/mirror-android-2')) {
+        return new MfResponse(JSON.stringify({ assets: [{ id: currentId, name: 'SHA256SUMS' }] }), { headers: { 'Content-Type': 'application/json' } });
+      }
+      if (u.host === 'api.github.com' && u.pathname.endsWith(`/assets/${currentId}`)) {
+        return new MfResponse(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/fake/SHA256SUMS?sig=ok' } });
+      }
+      if (u.host === 'api.github.com') return new MfResponse('Not Found', { status: 404 });
+      return github(req);
+    });
+    await iso.ready;
+    try {
+      expect((await get(SUMS, {}, iso)).status).toBe(200);
+      currentId = 200;
+      paths.length = 0;
+      const res = await get(SUMS, {}, iso);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(SUMS_TEXT);
+      expect(paths).toContain('/repos/git-nimrod/glass-panes/releases/assets/100');
+      expect(paths).toContain('/repos/git-nimrod/glass-panes/releases/tags/mirror-android-2');
+      expect(paths).toContain('/repos/git-nimrod/glass-panes/releases/assets/200');
+    } finally {
+      await iso.dispose();
+    }
+  });
+
+  it('reuses a signed file-host redirect in isolate memory so resumes skip github.com, and re-resolves on 403', async () => {
+    const hosts: string[] = [];
+    let staleTag: string | undefined;
+    let redirectTag = 'v1';
+    const iso = worker(async (req: MfRequest) => {
+      const u = new URL(req.url);
+      hosts.push(u.host);
+      if (u.host === 'github.com') {
+        const future = Date.now() + 30 * 60_000;
+        return new MfResponse(null, { status: 302, headers: { Location: signedRedirect('system.img', { seMs: future, expMs: future, tag: redirectTag }) } });
+      }
+      if (u.host === 'release-assets.githubusercontent.com' && staleTag && u.searchParams.get('v') === staleTag) {
+        return new MfResponse('expired', { status: 403 });
+      }
+      return github(req);
+    });
+    await iso.ready;
+    try {
+      // First request resolves through github.com and remembers the signed URL
+      let res = await get(IMG, { headers: { Range: 'bytes=0-7' } }, iso);
+      expect(res.status).toBe(206);
+      expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...pick(pattern, 0, 7)]);
+      expect(hosts).toEqual(['github.com', 'release-assets.githubusercontent.com']);
+
+      // Resume skips github.com completely
+      hosts.length = 0;
+      res = await get(IMG, { headers: { Range: 'bytes=850905800-' } }, iso);
+      expect(res.status).toBe(206);
+      expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...pick(pattern, 850905800, 850905807)]);
+      expect(hosts).toEqual(['release-assets.githubusercontent.com']);
+
+      // If the remembered signed URL starts answering 403, Refract drops it and re-resolves via github.com
+      staleTag = 'v1';
+      redirectTag = 'v2';
+      hosts.length = 0;
+      res = await get(IMG, { headers: { Range: 'bytes=850905800-' } }, iso);
+      expect(res.status).toBe(206);
+      expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...pick(pattern, 850905800, 850905807)]);
+      expect(hosts).toEqual(['release-assets.githubusercontent.com', 'github.com', 'release-assets.githubusercontent.com']);
+    } finally {
+      await iso.dispose();
+    }
+  });
+
+  it('does not cache a signed redirect whose JWT exp is within the 60 s margin even if se is far away', async () => {
+    const hosts: string[] = [];
+    const iso = worker(async (req: MfRequest) => {
+      const u = new URL(req.url);
+      hosts.push(u.host);
+      if (u.host === 'github.com') {
+        const loc = signedRedirect('SHA256SUMS', { seMs: Date.now() + 60 * 60_000, expMs: Date.now() + 30_000 });
+        return new MfResponse(null, { status: 302, headers: { Location: loc } });
+      }
+      return github(req);
+    });
+    await iso.ready;
+    try {
+      expect((await get(SUMS, {}, iso)).status).toBe(200);
+      hosts.length = 0;
+      expect((await get(SUMS, {}, iso)).status).toBe(200);
+      expect(hosts).toEqual(['github.com', 'release-assets.githubusercontent.com']);
+    } finally {
+      await iso.dispose();
+    }
   });
 });

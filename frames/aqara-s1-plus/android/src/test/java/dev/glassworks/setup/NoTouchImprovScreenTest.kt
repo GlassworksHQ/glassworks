@@ -58,7 +58,7 @@ class NoTouchImprovScreenTest {
         val s = screen(open, Input.NONE) { TestFrames.mirror(it) }
         val t = texts(s)
         assertTrue(t.toString(), "Send Wi-Fi from a phone" in t)
-        assertTrue(t.toString(), "Open Home Assistant or improv-wifi.com on your phone to send the Wi-Fi." in t)
+        assertTrue(t.toString(), "Open Home Assistant (Settings → Devices & services) or improv-wifi.com on your phone to send your Wi-Fi." in t)
         assertTrue(t.toString(), "Bluetooth setup · open for 5:00" in t)
         assertFalse(t.toString(), t.any { it == "Allow" || it == "Stop" || it == "Not now" })
     }

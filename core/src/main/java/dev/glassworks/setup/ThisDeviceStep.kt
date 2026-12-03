@@ -136,16 +136,16 @@ class ThisDeviceStep(
         const val TITLE = "This device"
         const val TITLE_TEXT = "Set up this device"
         const val HOME = "Home screen"
-        const val HOME_ON = "On: Glassworks is the default Home app"
-        const val HOME_OFF = "Off: Glassworks isn't the default Home app"
-        const val NO_HOME = "Android didn't open it: search its Settings for “Home”"
+        const val HOME_ON = "Glassworks is your default Home app."
+        const val HOME_OFF = "Set Glassworks as your default Home app so it opens at startup."
+        const val NO_HOME = "Couldn't open Home settings automatically. Search Android Settings for “Home”."
         const val SCREEN = "Turn the screen off"
-        const val SCREEN_ON = "On: Glassworks can turn the screen off when idle. Turn this off before uninstalling."
-        const val SCREEN_OFF = "Allows Glassworks to turn the screen off when idle (Android calls this device admin). " +
+        const val SCREEN_ON = "Glassworks can turn the screen off when idle. Turn this off before uninstalling."
+        const val SCREEN_OFF = "Lets Glassworks turn the screen off when idle (Android calls this device admin). " +
             "Turn this off before uninstalling."
-        const val NO_ADMIN = "Android didn't open it: search its Settings for “Device admin”"
-        const val MAKE_HOME = "Make it the home screen"
-        const val ALLOW_SCREEN_OFF = "Let it turn the screen off"
+        const val NO_ADMIN = "Couldn't open Device admin settings automatically. Search Android Settings for “Device admin”."
+        const val MAKE_HOME = "Set as home screen"
+        const val ALLOW_SCREEN_OFF = "Allow screen off"
         /** What Android's "Activate device admin app?" dialog says Glassworks wants it for (`EXTRA_ADD_EXPLANATION`). */
         const val ADMIN_EXPLANATION = "Glassworks turns the screen off when the panel is idle or when Home Assistant " +
             "turns it off. If you set a screen lock, Android locks the device too. Turn this off before uninstalling Glassworks."

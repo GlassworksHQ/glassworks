@@ -27,7 +27,7 @@ const KILN_STAGES = [
   {
     num: "01",
     title: "Backup",
-    detail: "Saves your stock firmware to your computer before a single byte changes on panels that support it. (The Mirror's Glassworks image replaces lululemon's software with no stock backup, while its experimental install on the stock software saves a restore point first.)",
+    detail: "Saves your stock firmware to your computer before a single byte changes on panels that support it. (The Mirror's Glassworks image replaces lululemon's software with no stock backup, while its install on the stock software saves a restore point first.)",
   },
   {
     num: "02",
