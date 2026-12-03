@@ -22,10 +22,14 @@ interface LockAsset {
 }
 
 interface RecipeProbe {
-  /** Assets actually requested by recipe.patchBoot() at runtime (real overlay assembly runs). */
+  /** Assets actually requested by recipe.patchBoot() with branding disabled (real overlay assembly runs). */
   patchBootAssets: string[];
+  /** Extra assets requested by recipe.patchBoot() when branding is enabled (e.g. bootanimation, splash). */
+  brandedPatchBootAssets?: string[];
   /** Assets declared in recipe.fel.installAssets, if the recipe prefetches them before writing. */
   installAssets?: string[];
+  /** Assets declared in recipe.fel.brandingAssets, if the recipe prefetches them for branded installs. */
+  brandingAssets?: string[];
   /** Assets declared in recipe.fel.loader, installAssets, and brandingAssets; excludes optionalInstallAssets. */
   declaredAssets: string[];
   /** Non-null if overlay assembly threw (e.g. frameAgentOverlay refusing a missing verifier/key). */
@@ -143,9 +147,10 @@ const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
 /** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
 const EXPECTED_POST_OVERLAY_STOP = /^Magisk APK has no lib\/[^/]+\/libmagiskinit\.so$|not an Android boot image/;
 
-/** Run a wizard recipe's real patchBoot() with a spy asset() loader to observe the exact assets it requests and verify overlay assembly. */
+/** Run a wizard recipe's real patchBoot() with both branding=false and branding=true to observe every requested asset and verify overlay assembly. */
 async function probeWizardRecipe(
   entry: Extract<Awaited<ReturnType<NonNullable<(typeof KILN)[string]>>>, { kind: 'wizard' }>,
+  stagedNames: Set<string>,
   repoFiles: Map<string, string>,
   locked: Map<string, LockAsset>,
 ): Promise<RecipeProbe> {
@@ -156,37 +161,47 @@ async function probeWizardRecipe(
     ...(fel.installAssets ?? []),
     ...(fel.brandingAssets ?? []),
   ];
-  const requested: string[] = [];
   let overlayError: string | undefined;
-  try {
-    await recipe.patchBoot({
-      backup: new Map([['boot', new Uint8Array(64)]]),
-      asset: async (name: string) => {
-        requested.push(name);
-        if (name === 'magisk') return STUB_MAGISK_APK;
-        const rel = repoFiles.get(name);
-        if (rel && existsSync(join(REPO, rel))) return new Uint8Array(readFileSync(join(REPO, rel)));
-        const lock = locked.get(name);
-        if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
-          return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
-        }
-        return elfStub(EM_ARM, `stub:${name}`);
-      },
-      hasAsset: async () => false,
-      adbPublicKey: 'QAAAAtestkey test@kiln',
-      branding: false,
-      log: () => {},
-    } as never);
-    overlayError = 'recipe.patchBoot() returned without reaching boot patching';
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (!EXPECTED_POST_OVERLAY_STOP.test(msg)) {
-      overlayError = msg;
+
+  const runOnce = async (branding: boolean): Promise<string[]> => {
+    const requested: string[] = [];
+    try {
+      await recipe.patchBoot({
+        backup: new Map([['boot', new Uint8Array(64)]]),
+        asset: async (name: string) => {
+          requested.push(name);
+          if (name === 'magisk') return STUB_MAGISK_APK;
+          const rel = repoFiles.get(name);
+          if (rel && existsSync(join(REPO, rel))) return new Uint8Array(readFileSync(join(REPO, rel)));
+          const lock = locked.get(name);
+          if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
+            return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
+          }
+          return elfStub(EM_ARM, `stub:${name}`);
+        },
+        hasAsset: async (name: string) => branding && stagedNames.has(name),
+        adbPublicKey: 'QAAAAtestkey test@kiln',
+        branding,
+        log: () => {},
+      } as never);
+      if (!overlayError) overlayError = `recipe.patchBoot(branding=${branding}) returned without reaching boot patching`;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (!EXPECTED_POST_OVERLAY_STOP.test(msg) && !overlayError) {
+        overlayError = msg;
+      }
     }
-  }
+    return [...new Set(requested)];
+  };
+
+  const unbranded = await runOnce(false);
+  const branded = await runOnce(true);
+  const unbrandedSet = new Set(unbranded);
   return {
-    patchBootAssets: [...new Set(requested)],
+    patchBootAssets: unbranded,
+    brandedPatchBootAssets: branded.filter((a) => !unbrandedSet.has(a)),
     installAssets: fel.installAssets ? [...fel.installAssets] : undefined,
+    brandingAssets: fel.brandingAssets ? [...fel.brandingAssets] : undefined,
     declaredAssets: [...new Set(declaredAssets)],
     overlayError,
   };
@@ -201,16 +216,25 @@ export function frameUpdateProblems(input: FrameCheckInput): string[] {
   const hasSignedRelease = design.release?.frame?.bundle === 'signed';
   const hasRcBundleService = rcText !== undefined && INSTALLS_BUNDLES.test(rcText);
 
-  // Every asset declared or requested by a wizard recipe must be staged by stage-assets.mjs.
+  // Every asset declared or requested by a wizard recipe (both unbranded and branded) must be staged by stage-assets.mjs.
   if (recipe) {
     if (recipe.overlayError) out.push(`${id}: recipe.patchBoot() overlay assembly failed: ${recipe.overlayError}`);
-    for (const asset of new Set([...recipe.declaredAssets, ...recipe.patchBootAssets])) {
+    const allUsed = new Set([
+      ...recipe.declaredAssets,
+      ...recipe.patchBootAssets,
+      ...(recipe.brandedPatchBootAssets ?? []),
+    ]);
+    for (const asset of allUsed) {
       if (!stagedNames.has(asset)) out.push(`${id}: Kiln recipe uses '${asset}', which kiln/scripts/stage-assets.mjs does not stage`);
     }
     if (recipe.installAssets) {
       const prefetched = new Set(recipe.installAssets);
       for (const asset of recipe.patchBootAssets) {
         if (!prefetched.has(asset)) out.push(`${id}: recipe.patchBoot() requests '${asset}', which is missing from recipe.fel.installAssets`);
+      }
+      const prefetchedBranded = new Set([...recipe.installAssets, ...(recipe.brandingAssets ?? [])]);
+      for (const asset of recipe.brandedPatchBootAssets ?? []) {
+        if (!prefetchedBranded.has(asset)) out.push(`${id}: recipe.patchBoot(branding=true) requests '${asset}', which is missing from recipe.fel.brandingAssets`);
       }
     }
   }
@@ -300,7 +324,7 @@ describe('cross-layer frame-update contract', () => {
     if (KILN[id]) {
       const entry = await KILN[id]!();
       if (entry.kind === 'wizard') {
-        recipe = await probeWizardRecipe(entry, repoFiles, locked);
+        recipe = await probeWizardRecipe(entry, stagedNames, repoFiles, locked);
       }
     }
     expect(frameUpdateProblems({

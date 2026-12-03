@@ -158,7 +158,8 @@ class TheRepoFrames(unittest.TestCase):
             self.assertTrue(os.access(script, os.X_OK), f'{fid}: {fr["script"]} is not executable')
             self.assertTrue((ROOT / fr['changelog']).is_file(), f'{fid}: missing {fr["changelog"]}')
             if fr.get('keyring'):
-                raw = (ROOT / fr['keyring']).read_text()
+                with (ROOT / fr['keyring']).open(encoding='utf-8', newline='') as f:
+                    raw = f.read()
                 self.assertNotIn('\r', raw, f'{fid}: CRLF in {fr["keyring"]}')
                 lines = raw.splitlines()
                 self.assertTrue(1 <= len(lines) <= 4, f'{fid}: {fr["keyring"]} must have 1 to 4 lines')
