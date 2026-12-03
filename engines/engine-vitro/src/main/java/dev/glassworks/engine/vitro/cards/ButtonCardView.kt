@@ -365,18 +365,18 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             }
         } ?: run { tv.background = null }
         val pad = sides(decls["padding"]?.let { ButtonCardCss.box(it.value) } ?: ZERO_BOX, decls, "padding", vars)
-        // `line-height: normal` as Chrome lays a line out: its ascent and descent each rounded to a CSS px (16.8 px
-        // Roboto is a 20 px line), the baseline at the rounded ascent. Android's line is the unrounded sum.
+        // ha-card's `line-height: normal` as GeckoView, the panels' engine, lays the line out ([CssLineBoxSpan.normalLine]):
+        // 16.8 px Roboto at 1.5x is a 33 device px line (22 CSS px), its 31 px of ascent and descent centered in it, where
+        // Blink's line, which rounds the ascent and descent to CSS px, is 20 CSS px. TextView's own line is the 31.
         var extraTop = 0
         var extraBottom = 0
         if (st.lineHeight == null || st.lineHeight.trim() == "normal") {
             val fm = tv.paint.fontMetrics
-            val asc = Math.round(-fm.ascent / ctx.dp).toFloat()
-            val desc = Math.round(fm.descent / ctx.dp).toFloat()
+            val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize).let { it[0].roundToInt() to it[1] }
             // Against the integer metrics the TextView lays its line out with.
             val fmi = tv.paint.fontMetricsInt
-            extraTop = (asc * ctx.dp).roundToInt() + fmi.ascent
-            extraBottom = ((asc + desc) * ctx.dp).roundToInt() - (fmi.descent - fmi.ascent) - extraTop
+            extraTop = above.roundToInt() + fmi.ascent
+            extraBottom = line - (fmi.descent - fmi.ascent) - extraTop
         }
         tv.setPadding(px(pad[3].px(0f, sp)), px(pad[0].px(0f, sp)) + extraTop, px(pad[1].px(0f, sp)), px(pad[2].px(0f, sp)) + extraBottom)
     }

@@ -8664,7 +8664,9 @@ No case was a reference bug (d).
   worth (for example `icon-name-size` at w672: HA 127.07, Vitro 124.67). Fails the 2 px size gate at w324 or w672, and the
   25 px icon of `states-size` lands a device px off (ink 17 to 21%). Read from the dumps only. Likely files:
   `ButtonCardView.kt` (`onMeasure`, `cardPadding`), `ButtonCardGrid.kt`, and button-card 7.1.1's `styles.ts`
-  (`ha-card { line-height: normal }`, `#img-cell`, the vertical layout's grid rows).
+  (`ha-card { line-height: normal }`, `#img-cell`, the vertical layout's grid rows). [Traced and fixed
+  below](#native-button-cards-height-geckoviews-line-and-padding-2026-12-02): the borders were never the
+  difference, the name's line was.
 - **card_mod `border-left` on built-in cards** (three cases, all four widths): `ha-card { border-left: 4px solid … }`.
   Built-in cards stay native for card_mod they can't draw (`CardCompat`: "the island can't draw built-in cards yet"),
   and `border-left` isn't in `CARD_PROPERTIES`, so Vitro draws the theme's 1 px border on every side. HA's content
@@ -8715,3 +8717,143 @@ to `lib/emulator.mjs`, reverted after), as earlier runs here did.
 | A separator's long name clips in 90 of 150 px with no ellipsis; the line keeps 14 px from the end | `BubbleCardTest.aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt` (native graphics) |
 | The island page defines `wa-tooltip` with a shadow root and no slot | `VitroEngineTest.islandHtmlShimsTheHaElementsUpstreamCardsUse` |
 | Markdown's own tests with cumulative line boxes | `MarkdownEngineTest`, `MarkdownInPlaceTest`, `MarkdownSvgDrawTest` |
+
+## Native button-card's height: GeckoView's line and padding (2026-12-02)
+
+### Question
+
+[Batch 8's triage](#whats-left-c) left six native button-card cases failing the device run's size gate
+(`x-census-button-card-blank`, `-icon-name-size`, `-legacy-action-style-list`, `-legacy-style`, `-select-highlight`,
+`-states-size`): Vitro's card was 1.5 to 2.7 CSS px shorter than HA's at every width, and the triage read three causes
+off the dumps: a 20.67 px name, padding rounded down to whole device px, and a total that held one border. What exactly
+does GeckoView make the card, and which of those is real?
+
+### How we got here
+
+The triage's decomposition didn't add up once the dumps were read at every width. It took HA's border as 1 CSS px each
+way, but GeckoView snaps a 1 CSS px border to whole device px: 60 app units over the 40 a device px holds at 1.5x is
+1 device px, which `CardSurface.borderPx` already models and Vitro already drew on both sides. With 1 device px each
+way, HA's four heights for `icon-name-size` (CI run 47030787609, shard 4, batch `b148a`, `web.json`, **verified**) fall
+into place, in device px:
+
+| Width (CSS px) | HA's card | Padding, 2 × 4% in app units | Borders | Icon | What's left: the name's line |
+|---|---|---|---|---|---|
+| 150 | 128.00 | 2 × 9.0 (360 AU) | 2 | 75 | 33.0 |
+| 324 | 148.85 | 2 × 19.425 (777 AU, from 777.6) | 2 | 75 | 33.0 |
+| 497.8 | 169.70 | 2 × 29.85 (1194 AU, from 1194.72) | 2 | 75 | 33.0 |
+| 672 | 190.60 | 2 × 40.3 (1612 AU, from 1612.8) | 2 | 75 | 33.0 |
+
+The line is 33 device px at every width, and the padding is 4% of the width in app units floored to one, unrounded in
+device px. The other five cases fit the same sum (`legacy-style` at 150: 18 + 2 + an 89.2 px icon, 40% of the 148.67 px
+content box inside the borders, + 33 = 142.2). The name's position confirms the line: HA's text box (the 24 px ascent
+and 7 px descent, Roboto's rounded out, 31 px) starts 1 px under the name row's top and ends 1 px over the content's
+bottom, so it's centered in a 33 px line.
+
+33 px is what `CssLineBoxSpan.normalLine` already gives for 16.8 px Roboto at 1.5x (25.2 px: ascent 24 and descent 7
+rounded out, Android's Roboto typo line of 2701/2048 em is 33.2, rounded to 33). Vitro's button-card didn't use it. Its
+`setText` laid `line-height: normal` out as Blink does, ascent and descent each rounded to a CSS px (16 + 4 = 20 CSS
+px, 30 device px), which is what the Chromium references of the host harness show, and what the code's comment said
+it was for. The 20.67 px the triage read was the text box, not the line. So Vitro's card was 3 px short on the line and
+up to 0.6 px short on the padding (40.3 rounded to 40 on each side), and nothing was missing from the borders.
+
+HA's page draws its frontend's own Roboto web font (`static/fonts/roboto/Roboto-Regular.woff2`), whose tables are hhea
+1900/−500/0 and OS/2 typo 1536/−512/102 with no USE_TYPO_METRICS (read with fontTools, 2026-12-02, **read**). Taken at
+its own tables, `normalLine` would make that a 31 px line. GeckoView's 33 is what Android's system Roboto (typo
+2146/−555/0) gives instead. Why GeckoView's line follows the system face's typo metrics rather than the web font's
+isn't read (**untested**); the model matches the measurement, which is what matters here.
+
+### The fix
+
+| Part | Before | After |
+|---|---|---|
+| The name, state, label and custom fields with `line-height: normal` | Blink's line: ascent and descent rounded to CSS px (30 device px for 16.8 px at 1.5x) | GeckoView's line from `CssLineBoxSpan.normalLine` (33), the TextView's 31 px line centered in it with padding |
+| The card's padding | Each side `round(4% × width)` in device px | `ButtonCardView.geckoPaddingPx`: in app units, a percentage floored to one; `snapSides` rounds the top once and gives the bottom what rounding both adds (40.3 + 40.3 is 40 above, 41 below) |
+| Borders | 1 device px each way | Unchanged: already GeckoView's |
+
+The two parts are separate commits on `edu/vitro-b8-button-height`: the padding first, which leaves the host harness
+as it was, then the line, which is what the device needs and what the host's Chromium references disagree with (below).
+
+### Result
+
+Predicted from the CI dumps (Vitro's old height, plus 3 px of line and the padding's new rounding; the device run
+itself is **untested** here, since this machine runs no emulator), in device px:
+
+| Case | HA | Vitro before | Vitro after |
+|---|---|---|---|
+| `icon-name-size` | 128.0, 148.85, 169.7, 190.6 | 125, 145, 167, 187 | 128, 149, 170, 191 |
+| `legacy-style`, `select-highlight` | 142.2, 267.45, 392.58, 518.0 | 139, 264, 390, 514 | 142, 268, 393, 518 |
+| `legacy-action-style-list` | 209.1, 412.65, 615.98, 819.8 | 206, 409, 613, 816 | 209, 413, 616, 820 |
+| `states-size` | 90.5, 111.35, 132.2, 153.1 | 88, 108, 130, 150 | 91, 112, 133, 154 |
+| `card-color-icon`, `card-color-state-no-name` (no name; passing) | 109.2, 234.45, 359.57, 485.0 | 109, 234, 360, 484 | 109, 235, 360, 485 |
+
+Every case is within 0.9 device px (0.6 CSS px) of HA's height, where the six were 2.2 to 4 device px short. What's
+left is `states-size`'s 25 px icon: GeckoView keeps it 37.5 device px tall, and Vitro's grid rows are whole px, so the
+card is 0.5 to 0.9 px taller than HA's. Its ink failures at w150 and w498 (17 to 21%) came from the name sitting 3 px
+high under the icon, which the line fixes. Whether that clears them is the device run's call (**untested**).
+
+The host harness over every button-card case (`GW_VITRO_ISLAND_E2E=1`, S1, 2026-12-02, **verified**):
+
+| Case | Before (f02e12a9b) | The padding alone | The padding and the line |
+|---|---|---|---|
+| `button-card-blank` | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) | regression, Δ2.08 (139.3 / 141.3) |
+| `button-card-card-color-icon` | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) |
+| `button-card-card-color-state-no-name` | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) | match, Δ0.52 (241.2 / 240.7) |
+| `button-card-icon-name-size` | match, Δ0.67 (112 / 111.3) | match, Δ0.67 (112 / 111.3) | match, Δ1.33 (112 / 113.3) |
+| `button-card-js-card-styles` | match, Δ0.00 (56 / 56) | match, Δ0.00 (56 / 56) | match, Δ0.00 (56 / 56) |
+| `button-card-js-custom-field-html` | match, Δ0.00 (20 / 20) | match, Δ0.00 (20 / 20) | match, Δ0.00 (20 / 20) |
+| `button-card-js-icon-styles-tooltip` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-js-state-cardmod` | match, Δ0.00 (60 / 60) | match, Δ0.00 (60 / 60) | match, Δ0.00 (60 / 60) |
+| `button-card-legacy-action-style-list` | match, Δ0.08 (410.6 / 410.7) | match, Δ0.08 (410.6 / 410.7) | regression, Δ2.08 (410.6 / 412.7) |
+| `button-card-legacy-style` | match, Δ0.52 (261.2 / 260.7) | match, Δ0.52 (261.2 / 260.7) | match, Δ1.48 (261.2 / 262.7) |
+| `button-card-nav-icon-styles` | match, Δ0.67 (50 / 49.3) | match, Δ0.67 (50 / 49.3) | match, Δ0.67 (50 / 49.3) |
+| `button-card-picture-background` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-picture-background-no-name` | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) | match, Δ0.14 (261.2 / 261.3) |
+| `button-card-select-highlight` | match, Δ0.52 (261.2 / 260.7) | match, Δ0.52 (261.2 / 260.7) | match, Δ1.48 (261.2 / 262.7) |
+| `button-card-states-size` | match, Δ0.33 (87 / 86.7) | match, Δ0.33 (87 / 86.7) | match, Δ1.67 (87 / 88.7) |
+| `button-card-template-header` | match, Δ0.67 (42 / 41.3) | match, Δ0.67 (42 / 41.3) | match, Δ0.67 (42 / 41.3) |
+| `button-card-template-name-state` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+| `button-card-template-name-state-states` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+| `horizontal-stack-button-card-picture-background` | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) | match, Δ0.08 (139.3 / 139.3) |
+| `horizontal-stack-button-card-template-name-state` | match, Δ0.00 (24 / 24) | match, Δ0.67 (24 / 23.3) | match, Δ2.00 (24 / 26) |
+
+Each cell: status, bounds Δ, and HA's and Vitro's card heights, CSS px. In all: 20 match before; 20 with the
+padding alone; 18 and 2 regressions with the line.
+
+The host's references are Chromium, whose `line-height: normal` line for 16.8 px Roboto is 20 CSS px where GeckoView's
+is 22. A card with a name now stands about 1.3 to 2.1 CSS px taller than Chromium's card, and two cases cross the
+host's 2 px bounds gate by 0.08 px: `blank` and `legacy-action-style-list`. That's the same engine difference
+`markdown-basic`'s baseline entry records for its headings, and Vitro follows GeckoView there on purpose. No gate was
+widened and no baseline, open or known entry was added, so the host harness fails on those two cases until someone
+decides how the host should treat GeckoView's line (see What's left).
+
+### What's left
+
+- **The host harness on `x-census-button-card-blank` and `-legacy-action-style-list`**: bounds Δ2.08 and Δ2.08 against
+  the 2.0 gate, both from GeckoView's 22 px name line against Chromium's 20. The three template cases with a 14 px name
+  sit at exactly 2.0 for the same reason (GeckoView's 28 device px line against Chromium's 24). Either a baseline entry
+  for each, as `markdown-basic` has, or a host gate that knows the two engines' `line-height: normal`. Not decided
+  here. Taking the padding commit alone keeps the host green and leaves the device 3 px short.
+- **Wrapped text**: a name with `white-space: normal` gets GeckoView's line only above its first line and below its
+  last; the lines between keep TextView's 31 px. No census case wraps. Likely file: `ButtonCardView.setText`.
+- **Fractional content**: an icon or picture whose size isn't whole device px (25 px at 1.5x) is rounded in the grid,
+  where GeckoView keeps the half px. Likely file: `ButtonCardGrid.kt` (`rowSizes`), the image cell's `naturalHeight`.
+
+### How to reproduce
+
+```sh
+gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-4 -D <dir>
+# <dir>/build/vitro-parity-device/b148a/web.json: dump.slots (CSS px) and dump.texts; vitro.json: the same in device px
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*HaLayoutAnswersTest*' --tests '*.ButtonCardViewTest' --tests '*.ButtonCardsDeviceTest' \
+  '-PvitroParityCases=x-census-button-card-*,*button-card*'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| `icon-name-size` at the four widths and 1.5x: HA's height within 0.5 px, a 33 px name line, its baseline where HA's text puts it, a 75 px icon; `states-size` within 1 px | `ButtonCardViewTest.theCardIsAsTallAsGeckoViewMakesIt` |
+| 4% of 672 CSS px is 40.3 device px (1612 AU), of 150 exactly 9; 3 px is 4.5; 40.3 + 40.3 snaps to 40 and 41 | `ButtonCardViewTest.thePaddingIsGeckosAndTheCardRoundsItsEdgesOnce` |
+| The Chromium-measured mdpi geometry, each `line-height: normal` line taken at GeckoView's 22 px (2 px over Chromium's 20) | `ButtonCardViewTest` (six tests' expectations) |
+| HA's button card and Bubble's button, unchanged | `ButtonCardsDeviceTest` |
