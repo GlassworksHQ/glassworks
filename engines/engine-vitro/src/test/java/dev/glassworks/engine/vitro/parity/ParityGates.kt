@@ -326,16 +326,19 @@ object ParityGates {
      * Whether [web] and [vitro] (one text, matched by its full text or its kept start, at least one of them cut) differ
      * only where they cut, within the slack Android's own ellipsis is allowed:
      *
-     * - both cut, on as many lines, the shorter kept stem a start of the longer, at most [CUT_SLACK_CHARS] apart;
-     * - one cut and the other whole, on as many lines, the whole one starting with the cut one's stem and barely
-     *   fitting: at most [BARELY_FITS_CHARS] longer than that stem, or its box at most one average glyph (the cut
-     *   side's box over its shown characters) wider than the cut side's box.
+     * Only for one line each: a cut on a wrapped text's last line is GeckoWrap's, still Gecko's exact point.
+     *
+     * - both cut, the shorter kept stem a start of the longer, at most [CUT_SLACK_CHARS] apart;
+     * - one cut and the other whole, the whole one showing all of its text (and all of the web's, when the web is the
+     *   cut side), starting with the cut one's stem and barely fitting: at most [BARELY_FITS_CHARS] longer than that
+     *   stem, or its box at most one average glyph (the cut side's box over its shown characters) wider than the cut
+     *   side's box. A side that lost its ellipsis (clipped bare, or only its first line shown) isn't whole.
      *
      * Anything else stays a problem: a cut three or more characters off, a whole text that runs well past where the
      * other side cuts it (spilling out of its box instead of being cut), another line count, other characters.
      */
     internal fun cutWithinSlack(web: Run, vitro: Run): Boolean {
-        if (web.lines != vitro.lines) return false
+        if (web.lines != 1 || vitro.lines != 1) return false
         val wv = norm(web.visible)
         val vv = norm(vitro.visible)
         val webCut = wv.endsWith('…')
@@ -355,10 +358,12 @@ object ParityGates {
         if (whole.contains('…') || cut.dropLast(1).contains('…')) return false
         val kept = stem(cut)
         if (!whole.startsWith(kept)) return false
+        // Whole means all of it: the side's own full text, and the web's when the web is the one cut.
+        if (whole != norm(wholeRun.text)) return false
+        if (webCut && whole != norm(web.text)) return false
         if (whole.length - kept.length <= BARELY_FITS_CHARS) return true
         val cb = cutRun.box ?: return false
         val wb = wholeRun.box ?: return false
-        if (cut.isEmpty()) return false
         val glyph = cb[2].toDouble() / cut.length
         return wb[2] - cb[2] <= glyph
     }

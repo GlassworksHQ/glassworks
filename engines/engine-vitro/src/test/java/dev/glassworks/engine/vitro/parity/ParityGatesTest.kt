@@ -190,6 +190,8 @@ class ParityGatesTest {
         assertTrue(problems(run("Liv…", name), run("Living…", name)).single().startsWith("cut differently"))
         // A blank counts as a character: "Living R…" keeps two more than "Living…".
         assertTrue(problems(run("Living R…", name), run("Living…", name)).isEmpty())
+        // Two lines each: a wrapped text's last line is still cut at Gecko's own point (GeckoWrap), so no slack.
+        assertTrue(problems(run("Living…", name, lines = 2), run("Livin…", name, lines = 2)).single().startsWith("cut differently"))
         // Two characters apart, but on another line count: a problem.
         assertTrue(problems(run("Living…", name, lines = 1), run("Livin…", name, lines = 2)).single().startsWith("cut differently"))
         // Two characters apart, but not the same characters: another text.
@@ -200,11 +202,11 @@ class ParityGatesTest {
     fun oneSideCutPassesOnlyWhenTheOtherBarelyFits() {
         fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
         // The web cuts "Router" to "Route…" in its 75.5 px; Vitro shows it whole: one character more than the stem.
-        assertTrue(problems(at("Route…", 0, 72), at("Router", 0, 74)).isEmpty())
+        assertTrue(problems(at("Route…", 0, 72, text = "Router"), at("Router", 0, 74)).isEmpty())
         // Either way round.
         assertTrue(problems(at("Router", 0, 74), at("Route…", 0, 72)).isEmpty())
         // Two characters past the stem but no wider than the cut box and a glyph: "Wifi" against "Wi…" (narrow "i"s).
-        assertTrue(problems(at("Wi…", 0, 30), at("Wifi", 0, 34)).isEmpty())
+        assertTrue(problems(at("Wi…", 0, 30, text = "Wifi"), at("Wifi", 0, 34)).isEmpty())
         // Two characters past the stem and wider by more than a glyph: the whole text clearly fits one box and not the
         // other, or runs out of its box instead of being cut.
         val clear = problems(at("Route…", 0, 72), at("Router 2", 0, 100))
@@ -216,6 +218,14 @@ class ParityGatesTest {
         assertTrue(problems(at("Route…", 0, 72), at("Router", 0, 74, lines = 2)).single().startsWith("cut differently"))
         // The whole side must start with what the cut side keeps.
         assertTrue(problems(at("Route…", 0, 72), at("Rooter", 0, 74)).isNotEmpty())
+        // Whole means all of its text. Vitro lost its ellipsis and is clipped bare, in a box no wider than the web's:
+        // not a cut within the slack (review of #1462).
+        val bare = problems(at("Living…", 0, 60, text = "Living Room Lamp"), at("Living Room L", 0, 60, text = "Living Room Lamp"))
+        assertTrue(bare.toString(), bare.isNotEmpty())
+        // A one-line view without its ellipsis shows only its first wrapped line: not whole either.
+        assertTrue(problems(at("Living…", 0, 60, text = "Living Room Lamp"), at("Living Room", 0, 60, text = "Living Room Lamp")).isNotEmpty())
+        // Vitro whole, but the web cut a longer text than Vitro shows: Vitro left something out.
+        assertTrue(problems(at("Route…", 0, 72, text = "Router 2"), at("Router", 0, 74)).isNotEmpty())
     }
 
     @Test
@@ -229,8 +239,8 @@ class ParityGatesTest {
     }
 
     /** A web run on one line, in screen px (the device run's: run 46671479930, `w150/s-alert-base`, at 1.5x). */
-    private fun at(visible: String, x: Int, w: Int, y: Int = 803, h: Int = 22, lines: Int = 1) =
-        ParityGates.Run(visible, visible.removeSuffix("…"), lines, intArrayOf(x, y, w, h), 12.0, 400)
+    private fun at(visible: String, x: Int, w: Int, y: Int = 803, h: Int = 22, lines: Int = 1, text: String = visible.removeSuffix("…")) =
+        ParityGates.Run(visible, text, lines, intArrayOf(x, y, w, h), 12.0, 400)
 
     @Test
     fun aLineOneEllipsisCutsAcrossHasNodesMatchesVitrosOneRun() {
