@@ -320,10 +320,6 @@ class DeviceParityReportTest {
                         val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]
                         intArrayOf(m + (x * density).roundToInt(), m + (r[1] * density).roundToInt(), (r[2] * density).roundToInt(), (r[3] * density).roundToInt())
                     }
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh, maskBoxes.map { b ->
-                        Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
-                    })
-                    if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -331,6 +327,19 @@ class DeviceParityReportTest {
                         .orEmpty().filter { it.optInt("slot", -1) == vi }.map { it.optString("text") }
                     val island = vs[vi].optBoolean("island")
                     val pairs = if (island) emptyList() else ParityGates.matchTexts(webRuns, vitroRuns, described)
+                    // A text cut where the text gate allows it ([ParityGates.cutWithinSlack]): its characters past
+                    // the shorter cut differ by design, so the region color leaves both its boxes out, as the ink and the
+                    // shape leave every text box out. Device px in the crop.
+                    val slackCuts = pairs.filter { p -> p.problems.isEmpty() && p.vitro != null && p.web.visible.trim() != p.vitro.visible.trim() &&
+                        (p.web.visible.trimEnd().endsWith('…') || p.vitro.visible.trimEnd().endsWith('…')) }
+                        .flatMap { p -> listOfNotNull(
+                            p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
+                            p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
+                        ) }
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (maskBoxes + slackCuts).map { b ->
+                        Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
+                    })
+                    if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
                     // Text Vitro shows and the web doesn't stays in the ink and shape checks: only text both sides show
                     // is left to the text gates. A Vitro run that holds both keeps its matched part masked.
                     val extra = pairs.filter { p -> p.problems.any { it.startsWith(ParityGates.EXTRA) } }.associate { it.web to it.extra }
