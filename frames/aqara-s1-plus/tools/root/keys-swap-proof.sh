@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host-only proof for #1430 step 4: does adding the three hybrid files to a loader image with `magiskboot cpio add`
+# Host-only proof for #1430 step 4: does adding the four upgrade files to a loader image with `magiskboot cpio add`
 # (the boot writer's keys mode) give the same image, byte for byte, as patch-boot-magisk.sh's patch of the stock image
 # with the new overlay? Writes only under $OUT; touches no device. Inputs: the stock 4.5.80 boot (outside the repo),
 # the official Magisk v31.1 APK (hash checked), and the repo's overlay files. otbr-agent/ot-ctl are fixed stand-ins.
@@ -54,14 +54,15 @@ patch() { # dir input-image [BOOTMODE]: patch-ramdisk.sh in patch-boot-magisk.sh
 }
 # A: a loader image as panels run it today (classic verifier, today's loader, no keyring)
 prep "$OUT/a" "$CLASSIC" "$FA/glassworks_loader.sh" no; patch "$OUT/a" "$STOCK"
-# B: the writer's keys mode on A: the three files added with magiskboot cpio, repacked
+# B: the writer's keys mode on A: the four files added with magiskboot cpio, repacked
 mkdir -p "$OUT/b"; cp "$OUT/a/s1-boot.img" "$OUT/b/boot.img"; cp "$OUT/x/lib/arm64-v8a/libmagiskboot.so" "$OUT/b/magiskboot"
-cp "$PQV" "$OUT/b/glassworks_verify"; cp "$OUT/loader-v2.sh" "$OUT/b/glassworks_loader.sh"; cp "$FA/glassworks_bundle.keys" "$OUT/b/"
+cp "$PQV" "$OUT/b/glassworks_verify"; cp "$OUT/loader-v2.sh" "$OUT/b/glassworks_loader.sh"; cp "$FA/glassworks_bundle.keys" "$H/glassworks_frame.sh" "$OUT/b/"
 docker run --rm --platform linux/arm64 -v "$OUT/b":/w -w /w arm64v8/ubuntu:22.04 sh -euc '
   chmod 755 magiskboot
   ./magiskboot unpack boot.img >/dev/null 2>&1
   ./magiskboot cpio ramdisk.cpio "add 0700 overlay.d/sbin/glassworks_verify glassworks_verify" \
-    "add 0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh" "add 0644 overlay.d/sbin/glassworks_bundle.keys glassworks_bundle.keys"
+    "add 0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh" "add 0644 overlay.d/sbin/glassworks_frame.sh glassworks_frame.sh" \
+    "add 0644 overlay.d/sbin/glassworks_bundle.keys glassworks_bundle.keys"
   ./magiskboot repack boot.img s1-boot.img >/dev/null 2>&1' > "$OUT/b/patch.log" 2>&1
 # C: patch-boot-magisk.sh's patch of stock with the new overlay (hybrid verifier, v2 loader, keyring after the .pub)
 prep "$OUT/c" "$PQV" "$OUT/loader-v2.sh" yes; patch "$OUT/c" "$STOCK"

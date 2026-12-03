@@ -5,11 +5,12 @@ evidence: verified
 
 # S1 loader keys upgrade: moving a loader panel's boot image to hybrid signatures over the air
 
-**Status (2026-12-03): built and tested off the panel; not yet run on a panel.** The boot writer's new keys mode adds the
-hybrid verifier, the keyring and the loader that requires both signatures to a loader image, and leaves every other
-byte as it was. The off-device shell cases and the byte-for-byte comparison with a fresh patch are written, but on
-2026-12-03 neither could run on the development Mac: its Docker engine hung twice (new containers never started).
-CI's `root` job runs the shell cases. The hard rule 5 run on the dev S1 is still owed.
+**Status (2026-12-03): verified on the dev S1 and in CI; the byte-for-byte comparison is still to run.** The boot
+writer's new keys mode adds the hybrid verifier, the loader that requires both signatures, the frame config that loader
+reads and the keyring to a loader image, and leaves every other byte as it was. Two runs on the dev S1 (What we tried,
+3 and 4) found and then verified the four-file upgrade end to end, with the backup restored after each. CI's `root`
+job ran the shell cases: 719 of 719. The byte-for-byte comparison with a fresh patch is written but couldn't run on the
+development Mac, whose Docker engine hung twice that day.
 
 Device: Aqara S1 Plus, firmware 4.5.80, a frame loader boot image (frame 1.0.0). Tools: Magisk v31.1 (`magiskboot`,
 arm64 on the host, armeabi-v7a on the panel), `frame-agent/verify/build.sh --pq` (the hybrid verifier, sha256
