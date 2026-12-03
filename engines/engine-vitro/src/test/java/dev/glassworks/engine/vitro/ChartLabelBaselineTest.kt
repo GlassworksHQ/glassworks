@@ -9,36 +9,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The bitmap row GeckoView's canvas puts a 12 px y label's baseline on, which Vitro draws its chart labels on (#1333).
- * Every pair below is a label HA's chart drew in the device run 46832386994 (the statistics graph at w150, w324, w498
- * and w672, 1.5x, no vertical stretch), read from the screenshot: the row under the digits' last ink row, from the
- * canvas' top. The label's center is ECharts' grid line, 21 + (H - 41) * i / (n - 1) CSS px from the canvas' top.
+ * The bitmap row GeckoView's software canvas puts a 12 px y label's baseline on, which Vitro draws its chart labels on
+ * (#1333). Every pair below is a label HA's chart drew on the emulator with the device run's canvas acceleration off
+ * (2026-12-02, the 70 history and statistics graph cases, 1.5x, no vertical stretch), the same on every chart: the
+ * row under the digits' last ink row, from the canvas' top (`debug/chart_labels.py --statistics`). The label's center
+ * is ECharts' grid line, 21 + (H - 41) * i / (n - 1) CSS px from the canvas' top.
  */
 class ChartLabelBaselineTest {
     private fun row(cy: Float) = Math.round(ChartView.baselineY(cy, 12f, 1.5f) * 1.5f)
 
     @Test
-    fun `a label draws on the row GeckoView's chart did in the device run`() {
+    fun `a label draws on the row GeckoView's software canvas drew HA's on`() {
         val measured = listOf(
             // 200 CSS px tall: 6 labels from 21 to 180.
             21.0f to 37, 52.8f to 85, 84.6f to 132, 116.4f to 180, 148.2f to 228, 180.0f to 275,
             // 146 CSS px tall.
             42.0f to 68, 63.0f to 100, 84.0f to 131, 105.0f to 163, 126.0f to 194,
-            // 114 CSS px tall.
-            35.6f to 59, 50.2f to 81, 64.8f to 103, 79.4f to 125, 94.0f to 146,
-            // 232 CSS px tall.
-            59.2f to 94, 97.4f to 152, 135.6f to 209, 173.8f to 266, 212.0f to 323,
+            // 114 CSS px tall: 119.1 device px is .1 of a row past 119, under Android's step (.1986), so the row above
+            // where the woff2 step (.0025) Vitro had put it.
+            35.6f to 59, 50.2f to 81, 64.8f to 103, 79.4f to 124, 94.0f to 146,
+            // 232 CSS px tall: 146.1 device px, the same.
+            59.2f to 94, 97.4f to 151, 135.6f to 209, 173.8f to 266, 212.0f to 323,
         )
         for ((cy, expected) in measured) assertEquals("a label centered $cy px down", expected, row(cy))
     }
 
     @Test
-    fun `a label centered a thousandth of a device row under a whole row steps down, one on it does not`() {
-        // 180 CSS px at 1.5x is device row 270.0: GeckoView's web-font Roboto draws it on 275 and a hair under on 276.
+    fun `a label steps down a row once its center is a fifth of a device row past a whole row`() {
+        // 180 CSS px at 1.5x is device row 270.0: drawn on 275 up to .1986 of a row under it, on 276 from there.
         assertEquals(275, row(180.0f))
-        assertEquals(275, row(180.001f))
-        assertEquals(276, row(180.004f))
-        // The system Roboto's step, at .205 of a row (79.2 px is 52.8 CSS px), moved Vitro's label above HA's.
+        assertEquals(275, row(270.19f / 1.5f))
+        assertEquals(276, row(270.21f / 1.5f))
+        // 79.2 device px (52.8 CSS) is .2 of a row past 79, a hair over the step: on 85 in every run, as here.
         assertEquals(85, row(52.8f))
     }
 
