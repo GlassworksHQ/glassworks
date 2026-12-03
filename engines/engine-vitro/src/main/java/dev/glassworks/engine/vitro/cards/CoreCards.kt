@@ -5810,7 +5810,17 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
  */
 class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     private val img = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val caption = textView(ctx, 13f, Color.WHITE, Inter.MEDIUM).apply {
+    /**
+     * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
+     * picture-glance's title shows its first letters clipped where no letter fits before the "…"
+     * (x-census-picture-glance-camera-ids-titled at 150 px: "F", not a lone "…").
+     */
+    private val caption = GeckoCutText(ctx.context).apply {
+        val scaled = ctx.scaledSp(13f)
+        textSize = scaled
+        setTextColor(Color.WHITE)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
+        includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -6035,8 +6045,9 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 target.isFocusable = true
                 val name = s?.friendlyName ?: entry.entity
                 target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
-                // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white when the entity is on.
-                val tint = if (s != null && s.isActive) GLANCE_ACTIVE else GLANCE_INACTIVE
+                // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white (`state-on`) where HA's
+                // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
+                val tint = if (s != null && HaStateActive.of(s)) GLANCE_ACTIVE else GLANCE_INACTIVE
                 icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
             }
         }
@@ -6609,7 +6620,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             else -> if (eid != null) {
                 val render: (EntityState?) -> Unit = render@{ s ->
                     // Mushroom's entity, light, alarm and weather chips render `nothing` while their entity doesn't
-                    // exist: the chip leaves the row (no gap) until it does.
+                    // exist: an empty flex item until it does ([syncChipVisibility]).
                     if (s == null && ctx.store.isMissing(eid)) missingChips += chip else missingChips -= chip
                     syncChipVisibility(chip)
                     if (chip in missingChips) return@render
@@ -6650,6 +6661,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                     render(ctx.store[eid])
                     ctx.store.subscribe(eid) { s -> ctx.main.post { render(s) } }
                 }
+            } else if (type in ENTITY_CHIPS) {
+                // The same chips with no `entity` at all: `render()` returns `nothing` before it reads one (entity-chip.ts
+                // 68, weather-chip.ts 57, light-chip.ts and alarm-control-panel-chip.ts 69), so the element is an empty
+                // flex item, as for an entity that doesn't exist (s-chip-entity-entity-unset, s-chip-weather-entity-unset).
+                missingChips += chip
+                syncChipVisibility(chip)
             } else {
                 icon.setIcon(c.optString("icon", "mdi:home"), staticColor ?: ctx.theme.primaryColor)
                 setLabel(c.optString("content", "").takeUnless(::isTemplate).orEmpty())
@@ -6699,6 +6716,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
         /** CSS's white space, which `white-space: normal` collapses: space, tab, line feed, carriage return, form feed. */
         val CSS_WHITESPACE = Regex("[ \t\n\r\u000C]+")
+
+        /** Mushroom's chips that render `nothing` without an `entity` (the default `type` is `entity`). */
+        val ENTITY_CHIPS = setOf("entity", "weather", "light", "alarm-control-panel")
     }
 }
 

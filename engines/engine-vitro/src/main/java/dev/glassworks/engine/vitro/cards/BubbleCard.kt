@@ -130,6 +130,10 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val row = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // The line's `margin-inline-end: 14px`, as the row's own end padding: the line is the row's last item, so
+            // it lands in the same place, and LinearLayout counts it before it measures the name, as CSS's flex does
+            // when it shrinks the name (a 150 px card: 90 px for the name, not 104).
+            setPaddingRelative(0, 0, dpx(14f), 0)
         }
         val iconName = raw.optString("icon").trim()
         val icon = MdiIconView(ctx.context).apply { setIcon(iconName.ifEmpty { "mdi:blank" }, ctx.theme.primaryTextColor) }
@@ -141,12 +145,13 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         val name = raw.optString("name")
         if (name.isNotEmpty()) {
-            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, cut with an ellipsis (`white-space: nowrap; overflow:
-            // hidden; text-overflow: ellipsis`, v3.4.3 src/cards/separator/styles.css:16-23) where GeckoView cuts it;
-            // `:empty` hides it.
-            val title = bubbleText(ctx, 16f, 600, ctx.theme.primaryTextColor).apply {
+            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, `white-space: nowrap; overflow: hidden; text-overflow:
+            // ellipsis` (v3.4.3 src/cards/separator/styles.css:16-23). The base card's styles make it `display: flex`
+            // (components/base-card/styles.css:241-246), and a flex container draws no "…": GeckoView clips the
+            // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
+            val title = (bubbleText(ctx, 16f, 600, ctx.theme.primaryTextColor) as GeckoCutText).apply {
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                clip = true
                 text = name
                 lineBox(ctx, this, 16f, 1.6f)
             }
@@ -160,7 +165,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             }
             alpha = 0.6f
         }
-        row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f).apply { marginEnd = dpx(14f) })
+        row.addView(line, LinearLayout.LayoutParams(0, dpx(6f), 1f))
         addView(row, LayoutParams(MATCH_PARENT, (height * ctx.dp).roundToInt()))
     }
 

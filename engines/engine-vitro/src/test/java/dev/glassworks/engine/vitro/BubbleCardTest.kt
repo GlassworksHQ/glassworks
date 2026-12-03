@@ -396,6 +396,36 @@ class BubbleCardTest {
         assertNotNull(named.buttonTarget)
     }
 
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aSeparatorsLongNameIsClippedWithNoEllipsisInWhatTheLineLeavesIt() {
+        // `.bubble-name` is a flex container (the base card's styles), so GeckoView clips its line with no "…"; flex
+        // shrinks it to the card less the spacer (16), its own margin (30) and the line's end margin (14): 90 of 150 px.
+        val b = bubble(store(), """{"type": "custom:bubble-card", "card_type": "separator", "name": "Today and tomorrow"}""")
+        val dp = activity.resources.displayMetrics.density
+        b.measure(View.MeasureSpec.makeMeasureSpec((150 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+        val name = all(b).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single()
+        assertTrue(name.clip)
+        assertNull(name.ellipsize)
+        assertEquals("Today and tomorrow", name.text.toString())
+        assertEquals(90 * dp, name.width.toFloat(), 1f)
+        // The line keeps its 14 px from the end, whatever the name takes.
+        val line = (name.parent as ViewGroup).let { it.getChildAt(it.childCount - 1) }
+        assertEquals(b.width - (14 * dp), line.right.toFloat(), 1f)
+        // A short name keeps its own width, and the line takes the rest.
+        val short = bubble(store(), """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights"}""")
+        short.measure(View.MeasureSpec.makeMeasureSpec((498 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        short.layout(0, 0, short.measuredWidth, short.measuredHeight)
+        val shortName = all(short).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single()
+        val shortLine = (shortName.parent as ViewGroup).let { it.getChildAt(it.childCount - 1) }
+        assertEquals(shortName.right + (30 * dp), shortLine.left.toFloat(), 1f)
+        assertEquals(short.width - (14 * dp), shortLine.right.toFloat(), 1f)
+    }
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
     private companion object {
         const val NOW = 1_794_499_680_000L
     }
