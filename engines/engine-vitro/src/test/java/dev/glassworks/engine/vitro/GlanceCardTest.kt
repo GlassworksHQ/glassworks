@@ -102,6 +102,34 @@ class GlanceCardTest {
     }
 
     @Test
+    fun aTitleWordWiderThanTheCardStaysWholeAndRunsPastItsBox() {
+        // x-census-glance-icons-titled at w150 (#1440): "Downstairs" is 117.4 px in HA's 24 px header and the title's box
+        // is 116 px. `h1.card-header` breaks between words only, so the word stays on one line and runs over the end
+        // padding; Android broke it into "Downstair" / "s" and the rows under it moved down a line.
+        val card = glance(""", "title": "Downstairs"""", cssWidth = 150)
+        val title = texts(card).first { it.text.toString() == "Downstairs" }
+        assertEquals(1, title.lineCount)
+        val box = card.width - card.paddingLeft - card.paddingRight - title.paddingLeft - title.paddingRight
+        assertTrue("the word is wider than its box", title.paint.measureText("Downstairs") > box)
+        assertTrue("its line isn't cut by the view's own box", title.width - title.paddingLeft - title.paddingRight >= title.paint.measureText("Downstairs"))
+        assertEquals("from the box's start", (title.parent as ViewGroup).paddingLeft, title.left)
+        // The rows sit under one title line: as tall as a card whose title fits.
+        assertEquals(glance(""", "title": "Downstairs"""").content(), card.content())
+        assertEquals("Downstairs", title.contentDescription)
+
+        // Two words break between them, as Gecko does: the short one alone, the long one whole on the next line.
+        val two = texts(glance(""", "title": "Big Downstairs"""", cssWidth = 150)).first { it.text.toString().replace('\n', ' ') == "Big Downstairs" }
+        assertEquals(2, two.lineCount)
+        assertEquals("Big", two.text.substring(two.layout.getLineStart(0), two.layout.getLineEnd(0)).trim())
+        assertEquals("Downstairs", two.text.substring(two.layout.getLineStart(1), two.layout.getLineEnd(1)).trim())
+
+        // Wide enough again, the title is the whole text it was, in its own box.
+        val wide = texts(glance(""", "title": "Downstairs"""", cssWidth = 324)).first { it.text.toString() == "Downstairs" }
+        assertEquals(1, wide.lineCount)
+        assertNull(wide.contentDescription)
+    }
+
+    @Test
     fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
         val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
         val narrow = texts(glance(entities = six, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }

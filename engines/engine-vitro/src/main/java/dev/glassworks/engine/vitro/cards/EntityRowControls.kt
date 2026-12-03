@@ -650,10 +650,11 @@ internal object EntityRowControls {
     ): Control {
         val slider = SliderRow(ctx, row.entity, name, rowContentWidth, stateCardFlex)
         val box = NumberBox(ctx, row.entity, name, if (stateCardFlex == null) rowContentWidth else null)
-        // A number's field can run out of its box's start ([NumberBox]); the row clips at its end only.
-        val holder = object : android.widget.FrameLayout(ctx.context) {}.apply { clipChildren = false }
+        // A number's field can run out of its box's start, an input_number's out of its end ([NumberBox]); the row clips
+        // at its end only.
+        val holder = NumberHolder(ctx.context).apply { clipChildren = false }
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
-        holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
         val control = Control(holder, clipsRowEnd = true, update = { s ->
             val asSlider = showsSlider(s)
             slider.visibility = if (asSlider) View.VISIBLE else View.GONE
@@ -667,6 +668,25 @@ internal object EntityRowControls {
             if (asSlider) slider.bind(s) else box.bind(s)
         })
         return control
+    }
+
+    /**
+     * The number row's slot in `hui-generic-entity-row`'s `.row` (a flex row): the slider's `.flex` or the `.box`, as
+     * wide as that flex item is, and never cut to the room the row has left. A flex item doesn't shrink under its
+     * minimum: the slider's `.flex` keeps its min-content (`ha-slider`'s `min-width: 100px` and its 8 px margins), and
+     * `.box` its `min-width: 45px`. So in a row too narrow for them (an entities card 150 px wide, `.info` down to its
+     * padding) the item starts right after the name and runs past the row's end, where the card's
+     * `#states > div > * { overflow: clip visible }` cuts it (`hui-input-number-entity-row.ts`,
+     * `hui-entities-card.ts`, frontend 20261125.1). A FrameLayout would cut it to the width its parent offers, so the
+     * slider was squeezed into the row and the box started 5 px early.
+     */
+    private class NumberHolder(context: android.content.Context) : android.widget.FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val shown = (0 until childCount).map(::getChildAt).firstOrNull { it.visibility != View.GONE } ?: return
+            val width = if (shown is NumberBox) shown.flexWidth else shown.measuredWidth
+            if (width != measuredWidth) setMeasuredDimension(width, measuredHeight)
+        }
     }
 
     private fun numberAttr(s: EntityState?, key: String): Double? =
@@ -984,6 +1004,13 @@ internal object EntityRowControls {
         /** Where the field starts, in px from the box's start: before it (negative) when it runs out of it. */
         private var fieldLeft = 0
 
+        /**
+         * The `.box` flex item's width in the row, px: what the row shares with the name. The view is as wide as the
+         * field, which can run past it ([onMeasure]).
+         */
+        var flexWidth = 0
+            private set
+
         /** The user typed in the field since it last showed [shown]: only then does leaving it send a value. */
         private var edited = false
         private var settingText = false
@@ -1057,7 +1084,13 @@ internal object EntityRowControls {
             val h = ctx.px(56f)
             val natural = (16f * ctx.dp + inputWidthPx() + unit.measuredWidth + 16f * ctx.dp).roundToInt()
             // A number's field keeps its width whatever the box's: only the box's own 45 px holds it.
-            val w = rowContentWidth?.let { numberBoxWidthPx(ctx.dp, it(), natural, if (keepsField) 0 else unit.measuredWidth) } ?: natural
+            // `.box` itself shrinks to its `min-width: 45px` (the flex item's own minimum, which the row shares around);
+            // an input_number's `ha-input` is `width: 100%` of it but no narrower than its sides and unit, so in a box
+            // that small it starts at the box's start and runs on past its end ("min" in 45 px: a 55.4 px field), cut
+            // with the row ([NumberHolder]).
+            val flex = rowContentWidth?.let { numberBoxWidthPx(ctx.dp, it(), natural, 0) } ?: natural
+            flexWidth = flex
+            val w = if (keepsField) flex else max(flex, min(natural, 2 * ctx.px(16f) + unit.measuredWidth))
             fieldLeft = if (keepsField) min(0, w - natural) else 0
             // The field takes what the padding and the unit leave, nothing when that's none (the value is then clipped
             // away); a number's keeps its own.

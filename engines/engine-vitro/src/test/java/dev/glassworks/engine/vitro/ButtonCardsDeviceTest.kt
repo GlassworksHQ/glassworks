@@ -224,4 +224,23 @@ class ButtonCardsDeviceTest {
         assertEquals(1, fits.lineCount)
         assertTrue(fits.width <= wide.width)
     }
+
+    @Test
+    fun aSizedButtonCardIconIsCenteredAsGeckoViewHalvesAndSnapsIt() {
+        // x-census-button-card-icon-name-size (batch 8's device run, 1.5x): a 50 px icon (75 device px) in the card's
+        // `#img-cell`, 1 px of border a side (floored). At 324 the cell is 484 px, the room 409: GeckoView halves it in app
+        // units (204.5) and draws the icon at the nearest device px, 205 in (206 from the card's edge), where halving whole
+        // px gave 204, a px left of HA's. Likewise at 672 (465.5); at 150 and 498 the room is even (#1436).
+        fun iconLeft(widthDp: Int): Int {
+            val card = show(dev.glassworks.engine.vitro.cards.CustomButtonCardView(ctx("sections"), LovelaceParser.parseCard(JSONObject(
+                """{"type": "custom:button-card", "icon": "mdi:power", "size": "50px", "name": "All off", "tap_action": {"action": "none"}}""",
+            ))), widthDp)
+            val icon = all(card).filterIsInstance<MdiIconView>().single { it.width == 75 }
+            return at(card, icon).first
+        }
+        assertEquals(75, iconLeft(150))
+        assertEquals(206, iconLeft(324))
+        assertEquals(336, iconLeft(498))
+        assertEquals(467, iconLeft(672))
+    }
 }

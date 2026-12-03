@@ -10,16 +10,12 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * Native HA `markdown` card with live Jinja2 template support via `render_template`. The content goes through the
@@ -58,14 +54,17 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }.apply { orientation = LinearLayout.VERTICAL; unclip() }
         if (textOnly) unclip()
         if (hasHeader) {
-            col.addView(TextView(ctx.context).apply {
+            // ha-card's `h1.card-header` (frontend 20261125.1): 24 px on `--ha-line-height-condensed` (1.2), -0.012em,
+            // `padding: var(--ha-space-5) var(--ha-space-4) var(--ha-space-6)`. Its 28.8 px line is 43.2 device px at
+            // 1.5x, its baseline 34.1 under the line's top as GeckoView splits it: the TextView's own 42 px line, its
+            // baseline 33 down, put the title a px high and everything under it 1.2 px high
+            // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
+            // stays whole ([CssBlockText], #1440).
+            col.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = config.title
-                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 24f * ctx.dp)
-                setTextColor(ctx.theme.primaryTextColor)
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 24f)
-                includeFontPadding = false
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+                lineBox(ctx, this, 24f, 1.2f, gecko = true)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

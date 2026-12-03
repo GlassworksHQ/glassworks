@@ -90,6 +90,26 @@ the text.
    14.3 px before the content; Vitro's 0.8 × ascent / 2 shape 8.02 px across, a quarter more ink. The shape of
    try 5 was nsBulletFrame's, which Gecko removed; the 0.6 px left over there was the glyph's smaller size and
    center. `MdListSymbol` now draws the glyph's box.
+7. **The marker's own line box** (2026-12-03, read, then checked against run 47063149165's strips; #1437). On
+   `x-census-markdown-titled-sections-full-width` GeckoView's list items were 35 and 34 px apart at 1.5x, Vitro's 34
+   and 34, and each item's text sat a pixel lower in GeckoView than the 33.6 px line explains. The marker is more than
+   a painted shape: an outside `::marker` is an inline box on its item's first line (`nsLineLayout::AddMarkerFrame`),
+   in `-moz-bullet-font`, and it takes part in that line's height. Its metrics, read from GeckoView 159's own copy
+   (`assets/omni.ja` in the cached `geckoview-x86_64-159.0.20261102144711.aar`, `chrome/toolkit/res/html.css`, the
+   WOFF2 decoded with fontTools; a read-only script, nothing written to a device):
+   ```
+   upem 1024  hhea 819 / -41 / 0  OS/2 typo 819 / -41 / 100  win 819 / 41  fsSelection 0x40 (no USE_TYPO_METRICS)
+   ```
+   At 14 px and 1.5x FreeType rounds that out to 17 px up and 1 down. Centered in the item's 33.6 px line, the
+   marker's box reaches 24.8 px over the baseline, a px above Roboto's 23.8 (20 + 6 in the same line), so every
+   item's first line is 34.6 px and its text 24.8 px under the line's top. Checked by row against the device strips:
+   GeckoView's first item at 200 px from the card's top (Vitro 198), then 235 and 269. `MdListSymbol.markerRun` adds
+   that box to the first line (`CssLineBoxSpan.firstLine`).
+8. **The Markdown card's title line** (2026-12-03, read; #1437). The same case's title and h2 were each a pixel high
+   too, from the card's header. HA's `.card-header` (ha-card's styles, frontend 20261125.1) is 24 px on
+   `--ha-line-height-condensed`, 1.2: a 43.2 px line. Vitro's Markdown card set the title as a bare TextView, a 42 px
+   line with its baseline 33 down, where GeckoView's is 34.1. The glance and to-do cards already used the 1.2 line;
+   the Markdown card now does too, with GeckoView's split.
 
 ## Result
 
@@ -98,6 +118,8 @@ the text.
 | `line-height: normal`, Android's Roboto | round(1.3188 × size) device px, at least the rounded-out hhea ascent + descent | hhea ascent + descent, each rounded to CSS px (Blink) | GeckoView's |
 | Baseline in an explicit line (heading title) | ascent + (line − ascent − descent) / 2, rounded once | each part rounded | GeckoView's (heading card only) |
 | `disc` bullet | `-moz-bullet-font`'s U+2022: 343/1024 em across, its center 304.5/1024 em over the baseline, the marker "• " 984/1024 em wide ending at the text | Chromium's `ListMarker` shape, then nsBulletFrame's 0.8 × ascent / 2 | GeckoView's |
+| A list item's first line | The marker's `-moz-bullet-font` box in the line too: 34.6 px for 14 px text on a 22.4 px line at 1.5x | The text's line alone, 33.6 | GeckoView's, each item's line rounded on its own |
+| Markdown card title | 24 px on a 1.2 line, baseline 34.1 px into its 43.2 | A bare TextView: a 42 px line, baseline 33 | GeckoView's |
 
 Code: `CssLineBoxSpan.normalLine` and `geckoAbove` (MarkdownRenderer.kt), `MdListSymbol`, `HeadingRow` (CoreCards.kt).
 Against the host harness's Chromium references, Markdown cards with headings are now 2.5–7.7 px taller. Those
@@ -116,3 +138,8 @@ under the capture directory hold the text boxes this note's arithmetic uses.
   look 1 px high on the device run). That's a change across card types, so it's left for its own pass with those
   cards' cases.
 - The `circle` and `square` markers use their own `-moz-bullet-font` glyphs (step 6), but no device case checks them yet.
+- GeckoView stacks a Markdown card's blocks unrounded, while Vitro rounds each block (and each list item) to a whole
+  device px. After step 7, three 34.6 px items are 34 + 34 + 34 in Vitro and 103.8 in GeckoView, so the text under
+  a list sits up to a px high (`x-census-markdown-titled-sections-full-width`: within a px on every row at every
+  width, from 1 to 3 px before). Stacking the blocks unrounded would close that, but it moves every Markdown card,
+  so it's left for its own pass.

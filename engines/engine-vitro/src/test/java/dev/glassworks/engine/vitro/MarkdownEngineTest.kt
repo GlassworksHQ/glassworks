@@ -415,6 +415,26 @@ class MarkdownEngineTest {
 
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aWordWiderThanTheCardBreaksGreedilyALetterALineWhereNoMoreFits() {
+        // x-census-horizontal-stack-of-vertical-stacks at w150 (#1438): a card_mod header (4 px border, 12 px sides,
+        // bold 13 px) 71 px wide leaves "Humidity" about 11 px. `ha-markdown { word-wrap: break-word }` breaks it where it
+        // must, as many letters as fit and at least one: "H", "u", "m", "i", "d", "it", "y". Android's balancing
+        // breaker put "um" on one line, past the box, and the card was a line shorter.
+        val dp = activity.resources.displayMetrics.density
+        val style = "ha-card { background: var(--secondary-background-color); border-left: 4px solid var(--accent-color); " +
+            "padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }"
+        val config = card(JSONObject().put("type", "markdown").put("content", "**Humidity**")
+            .put("card_mod", JSONObject().put("style", style)).toString())
+        val view = MarkdownCardView(context(), config)
+        view.applyCardMod(config)
+        measure(view, (71 * dp).toInt())
+        val text = view.all().filterIsInstance<TextView>().single { it.text.toString() == "Humidity" }
+        val lines = (0 until text.layout.lineCount).map { text.text.substring(text.layout.getLineStart(it), text.layout.getLineEnd(it)) }
+        assertEquals(listOf("H", "u", "m", "i", "d", "it", "y"), lines)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
     fun aMarkdownCardCutsWhatSpillsPastItsSidesOnly() {
         // `ha-card { overflow-y: auto }` makes overflow-x auto too: the overflowing table is cut at the card's sides.
         val dp = activity.resources.displayMetrics.density
@@ -533,6 +553,41 @@ class MarkdownEngineTest {
         assertEquals(listOf(1, 46, 91), listOf(cells[0].top, cells[2].top, cells[4].top))
         assertEquals(136, table.height)
         for (c in cells) assertEquals(1, (c.getChildAt(0) as TextView).lineCount)
+    }
+
+    @Test
+    fun aBulletsBoxInGeckosBulletFontRaisesItsItemsFirstLine() {
+        // `-moz-bullet-font` (hhea 819 / 41 of 1024) at 14 px, 1.5x: 16.8 and 0.84 px, rounded out to 17 and 1, centered
+        // in the 33.6 px line: 24.8 over the baseline and 8.8 under, where Roboto's 20 + 6 reach 23.8 and 9.8.
+        val run = dev.glassworks.engine.vitro.cards.MdListSymbol.markerRun(21f, 33.6f)
+        assertEquals(24.8f, run.above, 0.001f)
+        assertEquals(8.8f, run.below, 0.001f)
+        // `line-height: normal`: the font's own typo line, (819 + 41 + 100) / 1024 em, 19.7 px, 20 rounded.
+        val normal = dev.glassworks.engine.vitro.cards.MdListSymbol.markerRun(21f, null)
+        assertEquals(20f, normal.above + normal.below, 0.001f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real font metrics
+    fun aTitledCardsSectionsSitWhereGeckoViewPutsThem() {
+        // x-census-markdown-titled-sections-full-width at w324 (batch 8's device run, GeckoView at 1.5x): from the card's
+        // top, HA's title has its baseline at 65 (1 px of border, 30 of padding, 34.1 into its 43.2 px line), "This week"
+        // at 140 (the content 110.2 down, 30 into the h2's 40 px line) and "Bins out on" at 200 (the h2's 24.9 px margin,
+        // then 24.8 into a first line the bullet's box raised). Vitro had them at 64, 139 and 198 (#1437).
+        val dp = activity.resources.displayMetrics.density
+        val view = MarkdownCardView(context(), card("""{"type": "markdown", "title": "House notes", "content": "## This week\n\n- Bins out on **Tuesday**\n- Filter change due"}"""))
+        measure(view, (324 * dp).roundToInt())
+        fun baseline(text: String): Int {
+            val tv = view.all().filterIsInstance<TextView>().first { it.text.toString() == text }
+            var y = tv.baseline
+            var v: View = tv
+            while (v !== view) { y += v.top; v = v.parent as View }
+            return y
+        }
+        assertEquals(65, baseline("House notes"))
+        assertEquals(140, baseline("This week"))
+        assertEquals(200, baseline("Bins out on Tuesday"))
     }
 
     @Test

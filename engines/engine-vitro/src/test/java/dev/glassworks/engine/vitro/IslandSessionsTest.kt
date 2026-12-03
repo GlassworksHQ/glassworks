@@ -178,7 +178,9 @@ class IslandSessionsTest {
         assertEquals("theme", sent.first().getString("type"))
         assertTrue(sent.first().getBoolean("dark"))
         assertTrue("night's primary color", sent.first().getString("css").contains("#123456"))
-        assertEquals(listOf("theme", "auth", "viewport", "conn", "config", "snapshot"), sent.take(6).map { it.getString("type") })
+        // A handed-over page may hold the earlier card's cell's trim: it hears this one's, none here (#1443).
+        assertEquals(listOf("theme", "trim", "auth", "viewport", "conn", "config", "snapshot"), sent.take(7).map { it.getString("type") })
+        assertEquals(0.0, sent[1].getDouble("trim"), 0.0)
         assertOnePagePerIsland(p)
     }
 
