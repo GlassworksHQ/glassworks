@@ -406,7 +406,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
 
     fun render(case: ParityCase, ref: ParityReference?): VitroRender {
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
-        // callbacks run under the old case's display and locale, not this one's.
+        // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         imagesAtStart = landInFlightImages()
         // HaDisplay and HaLocale are process-wide: hold the case's display data and its user's language and formats
         // while it renders, and nothing after. The browser's own locale and zone are the harness's (en-US, HA's zone),
