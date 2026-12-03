@@ -112,6 +112,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **A community card taller than its rows in a Sections view draws over the next row in Vitro, as in Home Assistant.**
+  With Vitro on, a community card given fewer rows than it needs, such as a chart with its legend, now shows its bottom
+  over the row under it, without pushing that row down. Before, Vitro cut it at the edge of its rows.
 - **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
   tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
   hidden there too, since it only opens when a mouse hovers over the card.
