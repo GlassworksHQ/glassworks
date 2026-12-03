@@ -4572,6 +4572,9 @@ function wireResize() {
     // Read after the height: the layout is clean by then, so it costs no second one. The page's direction is its
     // language's (`<html dir>`).
     const end = VITRO_FILL ? 0 : vitroOverflowEnd(mount, document.dir);
+    // Its card's box changes with the island's, with no update to draw (a rotation, a slot that narrows, a reflow):
+    // the panel hears where it is opaque now, or it leaves out the spill where a larger box no longer covers.
+    vitroReportCover();
     if (h === lastH && minW === lastMin && end === lastEnd) return;
     const msg = minW >= 0 ? { type: 'resize', height: h, minWidth: minW } : { type: 'resize', height: h };
     if (end !== lastEnd) {
