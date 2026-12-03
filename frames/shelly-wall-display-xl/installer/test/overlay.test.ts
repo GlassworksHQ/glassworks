@@ -81,6 +81,7 @@ describe('the overlay', () => {
     expect(() => xlOverlay({ ...base, magiskBusybox: arm32 })).toThrow(/not an arm64 ELF/);
     const arm32Verify = ARM64_VERIFY.slice(); arm32Verify[18] = 0x28;
     expect(() => xlOverlay({ ...base, verify: arm32Verify })).toThrow(/glassworks_verify is not an arm64 ELF/);
+    expect(() => xlOverlay({ ...base, verify: ARM64_BUSYBOX })).toThrow(/--hybrid/);
     expect(() => xlOverlay({ ...base, bundleKeys: enc.encode('bad-keyring\n') })).toThrow(/keyring|bundleKeys|hex/i);
     expect(() => xlOverlay({ ...base, adbKeys: enc.encode('ssh-rsa AAAA') })).toThrow(/QAAAA/);
     expect(() => xlOverlay({ ...base, bootAnimation: zip('part0/0.png', enc.encode('x'), 8) })).toThrow(/must be STORED/);

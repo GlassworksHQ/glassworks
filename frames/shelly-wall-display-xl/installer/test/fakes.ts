@@ -53,7 +53,9 @@ export const ARM64_MAGISK = {
   initLd: elf(EM_AARCH64, pattern(800, 92)),
 };
 export const ARM64_BUSYBOX = elf(EM_AARCH64, pattern(500, 93));
-export const ARM64_VERIFY = elf(EM_AARCH64, pattern(600, 94));
+const hybridVerifyBody = pattern(600, 94);
+hybridVerifyBody.set(enc.encode('--hybrid'), 64);
+export const ARM64_VERIFY = elf(EM_AARCH64, hybridVerifyBody);
 export const BUNDLE_KEYS = enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`);
 
 /** The root side's files, made up, as the overlay checks them. */

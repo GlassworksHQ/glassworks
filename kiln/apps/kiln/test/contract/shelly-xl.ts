@@ -32,7 +32,7 @@ const BLOBS: Record<string, Uint8Array> = {
   'xl-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'update-sh': enc.encode('#!/system/bin/sh\n'),
   'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
-  'xl-verify': enc.encode('verify'),
+  'xl-verify': enc.encode('verify --hybrid'),
   'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
   'xl-apk': enc.encode('glassworks'),
 };
