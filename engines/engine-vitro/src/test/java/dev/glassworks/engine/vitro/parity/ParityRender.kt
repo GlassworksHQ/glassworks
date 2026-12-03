@@ -455,6 +455,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     }
 
     private fun renderWithDisplay(case: ParityCase, ref: ParityReference?): VitroRender {
+        imagesAtStart = VitroCardContext.pendingImageLoads.get()
         // Each reference is a fresh HA page: its timeline's generic state colors start over.
         dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         val store = EntityStore()
@@ -722,6 +723,16 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
      * with the looper, sizes it to the activity's content area (the panel less Robolectric's system bars), and drawn
      * at that height the page's bottom would stay black. The kiosk has no system bars.
      */
+    /**
+     * The picture loads in flight when this render started ([VitroCardContext.pendingImageLoads] is one count for the
+     * whole test process). A load an earlier test started and didn't wait for is never counted down: it hands its
+     * picture back through the main looper, and Robolectric drops a test's pending main-looper messages when the test
+     * ends. So [settle] waits for the loads this render started, not for the count to reach 0, or one test that left a
+     * load behind times out every parity render after it (CI, exp/vitro run 47094986531: FontViewsTest and three
+     * ParityHarnessSelfTest renders, "1 image … still pending after 10000 ms", each passing on its own).
+     */
+    private var imagesAtStart = 0
+
     private fun settle(view: View, ref: ParityReference?, w: Int, h: Int) {
         repeat(8) { step(view) }
         // Images load on a pool and reach their card through the main looper: run it until none is in flight, so a
@@ -730,12 +741,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
         // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
         // a slow build adds a slice per frame (VitroView.SlicedBuild): the shot is of the finished view.
-        while (VitroCardContext.pendingImageLoads.get() > 0 || WebFonts.pending.get() > 0 || GraphWork.pending.get() > 0 ||
+        while (VitroCardContext.pendingImageLoads.get() > imagesAtStart || WebFonts.pending.get() > 0 || GraphWork.pending.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
         ) {
             if (System.nanoTime() > deadline) {
                 throw IllegalStateException(
-                    "${VitroCardContext.pendingImageLoads.get()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $IMAGE_TIMEOUT_MS ms" +
+                    "${VitroCardContext.pendingImageLoads.get() - imagesAtStart} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $IMAGE_TIMEOUT_MS ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else ""),
                 )

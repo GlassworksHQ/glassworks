@@ -468,6 +468,24 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun aPictureLoadAnEarlierTestLeftBehindDoesntHoldUpARender() {
+        // An earlier test's load whose answer Robolectric dropped with that test's looper: the shared count stays one up.
+        val leaked = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads
+        leaked.incrementAndGet()
+        try {
+            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+            val tile = ParityCase.parse("t", JSONObject().put("card", JSONObject().put("type", "tile").put("entity", "sensor.x")))
+            // Settles on its own loads (none), not on the count reaching 0, which it never would.
+            val render = ParityRenderer(activity, frame, root, null).render(tile, null)
+            assertTrue(render.slots.isNotEmpty())
+        } finally {
+            leaked.decrementAndGet()
+        }
+    }
+
+    @Test
     fun aPageThePanelsHeightIsDrawnToItsBottom() {
         // The activity's window is the panel less Robolectric's status and navigation bars; the kiosk has none.
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
