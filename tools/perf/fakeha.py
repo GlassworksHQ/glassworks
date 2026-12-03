@@ -772,17 +772,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(404, b"", "text/plain")
         cfg, prof = D.TIERS["CAMERA"], camera.PROFILES[st["profile"]]
         # A home may play a video of its own for a camera (the parity harness's still: fakehome.camera_video), as
-        # (segments in its loop, its folder()); else camera.py's loop. The folder is asked only for a segment.
+        # (segments in its loop, its folder(), its size "WxH" or None for the profile's); else camera.py's loop. The
+        # folder is asked only for a segment.
         own = getattr(D, "camera_video", None)
-        loop, folder = (own(st["camera"], st["profile"]) if own else
-                        (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"])))
+        loop, folder, size = (own(st["camera"], st["profile"]) if own else
+                              (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"]), None))
         name = m.group(2)
         Handler.hub.hls_fetch(m.group(1), st["camera"], name)
         if name == "master_playlist.m3u8":
             # As HA's HlsMasterPlaylistView: only once the stream has made two segments (it waits).
             due = st["t0"] + cfg.get("masterAfterSegments", 0) * cfg["segmentS"]
             time.sleep(max(0.0, min(10.0, due - time.monotonic())))
-            w, h = prof["size"].split("x")
+            w, h = (size or prof["size"]).split("x")
             body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"avc1.4d401f\","
                     f"RESOLUTION={w}x{h},FRAME-RATE={cfg['fps']}\nplaylist.m3u8\n")
             return self.send_bytes(200, body.encode(), "application/vnd.apple.mpegurl")

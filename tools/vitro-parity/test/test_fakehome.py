@@ -516,11 +516,17 @@ class Conditions(unittest.TestCase):
         self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
 
 
-def have_x264():
-    import shutil
-    import subprocess
-    return bool(shutil.which("ffmpeg")) and "libx264" in subprocess.run(
-        ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+def need_ffmpeg(test, x264=False):
+    """Skip a test that needs ffmpeg (with libx264 if `x264`) where there's none. On CI it fails instead, so a missing
+    ffmpeg can't hide an encode regression, unless the scripts job says this change can't reach the still video
+    (GW_PARITY_FFMPEG=false: pr.yml installs ffmpeg by the same rule, parity_ffmpeg in tools/ci/changes.py)."""
+    import still_video as V
+    if V.have_ffmpeg(x264):
+        return
+    what = "ffmpeg with libx264" if x264 else "ffmpeg"
+    if os.environ.get("CI") and os.environ.get("GW_PARITY_FFMPEG") != "false":
+        test.fail(f"no {what} on CI: the scripts job's ffmpeg step must run for tools/vitro-parity (pr.yml)")
+    test.skipTest(f"no {what} here (CI's scripts job has it)")
 
 
 class Cameras(unittest.TestCase):
@@ -528,6 +534,7 @@ class Cameras(unittest.TestCase):
     its HLS stream, so the device run compares the card around one picture instead of two streams' moments."""
 
     CAM = "camera.clarity_hls_1"
+    VIDEO = "camera-still"
 
     def setUp(self):
         H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "fixtures_dir": os.path.join(CORPUS, "fixtures")})
@@ -536,6 +543,10 @@ class Cameras(unittest.TestCase):
     def tearDown(self):
         H.HOME["fixtures_dir"] = None
 
+    def with_camera(self):
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
+
     @staticmethod
     def read(path):
         with open(path, "rb") as f:
@@ -543,6 +554,10 @@ class Cameras(unittest.TestCase):
 
     def fixture_bytes(self, rel):
         return self.read(os.path.join(CORPUS, "fixtures", rel))
+
+    def video(self):
+        import still_video as V
+        return V.folder(self.VIDEO)
 
     def test_the_snapshot_is_the_cameras_fixture_picture(self):
         H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
@@ -558,101 +573,138 @@ class Cameras(unittest.TestCase):
         self.assertEqual(H.http_get(f"/api/camera_proxy/{self.CAM}", {})[1], camera)
 
     def test_without_a_fixtures_folder_the_camera_is_claritys(self):
+        self.with_camera()
         H.HOME["fixtures_dir"] = None
         self.assertIsNone(H.http_get(f"/api/camera_proxy/{self.CAM}", {}))
         self.assertIsNone(H.camera_mjpeg(self.CAM))
         import camera
-        self.assertEqual(H.camera_video(self.CAM, "360p")[0], camera.segments("360p"))
+        loop, _, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, size), (camera.segments("360p"), None))
 
     def test_the_mjpeg_stream_is_the_snapshot_again_and_again(self):
+        self.with_camera()
         ctype, frames, fps = H.camera_mjpeg(self.CAM)
         self.assertEqual((ctype, frames), ("image/png", [H.camera_still(self.CAM)[0]]))
         self.assertGreater(fps, 1 / 2.5)            # Vitro's MJPEG player gives up after 15 s without a picture
 
+    def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
+        # HA answers 404 for a camera it doesn't have; fakeha does when the hook gives nothing.
+        self.with_camera()
+        self.assertIsNone(H.camera_mjpeg("camera.not_in_this_case"))
+
     def test_the_still_videos_frames_are_each_coded_alone_at_one_quantizer(self):
-        a = H.still_video_args("still.png")
-        for flag in (["-loop", "1"], ["-i", "still.png"], ["-c:v", "libx264"], ["-profile:v", "main"], ["-g", "1"],
-                     ["-keyint_min", "1"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"], ["-hls_time", "1"],
-                     ["-threads", "1"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"], ["-hls_segment_filename", "seg%03d.m4s"]):
+        import still_video as V
+        a = V.args("still.png")
+        for flag in (["-loop", "1"], ["-i", "still.png"], ["-c:v", "libx264"], ["-profile:v", "main"], ["-level:v", "3.1"],
+                     ["-g", "1"], ["-keyint_min", "1"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
+                     ["-hls_time", "1"], ["-threads", "1"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"],
+                     ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_primaries", "smpte170m"],
+                     ["-color_trc", "smpte170m"], ["-color_range", "tv"]):
             self.assertTrue(any(a[i:i + 2] == flag for i in range(len(a))), flag)
+        self.assertIn("out_color_matrix=bt601:out_range=tv", a[a.index("-vf") + 1])
         self.assertNotIn("testsrc", " ".join(a))
         self.assertNotIn("-b:v", a)                 # no bitrate control: it would code the same picture differently
-        loop, _ = H.camera_video(self.CAM, "360p")
-        self.assertEqual(loop, H.STILL_LOOP_S)
+
+    def test_the_hls_stream_is_the_committed_video_at_its_own_size(self):
+        import hashlib
+        import camera
+        import still_video as V
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        source = V.committed(self.VIDEO)
+        self.assertEqual((loop, folder(), size), (H.STILL_LOOP_S, self.video(), "480x270"))
+        self.assertEqual(source["sha256"], hashlib.sha256(self.fixture_bytes("images/camera.png")).hexdigest())
+        self.assertEqual((source["loop_s"], source["fps"]), (V.LOOP_S, camera.FPS))
+        self.assertEqual(V.LOOP_S, H.STILL_LOOP_S)
+        self.assertEqual(sorted(os.listdir(self.video())), sorted(V.FILES + ["source.json"]))
+
+    def test_a_still_with_no_committed_video_says_so(self):
+        import camera
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/person.png"}}}})
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, size), (H.STILL_LOOP_S, None))
+        with self.assertRaisesRegex(camera.Unavailable, "still_video.py"):
+            folder()
 
     def test_over_http_every_path_serves_the_one_still(self):
-        import tempfile
         import threading
+        import urllib.error
         import urllib.request
-        from unittest import mock
-        import camera
         import fakeha
-        if not have_x264():
-            self.skipTest("no ffmpeg with libx264 here (CI's scripts job has it)")
-        cache = tempfile.mkdtemp(prefix="gw-still-")
-        self.addCleanup(__import__("shutil").rmtree, cache, True)
-        H._STILL_MADE.clear()
-        self.addCleanup(H._STILL_MADE.clear)
-        with mock.patch.object(camera, "CACHE", cache):
-            srv = fakeha.serve(0, harness=False, home=H)
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
-            self.addCleanup(srv.server_close)
-            self.addCleanup(srv.shutdown)
-            base = f"http://127.0.0.1:{srv.server_address[1]}"
-            still = self.fixture_bytes("images/camera.png")
-            with urllib.request.urlopen(f"{base}/api/camera_proxy/{self.CAM}", timeout=10) as r:
-                self.assertEqual(r.read(), still)
-            # MJPEG: three parts, each the snapshot's bytes with its type.
-            with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=10) as r:
-                self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
-                for _ in range(3):
-                    self.assertEqual(r.readline(), b"--frame\r\n")
-                    head = {}
-                    while (line := r.readline()) != b"\r\n":
-                        k, v = line.decode().split(":", 1)
-                        head[k.strip().lower()] = v.strip()
-                    self.assertEqual(head["content-type"], "image/png")
-                    self.assertEqual(r.read(int(head["content-length"])), still)
-                    self.assertEqual(r.readline(), b"\r\n")
-            # HLS: a stream as camera/stream starts it, its segments already made; the playlist wraps at the still's loop.
-            token = fakeha.Handler.hub.new_stream(self.CAM)
-            fakeha.Handler.hub.cam_streams[token]["t0"] -= 7
-            with urllib.request.urlopen(f"{base}/api/hls/{token}/playlist.m3u8", timeout=10) as r:
-                playlist = r.read().decode()
-            self.assertIn("segment/4.m4s", playlist)
-            self.assertEqual(playlist.count("#EXT-X-DISCONTINUITY\n"), 1)
-            parts = []
-            for name in ["init.mp4"] + [f"segment/{n}.m4s" for n in range(6)]:
-                with urllib.request.urlopen(f"{base}/api/hls/{token}/{name}", timeout=60) as r:
-                    parts.append(r.read())
-            # Segment 4 is segment 0 again, and every frame of the loop decodes to the same pixels.
-            self.assertEqual(parts[5], parts[1])
-            import subprocess
-            md5 = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "mp4", "-i", "pipe:0", "-f", "framemd5", "-"],
-                                 input=b"".join(parts[:5]), capture_output=True, check=True).stdout.decode()
-            frames = [line.rsplit(",", 1)[1].strip() for line in md5.splitlines() if line and not line.startswith("#")]
-            self.assertEqual(len(frames), H.STILL_LOOP_S * camera.FPS)
-            self.assertEqual(len(set(frames)), 1)
+        self.with_camera()
+        srv = fakeha.serve(0, harness=False, home=H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        still = self.fixture_bytes("images/camera.png")
+        with urllib.request.urlopen(f"{base}/api/camera_proxy/{self.CAM}", timeout=10) as r:
+            self.assertEqual(r.read(), still)
+        # MJPEG: three parts, each the snapshot's bytes with its type; a camera the case doesn't have is a 404.
+        with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=10) as r:
+            self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
+            for _ in range(3):
+                self.assertEqual(r.readline(), b"--frame\r\n")
+                head = {}
+                while (line := r.readline()) != b"\r\n":
+                    k, v = line.decode().split(":", 1)
+                    head[k.strip().lower()] = v.strip()
+                self.assertEqual(head["content-type"], "image/png")
+                self.assertEqual(r.read(int(head["content-length"])), still)
+                self.assertEqual(r.readline(), b"\r\n")
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"{base}/api/camera_proxy_stream/camera.not_in_this_case", timeout=10)
+        self.assertEqual(e.exception.code, 404)
+        # HLS: a stream as camera/stream starts it, its segments already made; the master playlist names the still's
+        # size, and the playlist wraps at the still's loop.
+        token = fakeha.Handler.hub.new_stream(self.CAM)
+        fakeha.Handler.hub.cam_streams[token]["t0"] -= 7
+        with urllib.request.urlopen(f"{base}/api/hls/{token}/master_playlist.m3u8", timeout=10) as r:
+            self.assertIn('CODECS="avc1.4d401f",RESOLUTION=480x270,', r.read().decode())
+        with urllib.request.urlopen(f"{base}/api/hls/{token}/playlist.m3u8", timeout=10) as r:
+            playlist = r.read().decode()
+        self.assertIn("segment/4.m4s", playlist)
+        self.assertEqual(playlist.count("#EXT-X-DISCONTINUITY\n"), 1)
+        # The committed files as they are: segment 4 is segment 0 again.
+        for name, f in [("init.mp4", "init.mp4")] + [(f"segment/{n}.m4s", f"seg{n % H.STILL_LOOP_S:03d}.m4s") for n in range(6)]:
+            with urllib.request.urlopen(f"{base}/api/hls/{token}/{name}", timeout=10) as r:
+                self.assertEqual(r.read(), self.read(os.path.join(self.video(), f)), name)
 
-    def test_the_still_video_is_the_same_bytes_every_time(self):
-        import tempfile
-        from unittest import mock
+    def test_the_committed_still_video_decodes_to_one_picture(self):
+        # Every frame of the loop decodes to the same pixels, the ones source.json records (their SHA-256), in H.264 main at level 3.1
+        # (fakeha's avc1.4d401f) with BT.601 limited-range tags.
+        import subprocess
         import camera
-        if not have_x264():
-            self.skipTest("no ffmpeg with libx264 here (CI's scripts job has it)")
-        data, ctype = H.camera_still(self.CAM)
-        made = []
-        for _ in range(2):
-            cache = tempfile.mkdtemp(prefix="gw-still-")
-            self.addCleanup(__import__("shutil").rmtree, cache, True)
-            H._STILL_MADE.clear()
-            with mock.patch.object(camera, "CACHE", cache):
-                d = H.still_video(data, ctype)
-                self.assertIs(H.still_video(data, ctype), d)       # made once a process
-            made.append({f: self.read(os.path.join(d, f)) for f in sorted(os.listdir(d))})
-        H._STILL_MADE.clear()
-        self.assertEqual(made[0], made[1])
-        self.assertEqual(sorted(made[0]), ["index.m3u8", "init.mp4"] + [f"seg{n:03d}.m4s" for n in range(H.STILL_LOOP_S)])
+        import still_video as V
+        need_ffmpeg(self)
+        source = V.committed(self.VIDEO)
+        hashes = V.frame_hashes(self.video())
+        self.assertEqual(len(hashes), source["loop_s"] * camera.FPS)
+        self.assertEqual(set(hashes), {source["frame_sha256"]})
+        data = self.read(os.path.join(self.video(), "init.mp4")) + self.read(os.path.join(self.video(), "seg000.m4s"))
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
+                               input=data, capture_output=True, check=True).stdout
+        s = json.loads(probe)["streams"][0]
+        keys = ("codec_name", "profile", "level", "pix_fmt", "color_range", "color_space", "color_transfer", "color_primaries")
+        self.assertEqual({k: s.get(k) for k in keys},
+                         {"codec_name": "h264", "profile": "Main", "level": 31, "pix_fmt": "yuv420p", "color_range": "tv",
+                          "color_space": "smpte170m", "color_transfer": "smpte170m", "color_primaries": "smpte170m"})
+        self.assertEqual(f"{s['width']}x{s['height']}", source["size"])
+
+    def test_the_committed_still_video_is_what_still_video_py_makes(self):
+        # Made again with ffmpeg, the committed video is the same bytes. x264 writes its version into the stream, so that
+        # holds only with the x264 it was made with (CI's ubuntu-24.04 packages): with another one here, the test skips;
+        # on CI it fails, as the video must then be made again.
+        import still_video as V
+        need_ffmpeg(self, x264=True)
+        diffs, made = V.check(self.VIDEO)
+        want = V.committed(self.VIDEO)["x264"]
+        if made["x264"] != want:
+            msg = f"this x264 is {made['x264']!r}, the video was made with {want!r}: run tools/vitro-parity/still_video.py"
+            if os.environ.get("CI"):
+                self.fail(msg)
+            self.skipTest(msg)
+        self.assertEqual(diffs, [])
 
 
 class Corpus(unittest.TestCase):
@@ -706,6 +758,17 @@ class Corpus(unittest.TestCase):
                 pic = str((st.get("attributes") or {}).get("entity_picture") or "").split("?")[0]
                 if not pic.startswith(H.FIXTURE_PREFIX + "images/") or not os.path.isfile(os.path.join(CORPUS, "fixtures", pic[len(H.FIXTURE_PREFIX):])):
                     wrong.append(f"{cid}: {eid} has no drawn still ({pic or 'no entity_picture'})")
+                    continue
+                # ... and a committed HLS video of it (still_video.py), so the device job's fake never needs ffmpeg.
+                with open(os.path.join(CORPUS, "fixtures", pic[len(H.FIXTURE_PREFIX):]), "rb") as f:
+                    data = f.read()
+                fixtures, H.HOME["fixtures_dir"] = H.HOME.get("fixtures_dir"), os.path.join(CORPUS, "fixtures")
+                try:
+                    H.still_video(data)
+                except Exception as e:
+                    wrong.append(f"{cid}: {eid}: {e}")
+                finally:
+                    H.HOME["fixtures_dir"] = fixtures
         self.assertEqual(wrong, [])
 
     # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes

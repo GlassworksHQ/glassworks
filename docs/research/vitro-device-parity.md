@@ -3942,31 +3942,62 @@ masking the video on the device. How do we judge a live camera card without eith
 - **Dead end, avoided:** reusing Clarity's per-profile 120-segment loop with a shorter still loop under it. The
   playlist's `EXT-X-DISCONTINUITY` is placed by the loop's length, so a 4-segment still under a 120-segment count would
   jump its timestamps back with no discontinuity marked. `fakeha.py` now asks the home for its loop length too.
+- **Committed, not encoded on the runner (review follow-up, 2026-12-02).** The first version encoded the loop with
+  ffmpeg on first use into the perf cache. So all 12 device shards installed ffmpeg for one case on one shard, and two
+  fake HAs sharing the cache could delete a folder the other was serving. The corpus has one camera still (every
+  camera's `entity_picture` is `images/camera.png`), so its loop (126 KB) is committed under
+  `fixtures/videos/camera-still/`, made by `tools/vitro-parity/still_video.py`, and the fake finds it by the picture's
+  SHA-256 and never encodes. A still without a committed video answers its HLS segments with a 500 that names the tool,
+  and a corpus test (`test_every_camera_shows_a_drawn_still`) fails before that. The device job no longer installs
+  ffmpeg, and the cache race went with the cache.
+- **The check is byte for byte, not frame for frame.** The scripts job makes the loop again and compares bytes. x264
+  writes its build (`x264 - core 164 r3108 31e19f9`) and its options into the first frame, so the bytes hold only with
+  the x264 that made them. Comparing decoded frames instead wouldn't hold across x264 builds either, since another
+  build's mode decisions can move the decoded pixels. So the stricter check it is, on the packages it was made with:
+  CI's ubuntu-24.04 (ffmpeg 6.1.1-3ubuntu5, libx264 0.164.3108), the same as WSL's Ubuntu 24.04 here. With another
+  x264 the rebuild test skips; on CI it fails and says to run the tool again. A second test needs only ffmpeg's decoder:
+  the committed loop decodes to 60 frames of one picture (the SHA-256 in `source.json`; not an MD5, whose 32 hex
+  digits `ParityHarnessSelfTest` would read as an HA registry id), H.264 Main at level 3.1, tagged
+  BT.601 limited range. The scripts job now installs ffmpeg when `tools/vitro-parity` or the still and its video
+  change (`parity_ffmpeg` in `tools/ci/changes.py`), and for such a change both tests fail on CI without ffmpeg
+  rather than skip (the step passes the rule's answer as `GW_PARITY_FFMPEG`; on a change that can't reach them, they
+  skip). Before, a PR touching only the harness skipped both, and an encode regression would have shown up only as an
+  unsettled card on the device.
+- **Color tags.** The first encode tagged neither its matrix nor its range, which left each decoder to guess. It now
+  converts with BT.601's matrix to limited range (`out_color_matrix=bt601:out_range=tv`) and says so (`smpte170m`,
+  `tv`).
+- **The master playlist names the still's own size** (480x270, from `source.json`), not the camera profile's 640x360,
+  and the encode pins level 3.1 so the playlist's `avc1.4d401f` is true. An MJPEG stream of a camera the case doesn't
+  have is a 404, as HA answers.
 
 ### What changed
 | Change | Where |
 |---|---|
 | A camera's one still: its fixture `entity_picture`, else `fixtures/images/camera.png`, served as its snapshot | `fakehome.py` `camera_still`, `http_get` |
 | MJPEG: the snapshot's bytes again and again, twice a second, with their own type (`image/png`) | `fakehome.py` `camera_mjpeg`, `fakeha.py` `mjpeg` (a home's `camera_mjpeg` hook) |
-| HLS: a 4-segment loop of the still, all IDR at `-qp 18`, made once per picture with ffmpeg into the perf cache | `fakehome.py` `camera_video`, `still_video`, `fakeha.py` `hls` (a home's `camera_video` hook) |
+| HLS: a 4-segment loop of the still, all IDR at `-qp 18`, BT.601 limited range and tagged so, committed with its `source.json` | `still_video.py`, `fixtures/videos/camera-still/`; served by `fakehome.py` `camera_video`, `still_video` and `fakeha.py` `hls` (a home's `camera_video` hook, which also gives the master playlist's size) |
+| An MJPEG stream of a camera the case doesn't have is a 404 | `fakehome.py` `camera_mjpeg` |
 | The device run judges a live camera's card like any other: the "it shows a live camera" rule is gone | `DeviceParityReportTest` |
-| The device job installs ffmpeg, which the HLS still needs | `.github/workflows/pr.yml` (`vitro-parity`) |
+| The scripts job installs ffmpeg for `tools/vitro-parity` changes too, and the two ffmpeg tests fail on CI without it; the device job installs none | `.github/workflows/pr.yml`, `tools/ci/changes.py` (`parity_ffmpeg`), `test_fakehome.need_ffmpeg` |
 
 Clarity's own camera streams are unchanged: a home without the hooks plays `camera.py`'s loop as before. The host
 capture is unchanged too: headless Chromium still shows the poster, which is the same picture as before, and the
 video's area stays masked there.
 
 ### Confidence
-- **Verified** (2026-12-02, WSL Ubuntu 24.04, ffmpeg with libx264, `test_fakehome.Cameras`): over HTTP, the snapshot
-  and three MJPEG parts are byte for byte `camera.png`. The HLS playlist wraps at segment 4 with one discontinuity.
-  Segment 4 is segment 0's bytes. The 60 frames of the loop decode to one `framemd5`, and two encodes are the same
-  bytes.
+- **Verified** (2026-12-02, WSL Ubuntu 24.04, ffmpeg 6.1.1-3ubuntu5 with libx264 0.164.3108, `test_fakehome.Cameras`):
+  over HTTP, the snapshot and three MJPEG parts are byte for byte `camera.png`, and an unknown camera's MJPEG is a
+  404. The master playlist says 480x270. The HLS playlist wraps at segment 4 with one discontinuity, and every segment
+  served is the committed file's bytes (segment 4 is segment 0's). The 60 frames of the loop decode to one
+  frame hash, `ffprobe` reads Main, level 31 and the BT.601 tags, and `still_video.py --check` makes the same bytes.
 - **Read:** the camera paths in `LiveCameraFeed.kt`, `MjpegStreamPlayer.kt` (decodes any picture `BitmapFactory`
   reads, PNG included) and `fakeha.py`, and that GeckoView's `<img>` shows a `multipart/x-mixed-replace` stream of
   PNG parts.
 - **Untested:** the device run itself. No emulator ran here; the next CI device run is the check. If HA's page or
-  Vitro shows the poster where the other shows the decoded video, the two differ only by the H.264 quantizer's loss
-  at `-qp 18`. If either one's stream fails, it shows the poster, which is the same picture.
+  Vitro shows the poster where the other shows the decoded video, the two differ by more than the H.264 quantizer's
+  loss at `-qp 18`: the video's color is 4:2:0, half the poster's resolution each way, which blurs color edges, and a
+  decoder that ignores the BT.601 tags would undo the wrong matrix. If either one's stream fails, it shows the poster,
+  which is the same picture.
 
 ### What it leaves
 `s1/s-picture-glance-aspect_ratio-2-1`, the other case in #1275, has no camera: it shows `/static/icons/favicon-192x192.png`

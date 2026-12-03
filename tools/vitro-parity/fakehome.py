@@ -25,7 +25,7 @@ What it answers, all from that fixture and the pinned data next to this file:
     the page asks for, and the signed-in user's frontend profile (frontend/get_user_data, subscribe_user_data);
   - the community cards as Lovelace resources at /hacsfiles/ (cards.json, pinned by SHA-256: cards.py).
   - a camera's one still (its fixture picture) as its snapshot, its MJPEG stream and its HLS stream, so a live camera
-    holds still on both engines (camera_still; the HLS video needs ffmpeg with libx264).
+    holds still on both engines (camera_still; the HLS video is committed under fixtures/videos/: still_video.py).
 
 Times in a fixture are relative to the home's fixed "now" (home.json), so a capture never depends on the day it
 runs: a number is seconds from now (`-3600`), a string "@<spec>" (in an attribute or a state) is resolved to an ISO
@@ -39,7 +39,6 @@ import math
 import os
 import re
 import sys
-import threading
 import zoneinfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1123,7 +1122,7 @@ def fixture_file(rel):
 CAMERA_STILL = "images/camera.png"
 # The MJPEG stream's pictures a second: the same picture each time, so few are enough to keep a player's stream alive.
 STILL_MJPEG_FPS = 2
-# The still's HLS loop, in segments of camera.SEGMENT_S.
+# The still's HLS loop, in seconds, when its video is missing (still_video.LOOP_S; a committed video says its own).
 STILL_LOOP_S = 4
 
 
@@ -1141,80 +1140,47 @@ def camera_still(cam):
 
 
 def camera_mjpeg(cam):
-    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's."""
+    """fakeha's MJPEG hook: the camera's still as every picture of its stream, byte for byte the snapshot's. None for a
+    camera the case doesn't have, which fakeha answers 404 as HA does (and without a fixtures folder)."""
+    if cam not in (CASE["fixture"].get("states") or {}):
+        return None
     still = camera_still(cam)
     return still and (still[1], [still[0]], STILL_MJPEG_FPS)
 
 
-def still_video_args(still_path):
-    """ffmpeg's arguments for an HLS loop of one picture, as camera.py's streams are made (H.264 main, fMP4 segments of
-    camera.SEGMENT_S, no B-frames, bitexact, one thread), with every frame an IDR at one fixed quantizer: each frame
-    is coded alone from the same picture, so each decodes to the same pixels. With P-frames, each would refine the
-    last a little, and the picture would change within each segment. Even sides, as yuv420p needs."""
+def still_video(data):
+    """(folder, source.json) of the committed HLS loop of one still (its bytes), made by still_video.py under the
+    fixtures' videos/ folder: the one whose source.json names the picture's SHA-256. The fake never encodes, so the
+    device job needs no ffmpeg. Raises camera.Unavailable for a still with no committed video."""
     import camera
-    return ["ffmpeg", "-hide_banner", "-loglevel", "error", "-loop", "1", "-framerate", str(camera.FPS), "-i", still_path,
-            "-t", str(STILL_LOOP_S), "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-            "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-bf", "0",
-            "-g", "1", "-keyint_min", "1", "-sc_threshold", "0", "-qp", "18",
-            "-threads", "1", "-x264-params", "threads=1", "-fflags", "+bitexact", "-flags:v", "+bitexact",
-            "-map_metadata", "-1", "-f", "hls", "-hls_time", str(camera.SEGMENT_S), "-hls_segment_type", "fmp4",
-            "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", "seg%03d.m4s",
-            "-hls_playlist_type", "vod", "index.m3u8"]
-
-
-_STILL_LOCK = threading.Lock()
-_STILL_MADE = {}
-
-
-def still_video(data, ctype):
-    """The folder of the HLS loop of one still (its bytes and type): made once with ffmpeg into the perf cache, named by the
-    ffmpeg version, the arguments and the picture. Raises camera.Unavailable without ffmpeg and libx264."""
-    import camera
-    import shutil
-    import subprocess
-    import tempfile
-    import mimetypes
     key = hashlib.sha256(data).hexdigest()
-    # ffmpeg's image reader goes by the name, so the picture keeps its own extension.
-    src = "still" + {"image/jpeg": ".jpg"}.get(ctype, mimetypes.guess_extension(ctype) or ".png")
-    with _STILL_LOCK:
-        if key in _STILL_MADE:
-            return _STILL_MADE[key]
-        if not shutil.which("ffmpeg"):
-            raise camera.Unavailable("the parity harness's camera still needs ffmpeg (with libx264) on this computer")
-        encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
-        if not re.search(r"\blibx264\b", encoders):
-            raise camera.Unavailable("this computer's ffmpeg has no libx264 encoder, which the camera still needs")
-        version = subprocess.run(["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True).stdout.splitlines()[0]
-        name = hashlib.sha256((version + json.dumps(still_video_args(src)) + key).encode()).hexdigest()[:12]
-        out = os.path.join(camera.CACHE, f"camera-still-{name}")
-        if not os.path.exists(os.path.join(out, "index.m3u8")):
-            os.makedirs(camera.CACHE, exist_ok=True)
-            tmp = tempfile.mkdtemp(dir=camera.CACHE, prefix=".camera-still-")
-            try:
-                with open(os.path.join(tmp, src), "wb") as f:
-                    f.write(data)
-                subprocess.run(still_video_args(src), cwd=tmp, check=True)
-                os.unlink(os.path.join(tmp, src))
-                shutil.rmtree(out, ignore_errors=True)
-                os.replace(tmp, out)
-            except BaseException:
-                shutil.rmtree(tmp, ignore_errors=True)
-                raise
-        _STILL_MADE[key] = out
-        return out
+    base = HOME.get("fixtures_dir") and os.path.join(HOME["fixtures_dir"], "videos")
+    for name in sorted(os.listdir(base)) if base and os.path.isdir(base) else []:
+        try:
+            with open(os.path.join(base, name, "source.json")) as f:
+                source = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if source.get("sha256") == key:
+            return os.path.join(base, name), source
+    raise camera.Unavailable(f"no committed video of this camera still (sha256 {key[:12]}): add it to still_video.py's "
+                             "STILLS and run it")
 
 
 def camera_video(cam, profile):
-    """fakeha's HLS hook: (segments in the loop, its folder()) of a video of the camera's still. Without a still
-    (no fixtures folder), camera.py's own stream."""
+    """fakeha's HLS hook: (segments in the loop, its folder(), its size "WxH" for the master playlist) of the committed
+    video of the camera's still. Without a still (no fixtures folder), camera.py's own stream at the profile's size."""
     import camera
-    if not camera_still(cam):
-        return camera.segments(profile), lambda: os.path.join(camera.root(), profile)
-
-    def folder():
-        return still_video(*camera_still(cam))
-    return STILL_LOOP_S // camera.SEGMENT_S, folder
+    still = camera_still(cam)
+    if not still:
+        return camera.segments(profile), lambda: os.path.join(camera.root(), profile), None
+    try:
+        folder, source = still_video(still[0])
+    except camera.Unavailable as e:
+        def missing(e=e):
+            raise e
+        return STILL_LOOP_S // camera.SEGMENT_S, missing, None
+    return source["loop_s"] // camera.SEGMENT_S, lambda: folder, source["size"]
 
 
 def http_get(path, query):
