@@ -9041,3 +9041,130 @@ GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDe
 | 4% of 672 CSS px is 40.3 device px (1612 AU), of 150 exactly 9; 3 px is 4.5; 40.3 + 40.3 snaps to 40 and 41 | `ButtonCardViewTest.thePaddingIsGeckosAndTheCardRoundsItsEdgesOnce` |
 | The Chromium-measured mdpi geometry, each `line-height: normal` line taken at GeckoView's 22 px (2 px over Chromium's 20) | `ButtonCardViewTest` (six tests' expectations) |
 | HA's button card and Bubble's button, unchanged | `ButtonCardsDeviceTest` |
+
+## A light card in a narrow slot, and Markdown tables at GeckoView's widths (batch 8, 2026-12-02)
+
+### Question
+
+Batch 8's device run (47030787609, shard 7, screen `b151`) left two of the triage's (c) cases: the light cards of
+`x-census-horizontal-stack-lights-icon-name` at w150, and `x-census-markdown-titled-sections-full-width` at every width.
+What does GeckoView do there that Vitro doesn't, following CSS and HA's styles at the pinned frontend (20261125.1)?
+
+### How we got here
+
+Both cases were read from the run's artifacts (`gh run download 47030787609 -n vitro-parity-7`): each screen's
+`web.json` and `vitro.json` dumps say where each side put each text, in CSS px on the web side and device px (1.5x) in
+Vitro's. Nothing here ran on a device or an emulator.
+
+**The light card.** HA's two cards in the 150 px stack are 71 CSS px each (the stack's 8 px gap), so `#info`'s content
+box is 37 px (a 1 px border and 16 px of padding a side). The web dump puts "Sofa" (34.53 px) at 18.23, centered in
+it, and "Dining table" at 95.67: the second card's content edge (79 + 17, snapped), with "Dining" (47.2 px) running
+past the box on its first line. That is CSS's rule for a line that doesn't fit: it's start-aligned, whatever
+`text-align` says (CSS Text 3), and `white-space: normal` never breaks inside the word. Vitro's name was an Android
+TextView, which broke "Din" / "ing" and grew the card a line (Vitro's slot 216 CSS px, HA's 189.98). The dial is
+`#slider { width: 100%; min-width: 100px; max-width: 200px }` in `#controls { display: flex; justify-content: center;
+padding: 16px }` (`hui-light-card.ts` at 20261125.1, **read**): the slider stays 100 px in a 37 px box, and `center`
+lets a flex item overflow both sides evenly, over the padding, up to `ha-card { overflow: hidden }`. Vitro's dial was
+100 px too, centered by its FrameLayout, but the FrameLayout clips to its padding, so only the middle 37 px showed (the
+strip's "clipped dial").
+
+**The Markdown table at 150 px.** The table's columns' min-content is each column's longest word with its padding:
+"Bedroom" (56.88) and the bold "Target" (40.3), 7 px a side, plus three 1 px lines: about 128 px in a 116 px box. The
+web dump keeps "Bedroom" and "Target" on one line each and reads "Targe": the table runs past the content edge and is
+cut there, 16 px before the card's own edge. Two things in HA's frontend explain the cut (**read**): its markdown
+worker wraps every table in a `div` (`markdown-worker.ts`, `renderer.table`: "the property 'overflow' cannot be applied
+to elements of display type 'table'"), and `ha-markdown`'s sheet in the pinned build has `div:has(>table){overflow:auto}`
+(the compiled chunk in `~/.cache/glassworks-perf/hass_frontend-20261125.1`). Vitro's `MdHtml` already wrapped the
+table, but `MdCascade.HA` left that rule out, and `MdTableView` gave a wrapping cell a min-content of 0, so the 116 px
+were shared by max-content and Android broke "Targ et" and "Bedroo m" (the card 42.7 px taller).
+
+**The columns and rows at every width.** At w324 the web dump puts "Room" 36.5 device px and "Target" 143.8 from the
+card's content edge, and its rows 45.1 device px apart (30.07 CSS). That is GeckoView's collapsed table at 1.5x: a
+1 px border is floored to one device px (`NS_ROUND_BORDER_TO_PIXELS`, as `CardSurface.borderPx` has it), each
+`padding-inline: 0.5em` is 10.5 device px, the line box 33.6, so a row is 33.6 + 2 × 5.25 + 1 = 45.1, and the second
+column starts after "Bedroom" (85.3), 21 px of padding and the line. Vitro rounded every part on its own: the line to
+2 px, each padding to 11 (and 5 above and below), each row to 46, each column's text to a whole px. So "Target" sat
+4.2 px late and each row 0.9 px low (Vitro's dump: 148 and 46). The host harness compares with Chromium, which keeps a
+1 px border at 1.5 device px (its rows are 30.4 CSS px), so the host shows the opposite sign; the device run is the
+judge.
+
+### What we did
+
+| Case | Cause | Fix | Test |
+|---|---|---|---|
+| `x-census-horizontal-stack-lights-icon-name` (w150) | `#controls`' padding clipped the 100 px dial | The dial draws over the padding, up to the card's clip (`clipToPadding = false`) | `StateControlCardsTest.aLightCardInANarrowSlotOverflowsItsDialAndKeepsItsNamesWordsWhole` |
+| the same | Android broke a word wider than `#info` | `LightCardView.fitName`: a name with a word wider than the box breaks at spaces as GeckoView does (`GeckoWrap.breakLines`), a line that fits is centered in the box, one that doesn't starts at its start and runs on over the padding; a name whose words all fit keeps Android's centered layout with simple, unhyphenated breaks | the same |
+| `x-census-markdown-titled-sections-full-width` (w150) | A wrapping cell's min-content was 0; the table's `div` didn't clip | `MdTableView` measures each cell's min-content (its widest run between line-break opportunities, with its spans) and max-content unrounded; `div:has(>table) { overflow: auto }` is in `MdCascade.HA`, `overflow: auto` and `scroll` clip as `hidden` does, and an `MdBox` that clips sets its `clipBounds` (which the dump's `SlotClip` reads) | `MarkdownEngineTest.aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows` |
+| the same (all widths) | Columns and rows built from rounded parts | Columns and rows are placed unrounded and each cell box snaps to the px nearest its exact edges, its padding what lies between; a collapsed line is `CardSurface.borderPx`; a row's height is its cells' exact content (`CssLineBoxSpan.exactHeight`, the cumulative line boxes' unrounded total) | `MarkdownEngineTest.aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes` |
+
+A cell's content box is never narrower than its text's unrounded width rounded up, so Android doesn't wrap a word
+GeckoView keeps on its line (the column's next edge stays where the exact layout puts it). Auto layout now always
+takes Gecko's order (`autoWidthsFromMins`: mins, sized columns, autos up to max-content, the rest by max-content),
+since every column has a known min-content; with room for every max-content, that gives each column its max-content,
+as before.
+
+No gate was widened, and no known, open or baseline entry was added; the case's host baseline entry for its heading
+line heights is unchanged.
+
+### Result
+
+Host harness, every `*light*` and `*markdown*` corpus case (204 cases, 238 frame results), `GW_VITRO_ISLAND_E2E=1`,
+`--no-daemon --max-workers=2`, in WSL Ubuntu 24.04, 2026-12-02 (**verified**): 228 match and 10 known drift both at
+the base (94e0fbde2) and with these changes, the same cases in each. Nothing changed status. Three results moved, all
+closer to HA's references:
+
+| Case | Bounds Δ before | after |
+|---|---:|---:|
+| `markdown-table` (its three frames) | 1.11, 1.11, 0.56 | 0.44, 0.44, 0.06 |
+| `x-census-markdown-titled-sections-full-width` | 6.45 | 3.79 (its baseline entry allows 6.5) |
+
+The titled case's host texts now sit 0.4 CSS px a table row above Chromium's, where they were 0.27 below: the host's
+reference is Chromium, whose 1 px border stays 1.5 device px. The rows match GeckoView's on paper (45.1 device px,
+the web dump at w324). `x-census-horizontal-stack-lights-icon-name` matches on the host before and after. The host
+draws one width, so its w150 failure never showed there.
+
+Unit tests: `MarkdownEngineTest` (47), `MarkdownInPlaceTest`, `MarkdownSvgDrawTest`, `StateControlCardsTest` (18),
+`SlotClipTest`, `GeckoLayoutParityTest`, `TextWidthsParityTest` and `CompatCheckerTest` pass (89 tests, WSL, 2026-12-02).
+
+Nothing here ran on GeckoView (**untested** on a device or emulator): the next device run is the judge for both cases
+at w150 and the table's columns and rows at every width.
+
+### What's left
+
+- **List items in GeckoView are 1 device px taller than their line.** The w324 web dump puts the three list items
+  23.07 CSS px apart (34.6 device px), and each wrapped item's later lines 22.4 apart: only an item's first line is a
+  device px taller. Chromium (the host references) keeps 22.4. Vitro's items are 34 device px apart (Vitro's dump:
+  178, 212, 246), so each is 0.6 device px short of GeckoView's pitch and the third item sits 0.8 CSS px higher, against
+  the first, than GeckoView's. Around the list the gaps differ the other way, so "Heating" ends up 1.3 CSS px high at
+  w324 (the web dump 203.32, Vitro's 202), about where the first item already was (−1.26); that offset is not traced.
+  The first line is the one with the marker, so the likely cause is the marker's font: the earlier "list bullet" dead
+  end found GeckoView's disc too big for Roboto's U+2022, so it comes from another font, whose ascent and descent
+  split a 22.4 px line box differently and widen the line it sits on (**untested**). Not fixed here: it needs that
+  font's metrics from a device, and `markdown-basic`'s list matches on the device as it is. Likely files:
+  `MarkdownRenderer.listItem`, `MdListSymbol`.
+- **A block's height still rounds to whole px between blocks.** Two paragraphs, or a list's items, each round their
+  own line boxes, where GeckoView stacks them unrounded across blocks (inside one block the lines are cumulative since
+  batch 8, and inside a table now too). Each block adds up to half a px.
+- **The headings' `line-height: normal`** stays what the case's host baseline entry records.
+
+### How to reproduce
+
+```sh
+gh run download 47030787609 -R GlassworksHQ/glassworks -n vitro-parity-7 -D <dir>
+# screen b151 holds both cases; web.json and vitro.json's `dump` give each text's box per slot
+gh api 'repos/home-assistant/frontend/contents/src/panels/lovelace/cards/hui-light-card.ts?ref=20261125.1' --jq .content | base64 -d
+gh api 'repos/home-assistant/frontend/contents/src/resources/markdown-worker.ts?ref=20261125.1' --jq .content | base64 -d
+grep -o 'div:has(>table){overflow:auto}' -r ~/.cache/glassworks-perf/hass_frontend-20261125.1 | head -1
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*MarkdownEngineTest*' --tests '*StateControlCardsTest*'
+CASES=$(cd engines/engine-vitro/src/test/parity/corpus && ls *light*.json *markdown*.json | sed 's/\.json$//' | paste -sd,)
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' "-PvitroParityCases=$CASES"
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A 100 px dial in a 71 px light card is centered past both sides, its padding not clipping it; "Dining table" breaks only at the space, "Dining" starts at the box's start and runs over the padding, a word that fits stays centered, and a name that fits keeps the centered block | `StateControlCardsTest.aLightCardInANarrowSlotOverflowsItsDialAndKeepsItsNamesWordsWhole` (native graphics) |
+| The case's pipe table in a 116 px box keeps every word on one line, runs past the box, and its `div` clips it there (`clipBounds`), "Target" cut at the div's edge | `MarkdownEngineTest.aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows` (hdpi, native graphics) |
+| With room, "Target" starts 1 + 10.5 + "Bedroom" + 10.5 + 1 + 10.5 px in, the table is its columns' max-content, and the rows sit at 1, 46 and 91 (45.1 px apart), 136 px in all | `MarkdownEngineTest.aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes` (hdpi, native graphics) |
+| Markdown's and the light card's other tests, unchanged | `MarkdownEngineTest`, `StateControlCardsTest` |
