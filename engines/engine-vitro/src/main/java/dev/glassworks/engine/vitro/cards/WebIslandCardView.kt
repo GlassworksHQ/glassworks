@@ -1906,7 +1906,7 @@ function vitroHostViewport(win, width, height) {
   const cmp = (a, op, b) => op === '<' ? a < b : op === '<=' ? a <= b : op === '>' ? a > b : op === '>=' ? a >= b : a === b;
   const flip = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '=': '=' };
   const LEN = '(-?[0-9.]+)(px|em|rem|[sld]?v(?:w|h|i|b|min|max))?';
-  // A declaration's viewport lengths (`clamp(30px, 6vw, 44px)`, `calc(100vh - 56px)`, `--gap: 2vmin`) in CSS px of
+  // A declaration's viewport lengths (`clamp(30px, 6vw, 44px)`, `calc(100dvh - 56px)`, `--gap: 2vmin`) in CSS px of
   // the dashboard's window, as HA's page resolves them: the island's own viewport is only its card. Text in quotes
   // and in url() is left as it is, and so is a name that only ends in one (`--x6vw`).
   const HAS_VP = /\d[sld]?v(?:w|h|i|b|min|max)/i;
