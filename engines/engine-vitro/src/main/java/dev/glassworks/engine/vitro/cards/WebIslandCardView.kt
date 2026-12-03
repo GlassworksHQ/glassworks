@@ -509,9 +509,10 @@ class WebIslandCardView(
         watchedEntities.addAll(referencedEntities())
         val seed = JSONObject()
         val icons = JSONObject()
-        for ((id, state) in ctx.store.all()) {
-            seed.put(id, state.toHassJson())
-            islandIcon(state)?.let { icons.put(id, it) }
+        // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
+        for (state in ctx.store.ordered()) {
+            seed.put(state.entityId, state.toHassJson())
+            islandIcon(state)?.let { icons.put(state.entityId, it) }
         }
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this

@@ -1717,6 +1717,21 @@ class VitroEngineTest {
     }
 
     @Test
+    fun anIslandIsSeededInHassStatesOrder() {
+        // auto-entities in an island lists its matches in `Object.keys(hass.states)` order: HA's, not the ids'.
+        val store = storeWith("sensor.studio_power", "light.porch", "light.kitchen")
+        val island = islandWith(store, """{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""")
+        val sent = mutableListOf<JSONObject>()
+        island.seedInitialStates { sent += it }
+        val seed = sent.single().getJSONObject("states")
+        assertEquals(listOf("sensor.studio_power", "light.porch", "light.kitchen"), seed.keys().asSequence().toList())
+        assertEquals(
+            listOf("sensor.studio_power", "light.porch", "light.kitchen"),
+            JSONObject(sent.single().toString()).getJSONObject("states").keys().asSequence().toList(),
+        )
+    }
+
+    @Test
     fun anIslandSeededBeforeHasAnswerWaitsAndGetsTheStoreAgainOnceItIs() {
         // HA's snapshot slower than the view's first build: the island's page is seeded from a store without its entity.
         val store = EntityStore()
