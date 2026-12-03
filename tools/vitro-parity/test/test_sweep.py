@@ -99,12 +99,13 @@ class SweepTest(unittest.TestCase):
                 fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]), len(rows), 8, 0, 0, 0, 0))
                          + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
-        def ref(d, cid, rows, text="Kitchen Pendant", w=4, sub=False):
+        def ref(d, cid, rows, text="Kitchen Pendant", w=4, sub=False, clipped=False):
             png(os.path.join(d, cid + ".png"), rows, sub)
             with open(os.path.join(d, cid + ".json"), "w", encoding="utf-8") as fh:
                 json.dump({"viewport": {"density": 1}, "clip": {"x": 0, "y": 0, "width": 40, "height": 20},
                            "slots": [{"x": 0, "y": 0, "w": 40, "h": 20}],
-                           "texts": [{"slot": 0, "text": text, "x": 10, "y": 10, "w": w, "h": 4, "size": 13, "weight": 600}]}, fh)
+                           "texts": [{"slot": 0, "text": text, "x": 10, "y": 10, "w": w, "h": 4, "size": 13, "weight": 600,
+                                     "clipped": clipped}]}, fh)
 
         base = [[(x * 7 + y) & 255 for x in range(40)] for y in range(20)]
         in_text = [r[:] for r in base]
@@ -119,6 +120,9 @@ class SweepTest(unittest.TestCase):
             self.assertTrue(S.same_drawing(d, "a", "b"))
             self.assertFalse(S.same_drawing(d, "a", "c"))
             self.assertFalse(S.same_drawing(d, "a", "e"))
+            # the same text, cut on its line where the other wraps: only the boxes differ, and still not the same
+            ref(d, "f", base, clipped=True)
+            self.assertFalse(S.same_drawing(d, "a", "f"))
 
     def test_no_case_id_reads_as_a_mac_fragment(self):
         # The capture scrubs MAC fragments from what it records (lib/scrub.mjs), the case id among them: a generated id

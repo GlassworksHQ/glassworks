@@ -336,14 +336,19 @@ SUB_SAMPLES = {
 # drops one. A field of its own here is the base its key joins instead of the base config's value.
 MASONRY = {"layout_type": "masonry", "layout": {}}
 # Two masonry columns: the base's card is about 500 px wide, and masonry makes floor(width / layout.width) columns
-# (300 px each unless set), so with the default it has one, and the keys that place cards in columns change nothing
-MASONRY_2 = {"layout_type": "masonry", "layout": {"width": 200}}
+# (300 px each unless set), so with the default it has one, and the keys that place cards in columns change nothing.
+# Masonry also fills a column until its cards weigh min_height (5 unless set) and drops the columns left empty, so the
+# base's four tiles (1 each) need min_height 2 to reach the second column: with width 200 alone it draws one column
+# (2026-12-02, the capture host). min_height's own arm starts from the width alone and is what draws the two.
+MASONRY_2 = {"layout_type": "masonry", "layout": {"width": 200, "min_height": 2}}
+MASONRY_W200 = {"layout_type": "masonry", "layout": {"width": 200}}
 FIELD_WITH = {
     # base-column-layout.ts and masonry.ts read these; grid.ts doesn't
     **{("card:custom:layout-card", "layout", k): MASONRY for k in ("card_margin", "max_width", "reflow", "width")},
     # ...and these only change a layout of more than one column (max_cols caps the count, min_height fills a column
     # before the next, rtl orders them, column_widths sizes them): two, so each compares with the width case
-    **{("card:custom:layout-card", "layout", k): MASONRY_2 for k in ("column_widths", "max_cols", "min_height", "rtl")},
+    **{("card:custom:layout-card", "layout", k): MASONRY_2 for k in ("column_widths", "max_cols", "rtl")},
+    ("card:custom:layout-card", "layout", "min_height"): MASONRY_W200,
     # hui-logbook-card.ts: `entities` comes before `target` (validateTarget)
     ("card:logbook", "target", None): {"entities": "unset"},
     ("card:logbook", "target", "entity_id"): {"entities": "unset"},
@@ -748,8 +753,8 @@ def png_pixels(path):
 
 
 def same_drawing(refs, case_a, case_b):
-    """Whether two references draw the same thing: the same crop and slots, the same texts (string, size, weight and
-    color), and the same pixels outside the text boxes. The boxes are left out because hosts measure text a little
+    """Whether two references draw the same thing: the same crop and slots, the same texts (string, size, weight, color
+    and whether it's cut), and the same pixels outside the text boxes. The boxes are left out because hosts measure text a little
     differently (2026-12-02: "Kitchen Pendant" at 13px/600 was 93 px wide in a WSL capture, 96.28 px on the capture
     host), so two references from different hosts compare by what they draw rather than by their fonts."""
     def meta(cid):
@@ -760,7 +765,9 @@ def same_drawing(refs, case_a, case_b):
         return False
     if [(s["w"], s["h"], s.get("type")) for s in ja.get("slots", [])] != [(s["w"], s["h"], s.get("type")) for s in jb.get("slots", [])]:
         return False
-    texts = lambda j: [(t.get("slot"), t.get("text"), t.get("size"), t.get("weight"), t.get("color")) for t in j.get("texts", [])]  # noqa: E731
+    # Whether a text is cut counts too: a name that wraps and one cut on its line differ only inside their boxes.
+    texts = lambda j: [(t.get("slot"), t.get("text"), t.get("size"), t.get("weight"), t.get("color"), bool(t.get("clipped")))  # noqa: E731
+                       for t in j.get("texts", [])]
     if texts(ja) != texts(jb):
         return False
     wa, ha, ba, ra = png_pixels(os.path.join(refs, case_a + ".png"))
