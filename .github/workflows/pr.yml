@@ -118,6 +118,7 @@ jobs:
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
       perf: ${{ steps.pick.outputs.perf }}
+      parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
       vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
       root: ${{ steps.pick.outputs.root }}
@@ -923,10 +924,11 @@ jobs:
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         with:
           node-version: '24'
-      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. From the cache
-      # of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
+      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. The parity harness's
+      # tests decode its committed camera still video and make it again (still_video.py), and fail on CI without it.
+      # From the cache of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
       - name: ffmpeg
-        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
+        if: needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' || needs.changes.outputs.perf != 'false'
         uses: ./.github/actions/apt-install
         with:
           packages: ffmpeg
@@ -957,8 +959,12 @@ jobs:
       - name: The S1's stock fastboot tools (fastboot-usb.py, wrap-ram-boot.py)
         run: python3 -m unittest discover -s frames/aqara-s1-plus/tools/fel/test -v
       # The parity harness's capture tools and its fake HA's home (#793): the corpus's fixtures resolve, and each
-      # committed reference still holds what its fixture serves (tools/vitro-parity/test/test_fakehome.py).
+      # committed reference still holds what its fixture serves (tools/vitro-parity/test/test_fakehome.py). The still
+      # video's two ffmpeg tests fail without ffmpeg when this says they must run (the ffmpeg step's own rule), and
+      # skip on a change that can't reach them.
       - name: Vitro parity capture tools and fixtures
+        env:
+          GW_PARITY_FFMPEG: ${{ needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/vitro-parity-venv"
           "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro-parity/requirements.txt
@@ -1100,11 +1106,6 @@ jobs:
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
           python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
           python3 tools/vitro-parity/cards.py fetch
-      # A live camera's HLS stream is a video of its one still (fakehome.py, #1275), made with ffmpeg (bitexact).
-      - name: ffmpeg
-        uses: ./.github/actions/apt-install
-        with:
-          packages: ffmpeg
       # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
       - name: The selected cases
         if: needs.vitro-parity-select.outputs.mode == 'selected'
