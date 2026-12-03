@@ -16,6 +16,14 @@ Home Assistant shows on the update card.
   its next start, so it comes back to Shelly's first-run setup with nothing to do on the screen. Before, it asked you to reset from Shelly's settings, which the install had turned off. Comes with Kiln; the
   panel needs no update.
 
+### Added
+- **Vitro, an experimental native dashboard renderer, in Labs.** Turn on *Vitro renderer* under *Settings → Labs*, on
+  the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn with the panel's own
+  views instead of a browser, as in the S1 and generic Android apps. Vitro draws a card natively only when it can match
+  Home Assistant's look: a custom card it can't draw shows in a small browser view, and a view it can't draw opens as
+  Home Assistant draws it. It's off by default, and if the app keeps crashing right after it starts with Vitro on, it
+  turns Vitro off by itself.
+
 ## [0.1.0] - 2026-12-01
 
 **First beta release of Glassworks for the Shelly Wall Display XL.**
