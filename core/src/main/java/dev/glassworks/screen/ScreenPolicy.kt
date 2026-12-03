@@ -658,11 +658,23 @@ class ScreenPolicy(
         brightnessObserver = observer
     }
 
-    /** Fixed brightness from Home Assistant: turns auto brightness off (main thread). */
+    /** Fixed brightness from Home Assistant or settings: turns auto brightness off (main thread). */
     fun setManualBrightness(b: Float) {
         prefs.manualBrightness = b.coerceIn(0.01f, 1f)
         prefs.autoBrightness = false
         refreshBrightness()
+    }
+
+    /**
+     * Current brightness (0.01..1) for the manual brightness slider: saved manual level if set, else the active
+     * window brightness, else Android's system brightness, else full (1f). Safe from any thread.
+     */
+    fun currentBrightness(): Float {
+        val raw = (if (::prefs.isInitialized) prefs.manualBrightness.takeIf { it > 0f } else null)
+            ?: brightness.takeIf { it > 0f }
+            ?: systemBrightness()?.takeIf { it > 0f }
+            ?: 1f
+        return raw.coerceIn(0.01f, 1f)
     }
 
     private fun updateBrightness(immediate: Boolean = false) {

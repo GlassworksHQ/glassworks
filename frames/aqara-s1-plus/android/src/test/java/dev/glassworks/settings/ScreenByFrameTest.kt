@@ -96,7 +96,7 @@ class ScreenByFrameTest {
         assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true, autoRotate = false), hardware(AqaraS1Plus()))
         val (rows, html) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", "Brightness", CoreSettings.ROTATION_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
             rows.titles(),
         )
         assertEquals("Uses the presence sensor", rows.wake().detail)
@@ -104,13 +104,22 @@ class ScreenByFrameTest {
         val (deviceRows, deviceHtml) = page(AqaraS1Plus(), "device")
         assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceRows.titles())
         assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceHtml)
+
+        // Turning Auto brightness off reveals the manual Brightness slider on both panel and Manage.
+        prefs.autoBrightness = false
+        val (manualRows, manualHtml) = screen(AqaraS1Plus())
+        assertEquals(
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE),
+            manualRows.titles(),
+        )
+        assertTrue(CoreSettings.BRIGHTNESS_TITLE in manualHtml)
     }
 
     @Test fun aTabletWithNothingShowsNoPresenceLightOrRange() {
         val (rows, html) = screen(generic())
         assertEquals(ScreenHardware(Presence.None, light = false, touch = true, autoRotate = false), hardware(generic()))
-        assertEquals(listOf("Turn off when idle", CoreSettings.ROTATION_TITLE), rows.titles())
-        for (s in listOf("someone's near", "Presence range", "presence sensor", "Brightness", "room's light")) assertFalse(s, s in html)
+        assertEquals(listOf("Turn off when idle", CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        for (s in listOf("someone's near", "Presence range", "presence sensor", CoreSettings.AUTO_BRIGHTNESS_TITLE, "room's light")) assertFalse(s, s in html)
         val (deviceRows, deviceHtml) = page(generic(), "device")
         assertTrue(SettingsMenu.ANDROID_TITLE in deviceRows.titles())
         assertTrue(SettingsMenu.ANDROID_TITLE in deviceHtml)
@@ -121,7 +130,7 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_LIGHT, "Ambient Light")
         assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true, autoRotate = false), hardware(generic()))
         val (rows, html) = screen(generic())
-        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", "Brightness", CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
         assertEquals("Uses the proximity sensor", rows.wake().detail)
         assertTrue("Uses the proximity sensor" in html)
         assertFalse("Presence range" in html)
@@ -183,7 +192,7 @@ class ScreenByFrameTest {
         val (rows, html) = screen(generic())
         assertEquals("Uses the Camera pane", rows.wake().detail)
         assertTrue("Uses the Camera pane" in html)
-        assertFalse(rows.any { it is SettingsItem.Slider })
+        assertTrue(rows.none { it is SettingsItem.Slider && it.title == "Presence range" })
     }
 
     @Test fun theMirrorHasNoLinkToAndroidsSettings() {
@@ -239,7 +248,7 @@ class ScreenByFrameTest {
     @Test fun aScreenLockIsAnAmberNoteOnThePanelAndOnManage() {
         lock(true)
         val (rows, html) = screen(generic())
-        assertEquals(listOf("Turn off when idle", CoreSettings.LOCK_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
+        assertEquals(listOf("Turn off when idle", CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE), rows.titles())
         val note = rows.filterIsInstance<SettingsItem.Info>().single()
         assertTrue("amber, as the Device page's Silent updates", note.fixable())
         assertEquals("a fresh panel stays on (#522): only the lock is left to fix", CoreSettings.LOCK_ALWAYS_ON, note.detail())

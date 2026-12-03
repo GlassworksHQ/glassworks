@@ -70,7 +70,14 @@ object S1Settings {
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
                 presenceRange = { runtime.screen.applyPresenceRange() },
-                brightness = { runtime.screen.refreshBrightness() },
+                brightness = {
+                    val apply = { runtime.screen.refreshBrightness() }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
+                manualBrightness = { level ->
+                    val apply = { runtime.screen.setManualBrightness(level) }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
                 rotation = {
                     val i = Intent().putExtra("screen_rotation", prefs.screenRotation.id)
                     if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
@@ -93,6 +100,7 @@ object S1Settings {
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
             device = device,
             deviceTitle = frameName(runtime),
+            brightnessLevel = { prefs.manualBrightness.takeIf { it > 0f } ?: runtime.screen.currentBrightness() },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->

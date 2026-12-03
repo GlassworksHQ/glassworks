@@ -134,7 +134,7 @@ class SettingsMenuTest {
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
-                "Wake when someone's near", "Presence range", "Turn off when idle", "Brightness", CoreSettings.ROTATION_TITLE,
+                "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,
             ),
             m["screen"],
         )
@@ -200,7 +200,7 @@ class SettingsMenuTest {
         val problems = ArrayList<String?>()
         for (s in menu().filter { it.id == "dashboard" || it.id == "screen" }) for (i in s.items) when (i) {
             is SettingsItem.Text -> typed[i.title]?.let { v -> i.save(v) { problems += it } }
-            is SettingsItem.Switch -> i.save(i.title == "Brightness") { problems += it }
+            is SettingsItem.Switch -> i.save(i.title == CoreSettings.AUTO_BRIGHTNESS_TITLE) { problems += it }
             is SettingsItem.Slider -> i.save(2.1f) { problems += it }
             is SettingsItem.Duration -> i.save(300) { problems += it }
             else -> {}
@@ -438,5 +438,39 @@ class SettingsMenuTest {
         assertEquals(dev.glassworks.screen.ScreenRotation.AUTO, prefs.screenRotation)
         assertEquals("Auto", SettingsChange.shown(withAuto))
         assertEquals(2, applied)
+    }
+
+    @Test
+    fun brightnessSliderShowsWhenAutoBrightnessIsOffOrAbsent() {
+        val prefs = KioskPrefs(app)
+        val applied = ArrayList<Float>()
+        fun screenItems(light: Boolean) = MenuFixture.model(
+            app, radioDefinition(app, FixedReadout(off)),
+            live = CoreSettings.Live(manualBrightness = { applied += it }),
+            hardware = MenuFixture.S1_HARDWARE.copy(light = light),
+        ).sections.first { it.id == "screen" }.items
+
+        // Light sensor + auto brightness on: switch only, no manual slider.
+        prefs.autoBrightness = true
+        assertTrue(screenItems(light = true).none { it is SettingsItem.Slider && it.title == CoreSettings.BRIGHTNESS_TITLE })
+
+        // Light sensor + auto brightness off: switch + manual slider.
+        prefs.autoBrightness = false
+        val slider = screenItems(light = true).filterIsInstance<SettingsItem.Slider>().single { it.title == CoreSettings.BRIGHTNESS_TITLE }
+        assertEquals(1f, slider.min); assertEquals(100f, slider.max); assertEquals(1f, slider.step)
+        assertEquals("100 %", slider.shown(slider.value()))
+        var err: String? = "unset"
+        slider.save(65f) { err = it }
+        assertEquals(null, err)
+        assertEquals(0.65f, prefs.manualBrightness, 0.001f)
+        assertFalse(prefs.autoBrightness)
+        assertEquals(listOf(0.65f), applied)
+        assertEquals("65 %", slider.shown(slider.value()))
+
+        // No light sensor: no Auto brightness switch, manual slider is always shown.
+        prefs.autoBrightness = true
+        val noLight = screenItems(light = false)
+        assertTrue(noLight.none { it is SettingsItem.Switch && it.title == CoreSettings.AUTO_BRIGHTNESS_TITLE })
+        assertTrue(noLight.any { it is SettingsItem.Slider && it.title == CoreSettings.BRIGHTNESS_TITLE })
     }
 }

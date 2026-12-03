@@ -12,6 +12,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
+- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** now reveals a **Brightness** slider
+  right on the panel and the Manage page so you can set a fixed brightness without using Home Assistant.
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
 

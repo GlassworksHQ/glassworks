@@ -893,6 +893,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else {
                     problem.visibility = View.GONE // what went wrong before is over
                     if (i.restartsApp) { restartPending = true; banner.bind() }
+                    refresh()
                 }
             }
         }
