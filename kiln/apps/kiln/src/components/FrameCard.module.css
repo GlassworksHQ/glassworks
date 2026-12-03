@@ -63,3 +63,7 @@
   background: color-mix(in srgb, var(--rose) 10%, transparent);
 }
 .c_bad .cDot { background: var(--rose); }
+
+.c_none {
+  color: var(--muted);
+}

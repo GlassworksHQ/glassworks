@@ -49,42 +49,58 @@ export const RENDERS: Record<string, string> = {
   [shellyXl.id]: url(shellyXlRender),
 };
 
-/** Derived Clarity performance grade for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
-export interface FrameClarity {
-  name: string;
-  grade: string;
-  meaning: string;
-  band: 'ok' | 'mid' | 'bad';
-}
+/** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
+export type FrameClarity =
+  | { state: 'graded'; name: string; grade: string; meaning: string; band: 'ok' | 'mid' | 'bad'; provisional: boolean }
+  | { state: 're-measure' | 'not-comparable'; name: string; why: string };
 
 const RUBRIC = rubricJson as unknown as Rubric;
-const CLARITY_BAND = (letter: string): FrameClarity['band'] =>
+const CLARITY_NAME = RUBRIC.name ?? 'Clarity';
+const CLARITY_SCHEMA = 'glassworks.perf-summary/3';
+const CLARITY_BAND = (letter: string): 'ok' | 'mid' | 'bad' =>
   letter === 'A+' || letter === 'A' || letter === 'B' ? 'ok' : letter === 'C' || letter === 'D' ? 'mid' : 'bad';
 
-function deriveClarity(summary: unknown): FrameClarity | undefined {
+export function deriveClarity(summary: unknown): FrameClarity {
   const s = summary as Summary & { schema?: string };
-  if (s.schema !== 'glassworks.perf-summary/3') return undefined;
   const g = gradeSummary(s, RUBRIC);
-  if (g.status !== 'graded' || !g.grade) return undefined;
+  if (g.status === 'graded' && s.schema !== CLARITY_SCHEMA) {
+    return {
+      state: 're-measure',
+      name: CLARITY_NAME,
+      why: `Measured with an older summary (${s.schema ?? 'unknown'}), before ${CLARITY_NAME} v${RUBRIC.clarity}.`,
+    };
+  }
+  if (g.status === 'graded' && g.grade) {
+    return {
+      state: 'graded',
+      name: CLARITY_NAME,
+      grade: g.grade,
+      meaning: g.meaning ?? '',
+      band: CLARITY_BAND(g.grade),
+      provisional: Boolean(g.provisional),
+    };
+  }
   return {
-    name: RUBRIC.name ?? 'Clarity',
-    grade: g.grade,
-    meaning: g.meaning ?? '',
-    band: CLARITY_BAND(g.grade),
+    state: g.status === 'not-comparable' ? 'not-comparable' : 're-measure',
+    name: CLARITY_NAME,
+    why: g.why ?? (g.status === 'not-comparable' ? 'Not comparable to other panels.' : 'Needs to be measured again.'),
   };
 }
 
-/** Clarity grades by frame id, derived from each measured frame's `frames/<id>/clarity/clarity.json`. */
+/** Published Clarity summaries, by frame id (tracks every frame with a clarity.json regardless of grading state). */
+const PUBLISHED_CLARITY: readonly (readonly [string, unknown])[] = [
+  [s1Plus.id, s1PlusClarity],
+  [pixelTablet.id, pixelTabletClarity],
+  [mirror.id, mirrorClarity],
+];
+
+/** Clarity results by frame id, derived from each measured frame's `frames/<id>/clarity/clarity.json`. */
 export const CLARITY: Record<string, FrameClarity> = Object.fromEntries(
-  ([
-    [s1Plus.id, deriveClarity(s1PlusClarity)],
-    [pixelTablet.id, deriveClarity(pixelTabletClarity)],
-    [mirror.id, deriveClarity(mirrorClarity)],
-  ] as const).filter((entry): entry is readonly [string, FrameClarity] => entry[1] !== undefined),
+  PUBLISHED_CLARITY.map(([id, summary]) => [id, deriveClarity(summary)]),
 );
 
 /** Frames with a published Clarity result (`frames/<id>/clarity/clarity.json`); kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */
-export const MEASURED: ReadonlySet<string> = new Set(Object.keys(CLARITY));
+export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]) => id));
 
 /** A frame's release line: its tags (`{version}` is the version) and the files a tag may serve (`{abi}`: one per frame.json `abis`). */
 export interface Release { line: string; tag: string; assets: string[] }

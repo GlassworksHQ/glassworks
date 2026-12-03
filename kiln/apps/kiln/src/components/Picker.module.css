@@ -137,6 +137,25 @@
   color: var(--muted);
   font-size: 14px;
   text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.emptyRail {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.emptyRail h3 {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.emptyRail p {
+  font-size: 13.5px;
+  color: var(--muted);
 }
 
 /* ---- Compact Android + Tested devices strip ---- */

@@ -16,7 +16,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { INSTALLERS, type Installer } from '@glassworks/frames/catalog';
 import { CLARITY, FRAMES, RENDERS, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
 import { registry } from '../wizard/registry';
@@ -62,6 +62,11 @@ function filterBuckets(f: FrameDesign): Set<Filter> {
   return out;
 }
 
+function clarityShortLabel(c: FrameClarity): string {
+  if (c.state === 'graded') return `${c.name} ${c.grade}${c.provisional ? ' (provisional)' : ''}`;
+  return `${c.name} · ${c.state === 'not-comparable' ? 'not comparable' : 're-measure'}`;
+}
+
 function matchesSearch(f: FrameDesign, q: string): boolean {
   if (!q) return true;
   const c = CLARITY[f.id];
@@ -72,7 +77,7 @@ function matchesSearch(f: FrameDesign, q: string): boolean {
     f.summary,
     f.tested ? testedText(f.tested) : '',
     cardCredit(f) ?? '',
-    c ? `${c.name} ${c.grade}` : '',
+    c ? clarityShortLabel(c) : '',
   ].join(' ').toLowerCase();
   return hay.includes(q);
 }
@@ -108,7 +113,7 @@ function useRunning(): { href: string; name: string } | undefined {
 }
 
 /** Compact tested-device radio chip that preserves full screen-reader descriptions (`testedText`, summary, tags). */
-function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: () => void }) {
+function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const id = useId();
   const clarity = CLARITY[f.id];
   const osLabel = f.tested ? (f.tested.os === 'stock' ? 'Stock Android' : f.tested.os) : undefined;
@@ -124,7 +129,11 @@ function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: () => void
       >
         <span>{f.name}</span>
         {osLabel && <small>· {osLabel}</small>}
-        {clarity && <span className={`${p.tGrade} ${p[`c_${clarity.band}`]}`}>{clarity.grade}</span>}
+        {clarity?.state === 'graded' && (
+          <span className={`${p.tGrade} ${p[`c_${clarity.band}`]}`}>
+            {clarity.grade}{clarity.provisional ? ' provisional' : ''}
+          </span>
+        )}
       </RadioGroup.Item>
       <span id={`${id}-summary`} className="visually-hidden">{f.summary}</span>
       {f.tested && <span id={`${id}-tested`} className="visually-hidden">{testedText(f.tested)}</span>}
@@ -135,7 +144,7 @@ function TestedChip({ f, onActivate }: { f: FrameDesign; onActivate?: () => void
 }
 
 /** Compact generic-base radio button for the Android strip. */
-function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: () => void }) {
+function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const id = useId();
   const tags = cardTags(f.ratings);
   return (
@@ -170,18 +179,33 @@ function ClarityBlock({ frameId, clarity }: { frameId: string; clarity?: FrameCl
       </div>
     );
   }
+  const reportHref = `https://www.glassworks.dev/frames/${frameId}#clarity`;
+  if (clarity.state !== 'graded') {
+    const label = clarity.state === 'not-comparable' ? 'not comparable' : 're-measure';
+    return (
+      <div className={p.clarityRow}>
+        <div className={p.claritySealOff} aria-hidden="true">—</div>
+        <div className={p.clarityText}>
+          <div className={p.clarityTop}>
+            <span className={p.clarityLabel}>{clarity.name} · {label}</span>
+            <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
+              Full report ↗
+            </a>
+          </div>
+          {clarity.why && <span className={p.clarityDesc}>{clarity.why}</span>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={p.clarityRow}>
-      <div className={p.claritySeal} aria-label={`${clarity.name} ${clarity.grade}`}>{clarity.grade}</div>
+      <div className={p.claritySeal} aria-label={clarityShortLabel(clarity)}>{clarity.grade}</div>
       <div className={p.clarityText}>
         <div className={p.clarityTop}>
-          <span className={p.clarityLabel}>{clarity.name} {clarity.grade}</span>
-          <a
-            className={p.clarityLink}
-            href={`https://www.glassworks.dev/frames/${frameId}#clarity`}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <span className={p.clarityLabel}>
+            {clarity.name} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
+          </span>
+          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
             Full report ↗
           </a>
         </div>
@@ -278,14 +302,9 @@ export function Picker() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
-
-  const design = FRAMES.find((f) => f.id === picked);
-  const frame = (design && kilnRoute(design)) ?? '';
-  const data = design ? INSTALLERS[installsAs(design)] : undefined;
-  // undo has routes of its own where the way back restores a backup, or an in-place flow's restore point (restore-blocks:
-  // someone back on another day, or in a new tab, finds it here); elsewhere it is on the frame's own screens
-  const undo = data?.wayBack?.how === 'restore-backup'
-    || Object.values(data?.flows ?? {}).some((x) => (x as { wayBack?: { how?: string } }).wayBack?.how === 'restore-blocks');
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const detailsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasSheetOpenRef = useRef(false);
 
   useEffect(() => {
     const old = fromHash(location.hash);
@@ -299,6 +318,15 @@ export function Picker() {
     [buckets, filter, q],
   );
 
+  // Reconcile selection against the filtered catalog so Continue never targets a hidden panel.
+  const design = visible.find((f) => f.id === picked) ?? visible[0];
+  const frame = (design && kilnRoute(design)) ?? '';
+  const data = design ? INSTALLERS[installsAs(design)] : undefined;
+  // undo has routes of its own where the way back restores a backup, or an in-place flow's restore point (restore-blocks:
+  // someone back on another day, or in a new tab, finds it here); elsewhere it is on the frame's own screens
+  const undo = data?.wayBack?.how === 'restore-backup'
+    || Object.values(data?.flows ?? {}).some((x) => (x as { wayBack?: { how?: string } }).wayBack?.how === 'restore-blocks');
+
   // Data-driven groups (zero frame names):
   // - Full frames: dedicated app, root agent, hardware panes
   // - More Kiln frames: device-specific frames with their own display & Kiln recipe
@@ -309,8 +337,31 @@ export function Picker() {
   const testedFrames = visible.filter((f) => f.kind === 'tested');
 
   const countFor = (k: Filter) => INSTALLABLE.filter((f) => k === 'all' || buckets.get(f.id)?.has(k)).length;
-  const goContinue = () => router.push(running && isUnder(running.href, frame) ? running.href : frame);
-  const activateMobile = () => { if (narrow) setSheetOpen(true); };
+  const clearFilters = () => { setFilter('all'); setQuery(''); };
+  const goContinue = () => {
+    if (!frame) return;
+    router.push(running && isUnder(running.href, frame) ? running.href : frame);
+  };
+  // Only open the mobile details sheet on explicit pointer clicks (detail > 0), never on Radix's synthetic
+  // programmatic click() during arrow-key radio navigation (detail === 0).
+  const activateMobile = (e: MouseEvent<HTMLButtonElement>) => {
+    if (!narrow || e.detail === 0) return;
+    returnFocusRef.current = e.currentTarget;
+    setSheetOpen(true);
+  };
+  const openDetails = (e: MouseEvent<HTMLButtonElement>) => {
+    returnFocusRef.current = e.currentTarget;
+    setSheetOpen(true);
+  };
+  const mobileSheetOpen = narrow && sheetOpen && Boolean(design);
+
+  useEffect(() => {
+    if (wasSheetOpenRef.current && !mobileSheetOpen) {
+      const target = returnFocusRef.current?.isConnected ? returnFocusRef.current : detailsBtnRef.current;
+      target?.focus();
+    }
+    wasSheetOpenRef.current = mobileSheetOpen;
+  }, [mobileSheetOpen]);
 
   return (
     <div className={p.page}>
@@ -376,7 +427,7 @@ export function Picker() {
 
           <div className={p.split}>
             <div className={p.catalog}>
-              <RadioGroup.Root value={picked} onValueChange={setPicked} aria-label="Ready to install" className={p.catalog}>
+              <RadioGroup.Root value={design?.id ?? ''} onValueChange={setPicked} aria-label="Ready to install" className={p.catalog}>
                 {fullFrames.length > 0 && (
                   <>
                     <div className={p.groupHead}>
@@ -420,7 +471,10 @@ export function Picker() {
                 )}
 
                 {visible.length === 0 && (
-                  <div className={p.empty}>No panels match that filter. Clear search or choose All.</div>
+                  <div className={p.empty}>
+                    <span>No panels match that filter.</span>
+                    <button type="button" className="btn ghost sm" onClick={clearFilters}>Clear filters</button>
+                  </div>
                 )}
               </RadioGroup.Root>
 
@@ -434,38 +488,53 @@ export function Picker() {
               )}
             </div>
 
-            {!narrow && design && (
+            {!narrow && (
               <aside className={`glass ${p.rail}`} aria-label="Selected panel">
-                <Inspector
-                  design={design}
-                  data={data}
-                  frame={frame}
-                  undo={undo}
-                  needsId="needs"
-                  onContinue={goContinue}
-                />
+                {design ? (
+                  <Inspector
+                    design={design}
+                    data={data}
+                    frame={frame}
+                    undo={undo}
+                    needsId="needs"
+                    onContinue={goContinue}
+                  />
+                ) : (
+                  <div className={p.emptyRail}>
+                    <h3>No panel selected</h3>
+                    <p>Clear your search or choose another filter to pick a device.</p>
+                    <button type="button" className={`btn ember ${p.cta}`} disabled>Continue</button>
+                  </div>
+                )}
               </aside>
             )}
           </div>
 
-          {narrow && design && !sheetOpen && (
+          {narrow && design && (
             <div className={`glass ${p.mobileBar}`}>
               <div className={p.mobilePicked}>
                 <b>{design.name}</b>
-                {CLARITY[design.id] && <span className="small">{CLARITY[design.id]!.name} {CLARITY[design.id]!.grade}</span>}
+                {CLARITY[design.id] && <span className="small">{clarityShortLabel(CLARITY[design.id]!)}</span>}
               </div>
               <div className={p.mobileActions}>
-                <button type="button" className="btn ghost sm" onClick={() => setSheetOpen(true)}>Details</button>
-                <button type="button" className="btn ember sm" disabled={!frame} onClick={goContinue}>Continue</button>
+                <button ref={detailsBtnRef} type="button" className="btn ghost sm" onClick={openDetails}>Details</button>
+                {!mobileSheetOpen && (
+                  <button type="button" className="btn ember sm" disabled={!frame} onClick={goContinue}>Continue</button>
+                )}
               </div>
             </div>
           )}
 
           {narrow && design && (
-            <Dialog.Root open={sheetOpen} onOpenChange={setSheetOpen}>
+            <Dialog.Root open={mobileSheetOpen} onOpenChange={setSheetOpen}>
               <Dialog.Portal>
                 <Dialog.Overlay className={p.sheetOverlay} />
-                <Dialog.Content className={p.sheetPanel}>
+                <Dialog.Content
+                  className={p.sheetPanel}
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                  }}
+                >
                   <div className={p.sheetTop}>
                     <span className={p.sheetKicker}>Selected panel</span>
                     <Dialog.Close className="btn ghost sm">Close</Dialog.Close>

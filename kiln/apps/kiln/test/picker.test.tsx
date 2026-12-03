@@ -151,19 +151,27 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     render(<Picker />);
     const rail = screen.getByRole('complementary', { name: 'Selected panel' });
     const s1Clarity = CLARITY['aqara-s1-plus']!;
-    expect(within(rail).getByText(`${s1Clarity.name} ${s1Clarity.grade}`)).toBeTruthy();
+    expect(s1Clarity.state).toBe('graded');
+    if (s1Clarity.state === 'graded') {
+      expect(within(rail).getByText(`${s1Clarity.name} ${s1Clarity.grade}`)).toBeTruthy();
+    }
     expect(within(rail).getByRole('link', { name: /Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
     const pixelClarity = CLARITY['google-pixel-tablet']!;
-    expect(within(rail).getByText(`${pixelClarity.name} ${pixelClarity.grade}`)).toBeTruthy();
+    expect(pixelClarity.state).toBe('graded');
+    if (pixelClarity.state === 'graded') {
+      expect(within(rail).getByText(`${pixelClarity.name} ${pixelClarity.grade}`)).toBeTruthy();
+    }
 
     fireEvent.click(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' }));
     expect(within(rail).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
-  it('filters panels by install characteristics and live search', () => {
+  it('filters panels by install characteristics, reconciles selection, and disables Continue on empty results', () => {
     render(<Picker />);
+    const rail = screen.getByRole('complementary', { name: 'Selected panel' });
+
     fireEvent.click(screen.getByRole('button', { name: /^Hardware panes/ }));
     expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Google Pixel Tablet' })).toBeNull();
@@ -172,29 +180,55 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
+    // Selection reconciles to the first visible Custom OS panel instead of targeting the hidden S1
+    expect(within(rail).getByRole('heading', { name: 'lululemon Studio Mirror' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /^All/ }));
     const search = screen.getByRole('searchbox', { name: 'Search panels' });
     fireEvent.change(search, { target: { value: 'Pixel' } });
     expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
+    expect(within(rail).getByRole('heading', { name: 'Google Pixel Tablet' })).toBeTruthy();
+    fireEvent.click(within(rail).getByRole('button', { name: 'Continue' }));
+    expect(router.push).toHaveBeenLastCalledWith('/android');
 
     fireEvent.change(search, { target: { value: 'nonexistent-xyz' } });
     expect(screen.getByText(/No panels match that filter/)).toBeTruthy();
+    expect(within(rail).getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
   });
 
-  it('uses a compact mobile bar and opens the detail sheet on narrow viewports', () => {
+  it('on narrow viewports: ignores synthetic arrow-key clicks, opens on pointer click or Details, and restores focus on close', () => {
     const prev = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes('980px'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
     try {
       render(<Picker />);
       expect(screen.queryByRole('complementary', { name: 'Selected panel' })).toBeNull();
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
-      fireEvent.click(screen.getByRole('button', { name: 'Details' }));
-      const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: 'Aqara S1 Plus' })).toBeTruthy();
-      expect(within(dialog).getByRole('button', { name: 'Continue' })).toBeTruthy();
+
+      // Programmatic click (detail: 0, as Radix RadioGroup dispatches on arrow-key navigation) selects without opening the modal
+      const mirrorRadio = screen.getByRole('radio', { name: 'lululemon Studio Mirror' });
+      fireEvent.click(mirrorRadio, { detail: 0 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mirrorRadio).toHaveProperty('dataset.state', 'checked');
+
+      // Explicit pointer click (detail: 1) opens the sheet and restores focus to that card on close
+      fireEvent.click(mirrorRadio, { detail: 1 });
+      const cardDialog = screen.getByRole('dialog');
+      expect(within(cardDialog).getByRole('heading', { name: 'lululemon Studio Mirror' })).toBeTruthy();
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+      fireEvent.click(within(cardDialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(mirrorRadio);
+
+      // Opening via the Details button restores focus back to Details on close
+      const detailsBtn = screen.getByRole('button', { name: 'Details' });
+      fireEvent.click(detailsBtn);
+      const detailsDialog = screen.getByRole('dialog');
+      expect(within(detailsDialog).getByRole('button', { name: 'Continue' })).toBeTruthy();
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+      fireEvent.click(within(detailsDialog).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(detailsBtn);
     } finally {
       window.matchMedia = prev;
     }
