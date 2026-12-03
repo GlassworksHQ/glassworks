@@ -47,7 +47,7 @@ Neither of those ever felt right to me. You already spent weekends getting your 
 
 Vitro connects straight to Home Assistant's WebSocket API in Kotlin, reads the Lovelace dashboard you already built (layouts, themes, custom fonts, Jinja templates, history, all of it), and draws it directly with native Android views and Canvas. Your dashboard stays in Home Assistant, and nothing gets installed there ([our principles](../../../docs/principles.md)). The only thing that disappears is the browser sitting in the middle.
 
-[Your own aha moment in 2–3 lines: e.g., watching the S1 Plus jump from a 5.7 fps slide show to locked 58 fps with four live cameras, or seeing your real dashboard render identically with zero GeckoView processes in `ps`.]
+When the first Clarity run came back on the Aqara S1 Plus and I saw **57.8 fps** next to the old **5.7 fps** and a view opening **100× faster**, I genuinely couldn't stop smiling for the next two or three hours.
 
 ## "Okay, but what about my custom cards?"
 

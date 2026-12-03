@@ -11,12 +11,14 @@ Draft. Planned for after Vitro & Shelly XL (target early Jan 2027).
 Update any bracketed launch-week text, Vitro comparison notes, or new frames before setting `draft: false`.
 -->
 
-[Since sharing [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0) and [Clarity](https://www.glassworks.dev/blog/clarity), two questions have come up over and over:]
+When you look at a Home Assistant wall panel app from the outside, most of the stack feels invisible. You mount a screen, open your dashboard, and assume it works more or less like every other kiosk app.
 
-1. **For Home Assistant users:** *"Why should I use Glassworks over Fully Kiosk, Kiosk Satellite, the Companion App, or ESPHome LVGL, and when shouldn't I?"*
-2. **For hardware hackers, ROM maintainers, and makers:** *"Why build a new wall switch or smart display on Glassworks instead of shipping my own app or bare ROM?"*
+Under the hood, Glassworks makes two deliberate bets, one for people running panels at home and one for people building or hacking on wall hardware:
 
-Answering both honestly is the clearest way to explain what Glassworks is trying to be (and what it isn't).
+1. **For Home Assistant users:** when does Glassworks actually make sense over Fully Kiosk, Kiosk Satellite, the Companion App, or ESPHome LVGL, and when should you pick one of those instead?
+2. **For hardware hackers, ROM maintainers, and makers:** why build a new wall switch or smart display on Glassworks instead of shipping your own app or bare ROM?
+
+Laying both out honestly is the clearest way to explain what Glassworks is trying to be (and what it isn't).
 
 ## How Glassworks compares
 
