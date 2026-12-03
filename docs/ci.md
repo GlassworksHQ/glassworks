@@ -53,6 +53,7 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | web | anything but `**/*.md`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HacsParityCards.kt`, `!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json` |
 | refract | `kiln/workers` |
 | scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e` |
+| scripts: ffmpeg for the parity harness's still video tests | `tools/vitro-parity`, `engines/engine-vitro/src/test/parity/fixtures/images/camera.png`, `engines/engine-vitro/src/test/parity/fixtures/videos` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity` |
 | vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt` |
 | root | `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio` |
@@ -62,7 +63,8 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | site | `site`, `packages`, `frames`, `docs`, `tools/perf/grade.ts`, `tools/perf/page/rubric.json`, `**/*.md`, `libs/*/build.gradle.kts`, `libs/*/gradle.properties`; or deletes or renames any file |
 
 `scripts` always runs: its install script tests, tool tests, this selector's tests, the docs' link check and the status-label check take seconds. Its
-Clarity tests (ffmpeg, the fast and slow sets) run only on their row.
+Clarity tests (ffmpeg, the fast and slow sets) run only on their row, and ffmpeg is also installed on the parity
+harness's row, whose still video tests decode the committed video and make it again.
 
 Some rows need explaining.
 
