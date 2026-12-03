@@ -34,7 +34,7 @@ In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under 
 
 On the exact same Aqara S1 Plus and the exact same benchmark, Vitro did not just lift the panel a letter grade. It maxed out Clarity's grading scale, moving the S1 Plus from **D** to **A+ premium**, opening that 120-card heavy view in **0.36 seconds** (~100× faster) and scrolling it at **57.8 frames per second** with four live WebRTC cameras running.
 
-Before getting into how it works, see if you can tell which renders below come from Home Assistant's browser and which ones come from native Android:
+Before getting into how it works, see if you can spot Vitro:
 
 ## No more choosing between fast and yours
 
