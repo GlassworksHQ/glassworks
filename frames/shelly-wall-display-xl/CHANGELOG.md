@@ -11,8 +11,8 @@ Home Assistant shows on the update card.
 
 ### Added
 - **Over-the-air frame updates.** Kiln now installs the hybrid bundle verifier and keyring in the boot image, and the
-  app installs signed frame updates from Home Assistant's **Frame update** card (or **Settings → Device** / Manage)
-  without re-running Kiln. Panels installed before this change need one fresh Kiln boot patch to pick up the verifier.
+  app installs signed frame updates from Home Assistant's **Frame update** card without re-running Kiln. Panels
+  installed before this change need one fresh Kiln boot patch to pick up the verifier.
 
 ### Changed
 - **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back

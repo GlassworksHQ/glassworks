@@ -9,7 +9,9 @@ import dev.glassworks.frame.Capability.BLUETOOTH_LE
 import dev.glassworks.frame.Capability.MICROPHONE
 import dev.glassworks.frame.Capability.RELAY
 import dev.glassworks.frame.Capability.SPEAKER
+import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
+import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
@@ -30,6 +32,7 @@ import java.util.concurrent.ScheduledExecutorService
 class ShellyXlFrame(
     private val context: Context,
     override val agent: ShellyXlAgent = ShellyXlAgent(),
+    private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
     override val board = ID
 
@@ -60,6 +63,16 @@ class ShellyXlFrame(
     /** A wall panel, held landscape. */
     override val orientation = Orientation.LANDSCAPE
 
+    /**
+     * The Shelly XL frame's version, which the loader in its boot image sets at boot. A panel without the loader
+     * stamp needs one Kiln boot patch; once stamped with the hybrid verifier and keyring, frame updates come over
+     * the air in signed bundles.
+     */
+    override val frameRelease: FrameRelease by lazy {
+        val stamp = FrameRelease.stamp(board, prop)
+        FrameRelease(board, stamp, install = if (stamp != null) null else NEEDS_KILN)
+    }
+
     private val relay: RelayDefinition by lazy { RelayDefinition(relayFile(context)) }
 
     /** The relay pane's on/off and page. One instance per process, shared with [panes]. */
@@ -77,6 +90,9 @@ class ShellyXlFrame(
 
         /** frame.json's `name`. */
         const val DISPLAY_NAME = "Shelly Wall Display XL"
+
+        /** How a panel without the frame loader stamp gets a frame update. */
+        const val NEEDS_KILN = "To install it: update the panel once with Kiln, at ${FrameRelease.KILN}. Later frame updates install over the air"
 
         /**
          * `Build.DEVICE` on the XL, codename Blake: its fingerprint is `Shelly/Blake/Blake:11/...` (read live,
