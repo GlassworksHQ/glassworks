@@ -6,9 +6,11 @@
 #   adb install -r glassworks-generic-test-<V>-arm64-v8a-<sha>.apk        (installs, or updates in place, data kept)
 #   adb install -r glassworks-generic-test-<V+1>-arm64-v8a-<sha>.apk      (the next patch, to try an update)
 #   glassworks-generic-legacy-test-<L>-arm64-v8a-<sha>.apk               (the legacy build, Android 6-7: the Mirror)
+#   glassworks-shelly-xl-test-<X>-arm64-v8a-<sha>.apk                    (the Shelly Wall Display XL's app)
 #
 # <V> is the `version` input, else the latest generic release (generic-android-vX.Y.Z), else 0.1.0; <L> the same
-# for the legacy line (generic-android-legacy-vX.Y.Z). Android refuses an APK below the installed versionCode,
+# for the legacy line (generic-android-legacy-vX.Y.Z), and <X> for the Shelly Wall Display XL's
+# (shelly-wall-display-xl-vX.Y.Z). Android refuses an APK below the installed versionCode,
 # and an equal one installs in place, so a test build of the latest release's version goes onto a panel that runs
 # it (a panel on 0.2.0, versionCode 200, takes a 0.2.0 test build) without an uninstall.
 #
@@ -21,6 +23,8 @@
 #     frames/generic-android/README.md, "Signing"), so a test build updates any earlier test build or release in
 #     place, settings kept. Once only: a build from before 2026-11-17 was signed with a key made for its own run,
 #     so uninstall it first (that wipes the app's settings).
+#   - The Shelly Wall Display XL's app (frames/shelly-wall-display-xl/android): dev.glassworks.shelly_xl, <X> for
+#     arm64-v8a (the XL's ABI), signed with the same key.
 #   - <V> for each ABI the frame runs, and <V+1> for arm64-v8a, so an update in place can be tried.
 #   - Kept for 3 days; the repo is public. Only pushes (write access) and manual runs trigger it, so pull requests
 #     from forks never get the key.
@@ -96,13 +100,14 @@ jobs:
           valid() { [[ "$1" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; }
           v="${INPUT_VERSION:-$(latest generic-android-v)}"
           l="${INPUT_VERSION:-$(latest generic-android-legacy-v)}"
+          sx="${INPUT_VERSION:-$(latest shelly-wall-display-xl-v)}"
           nv=""; nl=""
           valid "$v" && nv=$(next "$v"); valid "$l" && nl=$(next "$l")
-          for x in "$v" "$nv" "$l" "$nl"; do
+          for x in "$v" "$nv" "$l" "$nl" "$sx"; do
             valid "$x" || { echo "::error::version '$x' is not MAJOR.MINOR.PATCH (major < 10000, minor/patch < 100), or has no successor"; exit 1; }
           done
-          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; } >> "$GITHUB_ENV"
-          echo "Generic $v (and $nv), legacy $l (and $nl)" >> "$GITHUB_STEP_SUMMARY"
+          { echo "VERSION=$v"; echo "NEXT_VERSION=$nv"; echo "LEGACY_VERSION=$l"; echo "LEGACY_NEXT=$nl"; echo "SHELLY_XL_VERSION=$sx"; } >> "$GITHUB_ENV"
+          echo "Generic $v (and $nv), legacy $l (and $nl), Shelly Wall Display XL $sx" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build, one APK per ABI and version
         env:
@@ -126,6 +131,10 @@ jobs:
             cp frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy.apk \
               "generic-dist/glassworks-generic-legacy-test-$version-arm64-v8a-$SHORT_SHA.apk"
           done
+          # The Shelly Wall Display XL's app, for its ABI, with the same key (its build reads the GENERIC_* signing env).
+          ./gradlew --no-daemon :shelly-xl:assembleRelease -Ps1Abi=arm64-v8a -PshellyXlVersion="$SHELLY_XL_VERSION" -Ps1TestBuild="$SHORT_SHA"
+          cp frames/shelly-wall-display-xl/android/build/outputs/apk/release/shelly-xl-release.apk \
+            "generic-dist/glassworks-shelly-xl-test-$SHELLY_XL_VERSION-arm64-v8a-$SHORT_SHA.apk"
 
       - name: Remove the keystore
         if: always()
@@ -139,7 +148,11 @@ jobs:
           cd generic-dist
           for apk in *.apk; do
             "$apksigner" verify "$apk"
-            case "$apk" in glassworks-generic-legacy-test-*) app=generic-android-legacy ;; *) app=generic-android ;; esac
+            case "$apk" in
+              glassworks-generic-legacy-test-*) app=generic-android-legacy ;;
+              glassworks-shelly-xl-test-*) app=shelly-wall-display-xl ;;
+              *) app=generic-android ;;
+            esac
             # Glassworks' release key alone, by its certificate's SHA-256 (tools/release/generic-release-cert.sha256), not
             # its name: a new key with the same name must fail here, or every installed build would refuse the next update
             # (frames/generic-android/README.md, "Signing"). Also the package and the components named from outside.
@@ -148,6 +161,7 @@ jobs:
             case "$apk" in
               glassworks-generic-legacy-test-*) id=dev.glassworks.generic_android.legacy min=23 settings=yes
                 unzip -l "$apk" | grep -q "lib/arm64-v8a/libxul.so" || { echo "::error::$apk has no arm64-v8a GeckoView"; exit 1; } ;;
+              glassworks-shelly-xl-test-*) id=dev.glassworks.shelly_xl min=26 settings=no ;;
               *) id=dev.glassworks.generic_android min=26 settings=no ;;
             esac
             grep -q "^package: name='$id'" <<< "$badging" || { echo "::error::$apk is not $id"; exit 1; }
@@ -160,7 +174,7 @@ jobs:
             asks=no; grep -q "^uses-permission: name='android.permission.WRITE_SETTINGS'" <<< "$badging" && asks=yes
             [ "$asks" = "$settings" ] || { echo "::error::$apk: asks for WRITE_SETTINGS: $asks, should: $settings"; exit 1; }
             # versionCode = major*10000 + minor*100 + patch, so 0.1.1 installs over 0.1.0 in place.
-            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-generic-(legacy-)?test-([0-9.]+)-.*/\2/' <<< "$apk")"
+            IFS=. read -r major minor patch <<< "$(sed -E 's/^glassworks-(generic-legacy|generic|shelly-xl)-test-([0-9.]+)-.*/\2/' <<< "$apk")"
             grep -q "versionCode='$((major * 10000 + minor * 100 + patch))'" <<< "$badging" || { echo "::error::$apk: unexpected versionCode"; exit 1; }
             sha256sum "$apk" | tee "$apk.sha256"
             echo "- \`$apk\` ($(stat -c %s "$apk") bytes)" >> "$GITHUB_STEP_SUMMARY"
