@@ -112,6 +112,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
 
 ### Fixed
+- **Narrow light cards and Markdown tables keep their words whole in Vitro.** With Vitro on, a light card in a narrow
+  column, such as one of two side by side on a phone-width section, now shows its brightness ring at full size, cut
+  at the card's edges, and keeps each word of its name whole instead of breaking "Dining" in two. A Markdown table too
+  wide for its card keeps each word on one line and is cut at the card's edge, as in Home Assistant, and its columns
+  and rows sit where Home Assistant puts them at every width.
 - **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
   tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
   hidden there too, since it only opens when a mouse hovers over the card.

@@ -506,6 +506,7 @@ object MdCascade {
         table[role="presentation"][border="2"] { --markdown-table-border-width: 2px }
         table[role="presentation"][border="3"] { --markdown-table-border-width: 3px }
         table { border-collapse: var(--markdown-table-border-collapse, collapse) }
+        div:has(>table) { overflow: auto }
         th { text-align: var(--markdown-table-text-align, start) }
         td, th { border-width: var(--markdown-table-border-width, 1px); border-style: var(--markdown-table-border-style, solid); border-color: var(--markdown-table-border-color, var(--divider-color)); padding-inline: var(--markdown-table-padding-inline, 0.5em); padding-block: var(--markdown-table-padding-block, 0.25em) }
         blockquote { border-left: 4px solid var(--divider-color); margin-inline: 0; padding-inline: 1em }
@@ -771,7 +772,7 @@ object MdCascade {
                 "position" -> s.position = if (inheritKw) p.position else if (initialKw) "static" else lower
                 "top" -> s.offsetTop = if (lower == "auto" || initialKw) null else length(lower, s.fontSize, 0f)
                 "bottom" -> s.offsetBottom = if (lower == "auto" || initialKw) null else length(lower, s.fontSize, 0f)
-                "overflow", "overflow-x", "overflow-y" -> if (lower == "hidden" || lower == "clip") s.overflowHidden = true
+                "overflow", "overflow-x", "overflow-y" -> if (lower == "hidden" || lower == "clip" || lower == "auto" || lower == "scroll") s.overflowHidden = true
                 "align-items" -> s.alignItems = if (initialKw) null else lower
                 "align-self" -> s.alignSelf = if (initialKw) null else lower
                 "justify-content" -> s.justifyContent = if (initialKw) null else lower

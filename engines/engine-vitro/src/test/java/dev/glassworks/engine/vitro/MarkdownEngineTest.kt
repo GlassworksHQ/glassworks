@@ -476,6 +476,65 @@ class MarkdownEngineTest {
         }
     }
 
+    /** x-census-markdown-titled-sections-full-width's pipe table. */
+    private val pipeTable = "| Room | Target |\n|---|---|\n| Lounge | 21 °C |\n| Bedroom | 18 °C |"
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows() {
+        // x-census-markdown-titled-sections-full-width at w150 (GeckoView, batch 8's device run): the card's content is
+        // 116 px, the table's columns' min-content (each column its longest word, "Bedroom" and the bold "Target", with
+        // 7 px of padding a side and 1 px lines) is about 128, so GeckoView keeps every word whole and the table runs past
+        // the content edge, where the `div` HA's markdown worker wraps it in cuts it (`div:has(>table) { overflow: auto
+        // }`, "Targe"). Vitro shared the 116 px by max-content and broke "Targ" / "et" and "Bedroo" / "m".
+        val dp = activity.resources.displayMetrics.density
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render(pipeTable, into, renderer.defaultRootStyle())
+        val box = (116 * dp).roundToInt()
+        measure(into, box)
+        val table = into.all().filterIsInstance<MdTableView>().single()
+        val texts = table.all().filterIsInstance<TextView>()
+        assertEquals(6, texts.size)
+        texts.forEach { assertEquals(it.text.toString(), 1, it.lineCount) }
+        assertTrue("${table.width} > $box", table.width > box)
+        val div = table.parent as MdBox
+        assertEquals(box, div.width)
+        assertEquals(android.graphics.Rect(0, 0, div.width, div.height), div.clipBounds)
+        val visible = android.graphics.Rect()
+        assertTrue(texts.single { it.text.toString() == "Target" }.getGlobalVisibleRect(visible))
+        assertTrue("\"Target\" is cut at the div's edge: ${visible.right} <= ${div.width}", visible.right <= div.width)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes() {
+        // The same table with room (w324 on the device): GeckoView puts "Target" at 95.88 CSS px, 143.8 device px, from
+        // the card's content: "Bedroom" (85.3 px at 1.5x), 10.5 px of padding a side, and its 1 px collapsed line (1 CSS
+        // px floored to a device px). Its rows are 22.4 + 2 x 3.5 CSS px and the line: 45.1 px apart. Vitro rounded each
+        // padding to 11, the line to 2 and each row to 46, so "Target" sat 4 px late and the last row 2 px low.
+        val renderer = MarkdownRenderer(context())
+        val into = LinearLayout(activity)
+        renderer.render(pipeTable, into, renderer.defaultRootStyle())
+        measure(into, 600)
+        val table = into.all().filterIsInstance<MdTableView>().single()
+        val cells = (0 until table.childCount).map { table.getChildAt(it) as MdBox }
+        fun text(i: Int) = cells[i].getChildAt(0) as TextView
+        fun textLeft(i: Int) = cells[i].left + cells[i].paddingLeft
+        val bedroom = android.text.Layout.getDesiredWidth(text(4).text, text(4).paint)
+        assertEquals(1f + 10.5f + bedroom + 10.5f + 1f + 10.5f, textLeft(1).toFloat(), 0.6f)
+        assertEquals(12, textLeft(0))
+        // The table is its columns' max-content, no wider.
+        val target = android.text.Layout.getDesiredWidth(text(1).text, text(1).paint)
+        assertEquals(3f + 4 * 10.5f + bedroom + target, table.width.toFloat(), 1f)
+        // Rows at 1, 46.1 and 91.2: snapped, not stacked from whole rows.
+        assertEquals(listOf(1, 46, 91), listOf(cells[0].top, cells[2].top, cells[4].top))
+        assertEquals(136, table.height)
+        for (c in cells) assertEquals(1, (c.getChildAt(0) as TextView).lineCount)
+    }
+
     @Test
     fun haIconsOwnLogosStandInForMdis() {
         // ha-icon.ts's CUSTOM_ICONS: HA's logo for mdi:home-assistant, and four names MDI doesn't have.
