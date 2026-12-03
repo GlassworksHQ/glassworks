@@ -7,8 +7,8 @@ import { join } from "node:path";
 const repo = join(import.meta.dirname, "../../..");
 const vitroDir = join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro");
 
-/** VitroSupport.kt (the supported set), LovelaceModel.kt (containers) and HacsParityCards.kt (auto-entities' rule keys). */
-export const kotlin = ["compat/VitroSupport.kt", "model/LovelaceModel.kt", "cards/HacsParityCards.kt"]
+/** VitroSupport.kt (the supported set), LovelaceModel.kt (containers) and AutoEntitiesCard.kt (auto-entities' rule keys). */
+export const kotlin = ["compat/VitroSupport.kt", "model/LovelaceModel.kt", "cards/AutoEntitiesCard.kt"]
   .map((f) => readFileSync(join(vitroDir, f), "utf8"))
   .join("\n");
 

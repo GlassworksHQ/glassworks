@@ -10,3 +10,6 @@ import org.json.JSONObject
 /** HA's `hold_action` for a card: the configured one, else `more-info` when there's an entity to show. */
 internal fun holdFor(raw: JSONObject, entityId: String?): ActionConfig =
     ActionConfig.parse(raw.optJSONObject("hold_action"), if (entityId != null) "more-info" else "none")
+
+internal fun cardHoldAction(raw: JSONObject, entityId: String?): ActionConfig =
+    ActionConfig.parse(raw.optJSONObject("hold_action"), if (entityId != null) "more-info" else "none")

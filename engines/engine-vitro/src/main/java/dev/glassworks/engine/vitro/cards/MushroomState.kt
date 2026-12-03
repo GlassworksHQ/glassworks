@@ -1,0 +1,64 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** Mushroom's state separator in a secondary line ("Open ⸱ 100%"). */
+internal const val MUSH_SEPARATOR = " \u2E31 "
+
+/** Mushroom 5.3.0's `isActive` (`qo`): what its cards draw in color rather than with the disabled look. */
+internal fun mushroomActive(s: EntityState): Boolean {
+    if (s.domain in setOf("button", "input_button", "scene")) return s.state != "unavailable"
+    if (s.state in setOf("unavailable", "unknown", "off")) return false
+    return when (s.domain) {
+        "cover", "valve" -> s.state != "closed" && s.state != "closing"
+        "device_tracker", "person" -> s.state != "not_home"
+        "media_player" -> s.state != "standby"
+        "vacuum" -> s.state !in setOf("idle", "docked", "paused")
+        "plant" -> s.state == "problem"
+        else -> true
+    }
+}
+
+/**
+ * The icon color of Mushroom 5.3.0's entity, light, fan and cover cards (their `renderIcon`), or null for Mushroom's
+ * `--rgb-disabled`: the entity card `--rgb-state-entity` (blue) while active, the light card `--rgb-state-light`
+ * (orange, or the light's own color with `use_light_color`) while on, the fan card `--rgb-state-fan` (green) while on,
+ * the cover card `--rgb-state-cover-open` (blue) while open or opening.
+ */
+internal fun mushroomIconColor(type: String, raw: org.json.JSONObject, s: EntityState?, theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int? {
+    if (s == null) return null
+    fun named(name: String, fallback: Long) = MushroomColors.parse(name, theme) ?: fallback.toInt()
+    return when (type) {
+        "custom:mushroom-cover-card" -> if (s.state == "open" || s.state == "opening") named("blue", 0xFF2196F3) else null
+        "custom:mushroom-light-card" -> if (!mushroomActive(s)) null
+            else (if (raw.optBoolean("use_light_color", false)) s.lightTintColor() else null) ?: named("orange", 0xFFFF9800)
+        "custom:mushroom-fan-card" -> if (mushroomActive(s)) named("green", 0xFF4CAF50) else null
+        else -> if (mushroomActive(s)) named("blue", 0xFF2196F3) else null
+    }
+}
+
+/**
+ * The state line Mushroom 5.3.0 writes under a card's name: HA's `formatEntityState` (no tile extras), except that
+ * its light card shows the brightness whenever the light reports one, its fan card the percentage of a fan that is
+ * on, and its cover card the state and a position that isn't 0 ("Open ⸱ 50%", "Closing ⸱ 30%").
+ */
+internal fun mushroomStateLine(type: String, s: EntityState): String {
+    fun percent(n: Int) = "${HaFormat.formatNumber(n)}${HaFormat.blankBeforePercent(HaLocale.current)}%"
+    val plain = s.plainState()
+    return when (type) {
+        "custom:mushroom-light-card" -> s.brightnessPct?.let { percent(it) } ?: plain
+        "custom:mushroom-fan-card" -> (s.attributes["percentage"] as? Number)?.toDouble()?.takeIf { s.state == "on" }
+            ?.let { percent(it.roundToInt()) } ?: plain
+        "custom:mushroom-cover-card" -> (s.attributes["current_position"] as? Number)?.toDouble()?.roundToInt()
+            ?.takeIf { it != 0 }?.let { plain + MUSH_SEPARATOR + percent(it) } ?: plain
+        else -> plain
+    }
+}

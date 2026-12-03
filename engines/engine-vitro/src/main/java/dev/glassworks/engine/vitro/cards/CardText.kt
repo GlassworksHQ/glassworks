@@ -60,3 +60,14 @@ internal fun graphLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: In
         cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
         includeFontPadding = false
     }
+
+internal fun mushroomLabel(ctx: VitroCardContext, sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
+    (if (cut) CutNameText(ctx.context) else TextView(ctx.context)).apply {
+        val scaled = ctx.scaledSp(sp)
+        textSize = scaled
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }

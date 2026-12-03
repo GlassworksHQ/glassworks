@@ -88,7 +88,7 @@ RULES = {
         # site/src/lib/vitroCompat.test.ts checks the site's card lists against these files.
         '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt',
         '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt',
-        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/HacsParityCards.kt',
+        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt',
         # ... and routes the strict compat rule's shared cases as the engine's NativeOptionsTest does.
         '!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json')),
     'refract': Rule('refract', when=('kiln/workers',)),
