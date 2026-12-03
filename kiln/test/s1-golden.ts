@@ -12,7 +12,7 @@ export const G = process.env.S1_WEB_GOLDEN ?? join(B, 'web-golden');
 export const HAVE = existsSync(join(STOCK, 'boot.img')) && existsSync(join(G, 'out/SHA256SUMS'));
 
 /** The overlay files this revision's recipe reads: a set made for another overlay (before a rename) can't drive these tests. */
-export const OVERLAY = ['glassworks.rc', 'glassworks_frame.sh', 'glassworks_loader.sh', 'glassworks_verify', 'glassworks_bundle.pub',
+export const OVERLAY = ['glassworks.rc', 'glassworks_frame.sh', 'glassworks_loader.sh', 'glassworks_verify', 'glassworks_bundle.pub', 'glassworks_bundle.keys',
   'glassworks_agent_lib.sh', 'glassworks_agent.sh',
   'glassworks_firstboot.sh', 'glassworks_netwatch.sh', 'glassworks_update.sh', 'glassworks_bootanimation.zip', 'otbr-agent', 'ot-ctl'];
 const NEED = [...OVERLAY.map((f) => `fixtures/overlay/${f}`), 'fixtures/Magisk-v31.1.apk', 'fixtures/bootlogo.bmp',

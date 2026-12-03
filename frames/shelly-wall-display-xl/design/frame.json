@@ -223,6 +223,16 @@
         "assets": { "*": "glassworks-shelly-wall-display-xl-{abi}-{version}.apk" }
       }
     },
-    "app": ["shelly-wall-display-xl"]
+    "app": ["shelly-wall-display-xl"],
+    "frame": {
+      "bundle": "signed",
+      "title": "Shelly Wall Display XL frame",
+      "changelog": "frames/shelly-wall-display-xl/FRAME-CHANGELOG.md",
+      "script": "frames/shelly-wall-display-xl/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "needsApp": "0.2.0",
+      "assets": ["frame-bundle-shelly-wall-display-xl-{version}.zip"],
+      "note": "Panels installed with the hybrid frame loader install this zip from Home Assistant's Frame update card and restart once. Panels installed before frame updates were added need a fresh boot patch from Kiln first."
+    }
   }
 }
