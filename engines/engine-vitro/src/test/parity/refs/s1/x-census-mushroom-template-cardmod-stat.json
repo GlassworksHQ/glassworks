@@ -70,7 +70,11 @@
    "lu": 1794499560
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states('sensor.sensor_power') }} W": {
+   "result": "1234.5 W"
+  }
+ },
  "display": {
   "entities": [
    {

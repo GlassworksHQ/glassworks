@@ -409,7 +409,11 @@
     "forecast_rows": 5,
     "locale": "en-US",
     "time_format": 24,
-    "animated_icons": false
+    "sections": {
+     "header": {
+      "animated_icons": false
+     }
+    }
    },
    "size": 8,
    "grid": {
@@ -9999,6 +10003,20 @@
    "grid": {}
   },
   {
+   "case": "s-alarm-panel-states-arm-away-arm-night",
+   "tag": "hui-alarm-panel-card",
+   "config": {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "states": [
+     "arm_away",
+     "arm_night"
+    ]
+   },
+   "size": 10,
+   "grid": {}
+  },
+  {
    "case": "s-alert-alert_color-state",
    "tag": "hui-alert-card",
    "config": {
@@ -10223,6 +10241,24 @@
    }
   },
   {
+   "case": "s-area-alert_classes-motion",
+   "tag": "hui-area-card",
+   "config": {
+    "type": "area",
+    "area": "kitchen",
+    "alert_classes": [
+     "motion"
+    ]
+   },
+   "size": 3,
+   "grid": {
+    "columns": 6,
+    "rows": 3,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
    "case": "s-area-aspect_ratio-2-1",
    "tag": "hui-area-card",
    "config": {
@@ -10293,6 +10329,27 @@
     "type": "area",
     "area": "kitchen",
     "display_type": "picture"
+   },
+   "size": 3,
+   "grid": {
+    "columns": 6,
+    "rows": 3,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "s-area-exclude_entities-binary-sensor-binary-sensor-motion",
+   "tag": "hui-area-card",
+   "config": {
+    "type": "area",
+    "area": "kitchen",
+    "alert_classes": [
+     "motion"
+    ],
+    "exclude_entities": [
+     "binary_sensor.binary_sensor_motion"
+    ]
    },
    "size": 3,
    "grid": {
@@ -10389,6 +10446,24 @@
     "type": "area",
     "area": "kitchen",
     "sensor_classes": []
+   },
+   "size": 3,
+   "grid": {
+    "columns": 6,
+    "rows": 3,
+    "min_columns": 6,
+    "min_rows": 3
+   }
+  },
+  {
+   "case": "s-area-sensor_classes-temperature",
+   "tag": "hui-area-card",
+   "config": {
+    "type": "area",
+    "area": "kitchen",
+    "sensor_classes": [
+     "temperature"
+    ]
    },
    "size": 3,
    "grid": {
@@ -10531,6 +10606,61 @@
    "grid": {}
   },
   {
+   "case": "s-auto-entities-else-unset",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "closed"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "s-auto-entities-filter-exclude-entity-id-cover-patio",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio_blinds",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio",
+       "state": "open"
+      }
+     ],
+     "exclude": [
+      {
+       "entity_id": "cover.patio"
+      }
+     ]
+    }
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
    "case": "s-auto-entities-show_empty-false",
    "tag": "auto-entities",
    "config": {
@@ -10558,6 +10688,39 @@
     "show_empty": false
    },
    "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "s-auto-entities-sort-count-2",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio_blinds",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio",
+       "state": "open"
+      }
+     ]
+    },
+    "sort": {
+     "method": "name",
+     "count": 2
+    }
+   },
+   "size": 4,
    "grid": {}
   },
   {
@@ -10590,6 +10753,39 @@
     }
    },
    "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "s-auto-entities-sort-first-1",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Open blinds"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "cover.office_blind",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio_blinds",
+       "state": "open"
+      },
+      {
+       "entity_id": "cover.patio",
+       "state": "open"
+      }
+     ]
+    },
+    "sort": {
+     "method": "name",
+     "first": 1
+    }
+   },
+   "size": 4,
    "grid": {}
   },
   {
@@ -10880,6 +11076,37 @@
    }
   },
   {
+   "case": "s-bubble-force_icon-true",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "person.picture",
+    "force_icon": true
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-force_icon-unset",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "person.picture"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
    "case": "s-bubble-icon-mdi-lamp",
    "tag": "bubble-card",
    "config": {
@@ -10944,6 +11171,23 @@
    }
   },
   {
+   "case": "s-bubble-scrolling_effect-false",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
+    "scrolling_effect": false
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
    "case": "s-bubble-scrolling_effect-true",
    "tag": "bubble-card",
    "config": {
@@ -10951,7 +11195,41 @@
     "card_type": "button",
     "button_type": "switch",
     "entity": "light.light_on_dimmed",
+    "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook",
     "scrolling_effect": true
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-scrolling_effect-unset",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-show_attribute-true",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "attribute": "brightness",
+    "show_attribute": true
    },
    "size": 1,
    "grid": {
@@ -11008,6 +11286,22 @@
    }
   },
   {
+   "case": "s-bubble-show_last_changed-true",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "show_last_changed": true
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
    "case": "s-bubble-show_last_updated-false",
    "tag": "bubble-card",
    "config": {
@@ -11016,6 +11310,22 @@
     "button_type": "switch",
     "entity": "light.light_on_dimmed",
     "show_last_updated": false
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-bubble-show_last_updated-true",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "show_last_updated": true
    },
    "size": 1,
    "grid": {
@@ -11072,10 +11382,89 @@
    }
   },
   {
+   "case": "s-bubble-use_accent_color-true",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "light.light_on_dimmed",
+    "use_accent_color": true
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "s-button-color-empty",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "color": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-color-none",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "color": "none"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-entity-empty",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
    "case": "s-button-entity-unset",
    "tag": "hui-button-card",
    "config": {
     "type": "button"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-icon-empty",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "icon": ""
    },
    "size": 5,
    "grid": {
@@ -11092,6 +11481,38 @@
     "type": "button",
     "entity": "light.light_on_dimmed",
     "icon": "mdi:lamp"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-icon_height-empty",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "icon_height": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-icon_height-lounge",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "icon_height": "Lounge"
    },
    "size": 5,
    "grid": {
@@ -11220,6 +11641,22 @@
     "type": "button",
     "entity": "light.light_on_dimmed",
     "show_state": false
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-button-state_color-false",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "entity": "light.light_on_dimmed",
+    "state_color": false
    },
    "size": 5,
    "grid": {
@@ -11524,6 +11961,41 @@
       "type": "entity",
       "entity": "light.light_on_dimmed",
       "content_info": "state"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-entity-entity-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity",
+      "entity": ""
+     },
+     {
+      "type": "action"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-entity-entity-unset",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "entity"
+     },
+     {
+      "type": "action"
      }
     ]
    },
@@ -11863,6 +12335,41 @@
      {
       "type": "weather",
       "entity": "weather.sunny"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-weather-entity-empty",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "weather",
+      "entity": ""
+     },
+     {
+      "type": "action"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-chip-weather-entity-unset",
+   "tag": "mushroom-chips-card",
+   "config": {
+    "type": "custom:mushroom-chips-card",
+    "chips": [
+     {
+      "type": "weather"
+     },
+     {
+      "type": "action"
      }
     ]
    },
@@ -12660,12 +13167,92 @@
    }
   },
   {
+   "case": "s-entity-button-color-empty",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "color": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-entity-button-color-none",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "color": "none"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-entity-button-icon-empty",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "icon": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
    "case": "s-entity-button-icon-mdi-lamp",
    "tag": "hui-entity-button-card",
    "config": {
     "type": "entity-button",
     "entity": "light.light_on_dimmed",
     "icon": "mdi:lamp"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-entity-button-icon_height-empty",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "icon_height": ""
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-entity-button-icon_height-lounge",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "icon_height": "Lounge"
    },
    "size": 5,
    "grid": {
@@ -12810,6 +13397,22 @@
     "type": "entity-button",
     "entity": "light.light_on_dimmed",
     "show_state": true
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-entity-button-state_color-false",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "light.light_on_dimmed",
+    "state_color": false
    },
    "size": 5,
    "grid": {
@@ -13159,6 +13762,51 @@
    }
   },
   {
+   "case": "s-gauge-segments-from-0-color-993333-from-25-color-996600",
+   "tag": "hui-gauge-card",
+   "config": {
+    "type": "gauge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Black ink",
+    "segments": [
+     {
+      "from": 0,
+      "color": "#993333"
+     },
+     {
+      "from": 25,
+      "color": "#996600"
+     },
+     {
+      "from": 50,
+      "color": "#339933"
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "s-gauge-severity-green-0-yellow-50-red-80",
+   "tag": "hui-gauge-card",
+   "config": {
+    "type": "gauge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Black ink",
+    "severity": {
+     "green": 0,
+     "yellow": 50,
+     "red": 80
+    }
+   },
+   "size": 4,
+   "grid": {
+    "min_rows": 2
+   }
+  },
+  {
    "case": "s-glance-base",
    "tag": "hui-glance-card",
    "config": {
@@ -13452,6 +14100,26 @@
     "type": "heading",
     "heading": "Living Room",
     "badges": []
+   },
+   "size": 1,
+   "grid": {
+    "columns": "full",
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "s-heading-badges-type-entity-entity-switch-switch-on",
+   "tag": "hui-heading-card",
+   "config": {
+    "type": "heading",
+    "heading": "Living Room",
+    "badges": [
+     {
+      "type": "entity",
+      "entity": "switch.switch_on"
+     }
+    ]
    },
    "size": 1,
    "grid": {
@@ -14050,6 +14718,37 @@
    "grid": {}
   },
   {
+   "case": "s-layout-layout-card-margin-16px-4px",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "masonry",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "card_margin": "16px 4px"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-layout-layout-grid-template-columns-1fr-1fr",
    "tag": "layout-card",
    "config": {
@@ -14075,6 +14774,38 @@
     ],
     "layout": {
      "grid-template-columns": "1fr 1fr"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-layout-layout-margin-0px-16px-0px-16px",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "custom:grid-layout",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "grid-template-columns": "1fr 1fr",
+     "margin": "0px 16px 0px 16px"
     }
    },
    "size": 1,
@@ -14112,6 +14843,134 @@
    "grid": {}
   },
   {
+   "case": "s-layout-layout-max-cols-1",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "masonry",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "width": 200,
+     "min_height": 2,
+     "max_cols": 1
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-layout-layout-max-width-400",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "masonry",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "max_width": 400
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-layout-layout-min-height-2",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "masonry",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "width": 200,
+     "min_height": 2
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-layout-layout-padding-16px-0px-16px-0px",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "custom:grid-layout",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "grid-template-columns": "1fr 1fr",
+     "padding": "16px 0px 16px 0px"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
    "case": "s-layout-layout-padding-4px-0px-4px-0px",
    "tag": "layout-card",
    "config": {
@@ -14137,6 +14996,37 @@
     ],
     "layout": {
      "padding": "4px 0px 4px 0px"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "s-layout-layout-width-200",
+   "tag": "layout-card",
+   "config": {
+    "type": "custom:layout-card",
+    "layout_type": "masonry",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.bedroom_accent"
+     },
+     {
+      "type": "tile",
+      "entity": "light.reading_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "cover.office_blind"
+     },
+     {
+      "type": "tile",
+      "entity": "fan.ceiling_fan"
+     }
+    ],
+    "layout": {
+     "width": 200
     }
    },
    "size": 1,
@@ -14971,6 +15861,25 @@
     "min_columns": 4,
     "columns": 6,
     "rows": 1
+   }
+  },
+  {
+   "case": "s-mushroom-climate-hvac_modes-heat-off",
+   "tag": "mushroom-climate-card",
+   "config": {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.climate_heat",
+    "hvac_modes": [
+     "heat",
+     "off"
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "min_rows": 2,
+    "min_columns": 4,
+    "columns": 6,
+    "rows": 2
    }
   },
   {
@@ -19495,6 +20404,21 @@
    "grid": {}
   },
   {
+   "case": "s-picture-entity-state_filter-off-sepia-100",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "light.bedroom_accent",
+    "name": "Accent",
+    "image": "/static/icons/favicon-192x192.png",
+    "state_filter": {
+     "off": "sepia(100%)"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
    "case": "s-picture-glance-aspect_ratio-2-1",
    "tag": "hui-picture-glance-card",
    "config": {
@@ -19593,7 +20517,26 @@
      "light.bedroom_accent",
      "light.reading_lamp"
     ],
+    "entity": "switch.switch_on",
     "state_filter": []
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "s-picture-glance-state_filter-on-sepia-100",
+   "tag": "hui-picture-glance-card",
+   "config": {
+    "type": "picture-glance",
+    "image": "/static/icons/favicon-192x192.png",
+    "entities": [
+     "light.bedroom_accent",
+     "light.reading_lamp"
+    ],
+    "entity": "switch.switch_on",
+    "state_filter": {
+     "on": "sepia(100%)"
+    }
    },
    "size": 3,
    "grid": {}
@@ -20827,6 +21770,27 @@
    }
   },
   {
+   "case": "s-sensor-limits-min-1000-max-1030",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.living_room_pressure",
+    "name": "Pressure",
+    "graph": "line",
+    "limits": {
+     "min": 1000,
+     "max": 1030
+    }
+   },
+   "size": 5,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
    "case": "s-shopping-list-base",
    "tag": "hui-shopping-list-card",
    "config": {
@@ -21047,6 +22011,95 @@
       "entity": "switch.switch_on"
      }
     ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "s-stack-in-keep-background-true-margin-true",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "keep": {
+     "background": true,
+     "margin": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "s-stack-in-keep-background-true",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "keep": {
+     "background": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "s-stack-in-keep-margin-true",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "keep": {
+     "margin": true
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "s-stack-in-keep-outer-padding-true",
+   "tag": "stack-in-card",
+   "config": {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "tile",
+      "entity": "switch.switch_on"
+     }
+    ],
+    "keep": {
+     "outer_padding": true
+    }
    },
    "size": 2,
    "grid": {}
@@ -27320,6 +28373,3460 @@
     "rows": 2,
     "min_columns": 4,
     "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-apexcharts-card-all-series-columns",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "graph_span": "1h",
+    "all_series_config": {
+     "type": "column"
+    },
+    "series": [
+     {
+      "entity": "sensor.house_solar_power",
+      "name": "Solar",
+      "group_by": {
+       "func": "last",
+       "duration": "10min"
+      }
+     },
+     {
+      "entity": "sensor.house_grid_power",
+      "name": "Grid",
+      "group_by": {
+       "func": "first",
+       "duration": "10min",
+       "start_with_last": true
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-boolean-5min-delay",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "update_delay": "3s",
+    "graph_span": "5min",
+    "series": [
+     {
+      "entity": "input_boolean.house_guest_mode",
+      "transform": "return x === 'on' ? 1 : 0;"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-color-threshold-header",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "graph_span": "30min",
+    "header": {
+     "show": true,
+     "show_states": true,
+     "colorize_states": true
+    },
+    "experimental": {
+     "color_threshold": true
+    },
+    "series": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "transform": "return x - 2;",
+      "show": {
+       "header_color_threshold": true
+      },
+      "color_threshold": [
+       {
+        "value": 16,
+        "color": "rgb(40, 110, 200)",
+        "opacity": 0
+       },
+       {
+        "value": 18,
+        "color": "rgb(40, 170, 120)"
+       },
+       {
+        "value": 20,
+        "color": "rgb(230, 170, 30)"
+       },
+       {
+        "value": 22,
+        "color": "rgb(210, 60, 50)"
+       }
+      ]
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-day-power-annotated",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "grid_options": {
+     "columns": "full",
+     "rows": 8
+    },
+    "header": {
+     "show": true,
+     "title": "Today",
+     "show_states": true,
+     "colorize_states": true
+    },
+    "graph_span": "24h",
+    "span": {
+     "start": "day"
+    },
+    "now": {
+     "show": true,
+     "label": "Now"
+    },
+    "update_interval": "1min",
+    "yaxis": [
+     {
+      "id": "power",
+      "decimals": 0,
+      "apex_config": {
+       "title": {
+        "text": "Power (W)"
+       }
+      }
+     }
+    ],
+    "apex_config": {
+     "chart": {
+      "height": 430,
+      "toolbar": {
+       "show": true
+      },
+      "zoom": {
+       "enabled": true
+      }
+     },
+     "dataLabels": {
+      "enabled": false
+     },
+     "stroke": {
+      "curve": "smooth"
+     },
+     "grid": {
+      "strokeDashArray": 4
+     },
+     "fill": {
+      "type": "solid"
+     },
+     "legend": {
+      "show": true
+     },
+     "tooltip": {
+      "shared": true,
+      "intersect": false
+     },
+     "annotations": {
+      "yaxis": [
+       {
+        "y": 0,
+        "borderWidth": 2,
+        "strokeDashArray": 0,
+        "label": {
+         "show": false
+        }
+       }
+      ]
+     }
+    },
+    "series": [
+     {
+      "entity": "sensor.house_solar_power",
+      "name": "Solar",
+      "type": "area",
+      "color": "rgb(240, 180, 40)",
+      "curve": "smooth",
+      "stroke_width": 2,
+      "opacity": 0.24,
+      "extend_to": false,
+      "group_by": {
+       "func": "avg",
+       "duration": "10min"
+      }
+     },
+     {
+      "entity": "sensor.house_grid_power",
+      "name": "Grid",
+      "type": "area",
+      "color": "rgb(70, 130, 220)",
+      "curve": "smooth",
+      "stroke_width": 2,
+      "opacity": 0.3,
+      "extend_to": false,
+      "group_by": {
+       "func": "avg",
+       "duration": "10min"
+      }
+     },
+     {
+      "entity": "sensor.house_battery_power",
+      "name": "Battery",
+      "type": "line",
+      "transform": "return -x;",
+      "color": "rgb(60, 170, 110)",
+      "curve": "smooth",
+      "stroke_width": 2,
+      "extend_to": false,
+      "group_by": {
+       "func": "avg",
+       "duration": "10min"
+      }
+     },
+     {
+      "entity": "sensor.house_heat_pump_power",
+      "name": "Heat pump",
+      "type": "line",
+      "color": "rgb(200, 80, 160)",
+      "curve": "smooth",
+      "stroke_width": 2,
+      "extend_to": false,
+      "group_by": {
+       "func": "avg",
+       "duration": "10min"
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {
+    "columns": "full",
+    "rows": 8
+   }
+  },
+  {
+   "case": "x-census-apexcharts-card-donut-title",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "chart_type": "donut",
+    "header": {
+     "show": true,
+     "title": "Network"
+    },
+    "series": [
+     {
+      "entity": "sensor.house_download_speed",
+      "unit": "Mbit/s",
+      "show": {
+       "datalabels": "percent"
+      }
+     },
+     {
+      "entity": "sensor.house_upload_speed"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-line-title",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "header": {
+     "show": true,
+     "title": "Heat pump"
+    },
+    "graph_span": "6h",
+    "series": [
+     {
+      "entity": "sensor.house_heat_pump_power"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-minimal-stacked-areas",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "stacked": true,
+    "series": [
+     {
+      "entity": "sensor.house_download_speed",
+      "name": "Down",
+      "unit": "Mbit/s",
+      "type": "area",
+      "curve": "smooth"
+     },
+     {
+      "entity": "sensor.house_upload_speed",
+      "name": "Up",
+      "type": "area",
+      "stroke_width": 20
+     }
+    ],
+    "graph_span": "15min",
+    "cache": true,
+    "layout": "minimal",
+    "header": {
+     "floating": true
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-offset-states",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "graph_span": "1h",
+    "header": {
+     "show": true,
+     "show_states": true
+    },
+    "series": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "name": "Now"
+     },
+     {
+      "entity": "sensor.sensor_temperature",
+      "name": "An hour ago",
+      "offset": "-1h",
+      "show": {
+       "offset_in_name": false
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-pie-energy",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "header": {
+     "show": true,
+     "title": "Energy by room",
+     "show_states": false
+    },
+    "chart_type": "pie",
+    "series": [
+     {
+      "entity": "sensor.house_kitchen_energy",
+      "name": "Kitchen",
+      "float_precision": 2
+     },
+     {
+      "entity": "sensor.house_laundry_energy",
+      "name": "Laundry",
+      "float_precision": 2
+     },
+     {
+      "entity": "sensor.house_office_energy",
+      "name": "Office",
+      "float_precision": 2
+     },
+     {
+      "entity": "sensor.house_heating_energy",
+      "name": "Heating",
+      "float_precision": 2
+     },
+     {
+      "entity": "sensor.house_lighting_energy",
+      "name": "Lighting",
+      "float_precision": 2
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-power-kw-chrome",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "header": {
+     "show": true,
+     "title": "Power flow"
+    },
+    "graph_span": "2h",
+    "series": [
+     {
+      "entity": "sensor.house_solar_power",
+      "name": "Solar",
+      "unit": "kW",
+      "stroke_width": 2,
+      "curve": "straight",
+      "transform": "return x === null ? null : Number(x) / 1000;",
+      "group_by": {
+       "func": "avg",
+       "duration": "5min"
+      },
+      "color": "rgb(240, 180, 40)"
+     },
+     {
+      "entity": "sensor.house_grid_power",
+      "name": "Grid",
+      "unit": "kW",
+      "stroke_width": 2,
+      "curve": "straight",
+      "transform": "return x === null ? null : Number(x) / 1000;",
+      "group_by": {
+       "func": "avg",
+       "duration": "5min"
+      },
+      "color": "rgb(70, 130, 220)"
+     },
+     {
+      "entity": "sensor.house_battery_power",
+      "name": "Battery",
+      "unit": "kW",
+      "stroke_width": 2,
+      "curve": "straight",
+      "transform": "return x === null ? null : Number(x) / 1000;",
+      "group_by": {
+       "func": "avg",
+       "duration": "5min"
+      },
+      "color": "rgb(60, 170, 110)"
+     }
+    ],
+    "yaxis": [
+     {
+      "decimals": 1,
+      "apex_config": {
+       "title": {
+        "text": "kW"
+       }
+      }
+     }
+    ],
+    "grid_options": {
+     "columns": "full",
+     "rows": "auto"
+    },
+    "apex_config": {
+     "chart": {
+      "fontFamily": "inherit",
+      "toolbar": {
+       "show": false
+      }
+     },
+     "legend": {
+      "show": true,
+      "position": "bottom",
+      "fontSize": "12px"
+     }
+    }
+   },
+   "size": 3,
+   "grid": {
+    "columns": "full",
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "x-census-apexcharts-card-radialbar-voltage-colorized",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "chart_type": "radialBar",
+    "header": {
+     "colorize_states": true,
+     "show": true,
+     "show_states": true,
+     "title": "Mains voltage"
+    },
+    "series": [
+     {
+      "entity": "sensor.house_phase_1_voltage",
+      "max": 245,
+      "min": 215,
+      "name": "Phase 1"
+     },
+     {
+      "entity": "sensor.house_phase_2_voltage",
+      "max": 245,
+      "min": 215,
+      "name": "Phase 2"
+     },
+     {
+      "entity": "sensor.house_phase_3_voltage",
+      "max": 245,
+      "min": 215,
+      "name": "Phase 3"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-stacked-colorized",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "chart_type": "line",
+    "graph_span": "12h",
+    "header": {
+     "colorize_states": true,
+     "show": true,
+     "show_states": true,
+     "title": "Stacked"
+    },
+    "stacked": true,
+    "series": [
+     {
+      "entity": "sensor.house_solar_power",
+      "group_by": {
+       "duration": "2m",
+       "func": "avg"
+      },
+      "name": "Solar",
+      "stroke_width": 3
+     },
+     {
+      "entity": "sensor.house_grid_power",
+      "group_by": {
+       "duration": "2m",
+       "func": "avg"
+      },
+      "name": "Grid",
+      "stroke_width": 3
+     },
+     {
+      "entity": "sensor.house_heat_pump_power",
+      "group_by": {
+       "duration": "2m",
+       "func": "avg"
+      },
+      "name": "Heat pump",
+      "stroke_width": 3
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-apexcharts-card-statistics-mean-column",
+   "tag": "apexcharts-card",
+   "config": {
+    "type": "custom:apexcharts-card",
+    "cache": false,
+    "graph_span": "1d",
+    "header": {
+     "show": true,
+     "title": "Heat pump",
+     "show_states": true,
+     "title_actions": {
+      "tap_action": {
+       "action": "more-info",
+       "entity": "sensor.house_heat_pump_power"
+      }
+     }
+    },
+    "all_series_config": {
+     "stroke_width": 1
+    },
+    "series": [
+     {
+      "entity": "sensor.house_heat_pump_power",
+      "type": "column",
+      "statistics": {
+       "type": "mean",
+       "period": "5minute"
+      }
+     },
+     {
+      "entity": "sensor.house_grid_power"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-auto-entities-glob-titled",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Sensors",
+     "show_header_toggle": false
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "sensor.*"
+      }
+     ]
+    }
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-auto-entities-include-sorted-titled",
+   "tag": "auto-entities",
+   "config": {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "show_header_toggle": false,
+     "title": "House"
+    },
+    "filter": {
+     "include": [
+      {
+       "entity_id": "input_boolean.house_*"
+      },
+      {
+       "entity_id": "script.house_*"
+      }
+     ]
+    },
+    "sort": {
+     "method": "name"
+    }
+   },
+   "size": 7,
+   "grid": {}
+  },
+  {
+   "case": "x-census-bar-card-split-inside-severity",
+   "tag": "bar-card",
+   "config": {
+    "type": "custom:bar-card",
+    "entity": "sensor.sensor_battery_low",
+    "align": "center-split",
+    "title": " ",
+    "title_position": "inside",
+    "height": "24px",
+    "padding": "0px",
+    "severity": [
+     {
+      "value": 30,
+      "color": "var(--label-badge-red)"
+     },
+     {
+      "value": 70,
+      "color": "var(--label-badge-yellow)"
+     },
+     {
+      "value": 100,
+      "color": "var(--label-badge-green)"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-bubble-button-switch-attribute",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "switch",
+    "entity": "switch.switch_on",
+    "name": "Patio heater",
+    "show_state": true,
+    "show_attribute": true,
+    "attribute": "friendly_name",
+    "button_action": {}
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "x-census-bubble-separator-large-sub-buttons",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Bedroom",
+    "icon": "mdi:bed-double",
+    "card_layout": "large",
+    "sub_button": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "show_state": true,
+      "show_background": false,
+      "name": "Temperature"
+     },
+     {
+      "entity": "binary_sensor.binary_sensor_door_closed",
+      "show_name": false,
+      "icon": "",
+      "name": "Door"
+     },
+     {
+      "entity": "binary_sensor.binary_sensor_motion",
+      "icon": "mdi:motion-sensor",
+      "name": "Motion"
+     }
+    ],
+    "modules": [
+     "default"
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": 0.8
+   }
+  },
+  {
+   "case": "x-census-bubble-separator-name",
+   "tag": "bubble-card",
+   "config": {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "name": "Today and tomorrow"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 12,
+    "rows": 0.8
+   }
+  },
+  {
+   "case": "x-census-button-card-blank",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:button-card",
+      "color_type": "blank-card"
+     },
+     {
+      "type": "custom:button-card",
+      "icon": "mdi:television",
+      "name": "TV",
+      "tap_action": {
+       "action": "none"
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-blank",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "color_type": "blank-card"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-blank",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "icon": "mdi:television",
+    "name": "TV",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-card-color-icon",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "color_type": "card",
+    "color": "rgb(12, 14, 24)",
+    "icon": "mdi:television",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-card-color-state-no-name",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "switch.switch_on",
+    "color_type": "card",
+    "color": "rgb(10, 12, 20)",
+    "icon": "mdi:coffee",
+    "show_name": false,
+    "state": [
+     {
+      "value": "on",
+      "color": "rgb(210, 210, 212)"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-icon-name-size",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "icon": "mdi:power",
+    "size": "50px",
+    "name": "All off",
+    "tap_action": {
+     "action": "none"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-js-card-styles",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "input_number.house_boost_minutes",
+    "name": "20 min",
+    "show_icon": false,
+    "tap_action": {
+     "action": "none"
+    },
+    "styles": {
+     "card": [
+      {
+       "background": "[[[ return parseFloat(entity.state) === 20 ? 'var(--primary-color)' : 'var(--card-background-color)'; ]]]"
+      },
+      {
+       "color": "[[[ return parseFloat(entity.state) === 20 ? 'var(--text-primary-color)' : 'var(--secondary-text-color)'; ]]]"
+      },
+      {
+       "font-weight": "700"
+      },
+      {
+       "font-size": "0.85rem"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-js-custom-field-html",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "vacuum.vacuum_docked",
+    "show_icon": false,
+    "show_name": false,
+    "show_state": false,
+    "tap_action": {
+     "action": "more-info"
+    },
+    "custom_fields": {
+     "summary": "[[[ const s = entity.state; return `<div style=\"display: flex; align-items: center; gap: 8px\"><b>${entity.attributes.friendly_name}</b><span>${s}, ${entity.attributes.battery_level} %</span></div>`; ]]]"
+    },
+    "styles": {
+     "card": [
+      {
+       "background": "transparent"
+      },
+      {
+       "border": "none"
+      },
+      {
+       "box-shadow": "none"
+      },
+      {
+       "padding": "0px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"summary\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "min-content"
+      }
+     ],
+     "custom_fields": {
+      "summary": [
+       {
+        "justify-self": "center"
+       },
+       {
+        "align-self": "center"
+       }
+      ]
+     }
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-js-icon-styles-tooltip",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "name": "Away",
+    "tooltip": "Arm the house",
+    "color_type": "icon",
+    "gridcol": 2,
+    "gridrow": 1,
+    "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+    "tap_action": {
+     "action": "[[[ return entity.state === 'disarmed' ? 'more-info' : 'none'; ]]]"
+    },
+    "style": "ha-card {\n  box-shadow: none;\n  height: 100%;\n}\n",
+    "icon": "[[[ return entity.state === 'armed_away' ? 'mdi:shield-lock' : 'mdi:shield-outline'; ]]]",
+    "styles": {
+     "icon": [
+      {
+       "color": "[[[ return entity.state === 'disarmed' ? 'rgb(0, 96, 160)' : undefined; ]]]"
+      },
+      {
+       "filter": "[[[ return entity.state === 'disarmed' ? 'grayscale(0)' : 'grayscale(100%)'; ]]]"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-js-state-cardmod",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "card_mod": {
+     "style": "ha-card {\n  box-shadow: none;\n  border: none;\n}\n"
+    },
+    "entity": "humidifier.humidifier_on",
+    "icon": "mdi:air-humidifier",
+    "show_name": false,
+    "styles": {
+     "card": [
+      {
+       "height": "60px"
+      }
+     ]
+    },
+    "hold_action": {
+     "action": "more-info"
+    },
+    "tap_action": {
+     "action": "[[[ return entity.state === 'off' ? 'toggle' : 'more-info'; ]]]"
+    },
+    "state": [
+     {
+      "operator": "template",
+      "value": "[[[ return entity.state === 'on' && entity.attributes.mode === 'normal'; ]]]",
+      "styles": {
+       "icon": [
+        {
+         "color": "var(--state-active-color)"
+        }
+       ]
+      }
+     },
+     {
+      "operator": "default",
+      "styles": {
+       "icon": [
+        {
+         "color": "[[[ return entity.state === 'unavailable' ? 'var(--state-unavailable-color)' : 'var(--state-icon-color)'; ]]]"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-legacy-action-style-list",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "script.house_movie_time",
+    "color_type": "card",
+    "icon": "mdi:chevron-up-circle",
+    "size": "70%",
+    "action": "call-service",
+    "service": {
+     "domain": "script",
+     "action": "turn_on",
+     "data": {
+      "entity_id": "script.house_movie_time"
+     }
+    },
+    "style": [
+     {
+      "background-color": "rgb(32, 34, 56)"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-legacy-style",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "light.light_on_dimmed",
+    "name": "Reading",
+    "style": "ha-card {\n  background-color: rgba(60, 60, 60, 0.5);\n  border: 1px solid rgba(240, 240, 240, 0.25);\n  border-radius: 12px;\n}\n"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-nav-icon-styles",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "icon": "mdi:home-floor-1",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "#upstairs"
+    },
+    "styles": {
+     "icon": [
+      {
+       "width": "24px;"
+      },
+      {
+       "color": "var(--primary-text-color);"
+      }
+     ],
+     "img_cell": [
+      {
+       "width": "48px;"
+      },
+      {
+       "height": "48px;"
+      }
+     ],
+     "card": [
+      {
+       "background": "none;"
+      },
+      {
+       "padding": "0;"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-picture-background-no-name",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "vacuum.vacuum_docked",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-picture-background",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "light.light_on_color",
+    "name": "Lounge",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-select-highlight",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "select.select_option",
+    "icon": "mdi:leaf",
+    "name": "Eco",
+    "show_state": false,
+    "state": [
+     {
+      "value": "Eco",
+      "color": "rgb(250, 250, 60)"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-states-size",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "binary_sensor.binary_sensor_door_closed",
+    "name": "Side gate",
+    "show_state": false,
+    "size": "25px",
+    "tap_action": {
+     "action": "more-info"
+    },
+    "state": [
+     {
+      "value": "off",
+      "color": "rgb(0, 190, 0)",
+      "icon": "mdi:gate"
+     },
+     {
+      "value": "on",
+      "color": "rgb(200, 0, 0)",
+      "icon": "mdi:gate-open"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-no-entity-grid",
+   "tag": "hui-button-card",
+   "config": {
+    "type": "button",
+    "name": "Energy",
+    "icon": "mdi:lightning-bolt",
+    "show_state": false,
+    "grid_options": {
+     "columns": 6,
+     "rows": 2
+    }
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-conditional-mushroom-light-fill-brightness",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.light_on_dimmed",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "custom:mushroom-light-card",
+     "entity": "light.light_on_dimmed",
+     "name": "Bedroom",
+     "layout": "horizontal",
+     "fill_container": true,
+     "show_brightness_control": true
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-conditional-mushroom-light-fill-brightness",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_dimmed",
+    "name": "Bedroom",
+    "layout": "horizontal",
+    "fill_container": true,
+    "show_brightness_control": true
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 12,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-conditional-mushroom-template-cardmod",
+   "tag": "hui-conditional-card",
+   "config": {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.house_guest_mode",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "custom:mushroom-template-card",
+     "primary": "Guests are staying",
+     "secondary": "The alarm stays off at night",
+     "icon": "mdi:shield-off",
+     "icon_color": "red",
+     "card_mod": {
+      "style": "ha-card {\n  background: rgba(219, 68, 55, 0.15);\n  border: 2px solid #db4437;\n}\n"
+     }
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-conditional-mushroom-template-cardmod",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Guests are staying",
+    "secondary": "The alarm stays off at night",
+    "icon": "mdi:shield-off",
+    "icon_color": "red",
+    "card_mod": {
+     "style": "ha-card {\n  background: rgba(219, 68, 55, 0.15);\n  border: 2px solid #db4437;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-entities-icon-name-rows-titled-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Network",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "switch.switch_on",
+      "name": "Access point",
+      "icon": "mdi:access-point"
+     },
+     {
+      "entity": "switch.switch_off",
+      "name": "Guest network",
+      "icon": "mdi:wifi"
+     },
+     {
+      "entity": "switch.switch_outlet_on",
+      "name": "Switch",
+      "icon": "mdi:ethernet"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-icon-name-rows-titled",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Overrides",
+    "entities": [
+     {
+      "entity": "input_boolean.house_guest_mode",
+      "name": "Guest room in use",
+      "icon": "mdi:bed"
+     },
+     {
+      "entity": "input_boolean.house_quiet_hours",
+      "name": "Heating held by hand",
+      "icon": "mdi:hand-back-right"
+     },
+     {
+      "entity": "input_boolean.house_vacation_mode",
+      "name": "Ignore the window sensors",
+      "icon": "mdi:thermometer-off"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-ids-titled-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Lights",
+    "show_header_toggle": false,
+    "entities": [
+     "light.light_on_dimmed",
+     "light.light_off",
+     "switch.switch_on"
+    ]
+   },
+   "size": 5,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-last-changed-state-color",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "binary_sensor.binary_sensor_door_open",
+      "secondary_info": "last-changed",
+      "state_color": true
+     },
+     {
+      "entity": "switch.switch_on",
+      "secondary_info": "last-changed",
+      "state_color": true
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-named-rows-cardmod",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "input_boolean.house_guest_mode",
+      "name": "Guests"
+     },
+     {
+      "entity": "input_number.house_target_humidity",
+      "name": "Target humidity"
+     },
+     {
+      "entity": "input_boolean.house_quiet_hours",
+      "name": "Quiet"
+     },
+     {
+      "entity": "input_number.house_boost_minutes",
+      "name": "Boost for"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid var(--primary-color); }\n"
+    }
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-named-rows-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "name": "Inside"
+     },
+     {
+      "entity": "sensor.house_humidity",
+      "name": "Humidity"
+     },
+     {
+      "entity": "sensor.sensor_power",
+      "name": "Load"
+     },
+     {
+      "entity": "sensor.sensor_battery_low",
+      "name": "Remote"
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-named-rows-titled-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Outlets",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "switch.switch_on",
+      "name": "Heater"
+     },
+     {
+      "entity": "switch.switch_off",
+      "name": "Fountain"
+     },
+     {
+      "entity": "switch.switch_outlet_on",
+      "name": "Lights"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-rows-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature"
+     },
+     {
+      "entity": "sensor.sensor_power"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-rows-titled-no-header-toggle",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Modes",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "input_boolean.house_guest_mode"
+     },
+     {
+      "entity": "input_boolean.house_quiet_hours"
+     },
+     {
+      "entity": "input_boolean.house_vacation_mode"
+     },
+     {
+      "entity": "input_boolean.house_night_mode"
+     }
+    ]
+   },
+   "size": 6,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-rows-titled",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Energy and climate",
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature"
+     },
+     {
+      "entity": "sensor.sensor_power"
+     },
+     {
+      "entity": "sensor.sensor_battery_low"
+     },
+     {
+      "entity": "sensor.sensor_no_unit"
+     }
+    ]
+   },
+   "size": 6,
+   "grid": {
+    "columns": 12,
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entities-sections-full-width",
+   "tag": "hui-entities-card",
+   "config": {
+    "type": "entities",
+    "title": "Away",
+    "show_header_toggle": false,
+    "entities": [
+     {
+      "entity": "input_boolean.house_vacation_mode",
+      "name": "Vacation mode while everyone is away"
+     },
+     {
+      "entity": "input_boolean.house_night_mode",
+      "name": "Night mode"
+     },
+     {
+      "entity": "input_boolean.house_guest_mode",
+      "name": "Guests staying"
+     }
+    ],
+    "grid_options": {
+     "columns": "full",
+     "rows": "auto"
+    }
+   },
+   "size": 5,
+   "grid": {
+    "columns": "full",
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-entity-button-icon-name",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "name": "Good Night",
+    "icon": "mdi:weather-night",
+    "entity": "script.house_good_night"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-entity-icon-name",
+   "tag": "hui-entity-card",
+   "config": {
+    "type": "entity",
+    "entity": "sensor.sensor_temperature",
+    "name": "Outside",
+    "icon": "mdi:sun-thermometer"
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-glance-cardmod-columns-no-icons",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "card_mod": {
+     "style": "ha-card {\n  box-shadow: none;\n  border: none;\n}\n"
+    },
+    "columns": 4,
+    "show_icon": false,
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "name": "Inside"
+     },
+     {
+      "entity": "sensor.house_humidity",
+      "name": "Humidity"
+     },
+     {
+      "entity": "sensor.sensor_power",
+      "name": "Load"
+     },
+     {
+      "entity": "sensor.sensor_battery_low",
+      "name": "Remote"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-glance-icons-named",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "entities": [
+     {
+      "entity": "lock.lock_locked",
+      "name": "Front",
+      "icon": "mdi:door-closed-lock"
+     },
+     {
+      "entity": "lock.lock_unlocked",
+      "name": "Side gate",
+      "icon": "mdi:gate"
+     },
+     {
+      "entity": "binary_sensor.binary_sensor_door_closed",
+      "name": "Back",
+      "icon": "mdi:door"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-glance-icons-titled-no-state",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "title": "Patio",
+    "show_state": false,
+    "entities": [
+     {
+      "entity": "switch.switch_on",
+      "name": "Heater",
+      "icon": "mdi:radiator"
+     },
+     {
+      "entity": "switch.switch_off",
+      "name": "Fountain",
+      "icon": "mdi:fountain"
+     },
+     {
+      "entity": "switch.switch_outlet_on",
+      "name": "String lights",
+      "icon": "mdi:string-lights"
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-glance-icons-titled",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "title": "Downstairs",
+    "entities": [
+     {
+      "entity": "binary_sensor.binary_sensor_motion",
+      "icon": "mdi:run-fast",
+      "name": "Motion"
+     },
+     {
+      "entity": "binary_sensor.binary_sensor_door_closed",
+      "icon": "mdi:door-closed",
+      "name": "Back"
+     },
+     {
+      "entity": "binary_sensor.binary_sensor_door_open",
+      "icon": "mdi:door-open",
+      "name": "Garage"
+     },
+     {
+      "entity": "sensor.sensor_temperature",
+      "icon": "mdi:thermometer",
+      "name": "Temperature"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-glance-rows-titled",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "title": "Upstairs",
+    "entities": [
+     {
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "entity": "light.light_off"
+     },
+     {
+      "entity": "fan.fan_on_speed"
+     },
+     {
+      "entity": "switch.switch_on"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-grid-tiles-color-icon-name",
+   "tag": "hui-grid-card",
+   "config": {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "sensor.sensor_temperature",
+      "name": "Lounge",
+      "icon": "mdi:thermometer",
+      "color": "orange"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.house_humidity",
+      "name": "Humidity",
+      "icon": "mdi:water-percent",
+      "color": "cyan"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.sensor_power",
+      "name": "Workshop",
+      "icon": "mdi:flash",
+      "color": "amber"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.sensor_battery_low",
+      "name": "Plant sensor",
+      "icon": "mdi:sprout",
+      "color": "light-green"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-grid-tiles-color-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "sensor.sensor_temperature",
+    "name": "Lounge",
+    "icon": "mdi:thermometer",
+    "color": "orange"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-grid-tiles-color-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "sensor.house_humidity",
+    "name": "Humidity",
+    "icon": "mdi:water-percent",
+    "color": "cyan"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-grid-tiles-color-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "sensor.sensor_power",
+    "name": "Workshop",
+    "icon": "mdi:flash",
+    "color": "amber"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-grid-tiles-color-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "sensor.sensor_battery_low",
+    "name": "Plant sensor",
+    "icon": "mdi:sprout",
+    "color": "light-green"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-heading-title-icon",
+   "tag": "hui-heading-card",
+   "config": {
+    "type": "heading",
+    "heading": "Around the house",
+    "heading_style": "title",
+    "icon": "mdi:compass-outline"
+   },
+   "size": 1,
+   "grid": {
+    "columns": "full",
+    "rows": "auto",
+    "min_columns": 3
+   }
+  },
+  {
+   "case": "x-census-history-graph-named-titled-24h",
+   "tag": "hui-history-graph-card",
+   "config": {
+    "type": "history-graph",
+    "title": "Pressure today",
+    "entities": [
+     {
+      "entity": "sensor.living_room_pressure",
+      "name": "Living room"
+     },
+     {
+      "entity": "sensor.bedroom_pressure",
+      "name": "Bedroom"
+     }
+    ],
+    "hours_to_show": 24
+   },
+   "size": 2,
+   "grid": {
+    "columns": 12,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-history-graph-timeline-48h-sections-full-width",
+   "tag": "hui-history-graph-card",
+   "config": {
+    "type": "history-graph",
+    "title": "Modes, last two days",
+    "hours_to_show": 48,
+    "grid_options": {
+     "columns": "full",
+     "rows": "auto"
+    },
+    "entities": [
+     {
+      "entity": "input_boolean.house_guest_mode",
+      "name": "Guests"
+     },
+     {
+      "entity": "input_boolean.house_quiet_hours",
+      "name": "Quiet hours"
+     },
+     {
+      "entity": "input_boolean.house_night_mode",
+      "name": "Night"
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {
+    "columns": "full",
+    "min_columns": 6,
+    "min_rows": 2,
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-picture-background",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:button-card",
+      "entity": "light.light_on_color",
+      "name": "Lounge",
+      "styles": {
+       "card": [
+        {
+         "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+        },
+        {
+         "background-size": "100% 100%"
+        },
+        {
+         "background-repeat": "no-repeat"
+        },
+        {
+         "border-radius": "10px"
+        }
+       ]
+      }
+     },
+     {
+      "type": "custom:button-card",
+      "entity": "switch.switch_outlet_on",
+      "name": "Heater",
+      "styles": {
+       "card": [
+        {
+         "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+        },
+        {
+         "background-size": "100% 100%"
+        },
+        {
+         "background-repeat": "no-repeat"
+        },
+        {
+         "border-radius": "10px"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-picture-background",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "light.light_on_color",
+    "name": "Lounge",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-picture-background",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "entity": "switch.switch_outlet_on",
+    "name": "Heater",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-template-name-state",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:button-card",
+      "template": "census_name_state_row",
+      "entity": "sensor.sensor_temperature",
+      "name": "Attic"
+     },
+     {
+      "type": "custom:button-card",
+      "template": "census_name_state_row",
+      "entity": "sensor.sensor_power",
+      "name": "Load"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "card_mod": {
+     "style": ":host {\n  display: block;\n  margin-top: 16px;\n  background: rgba(30, 30, 30, 0.85);\n  border: 1px solid var(--divider-color);\n  border-radius: 20px;\n  padding: 4px 6px;\n}\n"
+    },
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Home",
+      "icon": "mdi:home",
+      "layout": "vertical",
+      "card_mod": {
+       "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--primary-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--primary-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Rooms",
+      "icon": "mdi:floor-plan",
+      "layout": "vertical",
+      "card_mod": {
+       "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Energy",
+      "icon": "mdi:lightning-bolt",
+      "layout": "vertical",
+      "card_mod": {
+       "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Cameras",
+      "icon": "mdi:cctv",
+      "layout": "vertical",
+      "card_mod": {
+       "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+      }
+     }
+    ]
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Home",
+    "icon": "mdi:home",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--primary-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--primary-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Rooms",
+    "icon": "mdi:floor-plan",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Energy",
+    "icon": "mdi:lightning-bolt",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-cardmod-mushroom-nav",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Cameras",
+    "icon": "mdi:cctv",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--secondary-text-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--secondary-text-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-entity-buttons-icon-name",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "entity-button",
+      "entity": "script.house_movie_time",
+      "name": "Movie",
+      "icon": "mdi:television-play"
+     },
+     {
+      "type": "entity-button",
+      "entity": "script.house_morning",
+      "name": "Morning",
+      "icon": "mdi:coffee"
+     },
+     {
+      "type": "entity-button",
+      "entity": "script.house_good_night",
+      "name": "Night",
+      "icon": "mdi:power-sleep"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-entity-buttons-icon-name",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "script.house_movie_time",
+    "name": "Movie",
+    "icon": "mdi:television-play"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-entity-buttons-icon-name",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "script.house_morning",
+    "name": "Morning",
+    "icon": "mdi:coffee"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-entity-buttons-icon-name",
+   "tag": "hui-entity-button-card",
+   "config": {
+    "type": "entity-button",
+    "entity": "script.house_good_night",
+    "name": "Night",
+    "icon": "mdi:power-sleep"
+   },
+   "size": 5,
+   "grid": {
+    "rows": 2,
+    "columns": 6,
+    "min_columns": 2,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-horizontal-stack-lights-icon-name",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "light",
+      "name": "Sofa",
+      "icon": "mdi:sofa",
+      "entity": "light.light_on_dimmed"
+     },
+     {
+      "type": "light",
+      "name": "Dining table",
+      "icon": "mdi:silverware-fork-knife",
+      "entity": "light.light_on_ct"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-lights-icon-name",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "name": "Sofa",
+    "icon": "mdi:sofa",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-lights-icon-name",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "name": "Dining table",
+    "icon": "mdi:silverware-fork-knife",
+    "entity": "light.light_on_ct"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-lights",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "light",
+      "entity": "light.light_on_color"
+     },
+     {
+      "type": "light",
+      "entity": "light.light_off"
+     }
+    ]
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-lights",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_on_color"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-lights",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "entity": "light.light_off"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-horizontal-stack-card",
+   "config": {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "markdown",
+        "content": "**Humidity**",
+        "card_mod": {
+         "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+        }
+       },
+       {
+        "type": "glance",
+        "show_name": true,
+        "show_state": true,
+        "columns": 2,
+        "entities": [
+         {
+          "entity": "input_number.house_target_humidity",
+          "name": "Target"
+         },
+         {
+          "entity": "sensor.house_humidity",
+          "name": "Now"
+         }
+        ],
+        "card_mod": {
+         "style": "ha-card { margin-top: 0; }\n"
+        }
+       }
+      ]
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "markdown",
+        "content": "**Boost**",
+        "card_mod": {
+         "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+        }
+       },
+       {
+        "type": "glance",
+        "show_name": true,
+        "show_state": true,
+        "columns": 2,
+        "entities": [
+         {
+          "entity": "input_number.house_boost_minutes",
+          "name": "Target"
+         },
+         {
+          "entity": "sensor.sensor_power",
+          "name": "Now"
+         }
+        ],
+        "card_mod": {
+         "style": "ha-card { margin-top: 0; }\n"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Humidity**",
+      "card_mod": {
+       "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+      }
+     },
+     {
+      "type": "glance",
+      "show_name": true,
+      "show_state": true,
+      "columns": 2,
+      "entities": [
+       {
+        "entity": "input_number.house_target_humidity",
+        "name": "Target"
+       },
+       {
+        "entity": "sensor.house_humidity",
+        "name": "Now"
+       }
+      ],
+      "card_mod": {
+       "style": "ha-card { margin-top: 0; }\n"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "**Humidity**",
+    "card_mod": {
+     "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "show_name": true,
+    "show_state": true,
+    "columns": 2,
+    "entities": [
+     {
+      "entity": "input_number.house_target_humidity",
+      "name": "Target"
+     },
+     {
+      "entity": "sensor.house_humidity",
+      "name": "Now"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { margin-top: 0; }\n"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Boost**",
+      "card_mod": {
+       "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+      }
+     },
+     {
+      "type": "glance",
+      "show_name": true,
+      "show_state": true,
+      "columns": 2,
+      "entities": [
+       {
+        "entity": "input_number.house_boost_minutes",
+        "name": "Target"
+       },
+       {
+        "entity": "sensor.sensor_power",
+        "name": "Now"
+       }
+      ],
+      "card_mod": {
+       "style": "ha-card { margin-top: 0; }\n"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "**Boost**",
+    "card_mod": {
+     "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-of-vertical-stacks",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "show_name": true,
+    "show_state": true,
+    "columns": 2,
+    "entities": [
+     {
+      "entity": "input_number.house_boost_minutes",
+      "name": "Target"
+     },
+     {
+      "entity": "sensor.sensor_power",
+      "name": "Now"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { margin-top: 0; }\n"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-light-icon-name",
+   "tag": "hui-light-card",
+   "config": {
+    "type": "light",
+    "name": "Sofa",
+    "icon": "mdi:sofa",
+    "entity": "light.light_on_dimmed"
+   },
+   "size": 5,
+   "grid": {}
+  },
+  {
+   "case": "x-census-markdown-sections-full-width",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "grid_options": {
+     "columns": "full"
+    },
+    "content": "**Now:** solar, the grid meter and the home battery.\n\n**Next:** the car charger and the heat pump.\n\nThe house draws {{ states('sensor.sensor_power') }} W right now."
+   },
+   "size": 3,
+   "grid": {
+    "columns": "full"
+   }
+  },
+  {
+   "case": "x-census-markdown-titled-sections-full-width",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "title": "House notes",
+    "grid_options": {
+     "columns": "full",
+     "rows": "auto"
+    },
+    "content": "## This week\n\n- Bins out on **Tuesday**\n- Window cleaner on Thursday morning\n- Filter change due\n\n### Heating\n\n| Room | Target |\n|---|---|\n| Lounge | 21 °C |\n| Bedroom | 18 °C |\n\nInside it's {{ states('sensor.sensor_temperature') }} °C."
+   },
+   "size": 8,
+   "grid": {
+    "columns": "full",
+    "rows": "auto"
+   }
+  },
+  {
+   "case": "x-census-mini-graph-card-bounds-small",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "height": 60,
+    "font_size": 60,
+    "lower_bound": 0,
+    "upper_bound": 100,
+    "line_width": 2,
+    "entities": [
+     {
+      "entity": "sensor.sensor_battery_low",
+      "name": "Remote"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-cardmod-big-state",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     "sensor.sensor_temperature"
+    ],
+    "name": "Inside",
+    "font_size": 80,
+    "height": 50,
+    "line_color": "var(--accent-color)",
+    "line_width": 8,
+    "show": {
+     "icon": false
+    },
+    "card_mod": {
+     "style": ".state {\n  flex-wrap: wrap !important;\n}\n.state__uom {\n  overflow: unset !important;\n}\nha-card {\n  --ha-card-background: rgba(80, 80, 80, 0.06);\n}\n"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-thresholds-24h",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "name": "Lounge",
+    "hours_to_show": 24,
+    "points_per_hour": 4,
+    "hour24": true,
+    "lower_bound": 15,
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "index": 0
+     }
+    ],
+    "color_thresholds": [
+     {
+      "color": "#990000",
+      "value": 26
+     },
+     {
+      "color": "#996600",
+      "value": 24
+     },
+     {
+      "color": "#009900",
+      "value": 20
+     },
+     {
+      "color": "#006699",
+      "value": 16
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-thresholds-extrema-style",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "style": "ha-card {\n  background-color: rgba(40, 40, 40, 0.5);\n  border-radius: 12px;\n}\n",
+    "hours_to_show": 24,
+    "points_per_hour": 0.5,
+    "animate": true,
+    "hour24": true,
+    "show": {
+     "extrema": true,
+     "name_adaptive_color": true
+    },
+    "color_thresholds": [
+     {
+      "value": 0,
+      "color": "#336699"
+     },
+     {
+      "value": 18,
+      "color": "#999900"
+     },
+     {
+      "value": 27,
+      "color": "#993333"
+     }
+    ],
+    "entities": [
+     "sensor.sensor_temperature"
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-two-axes-labels",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "name": "Lounge climate",
+    "points_per_hour": 6,
+    "entities": [
+     {
+      "entity": "sensor.sensor_temperature",
+      "name": "Temperature"
+     },
+     {
+      "entity": "sensor.house_humidity",
+      "name": "Humidity",
+      "y_axis": "secondary"
+     }
+    ],
+    "min_bound_range": 5,
+    "min_bound_range_secondary": 2,
+    "show": {
+     "labels": true,
+     "labels_secondary": true
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-week-line-no-icon",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     {
+      "entity": "sensor.sensor_power"
+     }
+    ],
+    "hours_to_show": 168,
+    "name": "Load, last week",
+    "points_per_hour": 0.04,
+    "show": {
+     "graph": "line",
+     "icon": false
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-graph-card-weekly-bars",
+   "tag": "mini-graph-card",
+   "config": {
+    "type": "custom:mini-graph-card",
+    "entities": [
+     "sensor.house_watering_minutes"
+    ],
+    "name": "Watering, last week",
+    "icon": "mdi:sprinkler",
+    "aggregate_func": "max",
+    "hours_to_show": 168,
+    "group_by": "date",
+    "points_per_hour": 0.0416,
+    "line_color": "#336699",
+    "show": {
+     "graph": "bar",
+     "labels": true
+    },
+    "unit": "min"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-media-player-bare",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.media_player_playing"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-media-player-cover",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.media_player_paused",
+    "artwork": "cover"
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-media-player-full-cover-progress-source",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.media_player_playing",
+    "icon": "mdi:television",
+    "artwork_border": true,
+    "artwork": "full-cover",
+    "show_source": true,
+    "show_progress": true
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mini-media-player-speaker-group",
+   "tag": "mini-media-player",
+   "config": {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.media_player_playing",
+    "artwork": "cover",
+    "hide": {
+     "icon": true,
+     "power": true
+    },
+    "speaker_group": {
+     "platform": "sonos",
+     "show_group_count": true,
+     "entities": [
+      {
+       "entity_id": "media_player.media_player_playing",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.media_player_paused",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.media_player_idle",
+       "name": "Bedroom"
+      }
+     ]
+    }
+   },
+   "size": 2,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mushroom-entity-cardmod-horizontal-stripe",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "input_boolean.house_quiet_hours",
+    "name": "Quiet",
+    "icon": "mdi:bell-sleep",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 12,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-mushroom-light-fill-brightness",
+   "tag": "mushroom-light-card",
+   "config": {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.light_on_color",
+    "name": "Lounge",
+    "layout": "horizontal",
+    "fill_container": true,
+    "show_brightness_control": true
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 12,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-cardmod-alert-inner",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Bins go out tomorrow",
+    "secondary": "Paper and plastic",
+    "icon": "mdi:delete-clock",
+    "icon_color": "deep-orange",
+    "card_mod": {
+     "style": "ha-card {\n  background: rgba(200, 100, 60, 0.15) !important;\n  border: 1px solid var(--primary-color) !important;\n  border-radius: 16px !important;\n  box-shadow: none !important;\n}\n.container .primary {\n  font-size: 18px !important;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-cardmod-color-vertical",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Lounge",
+    "vertical": true,
+    "icon": "mdi:thermometer",
+    "secondary": "{{ states('sensor.sensor_temperature') }} °C",
+    "features_position": "bottom",
+    "color": "{% set t = states('sensor.sensor_temperature') | float(0) %}{% if t < 18 %}blue{% elif t > 24 %}orange{% else %}green{% endif %}",
+    "card_mod": {
+     "style": "ha-card {\n  {% set t = states('sensor.sensor_temperature') | float(0) %}\n  {% if t < 18 %}background: rgba(33, 150, 243, 0.15);{% elif t > 24 %}background: rgba(255, 152, 0, 0.15);{% endif %}\n}\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-cardmod-horizontal-stripe",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Water the plants",
+    "secondary": "{{ states('sensor.sensor_battery_low') }} % left in the tank",
+    "icon": "mdi:watering-can",
+    "icon_color": "yellow",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-cardmod-nav-vertical",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Rooms",
+    "icon": "mdi:floor-plan",
+    "layout": "vertical",
+    "card_mod": {
+     "style": "ha-card { background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 2px !important; }\nmushroom-shape-icon { --shape-color: transparent !important; --icon-color: var(--primary-color) !important; --icon-size: 24px !important; }\nmushroom-state-info { text-align: center !important; }\n.container .primary { color: var(--primary-color) !important; font-size: 11px !important; font-weight: 500 !important; line-height: 1.2 !important; }\n"
+    }
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-cardmod-stat",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "{{ states('sensor.sensor_power') }} W",
+    "secondary": "Solar",
+    "icon": "",
+    "card_mod": {
+     "style": "ha-card {\n  background: var(--card-background-color) !important;\n  border: 1px solid var(--divider-color) !important;\n  border-radius: 16px !important;\n  box-shadow: none !important;\n  padding: 16px !important;\n}\nmushroom-shape-icon { display: none !important; }\nmushroom-state-info { padding-left: 0 !important; width: 100% !important; }\nmushroom-state-info > div {\n  display: flex !important;\n  flex-direction: column-reverse !important;\n  gap: 6px !important;\n}\n.container .primary {\n  font-size: 28px !important;\n  font-weight: 400 !important;\n  line-height: 1 !important;\n  white-space: normal !important;\n}\n.container .secondary {\n  font-size: 11px !important;\n  font-weight: 500 !important;\n  letter-spacing: 0.08em !important;\n  text-transform: uppercase !important;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-mushroom-template-vertical-fill",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "{{ states('weather.sunny') | title }}",
+    "secondary": "{{ state_attr('weather.sunny', 'temperature') }} °C outside",
+    "icon": "mdi:weather-partly-cloudy",
+    "icon_color": "blue",
+    "layout": "vertical",
+    "fill_container": true
+   },
+   "size": 2,
+   "grid": {
+    "columns": 6,
+    "rows": 2
+   }
+  },
+  {
+   "case": "x-census-mushroom-title-cardmod-subtitle",
+   "tag": "mushroom-title-card",
+   "config": {
+    "type": "custom:mushroom-title-card",
+    "title": "Good evening",
+    "subtitle": "{{ states('weather.sunny') | title }} · {{ state_attr('weather.sunny', 'temperature') }} °C",
+    "card_mod": {
+     "style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 16px 4px 12px !important;\n}\n.header { padding: 0 !important; gap: 4px !important; }\n.title {\n  font-weight: 400 !important;\n  font-size: clamp(30px, 6vw, 44px) !important;\n  line-height: 1.05 !important;\n  margin: 0 !important;\n}\n.subtitle {\n  font-size: 14px !important;\n  color: var(--secondary-text-color) !important;\n  line-height: 1.5 !important;\n  margin: 0 !important;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-mushroom-title-cardmod",
+   "tag": "mushroom-title-card",
+   "config": {
+    "type": "custom:mushroom-title-card",
+    "title": "Today",
+    "card_mod": {
+     "style": "ha-card {\n  background: transparent !important;\n  border: none !important;\n  box-shadow: none !important;\n  padding: 12px 4px 4px !important;\n}\n.header { padding: 0 !important; }\n.title {\n  font-weight: 400 !important;\n  font-size: 24px !important;\n  letter-spacing: -0.01em !important;\n  color: var(--primary-text-color) !important;\n  margin: 0 !important;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-picture-entity-camera-bare",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "show_state": false,
+    "show_name": false,
+    "entity": "camera.porch",
+    "camera_image": "camera.porch"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-picture-entity-camera-named-no-state",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "name": "Porch",
+    "show_state": false,
+    "entity": "camera.porch",
+    "camera_image": "camera.porch"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-picture-entity-camera-no-state",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "show_state": false,
+    "entity": "camera.porch",
+    "camera_image": "camera.porch"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-picture-entity-camera",
+   "tag": "hui-picture-entity-card",
+   "config": {
+    "type": "picture-entity",
+    "entity": "camera.porch"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-picture-glance-camera-ids-titled",
+   "tag": "hui-picture-glance-card",
+   "config": {
+    "type": "picture-glance",
+    "title": "Front door",
+    "entities": [
+     "binary_sensor.binary_sensor_door_open",
+     "binary_sensor.binary_sensor_motion",
+     "sensor.sensor_temperature"
+    ],
+    "camera_image": "camera.porch"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-sensor-graph-detail-24h",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.living_room_pressure",
+    "name": "Barometer",
+    "graph": "line",
+    "detail": 2,
+    "hours_to_show": 24
+   },
+   "size": 5,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-sensor-graph-line",
+   "tag": "hui-sensor-card",
+   "config": {
+    "type": "sensor",
+    "entity": "sensor.living_room_pressure",
+    "graph": "line"
+   },
+   "size": 5,
+   "grid": {
+    "columns": 6,
+    "rows": 2,
+    "min_columns": 6,
+    "min_rows": 2
+   }
+  },
+  {
+   "case": "x-census-tile-color-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "climate.climate_heat",
+    "name": "Heating",
+    "icon": "mdi:thermostat",
+    "color": "cyan"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-tile-icon-name",
+   "tag": "hui-tile-card",
+   "config": {
+    "type": "tile",
+    "entity": "switch.switch_on",
+    "name": "Sofa lamp",
+    "icon": "mdi:sofa-outline"
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-tile-visibility",
+   "tag": null,
+   "config": {
+    "type": "tile",
+    "entity": "light.light_on_dimmed",
+    "visibility": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.house_guest_mode",
+      "state": "on"
+     },
+     {
+      "condition": "state",
+      "entity": "light.light_on_dimmed",
+      "state_not": "unavailable"
+     }
+    ]
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1,
+    "min_columns": 6,
+    "min_rows": 1
+   }
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-glance-cardmod",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Humidity**",
+      "card_mod": {
+       "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+      }
+     },
+     {
+      "type": "glance",
+      "show_name": true,
+      "show_state": true,
+      "columns": 2,
+      "entities": [
+       {
+        "entity": "input_number.house_target_humidity",
+        "name": "Target"
+       },
+       {
+        "entity": "sensor.house_humidity",
+        "name": "Now"
+       }
+      ],
+      "card_mod": {
+       "style": "ha-card { margin-top: 0; }\n"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-glance-cardmod",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "**Humidity**",
+    "card_mod": {
+     "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-glance-cardmod",
+   "tag": "hui-glance-card",
+   "config": {
+    "type": "glance",
+    "show_name": true,
+    "show_state": true,
+    "columns": 2,
+    "entities": [
+     {
+      "entity": "input_number.house_target_humidity",
+      "name": "Target"
+     },
+     {
+      "entity": "sensor.house_humidity",
+      "name": "Now"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { margin-top: 0; }\n"
+    }
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
+   "tag": "hui-vertical-stack-card",
+   "config": {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Pond pump**",
+      "card_mod": {
+       "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\npadding: 4px 8px;\n}\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-entity-card",
+      "entity": "input_boolean.house_guest_mode",
+      "name": "Auto",
+      "icon": "mdi:autorenew",
+      "layout": "horizontal",
+      "card_mod": {
+       "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Run now",
+      "secondary": "{{ states('input_number.house_boost_minutes') | int }} min",
+      "icon": "mdi:play-circle",
+      "icon_color": "yellow",
+      "layout": "horizontal",
+      "card_mod": {
+       "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Water level",
+      "secondary": "{{ states('sensor.house_humidity') }} %",
+      "icon": "mdi:waves",
+      "icon_color": "grey",
+      "layout": "horizontal",
+      "card_mod": {
+       "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+      }
+     }
+    ]
+   },
+   "size": 4,
+   "grid": {}
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
+   "tag": "hui-markdown-card",
+   "config": {
+    "type": "markdown",
+    "content": "**Pond pump**",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\npadding: 4px 8px;\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {}
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
+   "tag": "mushroom-entity-card",
+   "config": {
+    "type": "custom:mushroom-entity-card",
+    "entity": "input_boolean.house_guest_mode",
+    "name": "Auto",
+    "icon": "mdi:autorenew",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "min_rows": 1,
+    "min_columns": 4,
+    "columns": 12,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Run now",
+    "secondary": "{{ states('input_number.house_boost_minutes') | int }} min",
+    "icon": "mdi:play-circle",
+    "icon_color": "yellow",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
+   }
+  },
+  {
+   "case": "x-census-vertical-stack-markdown-mushroom-cardmod",
+   "tag": "mushroom-template-card",
+   "config": {
+    "type": "custom:mushroom-template-card",
+    "primary": "Water level",
+    "secondary": "{{ states('sensor.house_humidity') }} %",
+    "icon": "mdi:waves",
+    "icon_color": "grey",
+    "layout": "horizontal",
+    "card_mod": {
+     "style": "ha-card {\nbackground: var(--secondary-background-color);\nborder-left: 4px solid var(--accent-color);\n}\n"
+    }
+   },
+   "size": 1,
+   "grid": {
+    "columns": 6,
+    "rows": 1
    }
   },
   {

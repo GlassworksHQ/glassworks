@@ -159,7 +159,14 @@
    "lu": 1794499500
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states('input_number.house_boost_minutes') | int }} min": {
+   "result": "20 min"
+  },
+  "{{ states('sensor.house_humidity') }} %": {
+   "result": "72 %"
+  }
+ },
  "display": {
   "entities": [
    {

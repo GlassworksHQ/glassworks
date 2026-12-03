@@ -82,7 +82,11 @@
    "lu": 1794497280
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states('weather.sunny') | title }} · {{ state_attr('weather.sunny', 'temperature') }} °C": {
+   "result": "Sunny · 14.2 °C"
+  }
+ },
  "display": {
   "entities": [
    {

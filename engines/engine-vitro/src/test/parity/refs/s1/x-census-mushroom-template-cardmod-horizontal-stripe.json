@@ -70,7 +70,11 @@
    "lu": 1794492480
   }
  },
- "templates": {},
+ "templates": {
+  "{{ states('sensor.sensor_battery_low') }} % left in the tank": {
+   "result": "12 % left in the tank"
+  }
+ },
  "display": {
   "entities": [
    {

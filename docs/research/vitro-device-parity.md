@@ -7700,3 +7700,84 @@ python3 tools/vitro-parity/combos.py --routes /tmp/routes.json && python3 tools/
 # on the capture host
 GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
 ```
+
+## Capturing batch 8 on the capture host (2026-12-02)
+
+### Question
+
+Batch 8's sweep (`s-*`) and census (`x-census-*`) lanes wrote their cases in WSL on a Windows machine. Those that
+captured references there measured text differently from the rest of the corpus: "Kitchen Pendant" at 13px/600 was
+93 px wide in the new references and 96.28 px in all 40 older ones, so the host harness compared Vitro with
+misplaced text boxes. The later lanes (coverage fixes, the next census tier, button-card, apexcharts-card) didn't
+capture at all and listed their ids in `RECAPTURE.txt`. Every one of those references had to be taken on the Mac
+the corpus is captured on, and the harness settled on them.
+
+### How we got here
+
+The first pass recaptured the 76 references batch 8 added since batch 7 (`capture.mjs prepare`, the collect run,
+`capture.mjs capture`, only those cases). Text widths then agreed with the older references: of the 77 strings
+shared at the same size and weight, 75 have a width in common, "Kitchen Pendant" 13px/600 included (96.28). The
+other two are different cards' text with their own spacing (Bubble Card's "35 minutes ago" against Mushroom's,
+which adds a secondary letter spacing; a button's "Energy" against a heading's) (**verified**).
+
+Pinning button-card and apexcharts-card put both scripts on every captured page, so 14 existing cases were captured
+again alongside: two tiles, two entities cards, Markdown, the sections dashboard on all three frames, an island case,
+Mushroom, a gauge, a history graph, clock-weather-card, glance, and two of the batch's own. Every reference came out
+byte for byte the same except clock-weather-card's, whose structure was identical and whose `stable` went from false
+to true: its animated weather icon was caught at another frame. That's the card's animation, not the new scripts, so
+the committed one stays (**verified**).
+
+The rest of the run turned up five things that weren't capture-host problems:
+
+- **A lone blank button-card has no box.** `{"color_type": "blank-card"}` alone in a section is 0×0 on HA's page
+  (`layout-probe.mjs`: `box=230,80,0,0`), so the capture found no card and refused the whole run. A spacer spaces
+  something, so the case now puts it beside a button-card in a horizontal stack.
+- **`width: 200` alone draws one masonry column.** The coverage lane gave layout-card's column keys a base of
+  `width: 200`, expecting two columns in the 500 px card. Layout-card's masonry fills a column until its cards weigh
+  `min_height` (5 by default) and drops empty columns, so the four tiles (1 each) stay in one column, and
+  `max_cols: 1` drew exactly what `width: 200` did. The WSL reference showed the same single column. The column keys
+  (`max_cols`, `rtl`, `column_widths`) now start from `width: 200, min_height: 2`, which `min_height`'s own case
+  shows draws two columns.
+- **The unchanged check couldn't see a wrap.** `sweep.py unchanged` leaves text boxes out of its pixel comparison,
+  since hosts measure text differently. Bubble Card's `scrolling_effect: false` wraps a long name to two lines where
+  the default cuts it on one, and that difference sits entirely inside the text box. Whether a text is cut now
+  counts too.
+- **An island's templates need islands in the collect run.** Four island cases with Mushroom templates came back
+  "capture input missing" because the collect run, without `GW_VITRO_ISLAND_E2E=1`, never draws the island that asks
+  for them. Collected again with it set, their references hold their templates.
+- **The fixture check read a glob as an id.** `test_fakehome` read auto-entities' `input_boolean.house_*` as the id
+  `input_boolean.house_`. A glob now has to match one of the case's states instead.
+
+### Result
+
+Every case in `RECAPTURE.txt` has its references, and the file is gone (**verified**, 2026-12-02). `sweep.py
+unchanged` flags nothing, and the tools' Python tests and `ParityHarnessSelfTest` pass. The host harness, with
+islands, over the 196 cases the lanes added or changed plus every `s-layout-layout-*` case: 151 match, 7 known
+drift, 14 regressions, 24 errors.
+
+- **Known drift:** `x-census-markdown-titled-sections-full-width` has a new baseline entry (6.5 px, GeckoView's
+  heading line height, as `markdown-basic`), and the masonry layout cases keep their #1282 entries at 2.7 px with
+  this capture's pixel and region. `s-layout-layout-min-height-2` now matches and lost its entry.
+- **Errors, a harness gap:** 17 island cases whose card reads history over REST (10 apexcharts-card, 7
+  mini-graph-card) fail because the island page asks the fixture server for `/api/history/period/…`, which serves
+  only captured files. Seven button-card islands with JavaScript templates subscribe to `service_registered` and
+  `service_removed` events, which the harness reads as a graph call HA's page never made.
+- **Regressions:** ten native button-card cases miss the card's name text (one each, two in the horizontal stack),
+  and the template header is 18 px off. Two Mushroom title islands with card_mod are 32 and 20.8 px off, a
+  button-card navigation island is 190.7 px off, and a Bubble separator misses its sub-button's "21.4 °C".
+- `HaLayoutAnswersTest`: with `layout.json` probed again, Vitro answers 3 where HA answers 1 for the horizontal stack
+  of two template button-cards.
+
+### How to reproduce
+
+```sh
+git diff --name-only --diff-filter=A origin/edu/vitro-batch-7-next...HEAD -- '*/refs/*'   # what batch 8 added
+node tools/vitro-parity/capture.mjs prepare --cases "$CASES"
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' "-PvitroParityCases=$CASES" -PvitroParityCollect=true -q
+node tools/vitro-parity/capture.mjs capture --cases "$CASES"
+node tools/vitro-parity/layout-probe.mjs engines/engine-vitro/src/test/parity/corpus/x-census-button-card-blank.json --frame s1
+python3 tools/vitro-parity/sweep.py unchanged
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+    --tests '*VitroParityHarnessTest*' --tests '*ParityHarnessSelfTest*' "-PvitroParityCases=$CASES"
+```
