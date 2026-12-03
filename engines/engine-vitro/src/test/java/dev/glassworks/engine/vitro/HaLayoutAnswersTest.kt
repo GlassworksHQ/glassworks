@@ -4,11 +4,13 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.testing.RepoFiles
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -44,6 +46,18 @@ class HaLayoutAnswersTest {
     /** Cards Vitro never draws natively, whose answers come from their islands at run time (IslandCardSizes). */
     private fun islandOnly(type: String) = type.startsWith("custom:") && type !in VITRO_SIZED
 
+    /**
+     * [config] as Vitro parses it in the case's dashboard: with the case's `button_card_templates` merged in
+     * ([ButtonCardTemplates.expandDashboard]), as layout-probe.mjs's page has them at the top of its dashboard.
+     */
+    private fun merged(case: String, config: JSONObject): JSONObject {
+        val templates = File(corpus, "corpus/$case.json").takeIf { it.isFile }
+            ?.let { JSONObject(it.readText()).optJSONObject(ButtonCardTemplates.TEMPLATES_KEY) } ?: return config
+        val dashboard = JSONObject().put(ButtonCardTemplates.TEMPLATES_KEY, templates)
+            .put("views", JSONArray().put(JSONObject().put("cards", JSONArray().put(config))))
+        return ButtonCardTemplates.expandDashboard(dashboard).getJSONArray("views").getJSONObject(0).getJSONArray("cards").getJSONObject(0)
+    }
+
     /** The states HA's page held for the case, from its reference (any frame's: states don't depend on the frame). */
     private fun statesOf(case: String): EntityStore {
         val store = EntityStore()
@@ -65,7 +79,7 @@ class HaLayoutAnswersTest {
             if (type.isEmpty() || islandOnly(type)) continue
             val case = a.getString("case")
             val store = stores.getOrPut(case) { statesOf(case) }
-            val card = LovelaceParser.parseCard(config)
+            val card = LovelaceParser.parseCard(merged(case, config))
             val n = seenInCase.merge("$case $type", 1, Int::plus)!!
             val key = "$case $type" + if (n > 1) "#$n" else ""
             val what = ArrayList<String>()

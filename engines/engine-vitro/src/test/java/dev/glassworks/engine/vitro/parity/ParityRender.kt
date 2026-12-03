@@ -129,7 +129,7 @@ class VitroRender(
         val last = (end - 1).coerceAtLeast(start)
         val box = vt.layout?.let { layout ->
             runCatching {
-                val (vx, vy) = ParityViews.offsetIn(root, vt.view)
+                val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
                 val line = layout.getLineForOffset(start)
                 val px = if (layout.getLineForOffset(last) == line) {
                     layout.getPrimaryHorizontal(last) + vt.paint.measureText(vt.text, last, last + 1)
@@ -147,7 +147,7 @@ class VitroRender(
 
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
-        val (vx, vy) = ParityViews.offsetIn(root, vt.view)
+        val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
         var size = vt.paint.textSize / density
         (vt.text as? Spanned)?.let { sp ->
             for (s in sp.getSpans(o, o + 1, AbsoluteSizeSpan::class.java)) size = if (s is dev.glassworks.engine.vitro.cards.MdSizeSpan) s.px / density else if (s.dip) s.size.toFloat() else s.size / density
@@ -188,6 +188,13 @@ object ParityViews {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
     }
+
+    /**
+     * Where [v] draws its own content's (0, 0) in [root]'s content, px: its top-left ([offsetIn]) less its own scroll. A
+     * one-line TextView that scrolls horizontally lays its text out on a line a million px wide and scrolls itself to
+     * where its gravity puts the text: a centered name sits half that line in, and only the view's scroll brings it back.
+     */
+    fun contentOrigin(root: View, v: View): Pair<Float, Float> = offsetIn(root, v).let { (x, y) -> x - v.scrollX to y - v.scrollY }
 
     /** [v]'s top-left in [root]'s content, px (scrolling undone). */
     fun offsetIn(root: View, v: View): Pair<Float, Float> {

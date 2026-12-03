@@ -8295,3 +8295,110 @@ python3 tools/vitro-parity/sweep.py unchanged
 GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
     --tests '*VitroParityHarnessTest*' --tests '*ParityHarnessSelfTest*' "-PvitroParityCases=$CASES"
 ```
+
+## The census button-cards made to match (batch 8, 2026-12-02)
+
+### Question
+
+[Capturing batch 8](#capturing-batch-8-on-the-capture-host-2026-12-02) left the native button-card cases failing on the
+host harness: ten missed their name text ("Washer: Washing", "Attic: 21.4 °C", "Load: 1,235 W", "Back door: Open",
+"House Movie Time", "All off", "TV", "Reading", "Side gate", "Eco"), the template header was 18 px off and missed
+"Garden", the navigation icon was 190.7 px off, and `HaLayoutAnswersTest` had Vitro answering 3 where HA answered 1 for
+a horizontal stack of two template button-cards. Which of these does Vitro draw wrong, and which does the harness
+measure wrong?
+
+### How we got here
+
+The strips answered the first question before any code did. Vitro drew every one of the ten "missing" names, in the
+right place and size: the harness didn't find what was plainly on screen. Ten cases with one card type and one cause
+pointed at something they share. Button-card's names are one-line `TextView`s that scroll horizontally
+(`setHorizontallyScrolling`, for `white-space: nowrap`) and are centered. Such a view lays its text out on a line about
+a million px wide (`TextView`'s `VERY_WIDE`), centers it there, and scrolls itself back by about half that line. The
+harness placed text by the view's top-left plus the layout's offset, without the view's own `scrollX`, so every name
+sat half a million px to the right of its slot and failed `showsIn` (**verified**: `ParityHarnessSelfTest`'s new case
+asserts `scrollX` > 1000 and that the top-left alone puts the text past the slot). The device run's `VitroDump` already
+subtracts `scrollX`, so only the host harness lacked it. Earlier native cards hadn't hit it, because their scrolling
+texts are left-aligned, where `scrollX` stays 0.
+
+The stack's `getCardSize` turned out to be the probe's error, not Vitro's. `layout-probe.mjs --all` builds one page
+whose dashboard had no `button_card_templates`. A button-card naming a template is an error card there, so the probe
+dropped the cards' own answers (`hui-error-card` entries are left out) and recorded the stack of two error cards as 1.
+button-card v7.1.1's `getCardSize` is `this._config?.card_size || 3` (`src/button-card.ts`, **read**), and the merged
+template sets no `card_size`, so the answer is 3, which Vitro already gave.
+
+The template header is a real Vitro difference. Its template sets `height: 24px` on the card, and HA's card is 42 px.
+`ha-card` is `box-sizing: border-box` with button-card's own `padding: 4% 0` (20 px each way at 500 px), and a
+border-box height can't go under its padding and border, so the card is 20 + 20 + 2. Its content box is 0 tall. The
+name still shows, centered at y 13–29. In v7.1.1's `styles.ts`, `#container` is a grid with `height: 100%` (0 here),
+the layout's only row is `1fr`, and `#name` has the class `ellipsis` (`overflow: hidden`). A grid item that hides its
+overflow has an automatic minimum of 0, so the row shrinks to 0, and the name, `align-self: center`, overflows it
+equally up and down into the card's padding. `#container` doesn't clip, and only `ha-card`'s `overflow: hidden`, at
+its padding box, would. Vitro forced the card to 24 px, which put the 40 px of padding over its whole height. Its
+`ButtonGridLayout` already centered the name on the 0 px row (y −8), but three things then cut it: the grid's own
+`clipChildren`, the surface's `clipToPadding`, and the surface's `clipChildren`. The last one makes Android skip a
+0 px tall child whole (`quickReject` in software, and the child RenderNode's clip on the device).
+
+The navigation icon's values all end in `;` (`width: 24px;`, `padding: 0;`). Vitro's `ButtonCardCss` dropped them as
+values the browser rejects, and the existing unit test said so too. HA's reference disagrees: the card is 50 px (a
+48 px cell and two 1 px borders, no padding) with a 24 px icon. In the pinned bundle's lit, `styleMap.update` returns
+`render()`'s text on an element's first render, `prop:value;` for each entry, which becomes the `style` attribute
+(**read**, `button-card.js` of v7.1.1 from `cards.json`'s pin, the directive with `_$` minified to `ft`). There,
+`width:24px;;` is a whole declaration followed by an empty one. Only later renders go through `setProperty`, which
+rejects `24px;` and leaves the first render's value in place. The old test's expectation came from the `setProperty`
+path, which a first render never takes.
+
+### What we did
+
+| Finding | Cause | Fix |
+|---|---|---|
+| Ten names "missing" | The host harness placed a scrolling `TextView`'s text without its `scrollX` | `ParityViews.contentOrigin` (`offsetIn` less the view's own scroll) for `textMetrics` and `showsIn` |
+| Stack answers 3, HA 1 | `layout-probe.mjs` had no `button_card_templates`, so HA drew error cards | `startFake(…, {templates})`, every case's templates in the probe's dashboard (the case's own in `island-check.mjs`); `layout.json` probed again |
+| Header 24 px, "Garden" missing | Vitro took `height` below the padding, and clipped the overflowing name three ways | The card is at least its padding and border; the grid and the surface don't clip children; the surface cuts at its padding box (`dispatchDraw`'s `clipRect`) |
+| Nav icon 190.7 px | Values ending in `;` were dropped | `ButtonCardCss` strips trailing `;` as the attribute text does; a value with more after its `;` (`red; font-size: 20px`) would set more properties there, so `ButtonCardCompat` sends it to an island |
+
+`HaLayoutAnswersTest` now merges each case's `button_card_templates` into the config before it asks Vitro, as Vitro
+parses a dashboard, so a template's `card_size` would count. No gate was widened, and no baseline, open or known entry
+was added.
+
+### Result
+
+The host harness over every `x-census-*button-card*` case (`GW_VITRO_ISLAND_E2E=1`, S1, 2026-12-02, **verified**):
+
+| | Match | Regression | Error |
+|---|---|---|---|
+| Before (batch 8's head) | 2 | 11 | 7 |
+| After | 13 | 0 | 7 |
+
+All 13 native cases match: the template header at 0.7 px bounds with "Garden" found, the navigation icon at 0.7 px,
+and the ten names found. The 7 errors are the island cases. Their pages subscribe to `service_registered` and
+`service_removed`, which the harness reads as a call HA's page never made. That's the harness gap the batch 8 capture
+already recorded, and it's unchanged here. The before run errored on them earlier, because this worktree hadn't
+installed playwright yet.
+
+`layout-probe.mjs --all` changed only the template cases: five new button-card answers (3 each) and the stack's
+answer from 1 to 3. Every other answer came out byte-identical. `HaLayoutAnswersTest` passes. The baseline cases that
+record missing text, with every Bubble Card and calendar case (the other cards with scrolling text), give 17 known
+drift and 22 matches, with no entry gone stale (**verified**).
+
+On the emulator at the four device widths: **untested**. The clipping change (the surface's `clipChildren` off, its
+`dispatchDraw` cutting at the padding box) is meant to keep the 0 px grid's RenderNode drawing on the device as it does
+under Robolectric, and the device run should confirm it.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity
+node tools/vitro-parity/layout-probe.mjs --all          # writes layout.json; only the template cases change
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest \
+  --tests '*VitroParityHarnessTest*' --tests '*HaLayoutAnswersTest*' '-PvitroParityCases=x-census-*button-card*'
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A centered, horizontally scrolling text is placed where its view draws it | `ParityHarnessSelfTest.aCenteredScrollingTextIsWhereItsViewDrawsIt` |
+| A `height` under the padding keeps the padding and border (42 px), the name sits at y 13 and is drawn | `ButtonCardViewTest.aHeightUnderThePaddingKeepsThePaddingAndShowsTheName` |
+| Values that end in `;` apply (a 50 px card, a 24 px icon at x 238) | `ButtonCardViewTest.stylesThatEndInASemicolonApply` |
+| `;`-ended values are kept, one that goes on past its `;` is dropped and routes to an island | `ButtonCardModelTest` |
+| A case's templates are merged before Vitro answers | `HaLayoutAnswersTest` |

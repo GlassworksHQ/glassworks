@@ -179,6 +179,47 @@ class ButtonCardViewTest {
         near("moved", 14.06f, box(moved, moved.getChildAt(0)).top)
     }
 
+    /**
+     * ha-card is `box-sizing: border-box`: a `height` under its padding and border leaves no content box, and the card
+     * is the padding and border tall. The name's row shrinks to nothing (`.ellipsis` hides its overflow, so its minimum
+     * is 0), the name is centered on it, and it shows in the card's padding: `#container` doesn't clip. HA 2026.12 with
+     * button-card v7.1.1 (`x-census-button-card-template-header`, 500 CSS px): card 42, "Garden" 16 tall at y 13.
+     */
+    @Test
+    fun aHeightUnderThePaddingKeepsThePaddingAndShowsTheName() {
+        val card = button("""{"type": "custom:button-card", "name": "Garden", "show_icon": false, "color_type": "card",
+            "color": "rgb(32, 34, 56)", "styles": {"card": [{"font-size": "14px"}, {"font-weight": "bold"}, {"height": "24px"}]}}""", 500)
+        near("height", 42f, card.measuredHeight)
+        val name = text(card, "Garden")
+        assertTrue("the name is laid out", name.height > 0 && name.width > 0)
+        near("name top", 13f, box(card, name).top)
+        near("name height", 16f, box(card, name).height())
+        // Drawn: its grid is 0 tall, and neither the grid nor the card's padding cuts it.
+        val bmp = android.graphics.Bitmap.createBitmap(500, card.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        card.draw(android.graphics.Canvas(bmp))
+        val bg = bmp.getPixel(5, 21)
+        val inked = (13 until 29).any { y -> (200 until 300).any { x -> bmp.getPixel(x, y) != bg } }
+        assertTrue("the name's ink shows in the card", inked)
+    }
+
+    /**
+     * A value that ends in `;` applies: lit's styleMap writes button-card's first render as the `style` attribute's text
+     * (`width:24px;;`). HA 2026.12 with button-card v7.1.1 (`x-census-button-card-nav-icon-styles`, 500 CSS px): no
+     * padding, a 48 px icon cell and a 24 px icon, so the card is 48 plus its 1 px borders.
+     */
+    @Test
+    fun stylesThatEndInASemicolonApply() {
+        val card = button("""{"type": "custom:button-card", "icon": "mdi:home-floor-1",
+            "tap_action": {"action": "navigate", "navigation_path": "#upstairs"},
+            "styles": {"icon": [{"width": "24px;"}, {"color": "var(--primary-text-color);"}],
+              "img_cell": [{"width": "48px;"}, {"height": "48px;"}], "card": [{"background": "none;"}, {"padding": "0;"}]}}""", 500)
+        near("height", 50f, card.measuredHeight)
+        val ic = box(card, icon(card))
+        near("icon width", 24f, ic.width())
+        near("icon left", 238f, ic.left)
+        assertEquals(0xFFE1E1E1.toInt(), icon(card).tintColor)
+    }
+
     @Test
     fun colorTypeCardPaintsTheCardAndPicksTheTextColor() {
         put("light.kitchen_spots", "on", "friendly_name" to "Kitchen spots", "brightness" to 255, "rgb_color" to listOf(80, 160, 255))

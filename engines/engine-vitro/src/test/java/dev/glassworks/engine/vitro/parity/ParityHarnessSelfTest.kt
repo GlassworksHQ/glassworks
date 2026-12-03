@@ -324,6 +324,33 @@ class ParityHarnessSelfTest {
         assertTrue(!ParityViews.elided(wide, 0, wide.text.length))
     }
 
+    /**
+     * A one-line TextView that scrolls horizontally (button-card's names, centered) lays its text out on a line a
+     * million px wide and scrolls itself to where its gravity puts it: the text is where the view draws it, its own
+     * scroll taken off, not half that line to the right of its slot (all ten census button-card names went missing so).
+     */
+    @Test
+    fun aCenteredScrollingTextIsWhereItsViewDrawsIt() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = android.widget.FrameLayout(activity)
+        val tv = android.widget.TextView(activity).apply {
+            text = "Washer: Washing"
+            textSize = 14f
+            maxLines = 1
+            setHorizontallyScrolling(true)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
+        root.addView(tv, android.widget.FrameLayout.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root, android.view.ViewGroup.LayoutParams(500, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val left = tv.layout.getPrimaryHorizontal(0)
+        assertTrue("the view scrolls its wide line back (scrollX ${tv.scrollX})", tv.scrollX > 1000)
+        assertTrue("its own top-left alone puts the text past the slot", ParityViews.offsetIn(root, tv).first + left > 500)
+        val x = ParityViews.contentOrigin(root, tv).first + left
+        val w = tv.paint.measureText(tv.text.toString())
+        assertEquals("centered in its 500 px", (500 - w) / 2, x, 1.5f)
+    }
+
     @Test
     fun aTextDrawnOnACanvasCountsWhenItsViewDescribesIt() {
         // A dial's "Off" lives in its content description: present, with no size or position to compare.

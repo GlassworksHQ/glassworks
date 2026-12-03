@@ -29556,6 +29556,51 @@
    "grid": {}
   },
   {
+   "case": "x-census-button-card-template-header",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "template": "census_header_bar",
+    "name": "Garden"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-template-name-state-states",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "binary_sensor.binary_sensor_door_open",
+    "name": "Back door",
+    "state": [
+     {
+      "value": "off",
+      "color": "rgb(30, 150, 60)"
+     },
+     {
+      "value": "on",
+      "color": "rgb(210, 50, 40)"
+     }
+    ]
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-button-card-template-name-state",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "sensor.sensor_no_unit",
+    "name": "Washer"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
    "case": "x-census-button-no-entity-grid",
    "tag": "hui-button-card",
    "config": {
@@ -30471,7 +30516,31 @@
      }
     ]
    },
-   "size": 1,
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-template-name-state",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "sensor.sensor_temperature",
+    "name": "Attic"
+   },
+   "size": 3,
+   "grid": {}
+  },
+  {
+   "case": "x-census-horizontal-stack-button-card-template-name-state",
+   "tag": "button-card",
+   "config": {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "sensor.sensor_power",
+    "name": "Load"
+   },
+   "size": 3,
    "grid": {}
   },
   {

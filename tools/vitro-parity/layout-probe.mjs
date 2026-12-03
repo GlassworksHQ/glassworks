@@ -51,7 +51,19 @@ const viewOf = (c) => c.view_config
   ? { ...c.view_config, path: c.id }
   : { title: c.id, path: c.id, type: 'sections', max_columns: 4, sections: [{ type: 'grid', ...(c.span ? { column_span: c.span } : {}), cards: [c.card] }] };
 const first = all ? cases.find((c) => c.id === 'r-wall-panel') || cases[0] : cases[0];
-const { origin, home, now } = await startFake(ROOT, CORPUS, { views: [viewOf(first)], fixture: first.fixture, id: first.id });
+// Every case's custom:button-card templates, at the top of the dashboard as the capture puts them: a card that names
+// one is otherwise an error card on HA's page, and a stack of them answers as error cards do.
+const templates = {};
+for (const c of cases) {
+  for (const [name, t] of Object.entries(c.button_card_templates || {})) {
+    if (name in templates && JSON.stringify(templates[name]) !== JSON.stringify(t)) {
+      console.error(`${c.id}: button-card template ${name} is defined differently by another case`);
+      process.exit(1);
+    }
+    templates[name] = t;
+  }
+}
+const { origin, home, now } = await startFake(ROOT, CORPUS, { views: [viewOf(first)], fixture: first.fixture, id: first.id, templates });
 
 const browser = await launch();
 const ctx = await browser.newContext({
