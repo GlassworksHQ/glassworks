@@ -6,7 +6,10 @@
 #
 #   radio dir  otbr-agent and ot-ctl (the release: the pinned builds of kiln/assets.lock.json), and
 #              hotspot-name.apk (hotspot-name/build.sh: the setup hotspot's name, #197; the frame agent removes
-#              its Magisk module when the bundle has none)
+#              its Magisk module when the bundle has none). With glassworks_verify (the hybrid armhf verifier,
+#              frame-agent/verify/build.sh --pq; the release: the pinned asset of kiln/assets.lock.json), the bundle
+#              also carries bootwriter/ (bootwriter-files.sh): the frame agent runs its keys mode, which moves a
+#              loader panel's boot image to hybrid signatures (#1430)
 #   sisdk dir  the Silicon Labs Zigbee runtime (build-sisdk-runtime.sh), never zigbeed itself
 #   pubkey     check the signature with it afterwards (the release: frames/aqara-s1-plus/tools/root/glassworks_bundle.pub)
 #   SOURCE_DATE_EPOCH  (environment) the time written as the manifest's "created"; else "unknown"
@@ -36,6 +39,11 @@ done
 mkdir -p "$OUT"
 # Signed and zipped in a dir of its own, so builds sharing <out dir> can't mix their files.
 W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
+BWDIR=()
+if [ -e "$RADIO_IN/glassworks_verify" ]; then
+  bash "$ROOT/bootwriter-files.sh" "$W/bootwriter" "$RADIO_IN/glassworks_verify" >/dev/null
+  BWDIR=(--dir "bootwriter=$W/bootwriter")
+fi
 # The manifest's "created": SOURCE_DATE_EPOCH (the release passes the tagged commit's time), so the same
 # inputs give the same zip, byte for byte. Without it, "unknown".
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
@@ -50,7 +58,7 @@ python3 "$FRAME_AGENT/make-bundle.py" --frame aqara-s1-plus --frame-version "$V"
   --file "otbr-agent=$RADIO_IN/otbr-agent:0700" \
   --file "ot-ctl=$RADIO_IN/ot-ctl:0700" \
   --file "hotspot-name.apk=$RADIO_IN/hotspot-name.apk:0644" \
-  --dir "sisdk=$SISDK" \
+  --dir "sisdk=$SISDK" ${BWDIR[@]+"${BWDIR[@]}"} \
   --file "bootanimation.zip=$REPO/branding/glass-tile/bootanimation.zip"
 ZIP=frame-bundle-aqara-s1-plus-$V.zip
 python3 - "$W/frame-bundle" "$W/$ZIP" <<'PY2'
