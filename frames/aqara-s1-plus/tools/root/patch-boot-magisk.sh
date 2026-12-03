@@ -10,8 +10,10 @@
 # (frames/aqara-s1-plus/research/frame-loader.md):
 #   overlay.d/glassworks.rc              the init service slots (frames/aqara-s1-plus/tools/root/glassworks.rc)
 #   overlay.d/sbin/glassworks_loader.sh  the loader: runs each slot from the bundle or the copies below
-#   overlay.d/sbin/glassworks_verify     Ed25519 checker (frames/aqara-s1-plus/tools/root/build-verify.sh)
+#   overlay.d/sbin/glassworks_verify     the hybrid Ed25519 + SLH-DSA checker (frames/aqara-s1-plus/tools/root/build-verify.sh)
 #   overlay.d/sbin/glassworks_bundle.pub the project's bundle public key (frames/aqara-s1-plus/tools/root/glassworks_bundle.pub)
+#   overlay.d/sbin/glassworks_bundle.keys the hybrid keyring (frame-agent/glassworks_bundle.keys): with it the loader takes
+#                                        only bundles signed with both keys of one line (#1430)
 #   overlay.d/sbin/glassworks_adb_keys   this computer's adb public key, authorized on first boot so a
 #                                        factory panel (no adb) can continue with frames/aqara-s1-plus/tools/install.sh
 #                                        (ADB_PUBKEY=<file>, default ~/.android/adbkey.pub; none = skip)
@@ -46,6 +48,12 @@ grep -q '/data/s1kiosk/radio/run' "$RADIO/out/BUILD-INFO.txt" ||
   { echo "otbr was built with the wrong OTBR_RUNTIME_DIR (need /data/s1kiosk/radio/run)"; exit 1; }
 [ -x "$HERE/out/s1kiosk_verify" ] || { echo "missing $HERE/out/s1kiosk_verify: run frames/aqara-s1-plus/tools/root/build-verify.sh"; exit 1; }
 grep -qE '^[0-9a-f]{64}$' "$HERE/glassworks_bundle.pub" || { echo "$HERE/glassworks_bundle.pub is not a 32-byte hex public key"; exit 1; }
+KEYS="$FRAME_AGENT/glassworks_bundle.keys"
+python3 -c 'import re, sys; sys.exit(not re.fullmatch(r"([0-9a-f]{64} [0-9a-f]{64}\n){1,4}", open(sys.argv[1]).read()))' "$KEYS" ||
+  { echo "$KEYS is not a keyring (1 to 4 lines of '<ed25519 hex> <slh-dsa hex>')"; exit 1; }
+# With the keyring the loader runs `glassworks_verify --hybrid`: an Ed25519-only build would refuse every bundle.
+grep -qaF -- --hybrid "$HERE/out/s1kiosk_verify" ||
+  { echo "$HERE/out/s1kiosk_verify is the Ed25519-only verifier: rebuild it with frames/aqara-s1-plus/tools/root/build-verify.sh"; exit 1; }
 [ "$(head -c 8 "$IN")" = "ANDROID!" ] || { echo "$IN is not an Android boot image"; exit 1; }
 
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
@@ -58,7 +66,7 @@ cp "$W/x/assets/boot_patch.sh" "$W/x/assets/util_functions.sh" "$W/p/"
 cp "$W/x/lib/arm64-v8a/libmagiskboot.so" "$W/p/magiskboot"           # runs on the host
 for b in magiskinit magisk init-ld; do cp "$W/x/lib/$PAYLOAD_ABI/lib$b.so" "$W/p/$b"; done  # go in the image
 cp "$W/x/lib/$PAYLOAD_ABI/libbusybox.so" "$W/p/magisk-busybox"
-cp "$HERE/glassworks.rc" "$HERE/glassworks_frame.sh" "$HERE/glassworks_bundle.pub" "$W/p/"
+cp "$HERE/glassworks.rc" "$HERE/glassworks_frame.sh" "$HERE/glassworks_bundle.pub" "$KEYS" "$W/p/"
 cp "$FRAME_AGENT/glassworks_loader.sh" "$FRAME_AGENT/glassworks_agent_lib.sh" "$FRAME_AGENT/glassworks_firstboot.sh" "$FRAME_AGENT/glassworks_update.sh" "$W/p/"
 cp "$HERE/out/s1kiosk_verify" "$W/p/glassworks_verify"   # the pinned release binary keeps its old file name
 cp "$RADIO/glassworks_agent.sh" "$RADIO/out/otbr-agent" "$RADIO/out/ot-ctl" "$W/p/"
@@ -102,6 +110,7 @@ fi
 0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh
 0700 overlay.d/sbin/glassworks_verify glassworks_verify
 0644 overlay.d/sbin/glassworks_bundle.pub glassworks_bundle.pub
+0644 overlay.d/sbin/glassworks_bundle.keys glassworks_bundle.keys
 0600 overlay.d/sbin/glassworks_adb_keys glassworks_adb_keys
 0644 overlay.d/sbin/glassworks_agent_lib.sh glassworks_agent_lib.sh
 0700 overlay.d/sbin/glassworks_agent.sh glassworks_agent.sh

@@ -345,7 +345,9 @@ The OpenThread Border Router build described in section 2. Release `installer-fi
 
 ### `s1kiosk_verify`
 
-The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0dd83…9f80`.
+The bundle signature checker in the S1's boot image. It is the hybrid build below (release
+`blobs/verify/v2.0.0`, `glassworks_verify-pq-armhf`, sha256 `3f94b6aa…3ce1`). Earlier images carry the Ed25519-only
+build from release `installer-files-3` (sha256 `6aa0dd83…9f80`), which has the same notices minus slhdsa-c.
 
 - `frames/aqara-s1-plus/tools/root/verify/s1kiosk_verify.c`: this project, MIT.
 - **Monocypher 4.0.3**: BSD-2-Clause (dual-licensed with CC0-1.0; used under BSD-2-Clause).
@@ -358,7 +360,8 @@ The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0
 
 ### `glassworks_verify` hybrid build
 
-The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds. No release ships it yet.
+The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, published as release
+`blobs/verify/v2.0.0` (`glassworks_verify-pq-armhf`, `glassworks_verify-pq-aarch64`).
 
 - Everything listed for `s1kiosk_verify` above.
 - **slhdsa-c** (FIPS 205 SLH-DSA): Apache-2.0 OR ISC OR MIT, used under MIT. Copyright (c) The

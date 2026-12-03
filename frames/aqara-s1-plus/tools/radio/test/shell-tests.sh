@@ -588,6 +588,36 @@ check "...which never copies manifest.pqsig" test -d /data/glassworks/bundle/nex
 L boot
 check "...and loads at boot" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
 
+# #1430: a boot image with a keyring takes only bundles signed with both keys of one of its lines. The bundles
+# come from run.sh (/pqfix): OpenSSL 3.5 signs SLH-DSA, this container's 3.0 can't.
+echo "--- glassworks_loader.sh with a keyring (hybrid signatures)"
+reset_frame
+cp /pqfix/keys "$TBL/glassworks_bundle.keys"
+L boot
+stage_frame /pqfix/edonly/frame-bundle; s=$(install_frame)
+check "an Ed25519-only bundle is refused" has "$s" "manifest.pqsig does not exist (this panel takes only bundles signed with both keys)"
+check "...nothing staged" test ! -e /data/glassworks/bundle/next
+stage_frame /pqfix/edonly/frame-bundle; cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/bundle-in/"; chown 10050:10050 "$APP/files/frame/bundle-in/manifest.pqsig"
+s=$(install_frame); check "...also with another bundle's manifest.pqsig" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/mixed/frame-bundle; s=$(install_frame)
+check "a bundle whose SLH-DSA key isn't on the keyring is refused" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "a bundle signed with both keys stages" has "$s" "ok: frame bundle 1.0.1 staged"
+check "...with its manifest.pqsig, root-only" test "$(stat -c %u /data/glassworks/bundle/next/manifest.pqsig)" = 0
+L boot
+check "...and loads at boot" test "$(prop ro.glassworks.frame.version)/$(prop sys.glassworks.bundle.state)" = "1.0.1/ok 1.0.1"
+GW_LOADER_ONCE=1 L run agent
+check "...its agent script runs" test "$(prop test.agent)" = "bundle-script|bundle 1.0.1|/data/glassworks/bundle/current"
+# A bundle loaded before the keyring came (an Ed25519-only loader never copied manifest.pqsig) isn't trusted any more.
+rm /data/glassworks/bundle/current/manifest.pqsig
+L boot
+check "a loaded bundle without manifest.pqsig falls back to the boot copies" has "$(prop sys.glassworks.bundle.state)" "bad: manifest.pqsig missing"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "...staging it again with its manifest.pqsig puts it back" has "$s" "ok: frame bundle 1.0.1 staged"
+L boot
+check "...and it loads" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+rm -f "$TBL/glassworks_bundle.keys"
+
 reset_frame
 
 # ----------------------------------------------------------------------- frame agent v5 (frame loader)

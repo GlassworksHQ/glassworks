@@ -31,10 +31,10 @@
     },
     {
       "name": "verify",
-      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/installer-files-3/s1kiosk_verify",
-      "sha256": "6aa0dd83947540c2a4de8d3a86e65a8ce5b7b10520f13e16b20e591c5bcb9f80",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/verify/v2.0.0/glassworks_verify-pq-armhf",
+      "sha256": "3f94b6aa21f01e38210f35870d935d176d899e649731772be7b1c89d02b63ce1",
       "license": "MIT AND BSD-2-Clause",
-      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/aqara-s1-plus/tools/root (s1kiosk_verify.c + Monocypher 4.0.3 + musl; reproducible with frames/aqara-s1-plus/tools/root/build-verify.sh)"
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frame-agent/verify (glassworks_verify.c --pq + Monocypher 4.0.3 + slhdsa-c + musl; reproducible with frames/aqara-s1-plus/tools/root/build-verify.sh)"
     },
     {
       "name": "magisk",
