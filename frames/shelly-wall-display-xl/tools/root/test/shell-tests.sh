@@ -4,6 +4,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$HERE/.." && pwd)"
+FRAME_AGENT_DIR="$(cd "$ROOT_DIR/../../../.." && pwd)/frame-agent"
 SH=${SH:-sh}
 PASS=0; FAIL=0
 
@@ -78,6 +79,7 @@ agent() { # runs the agent for one loop
   GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" GWA_MAGISK_BB="$T/busybox" GWA_OV_LIVE="$T/live" \
   GWA_APP_DATA="$T/data" GWA_PROC_NET="$T/net" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 \
   GWA_ONCE="${GWA_ONCE:-1}" GWA_SLEEP=0 GWA_PORTAL_SLEEP=1 GWA_TZ_SLEEP=1 \
+  GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
   GW_BOOT="${GW_BOOT:-$T/boot}" GW_BUNDLE="${BUNDLE-}" GW_SOURCE="${SOURCE:-boot}" "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
 }
 
@@ -156,7 +158,7 @@ rm -rf "$T"
 # overlays baked into the boot image (before any frame bundle is installed)
 fresh
 mkdir -p "$T/bootbin"
-cp "$ROOT_DIR/glassworks_agent.sh" "$T/bootbin/glassworks_agent.sh"
+cp "$ROOT_DIR/glassworks_agent.sh" "$FRAME_AGENT_DIR/glassworks_agent_lib.sh" "$T/bootbin/"
 printf 'HN-BOOT' > "$T/bootbin/hotspot-name.apk"; printf 'BS-BOOT' > "$T/bootbin/boot-strings.apk"
 M="$T/mods/glassworks_xl_overlays"
 PATH="$T/bin:/usr/bin:/bin" GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_MODULES="$T/mods" \
@@ -219,7 +221,8 @@ rm -rf "$T"
 # --- the update service ------------------------------------------------------------------------------------------
 PKG=dev.glassworks.shelly_xl
 update() {
-  GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/none" "$SH" "$ROOT_DIR/glassworks_update.sh" >/dev/null 2>&1
+  GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/none" \
+  GW_FRAME_CONF="$ROOT_DIR/glassworks_frame.sh" "$SH" "$FRAME_AGENT_DIR/glassworks_update.sh" >/dev/null 2>&1
   echo $?
 }
 fresh_update() {
@@ -273,8 +276,8 @@ update >/dev/null
 eq "update: pm's refusal is reported" "$(prop sys.glassworks.update.status)" "error: pm install: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]"
 rm -rf "$T"
 
-# The service installs one package only: no input names another.
-eq "update: the package is fixed in the script" "$(grep -c '^PKG=dev.glassworks.shelly_xl$' "$ROOT_DIR/glassworks_update.sh")" 1
+# The service installs one package only: fixed in glassworks_frame.sh, no input names another.
+eq "update: the package is fixed in the frame config" "$(grep -c '^PKG=dev.glassworks.shelly_xl$' "$ROOT_DIR/glassworks_frame.sh")" 1
 
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

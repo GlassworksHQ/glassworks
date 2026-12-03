@@ -35,6 +35,7 @@ PREINITDEVICE=${PREINITDEVICE:-cache}   # what Magisk itself picks on this panel
 IN=${1:?stock boot.img}; OUT=${2:?output boot.img}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RADIO="$HERE/../radio"
+FRAME_AGENT="$HERE/../../../../frame-agent"
 ADB_PUBKEY=${ADB_PUBKEY:-$HOME/.android/adbkey.pub}
 BOOT_ANIMATION=${BOOT_ANIMATION:-$HERE/../../../../branding/glass-tile/bootanimation.zip}
 
@@ -57,10 +58,11 @@ cp "$W/x/assets/boot_patch.sh" "$W/x/assets/util_functions.sh" "$W/p/"
 cp "$W/x/lib/arm64-v8a/libmagiskboot.so" "$W/p/magiskboot"           # runs on the host
 for b in magiskinit magisk init-ld; do cp "$W/x/lib/$PAYLOAD_ABI/lib$b.so" "$W/p/$b"; done  # go in the image
 cp "$W/x/lib/$PAYLOAD_ABI/libbusybox.so" "$W/p/magisk-busybox"
-cp "$HERE/glassworks.rc" "$HERE/glassworks_loader.sh" "$HERE/glassworks_bundle.pub" "$W/p/"
+cp "$HERE/glassworks.rc" "$HERE/glassworks_frame.sh" "$HERE/glassworks_bundle.pub" "$W/p/"
+cp "$FRAME_AGENT/glassworks_loader.sh" "$FRAME_AGENT/glassworks_agent_lib.sh" "$FRAME_AGENT/glassworks_firstboot.sh" "$FRAME_AGENT/glassworks_update.sh" "$W/p/"
 cp "$HERE/out/s1kiosk_verify" "$W/p/glassworks_verify"   # the pinned release binary keeps its old file name
 cp "$RADIO/glassworks_agent.sh" "$RADIO/out/otbr-agent" "$RADIO/out/ot-ctl" "$W/p/"
-cp "$HERE/glassworks_firstboot.sh" "$HERE/glassworks_netwatch.sh" "$HERE/glassworks_update.sh" "$W/p/"
+cp "$HERE/glassworks_netwatch.sh" "$W/p/"
 if [ "$ADB_PUBKEY" = none ]; then : > "$W/p/glassworks_adb_keys"
 elif [ -s "$ADB_PUBKEY" ]; then
   grep -q '^QAAAA' "$ADB_PUBKEY" || { echo "$ADB_PUBKEY does not look like an adb public key"; exit 1; }
@@ -96,10 +98,12 @@ fi
 {
   cat <<'LIST'
 0644 overlay.d/glassworks.rc glassworks.rc
+0644 overlay.d/sbin/glassworks_frame.sh glassworks_frame.sh
 0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh
 0700 overlay.d/sbin/glassworks_verify glassworks_verify
 0644 overlay.d/sbin/glassworks_bundle.pub glassworks_bundle.pub
 0600 overlay.d/sbin/glassworks_adb_keys glassworks_adb_keys
+0644 overlay.d/sbin/glassworks_agent_lib.sh glassworks_agent_lib.sh
 0700 overlay.d/sbin/glassworks_agent.sh glassworks_agent.sh
 0700 overlay.d/sbin/otbr-agent otbr-agent
 0700 overlay.d/sbin/ot-ctl ot-ctl

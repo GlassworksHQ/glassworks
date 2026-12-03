@@ -724,10 +724,18 @@ jobs:
         with:
           platforms: arm
 
-      - name: Build and self-test s1kiosk_verify
-        run: frames/aqara-s1-plus/tools/root/build-verify.sh
+      - name: Shared frame-agent tests
+        run: frame-agent/test/run.sh
 
-      - name: Root-side tests
+      - name: Shelly Wall Display XL root-side tests
+        run: frames/shelly-wall-display-xl/tools/root/test/run.sh
+
+      - name: Build and self-test glassworks_verify (armhf + aarch64)
+        run: |
+          frames/aqara-s1-plus/tools/root/build-verify.sh
+          frame-agent/verify/build.sh --arch aarch64
+
+      - name: Aqara S1 Plus root-side tests
         run: frames/aqara-s1-plus/tools/radio/test/run.sh
 
   size:

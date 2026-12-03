@@ -575,8 +575,8 @@ current helper as the fallback; everything else comes with app updates as a **si
 
 **What's in the boot image (once):** `s1kiosk_radio.sh` (loader + the v4 helper as fallback),
 `s1kiosk_bundle.sh` + `.rc` (the install service), `s1kiosk_verify` (a 70 KB static ARM Ed25519
-checker: [`frames/aqara-s1-plus/tools/root/verify/`](../tools/root/verify/s1kiosk_verify.c), Monocypher 4.0.3, built
-reproducibly by `frames/aqara-s1-plus/tools/root/build-verify.sh`), `s1kiosk_bundle.pub` (the project's public key), and
+checker: [`frame-agent/verify/`](../../../frame-agent/verify/glassworks_verify.c), Monocypher 4.0.3, built
+reproducibly by `frame-agent/verify/build.sh` / `frames/aqara-s1-plus/tools/root/build-verify.sh`), `s1kiosk_bundle.pub` (the project's public key), and
 otbr-agent/ot-ctl as before.
 
 **What's in a bundle:** a `manifest` (format in `frames/aqara-s1-plus/tools/root/s1kiosk_bundle.sh`), its Ed25519

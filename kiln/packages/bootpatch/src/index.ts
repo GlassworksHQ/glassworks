@@ -19,6 +19,7 @@ export {
 } from './rsce';
 export { loadCompressor } from './compress';
 export { zipEntries, type ZipEntry, type MagiskBinaries, type MagiskAbi } from './apk';
+export { FRAME_AGENT_OVERLAY, frameAgentOverlay, type FrameAgentOverlayInputs } from './frame-agent';
 
 export interface PatchInput {
   boot: Uint8Array;

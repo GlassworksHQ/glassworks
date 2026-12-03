@@ -43,10 +43,12 @@ export function watched(x: FakeXl, log: UsbEvent[], o: { failWriteAt?: number } 
 export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   magisk: new TextEncoder().encode('a made-up Magisk APK'),
   'xl-rc': ROOT_FILES.rc,
-  'xl-loader-sh': ROOT_FILES.loaderSh,
+  'xl-frame-sh': ROOT_FILES.frameSh,
+  'loader-sh': ROOT_FILES.loaderSh,
+  'agent-lib-sh': ROOT_FILES.agentLibSh,
   'xl-agent-sh': ROOT_FILES.agentSh,
-  'xl-update-sh': ROOT_FILES.updateSh,
-  'xl-firstboot-sh': ROOT_FILES.firstbootSh,
+  'update-sh': ROOT_FILES.updateSh,
+  'firstboot-sh': ROOT_FILES.firstbootSh,
   'xl-apk': new TextEncoder().encode('a made-up Glassworks APK'),
 };
 
