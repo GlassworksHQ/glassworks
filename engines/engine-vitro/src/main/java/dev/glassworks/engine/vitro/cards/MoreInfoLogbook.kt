@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -159,9 +160,17 @@ internal class MoreInfoLogbookView(
         })
     }
 
-    /** "Today" and "Yesterday" follow the clock: the sheet's ticker calls this. */
+    /** HA's state words ([HaDisplay.labelRevision]) the rows were last written with. */
+    private var renderedLabels = -1L
+
+    /**
+     * "Today" and "Yesterday" follow the clock: the sheet's ticker calls this, and so does every change of its entity.
+     * The rows are written again when HA's state words changed since (a tracker's "not_home" reads "Away" only once its
+     * domain's words are in, which can be after the stream's first rows: the sheet follows an entity no card does, and
+     * its words come with that subscription, device parity run `more-info-activity-device-tracker`).
+     */
     fun tick() {
-        if (dayOf(ctx.now()) != renderedDay) render()
+        if (dayOf(ctx.now()) != renderedDay || HaDisplay.labelRevision != renderedLabels) render()
     }
 
     private fun store(id: String): EntityState? = ctx.store[id]
@@ -171,6 +180,7 @@ internal class MoreInfoLogbookView(
         list.removeAllViews()
         rows.clear()
         renderedDay = dayOf(ctx.now())
+        renderedLabels = HaDisplay.labelRevision
         error?.let {
             body.addView(noEntries("${HaText.ui("ui.components.logbook.retrieval_error")}: $it"), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             return

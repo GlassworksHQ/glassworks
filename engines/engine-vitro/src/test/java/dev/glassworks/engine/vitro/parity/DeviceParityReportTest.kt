@@ -8,6 +8,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,6 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.TreeMap
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -160,8 +163,13 @@ class DeviceParityReportTest {
          * drew): reported, not judged.
          */
         val unsettled: String? = null,
+        /** A More Info case's dialog (its screen's `more_info`): HA's dialog against Vitro's sheet, at no card width. */
+        val dialog: Boolean = false,
     ) {
-        val key: String get() = "${widthKey(width)}/$case"
+        /** Where it was drawn, as reports and device-known.json key it: `w320`, `view`, or `dialog` for a More Info case. */
+        val unit: String get() = if (dialog) DIALOG else widthKey(width)
+
+        val key: String get() = "$unit/$case"
 
         /** What fails: the gates' failures and [finding]. */
         val fails: List<String> get() = listOfNotNull(finding) + gates?.failures().orEmpty()
@@ -224,18 +232,24 @@ class DeviceParityReportTest {
             val ws = wd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             // What each section holds ({case, width}, lib/batches.mjs's batchSections), or none for a whole view: one
-            // case, every slot, drawn at the canvas's width.
-            val sections = batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            // case, every slot, drawn at the canvas's width. A More Info screen (`more_info`) is its case's dialog alone:
+            // the one slot each side's dump holds once it opened (DeviceParityRun), whatever sections its cards sat in.
+            val dialog = batch.has("more_info")
+            val sections = if (dialog) null else batch.optJSONArray("sections")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val units: List<Triple<String, Int?, Int?>> = sections?.mapIndexed { si, s -> Triple(s.getString("case"), s.getInt("width"), si) }
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
+                // This unit's row: at its width, or a More Info case's dialog.
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
                 if (!vd.optBoolean("native", true)) {
                     // Not a failure: Vitro's compat rule hands this card's view to HA's frontend on the device, as a
                     // panel would. Listed with the cards the device run doesn't compare.
-                    skipped[id] = "HA's frontend draws it on the device: Vitro's compat rule hands its view over" +
+                    skipped[id] = (if (dialog) "HA's frontend draws its More Info on the device: Vitro hands it over" else
+                        "HA's frontend draws it on the device: Vitro's compat rule hands its view over") +
                         (if (ParityCaseRoute.declared(corpus, id) == "native") " (the case says `route: native`)" else "")
                     continue
                 }
@@ -243,7 +257,7 @@ class DeviceParityReportTest {
                 // be compared, which fails the run (a card Vitro hands to HA's frontend is the exception, above).
                 val unready = listOf("web" to web, "Vitro" to vit).filter { !it.second.optBoolean("ready", true) }
                 if (unready.isNotEmpty()) {
-                    cards += Card(id, width, b.name, null, null, notes,
+                    cards += card(null, null, notes,
                         unready.joinToString { (side, r) -> "the $side side never became ready (${r.optLong("ms")} ms)" })
                     continue
                 }
@@ -251,7 +265,7 @@ class DeviceParityReportTest {
                 // score, so the card couldn't be compared.
                 val blank = listOf("web" to web, "Vitro" to vit).filter { it.second.optBoolean("blank") }
                 if (blank.isNotEmpty()) {
-                    cards += Card(id, width, b.name, null, null, notes, blank.joinToString { (side, _) -> "the $side capture stayed blank" })
+                    cards += card(null, null, notes, blank.joinToString { (side, _) -> "the $side capture stayed blank" })
                     continue
                 }
                 val wIdx = ws.indices.filter { si == null || ws[it].optInt("section") == si }
@@ -262,12 +276,18 @@ class DeviceParityReportTest {
                 // column, so a card in another column pairs every card after it with another card, and the gates would
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
                 val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
-                if (wIdx.isEmpty() && vIdx.isEmpty()) { cards += Card(id, width, b.name, null, null, notes + "no card on either side"); continue }
+                if (wIdx.isEmpty() && vIdx.isEmpty()) {
+                    // A More Info dialog neither side opened: nothing compared, which the run can't let pass.
+                    if (dialog) cards += card(null, null, notes, "neither side opened the More Info dialog")
+                    else cards += card(null, null, notes + "no card on either side")
+                    continue
+                }
                 // A card one side draws and the other doesn't (HA's "Configuration error" card for a config it refuses,
                 // where Vitro draws nothing): a difference to report, not a card the run couldn't compare.
                 if (wIdx.isEmpty() || vIdx.isEmpty()) {
-                    val only = if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
-                    cards += Card(id, width, b.name, null, null, notes, finding = only)
+                    val only = if (dialog) (if (wIdx.isEmpty()) "Vitro opens a More Info sheet where HA's dialog didn't open" else "HA opens its More Info dialog and Vitro's sheet didn't open")
+                        else if (wIdx.isEmpty()) "Vitro draws a card the web doesn't" else "the web draws a card Vitro doesn't"
+                    cards += card(null, null, notes, finding = only)
                     continue
                 }
                 // One row per case and width: its slots, worst over them.
@@ -282,7 +302,18 @@ class DeviceParityReportTest {
                     val c = crop(vpx, vb.width, vb.height, vr[0] - m, vr[1] - m, cw, ch)
                     val sw = max(1, (cw / density).roundToInt()); val sh = max(1, (ch / density).roundToInt())
                     val ab = bitmap(a, cw, ch); val cb = bitmap(c, cw, ch)
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh)
+                    // A More Info case's `masks` (CSS px from the dialog's top-left, a negative x from its right edge, as
+                    // the host harness reads them from HA's slot: ParityReport): HA's admin-only Settings and menu
+                    // buttons, which Vitro's sheet leaves out by design. Device px in the crop, where the slot starts at
+                    // (m, m); left out of the pixels, the ink and the shape on both sides. Cards keep every pixel.
+                    val maskBoxes = if (!dialog) emptyList() else caseMasks(id).map { r ->
+                        val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]
+                        intArrayOf(m + (x * density).roundToInt(), m + (r[1] * density).roundToInt(), (r[2] * density).roundToInt(), (r[3] * density).roundToInt())
+                    }
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, maskBoxes.map { b ->
+                        Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
+                    })
+                    if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -297,9 +328,9 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        ParityGates.boxMask(textBoxes + maskBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes)
+                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + maskBoxes)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
                     val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
@@ -308,8 +339,9 @@ class DeviceParityReportTest {
                         pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     if (n == 0) {
-                        image = "img/${widthKey(width)}/$id.png"
-                        val side = ParityDiff.sideBySide(ab, cb, pixel.image, "${widthKey(width)}: ${pct(pixel.tolerant)} differ, ink ${pct(ink.share)} (${pct(inkAll.share)} with text)", density, listOf("Web (GeckoView)", "Vitro", "Diff"))
+                        val unit = if (dialog) DIALOG else widthKey(width)
+                        image = "img/$unit/$id.png"
+                        val side = ParityDiff.sideBySide(ab, cb, pixel.image, "$unit: ${pct(pixel.tolerant)} differ, ink ${pct(ink.share)} (${pct(inkAll.share)} with text)", density, listOf("Web (GeckoView)", "Vitro", "Diff"))
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
@@ -334,10 +366,10 @@ class DeviceParityReportTest {
                 ).joinToString("; ").ifEmpty { null }
                 if (columnFinding != null && slotFinding == null) {
                     notes += "the gates aren't scored: slots pair up in order, and the columns differ"
-                    cards += Card(id, width, b.name, null, image, notes, finding = columnFinding, unsettled = unsettled)
+                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled)
                     continue
                 }
-                cards += Card(id, width, b.name, gates, image, notes, finding = slotFinding, unsettled = unsettled)
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled)
             }
         }
         for ((id, why) in failed) {
@@ -417,6 +449,18 @@ class DeviceParityReportTest {
         return vIdx.withIndex().any { (n, vi) -> vi in undrawn && wIdx.getOrNull(n).let { wi -> wi == null || !drewFlat(wi, vi, inset) } }
     }
 
+    /** Case [id]'s `masks`, each [x, y, w, h] in CSS px from its slot (a negative x from the slot's right edge). */
+    private fun caseMasks(id: String): List<DoubleArray> = caseJson(id)?.optJSONArray("masks")?.let { a ->
+        (0 until a.length()).map { a.getJSONObject(it) }.map { o -> doubleArrayOf(o.getDouble("x"), o.getDouble("y"), o.getDouble("w"), o.getDouble("h")) }
+    }.orEmpty()
+
+    /** Why each of case [id]'s masks is there (its `why`). */
+    private fun caseMaskWhy(id: String): List<String> = caseJson(id)?.optJSONArray("masks")?.let { a ->
+        (0 until a.length()).map { a.getJSONObject(it).optString("why") }.filter { it.isNotBlank() }
+    }.orEmpty()
+
+    private fun caseJson(id: String): JSONObject? = File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
+
     /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
     private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
         val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
@@ -479,12 +523,12 @@ class DeviceParityReportTest {
     private fun write(dir: File, cards: List<Card>, verdicts: Map<Card, DeviceKnown.Verdict>, skipped: Map<String, String>,
                       staleFails: Set<Card> = emptySet(), staleFailsRun: Boolean = false) {
         val order = listOf("error", "regression", "open", "borderline", "unsettled", "match")
-        val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE })
+        val sorted = cards.sortedWith(compareBy<Card> { order.indexOf(verdicts.getValue(it).status) }.thenBy { it.case }.thenBy { it.width ?: Int.MAX_VALUE }.thenBy { it.dialog })
         // The host harness's shape too (`results`, with a status per card), for tools/vitro-parity/summary.py and
         // report_issues.py: `width` (w320, or view) where the host's has its frame, and each card's failing `checks`.
         val results = JSONArray(sorted.map { c ->
             val v = verdicts.getValue(c)
-            JSONObject().put("width", widthKey(c.width)).put("case", c.case).put("status", v.status)
+            JSONObject().put("width", c.unit).put("case", c.case).put("status", v.status)
                 .put("checks", JSONArray(c.checks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
@@ -496,7 +540,7 @@ class DeviceParityReportTest {
         // staleRule: whether a stale entry of a pull request's own case fails this run ("fail") or is only reported ("warn").
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
             .put("staleRule", if (staleFailsRun) "fail" else "warn").put("results", results).put("cards", JSONArray(sorted.map { c ->
-            JSONObject().put("case", c.case).put("width", widthKey(c.width)).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
+            JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
                 .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
@@ -562,7 +606,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     /**
      * device-known.json: the device run's known differences, real Vitro bugs only, each check of each card at each width
      * with the GitHub issue that tracks it: `{"w320/tile-light": {"text-cut": "#1070"}}`. A key's width is `w<css px>`
-     * ([WIDTHS]) or `view` (a whole view drawn on the canvas). No entry is drift: what comes from the two engines
+     * ([WIDTHS]), `view` (a whole view drawn on the canvas) or `dialog` (a More Info case's dialog). No entry is drift: what comes from the two engines
      * themselves, rather than Vitro, is the gates' to absorb, never this list's.
      */
     class DeviceKnown(private val file: File) {
@@ -576,7 +620,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val width = k.substringBefore('/', "")
             val case = k.substringAfter('/', "")
             buildList {
-                if (width != "view" && width.removePrefix("w").toIntOrNull() !in WIDTHS) add("device-known.json lists $k: `$width` isn't one of the run's widths (${WIDTHS.joinToString { "w$it" }}, view)")
+                if (width != "view" && width != DIALOG && width.removePrefix("w").toIntOrNull() !in WIDTHS) add("device-known.json lists $k: `$width` isn't one of the run's widths (${WIDTHS.joinToString { "w$it" }}, view, $DIALOG)")
                 if (case !in cases) add("device-known.json lists $k: no case `$case` in the corpus")
                 for ((check, issue) in entry(k)) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
@@ -702,6 +746,9 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
+
+        /** A More Info case's one comparison, its dialog, in keys and reports (lib/batches.mjs's DIALOG_KEY). */
+        const val DIALOG = "dialog"
 
         /**
          * The weight gate for a run of [text]: [ParityGates.MAX_WEIGHT], wider for a run of one to three glyphs (°C, 74%,

@@ -11,8 +11,10 @@ import android.text.TextUtils
 import android.text.method.SingleLineTransformationMethod
 import android.text.method.TransformationMethod
 import android.text.style.MetricAffectingSpan
+import android.view.Gravity
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -176,18 +178,66 @@ open class GeckoCutText(context: Context) : TextView(context) {
      */
     override fun onDraw(canvas: Canvas) {
         val box = exactBox
-        if (!clip || box == null) {
-            super.onDraw(canvas)
+        val edge = if (clip && box != null) GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
+            .takeIf { it < width - compoundPaddingLeft - compoundPaddingRight } else null
+        val shift = lineBoxShiftPx
+        if (shift != 0) {
+            drawOnLineBox(canvas, shift, edge?.let { scrollX + compoundPaddingLeft + it })
             return
         }
-        val edge = GeckoTextCut.clipEdge(box, resources.displayMetrics.density)
-        if (edge >= width - compoundPaddingLeft - compoundPaddingRight) {
+        if (edge == null) {
             super.onDraw(canvas)
             return
         }
         val save = canvas.save()
         canvas.clipRect(scrollX.toFloat(), scrollY.toFloat(), scrollX + compoundPaddingLeft + edge, (scrollY + height).toFloat())
         super.onDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+
+    /**
+     * How far from where Android draws it this view draws its one line, in device px (0, or up when negative): on its
+     * CSS line box, as GeckoView lays it out. A CSS line box centers the font's content area (its ascent and descent,
+     * which GeckoView rounds to device px: [CssLineBoxSpan.geckoAscentDescent]) on the line, half the leading above and
+     * half below, also when the leading is negative and the glyphs reach past the line on both sides; the baseline then
+     * snaps to the nearest device px. Android's [Gravity.CENTER_VERTICAL] centers only a text shorter than its box: a
+     * taller one starts at the box's top and overflows at the bottom, where the view clips it.
+     *
+     * Only for a one-line, vertically centered view whose font overflows its box by more than a px of rounding: a tall
+     * web font in a line set for HA's own (Pacifico's 1.76 em content area on the tile's 12 px state, `line-height:
+     * 1.2`: 31 px on a 22 px line at 1.5x, its baseline 5 px over where Android puts it, device parity run
+     * `font-cardmod`). Inter's 1.21 em on a 1.2 line overflows by at most that px, where Android's place stands, as the
+     * rest of the parity run measured it.
+     */
+    val lineBoxShiftPx: Int
+        get() {
+            val l = layout ?: return 0
+            if (l.lineCount != 1 || gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return 0
+            if (compoundDrawables.any { it != null }) return 0
+            val box = height - extendedPaddingTop - extendedPaddingBottom
+            if (box <= 0 || l.height <= box) return 0
+            val fm = paint.fontMetrics
+            val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize)
+            if (a + d - box <= 1) return 0
+            val baseline = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt()
+            return baseline - l.getLineBaseline(0)
+        }
+
+    /**
+     * Draws the one line [shift] px from where TextView would ([lineBoxShiftPx]), clipped where TextView clips it (the
+     * view's box, its content box across, or [clipRight] when that's narrower).
+     */
+    private fun drawOnLineBox(canvas: Canvas, shift: Int, clipRight: Float?) {
+        val l = layout ?: return
+        paint.color = currentTextColor
+        paint.drawableState = drawableState
+        val save = canvas.save()
+        canvas.clipRect(
+            (compoundPaddingLeft + scrollX).toFloat(), scrollY.toFloat(),
+            clipRight ?: (width - compoundPaddingRight + scrollX).toFloat(), (scrollY + height).toFloat(),
+        )
+        canvas.translate(compoundPaddingLeft.toFloat(), (extendedPaddingTop + shift).toFloat())
+        l.draw(canvas)
         canvas.restoreToCount(save)
     }
 

@@ -9,8 +9,11 @@ HTTP on 127.0.0.1:
                             (the corpus's home.json), the harness dashboard (one view per case) and where the
                             corpus's fixtures/ folder is (served at /local/vitro-harness-fixtures/)
   POST /vitro-parity/transition {"states": {entity_id: state | null}}: a transition case's change, pushed to the page
-  POST /vitro-parity/case   {"id", "fixture"}: the case whose fixture the home serves from now on (its states,
-                            registries, history, statistics, to-do items, logbook, forecast, calendar events)
+  POST /vitro-parity/case   {"id", "fixture", "resources"?}: the case whose fixture the home serves from now on (its
+                            states, registries, history, statistics, to-do items, logbook, forecast, calendar events),
+                            and its own stylesheets (device.mjs: a screen's `resources`, `type: css` files under
+                            /local/vitro-harness-fixtures/), listed after the cards' as Lovelace resources until the
+                            next case; the host capture adds them to its page itself and sends none
   POST /vitro-parity/held   {"now"}: the instant (ms) the device run holds the current screen's clocks at, or null
                             (device.mjs, as each engine's screen begins); GET /api/vitro-parity/held answers it to
                             the parity extension, which holds HA's page's `Date` there before its first script (Vitro
@@ -23,7 +26,8 @@ What it answers, all from that fixture and the pinned data next to this file:
   - render_template, with jinja2 and the HA helpers the corpus uses (states, is_state, state_attr, ...);
   - HA core's entity texts and icons (hacore-<version>.json, from the homeassistant wheel: hacore.py), in the language
     the page asks for, and the signed-in user's frontend profile (frontend/get_user_data, subscribe_user_data);
-  - the community cards as Lovelace resources at /hacsfiles/ (cards.json, pinned by SHA-256: cards.py).
+  - the community cards as Lovelace resources at /hacsfiles/ (cards.json, pinned by SHA-256: cards.py), and the
+    current case's own stylesheets after them;
   - a camera's one still (its fixture picture) as its snapshot, its MJPEG stream and its HLS stream, so a live camera
     holds still on both engines (camera_still; the HLS video is committed under fixtures/videos/: still_video.py).
 
@@ -61,7 +65,7 @@ CARDS = _cards.load()
 # The home's shared inputs (POST /vitro-parity/home) and the current case (POST /vitro-parity/case).
 HOME = {"now": 1794500880.0, "config": {}, "themes": {"themes": {}, "default_theme": "default", "default_dark_theme": None},
         "user": {"id": "parity-user", "name": "Parity"}, "fixtures_dir": None, "dashboard": {"views": []}}
-CASE = {"id": None, "fixture": {}}
+CASE = {"id": None, "fixture": {}, "resources": []}
 # The instant (ms) the device run holds the current screen's clocks at (POST /vitro-parity/held), or None.
 HELD = {"now": None}
 NOW = HOME["now"]
@@ -161,6 +165,19 @@ def set_home(doc):
 
 def fixture():
     return CASE["fixture"]
+
+
+def case_resources(items):
+    """A case's own stylesheets as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css` files
+    under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
+    out = []
+    for i, r in enumerate(items or []):
+        url = r.get("url") if isinstance(r, dict) else None
+        rest = url[len(FIXTURE_PREFIX):] if isinstance(url, str) and url.startswith(FIXTURE_PREFIX) else ""
+        if not isinstance(r, dict) or r.get("type") != "css" or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
+            raise ValueError(f"a case resource is a type: css file under {FIXTURE_PREFIX}, not {r!r}")
+        out.append({"id": f"vitro-parity-case-{i}", "type": "css", "url": url})
+    return out
 
 
 def set_case(case_id, fx, hub):
@@ -1020,7 +1037,7 @@ HANDLERS = {
     "auth/current_user": _const(user),
     "config/auth/list": _const(users),
     "frontend/get_themes": _const(lambda: HOME["themes"]),
-    "lovelace/resources": _const(lambda: _cards.resources(CARDS)),
+    "lovelace/resources": _const(lambda: _cards.resources(CARDS) + CASE["resources"]),
     "config/entity_registry/list_for_display": _const(registry),
     "config/entity_registry/list": _const(registry_full),
     # The more-info dialog and some cards ask for one entry; the fixture's, or HA's answer for an entity without one.
@@ -1233,6 +1250,7 @@ def http_post(path, body):
     if path == "/vitro-parity/case":
         doc = json.loads(body)
         HELD["now"] = None
+        CASE["resources"] = case_resources(doc.get("resources"))
         set_case(doc["id"], doc.get("fixture"), _hub())
         return 200, json.dumps({"case": CASE["id"], "states": len(_hub().states)}).encode(), "application/json"
     if path == "/vitro-parity/transition":

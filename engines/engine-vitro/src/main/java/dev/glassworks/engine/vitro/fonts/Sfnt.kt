@@ -120,6 +120,45 @@ object Sfnt {
         }
     }
 
+    /**
+     * The vertical metrics GeckoView lays a face's lines out with, in font units: `head`'s units per em, `hhea`'s ascender
+     * and descender (the descender negative), `OS/2`'s typo ascender, descender and line gap, and whether `OS/2` sets
+     * USE_TYPO_METRICS (fsSelection bit 7). A face without an `OS/2` table takes its hhea ones as typo.
+     */
+    class Metrics(
+        val unitsPerEm: Int, val hheaAscent: Int, val hheaDescent: Int,
+        val typoAscent: Int, val typoDescent: Int, val typoLineGap: Int, val useTypo: Boolean,
+    )
+
+    /** [sfnt]'s [Metrics] (a single face: not a collection), or null when it has no `head` or `hhea` it can read. */
+    fun metrics(sfnt: ByteArray): Metrics? = runCatching {
+        val b = ByteBuffer.wrap(sfnt)
+        if (kind(sfnt) != Kind.SFNT || b.getInt(0) == TAG_TTCF) return null
+        val count = b.getShort(4).toInt() and 0xFFFF
+        if (count > MAX_TABLES) return null
+        fun table(tag: Int, minLength: Int): Int? {
+            for (i in 0 until count) {
+                val rec = 12 + i * 16
+                if (b.getInt(rec) != tag) continue
+                val off = b.getInt(rec + 8)
+                val len = b.getInt(rec + 12)
+                return off.takeIf { off >= 0 && len >= minLength && off.toLong() + minLength <= sfnt.size }
+            }
+            return null
+        }
+        val head = table(TAG_HEAD, 54) ?: return null
+        val hhea = table(TAG_HHEA, 36) ?: return null
+        val units = b.getShort(head + 18).toInt() and 0xFFFF
+        val ascent = b.getShort(hhea + 4).toInt()
+        val descent = b.getShort(hhea + 6).toInt()
+        val os2 = table(TAG_OS2, 78)
+        if (os2 == null) Metrics(units, ascent, descent, ascent, descent, b.getShort(hhea + 8).toInt(), false)
+        else Metrics(
+            units, ascent, descent, b.getShort(os2 + 68).toInt(), b.getShort(os2 + 70).toInt(), b.getShort(os2 + 72).toInt(),
+            (b.getShort(os2 + 62).toInt() and 0x80) != 0,
+        )
+    }.getOrNull()
+
     private const val WOFF_HEADER = 44
     private const val WOFF_ENTRY = 20
     private const val MAX_TABLES = 512
@@ -128,4 +167,7 @@ object Sfnt {
     private const val TAG_TTCF = 0x74746366 // 'ttcf'
     private const val TAG_WOFF = 0x774F4646 // 'wOFF'
     private const val TAG_WOF2 = 0x774F4632 // 'wOF2'
+    private const val TAG_HEAD = 0x68656164 // 'head'
+    private const val TAG_HHEA = 0x68686561 // 'hhea'
+    private const val TAG_OS2 = 0x4F532F32 // 'OS/2'
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandCards, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -125,6 +125,8 @@ test('the widths: six columns fit the canvas, each section is its width and hold
   assert.match(kt, new RegExp(`val WIDTHS = listOf\\(${WIDTHS.map((w) => w.css).join(', ')}\\)`));
   assert.equal(widthKey(WIDTHS[1]), 'w324');
   assert.equal(widthKey(null), 'view');
+  // A More Info case's dialog has a key of its own, which the report and its known list take too.
+  assert.match(kt, new RegExp(`const val DIALOG = "${DIALOG_KEY}"`));
 });
 
 test('an island card is drawn at two widths, the narrow one and the common one, and packs beside the others', () => {
@@ -148,12 +150,46 @@ test("the card Vitro's log names for HA's frontend is split out at once", () => 
   assert.deepEqual(culprits(reason, [auto]), []);
 });
 
-test('More Info, stylesheet and frontend cases are not drawn on the device; a transition is', () => {
-  assert.match(skipReason({ more_info: 'light.x' }), /More Info/);
-  assert.match(skipReason({ resources: [] }), /stylesheets/);
+test("frontend cases are not drawn on the device; More Info, stylesheet and transition cases are", () => {
+  assert.equal(skipReason({ more_info: 'light.x' }), null);
+  assert.equal(skipReason({ resources: [{ type: 'css', url: '/local/vitro-harness-fixtures/fonts/a.css' }] }), null);
   assert.match(skipReason({ route: 'frontend' }), /frontend/);
   assert.equal(skipReason({ route: 'island' }), null);
   assert.equal(skipReason({ transition: { states: { 'light.x': null } } }), null);
+});
+
+test('a More Info case is a screen of its own that names its entity, its cards drawn at every width', () => {
+  const mi = (id, entity) => ({ ...sensor(id), more_info: entity });
+  const b = planBatches([sensor('a'), mi('m1', 'sensor.t'), mi('m2', 'sensor.t'), sensor('b')], { heightOf: () => 100, budget: 5400 });
+  assert.deepEqual(b.map((x) => x.cases), [['a', 'b'], ['m1'], ['m2']]);
+  const m1 = b.find((x) => x.cases[0] === 'm1');
+  assert.equal(m1.more_info, 'sensor.t');
+  assert.equal(b.find((x) => x.cases[0] === 'a').more_info, undefined);
+  assert.equal(m1.view.sections.length, WIDTHS.length);
+  assert.notEqual(batchKey(mi('m1', 'sensor.t')), batchKey(mi('m2', 'sensor.t')));
+});
+
+test('cases with their own stylesheets share a screen only with cases of the same ones, which the screen names', () => {
+  const css = (url) => [{ type: 'css', url: `/local/vitro-harness-fixtures/fonts/${url}` }];
+  const withCss = (id, url) => ({ ...sensor(id), resources: css(url) });
+  const b = planBatches([sensor('a'), withCss('f1', 'a.css'), withCss('f2', 'a.css'), withCss('f3', 'b.css')], { heightOf: () => 100, budget: 5400 });
+  assert.deepEqual(b.map((x) => x.cases), [['a'], ['f1', 'f2'], ['f3']]);
+  assert.equal(b[0].resources, undefined);
+  assert.deepEqual(b[1].resources, css('a.css'));
+  assert.deepEqual(b[2].resources, css('b.css'));
+  assert.notEqual(batchKey(sensor('a')), batchKey(withCss('f', 'a.css')));
+  // No stylesheets is the same key as an empty list: one screen.
+  assert.equal(batchKey(sensor('a')), batchKey({ ...sensor('a'), resources: [] }));
+  assert.deepEqual(screenExtras({ ...sensor('x'), resources: [], more_info: 'sensor.t' }), { more_info: 'sensor.t' });
+});
+
+test('every corpus case the device skipped for More Info or stylesheets is drawn now', () => {
+  const dir = new URL('../../../engines/engine-vitro/src/test/parity/corpus/', import.meta.url);
+  const cases = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ id: f.slice(0, -5), ...JSON.parse(readFileSync(new URL(f, dir), 'utf8')) }));
+  const moreInfo = cases.filter((c) => c.more_info);
+  const sheets = cases.filter((c) => c.resources?.length);
+  assert.ok(moreInfo.length >= 24 && sheets.length >= 3, `${moreInfo.length} More Info, ${sheets.length} stylesheet cases`);
+  for (const c of [...moreInfo, ...sheets].filter((x) => x.route !== 'frontend')) assert.equal(skipReason(c), null, c.id);
 });
 
 const change = (c, states) => ({ ...c, transition: { states } });

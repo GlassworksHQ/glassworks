@@ -126,10 +126,19 @@ class KotlinTest(unittest.TestCase):
                          {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
 
     def test_a_more_info_sheet_doesnt_carry_a_helper_to_every_card(self):
-        # DialView: GaugeCardView and the sheet use it, and the sheet is VitroView's (where it opens): the gauge only.
-        self.assertEqual(self.climb((CARDS + "Gauge.kt", "DialView")), ({"gauge"}, None))
-        # The sheet itself: only VitroView's openMoreInfo names it, which never runs on a device screen.
-        self.assertEqual(self.climb((CARDS + "MoreInfoSheet.kt", "MoreInfoSheet")), (set(), None))
+        # DialView: GaugeCardView and the sheet use it, and the sheet is VitroView's (where it opens): the gauge and the
+        # More Info cases, whose screens open the sheet.
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "DialView")), ({"gauge", A.MORE_INFO}, None))
+        # The sheet itself: only VitroView's openMoreInfo names it, which runs on a More Info case's screen alone.
+        self.assertEqual(self.climb((CARDS + "MoreInfoSheet.kt", "MoreInfoSheet")), ({A.MORE_INFO}, None))
+
+    def test_what_vitroview_names_only_where_its_sheet_opens_reaches_the_more_info_cases(self):
+        view = (VIEW.replace("        val sheet = MoreInfoSheet(ctx)\n", "        val sheet = MoreInfoSheet(ctx)\n        val at = SheetPlace.top()\n")
+                .replace("import dev.glassworks.engine.vitro.cards.SharedLayout\n",
+                         "import dev.glassworks.engine.vitro.cards.SharedLayout\nimport dev.glassworks.engine.vitro.cards.SheetPlace\n"))
+        gauge = GAUGE + "\nobject SheetPlace {\n    fun top() = 40\n}\n"
+        m = module(**{A.VIEW_FILE: view, CARDS + "Gauge.kt": gauge})
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "SheetPlace"), m=m), ({A.MORE_INFO}, None))
 
     def test_what_vitroview_uses_outside_its_switch_draws_everything(self):
         types, why = self.climb((CARDS + "Gauge.kt", "SharedLayout"))
@@ -280,6 +289,7 @@ class ChooseTest(unittest.TestCase):
         "island-a": {"card": {"type": "custom:bar-card"}, "route": "island"},
         "pic-a": {"card": {"type": "picture", "image": "/local/pic-a.png"}},
         "mi-tile": {"card": {"type": "tile"}, "more_info": "light.a"},
+        "fe-tile": {"card": {"type": "tile"}, "route": "frontend"},
         "t-tile": {"card": {"type": "tile", "entity": "light.a"}, "transition": {"states": {"light.a": None}}},
         **{c: {"card": {"type": "tile"}} for c in A.SMOKE},
     }
@@ -392,10 +402,15 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(p["affected_cases"], ["stack-a"])
 
     def test_a_case_the_device_doesnt_draw_isnt_selected(self):
-        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/mi-tile.json")
+        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/fe-tile.json")
         p = A.plan(sel, self.cases)
         self.assertEqual(p["mode"], "skip")
-        self.assertIn("mi-tile", "\n".join(p["summary"]))
+        self.assertIn("fe-tile", "\n".join(p["summary"]))
+
+    def test_a_more_info_case_is_drawn_on_the_device_and_its_sheet_selects_it(self):
+        p = A.plan(self.choose("engines/engine-vitro/src/test/parity/corpus/mi-tile.json"), self.cases)
+        self.assertEqual((p["mode"], p["cases"]), ("selected", ["mi-tile", *A.SMOKE]))
+        self.assertEqual(A.cases_for_types(self.cases, {A.MORE_INFO}), {"mi-tile": ["its More Info sheet"]})
 
     def test_a_transition_is_drawn_on_the_device(self):
         sel = self.choose("engines/engine-vitro/src/test/parity/corpus/t-tile.json")

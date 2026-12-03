@@ -7534,3 +7534,298 @@ tools/vitro-parity/device.sh --cases 'entities*,m-entities-*,locale-*-entities,s
 python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" on both sides
 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*EntitiesColumnTest*'
 ```
+## More Info and stylesheet cases on the device (#1258, 2026-12-02)
+
+### Question
+
+The device run is Vitro's visual judge, and `lib/batches.mjs`'s `skipReason` left two groups out: the 24 More Info
+cases (`more_info`: `more-info-*` and `ha2611-more-info-update-notes`) and the 3 cases with their own stylesheets
+(`resources`: `font-cardmod`, `font-markdown`, `font-theme-web`). Nothing judged how they look; the host checks their
+structure only. Can the device run draw them, on both sides, the way the host capture does?
+
+### How we got here
+
+**More Info.** The run compared cards only: every crop is a card's rect, read from each side's dump. The host capture
+already compares a dialog (capture.mjs's `openMoreInfo` and `DIALOG_JS`, `ParityRender`'s `view.openMoreInfo`): it
+opens the dialog over the card's view once the card settled, and crops the dialog's surface as the one slot. Three
+ways to bring that to the device were weighed:
+
+- *A second capture on every More Info screen* (the cards first, then the dialog): the cards are drawn elsewhere
+  already (the same card types, in other cases), and a second capture doubles the screen's time and the code's paths.
+- *A dialog-only page* (HA's `more-info-entity-id` URL, no card): HA's frontend would open it, but Vitro has no such
+  URL, and the host opens it over the card's view. Rejected to stay like the host.
+- *The dialog as the screen's slot, once the cards are in* (chosen): a More Info case gets a screen of its own (its
+  batch key is the case), its card is drawn at the four widths as any card, and when the screen is ready the test
+  opens the entity's More Info on each side and waits again, now for the dialog. Each side's dump then holds one slot,
+  the dialog's surface, and only the texts inside it, so the rest of the run (stability, the held clock, blank
+  checks, moving slots, the report's crops and gates) works on it unchanged. It's keyed `dialog/<case>`.
+
+How each side opens it, as a tap on the card would: on the web side the probe (`moreInfoDialog`, `lib/devicepage.mjs`)
+sends HA's `hass-more-info` to `home-assistant` and reads the dialog the same way capture.mjs does (the `<dialog>` in
+the `wa-dialog` or `wa-drawer` that `ha-adaptive-dialog` picked, once `ha-more-info-info` is in); in Vitro the test
+calls `VitroView.openMoreInfo`, and `VitroDump` reads the sheet's surface (`MoreInfoSheet.surface`). A text under the
+scrim isn't the dialog's even where it lies inside the dialog's rect: on the web side only texts the dialog holds count
+(no geometric fallback), in Vitro only the sheet's views are read. The emulator's animations are off for the whole run
+(`lib/emulator.mjs`), as the host turns them off while its sheet draws.
+
+**The masks.** The first emulator run of the dialogs (12 cases) failed 11 of them, 7 with one same pair of numbers:
+shape SSIM 0.00 and region Δ0.39. The side-by-side showed why: HA's dialog has Settings (a gear) and its ⋮ menu in
+its header, which the fake's admin user sees and Vitro's sheet leaves out by design. The host masks exactly that
+(`masks` in 17 of the More Info cases, "HA's admin-only Settings and menu buttons"), but the device report never read
+a case's masks: until now every device unit was a card, and the one card case with masks (a live camera) is judged
+unsettled by rule. So a More Info case's dialog now takes its case's masks as the host reads them (CSS px from the
+slot's top-left, a negative x from HA's slot's right edge), out of the pixel diff, the ink and the shape on both
+crops; cards keep every pixel. Compared again with the masks (the same captures), 5 of those 12 matched, and the 7 that
+still fail show what the dialog draws differently (below).
+
+**Stylesheets.** The host capture adds a case's sheets to its page itself (a `<link>` per sheet, as HA's
+`loadLovelaceResources` does) and Vitro's host test gets them from `ParityRender`'s `lovelace/resources` answer. On the
+device neither side can be reached that way: HA's page is GeckoView's and Vitro asks the fake HA. So the fake lists the
+screen's sheets as Lovelace resources (`lovelace/resources`, after the community cards), from `POST /vitro-parity/case`'s
+new `resources`, until the next screen: HA's frontend loads them as on a panel, and Vitro's `WebFonts` loads the fonts
+they declare. The files were already served at `/local/vitro-harness-fixtures/` from the corpus's `fixtures/`. A
+sheet reaches every card on its page, so the sheets are in the batch key: only cases with the same ones share a screen.
+
+**`affected.py`.** It mirrors `skipReason` (`drawn`), and treated the More Info sheet's code as never on a device
+screen. Now a change to `cards/MoreInfo*.kt`, or to what `VitroView` names only where the sheet opens, picks the More
+Info cases (a pseudo card type, `(more info)`, as `(island)` stands for every island).
+
+`route: frontend` cases stay skipped: Vitro hands their view to HA's frontend, so both sides would be HA's.
+
+### Results
+
+`gw_devparity_api29` (API 29, SwiftShader), 1.5x on the 1080 × 5400 canvas, `tools/vitro-parity/device.sh --cases …`
+on this branch, two runs of 12 and 16 screens (2026-12-02, **verified**). Every case was drawn and compared on both
+sides: each More Info screen's dump held one slot on each side, the dialog (`b000 web: 1 slots, 22 texts`, `b000
+vitro: 1 slots, 19 texts`), and no screen failed, timed out or went unready. A More Info screen took about 30 s (12
+screens in 341 s). The first run's captures were compared again after the masks change (the same PNGs and dumps).
+
+| Group | Compared | Match | Fails, and on what |
+|---|---:|---:|---|
+| More Info dialogs | 24 | 12 | 12, in four families below |
+| Stylesheet cases, four widths each | 12 | 7 | `font-cardmod` at all 4 widths: weight −13.5% to −13.8% on "Off" (Vitro's lighter); `font-markdown` at w150: size Δ2.7 px |
+| Controls (`tile-light`, `entities`, `vertical-stack`) | 12 | 12 | none: the run is unchanged for cards |
+
+The dialogs that match: `more-info-alarm-disarmed`, `-activity-binary-sensor`, `-activity-sensor`, `-alert-idle`,
+`-alert-on`, `-input-select`, `-number-slider`, `-select`, `-sensor-history`, `-sensor-statistics`,
+`-vacuum-cleaning`, `-vacuum-docked`. The ones that fail, by what the side-by-sides show (**verified** by eye on the
+report's strips; the causes in Vitro's code are **untested**):
+
+| Family | Cases | What differs |
+|---|---|---|
+| A relative day's capital | `more-info-activity-binary-sensor-quiet`, `-activity-device-tracker-quiet`, `-activity-sensor-quiet`, `-input-button`, `-input-number-box` | HA's Activity reads "Yesterday", Vitro's "yesterday" |
+| A device tracker's state | `more-info-activity-device-tracker` | HA "Away", Vitro "Not home" (the state row and the Activity entries) |
+| An update entity's dialog | `ha2611-more-info-update-notes`, `more-info-update-notes`, `-update-installing`, `-update-skipped` | Vitro's state row reads "On" where HA's reads "Update available"; the header's device name weighs −19.7%; the versions block sits tighter (the dialog 6.7 to 8.7 px shorter); Vitro's footer has square bottom corners |
+| A timestamp entity's history colors | `more-info-button`, `more-info-event` | the timeline bars and the Activity dots take other colors than HA's (HA: blue, amber, red; Vitro: amber, red, teal, or purple, pink, brown) |
+
+Both sides drew each sheet's font (Pacifico, Comic Neue, the theme's web font) on the stylesheet screens: the web
+dump's `family` names it and the strips show it on both sides. Nothing was added to `device-known.json`; the root
+files these from CI's run.
+
+### What it rules out
+
+- That the dialog crops are off: the alert, select and sensor dialogs match within 0.5% ink, so the crop, the
+  readiness and the held clock hold for a dialog as for a card.
+- That a case's stylesheet needs a page of its own on the device: through `lovelace/resources` HA's page loads it on
+  the screen's first load, as a panel's does.
+
+### What is unconfirmed
+
+- CI's emulator (x86_64, `swangle_indirect`) hasn't drawn these yet; the root's CI run is the first.
+- An entity whose More Info Vitro hands to HA's frontend (`MoreInfoRoute`) would show no sheet; none of the 24 does.
+  The report then lists the case with the ones the device doesn't compare, which is untested on the emulator.
+- The first emulator start for these runs died right after the framework restart (`Failed to find ColorBuffer`, the
+  local QEMU crash in this note's earlier sections); the second start ran both runs cleanly. The local runs use
+  `setprop ctl.restart zygote` in place of `stop`/`start`, reverted after each run.
+- `picture-glance-camera-live` still isn't masked on the device: the masks apply to a dialog only, and that case stays
+  unsettled by its live-camera rule.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<your port>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
+  --cases 'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack' --out build/vitro-parity-device-mi
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| A More Info case gets a screen of its own that names its entity; stylesheet cases share a screen only with the same sheets; every `more_info` and `resources` case is drawn now | `test/batches.test.mjs` |
+| The probe opens HA's More Info once, reads the dialog as the one slot and only its texts | `test/devicepage.e2e.test.mjs` (`GW_VITRO_DEVICEPAGE_E2E=1`) |
+| The fake lists a screen's sheets after the cards' and drops them with the next case; only `type: css` under the fixtures folder | `test/test_fakehome.py` |
+| More Info code reaches the More Info cases in `affected.py` | `test/test_affected.py` |
+| `dialog/<case>` keys in reports and `device-known.json` | `DeviceKnownTest` |
+
+## The More Info and stylesheet cases made to match (#1258, 2026-12-02)
+
+### Question
+
+The section above made the device run draw the 24 More Info dialogs and the 3 stylesheet cases, and left 17 of their
+units failing. They are real differences Vitro always had; the run had just never judged them. What draws differently in
+each, and is it Vitro, the probe, or the reference?
+
+### How we got here
+
+**The full list first.** Both of that section's capture sets (12 and 16 screens) were compared again with the current
+report code (`device.sh --compare-only`, no emulator), so every one of the 27 cases was judged with the masks in: 17
+units failed, 7 in the first set and 10 in the second.
+
+| Family | Units | What the report said |
+|---|---|---|
+| A relative day's capital | `more-info-activity-binary-sensor-quiet`, `-activity-device-tracker-quiet`, `-activity-sensor-quiet`, `-input-button`, `-input-number-box` | text: HA "Yesterday", Vitro "yesterday" |
+| Untranslated states | `more-info-activity-device-tracker`, `ha2611-more-info-update-notes`, `more-info-update-notes` | text: HA "Away" / "Update available", Vitro "Not home" / "On" |
+| The update dialog | `-update-installing`, `-update-notes`, `-update-skipped`, `ha2611-…` | weight −19.7 % on "Hallway Display", size Δ6.7–8.7 px, shape and region |
+| Timeline colors | `more-info-button`, `more-info-event` | ink 78–83 %: every bar and dot one palette step off |
+| A tall web font | `font-cardmod` w150/w324/w498/w672 | weight −13.5 % to −13.8 % on "Off" |
+| A web font's line | `font-markdown` w150 | size Δ2.7 px |
+
+Each was then traced to HA's source at the pinned frontend (`20261125.1`, its git tree in
+`~/.cache/glassworks-perf/src`), or to its built CSS where the rule lives in a library (webawesome).
+
+**"Yesterday".** state-info's time in a dialog is `<ha-relative-time capitalize>` (`src/components/entity/state-info.ts`),
+which runs `capitalizeFirstLetter`. Vitro's three dialog state rows (`MoreInfoSheet`, `MoreInfoStateCards`,
+`MoreInfoUpdate`) printed `relativeTime` as is. "2 hours ago" reads the same either way, which is why only the cases
+whose last change was a day back failed.
+
+**"On" and "Not home".** The words come from `component.<domain>.entity_component._.state.*`, which Vitro asks HA for
+only for the domains of the entities it follows (`HaDashboardClient.loadDisplayFor`). A run of just the two screens
+drew "Update available" and "Away": nothing was followed, so everything was, and every domain's words loaded. In a
+longer run, logging the follow (a temporary `Log.i`, removed) showed every screen following exactly one entity, a
+`button.*`. The fake serves the run's screens as one dashboard, so Vitro follows the union of the views' entities.
+An update or a device tracker that only a markdown card names is outside it, and its domain's words never load. This
+is a real gap and not the harness's: HA's frontend holds every state and loads `entity_component` for every component,
+so a More Info opened from a markdown's tap, a logbook entry, or a large dashboard's other view has its words, where
+Vitro's didn't. The sheet now follows the entity it opens (`ctx.watchEntity`, the path a card takes for an entity it
+reads at runtime). The new subscription's first event loads that domain's words and icons, and the sheet draws again.
+The run after that fixed the update dialogs and left the tracker's Activity rows on "Not home": the words now came, but
+after the logbook stream's first rows, and the rows were written only when the stream or the day changed. They are now
+written again when HA's words change (`HaDisplay.labelRevision`, checked on each change of the sheet's entity, which a
+display load sends to every subscriber).
+
+**The update dialog.** Three causes, each read from HA's source:
+
+- The breadcrumb ("Hallway Display" over "Firmware") is a `<button>` for an admin and a `<p>` for anyone else
+  (`ha-more-info-dialog.ts`, `isAdmin`). A button's UA font resets the weight to 400; the `<p>` inherits the header
+  title's 500 (`.header-title`, `ha-dialog-header.ts`). The update cases' fixture has `"admin": false`, and the other
+  More Info cases' user is an admin, which is why only the update cases failed. Vitro drew 400 always; now 500 for a
+  user who isn't an admin (`moreInfoBreadcrumbWeight`).
+- The h3, the version rows and the release link sit on `line-height: normal` lines: GeckoView's for Roboto, 28 device px
+  for 14 px at 1.5x (the typo line, 1.3188 em), where Vitro's text lines were 24. The web dump showed the rows 28.07 px
+  apart and the h3's text box 29 px tall on a 32 px line. Each row was 4 px short, and the dialog 13 px; with each view
+  at least `CssLineBoxSpan.normalLine` tall and centered, the rows land where HA's do.
+- The footer's bottom corners: the dialog's `GradientDrawable` took its radius as an array of 8, whose outline is a path,
+  and Android before 13 doesn't clip to a path outline. The footer's square fill covered the rounded corners. One
+  `cornerRadius` gives a round-rect outline, which clips.
+
+The installing dialog then still failed shape (SSIM 0.17) on three things that move or are disabled:
+
+- The progress bar's loading highlight (`.progress-bar::after` in `ha-progress-bar.ts`): half the bar wide, over the whole
+  track and not just the indicator, a gradient through `oklch(from var(--indicator-color) 85% c h)` at half opacity, swept
+  by an infinite animation. The web probe's freeze cancels infinite animations (`lib/devicepage.mjs`), which leaves it
+  at rest at the bar's start (translateX 0). Vitro drew nothing with animations off, and while animating clipped it to the
+  indicator in a lighter HSV color. It now draws HA's color over the track, and at rest without animations.
+- The Update button's spinner: webawesome's `.indicator` at rest is `stroke-dasharray: 0.597C 0.796C` from
+  `stroke-dashoffset: -0.04C` (from the built CSS, `frontend_latest/66352…js`): an arc from 14.4° to 229.3°, clockwise
+  from 3 o'clock. Vitro's still frame was 270° from 12 o'clock.
+- The disabled Skip: webawesome's button sets `:host([disabled]) { opacity: .5 }` (`app…js`), and ha-button resets only
+  `.button.disabled`'s own opacity. Measured on the captures: HA's "Skip" peaked at 61 on its 28 background and Vitro's at
+  94, both in `--ha-color-on-disabled-quiet` (#5e5e5e). `HaButton` now draws a disabled button at half opacity.
+
+**Timeline colors.** `computeTimelineColor`'s generic colors come from a module-level map in `timeline-color.ts`: one
+graph color per state value, in the order the page first meets them. HA's page is a fresh one on every screen; Vitro's
+`HaTimelineChart` map lives as long as the test process, across every screen, so a button's timestamps took the colors
+after those an earlier screen's timeline had used (the side-by-side: HA blue, amber, red; Vitro amber, red, teal). The
+host harness already resets it per case (`ParityRender`); `DeviceParityRun` now does it per Vitro screen. The probe was
+reading a state the reference never has, not a Vitro bug: a panel's page and Vitro both keep their maps for their
+lifetime.
+
+**A tall web font (`font-cardmod`).** Pacifico has a 1.756 em content area (hhea and typo 1303/−453, USE_TYPO_METRICS).
+On the tile's 12 px state line (`line-height: 1.2`: 21.6 device px at 1.5x) that's 31 px of content on a 22 px line.
+CSS centers a line's content area on its line box, half the leading above and half below, also when the leading is
+negative. The web dump's text box was 31 px tall and sat 4–5 px above Vitro's, and the strip showed HA's "Off" cut
+evenly by the span's `overflow: hidden` while Vitro's lost its ff descenders. Android's `CENTER_VERTICAL` centers only a
+text shorter than its box; a taller one starts at the top and overflows at the bottom, where the view clips it. So the
+weight gate saw a lighter "Off" because part of it was clipped away. `GeckoCutText.lineBoxShiftPx` puts a one-line,
+vertically centered line where GeckoView does, its baseline at `(box − A − D) / 2 + A` rounded (A and D as GeckoView
+rounds them), and `VitroDump` reads the text where it's drawn. It acts only past a px of rounding: Inter's 1.21 em on a
+1.2 line overflows by at most a px (21 on 22, 29 on 29), where Android's place stands, as the rest of the run measured it.
+
+**A web font's line (`font-markdown`).** GeckoView takes a USE_TYPO_METRICS face's ascent and descent from OS/2's typo
+values, rounded to a device px, and any other face's from FreeType's hhea values, rounded out
+(`CssLineBoxSpan.geckoAscentDescent`). It knew only Roboto and Inter, so Comic Neue (USE_TYPO_METRICS, 900/−250) was
+rounded out: 14 px at 1.5x was 19 + 6 px where GeckoView has 19 + 5 (the web dump's text box: 24), and the h3's
+`line-height: normal` was 30 px where GeckoView's is 28. The card stood 2.7 px taller at w150 (the widest wrap) and 1.9 to
+2.1 px elsewhere, under the 2 px gate. `WebFonts` now reads each face it loads (`Sfnt.metrics`: `head`, `hhea`, `OS/2`)
+and registers it (`CssLineBoxSpan.registerWebFace`), so its lines round as GeckoView rounds them.
+
+### Results
+
+`gw_devparity_api29` (API 29, SwiftShader, 1.5x on the 1080 × 5400 canvas), `tools/vitro-parity/device.sh --cases
+'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack'`, 2026-12-02 (**verified**):
+
+| Group | Units | Before (the earlier captures, compared again) | After | Runs to get there |
+|---|---:|---:|---:|---|
+| More Info dialogs | 24 | 12 match | 24 match | fix run 1: 20 of 24 (the three untranslated states left, and the installing dialog's shape); then 23 of 24 (the tracker's Activity rows); then 24 |
+| Stylesheet cases, four widths each | 12 | 7 match | 12 match | 12 from fix run 1 on |
+| Controls (`tile-light`, `entities`, `vertical-stack`) | 12 | 12 match | 12 match | unchanged in every run |
+
+The last run: 28 screens in 723 s on the first emulator start, 48 of 48 units matching, the report's gate passing with
+nothing added to `device-known.json` and nothing pointed at #1425. Per case:
+
+| Case | Cause | Fix | Result |
+|---|---|---|---|
+| `font-cardmod` (4 widths) | Pacifico's content area overflows the tile's 1.2 line; Android anchors it at the top and clips the bottom | `GeckoCutText.lineBoxShiftPx` centers the line on its CSS line box; `VitroDump` reads it there | match at w150, w324, w498, w672 |
+| `font-markdown` w150 | Comic Neue's ascent and descent rounded out, not as its OS/2 typo values; the h3's `normal` line 2 px tall | `Sfnt.metrics` + `CssLineBoxSpan.registerWebFace` | match at every width |
+| `font-theme-web` | (matched before) | Bitter is registered too; its tile line doesn't overflow | match at every width |
+| `-activity-*-quiet` (3), `-input-button`, `-input-number-box` | state-info's time is `capitalize`d | `HaFormat.capitalize` in the three dialog state rows | match |
+| `-activity-device-tracker` | its domain's words never loaded; then the Activity rows weren't written again | the sheet follows its entity; the rows rewrite on a label change | match |
+| `-update-notes`, `ha2611-…-update-notes` | the same unloaded words ("On"); breadcrumb weight; `normal` lines; square footer corners | follow; `moreInfoBreadcrumbWeight`; `normalLine` rows; one `cornerRadius` | match |
+| `-update-skipped` | breadcrumb weight, `normal` lines, footer corners | as above | match |
+| `-update-installing` | as above, plus the resting progress highlight, spinner arc and disabled Skip | `HaProgressBar`, `HaSpinner`, `HaButton` at rest as HA's | match |
+| `-button`, `-event` | Vitro's generic timeline colors carried across screens | `DeviceParityRun` resets them per Vitro screen | match |
+
+### What it rules out
+
+- That the 17 failures were the probe's crop or readiness: each traced to a rule in HA's source or built CSS, and the
+  same captures matched once Vitro drew that rule.
+- That the device tracker's and the update's words were the fake's: in a run where Vitro followed every entity it asked
+  for those domains, the fake answered (17 and 15 keys), and the dialogs drew HA's words. In the longer runs Vitro never
+  asked.
+- That any of these is a reference bug: nothing went to #1425, and nothing was added to `device-known.json`.
+
+### What is unconfirmed
+
+- CI's emulator (x86_64, `swangle_indirect`) hasn't drawn these yet.
+- A sheet's entity is followed through `VitroEngine.watchRuntimeEntity`, which waits `RUNTIME_RESUBSCRIBE_MS` and is
+  capped at `MAX_RUNTIME_ENTITIES`. Past the cap, a More Info for an unfollowed entity still shows the old words
+  (**untested**; no case reaches the cap).
+- `lineBoxShiftPx` acts on any vertically centered one-line `GeckoCutText`. Only the tile's lines were run with a font
+  tall enough to trigger it (**verified** for `font-cardmod`). Other cards' one-line texts in such a font are
+  **untested**.
+- The local emulator crashed once right after the framework restart ("Failed to find ColorBuffer"), even with
+  `setprop ctl.restart zygote`. The run was started again with a watchdog that restarts the emulator when QEMU dies;
+  the runs above then went through on the first start.
+
+### How to reproduce
+
+```sh
+export ADB_USB=0 ADB_MDNS=0 ADB_MDNS_AUTO_CONNECT=0 ANDROID_ADB_SERVER_PORT=<your port>
+ANDROID_SERIAL=emulator-<port> tools/vitro-parity/device.sh \
+  --cases 'ha2611-more-info-update-notes,more-info-*,font-*,tile-light,entities,vertical-stack' --out build/vitro-parity-device-mi
+# The earlier captures, judged again by the current report: tools/vitro-parity/device.sh --compare-only --out <dir>
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| The version rows, h3 and link are at least GeckoView's `normal` line, centered; the state row's age is capitalized | `MoreInfoUpdateTest` |
+| A non-admin's breadcrumb is 500, an admin's 400 | `MoreInfoUpdateTest` |
+| The dialog's outline is a round rect that clips its footer | `MoreInfoUpdateTest` (`w1440dp-h720dp`) |
+| The sheet follows its entity | `MoreInfoUpdateTest`, `MoreInfoActivityTest` |
+| The Activity rows are written again once the domain's words arrive ("Away") | `MoreInfoActivityTest` |
+| A disabled button is half opaque; the spinner's resting arc; the highlight's OKLCH color | `MoreInfoUpdateTest` |
+| A face's metrics read from its tables (TTF, WOFF); a USE_TYPO_METRICS web face rounds as GeckoView; an unknown one is rounded out | `WebFontLineBoxTest` |
+| Pacifico's line centered on its line box (baseline 19 px down, not 23); Inter's left where Android puts it | `WebFontLineBoxTest` (native graphics) |

@@ -122,6 +122,15 @@ object HaPalette {
         return hexToRgb(oklchHex(found ?: ((lo + hi) / 2), c, h))
     }
 
+    /**
+     * CSS's `oklch(from <rgb> <lightness> c h)`: [rgb] (0xRRGGBB, alpha ignored) at OKLCH lightness [lightness] (0..1),
+     * its chroma and hue kept, each channel clipped into sRGB. Opaque.
+     */
+    fun withOklchLightness(rgb: Int, lightness: Double): Int {
+        val (_, c, h) = toOklch(rgb and 0xFFFFFF)
+        return 0xFF000000.toInt() or hexToRgb(oklchHex(lightness, c, h))
+    }
+
     // --- culori 4.0.2: sRGB ⇄ linear sRGB ⇄ OKLab ⇄ OKLCH -------------------------------------------------------
 
     private fun toLinear(v: Double): Double {
