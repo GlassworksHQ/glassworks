@@ -4,6 +4,7 @@ The parity harness's home for the fake HA (fakehome.py): fixture times, history,
 texts and icons, and the WebSocket answers the cards read, without a browser or a download. Also checks the committed
 corpus: every case has a fixture that covers the entities its card names, and nothing in it looks real."""
 import datetime
+import fnmatch
 import json
 import os
 import re
@@ -432,7 +433,9 @@ class Home(unittest.TestCase):
         self.assertEqual(H.http_get("/hacsfiles/mini-graph-card/../x.js", {})[0], 404)
 
 
-ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b")
+# A glob ("input_boolean.house_*", auto-entities' filter) is a pattern, not an id: GLOB reads it whole.
+ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b(?![*?])")
+GLOB = re.compile(r"\b([a-z_]+\.[a-z0-9_]*[*?][a-z0-9_*?]*)")
 DOMAINS = set(H._domains())
 
 
@@ -681,6 +684,11 @@ class Corpus(unittest.TestCase):
             named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
             for e in sorted(named - set(fx.get("states") or {})):
                 missing.append(f"{cid}: {e} has no state")
+            # A glob of a domain the fake serves must match at least one of the case's states.
+            card_text = json.dumps(doc.get("card") or doc.get("view_config"))
+            for g in sorted({g for g in GLOB.findall(card_text) if g.split(".")[0] in DOMAINS}):
+                if not fnmatch.filter(fx.get("states") or {}, g):
+                    missing.append(f"{cid}: {g} matches no state")
             for e in sorted(set(doc.get("expect") or {}) - set(fx.get("states") or {})):
                 missing.append(f"{cid}: expects {e}, which has no state")
             for e, want in (doc.get("expect") or {}).items():
