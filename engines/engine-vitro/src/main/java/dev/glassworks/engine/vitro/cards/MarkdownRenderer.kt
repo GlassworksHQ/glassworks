@@ -1427,6 +1427,10 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         setPadding(0, 0, 0, 0)
         if (Platform.hasFallbackLineSpacing) isFallbackLineSpacing = false
         if (s.letterSpacing != 0f && s.fontSize > 0f) setCssLetterSpacing(s.letterSpacing / s.fontSize)
+        // `ha-markdown { word-wrap: break-word }` (hui-markdown-card.ts, frontend 20261125.1), inherited by every block:
+        // greedy lines, and a word wider than the line broken where it must, a letter a line when nothing more fits
+        // ("Humidity" in a card_mod header 71 px wide: "H", "u", "m", …).
+        cssWrap()
     }
 
     /** A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. */

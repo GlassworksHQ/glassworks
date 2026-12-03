@@ -116,6 +116,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
+  than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
+  card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card
+  breaks a letter or two per line, as on the panel's dashboard. In an entities card too narrow for them, a slider and a
+  number box keep their size and run off the row's edge, as in Home Assistant, instead of shrinking to fit.
 - **Vitro's button-cards are as tall as Home Assistant's.** With Vitro on, a button-card with a name came out two to
   four pixels shorter than Home Assistant draws it on the panel, with its name sitting a little high. Its name now
   gets the same line height as on the panel, and its padding comes out the same at every width.

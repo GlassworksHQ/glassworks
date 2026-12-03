@@ -415,6 +415,26 @@ class MarkdownEngineTest {
 
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun aWordWiderThanTheCardBreaksGreedilyALetterALineWhereNoMoreFits() {
+        // x-census-horizontal-stack-of-vertical-stacks at w150 (#1438): a card_mod header (4 px border, 12 px sides,
+        // bold 13 px) 71 px wide leaves "Humidity" about 11 px. `ha-markdown { word-wrap: break-word }` breaks it where it
+        // must, as many letters as fit and at least one: "H", "u", "m", "i", "d", "it", "y". Android's balancing
+        // breaker put "um" on one line, past the box, and the card was a line shorter.
+        val dp = activity.resources.displayMetrics.density
+        val style = "ha-card { background: var(--secondary-background-color); border-left: 4px solid var(--accent-color); " +
+            "padding: 4px 12px; font-size: 13px; font-weight: bold; margin-bottom: 0; }"
+        val config = card(JSONObject().put("type", "markdown").put("content", "**Humidity**")
+            .put("card_mod", JSONObject().put("style", style)).toString())
+        val view = MarkdownCardView(context(), config)
+        view.applyCardMod(config)
+        measure(view, (71 * dp).toInt())
+        val text = view.all().filterIsInstance<TextView>().single { it.text.toString() == "Humidity" }
+        val lines = (0 until text.layout.lineCount).map { text.text.substring(text.layout.getLineStart(it), text.layout.getLineEnd(it)) }
+        assertEquals(listOf("H", "u", "m", "i", "d", "it", "y"), lines)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
     fun aMarkdownCardCutsWhatSpillsPastItsSidesOnly() {
         // `ha-card { overflow-y: auto }` makes overflow-x auto too: the overflowing table is cut at the card's sides.
         val dp = activity.resources.displayMetrics.density

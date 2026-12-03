@@ -45,8 +45,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     init {
         val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.title
+        // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         val header = title?.let {
-            cssText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+            cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))

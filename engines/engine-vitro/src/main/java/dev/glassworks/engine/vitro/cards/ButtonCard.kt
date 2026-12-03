@@ -371,12 +371,6 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 }
 
-/** A text that wraps as CSS's `white-space: normal` does: greedy breaks where a line may break, no hyphens. */
-private fun TextView.cssWrap() {
-    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
-}
-
 internal object ButtonCardSpec : CardSpec(
     type = "button",
     build = { ButtonCardView(ctx, card) },
