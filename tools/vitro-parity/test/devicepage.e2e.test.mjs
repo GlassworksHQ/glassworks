@@ -643,6 +643,41 @@ test('freeze: endless animations cancelled, the rest finished, and the clock lef
   }
 });
 
+test("freeze: HA's ha-marquee-text, which steps by animation frames, stops at its start", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<masonry-layout><hui-card><ha-marquee-text style="display:block;width:80px;overflow:hidden">jeudi 12 novembre 2026</ha-marquee-text></hui-card></masonry-layout>');
+    // A stand-in with HA's fields and loop (frontend 20261125.1's `_animate`): a step each frame, a pause at either end.
+    await page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      m.attachShadow({ mode: 'open' }).innerHTML = '<div class="marquee-container" style="white-space:nowrap;overflow:hidden"><span class="marquee-text" style="display:inline-block"><slot></slot></span></div>';
+      m._textSpan = m.shadowRoot.querySelector('.marquee-text');
+      m._position = 0; m._direction = 'left'; m._maxOffset = 100;
+      m._animate = () => {
+        m._position -= 1;
+        m._textSpan.style.transform = `translateX(${m._position}px)`;
+        m._animationFrame = requestAnimationFrame(m._animate);
+      };
+      m._animate();
+    });
+    await page.waitForFunction(() => document.querySelector('ha-marquee-text')._position < -3);
+    // No CSS animation for `freeze` to find: the old probe left it scrolling.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true })})`);
+    const at = () => page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      return [m._position, m._textSpan.style.transform];
+    });
+    assert.deepEqual(await at(), [0, 'translateX(0px)']);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(await at(), [0, 'translateX(0px)'], 'and it stays there');
+  } finally {
+    await browser.close();
+  }
+});
+
 test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's class names", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();

@@ -1533,6 +1533,13 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
  * cuts it ([GeckoCutText]).
  */
 class CssLineText(context: Context) : GeckoCutText(context) {
+    /**
+     * Whether the text is cut at its own content box across, as a box with `overflow: hidden` cuts it. False where the
+     * cut is a parent's (the clock's date line, `ha-marquee-text`'s container), so a glyph that reaches past the text's
+     * own advances (French "jeudi"'s "j", its hook left of the text's start) draws as GeckoView draws it, up to that cut.
+     */
+    var clipsInline = true
+
     override fun onDraw(canvas: Canvas) {
         val l = layout
         if (l == null || l.lineCount != 1 || compoundDrawables.any { it != null }) {
@@ -1545,7 +1552,7 @@ class CssLineText(context: Context) : GeckoCutText(context) {
         paint.drawableState = drawableState
         canvas.save()
         val big = height.toFloat() + 10_000f
-        canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
+        if (clipsInline) canvas.clipRect((compoundPaddingLeft + scrollX).toFloat(), -big, (width - compoundPaddingRight + scrollX).toFloat(), big)
         canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
         l.draw(canvas)
         canvas.restore()
