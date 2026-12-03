@@ -5,7 +5,8 @@ evidence: read
 
 # Vitro: how to split the card files and add one card registry, as a short, move-only window
 
-**Status (2026-12-02): plan, untested.** This is the plan for #1417. Every fact below was read from
+**Status (2026-12-02): plan. Step 0's tools are built and dry-run ([Step 0, built](#step-0-built-2026-12-02)); steps 1
+and 2 are untested.** This is the plan for #1417. Every fact below was read from
 `origin/edu/vitro-batch-8-next` at `9e6dc95df` (2026-12-02). Line numbers refer to that commit, and they will shift
 once batch 8 merges. The tools proposed here work by declaration name, not by line, so the shift doesn't matter to them.
 
@@ -720,3 +721,67 @@ Step 2 conflicts with any lane that touches a `when` it deletes. Land step 2 bef
    (the plan's default) or be dropped?
 4. Should the characterization golden (2a) be kept after the window? The plan deletes it, because HA's own answers
    are already guarded elsewhere.
+
+**Decided (2026-12-02):** the plan's defaults on all four. `tier` and the card-mod sheets stay in `VitroSupport`, the
+`cards/` folder stays flat, the site's include points at `AutoEntitiesCard.kt`, and the golden is deleted after the
+window.
+
+## Step 0, built (2026-12-02)
+
+The tools are in `tools/vitro-refactor/` ([README](../../tools/vitro-refactor/README.md)), with 44 unit tests. Every
+result below was run on `origin/edu/vitro-batch-8` at `152e83266`. Its card files are line for line the ones this plan
+read at `9e6dc95df`.
+
+### What ran
+
+- **`split.py --check` over the whole map plans all 9 files with no refusal (verified, 2026-12-02).** It plans 198
+  declarations, 76 new files plus `CustomButtonCard.kt` (moved byte for byte), 19 widenings and 2 renames. Every
+  declaration the parser finds is in the map, and every name in §3.2 exists. No declaration that stays private is used
+  from another target file, and every widened or renamed name is unique among the module's top-level declarations. The
+  module has no star imports.
+- **The 1a dry run (verified, 2026-12-02).** On a scratch copy, `split.py --step 1a`, then
+  `:engine-vitro:compileDebugKotlin`, then `classdiff.py … --through 1a` printed `No differences.` (1,034 classes on each
+  side). 1a moves three classes and no top-level function, so it exercises little of `classdiff`. Hence the next two
+  checks.
+- **All of step 1 at once (verified, 2026-12-02).** On the same scratch copy, `split.py` over the whole map (1a to 1h)
+  compiled on the first try, and `classdiff.py` against the base printed `No differences.` (1,034 classes before, 1,055
+  after: the new file facades, pooled). This is the plan's "after 1h" check 1, run ahead of the window.
+- **`classdiff` catches a real change (verified, 2026-12-02).** Two mutations were planted in that full split:
+  `HEAT_COLOR` one unit off, and `GaugeCardView` calling `mushroomLabel` where it called `graphLabel`. The second is
+  exactly the slip §5 fears, since the two have the same signature. Both were reported: the constant in
+  `ThermostatCardView.modeColor` and in the facades' static fields, and the call's owner in `GaugeCardView`'s
+  constructor.
+
+The scratch copy was a `git archive` of the branch in WSL, and none of the split was committed.
+
+### What the plan got wrong
+
+1. **The class folder (§4, Step 0's `classdiff.py` row).** AGP's built-in Kotlin compiles to
+   `engines/engine-vitro/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes`. The
+   `build/tmp/kotlin-classes/debug` this plan names doesn't exist.
+2. **Private to internal is not bytecode-identical (§3.4, §5).** Kotlin adds a null check
+   (`Intrinsics.checkNotNullParameter`) for each non-null reference parameter at the top of a non-private function. A
+   widened function's `$default` bridge goes from package-private to public, and a widened `const val`'s field from
+   private to public (`MUSH_SEPARATOR`, the one widened property). In the full split, 15 of the 18 widened functions
+   gained the checks. The other three (`pillBackground`, `configColor`, `formatNumber`) take no non-null reference
+   parameter. A Kotlin caller can't pass
+   null, so behavior doesn't change, but `classdiff` has to discount exactly that for the map's widened names, and it
+   does. Without it, those 15 functions are the only differences in the whole split.
+3. **Counts in the baseline table and step 1.** The parser finds 56 top-level declarations in `CoreCards.kt` (the
+   table says 57), 40 in `HacsParityCards.kt` (47), 21 in `GraphAndClimateCards.kt` (22) and 40 in
+   `HistoryGraphCards.kt` (46). Step 1b writes 10 files (the table says 9), and 1f writes to 22 (21): 20 new, plus
+   `CardText.kt` and `CardActions.kt`, which exist by then. The total of 76 new files is right.
+4. **Header prose.** Rule 5 copies the licence header, package line and imports. The `//` prose some files carry after
+   their imports (for example `HacsParityCards.kt`'s "Tier 2 HACS parity wave") isn't copied, so it goes away with the
+   deleted file. `--check` lists it for each file. `HacsFastPathCards.kt`'s MIT header names weather-card and
+   swipe-card, and it lands on `HaErrorCard.kt` too, which ports neither. That's harmless over-attribution, and it can
+   be trimmed by hand in 1a.
+5. **A kept file's imports.** `IframeCard.kt` stays, so `split.py` prunes the 4 imports that only `ShoppingListCardView`
+   used. That's an import-only change to a file the window otherwise only shortens.
+
+### Left for later (they edit existing files, so they weren't part of step 0)
+
+- CI doesn't run `tools/vitro-refactor/test` until `pr.yml`'s `scripts` job lists it next to `tools/vitro-parity/test`.
+- `tools/AGENTS.md`'s table of tools has no row for `tools/vitro-refactor/`.
+- The B0 baselines (step 0's last row) wait for B0 itself: the host report, the routes dump and two device runs at the
+  merge of batch 8.
