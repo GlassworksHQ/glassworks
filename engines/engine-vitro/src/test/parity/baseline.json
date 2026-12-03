@@ -533,12 +533,12 @@
   "reason": "GeckoView's `line-height: normal` (#1235): the release summary is HA Markdown, and it, the h3 and the version rows sit on Android Roboto's 1.32 em typo line, as GeckoView lays them out (37 device px for a 14 px line at 2x, 18.5 CSS px), against the Chromium reference's hhea line, which Blink rounds to 13 + 3 = 16 CSS px. The dialog, which only the tablet's wide window shows at its own height, is 10.3 px taller: 3.8 from the summary, 6.5 from the h3 and the rows (2026-12-03, fake HA)"
  },
  "tablet/markdown-basic": {
-  "pixel": 0.0394,
-  "bounds": 7.2,
+  "pixel": 0.0445,
+  "bounds": 8.7,
   "font": 0,
   "missingText": 0,
   "region": 0.13,
-  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 7.2 px taller (2026-11-30, fake HA, #1235)"
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 8.7 px taller. Its list's bullets add to that: GeckoView sets each in `-moz-bullet-font`, an inline box on the item's first line that reaches 1 device px over Roboto's at 2x, which Chromium's references don't have (2026-12-03, fake HA, #1235, #1437)"
  },
  "tablet/markdown-img-natural": {
   "pixel": 0.0216,

@@ -87,7 +87,6 @@
  "w150/x-census-glance-icons-titled": {"ink": "#1440", "region": "#1440", "shape": "#1440", "size": "#1440", "text-chars": "#1440"},
  "w150/x-census-horizontal-stack-lights-icon-name": {"ink": "#1438", "region": "#1438", "shape": "#1438"},
  "w150/x-census-horizontal-stack-of-vertical-stacks": {"ink": "#1438", "region": "#1438", "shape": "#1438", "size": "#1438", "text-chars": "#1438"},
- "w150/x-census-markdown-titled-sections-full-width": {"ink": "#1437", "shape": "#1437", "size": "#1437"},
  "w150/x-layout-card-island-cardmod-dark": {"region": "#1349"},
  "w150/x-layout-card-island-cardmod-glass": {"ink": "#1349", "region": "#1349", "shape": "#1349"},
  "w150/x-layout-card-island-cardmod-light": {"region": "#1349"},
@@ -131,8 +130,6 @@
  "w324/t-todo-list-available-to-unavailable": {"ink": "#1425", "region": "#1425"},
  "w324/t-todo-list-unavailable-to-available": {"ink": "#1425", "region": "#1425"},
  "w324/thermostat": {"ink": "#1314"},
- "w324/x-census-button-card-icon-name-size": {"ink": "#1436"},
- "w324/x-census-markdown-titled-sections-full-width": {"ink": "#1437"},
  "w324/x-layout-card-tile-cardmod-dark": {"ink": "#1342", "region": "#1342", "shape": "#1342", "text-cut": "#1342"},
  "w324/x-layout-card-tile-cardmod-glass": {"ink": "#1342", "region": "#1342", "shape": "#1342", "text-cut": "#1342"},
  "w324/x-layout-card-tile-cardmod-light": {"ink": "#1342", "region": "#1342", "shape": "#1342", "text-cut": "#1342"},
@@ -170,7 +167,6 @@
  "w498/thermostat": {"ink": "#1314"},
  "w498/weather-forecast": {"shape": "#1177"},
  "w498/x-census-apexcharts-card-statistics-mean-column": {"ink": "#1431", "region": "#1431", "shape": "#1431"},
- "w498/x-census-markdown-titled-sections-full-width": {"ink": "#1437"},
  "w672/history-graph-climate": {"region": "#1306"},
  "w672/m-entity-light-unavailable": {"ink": "#1344"},
  "w672/m-media-control-media-player-playing": {"ink": "#1332", "region": "#1332", "shape": "#1332"},
@@ -198,7 +194,5 @@
  "w672/t-thermostat-removed-to-added": {"ink": "#1425", "region": "#1425", "shape": "#1425"},
  "w672/t-todo-list-available-to-unavailable": {"ink": "#1425", "region": "#1425"},
  "w672/t-todo-list-unavailable-to-available": {"ink": "#1425", "region": "#1425"},
- "w672/thermostat": {"ink": "#1314"},
- "w672/x-census-button-card-icon-name-size": {"ink": "#1436"},
- "w672/x-census-markdown-titled-sections-full-width": {"ink": "#1437"}
+ "w672/thermostat": {"ink": "#1314"}
 }

@@ -380,9 +380,19 @@ class CssLineBoxSpan(
      */
     val exactHeight: Float? get() = if (cumulative) laidOut else null
 
+    /**
+     * An inline box on the first line only, beside the text's: a list item's outside marker, which GeckoView lays out
+     * on its item's first line (`nsLineLayout::AddMarkerFrame`), in its own font ([MdListSymbol.markerRun]).
+     */
+    var firstLine: Run? = null
+
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         var above = strut.above
         var below = strut.below
+        firstLine?.takeIf { start == 0 }?.let {
+            above = max(above, it.above)
+            below = max(below, it.below)
+        }
         var topAligned = 0f
         for (r in runs) {
             if (r.end <= start || r.start >= end) continue
@@ -1131,6 +1141,9 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val block = MdTreeCompare.nodeAt(root, rec.blockPath)?.style ?: return false
             val fresh = inlineView(newNodes, block) as? TextView ?: return false
             if (fresh.tag == IMAGE_TAG) return false
+            // A list item's marker box ([listItem]) stays on the new text's first line.
+            fun span(t: CharSequence) = (t as? Spanned)?.getSpans(0, t.length, CssLineBoxSpan::class.java)?.firstOrNull()
+            span(old.text)?.firstLine?.let { marker -> span(fresh.text)?.firstLine = marker }
             updates += old to fresh.text
         }
         for ((view, text) in updates) view.text = text
@@ -1300,6 +1313,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
             val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
             frame.addView(symbol, FrameLayout.LayoutParams(symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = -symbol.boxWidth })
+            // The marker's inline box sits on the item's first line, which it can make taller.
+            firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s)
@@ -1312,6 +1327,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             })
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    /**
+     * The line boxes of the first line in [box], where a list item's marker goes: its first text, or the first text of
+     * the block boxes it starts with (a loose item's `<p>`). Null when it starts with anything else (a table, an image).
+     */
+    private fun firstLineSpan(box: View): CssLineBoxSpan? = when (box) {
+        is TextView -> (box.text as? Spanned)?.getSpans(0, box.text.length, CssLineBoxSpan::class.java)?.firstOrNull()
+        is MdBox -> (0 until box.childCount).map { box.getChildAt(it) }.firstOrNull { it.visibility != View.GONE }?.let { firstLineSpan(it) }
+        else -> null
     }
 
     /** A `<table>`: rows from its sections (or itself), each cell a block box. */
@@ -1795,11 +1820,38 @@ class MdListSymbol(
         return null
     }
 
-    private companion object {
+    companion object {
         /** `-moz-bullet-font`'s units per em, its marker glyphs' advance and its space's. */
-        const val UNITS_PER_EM = 1024f
-        const val GLYPH_ADVANCE = 574f
-        const val SPACE_ADVANCE = 410f
+        private const val UNITS_PER_EM = 1024f
+        private const val GLYPH_ADVANCE = 574f
+        private const val SPACE_ADVANCE = 410f
+
+        /**
+         * `-moz-bullet-font`'s vertical metrics (GeckoView 159's html.css, read 2026-12-03): hhea ascent 819 and descent
+         * 41, OS/2 typo 819 / 41 with a 100 line gap, no USE_TYPO_METRICS. Roboto reaches far lower (500 of 2048) and a
+         * little higher, so on a 22.4 px line the marker's box rises over the text's.
+         */
+        private const val ASCENT = 819f
+        private const val DESCENT = 41f
+        private const val TYPO_LINE = 960f
+
+        /**
+         * The marker's inline box on its item's first line, in device px. GeckoView lays an outside marker out on that
+         * line (`nsLineLayout::AddMarkerFrame`) as an inline box of `-moz-bullet-font` at the item's font size
+         * ([textSizePx]) and line height ([lineHeightPx], or `normal` when null: the font's own typo line): its
+         * ascent and descent rounded out to whole device px as FreeType gives them, the leading split evenly around
+         * them. For HA's 14 px text on its 22.4 px line at 1.5x that's 17 + 1 px of glyph in 33.6, reaching 24.8 px
+         * over the baseline where Roboto's 20 + 6 reach 23.8: every item's first line is 34.6 px, not 33.6, and its
+         * text a px lower (x-census-markdown-titled-sections-full-width on the device, #1437).
+         */
+        fun markerRun(textSizePx: Float, lineHeightPx: Float?): CssLineBoxSpan.Run {
+            fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f)
+            val a = out(ASCENT * textSizePx / UNITS_PER_EM)
+            val d = out(DESCENT * textSizePx / UNITS_PER_EM)
+            val line = lineHeightPx ?: kotlin.math.floor(max(TYPO_LINE * textSizePx / UNITS_PER_EM, a + d) + 0.5f)
+            val above = a + (line - a - d) / 2f
+            return CssLineBoxSpan.Run(0, 0, above, line - above)
+        }
     }
 }
 
