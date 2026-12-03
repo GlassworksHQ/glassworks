@@ -85,6 +85,7 @@ LOADER_ADB_SECURE=${1:-0}
 FIRSTBOOT_OLD_MARK=${2:-}
 FIRSTBOOT_REAUTH_ADB=${3:-0}
 FIRSTBOOT_USB_BOUNCE=${4:-0}
+FIRSTBOOT_REPLACE_MTP=${5:-0}
 EOF
 }
 
@@ -93,7 +94,7 @@ echo "# shell: $SH"
 # --- 1. glassworks_loader.sh ---------------------------------------------------------------------
 fresh
 cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
-"$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
+GW_KMSG="$T/kmsg" "$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
 eq "loader: exits 2 without glassworks_frame.sh" "$?" 2
 
 write_frame_conf 1
@@ -176,23 +177,29 @@ GW_BOOT="$T/boot" GWF_ROOT="$T/fb" GWF_ADB_KEYS="$T/adb/adb_keys" GWF_KMSG="$T/k
 eq "firstboot: skips when FIRSTBOOT_OLD_MARK exists" "$(cat "$T/settings.log" 2>/dev/null || true)" ""
 
 rm -f "$T/old/.firstboot-done"
+setp persist.sys.usb.config mtp
+cat >> "$T/boot/glassworks_frame.sh" <<'EOF'
+frame_firstboot_pre_adb() { echo "hook-reauth0" > "$T/pre-adb-hook"; }
+EOF
 GW_BOOT="$T/boot" GWF_ROOT="$T/fb" GWF_ADB_KEYS="$T/adb/adb_keys" GWF_KMSG="$T/kmsg" \
   "$SH" "$FA_DIR/glassworks_firstboot.sh" >/dev/null 2>&1
 eq "firstboot: authorizes installer key" "$(cat "$T/adb/adb_keys")" "QAAAAfirstbootkey host@test"
-eq "firstboot: enables usb adb config" "$(prop persist.sys.usb.config)" adb
+eq "firstboot (replace_mtp=0): preserves mtp as mtp,adb" "$(prop persist.sys.usb.config)" "mtp,adb"
+eq "firstboot (reauth=0): runs frame_firstboot_pre_adb on first boot when app missing" "$(cat "$T/pre-adb-hook")" hook-reauth0
 has "firstboot: enables adb_enabled" "$(cat "$T/settings.log")" "put global adb_enabled 1"
 has "firstboot: turns Wi-Fi on" "$(cat "$T/svc.log")" "wifi enable"
 eq "firstboot: writes .firstboot-done" "$(test -f "$T/fb/.firstboot-done" && echo yes)" yes
 
-: > "$T/settings.log"
+: > "$T/settings.log"; rm -f "$T/pre-adb-hook"
 GW_BOOT="$T/boot" GWF_ROOT="$T/fb" GWF_ADB_KEYS="$T/adb/adb_keys" GWF_KMSG="$T/kmsg" \
   "$SH" "$FA_DIR/glassworks_firstboot.sh" >/dev/null 2>&1
 eq "firstboot (reauth=0): runs only once" "$(cat "$T/settings.log")" ""
+eq "firstboot (reauth=0): does not re-run hook on subsequent boots" "$(test -e "$T/pre-adb-hook" && echo yes || echo no)" no
 rm -rf "$T"
 
-# Re-auth mode with frame_firstboot_pre_adb hook and USB bounce
+# Re-auth mode with frame_firstboot_pre_adb hook, FIRSTBOOT_REPLACE_MTP=1, and USB bounce
 fresh
-write_frame_conf 0 "" 1 1
+write_frame_conf 0 "" 1 1 1
 cat >> "$T/boot/glassworks_frame.sh" <<'EOF'
 frame_firstboot_pre_adb() { echo "hook-ran" > "$T/pre-adb-hook"; }
 EOF

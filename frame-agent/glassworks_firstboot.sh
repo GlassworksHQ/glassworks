@@ -10,6 +10,7 @@
 #   FIRSTBOOT_OLD_MARK     optional legacy marker path (if present, provisioning already ran and exits 0)
 #   FIRSTBOOT_REAUTH_ADB   1: re-authorize ADB keys and enable USB ADB when the boot image carries a new key or
 #                          the kiosk app is not installed yet (e.g. re-install after Undo); 0 (default): once
+#   FIRSTBOOT_REPLACE_MTP  1: replace plain mtp in persist.sys.usb.config with adb; 0 (default): append adb (mtp,adb)
 #   FIRSTBOOT_USB_BOUNCE   1: if sys.usb.config still omits adb after adb_enabled=1, bounce through none -> persist
 #   frame_firstboot_pre_adb()  optional hook called before enabling ADB when the kiosk app is not installed yet
 BOOT=${GW_BOOT:-${0%/*}}
@@ -22,6 +23,7 @@ log() { echo "glassworks_firstboot: $*" > "${GWF_KMSG:-/dev/kmsg}" 2>/dev/null; 
 PKG=""
 FIRSTBOOT_OLD_MARK=""
 FIRSTBOOT_REAUTH_ADB=0
+FIRSTBOOT_REPLACE_MTP=0
 FIRSTBOOT_USB_BOUNCE=0
 if [ -n "${GW_FRAME_CONF:-}" ] && [ -f "$GW_FRAME_CONF" ]; then
   # shellcheck disable=SC1090
@@ -55,6 +57,9 @@ if [ -s "$KEYS" ]; then
     if [ ! -e "$MARK" ] || [ -n "$app_missing" ] || [ "$key_hash" != "$prev_hash" ]; then do_adb=1; fi
   else
     do_adb=1
+    if command -v frame_firstboot_pre_adb >/dev/null 2>&1; then
+      if [ -z "$PKG" ] || ! pm path "$PKG" >/dev/null 2>&1; then app_missing=1; fi
+    fi
   fi
   if [ "$do_adb" = 1 ]; then
     mkdir -p "${ADB_KEYS%/*}"
@@ -71,7 +76,10 @@ if [ -s "$KEYS" ]; then
     cfg=$(getprop persist.sys.usb.config)
     case ",$cfg," in
       *,adb,*) ;;
-      ,,|,none,|,mtp,) setprop persist.sys.usb.config adb ;;
+      ,,|,none,) setprop persist.sys.usb.config adb ;;
+      ,mtp,)
+        if [ "$FIRSTBOOT_REPLACE_MTP" = 1 ]; then setprop persist.sys.usb.config adb
+        else setprop persist.sys.usb.config "$cfg,adb"; fi ;;
       *) setprop persist.sys.usb.config "$cfg,adb" ;;
     esac
     settings put global adb_enabled 1

@@ -11,6 +11,7 @@ ONESHOT_SLOTS="firstboot update"
 # Stock Blake build.prop sets ro.adb.secure=0: seed the installer's key and enforce ro.adb.secure=1 at boot.
 LOADER_ADB_SECURE=1
 FIRSTBOOT_REAUTH_ADB=1
+FIRSTBOOT_REPLACE_MTP=1
 FIRSTBOOT_USB_BOUNCE=1
 
 # Shelly's stock launcher (cloud.shelly.stargate) calls Settings.Global.putInt("adb_enabled", 0) on

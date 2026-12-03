@@ -55,7 +55,7 @@ This folder holds the shared POSIX and Android `mksh` implementation of those se
 | [`glassworks_firstboot.sh`](glassworks_firstboot.sh) | First-boot provisioning (`glassworks_firstboot` slot). Authorizes the installer's baked ADB public key, enables USB ADB and Wi-Fi on a fresh panel, and optionally invokes a frame hook before enabling ADB. |
 | [`make-bundle.py`](make-bundle.py) | Signed frame-bundle packer and Ed25519 signer (OpenSSL 3). Writes `manifest` and `manifest.sig` in the format `glassworks_loader.sh` verifies. |
 | [`verify/`](verify/build.sh) | Static musl C verifier (`glassworks_verify.c`, Monocypher 4.0.3 Ed25519 + TOCTOU-safe `openat(O_NOFOLLOW)` `--copy`/`--move`) and reproducible multi-arch Docker builder (`armhf` and `aarch64`). |
-| [`test/`](test/run.sh) | Shared off-device POSIX/mksh test suite covering the loader, updater, first-boot provisioning, and every shared capability in `glassworks_agent_lib.sh`. |
+| [`test/`](test/run.sh) | Shared off-device POSIX/mksh test suite covering the loader, updater, first-boot provisioning, `GW_DEV` override precedence, time zone, captive portal IPv6 NAT detection, RRO overlays, and `take_app_file`. Bluetooth MAC publishing (`bt_publish`) and USB ADB approval/removal flows are covered by the per-frame root test suites below. |
 
 ## Shared capabilities
 
@@ -85,6 +85,7 @@ Every rooted frame ships a small `glassworks_frame.sh` next to the shared script
 | `LOADER_ADB_SECURE` | No | `0` | Set to `1` on boards with stock `ro.adb.secure=0` to seed installer keys and enforce `ro.adb.secure=1` via `resetprop` before `adbd` starts. |
 | `FIRSTBOOT_OLD_MARK` | No | *(empty)* | Optional legacy first-boot marker path; if present, first-boot provisioning skips cleanly. |
 | `FIRSTBOOT_REAUTH_ADB` | No | `0` | Set to `1` to re-authorize ADB keys when the boot image carries a new installer key or the Glassworks app is not installed yet. |
+| `FIRSTBOOT_REPLACE_MTP` | No | `0` | Set to `1` to replace plain `mtp` in `persist.sys.usb.config` with `adb`; when `0`, appends `,adb` (`mtp,adb`) to preserve MTP. |
 | `FIRSTBOOT_USB_BOUNCE` | No | `0` | Set to `1` to bounce `sys.usb.config` through `none` when `adb` is not active after setting `adb_enabled=1`. |
 | `frame_firstboot_pre_adb()` | No | *(unset)* | Optional shell function invoked during first-boot provisioning before enabling ADB while the Glassworks app is not yet installed (for example, stopping a vendor launcher that disables USB debugging). |
 
@@ -92,9 +93,9 @@ Every rooted frame ships a small `glassworks_frame.sh` next to the shared script
 
 1. Read [the frame agent contract](../docs/frame-agent.md) and declare your frame's capabilities under `agent.capabilities` in `frames/<id>/design/frame.json`.
 2. Create `frames/<id>/tools/root/glassworks_frame.sh` with the frame's `FRAME_ID`, `BOOT_FRAME_VERSION`, `PKG`, `ACTIVITY`, and any optional flags or hooks.
-3. Create `frames/<id>/tools/root/glassworks.rc` defining the `init` service slots (`glassworks_agent`, `glassworks_firstboot`, `glassworks_update`, `glassworks_bundle`, plus any board-specific slots) pointing at `${MAGISKTMP}/glassworks_loader.sh`.
+3. Create `frames/<id>/tools/root/glassworks.rc` defining the `init` service slots (`glassworks_agent`, `glassworks_firstboot`, `glassworks_update`, plus `glassworks_bundle` if the frame supports signed frame bundles and any board-specific slots) pointing at `${MAGISKTMP}/glassworks_loader.sh`.
 4. Create `frames/<id>/tools/root/glassworks_agent.sh`: set `CONTRACT`, `DIR`, `APP_DATA`, and any capability knobs (`OV_*`, `HN_*`, `TZ_*`), source `glassworks_agent_lib.sh`, start the shared loops you need (`tz_start`, `portal_start`, `ov_apply`, `adb_start`, etc.), and run your main loop with any board-specific hardware hooks.
-5. Build your Kiln ramdisk overlay with `frameAgentOverlay()` from `@glassworks/bootpatch` in `frames/<id>/installer/src/overlay.ts`, passing the shared assets from `kiln/scripts/stage-assets.mjs` plus your frame's `glassworks.rc`, `glassworks_frame.sh`, `glassworks_agent.sh`, and any board-specific extras.
+5. Build your Kiln ramdisk overlay with `frameAgentOverlay()` from `@glassworks/bootpatch` in `frames/<id>/installer/src/overlay.ts`, passing the shared assets from `kiln/scripts/stage-assets.mjs` plus your frame's `glassworks.rc`, `glassworks_frame.sh`, `glassworks_agent.sh`, and any board-specific extras. Frames that support signed frame bundles must also pass `verify` (`glassworks_verify`, built by `frame-agent/verify/build.sh`) and `bundlePub` (`glassworks_bundle.pub`); frames that only run boot-image services can omit both.
 6. Add off-device tests under `frames/<id>/tools/root/test/` and verify every boot and service change on real hardware before merging.
 
 See the two existing rooted frames for complete references:
@@ -110,7 +111,7 @@ All scripts target Android's `/system/bin/sh` (`mksh` with `toybox`) and avoid b
 frame-agent/test/run.sh
 ```
 
-Run the per-frame root suites as well when changing shared code:
+Run the per-frame root suites as well when changing shared code (the S1 verifier build and radio suite require host `docker`, OpenSSL 3, and `xxd`):
 
 ```sh
 frames/shelly-wall-display-xl/tools/root/test/run.sh

@@ -442,7 +442,7 @@ Glassworks names, run in the loader's `glassworks_agent` slot. What changes agai
 | `/data/s1kiosk-pub` (bundle state, Bluetooth address) | `/data/glassworks-pub` (`frame-bundle`, `bluetooth-address`) |
 | iptables chains `S1RADIO`, `S1PORTAL` | `GWRADIO`, `GWPORTAL` |
 | the hotspot name overlay from the radio bundle | from the frame bundle (`hotspot-name.apk` at its top level). The Magisk module keeps its id `s1kiosk_hotspot_name` and the overlay its package `sh.edm.s1kiosk.overlay.hotspotname`: a 0.4.3 helper made that module, and a second id would leave two |
-| developer override `$DIR/dev-override` + `$DIR/s1kiosk_radio.sh` | the loader's `/data/glassworks/dev/override` + `dev/agent.sh` |
+| developer override `$DIR/dev-override` + `$DIR/s1kiosk_radio.sh` | the loader's `/data/glassworks/dev/override` + `dev/agent.sh` + `dev/glassworks_agent_lib.sh` (stage `frame-agent/glassworks_agent_lib.sh` beside `dev/agent.sh` before enabling `dev/override`, so the override works even on a 1.0.0 boot image with no active frame bundle) |
 
 **Getting there over the air (#139 route 2).** On a 0.4.3 boot image, the radio bundle's helper starts the boot
 writer (`bootwriter/glassworks_bootwriter.sh`), which puts this loader into the panel's own boot image once and
