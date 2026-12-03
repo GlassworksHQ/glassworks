@@ -185,7 +185,7 @@ async function probeWizardRecipe(
           if (lock && /\.apk$/i.test(lock.url)) return STUB_RRO_APK;
           return elfStub(EM_ARM, `stub:${name}`);
         },
-        hasAsset: async (name: string) => branding && stagedNames.has(name),
+        hasAsset: async (name: string) => stagedNames.has(name),
         adbPublicKey: 'QAAAAtestkey test@kiln',
         branding,
         log: () => {},
@@ -235,13 +235,12 @@ export function frameUpdateProblems(input: FrameCheckInput): string[] {
       if (!stagedNames.has(asset)) out.push(`${id}: Kiln recipe uses '${asset}', which kiln/scripts/stage-assets.mjs does not stage`);
     }
     if (recipe.installAssets) {
-      const prefetched = new Set(recipe.installAssets);
+      const prefetched = new Set([...recipe.installAssets, ...(recipe.optionalInstallAssets ?? [])]);
       for (const asset of recipe.patchBootAssets) {
         if (!prefetched.has(asset)) out.push(`${id}: recipe.patchBoot() requests '${asset}', which is missing from recipe.fel.installAssets`);
       }
       const prefetchedBranded = new Set([
-        ...recipe.installAssets,
-        ...(recipe.optionalInstallAssets ?? []),
+        ...prefetched,
         ...(recipe.brandingAssets ?? []),
       ]);
       for (const asset of recipe.brandedPatchBootAssets ?? []) {
