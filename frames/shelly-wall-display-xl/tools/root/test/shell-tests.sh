@@ -231,6 +231,8 @@ fresh_update() {
   echo 10000 > "$T/pm/$PKG"; echo 10999 > "$T/pm-uid.$PKG"
   echo 1 > "$T/pm/com.example.other"
   printf 'apk bytes' > "$T/data/files/update/pending.apk"
+  # The compile after an update is off here: its own cases are the S1's (frames/aqara-s1-plus/tools/radio/test).
+  setp persist.glassworks.compile_after_update off
 }
 
 fresh_update

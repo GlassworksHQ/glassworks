@@ -132,6 +132,8 @@ rm -rf "$T"
 # --- 2. glassworks_update.sh ---------------------------------------------------------------------
 fresh
 write_frame_conf
+# The compile after an update is off here: its own cases are the S1's (frames/aqara-s1-plus/tools/radio/test).
+setp persist.glassworks.compile_after_update off
 mkdir -p "$T/data/files/update" "$T/stage"
 echo 100 > "$T/pm/com.example.panel"; echo 10999 > "$T/pm-uid.com.example.panel"
 printf 'apk-payload' > "$T/data/files/update/pending.apk"
