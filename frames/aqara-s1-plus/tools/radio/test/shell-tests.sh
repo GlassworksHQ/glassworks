@@ -2194,7 +2194,9 @@ b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
 for l in b.split("\n"):
     if l.startswith("entry " + sys.argv[2] + " "):
         m, x = l.split(" ")[2:4]; print(m, bytes.fromhex(x).decode() if x != "dir" else "dir")' "$1" "$2"; }
-entmode() { ent "$1" "$2" 2>/dev/null | head -1 | cut -d' ' -f1; }
+entmode() { python3 -c 'import sys
+b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
+print(next((l.split(" ")[2] for l in b.split("\n") if l.startswith("entry " + sys.argv[2] + " ")), ""))' "$1" "$2"; }   # binaries too
 kern() { sed -n 's/^kernel //p' "$1" | head -1; }
 BWD=/data/s1kiosk/radio/boot-writer; BDEV=$T/bootdev
 w "$T/bin/fake-reboot" <<'EOF'
@@ -2430,7 +2432,7 @@ bu_reset() { # a loader panel on frame 1.0.1: this image in boot, the bundle loa
   mkimg "$BDEV" "${1:-loader}"; cp "$BDEV" "$T/boot-before.img"
   mkdir -p "$CURB"; cp -r /pqfix/hybrid/frame-bundle/. "$CURB/"; rm -f "$CURB/manifest.pqsig"; chmod 700 "$CURB"   # today's loader drops it
   mkdir -p "$APP/files/boot-writer" "$APP/files/frame"; cp "$BW/magisk.apk" "$APP/files/boot-writer/magisk.apk"
-  cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"
+  rm -f "$APP/files/frame/manifest.pqsig"; cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"
   chown -R 10050:10050 "$APP/files/boot-writer" "$APP/files/frame"
   echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"; echo thread_router > "$T/props/persist.glassworks.radio_mode"
 }
@@ -2451,7 +2453,7 @@ skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh
 print("\n".join(l for l in b.split("\n") if not (l.startswith("entry ") and l.split(" ")[1] in skip)))' "$1"; }
 reason() { cut -d' ' -f3- /data/glassworks-pub/boot-writer 2>/dev/null; }
 
-bu_reset; burun
+bu_reset; burun; rec_=$(reason)
 check "a loader image: written, read back, restarted once" test "$(bwpub)/$(wc -l < /t/reboots 2>/dev/null)" = restarting/1
 check "...the hybrid verifier in, as patch-boot-magisk.sh adds it (0700)" \
   test "$(entmode "$BDEV" overlay.d/sbin/glassworks_verify)/$(entsha "$BDEV" overlay.d/sbin/glassworks_verify)" = "0700/$(sha256sum < "$PQV" | cut -d' ' -f1)"
@@ -2464,17 +2466,17 @@ check "...the loaded bundle's SLH-DSA signature carried into it, root 0600" \
 check "...so the new verifier passes the loaded bundle with the keyring, as the new loader will" \
   "$PQV" --hybrid /pqfix/keys "$CURB/manifest" "$CURB/manifest.sig" "$CURB/manifest.pqsig"
 # The restart, as far as the loader goes: the upgraded image's loader (with the keyring) loads the carried bundle
-rm -f "$TBL/glassworks_bundle.keys.off"; [ -e "$TBL/glassworks_bundle.keys" ] && mv "$TBL/glassworks_bundle.keys" "$TBL/glassworks_bundle.keys.off"
+rm -f "$TBL/glassworks_bundle.keys.off"; [ -e "$TBL/glassworks_bundle.keys" ] && /bin/mv "$TBL/glassworks_bundle.keys" "$TBL/glassworks_bundle.keys.off"
 cp /pqfix/keys "$TBL/glassworks_bundle.keys"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
 check "...and the hybrid loader loads it at boot, not the boot copies" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
-mv "$CURB/manifest.pqsig" "$T/carried.pqsig"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
+/bin/mv "$CURB/manifest.pqsig" "$T/carried.pqsig"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
 check "...where without the carried signature it would have refused it" has "$(prop sys.glassworks.bundle.state)" "bad"
-mv "$T/carried.pqsig" "$CURB/manifest.pqsig"; rm -f "$TBL/glassworks_bundle.keys" "$T"/props/ro.glassworks.* "$T"/props/sys.glassworks.bundle.*
-[ -e "$TBL/glassworks_bundle.keys.off" ] && mv "$TBL/glassworks_bundle.keys.off" "$TBL/glassworks_bundle.keys"
+/bin/mv "$T/carried.pqsig" "$CURB/manifest.pqsig"; rm -f "$TBL/glassworks_bundle.keys" "$T"/props/ro.glassworks.* "$T"/props/sys.glassworks.bundle.*
+[ -e "$TBL/glassworks_bundle.keys.off" ] && /bin/mv "$TBL/glassworks_bundle.keys.off" "$TBL/glassworks_bundle.keys"
 echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"
 check "...the backup is the loader image as it was" cmp -s "$BUD/backup.img" "$T/boot-before.img"
 check "...the state says restarting, with the frame's radio mode" test "$(cut -d' ' -f1,4,5 "$BUD/state")" = "restarting 1000001 thread_router"
-check "...and the record says what it wrote" has "$(reason)" "hybrid verifier and keyring are written"
+check "...and the record says what it wrote" has "$rec_" "hybrid verifier and keyring are written"
 mkdir -p "$T/tbk"; cp -r "$TB/." "$T/tbk/"; echo keyring > "$T/tbk/glassworks_bundle.keys"; after=$(sha256sum "$BDEV")
 burun GWB_BOOTFILES="$T/tbk"
 check "after the restart, an image with the keyring: the writer does nothing" test "$(wc -l < /t/reboots)/$(sha256sum "$BDEV")" = "1/$after"
