@@ -207,10 +207,32 @@ how likely the device is to work with Glassworks and which entry points to test 
     - **Actuators and wall hardware** (relays, wall switch inputs, bezel buttons, radios) belong in a
       dedicated pane module (`:pane-<id>`), off by default via `PaneSwitch` (`CONFIG`), never writing
       outputs on startup/shutdown — Home Assistant is the brain and decides every automation.
-    - **Frame agent (`tools/root/`):** implement `glassworks.rc`, `glassworks_loader.sh`,
-      `glassworks_agent.sh`, `glassworks_update.sh` (pinned to the frame's `applicationId`), and
-      `glassworks_firstboot.sh` against [docs/frame-agent.md](../frame-agent.md) and `FrameAgentContract`,
-      with fast off-device shell tests (`tools/root/test/run.sh`).
+    - **Frame agent (`tools/root/`):** reuse the shared `frame-agent/` core (`glassworks_loader.sh`,
+      `glassworks_agent_lib.sh`, `glassworks_update.sh`, `glassworks_firstboot.sh`) and provide thin
+      frame hooks in `frames/<id>/tools/root/` (`glassworks.rc`, `glassworks_frame.sh` declaring
+      `FRAME_ID=<id>` and semver `BOOT_FRAME_VERSION`, and `glassworks_agent.sh`) against
+      [docs/frame-agent.md](../frame-agent.md) and `FrameAgentContract`, with fast off-device shell
+      tests (`tools/root/test/run.sh`).
+    - **Signed OTA frame updates (`frame-bundle`):** wire the entire chain atomically — never ship
+      `glassworks_bundle` or `"frame-bundle"` half-wired. CI enforces all layers together
+      (`tools/release/test/test_release_plan.py`, `kiln/apps/kiln/test/frame-updates-contract.test.ts`,
+      `FrameAgentGateTest`, and `DeviceFrameTest`):
+      - **Verifier & keyring:** build or reuse the arch-matching hybrid verifier (`glassworks_verify-pq-<arch>`
+        from `frame-agent/verify/build.sh --pq --arch <arch>`), pin it in `kiln/assets.lock.json`
+        (`blobs/verify/v*`), and stage both the verifier and `frame-agent/glassworks_bundle.keys` in
+        `kiln/scripts/stage-assets.mjs`.
+      - **Root loader:** declare `service glassworks_bundle ... glassworks_loader.sh install` in
+        `tools/root/glassworks.rc` and `FRAME_ID=<id>` + `BOOT_FRAME_VERSION=0.1.0` (bump when breaking
+        boot-image requirements change) in `tools/root/glassworks_frame.sh`.
+      - **Release line & packager:** add `release.frame` (`bundle: "signed"`,
+        `keyring: "frame-agent/glassworks_bundle.keys"`, executable `tools/root/frame-bundle.sh`, and
+        `FRAME-CHANGELOG.md`) to `design/frame.json` alongside `"frame-bundle"` in `agent.capabilities`.
+      - **App side:** override `Frame.frameRelease` on the frame class (or `DeviceFrame.release` for a
+        `device` frame) so Home Assistant gets the Frame update entity and install guidance. If earlier
+        boot images shipped without the verifier, gate OTA eligibility on a minimum `BOOT_FRAME_VERSION`.
+      - **Kiln overlay:** request the pinned verifier and `bundle-keys` in `recipe.patchBoot()` (and
+        `recipe.fel.installAssets` when prefetching) and pass them to `frameAgentOverlay()`, which
+        refuses to assemble a bundle-installing boot image without a hybrid verifier and keyring.
     - **Lock down stock ADB and wire USB computer management.** Never leave vendor debug backdoors open
       after installing Glassworks:
       - Check `/system/system/build.prop` and `/system/system/etc/init/hw/init.rc` (plus `/vendor/etc/init/`)
@@ -232,10 +254,14 @@ how likely the device is to work with Glassworks and which entry points to test 
     - `logcat` for zero crashes (`FATAL EXCEPTION = 0`) and clean `KioskService` startup. Watch out for
       boards whose external-camera HAL advertises `FEATURE_CAMERA_ANY` despite having no camera (gate
       `FOREGROUND_SERVICE_TYPE_CAMERA` on `Capability.CAMERA in frame.provides`).
-    - Every `glassworks` property (`ro.glassworks.frame.id`, `sys.glassworks.agent.version`,
-      `sys.glassworks.update.version`, `sys.glassworks.hotspot_name.status=glassworks`,
-      `sys.glassworks.portal.status=off`, `sys.glassworks.adb.auth=on`, `sys.glassworks.adb.status=ok`),
-      plus `ro.adb.secure=1`, `service.adb.tcp.port=-1`, and `ss -tln` showing no listener on port `5555`.
+    - Every `glassworks` property (`ro.glassworks.frame.id`, `ro.glassworks.frame.version`,
+      `sys.glassworks.agent.version`, `sys.glassworks.update.version`,
+      `sys.glassworks.hotspot_name.status=glassworks`, `sys.glassworks.portal.status=off`,
+      `sys.glassworks.adb.auth=on`, `sys.glassworks.adb.status=ok`), plus `ro.adb.secure=1`,
+      `service.adb.tcp.port=-1`, and `ss -tln` showing no listener on port `5555`. Confirm
+      `${MAGISKTMP}/glassworks_verify --hybrid` executes on the panel's ABI, and test a full signed
+      frame-bundle install (`frame-bundle.sh` → stage → `ctl.start glassworks_bundle` → reboot →
+      verify `ro.glassworks.frame.version` updates and bad signatures fail closed).
       Watch out for vendor kernels built without `CONFIG_IP6_NF_NAT` (skip `ip6tables -t nat` when
       `/proc/net/ip6_tables_names` omits `nat`).
     - Exact `HOME` component printed by `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`
@@ -259,13 +285,15 @@ how likely the device is to work with Glassworks and which entry points to test 
       poisoning, and a `Fake*Device` simulator.
     - Keep all device specifics in `frames/<id>/design/{installer,recovery}.json` and `frames/<id>/installer/`:
       exact GPT layout checks, backup-before-write + double-read of `boot`, read-back verification of every
-      written sector, Copy-B non-write guarantee, `XL_OVERLAY` contract matching `tools/root/` byte-for-byte
-      (including baking `ctx.adbPublicKey` into `overlay.d/sbin/glassworks_adb_keys`),
+      written sector, Copy-B non-write guarantee, `frameAgentOverlay()` contract matching `tools/root/`
+      byte-for-byte (including baking `ctx.adbPublicKey` into `overlay.d/sbin/glassworks_adb_keys`, plus
+      the arch-matching hybrid verifier pinned in `kiln/assets.lock.json` and `frame-agent/glassworks_bundle.keys`
+      staged in `kiln/scripts/stage-assets.mjs`),
       provisioning (`pm disable-user`, `dpm set-device-owner` on Android 11+, verified `HOME` alias, real
       USB product string in ADB picker prompts, `recoveryNote` for cable/power quirks), and reversible undo.
     - Implement the frame's Kiln contract driver (`kiln/apps/kiln/test/contract/<frame>.ts`) and make all
       10 contract cases pass (clean, auth refused, USB drop, reload in every step, stalled download,
-      no-touch) with zero expected failures.
+      no-touch) with zero expected failures, alongside `kiln/apps/kiln/test/frame-updates-contract.test.ts`.
 15. **Run a full end-to-end browser install and undo on a real panel from factory state.**
     Stage the frame's assets in `kiln/assets.lock.json`, restore the panel to stock, run the browser
     installer end-to-end with no manual commands, verify undo returns the panel to stock, and only then
@@ -281,8 +309,8 @@ review small, testable, and independently verifiable:
 |---|---|---|---|
 | **PR 1 — Foundation, transport, design & research** | `main` | Reusable transport / bootpatch extensions (e.g. `arm64-v8a`, `@glassworks/rockusb`), `design/frame.json`, 3D frame-card parts & render, site banners, Day-1 hardware research notes, read-only recon scripts | Workspace tests + typecheck + site build + doc/status checks + offline check against real dump |
 | **PR 2 — Early splash & boot branding** | PR 1 | Early bootloader splash replacement (e.g. `RSCE` container in `@glassworks/bootpatch`), `branding/boot/` target, splash research note | `bootpatch` tests + `branding/boot/test` + live splash boot verified on panel |
-| **PR 3 — App, hardware panes, sensors, frame agent & RROs** | PR 2 | `frames/<id>/android`, `frames/<id>/panes/*`, `Capability` additions, `tools/root/` services + RRO overlays + shell tests, `docs/frame-agent.md` updates | Gradle unit tests + root shell tests + **two-boot live silicon verification** + live screenshot attached |
-| **PR 4 — Kiln browser installer** | PR 3 | Frame-neutral transport hooks in `@glassworks/kiln-core`, `design/{installer,recovery}.json`, `frames/<id>/installer/`, Kiln contract driver | Installer unit tests + full Kiln contract suite (10/10) + `frame-neutral` + typecheck + Next.js build (+ real-panel browser run before merge) |
+| **PR 3 — App, hardware panes, sensors, frame agent & RROs** | PR 2 | `frames/<id>/android`, `frames/<id>/panes/*`, `Capability` additions, `tools/root/` services + RRO overlays + shell tests, `docs/frame-agent.md` updates (defer `frame-bundle` until PR 4 if the Kiln recipe isn't in PR 3 yet) | Gradle unit tests + `FrameAgentGateTest` + root shell tests + **two-boot live silicon verification** + live screenshot attached |
+| **PR 4 — Kiln browser installer & OTA frame updates** | PR 3 | Frame-neutral transport hooks in `@glassworks/kiln-core`, `design/{installer,recovery}.json`, `frames/<id>/installer/`, Kiln contract driver, plus atomic `frame-bundle` wiring (`release.frame`, `frame-bundle.sh`, `FRAME-CHANGELOG.md`, `Frame.frameRelease`, pinned hybrid verifier & keyring in `assets.lock.json` / `stage-assets.mjs`) | Installer unit tests + full Kiln contract suite (10/10) + `frame-updates-contract` + `test_release_plan` + `frame-neutral` + typecheck + Next.js build (+ real-panel browser & signed-bundle run before merge) |
 
 Any shared core UX polish you discover while testing on the new panel (such as onboarding copy or shared
 overlay tweaks) should go in its own small PR directly against `main` rather than riding inside the frame
@@ -415,4 +443,5 @@ Fill this in as the new frame's `research/hardware.md` before writing frame code
 | Vendor daemons that fight a kiosk | `ha_master`, system manager DND rule, Wi-Fi watchdog | `cloud.shelly.stargate` (floating pill & Home chooser), `cloud.shelly.placeholder` |
 | Peripherals | Wall base over `/dev/ttyS3` | Latching mains relay (`strelay/relay1`), SW input (`event5`), 4 bezel buttons (`event3`) + LEDs |
 | Stock ADB posture & hardening | `ro.adb.secure=1` (`adbd` module + `glassworks_adb_keys` + Manage → Security) | Stock `ro.adb.secure=0` + `tcp:5555`; closed `tcp:5555`, enforced `ro.adb.secure=1` via `resetprop` + `glassworks_adb_keys` + `AgentAdbComputers` |
+| OTA frame updates (`frame-bundle`) | Hybrid verifier (`glassworks_verify-pq-armhf`) + `glassworks_bundle.keys` + `glassworks_bundle.pub`, `tools/radio/frame-bundle.sh`, `AqaraS1Plus.frameRelease` | Hybrid verifier (`glassworks_verify-pq-aarch64`) + `glassworks_bundle.keys`, `tools/root/frame-bundle.sh`, `ShellyXlFrame.frameRelease` (OTA gated on `>= 0.2.0`) |
 | Undo path | Flash stock `boot` and `vbmeta` from backup | Flash stock `boot` and restore stock `uboot` Copy A from backup; re-enable Stargate |
