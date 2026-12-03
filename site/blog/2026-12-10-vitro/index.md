@@ -3,7 +3,7 @@ title: "We broke our benchmark… Introducing Vitro"
 date: 2026-12-10
 author: "Eduardo"
 summary: "We built Clarity to grade wall panels honestly, and our own flagship light switch scored a D. Then we deleted the browser and maxed out our own benchmark on the exact same hardware."
-cover_alt: "Drop the browser. Keep your dashboard. The Vitro mark and four native Home Assistant cards, above a bar showing 954 MB total app RAM (all processes) on the Aqara S1 Plus web engine against 0 browser processes with Vitro."
+cover_alt: "The Vitro app icon glowing sky to violet above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a dimmed dark mosaic of real Home Assistant dashboard cards."
 draft: true
 ---
 
@@ -33,6 +33,8 @@ That honest **D** forced the only question that mattered: was the hardware reall
 In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already built. No browser process, no custom Home Assistant integration, and no rebuilding your screens in someone else's editor.
 
 On the exact same Aqara S1 Plus and the exact same benchmark, Vitro did not just lift the panel a letter grade. It maxed out Clarity's grading scale, moving the S1 Plus from **D** to **A+ premium**, opening that 120-card heavy view in **0.36 seconds** (~100× faster) and scrolling it at **57.8 frames per second** with four live WebRTC cameras running.
+
+Before getting into how it works, see if you can tell which renders below come from Home Assistant's browser and which ones come from native Android:
 
 ## No more choosing between fast and yours
 
