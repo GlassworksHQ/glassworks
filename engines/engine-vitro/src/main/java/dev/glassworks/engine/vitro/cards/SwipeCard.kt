@@ -1,9 +1,8 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from weather-card (bramkragten/weather-card, tag v1.5.0, Copyright (c) 2019 Bram Kragten) and swipe-card
- * (bramkragten/swipe-card, tag v5.0.0, MIT) with Swiper 6's pagination (MIT, Copyright (c) Vladimir Kharlampidi).
- * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
- * Changes: rewritten in Kotlin for Vitro's native views; HA's error card added. */
+ * Ported from swipe-card (bramkragten/swipe-card, tag v5.0.0, MIT) with Swiper 6's pagination (MIT, Copyright (c)
+ * Vladimir Kharlampidi). The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
+ * Changes: rewritten in Kotlin for Vitro's native views. */
 
 package dev.glassworks.engine.vitro.cards
 
