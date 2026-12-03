@@ -1,7 +1,9 @@
 # Frame configuration and hooks for Shelly Wall Display XL, sourced by frame-agent scripts
 # (glassworks_loader.sh, glassworks_update.sh, glassworks_firstboot.sh).
 FRAME_ID=shelly-wall-display-xl
-BOOT_FRAME_VERSION=0.1.0
+# 0.2.0: first XL boot image shipping glassworks_verify and glassworks_bundle.keys (#1432).
+# ShellyXlFrame.MIN_OTA_FRAME_VERSION treats earlier 0.1.0 boot stamps as needing a fresh Kiln boot patch.
+BOOT_FRAME_VERSION=0.2.0
 PKG=dev.glassworks.shelly_xl
 ACTIVITY=$PKG/dev.glassworks.shellyxl.Launcher
 # The XL keeps its boot animation on /odm (read from the stock odm image, 2026-11-30).

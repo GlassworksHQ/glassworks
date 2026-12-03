@@ -70,5 +70,36 @@ check "...and manifest.sig alone passes an Ed25519-only loader's check" "$V" edA
 check "without PQ_KEY the zip has no manifest.pqsig, as before" env SOURCE_DATE_EPOCH=0 "$FB" 3.0.0 edA.pem rel2 radio sisdk edA.pub
 check "..." python3 -c 'import sys, zipfile; n = zipfile.ZipFile(sys.argv[1]).namelist(); sys.exit(not ("manifest.sig" in n and "manifest.pqsig" not in n))' rel2/frame-bundle-aqara-s1-plus-3.0.0.zip
 
+echo "--- Shelly XL frame-bundle.sh and hybrid loader"
+mkdir -p xlov
+printf HN > xlov/hotspot-name.apk; printf BS > xlov/boot-strings.apk
+XLB=$R/frames/shelly-wall-display-xl/tools/root/frame-bundle.sh
+check "XL frame-bundle.sh refuses to sign without PQ_KEY" \
+  not env KEYRING=ringA OVERLAYS_DIR="$T/xlov" SOURCE_DATE_EPOCH=0 "$XLB" 0.2.0 edA.pem xl0
+check "XL frame-bundle.sh builds a hybrid zip (including with release.yml's empty 6th arg)" \
+  env PQ_KEY=pqA.pem KEYRING=ringA OVERLAYS_DIR="$T/xlov" SOURCE_DATE_EPOCH=0 "$XLB" 0.2.0 edA.pem xl1 radio sisdk ""
+XLZ=xl1/frame-bundle-shelly-wall-display-xl-0.2.0.zip
+python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$XLZ" xlx 2>/dev/null
+check "...XL zip carries manifest.pqsig and both overlays" test -s xlx/manifest.pqsig -a -s xlx/hotspot-name.apk -a -s xlx/boot-strings.apk
+check "...and passes the hybrid verifier" "$V" --hybrid ringA xlx/manifest xlx/manifest.sig xlx/manifest.pqsig
+check "...and passes against a keyring whose matching pair is on line 2" "$V" --hybrid ringBA xlx/manifest xlx/manifest.sig xlx/manifest.pqsig
+# Loader check with XL's real glassworks_frame.sh + keyring (no glassworks_bundle.pub)
+mkdir -p xlboot xlroot
+cp "$R/frame-agent/glassworks_loader.sh" xlboot/glassworks_loader.sh
+cp "$R/frames/shelly-wall-display-xl/tools/root/glassworks_frame.sh" xlboot/glassworks_frame.sh
+cp "$V" xlboot/glassworks_verify
+cp ringA xlboot/glassworks_bundle.keys
+chmod 0755 xlboot/glassworks_loader.sh xlboot/glassworks_verify
+check "XL hybrid loader accepts the signed XL bundle" \
+  env GW_ROOT="$T/xlroot" GW_SH=/bin/sh sh xlboot/glassworks_loader.sh check "$T/xlx"
+cp -r xlx xlx_nopq; rm -f xlx_nopq/manifest.pqsig
+check "...refuses an Ed25519-only XL bundle (no manifest.pqsig)" \
+  not env GW_ROOT="$T/xlroot" GW_SH=/bin/sh sh xlboot/glassworks_loader.sh check "$T/xlx_nopq"
+cp -r xlx xlx_badpq; cp h2/frame-bundle/manifest.pqsig xlx_badpq/manifest.pqsig
+check "...refuses a mismatched SLH-DSA signature" \
+  not env GW_ROOT="$T/xlroot" GW_SH=/bin/sh sh xlboot/glassworks_loader.sh check "$T/xlx_badpq"
+check "...refuses an S1-framed hybrid bundle on XL" \
+  not env GW_ROOT="$T/xlroot" GW_SH=/bin/sh sh xlboot/glassworks_loader.sh check "$T/relx"
+
 echo "hybrid signing: $pass passed, $failed failed"
 [ "$failed" = 0 ]
