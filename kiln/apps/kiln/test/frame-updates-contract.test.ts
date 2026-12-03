@@ -26,7 +26,7 @@ interface RecipeProbe {
   patchBootAssets: string[];
   /** Assets declared in recipe.fel.installAssets, if the recipe prefetches them before writing. */
   installAssets?: string[];
-  /** Every asset declared across recipe.fel.* (loader, installAssets, optionalInstallAssets, brandingAssets). */
+  /** Assets declared in recipe.fel.loader, installAssets, and brandingAssets; excludes optionalInstallAssets. */
   declaredAssets: string[];
   /** Non-null if overlay assembly threw (e.g. frameAgentOverlay refusing a missing verifier/key). */
   overlayError?: string;
@@ -120,11 +120,28 @@ function zipStored(files: Record<string, Uint8Array>): Uint8Array {
   return out;
 }
 
+const EM_ARM = 0x28;
+const EM_AARCH64 = 0xb7;
+
+/** Minimal little-endian ELF header with the right e_machine so architecture-specific overlay checks pass. */
+function elfStub(machine: number, tail = ''): Uint8Array {
+  const extra = enc.encode(tail);
+  const out = new Uint8Array(20 + extra.length);
+  out.set([0x7f, 0x45, 0x4c, 0x46, machine === EM_AARCH64 ? 2 : 1, 1, 1], 0);
+  out[18] = machine & 0xff;
+  out[19] = (machine >>> 8) & 0xff;
+  out.set(extra, 20);
+  return out;
+}
+
 const STUB_MAGISK_APK = zipStored({
-  'lib/armeabi-v7a/libbusybox.so': enc.encode('\x7fELF-busybox-arm'),
-  'lib/arm64-v8a/libbusybox.so': enc.encode('\x7fELF-busybox-arm64'),
+  'lib/armeabi-v7a/libbusybox.so': elfStub(EM_ARM, 'busybox'),
+  'lib/arm64-v8a/libbusybox.so': elfStub(EM_AARCH64, 'busybox'),
 });
-const STUB_HYBRID_VERIFY = enc.encode('\x7fELF--hybrid');
+const STUB_HYBRID_VERIFY_ARM = elfStub(EM_ARM, '--hybrid');
+const STUB_HYBRID_VERIFY_ARM64 = elfStub(EM_AARCH64, '--hybrid');
+/** The only expected stops AFTER overlay assembly has succeeded and patchBoot() begins reading Magisk/boot payloads. */
+const EXPECTED_POST_OVERLAY_STOP = /^Magisk APK has no lib\/[^/]+\/libmagiskinit\.so$|not an Android boot image/;
 
 /** Run a wizard recipe's real patchBoot() with a spy asset() loader to observe the exact assets it requests and verify overlay assembly. */
 async function probeWizardRecipe(
@@ -150,18 +167,20 @@ async function probeWizardRecipe(
         const rel = repoFiles.get(name);
         if (rel && existsSync(join(REPO, rel))) return new Uint8Array(readFileSync(join(REPO, rel)));
         const lock = locked.get(name);
-        if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) return STUB_HYBRID_VERIFY;
-        return enc.encode(`stub:${name}`);
+        if (lock && /(?:glassworks|s1kiosk)_verify/.test(lock.url)) {
+          return /aarch64|arm64/i.test(lock.url) ? STUB_HYBRID_VERIFY_ARM64 : STUB_HYBRID_VERIFY_ARM;
+        }
+        return elfStub(EM_ARM, `stub:${name}`);
       },
       hasAsset: async () => false,
-      adbPublicKey: 'test-key test@kiln',
+      adbPublicKey: 'QAAAAtestkey test@kiln',
       branding: false,
       log: () => {},
     } as never);
+    overlayError = 'recipe.patchBoot() returned without reaching boot patching';
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    // Expected stop: our 64-byte dummy boot buffer fails Android boot-image parsing AFTER overlay assembly succeeded.
-    if (/overlay|verify|bundleKeys|bundlePub|--hybrid|glassworks\.rc/i.test(msg)) {
+    if (!EXPECTED_POST_OVERLAY_STOP.test(msg)) {
       overlayError = msg;
     }
   }
@@ -318,7 +337,7 @@ describe('cross-layer frame-update contract', () => {
       expect(() => frameAgentOverlay({ ...shared, rc, frameSh, agentSh }), `${id}: must fail without verify/key`).toThrow(/no verify and key/);
       const bundleKeys = design.release?.frame?.keyring ? readBytes(design.release.frame.keyring) : undefined;
       const bundlePub = design.release?.frame?.pubkey ? readBytes(design.release.frame.pubkey) : undefined;
-      const files = frameAgentOverlay({ ...shared, rc, frameSh, agentSh, verify: STUB_HYBRID_VERIFY, bundleKeys, bundlePub });
+      const files = frameAgentOverlay({ ...shared, rc, frameSh, agentSh, verify: STUB_HYBRID_VERIFY_ARM64, bundleKeys, bundlePub });
       expect(files.map((f) => f.path), id).toContain(FRAME_AGENT_OVERLAY.verify);
       if (bundleKeys) expect(files.map((f) => f.path), id).toContain(FRAME_AGENT_OVERLAY.bundleKeys);
     }
