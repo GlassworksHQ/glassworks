@@ -568,15 +568,6 @@ class ParityWs(recorded: JSONArray?) {
     }
 
     companion object {
-        /**
-         * Whether [msg] is one of the two listeners HA's frontend keeps for `hass.services` (home-assistant-js-websocket's
-         * subscribeServices: `subscribe_events` for `service_registered` and `service_removed`), which an island page
-         * opens itself the first time its card reads `hass.services`. No graph reads them.
-         */
-        fun isServiceListener(msg: JSONObject): Boolean =
-            msg.optString("type") == "subscribe_events" && msg.optString("event_type") in setOf("service_registered", "service_removed") &&
-                msg.keys().asSequence().all { it == "type" || it == "event_type" || it == "id" }
-
         private val TEMPLATE_KEYS = setOf("id", "type", "template", "variables", "entity_ids", "strict", "timeout", "report_errors")
 
         /**
