@@ -9168,3 +9168,143 @@ GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDe
 | The case's pipe table in a 116 px box keeps every word on one line, runs past the box, and its `div` clips it there (`clipBounds`), "Target" cut at the div's edge | `MarkdownEngineTest.aPipeTableKeepsItsWordsWholeAndItsDivCutsWhatOverflows` (hdpi, native graphics) |
 | With room, "Target" starts 1 + 10.5 + "Bedroom" + 10.5 + 1 + 10.5 px in, the table is its columns' max-content, and the rows sit at 1, 46 and 91 (45.1 px apart), 136 px in all | `MarkdownEngineTest.aPipeTablesColumnsAndRowsAreGeckosUnroundedOnes` (hdpi, native graphics) |
 | Markdown's and the light card's other tests, unchanged | `MarkdownEngineTest`, `StateControlCardsTest` |
+
+## card_mod borders side by side, and text past bold (2026-12-02)
+
+### Question
+
+[Batch 8's device run triage](#batch-8s-device-run-triaged-every-failing-case-and-what-was-quick-to-fix-2026-12-02) left
+three census cases failing at every width: `x-census-entities-named-rows-cardmod`,
+`x-census-vertical-stack-markdown-glance-cardmod` and `x-census-horizontal-stack-of-vertical-stacks`. Their card_mod
+puts a colored stripe down one side of a built-in card (`ha-card { border-left: 4px solid var(--accent-color); }`),
+which Vitro didn't draw, and the stacks' "Humidity" drew 10.3% lighter in Vitro. Can the card surface draw a border
+side by side the way CSS does, and which face does each side draw at the weight "Humidity" computes to?
+
+### How we got here
+
+**Why the stripe was missing.** `CardCompat` keeps a built-in card native whatever its card_mod ("the island can't
+draw built-in cards yet") and only notes `border-left` as something it would have fallen back for, since it isn't in
+`CARD_PROPERTIES`. Below that, `CardSurface` had one border width and `HaCardDrawable` one ring, so the card drew HA's
+1 px border on every side. In HA, `ha-card`'s own `:host` rule sets `border-width: var(--ha-card-border-width, 1px);
+border-style: solid; border-color: var(--ha-card-border-color, var(--divider-color))` (**read**, frontend 20261125.1,
+`ha-card.ts`). card-mod's `ha-card { … }` comes from the card's shadow root, outside `ha-card`'s own, and for the
+shadow host an outer rule beats a `:host` rule (CSS Scoping §3.3). So the left side becomes 4 px of the accent color
+and the other three keep HA's 1 px. At 1.5x that's 6 device px against 1 (GeckoView's floor, `CardSurface.borderPx`),
+so HA's content box starts 5 device px, or 3.33 CSS px, further right and ends where Vitro's does. The host report
+said exactly that: every text in a striped card at dx −3.33, the texts in the glance card below it at about 0
+(**verified**, the baseline sweep below).
+
+**What CSS asks of the sides.** Three rules mattered beyond the widths:
+
+1. A shorthand resets what it doesn't name. `border-left: 4px red` has no style, so it's `none`, and that side has no
+   border at all. A missing width is `medium` (3 px), a missing color `currentcolor`, which on `ha-card` is
+   `--primary-text-color` unless the card_mod sets `color`.
+2. Every border declaration takes part. `border`, `border-width`, `border-style` and `border-color` set all four sides,
+   `border-left` and its longhands one, and for each side and part the cascade's winner counts (`!important` first,
+   then the later one). The old one-border parser only weighed `border` against `border-width` and `border-color`.
+3. The padding box's corners are the outer radius less each adjoining side's width, each axis on its own (CSS
+   Backgrounds 3, §5.2). HA's 12 px corner beside a 4 px left and a 1 px top is 8 px across and 11 px down inside, an
+   ellipse. Where two colors meet, the line between them runs from the border box's corner toward the padding box's
+   (§5.4).
+
+**Where the stripe is drawn, and where it isn't.** The census also has Mushroom cards with the same stripe
+(`x-census-mushroom-entity-cardmod-horizontal-stripe`, `x-census-vertical-stack-markdown-mushroom-cardmod`), whose
+corpus route is `island`. Mushroom's container, like HA's tile, runs `margin: calc(-1 * var(--ha-card-border-width,
+1px))` past each edge whatever the sides' own widths, and Vitro's ports lay their content out from the card's outer
+edge (`contentInsideBorder` false: the tile, toggle group, shortcut and alert cards, Mushroom, Bubble). Adding the side
+properties to `CARD_PROPERTIES` as such would have sent those Mushroom cards native, where Vitro doesn't model that
+margin against a 4 px side. So the side properties are their own set, `CARD_SIDE_BORDER_PROPERTIES`, honored on the
+built-in cards whose content sits inside the border (`VitroSupport.drawsSideBorders`: `CORE_CARD_TYPES` less
+`NO_SIDE_BORDER_TYPES`), as `font-size` is honored only on `FONT_SIZE_TYPES`. On any other card a side border is a
+reason as before: a Mushroom stripe keeps its island and a tile stays native with a note. The surface itself draws the
+sides on every card (a tile's surface shows the stripe too, its content where it was), since that's what the card's
+`ha-card` shows.
+
+**A corner no side owned.** The first drawable cut each side's ring with the trapezoid between the border box's edge
+and the padding box's. A host test on the inner corner caught it: the ring reaches past the padding box's corner where
+the inner radii curve, and that part was in no trapezoid, so it drew as the card's fill. Each side's area now runs
+along its corners' lines on into the box (as far as the largest radius, never past the middle), so the corners' areas
+meet on those lines.
+
+**The weight.** HA's frontend declares Roboto at 100, 300, 400, 500, 700 and 900, each `local("Roboto <Face>")`
+before its own woff2: the 900 rule is `local("Roboto Black"), local("Roboto-Black"),
+url(/static/fonts/roboto/Roboto-Black.woff2)` (**read**, frontend 20261125.1, the `@font-face` rules in
+`frontend_latest/app.b64f3cdeb78eeb1b.js`; `static/fonts/roboto` ships all 12 faces). The card's `font-weight: bold`
+around Markdown's `strong { font-weight: bolder }` is 900 (CSS Fonts 4's relative weights), which Vitro's cascade
+computes too (`MarkdownCss`, the reference's `weight: 900`). CSS matches 900 to the 900 face, Roboto Black, which an
+Android 10 panel has as `/system/fonts/Roboto-Black.ttf` for `local()`, or loads from the woff2. Vitro's
+`VitroFonts.system` put every weight from 550 up into `Typeface.create("sans-serif", BOLD)`, Roboto Bold. The device
+report's weight is `vitro / web − 1` (`DeviceParityReportTest`, the `pv.weight / pw.weight - 1` line), so −10.3%
+means Vitro's ink was the lighter one, as Bold against Black would be (**read**; that this closes the 10.3% is
+**untested** on a device). The same rule gives Roboto Thin under 300, where Vitro drew Light.
+
+### What we changed
+
+| Cause | Fix | Where |
+|---|---|---|
+| card_mod's side borders weren't parsed | Each side's width, style and color as the cascade leaves them, with the shorthands' initial values; null where nothing sets a part, so HA's own rule gives it. Only when a side is set apart (a side property, `border-style`, or a `border-width` or `border-color` of more than one value): a border all round keeps the one-border path | `ThemeResolver.parseBorderSides`, `CardModStyle.borderSides` |
+| One ring all round | `HaCardDrawable.setBorderSides`: the ring between the border box and the padding box, inner radii per axis, each side clipped to its corner lines; one color all round is one ring. Under a gradient, GradientDrawable's fill with its stroke off | `HaCardDrawable.kt` |
+| One inset all round | The content inset by each side's width (`setBorderInsets`, `contentInsets`, `drawnBorderSides`); a side of `none` or `hidden` is 0, a side nothing sets is the theme's, solid. Seamless cards keep their sides, square and unfilled | `CardSurface.kt` |
+| Widths that assumed one border | The glance card's icon snapping, the history and statistics graphs' chart width and button-card's clip read each side | `CoreCards.kt`, `HistoryGraphCards.kt`, `ButtonCardView.kt` |
+| `border-left` was a fallback reason | `CARD_SIDE_BORDER_PROPERTIES` on built-in cards whose content sits inside the border; a dashed or dotted side is still a reason (only solid borders) | `VitroSupport.kt`, `CardCompat.kt` |
+| The site's checker | The same two lists in `vitro-compat.json`, the same rule in `vitroCompat.ts` | `site/` |
+| Weights past 700 drew Roboto Bold | Roboto Black (`sans-serif-black`) past 700, Roboto Thin (`sans-serif-thin`) under 300 | `VitroFonts.system`, `systemFaceWeight` |
+
+No gate was widened, and no known, open or baseline entry was added.
+
+### Result
+
+The host harness with islands (`GW_VITRO_ISLAND_E2E=1`), every `*cardmod*` and `x-census-*` case (166 card-widths on
+the S1 frame; no case name holds `card_mod`), on batch 8's snapshot (`94e0fbde2`) and on this branch, WSL Ubuntu 24.04,
+2026-12-02 (**verified**): 162 match and 4 known drift on both, no status changed. Three cases moved, the three this is
+for:
+
+| Case | Texts' dx (CSS px) | Pixels | Region Δ |
+|---|---|---|---|
+| `x-census-entities-named-rows-cardmod` | −3.33 → 0.00 (the four names) | 2.3% → 0.8% | 0.13 → 0.13 |
+| `x-census-vertical-stack-markdown-glance-cardmod` | −3.33 → 0.00 ("Humidity") | 1.0% → 0.7% | 0.14 → 0.02 |
+| `x-census-horizontal-stack-of-vertical-stacks` | −3.33 → 0.00 ("Humidity", "Boost") | 1.6% → 1.0% | 0.15 → 0.02 |
+
+The Mushroom stripe cases kept their island with the same numbers. The entities card's region Δ is somewhere else in
+the card, unchanged by this. The host harness judges structure only and draws the S1's 960 px frame, so the 150 px
+reflow and the weight are the device run's to confirm.
+
+### What's left
+
+- **A device run.** None was made here (this machine's rule: no emulator). The three cases at all four widths, the
+  weight of "Humidity" and the stripe's pixels are the device run's to confirm (**untested**).
+- **The color line at a rounded corner.** CSS puts the change of color "at an angle proportional to the ratio of the
+  border widths"; Vitro's line runs from the border box's corner through the padding box's, which is that angle at a
+  square corner. GeckoView's own corner at 1.5x isn't compared pixel by pixel (**untested**).
+- **Side borders on cards laid out from the outer edge** (tile, Mushroom, Bubble): still a reason, so still an island
+  for a custom card. Drawing them natively means modeling `margin: calc(-1 * var(--ha-card-border-width))` against
+  sides that differ.
+- **A theme's `card-mod-card`** sets one border only (`ThemeResolver.parseCardMod(vars)`): side borders from a theme
+  aren't parsed.
+- **The island shot's Roboto** (`tools/vitro-parity/lib/panel-fonts.mjs`, `capture.mjs`) adds Light, Regular, Medium
+  and Bold, not Thin or Black, so an island's text at 900 is synthesized bold in the host's island shot. HA's
+  references load HA's own `@font-face` and draw Black, and a panel's island has the system's. No census island draws
+  past 700 that we know of.
+
+### How to reproduce
+
+```sh
+npm ci --prefix tools/vitro-parity && python3 tools/vitro-parity/cards.py fetch
+GW_VITRO_ISLAND_E2E=1 ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' \
+  '-PvitroParityCases=*cardmod*,x-census-*'
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*CompatCheckerTest*' --tests '*CardModAndOverlayTest*' \
+  --tests '*HaCardDrawableTest*' --tests '*RobotoWeightTest*'
+npm ci && (cd site && npx vitest run src/lib/vitroCompat.test.ts)
+```
+
+### Tests
+
+| What | Where |
+|---|---|
+| Each side's parts as the cascade leaves them: a shorthand's initial values, longhands against shorthands, `!important`, one to four values, keywords, an invalid declaration dropped | `CardModAndOverlayTest.parsesEachSideOfTheBorderAsTheCascadeLeavesIt` |
+| The content inset by each side, with a card_mod padding inside it; a side of none; sides alike are one border; a template that drops the rule | `CardModAndOverlayTest.aSideBorderInsetsTheContentByItsOwnWidth` |
+| The census's Markdown header: "Humidity" 32 px in from the left, 29 from the right (fails on the old code: 29 and 29) | `CardModAndOverlayTest.aMarkdownCardsTextSitsInsideItsStripe` |
+| An outer-edge card draws its sides with its content at the edge; a seamless card keeps its sides square | `CardModAndOverlayTest.anOuterEdgeCard…`, `aSeamlessCard…` |
+| Each side's width and color in pixels; the inner corner 12 by 17 px (a ring pixel the old trapezoids left as fill); one color is one ring, and a stroke takes the sides' place | `HaCardDrawableTest` (native graphics) |
+| A side border is native on entities, Markdown and glance, a dashed one isn't; a tile notes it, a Mushroom card keeps its island | `CompatCheckerTest.aSideBorderIsNativeOnBuiltInCardsWhoseContentSitsInsideIt`, `vitroCompat.test.ts` |
+| Each CSS weight's Roboto face; 900 is Roboto Black, wider than Bold (fails on the old code: 700) | `RobotoWeightTest` (native graphics) |

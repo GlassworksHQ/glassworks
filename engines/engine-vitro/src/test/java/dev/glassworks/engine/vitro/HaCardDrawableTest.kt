@@ -81,6 +81,77 @@ class HaCardDrawableTest {
         assertEquals(17, luma(pill.getPixel(0, 0)))
     }
 
+    /**
+     * A card_mod stripe beside HA's border (`border-left: 4px solid …` at 1.5x: 6 px, the others 1 px), each side its
+     * own opaque color so each pixel says whose it is.
+     */
+    private fun drawSides(widths: IntArray, colors: IntArray, radiusPx: Float = 18f): Bitmap {
+        val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(PAGE)
+        HaCardDrawable().apply {
+            cornerRadius = radiusPx
+            setColor(FILL)
+            setBorderSides(widths, colors)
+            setBounds(0, 0, 120, 60)
+        }.draw(canvas)
+        return bmp
+    }
+
+    @Test
+    fun eachSideDrawsItsOwnWidthAndColor() {
+        val b = drawSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM))
+        // The stripe: 6 px of the left's color, then the fill, along the straight edge.
+        for (x in 0..5) assertEquals("left x=$x", LEFT, b.getPixel(x, 30))
+        assertEquals(FILL, b.getPixel(6, 30))
+        // The other sides: 1 px each.
+        assertEquals(TOP, b.getPixel(60, 0))
+        assertEquals(FILL, b.getPixel(60, 1))
+        assertEquals(RIGHT, b.getPixel(119, 30))
+        assertEquals(FILL, b.getPixel(118, 30))
+        assertEquals(BOTTOM, b.getPixel(60, 59))
+        assertEquals(FILL, b.getPixel(60, 58))
+        // Outside the rounded corner, the page.
+        assertEquals(PAGE, b.getPixel(0, 0))
+    }
+
+    @Test
+    fun theInnerCornerIsTheOuterRadiusLessEachSidesWidth() {
+        // A square card: the stripe's inner edge is straight (radius 0 less the width stays 0).
+        val square = drawSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM), radiusPx = 0f)
+        assertEquals(FILL, square.getPixel(6, 1))
+        assertEquals(LEFT, square.getPixel(5, 30))
+        // Rounded (18 px): inside, the top-left corner is 12 px across (18 - 6) and 17 down (18 - 1), centered on
+        // (18, 18). (8, 6) lies outside that ellipse, so it's the ring, below the corner's diagonal from (0, 0) to
+        // (6, 1): the stripe's color (the ellipse's edge crosses the pixel's corner: within a few levels). A 1 px
+        // border all round (17 by 17 inside) would have filled it.
+        val round = drawSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM))
+        val c = round.getPixel(8, 6)
+        assertTrue("(8, 6) is the stripe's: #${Integer.toHexString(c)}", listOf(Color::red, Color::green, Color::blue).all { Math.abs(it(c) - it(LEFT)) <= 12 })
+        assertEquals(LEFT, round.getPixel(7, 6))
+        assertEquals(FILL, round.getPixel(18, 18))
+        val uniform = drawSides(intArrayOf(1, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM))
+        assertEquals(FILL, uniform.getPixel(8, 6))
+    }
+
+    @Test
+    fun sidesOfOneColorAreOneRingAndAStrokeTakesTheirPlace() {
+        val d = HaCardDrawable().apply {
+            cornerRadius = 18f
+            setColor(FILL)
+            setBorderSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, LEFT, LEFT, LEFT))
+            setBounds(0, 0, 120, 60)
+        }
+        assertTrue(d.borderSides!!.contentEquals(intArrayOf(6, 1, 1, 1)))
+        val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+        d.draw(Canvas(bmp))
+        assertEquals(LEFT, bmp.getPixel(3, 30))
+        assertEquals(LEFT, bmp.getPixel(60, 0))
+        // One border all round (a seamless square, an error card's none) replaces the sides.
+        d.setStroke(0, Color.TRANSPARENT)
+        assertEquals(null, d.borderSides)
+    }
+
     @Test
     fun translucentBorderKeepsTheFillsOutline() {
         val t = ThemeResolver.resolve(ThemeCatalog(), dark = true)
@@ -94,5 +165,14 @@ class HaCardDrawableTest {
         d.getOutline(outline)
         // An opaque fill casts a theme's ha-card-box-shadow, whatever the border's alpha.
         assertTrue(outline.alpha > 0.99f)
+    }
+
+    private companion object {
+        val PAGE = Color.rgb(17, 17, 17)
+        val FILL = Color.rgb(40, 40, 40)
+        val LEFT = Color.rgb(255, 152, 0)
+        val TOP = Color.rgb(0, 200, 0)
+        val RIGHT = Color.rgb(0, 0, 255)
+        val BOTTOM = Color.rgb(200, 0, 200)
     }
 }

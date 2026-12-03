@@ -30,6 +30,10 @@ const CARD_MOD_NOT_APPLIED: Record<string, string> = manifest.cardModNotApplied;
 const FONT_SIZE_TYPES = new Set<string>(manifest.fontSizeTypes);
 const CARD_PROPERTIES = new Set<string>(manifest.cardProperties);
 const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
+const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
+const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
+/** VitroSupport.drawsSideBorders: the built-in cards whose content sits inside their border. */
+const drawsSideBorders = (type: string) => CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type);
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
 const CASCADE_PROPERTIES = new Set<string>(manifest.cascadeProperties);
@@ -1165,7 +1169,11 @@ function checkDeclarations(
       if (!cascade && !CARD_VARIABLES.has(name.slice(2))) notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
       continue;
     }
-    const asCard = surface && (CARD_PROPERTIES.has(name) || (CARD_FONT_PROPERTIES.has(name) && FONT_SIZE_TYPES.has(type)));
+    const asCard =
+      surface &&
+      (CARD_PROPERTIES.has(name) ||
+        (CARD_FONT_PROPERTIES.has(name) && FONT_SIZE_TYPES.has(type)) ||
+        (CARD_SIDE_BORDER_PROPERTIES.has(name) && drawsSideBorders(type)));
     const asStack = sheet === "stack" && STACK_PROPERTIES.has(name);
     const asCascade = cascade && (CASCADE_PROPERTIES.has(name) || name === "position" || OFFSETS.includes(name));
     if (!asCard && !asStack && !asCascade) {
@@ -1191,6 +1199,15 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
     case "background-image":
       return backgroundProblem(value, true);
     case "border":
+    case "border-top":
+    case "border-right":
+    case "border-bottom":
+    case "border-left":
+    case "border-style":
+    case "border-top-style":
+    case "border-right-style":
+    case "border-bottom-style":
+    case "border-left-style":
       return value.split(/\s+/).some((w) => BORDER_STYLE_WORDS.has(w)) ? "isn't drawn natively (only solid borders)" : null;
     case "position":
       return ["fixed", "absolute", "static", "relative", "initial", "unset", "inherit"].includes(value) ? null : "isn't drawn natively";

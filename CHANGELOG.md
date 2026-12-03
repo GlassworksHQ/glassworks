@@ -120,6 +120,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   at the card's edges, and keeps each word of its name whole instead of breaking "Dining" in two. A Markdown table too
   wide for its card keeps each word on one line and is cut at the card's edge, as in Home Assistant, and its columns
   and rows sit where Home Assistant puts them at every width.
+- **Vitro draws a card_mod stripe down one side of a card, and extra-bold text, as Home Assistant does.** With Vitro
+  on, a built-in card restyled with card_mod's `border-left: 4px solid …` (or any other single side) now shows that
+  colored stripe, with the card's other sides keeping their usual thin border, and its content moves in by the
+  stripe's width. Vitro used to draw the thin border all round, so text in a narrow card could wrap at another
+  letter. Text heavier than bold, such as bold Markdown inside a card_mod `font-weight: bold`, now uses Roboto's
+  black weight as in Home Assistant, rather than regular bold.
 - **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
   tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
   hidden there too, since it only opens when a mouse hovers over the card.
