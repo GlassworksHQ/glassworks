@@ -1,13 +1,13 @@
 {
- "title": "card:custom:bubble-card: modules = [\"!default\"] (branch sweep)",
+ "title": "card:custom:bubble-card: scrolling_effect = left out, with name = \"Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
  ],
  "branches": [
   {
-   "field": "modules",
-   "arm": "default"
+   "field": "scrolling_effect",
+   "arm": "unset"
   }
  ],
  "expect": {
@@ -18,9 +18,7 @@
   "card_type": "button",
   "button_type": "switch",
   "entity": "light.light_on_dimmed",
-  "modules": [
-   "!default"
-  ]
+  "name": "Ceiling Light Over The Desk In The Upstairs Guest Bedroom Reading Nook"
  },
  "fixture": {
   "states": {

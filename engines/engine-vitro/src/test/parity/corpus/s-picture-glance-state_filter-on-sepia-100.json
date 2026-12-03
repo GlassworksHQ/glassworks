@@ -1,16 +1,18 @@
 {
- "title": "card:picture-glance: state_image = {\"off\": \"/local/vitro-harness-fixtures/images/album.png\"} (branch sweep)",
+ "title": "card:picture-glance: state_filter = {\"on\": \"sepia(100%)\"}, with entity = \"switch.switch_on\" (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
  ],
  "branches": [
   {
-   "field": "state_image",
-   "arm": "off-local-vitro-harness-fixtures-images-"
+   "field": "state_filter",
+   "arm": "on-sepia-100"
   }
  ],
- "route": "frontend",
+ "expect": {
+  "switch.switch_on": "on"
+ },
  "card": {
   "type": "picture-glance",
   "image": "/static/icons/favicon-192x192.png",
@@ -18,8 +20,9 @@
    "light.bedroom_accent",
    "light.reading_lamp"
   ],
-  "state_image": {
-   "off": "/local/vitro-harness-fixtures/images/album.png"
+  "entity": "switch.switch_on",
+  "state_filter": {
+   "on": "sepia(100%)"
   }
  },
  "fixture": {
@@ -57,6 +60,13 @@
      "friendly_name": "Reading Lamp Reading",
      "supported_features": 8
     }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
    }
   },
   "entities": [
@@ -77,6 +87,13 @@
     "di": "dev-reading-lamp",
     "en": "Reading",
     "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
    }
   ],
   "devices": [
@@ -87,6 +104,10 @@
    {
     "id": "dev-reading-lamp",
     "name": "Reading Lamp"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
    }
   ]
  }

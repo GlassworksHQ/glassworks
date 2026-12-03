@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -15,8 +16,13 @@ import java.io.File
  * exactly one shard, by its id alone, and the shards come out about even.
  */
 class ParityShardTest {
-    /** CI's shard count: pr.yml's vitro-parity-generated matrix. */
-    private val shards = 3
+    /** CI's shard count: pr.yml's VITRO_GENERATED_SHARDS, which vitro-parity-generated's matrix lists 0 .. n-1 of. */
+    private val shards: Int by lazy {
+        val yml = File(RepoFiles.root, ".github/workflows/pr.yml").readText().substringBefore("\njobs:\n")
+        val n = Regex("""(?m)^ {2}VITRO_GENERATED_SHARDS: (\d+)$""").find(yml)?.groupValues?.get(1)
+        assertTrue("pr.yml sets no VITRO_GENERATED_SHARDS", n != null)
+        n!!.toInt()
+    }
 
     private val generated: List<String> by lazy {
         File(ParityFiles.committed, "corpus").listFiles { f -> f.name.endsWith(".json") }.orEmpty()

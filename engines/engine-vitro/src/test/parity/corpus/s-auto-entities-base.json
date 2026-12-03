@@ -18,10 +18,6 @@
    "arm": "unset"
   },
   {
-   "field": "else",
-   "arm": "unset"
-  },
-  {
    "field": "entities",
    "arm": "unset"
   },

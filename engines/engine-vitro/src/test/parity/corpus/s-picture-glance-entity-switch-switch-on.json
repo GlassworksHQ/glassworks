@@ -8,6 +8,14 @@
   {
    "field": "entity",
    "arm": "switch-switch-on"
+  },
+  {
+   "field": "state_filter",
+   "arm": "unset"
+  },
+  {
+   "field": "state_image",
+   "arm": "unset"
   }
  ],
  "expect": {

@@ -1,5 +1,5 @@
 {
- "title": "card:picture-entity: state_filter = {\"off\": \"grayscale(100%)\"} (branch sweep)",
+ "title": "card:picture-entity: state_filter = {\"off\": \"sepia(100%)\"} (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,7 +7,7 @@
  "branches": [
   {
    "field": "state_filter",
-   "arm": "off-grayscale-100"
+   "arm": "off-sepia-100"
   }
  ],
  "card": {
@@ -16,7 +16,7 @@
   "name": "Accent",
   "image": "/static/icons/favicon-192x192.png",
   "state_filter": {
-   "off": "grayscale(100%)"
+   "off": "sepia(100%)"
   }
  },
  "fixture": {
