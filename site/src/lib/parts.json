@@ -1,5 +1,6 @@
 {
   "glassworks": { "status": "stable" },
   "core": { "status": "stable" },
-  "kiln": { "status": "stable" }
+  "kiln": { "status": "stable" },
+  "vitro": { "status": "alpha" }
 }
