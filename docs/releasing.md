@@ -168,7 +168,7 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
 ## 3c. Web installer files
 
 The installer's Vercel build downloads its binaries from pinned URLs ([`kiln/assets.lock.json`](../kiln/assets.lock.json)).
-The boot image's signature checker is one of them. Since #1430 it is the hybrid (Ed25519 + SLH-DSA) build, published
+The boot image's signature checker is one of them. It is the hybrid (Ed25519 + SLH-DSA) build, published
 with the aarch64 one under `blobs/verify/v<version>` (a pre-release; one tag per version, never changed):
 
 ```sh
