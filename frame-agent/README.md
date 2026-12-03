@@ -105,7 +105,7 @@ See the two existing rooted frames for complete references:
 
 ## Hybrid signatures
 
-Boot images installed before #1430 trust one Ed25519 key. The hybrid format adds a post-quantum signature next to it, and a boot image that carries the keyring (`overlay.d/sbin/glassworks_bundle.keys`, Kiln's `bundleKeys`) requires both: its loader checks every bundle with `glassworks_verify --hybrid` and refuses one with only an Ed25519 signature. Without a keyring the loader checks `glassworks_bundle.pub` alone, as before.
+Older boot images trust one Ed25519 key. The hybrid format adds a post-quantum signature next to it, and a boot image that carries the keyring (`overlay.d/sbin/glassworks_bundle.keys`, Kiln's `bundleKeys`) requires both: its loader checks every bundle with `glassworks_verify --hybrid` and refuses one with only an Ed25519 signature. Without a keyring the loader checks `glassworks_bundle.pub` alone, as before.
 
 | File | What it holds | Who reads it |
 |---|---|---|

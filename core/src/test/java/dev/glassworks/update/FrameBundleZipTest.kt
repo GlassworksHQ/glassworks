@@ -67,6 +67,14 @@ class FrameBundleZipTest {
         assertEquals(pqSig, File(dest, "manifest.pqsig").readText())
     }
 
+    @Test fun aHybridSignedBundleAtTheFileLimitLands() {
+        val files = linkedMapOf<String, ByteArray>().apply { for (i in 0 until FrameBundleZip.MAX_FILES) put("a/f$i", byteArrayOf(i.toByte())) }
+        unpack(zip(linkedMapOf("manifest" to manifest(files = files).toByteArray(), "manifest.sig" to "ab".repeat(64).toByteArray(),
+            "manifest.pqsig" to "cd".repeat(7856).toByteArray()) + files))
+        assertTrue(File(dest, "manifest.pqsig").isFile)
+        assertEquals(FrameBundleZip.MAX_FILES, File(dest, "a").list()!!.size)
+    }
+
     @Test fun aSpoiltPqSignatureOrAPqSignatureListedAsAFileIsRefused() {
         val base = linkedMapOf("manifest" to manifest().toByteArray(), "manifest.sig" to "ab".repeat(64).toByteArray())
         refused(zip(base + ("manifest.pqsig" to ByteArray(0)) + FILES), "manifest.pqsig is empty")

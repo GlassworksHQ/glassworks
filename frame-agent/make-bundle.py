@@ -100,7 +100,8 @@ def openssl(pq=False):
 
 def keyring_pairs(path):
     """The keyring glassworks_verify --hybrid reads: 1-4 lines of '<ed25519 hex> <slh-dsa hex>'."""
-    text = open(path, newline="").read()  # as the verifier reads it: "\r\n" is not a line break
+    with open(path, newline="") as f:  # as the verifier reads it: "\r\n" is not a line break
+        text = f.read()
     lines = text[:-1].split("\n") if text.endswith("\n") else text.split("\n")
     pairs = []
     for l in lines:

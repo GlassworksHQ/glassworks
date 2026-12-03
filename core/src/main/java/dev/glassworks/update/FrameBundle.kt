@@ -107,7 +107,7 @@ object FrameBundleZip {
         val cdOffset = le32(tail, at + 16)
         if (le16(tail, at + 4) != 0 || le16(tail, at + 6) != 0 || le16(tail, at + 8) != count) throw Refused("a split zip")
         if (count == 0xFFFF || cdSize == 0xFFFFFFFFL || cdOffset == 0xFFFFFFFFL) throw Refused("a Zip64 zip")
-        if (count > MAX_FILES + 2) throw Refused("more entries than a bundle has")
+        if (count > MAX_FILES + 3) throw Refused("more entries than a bundle has") // + manifest, manifest.sig, manifest.pqsig
         val eocdAt = len - tailLen + at
         if (cdOffset + cdSize != eocdAt || cdSize > Int.MAX_VALUE) throw Refused("the zip's directory doesn't add up")
         val cd = ByteArray(cdSize.toInt())

@@ -152,13 +152,12 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
   signing waits for an approval.
 - Keep no repository-level `S1_RADIO_BUNDLE_KEY`: other jobs would then see it.
 
-- **The post-quantum half (#1430).** Frames whose release names a `keyring` in `frame.json`
-  (`frame-agent/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the
-  `radio-signing` secret `GLASSWORKS_BUNDLE_PQ_KEY` (made 2026-12-03, kept nowhere else). The job runs on
-  `ubuntu-26.04` for OpenSSL 3.5. Keyring line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline
-  backup pair (Ed25519 + SLH-DSA) in the maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"),
-  for when the CI pair is lost or rotated. Today's loaders read only `manifest.sig`. The hybrid loader (#1430 step 4)
-  requires both signatures from one line.
+- **The post-quantum half.** Frames whose release names a `keyring` in `frame.json`
+  (`frame-agent/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the `radio-signing` secret
+  `GLASSWORKS_BUNDLE_PQ_KEY`, which is kept nowhere else. The job runs on `ubuntu-26.04` for OpenSSL 3.5. Keyring
+  line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline backup pair (Ed25519 + SLH-DSA) in the
+  maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"), for when the CI pair is lost or rotated.
+  A boot image without the keyring reads only `manifest.sig`. One with it requires both signatures from one line.
 - Back it up like the APK key. **Losing it** means no more radio bundle updates until panels get a boot
   image with a new public key (one FEL session each). **If it leaks**, someone who can also get a file
   into the kiosk's private storage could run root code: rotate it (new key, new
@@ -169,7 +168,7 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
 ## 3c. Web installer files
 
 The installer's Vercel build downloads its binaries from pinned URLs ([`kiln/assets.lock.json`](../kiln/assets.lock.json)).
-The boot image's signature checker is one of them. Since #1430 it is the hybrid (Ed25519 + SLH-DSA) build, published
+The boot image's signature checker is one of them. It is the hybrid (Ed25519 + SLH-DSA) build, published
 with the aarch64 one under `blobs/verify/v<version>` (a pre-release; one tag per version, never changed):
 
 ```sh
