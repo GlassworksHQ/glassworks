@@ -270,7 +270,7 @@ jobs:
           for id in $FRAMES; do
             # Every fact from the commit: the script that builds the bundle, the public key it is checked with, its files.
             item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
-            script="$(jq -r .script <<< "$item")" pub="$(jq -r .pubkey <<< "$item")" keyring="$(jq -r '.keyring // empty' <<< "$item")"
+            script="$(jq -r .script <<< "$item")" pub="$(jq -r '.pubkey // empty' <<< "$item")" keyring="$(jq -r '.keyring // empty' <<< "$item")"
             out="$RUNNER_TEMP/frame-out/$id" dist="$RUNNER_TEMP/frame-bundles/$id"
             mkdir -p "$dist"
             # The manifest's "created" is the commit's time, so a rebuild gives the same bytes but for

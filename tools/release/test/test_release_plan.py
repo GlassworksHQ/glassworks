@@ -129,6 +129,15 @@ class TheRepoFrames(unittest.TestCase):
         item = next(i for i in p['items'] if (i['kind'], i['name']) == ('frame', 'aqara-s1-plus'))
         self.assertEqual(s1['keyring'], item['keyring'])
 
+    def test_a_signed_frame_may_name_only_a_keyring(self):
+        # #1432: the Shelly XL is hybrid from day one, with no Ed25519-only key of its own.
+        frames = {'x': {'release': {'frame': {'bundle': 'signed', 'title': 't', 'changelog': 'c', 'script': 's',
+                                               'keyring': 'k', 'assets': ['a.zip']}}}}
+        self.assertEqual('k', plan_mod.lines_and_frames(frames)[2]['x']['keyring'])
+        frames['x']['release']['frame'].pop('keyring')
+        with self.assertRaises(plan_mod.PlanError):
+            plan_mod.lines_and_frames(frames)
+
     def test_the_mirror_names_where_kiln_sets_its_frame_version(self):
         mirror = self.frame_rel['lululemon-mirror']
         self.assertEqual(MIRROR_VERSION_FILE, mirror['versionFile'])

@@ -122,8 +122,8 @@ def lines_and_frames(frames):
         for k in ('title', 'changelog'):
             if not fr.get(k):
                 raise PlanError(f'{fid}: release.frame has no {k}')
-        if fr['bundle'] == 'signed' and not (fr.get('script') and fr.get('pubkey') and fr.get('assets')):
-            raise PlanError(f'{fid}: a signed frame bundle names its script, pubkey and assets')
+        if fr['bundle'] == 'signed' and not (fr.get('script') and (fr.get('pubkey') or fr.get('keyring')) and fr.get('assets')):
+            raise PlanError(f'{fid}: a signed frame bundle names its script, its assets, and a pubkey or keyring (or both)')
         if 'keyring' in fr and not (fr['bundle'] == 'signed' and isinstance(fr['keyring'], str) and fr['keyring']):
             raise PlanError(f'{fid}: release.frame.keyring is the path of a signed bundle\'s keyring (Ed25519 + SLH-DSA)')
         if fr['bundle'] == 'notice' and fr.get('assets'):
@@ -265,9 +265,10 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
             'latest': False, 'prerelease': False, 'assets': [],
         }
         if fr['bundle'] == 'signed':
-            item.update(script=fr['script'], pubkey=fr['pubkey'])
-            if fr.get('keyring'):
-                item['keyring'] = fr['keyring']
+            item.update(script=fr['script'])
+            for k in ('pubkey', 'keyring'):
+                if fr.get(k):
+                    item[k] = fr[k]
         if fr.get('note'):
             item['note'] = fr['note']
         explicit = picked is not None and ('frame', fid) in picked

@@ -153,7 +153,7 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
 - Keep no repository-level `S1_RADIO_BUNDLE_KEY`: other jobs would then see it.
 
 - **The post-quantum half (#1430).** Frames whose release names a `keyring` in `frame.json`
-  (`frames/aqara-s1-plus/tools/root/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the
+  (`frame-agent/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the
   `radio-signing` secret `GLASSWORKS_BUNDLE_PQ_KEY` (made 2026-12-03, kept nowhere else). The job runs on
   `ubuntu-26.04` for OpenSSL 3.5. Keyring line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline
   backup pair (Ed25519 + SLH-DSA) in the maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"),
