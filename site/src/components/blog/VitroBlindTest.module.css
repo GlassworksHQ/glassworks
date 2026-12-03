@@ -74,6 +74,76 @@
   background: var(--amber);
 }
 
+.pipBonus {
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.45;
+  margin-left: 2px;
+}
+
+.pipBonusActive {
+  opacity: 1;
+}
+
+.scrollViewport {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #111111;
+}
+
+.scrollTrack {
+  will-change: transform;
+  display: flex;
+  flex-direction: column;
+}
+
+.scrollTrack img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+.scrollFadeTop,
+.scrollFadeBottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.scrollFadeTop {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(17, 17, 17, 0.9), transparent);
+}
+
+.scrollFadeBottom {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(17, 17, 17, 0.9), transparent);
+}
+
+.bonusBadge {
+  display: inline-block;
+  font: 600 11px/1.2 var(--f-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-right: 8px;
+  background: rgba(167, 139, 250, 0.16);
+  color: var(--violet);
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  vertical-align: 1px;
+}
+
 .roundHead {
   display: flex;
   flex-wrap: wrap;
