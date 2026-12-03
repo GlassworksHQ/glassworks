@@ -1,0 +1,39 @@
+{
+ "title": "Census shape: a button-card from a template that makes a bold header bar of a name (21 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:button-card",
+  "template": "census_header_bar",
+  "name": "Garden"
+ },
+ "button_card_templates": {
+  "census_header_bar": {
+   "color_type": "card",
+   "color": "rgb(32, 34, 56)",
+   "show_state": false,
+   "show_icon": false,
+   "styles": {
+    "card": [
+     {
+      "background-color": "rgba(32, 34, 56, 0.6)"
+     },
+     {
+      "font-size": "14px"
+     },
+     {
+      "font-weight": "bold"
+     },
+     {
+      "height": "24px"
+     }
+    ]
+   }
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

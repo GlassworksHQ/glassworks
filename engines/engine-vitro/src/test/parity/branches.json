@@ -35,7 +35,7 @@
  },
  "inputs": {
   "native-options.json": "8a5f5bb580dcd840a727a381b9e92f4b674b8951bbd45851b81e07fcc5193fbe",
-  "cards.json": "8d8198ea8ab8d9dda42dbeacc3b3c5301c03f7819e6d1238cf3f679eb217c4aa"
+  "cards.json": "9127966c0b13eed0e9d74fb36623376619f0f77d2ce992eff15fd61ed32cccfe"
  },
  "targets": {
   "card:alarm-panel": {

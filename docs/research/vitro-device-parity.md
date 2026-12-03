@@ -7566,3 +7566,135 @@ python3 tools/vitro-parity/combos.py --check && python3 -m unittest tools/vitro-
 # on the capture host
 GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
 ```
+
+## Pinning button-card, and its census shapes (2026-12-02)
+
+### Question
+
+[The census's island shapes](#the-census-samples-next-tier-and-its-island-shapes-2026-12-02) left 776 of the sample's
+1,431 island configs undrawable, because their cards aren't pinned in `cards.json`. custom:button-card (331, plus 19 with
+card-modder) and apexcharts-card (87) are most of that. button-card is the most used community card in the sample, and
+Vitro draws it natively without JavaScript templates (`ButtonCardView`, routed by `ButtonCardCompat`), yet no corpus case
+had one. Can the harness load both cards, and which of their shapes should it compare first?
+
+### How we got here
+
+Pinning starts with the licences. button-card's repository and its v7.1.1 tag are MIT, and the bundle's dependencies
+(lit, @ctrl/tinycolor, fast-copy, memoize-one, parse-duration, yaml, home-assistant-js-websocket) are MIT,
+BSD-3-Clause, ISC and Apache-2.0 (**read**, `package.json` at the tag, 2026-12-02). apexcharts-card's own code is MIT
+too, but its releases since v2.2.0 bundle ApexCharts 5 (`"apexcharts": "^5.3.3"`, the lockfile resolves 5.3.3 in
+v2.2.3). ApexCharts 5's `LICENSE` is a dual licence: a community licence free only for organizations under 2 million
+USD of revenue, with no use in competing products, and a paid commercial one. ApexCharts 4.7.0 was MIT, and
+apexcharts-card v2.1.2 still bundled ApexCharts 3 (**read**, the repositories at those tags, 2026-12-02). The file the
+harness would download is therefore not MIT, so apexcharts-card isn't pinned. Pinning v2.1.2 would work, but HACS users
+run v2.2.3, so that's the maintainer's call.
+
+The first ranking with button-card counted as drawable turned up a flaw in the census's routing. Of the 214 button-card
+configs it sent to an island, 146 went there only because the template they named "isn't in the dashboard's
+`button_card_templates`". On a panel, Vitro merges those templates when it parses the dashboard, but `shapes.py scratch`
+wrote each config as a case on its own and dropped the dashboard's templates. A case now carries them
+(`button_card_templates`, next to its `card`): `ParityCase.dashboardJson` puts them at the top of the dashboard Vitro
+parses, and `capture.mjs` puts them at the top of the harness dashboard, where button-card reads them in HA's page.
+`scratch` writes each dashboard's templates into its configs' cases, and `rank` shapes a button-card with its templates
+merged as button-card merges them (a Python port of `ButtonCardTemplates.expand`), marking every option that holds a
+JavaScript template `~js`.
+
+The routing was then run again over all 3,772 configs in a throwaway worktree on this branch (**verified**,
+2026-12-02). Exactly 106 configs moved, all from island to native: the button-cards whose templates the dashboard
+holds, and the stacks around them. The 76 that name a template the sample doesn't have (it lives in an `!include` file
+the sample didn't fetch) still go to an island, and button-card shows an error for them in HA too. Those can't be
+rebuilt faithfully, so none of the cases comes from them.
+
+### What we did
+
+| Step | Native | Island | Frontend |
+|---|---|---|---|
+| Configs the strict rule routes this way, before (templates dropped) | 1,557 | 1,431 | 784 |
+| The same, with each dashboard's templates | 1,663 | 1,325 | 784 |
+| Configs with a button-card at any depth | 311 | 260 | 34 |
+| The button-card itself (17 dashboards) | 228 | 144 | |
+| Standalone, drawable by the harness, in shapes | 311 in 129 | 224 in 99 | 19 in 18 |
+| In the corpus after this change | 13 shapes, 135 configs | 6 shapes, 57 configs (7 cases) | 0 |
+
+apexcharts-card stays as the census found it: 87 configs, all to an island, 82 of them the card itself, from 7
+dashboards, in 62 shapes. The most common shape has 6 configs (`apex_config`, `graph_span`, `grid_options`, `header`,
+`series`, `yaxis`). None is drawable until it's pinned.
+
+From button-card's shapes, the cases take the 13 most common native ones (5 or more configs each) and the 7 most common
+island ones that don't name a missing template, including the JavaScript-template idioms of the sample. Those are
+`state` rules with `operator: template` and a JavaScript tap action, JavaScript card styles, a JavaScript icon and icon
+styles, and a custom field holding HTML from a JavaScript template. The three most common native shapes are template
+merges, so their cases name a template and carry it: a name-and-state row (`census_name_state_row`) and a header bar
+(`census_header_bar`). The cases are rebuilt in `combos.py` (`census_button_cards`) with the matrix's made-up entities,
+the made-up House helpers and the fixture album picture behind the picture cards. Names, colors (`rgb()` only), sheets
+and scripts are new. The custom field gets a name of its own, so it's the one case whose shape differs from its sample
+shape, and only by that field's name. Nothing from the sample is in the repo but these counts.
+
+Native (`x-census-…`, on the S1):
+
+| Shape | Configs | Dashboards | Case | Route |
+|---|---|---|---|---|
+| a template row: name and state on a tinted card, no icon (`layout: name_state`, card styles) | 29 | 1 | `button-card-template-name-state` | native |
+| a template header bar: a bold name, no icon or state (card styles) | 21 | 1 | `button-card-template-header` | native |
+| `color_type: blank-card`, a spacer | 13 | 3 | `button-card-blank` | native |
+| a horizontal stack of template name-and-state rows | 11 | 1 | `horizontal-stack-button-card-template-name-state` | native |
+| no entity: an icon on a card of its own color | 9 | 2 | `button-card-card-color-icon` | native |
+| entity, name and a legacy `style` sheet | 9 | 1 | `button-card-legacy-style` | native |
+| the template row with `state` colors | 7 | 1 | `button-card-template-name-state-states` | native |
+| a small door button whose icon and color follow `state` | 7 | 1 | `button-card-states-size` | native |
+| the old top-level `action` and `service`, and a `style` list | 6 | 1 | `button-card-legacy-action-style-list` | native |
+| a card colored by `state`, no name | 6 | 1 | `button-card-card-color-state-no-name` | native |
+| no entity: an icon of a set size and a name | 6 | 1 | `button-card-icon-name-size` | native |
+| a navigation icon, card, icon and icon cell styled with values that end in `;` | 6 | 1 | `button-card-nav-icon-styles` | native |
+| a select option lit by `state`, no state shown | 5 | 1 | `button-card-select-highlight` | native |
+
+Island (`x-census-…`, on the S1, `"islands": true`):
+
+| Shape | Configs | Dashboards | Case | Route, and why |
+|---|---|---|---|---|
+| entity, name, a picture as the card's `background` | 27 | 1 | `button-card-picture-background` | island: `styles.card` `background` |
+| a horizontal stack of those | 10 | 1 | `horizontal-stack-button-card-picture-background` | island: `styles.card` `background` |
+| card_mod, JavaScript `state` rules and tap action | 8 | 1 | `button-card-js-state-cardmod` | island: JavaScript in `tap_action`, `state` |
+| a picture background, no name | 6 | 1 | `button-card-picture-background-no-name` | island: `styles.card` `background` |
+| no icon, JavaScript card styles | 4 | 1 | `button-card-js-card-styles` | island: JavaScript in `styles` |
+| JavaScript icon, icon styles and tap action, a tooltip, a `style` sheet, keys button-card ignores | 2 | 1 | `button-card-js-icon-styles-tooltip` | island: JavaScript in `tap_action`, `icon`, `styles` |
+| a bare card of one custom field, HTML from JavaScript, laid out by grid styles | 1 (4 in the family) | 1 | `button-card-js-custom-field-html` | island: JavaScript in `custom_fields` |
+
+### Result
+
+All 20 route as intended (`ParityRoutesDumpTest` over the whole corpus, then over the 20 again after the last edit,
+with `combos.py --routes`, 2026-12-02, **verified**): the 13 native shapes natively, and the 7 island shapes to an
+island for the same reason as their sample configs. `sweep.py --routes` changed nothing. `combos.py --check`,
+`sweep.py --check` and `branches.mjs` (only `cards.json`'s hash moved) pass. The new self-test checks that a case's
+templates reach the dashboard and that its card routes natively with them and to an island without them.
+
+The HA references weren't captured on the machine that wrote the cases, for the same reason as the previous set, so
+the 20 ids are in `tools/vitro-parity/RECAPTURE.txt` after the earlier 34. Until a capture on the corpus host,
+`test_combos`'s references check fails on those 54 cases (108 files), and the harness hasn't compared any of the 20
+(**untested**). The capture also loads button-card on every page now, since a pinned card is a Lovelace resource of
+the fake HA. It defines its element and draws nothing else, so the committed references should come out the same
+(**untested**).
+
+Two failures predate this change, and both are on the branch it starts from: `test_fakehome`'s fixture check
+(`s-area-exclude_entities-…` and the auto-entities pattern case) and
+`ParityHarnessSelfTest.committedFixturesHoldNothingPrivate`, which flags `source_list` in
+`x-census-mini-media-player-full-cover-progress-source`.
+
+### How to reproduce
+
+```sh
+python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/census-sample
+git worktree add --detach /tmp/census-scratch HEAD
+python3 tools/vitro-census/shapes.py scratch ~/census-sample /tmp/census-scratch     # with each dashboard's templates
+(cd /tmp/census-scratch && ./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' \
+    '-PvitroParityCases=zz-census-*' -PvitroParityRoutes=$HOME/census-sample/shape-routes.json)
+git worktree remove --force /tmp/census-scratch
+for r in native island frontend; do
+  python3 tools/vitro-census/shapes.py rank ~/census-sample --top 40 --route $r --card custom:button-card
+done
+python3 tools/vitro-parity/combos.py
+./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ParityRoutesDumpTest*' -PvitroParityRoutes=/tmp/routes.json
+python3 tools/vitro-parity/combos.py --routes /tmp/routes.json && python3 tools/vitro-parity/sweep.py --routes /tmp/routes.json
+# on the capture host
+GW_VITRO_ISLAND_E2E=1 tools/vitro-parity/run.sh --refresh --cases "$(grep -v '^#' tools/vitro-parity/RECAPTURE.txt | paste -sd, -)"
+```
