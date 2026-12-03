@@ -14,7 +14,11 @@ lines say they played over `web_rtc` (HLS on the fallback copies), or fell back 
 FAKE_REVERSE_FAILS: `adb reverse` fails as on the lululemon Mirror's Android 6 over network adb ("more than one
 device/emulator"); FAKE_TEST_DASH_LOOPBACK_ONLY: a kiosk that takes a test dashboard on loopback only, as before it took
 one on the local network. FAKE_NO_ENGINE_LINE: a kiosk that doesn't say its engine with the test hold. FAKE_VITRO_STUCK: one that saves the
-setting but keeps drawing with GeckoView. FAKE_VITRO_NO_RESTORE: one that won't turn Vitro off again.
+setting but keeps drawing with GeckoView. FAKE_VITRO_NO_RESTORE: one that won't turn Vitro off again. FAKE_DEVICE_OWNER: the app is a protected Device Owner, as on the Shelly Wall Display XL's Android 11:
+`am force-stop` leaves it running and ActivityManager logs that it ignored the request (FAKE_DEVICE_OWNER=silent: no
+line, the app just keeps its process); `--ez restart true` ends its process and an alarm starts a new one 0.6 s later
+(MainActivity.restartProcess), unless FAKE_RESTART_NO_PROC (the extra taken as a plain start: no new process).
+FAKE_LATE_START_LINE: a late `Start proc` line for the running process right after the restart intent.
 
 State lives in $FAKE_ADB_STATE (a directory): the nonce of the page the runner opened, the taps it
 sent, and the time ranges in which the fake screen paints. logcat, SurfaceFlinger and the fake page
@@ -263,6 +267,9 @@ def shell(cmd):
             save("intents.json", state("intents.json", []) + [dict(ez)])
             if ("restart", "true") in ez and os.environ.get("FAKE_HOLD_DIES"):
                 save("test_hold.json", None)
+            if ("restart", "true") in ez and os.environ.get("FAKE_DEVICE_OWNER"):
+                save("app_restart.json", True)
+                save("app_restarts.json", state("app_restarts.json", 0) + 1)
             keep = {k: v for k, v in ez if k != "restart" and not (k == "voice_enabled" and os.environ.get("FAKE_VOICE_LOST"))
                     and not (k == "vitro" and v == "false" and os.environ.get("FAKE_VITRO_NO_RESTORE"))}
             save("settings.json", dict(state("settings.json", {}), **keep))
@@ -289,7 +296,8 @@ def shell(cmd):
                 save("opened_still.json", state("opened_still.json", []) + [m.group(1)])   # an idle sample's page
         if " -W " in cmd:
             # A launch (the cold start); an intent with a setting goes to the running kiosk instead.
-            if not os.environ.get("FAKE_NO_DASHBOARD") and not u and not ez:
+            # A Device Owner kiosk is never stopped (FAKE_DEVICE_OWNER): the launch only brings its activity to the front.
+            if not os.environ.get("FAKE_NO_DASHBOARD") and not u and not ez and not os.environ.get("FAKE_DEVICE_OWNER"):
                 save("cold.json", True)
             return f"Starting: Intent\nStatus: ok\nActivity: {PKG}/{ACTIVITY}\nTotalTime: 1700\nWaitTime: 1710\nComplete\n"
         return "Starting: Intent\n"
@@ -471,6 +479,13 @@ def shell(cmd):
             out += (f"[{at - float(os.environ.get('FAKE_LMK_AGO_S', '0.1')):12.6f}] lowmemorykiller: Killing '{name}' (4301), "
                     "adj 0,\n   to free 172032kB on behalf of 'kswapd0' (77) because\n")
         return out
+    if cmd.startswith("pidof "):
+        # run.sh's restore on exit: the app's process before and after its force-stop. The Device Owner keeps its own.
+        return f"{PIDS[PKG]}\n" if os.environ.get("FAKE_DEVICE_OWNER") else ""
+    if cmd.startswith("am force-stop") and os.environ.get("FAKE_DEVICE_OWNER"):
+        if os.environ["FAKE_DEVICE_OWNER"] != "silent":
+            save("stop_ignored.json", True)
+        return ""
     if cmd.startswith("am force-stop"):
         if os.environ.get("FAKE_HOLD_DIES"):
             save("test_hold.json", None)
@@ -1043,6 +1058,22 @@ def logcat(fmt):
         if state("stopped.json"):
             save("stopped.json", None)
             line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+        if state("stop_ignored.json"):
+            save("stop_ignored.json", None)
+            line("ActivityManager", f"Ignoring request to force stop protected package {PKG} u0", pid=1918)
+        if state("app_restart.json"):
+            save("app_restart.json", None)
+            line("ActivityTaskManager", f"START u0 {{flg=0x10000000 cmp={PKG}/{ACTIVITY} (has extras)}} from uid 2000", pid=1918)
+            if os.environ.get("FAKE_LATE_START_LINE"):
+                # A late line for the process that was already running (a relaunch after a stop whose lines were
+                # lost): it is not the restart's process.
+                line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
+            if not os.environ.get("FAKE_RESTART_NO_PROC"):
+                line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
+                save("session_up.json", False)
+                C.sleep(0.6)                  # the app's alarm starts the new process
+                line("ActivityTaskManager", f"START u0 {{flg=0x10000000 cmp={PKG}/{ACTIVITY}}} from uid 1000", pid=1918)
+                dashboard()
         if state("cold.json"):
             save("cold.json", None)
             dashboard()
