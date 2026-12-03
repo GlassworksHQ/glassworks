@@ -3605,12 +3605,6 @@ Vitro (the same picture in both runs).
   settle probe has the footer lay the points out again (last x 670), the base measures 670 x 134 and shows, `graphs` carries
   `points: 149` and `recomputed`, and the next probe does nothing. Against the old `graphSettle` the test fails (the points
   stay at 149).
-python3 -I tools/vitro-parity/debug/artwork_colors.py engines/engine-vitro/src/test/parity/fixtures/images/album.png
-python3 -I tools/vitro-parity/debug/link_rows.py <device.sh --out>/b000 s-calendar-base    # the "+N" glyph rows, both sides
-./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*ArtworkDecodeTest*' --tests '*MediaControlCardTest*' \
-  --tests '*CalendarMoreLinkTest*' --tests '*CalendarCardTest*'
-ANDROID_SERIAL=<an emulator> tools/vitro-parity/device.sh --cases 't-calendar-*,t-media-control-*,calendar-*,s-calendar-*,media-control*,s-media-control-*,m-media-control-*'
-```
 - **The marquee drew a char at a time.** Its cluster loop grouped chars whose Gecko start equalled the first's, and a base
   char has a non-zero advance, so every cluster was one char: an emoji's surrogates were drawn apart, a combining accent
   came loose and Arabic lost its joining, on a name that overflows and scrolls, and a frame cost two `drawText` calls a
@@ -4854,6 +4848,8 @@ changes. With it, the dump keeps a character whose middle is inside the card's 2
 
 ```sh
 ./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*SlotClipTest' --tests '*MarkdownEngineTest'   # 51 pass (2026-12-02)
+```
+
 ## The entities card's rows at their unrounded heights (#1305, 2026-12-02)
 
 ### Question
@@ -4931,7 +4927,8 @@ each, so the row now tells each its exact share (`exactBox`).
 **"Hall" and "Hal".** Both engines clip the name at 143 device px. Gecko's "Hal" is 31.5 px wide where Android's is 31.0, so
 the fourth letter's middle lands at 143.0 in Gecko, on the edge the probe doesn't count, and 142.5 in Vitro. That's the
 text-advances family (#1070, [vitro-gecko-text-advances.md](vitro-gecko-text-advances.md)), not layout. **Read** from the
-dumps.
+dumps. (Corrected in ["A name cut bare at its box"](#a-name-cut-bare-at-its-box-the-letter-on-the-edge-1305-2026-12-02):
+Android's "Hal" is 31.51, and the dump's half px of slack kept the letter.)
 
 ### The fix
 
@@ -4990,7 +4987,7 @@ glance ones it also found stale stay (no change here reaches the glance card).
   `EntityRowViewTest`'s pixel equivalence between the flat row and the view row in five cases (other scripts, whose
   fallback fonts `geckoAbove`'s face table doesn't know), so it was taken back: both row paths would have to change
   together. The card is in `device-known.json` (its weight at 498), so the run lists it, not fails.
-- **"Hall"** is the text-advances family (#1070).
+- **"Hall"**: the dump's reading at a whole-px edge, not the advances (["A name cut bare at its box"](#a-name-cut-bare-at-its-box-the-letter-on-the-edge-1305-2026-12-02)).
 
 ### How to reproduce
 
@@ -5876,6 +5873,10 @@ python3 -I tools/vitro-parity/debug/state-control-ring.py <strip> 324 7 30 17.5 
 HA's text boxes are in `vitro-parity-3/build/vitro-parity-device/b087/web.json` (sections 50 and 3: w150 and w324)
 and `vitro-parity-5/build/vitro-parity-device/b029/web.json` (section 57: w150). The layout is HA's
 `hui-thermostat-card.ts`, `state-control-circular-slider-style.ts` and `ha-control-circular-slider.ts` at 20261125.1.
+
+For "The host harness's last open entries" (a merge split its reproduce block off to here):
+
+```sh
 tools/vitro-parity/run.sh --refresh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
 tools/vitro-parity/run.sh --cases d-sections-home,d-masonry-home --frames s1,tablet,mirror
 GW_VITRO_TEXTS_E2E=1 node --test tools/vitro-parity/test/texts.e2e.test.mjs
@@ -6623,6 +6624,121 @@ gate read on HA's page in run 46952727794:
 | `aPlainClockAtW150LeavesItsNeighboursDigitsOutOfItsOwn` | `clock` at w150 with `clock-date` 174 CSS px to its right, as b001 places them: "08" within the gate of 100 | **fails**: 106, as on the device | **fails**: 105 | passes |
 
 `ClockGeckoLayoutTest`, `NearClosedDeviceParityTest` and `RunBoxTest` pass on this branch.
+## A name cut bare at its box: the letter on the edge (#1305, 2026-12-02)
+
+### Question
+
+`entities-nested-conditional` at w150 was the entities family's last open text failure: HA's side read "Hal", Vitro's
+"Hall" (exp/vitro's run 46952727794, shard 9: `text-extra`, "extra in Vitro: “Hall”" twice). The last entities lane
+filed it under the text-advances family (#1070): both engines clip the name at 143 device px, and it read Gecko's "Hal"
+as half a px wider than Android's (31.5 against 31.0; that turns out to be wrong, below). Batch 6 gave GeckoView's cut to ellipsized texts (`GeckoCutText`) and its clip to
+texts HA clips bare (`GeckoCutText.clip`, `ExactTextClip`). This name is neither a TextView nor ellipsized: it's an
+`EntityRowView` name too narrow for a letter and the "…" (`EntityRowView.squeezes`), which GeckoView draws cut at
+`.info`'s padding box. Two things to settle: how each side decides that a letter on the edge is shown, and whether
+the advances should change.
+
+### How we got here
+
+**What the two screens draw.** The first step was the pixels, not the dumps. A column profile of each name in both
+screenshots (the largest difference from the card's background in each device px column over the text's rows; a few
+lines of PIL over the shard's `web.png` and `vitro.png`) gives, for "Hall Lamp", in card-relative device px:
+
+| Columns | 110–122 | 125–134 | 137–138 | 142 | 143 on |
+|---|---|---|---|---|---|
+| Both sides | "H" | "a" | the first "l" | the second "l"'s stem, one column of its two | the toggle's track |
+
+The web and Vitro profiles are the same to the unit across "Hall", and both cut the second "l" after one of its two
+columns. Both screens show the same half letter, so the difference is in how the letters are read, not in how they
+are drawn (**verified**, the strips of run 46952727794).
+
+**How each side reads a letter on the edge.** Both count a character as shown when the middle of its *advance* is
+inside the clip, not its ink:
+
+- The web probe (`lib/devicepage.mjs`, `shown`) takes each character's range rect, which is Gecko's advance box, and
+  checks `(left + right) / 2 <= clip.r`. The clip is the padding box of every non-inline ancestor with `overflow`, up
+  to `ha-card`.
+- Vitro's dump (`VitroDump.run`) takes each character's place in the Android layout and checks its middle
+  `<= clip.right + 0.5`. The half px stands for the fraction a whole-px clip can't hold. Only a view that knows its edge
+  exactly (`ExactTextClip.clipRightPx`, Bubble's marquee) went without it.
+
+So both sides use the same rule on different inputs: Gecko's advances against Gecko's edge, and Android's advances
+against Android's edge plus half a px.
+
+**Gecko's advances.** Gecko's rule (`GeckoTextCut.advances`: the 26.6 size, each glyph's unhinted advance rounded to an
+app unit, 40 a device px at 1.5), with Roboto's widths shaped by HarfBuzz at 21 device px, gives "H" 599, "a" 457 and
+"l" 204 app units. "Hal" is 1260 app units, 31.5 device px, which is the web dump's box to the float (20.999985 CSS
+px). That puts the second "l"'s advance at 140.5 to 145.6, its middle at **143.05**. Kerning counts: "Patio Heater" in
+the same kind of row reads "Pati" on both sides, and its "i" has its middle at 143.10 unkerned but at **142.975** with
+Roboto's "P"–"a" pair (−5 app units, which gives the web box's 24.35 CSS px exactly).
+
+**Gecko's edge.** No Firefox was at hand for this lane, so the edge comes from the layout and the probe's answers. A
+Chromium probe of HA's rows (`tools/vitro-parity/debug/entities-name-clip.mjs`) puts the badge at 17–57 and `.info`
+(`overflow: hidden`, 8 px end padding) at 57–95 CSS px from the card's border box, in every toggle row of this card,
+`s-entities-title-empty` and `m-entities-switch`. Chromium draws the card's 1 px border as 1 CSS px. Gecko draws it at
+whole device px, rounded down (`NS_ROUND_BORDER_TO_PIXELS`, as `ExactTextClip.hairlineShift` has it), so 1 device px at
+1.5, and its row starts 0.333 CSS px further left and is 0.667 wider. The names start at 72.667 CSS px in the web dump
+(109.0 device px), as that predicts. `.info`, the row's one flexible box, takes the extra width and ends at 95.333 CSS
+px: **143.0 device px**, 5720 app units, whole. Every toggle row's name in the run agrees with that edge: every letter
+the web shows has its middle at or before 143.0 ("Pati" 142.975, "Stai" 142.33), and every letter it drops has its
+middle after it ("Hall" 143.05). **Verified** against the run's dumps for the w150 names cut bare (below); the border
+rounding is **read** (Gecko source, as the hairline shift already uses it) and fits the web's 72.667.
+
+**Why Vitro read "Hall".** Vitro clips the name at the toggle's left (`nameLeft + nameShown`), 143 from the card's left:
+the same edge. The advances aren't what differs. The row's paint has no subpixel flag, which made whole-px advances a
+suspect, but Android's layout of "Hall Lamp" (Robolectric, SDK 26, 29 and 34, the row as the card builds it) puts its
+letters at 0, 14.98, 26.40, **31.51** and 36.61, within a hundredth of a px of Gecko's 0, 14.975, 26.4, 31.5 and 36.6.
+The device agrees: Vitro's dumped box for "Hall" is 37 px wide, `ceil(109 + 36.61) − 109`, where whole-px advances
+(15 + 11 + 5 + 5) would give 36. The earlier note's "Android's is 31.0" was wrong. So the last "l"'s middle is 143.06
+in Vitro and 143.05 in Gecko, both just past the edge, and the dump kept it only because of the half px of slack. That
+slack is right for a whole-px clip that stands in for an edge Gecko may hold between pixels. Here the edge is whole on
+both sides (**verified**: the new test fails with "Hall" when the row hands the dump no exact edge).
+
+The advances still matter at this margin. Android's float sums can drift from Gecko's per-glyph rounding by up to a
+third of a px over a line (#1379's 280 strings), while "Pati"'s "i" sits 0.025 px inside the edge and "Hall"'s "l"
+0.05 past it. So the reading takes Gecko's advances (`GeckoTextCut.advances`, which the ellipsis cut already uses) as
+well as the exact edge.
+
+### What we weighed
+
+- **Read the ink.** Both screens draw exactly half of the letter's stem, so an ink rule ties here, and the web probe
+  can't see ink anyway (range rects are advances). Dropped.
+- **Change the web probe.** It's the reference for every case, and its rule is right for what it reads. Dropped.
+- **Draw the name at Gecko's advances.** The pixels already agree, and moving glyphs by a fraction of a px would change
+  what the image gates see in every narrow row, only to fix a reading. Dropped.
+- **Drop the slack everywhere.** It would move every whole-px clip the dump reads, most of which stand in for an
+  edge Gecko holds between pixels. Dropped.
+- **Read Vitro's cut name as the probe reads HA's** (taken): at Gecko's advances, from where the name starts, against
+  the clip's own edge with no slack. That's `ExactTextClip`'s job already, and batch 6 used it for Bubble's marquee. It
+  touches only the names `EntityRowView.squeezes` cuts bare, which are left to right.
+
+### The fix
+
+| What | Where | Test |
+|---|---|---|
+| A squeezed name's `DrawnText` carries an `ExactTextClip`: each char at Gecko's advances (`GeckoTextCut.advances`, kerning included) from the name's start, and the clip's edge | `GeckoBareCut`, `EntityRowView.drawnTexts` (`cards/EntityRowView.kt`) | `EntityRowViewTest.aNameCutBareAtItsBoxIsReadAtGeckosAdvances`: the five toggle rows at 150 px read "Hal", "Stai", "Por", "Pati" and "Kitc", HA's letters, each name starting at 109 and clipped at 143 on the card. Before the change it reads "Hall". `aNameThatFitsKeepsAndroidsReading` |
+| The rule itself, shared by the dump and the host tests: a char's advance middle inside the clip, half a px of slack at a whole-px edge, none at an exact one | `ShownChars` (`src/deviceParity`), used by `VitroDump.run` | `ShownCharsTest` |
+| The dump reads an `EntityRowView` text's `exact` as it reads a TextView's | `VitroDump.drawnTexts` (androidTest) | Compiled only; the device run reads it |
+
+### What it could move
+
+Only names cut bare in an `EntityRowView` (`squeezes`: no room for one letter and the "…", left to right), which happens
+at w150 only. In run 46952727794 they are the names in the table's cases below: `Kitc`, `Pati`, `Acc`, `Frid`, `Liv`,
+`Ups` and the like. What can move is a letter whose middle sits within half a px past Vitro's clip, which the slack
+used to keep, as it kept "Hall"'s. In the toggle rows the edge is 143 on both sides, and at Gecko's advances every
+name there reads as the web reads it, "Hall" included ("Pati"'s "i" is 0.025 px inside, "Hall"'s "l" 0.05 past; the
+test pins both). A name beside a state instead of a toggle (`Liv`, `Up`, `Ba`, `Ho`, `Nex`) has its edge where the
+state's width puts it, which Vitro lays out in whole px and the dumps don't hold, so whether one of those had a letter
+in the slack only the device run shows. The cases with such names:
+
+- `entities`, `entities-header-toggle-one`, `entities-name-parts`, `entities-nested-conditional`,
+  `entities-special-rows`, `entities-special-rows-theme-primary`, `entities-timestamp`, `entity-filter`,
+  `entity-filter-header-toggle`, `locale-de-entities`, `locale-fr-entities`
+- `m-entities-alarm`, `-binary-sensor`, `-fan`, `-light`, `-sensor`, `-switch`
+- `s-entities-show_header_toggle-false`, `s-entities-title-empty`, `s-entities-title-living-room`,
+  `s-entity-filter-base`, `s-row-conditional-base`, `s-row-entity-*`
+- the `t-entities-*`, `t-entity-filter-*`, `t-row-conditional-*` and `t-row-entity-*` transitions
+
+**Untested on the device**: no emulator was run for this change. The run that counts is the next exp/vitro one.
 
 ### How to reproduce
 
@@ -6696,3 +6812,8 @@ ends on today's week can still show it. `--prune-known` dropped the checks this 
 - How often the titled month at w150 lands on the other side of HA's race on CI (GeckoView took the rule's side in
   3 of 5 runs, "Inter at 15 px and the calendar's scroll").
 - One emulator run, on this Mac's emulator with `setprop ctl.restart zygote` in place of the framework restart.
+python3 -I tools/vitro-parity/debug/device-dump-read.py slot <dir> entities-nested-conditional 150   # "Hal" / "Hall"
+node tools/vitro-parity/debug/entities-name-clip.mjs engines/engine-vitro/src/test/parity/corpus/entities-nested-conditional.json --widths 150
+./gradlew --max-workers=2 :engine-vitro:testDebugUnitTest --tests '*EntityRowViewTest*' --tests '*ShownCharsTest*' \
+  --tests '*EntitiesColumnTest*' --tests '*SlotClipTest*' --tests '*GeckoTextCutTest*'
+```
