@@ -485,8 +485,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val fitsAu = (line.start until line.end).sumOf { adv[it].toLong() } <= GeckoTextCut.toAppUnits(box.toFloat(), au)
             if (fitsAu) {
                 // Centered in the content box: the view is wider than it, so the line's own start margin centers it.
+                // Exclusive at both ends, so the "\n" and the lines appended after it don't join it and add it to theirs.
                 val margin = ((box - w) / 2f).roundToInt().coerceAtLeast(0)
-                if (margin > 0) built.setSpan(android.text.style.LeadingMarginSpan.Standard(margin), start, built.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                if (margin > 0) built.setSpan(android.text.style.LeadingMarginSpan.Standard(margin), start, built.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             } else {
                 widest = kotlin.math.max(widest, w)
             }
