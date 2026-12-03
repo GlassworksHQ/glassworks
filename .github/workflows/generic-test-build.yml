@@ -9,8 +9,8 @@
 #   glassworks-shelly-xl-test-<X>-arm64-v8a-<sha>.apk                    (the Shelly Wall Display XL's app)
 #
 # <V> is the `version` input, else the latest generic release (generic-android-vX.Y.Z), else 0.1.0; <L> the same
-# for the legacy line (generic-android-legacy-vX.Y.Z), and <X> for the Shelly Wall Display XL's
-# (shelly-wall-display-xl-vX.Y.Z). Android refuses an APK below the installed versionCode,
+# for the legacy line (generic-android-legacy-vX.Y.Z). <X> is always the latest Shelly Wall Display XL release
+# (shelly-wall-display-xl-vX.Y.Z), else 0.1.0: the `version` input doesn't set it. Android refuses an APK below the installed versionCode,
 # and an equal one installs in place, so a test build of the latest release's version goes onto a panel that runs
 # it (a panel on 0.2.0, versionCode 200, takes a 0.2.0 test build) without an uninstall.
 #
@@ -100,7 +100,9 @@ jobs:
           valid() { [[ "$1" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; }
           v="${INPUT_VERSION:-$(latest generic-android-v)}"
           l="${INPUT_VERSION:-$(latest generic-android-legacy-v)}"
-          sx="${INPUT_VERSION:-$(latest shelly-wall-display-xl-v)}"
+          # The XL has its own release line (0.x while generic is 1.x): the `version` input never sets it, since an XL
+          # given a generic-sized versionCode would refuse its own releases after it.
+          sx="$(latest shelly-wall-display-xl-v)"
           nv=""; nl=""
           valid "$v" && nv=$(next "$v"); valid "$l" && nl=$(next "$l")
           for x in "$v" "$nv" "$l" "$nl" "$sx"; do

@@ -35,7 +35,8 @@
 # so a job left behind would die with it. While the service runs, init ignores the app's next
 # `ctl.start`; so the compile checks every second for the "requested" the app sets first, stops (its
 # `cmd` too) and runs this script again from the top for the new update.
-# Off: setprop persist.glassworks.compile_after_update off (anything else, unset too, is on).
+# Off: setprop persist.glassworks.compile_after_update off (anything else, unset too, is on), or a frame whose
+# glassworks_frame.sh sets COMPILE_AFTER_UPDATE=0 (the Shelly Wall Display XL: never run on its Android 11 yet).
 # Status: sys.glassworks.compile.status = "<off|waiting|running|skipped|ok|error>: <detail>", empty while
 # an update installs.
 BOOT=${GW_BOOT:-${0%/*}}
@@ -152,6 +153,7 @@ odex_mb() { # the compiled code's size, for the status
 }
 compile_after_update() { # <versionCode> the update installed
   v_=$1
+  [ "${COMPILE_AFTER_UPDATE:-1}" = 0 ] && { cstatus "off: not on this frame (COMPILE_AFTER_UPDATE=0)"; return; }
   [ "$(getprop "$COMPILE_OFF")" = off ] && { cstatus "off: $COMPILE_OFF"; return; }
   cstatus "waiting: versionCode $v_, the kiosk's first start"
   nap "$COMPILE_DELAY" || newer "during the compile's wait"
