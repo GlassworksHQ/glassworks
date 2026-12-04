@@ -36,7 +36,8 @@
 # `ctl.start`; so the compile checks every second for the "requested" the app sets first, stops (its
 # `cmd` too) and runs this script again from the top for the new update.
 # Off: setprop persist.glassworks.compile_after_update off (anything else, unset too, is on), or a frame whose
-# glassworks_frame.sh sets COMPILE_AFTER_UPDATE=0 (the Shelly Wall Display XL: never run on its Android 11 yet).
+# glassworks_frame.sh sets COMPILE_AFTER_UPDATE=0 (none does: the S1's Android 10 and the Shelly XL's Android 11 both
+# compile).
 # Status: sys.glassworks.compile.status = "<off|waiting|running|skipped|ok|error>: <detail>", empty while
 # an update installs.
 BOOT=${GW_BOOT:-${0%/*}}

@@ -15,9 +15,6 @@ LOADER_ADB_SECURE=1
 FIRSTBOOT_REAUTH_ADB=1
 FIRSTBOOT_REPLACE_MTP=1
 FIRSTBOOT_USB_BOUNCE=1
-# No compile after an update (frame-agent/glassworks_update.sh): it was built and measured on the S1's Android 10 and
-# hasn't run on the XL's Android 11 yet, so the XL keeps installing updates as it did before it.
-COMPILE_AFTER_UPDATE=0
 
 # Shelly's stock launcher (cloud.shelly.stargate) calls Settings.Global.putInt("adb_enabled", 0) on
 # startup unless its debug flag is on, tearing down USB ADB (switching to MTP 2207:0007) right as Kiln
