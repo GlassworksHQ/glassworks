@@ -219,6 +219,8 @@ class DeviceParityRun {
             // probe opens it as a card's tap does) and Vitro's sheet.
             val moreInfo = batch.optString("moreInfo").takeIf { batch.has("moreInfo") && !batch.isNull("moreInfo") && it.isNotEmpty() }
             var dialogOpen = false
+            // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
+            var islandWait: IslandWait? = null
 
             fun dump(freeze: Boolean): JSONObject? = when (engine) {
                 "web" -> webProbe(control, freeze, if (dialogOpen) moreInfo else null)?.also { d ->
@@ -308,7 +310,7 @@ class DeviceParityRun {
             if (ready && engine == "vitro") {
                 val now = SystemClock.elapsedRealtime()
                 val deadline = maxOf(now + ISLAND_MIN_WAIT_MS, minOf(now + ISLAND_WAIT_MS, t0 + timeoutMs - ISLAND_CAPTURE_RESERVE_MS))
-                waitForIslands(control, page, density, deadline)
+                islandWait = waitForIslands(control, page, density, deadline)
             }
             // A More Info screen, once its cards are in: the entity's More Info opens over them, as a tap on its card opens
             // it (Vitro's through VitroView, HA's through the web probe's next request), and the screen waits again, now
@@ -446,13 +448,25 @@ class DeviceParityRun {
                     Log.i(TAG, "$id $engine: slot $k moved within (${a[0] - r[0]}, ${a[1] - r[1]})–(${a[2] - r[0]}, ${a[3] - r[1]}) px of its ${r[2]}×${r[3]}")
                 }
             }
+            // Island slots on screen only, as the island wait counts them: a slot whose islands a condition all hides
+            // has no page to draw (#1486).
+            fun slot(k: Int) = finalDump.optJSONArray("slots")?.optJSONObject(k)
+            val partial = HashSet<Int>()
             val undrawn = if (engine != "vitro") emptyList() else slotRects.indices.filter { k ->
                 val r = slotRects[k]; val inset = (8 * density).toInt()
-                finalDump.optJSONArray("slots")?.optJSONObject(k)?.optBoolean("island") == true &&
-                    (flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset) ||
-                        // Or composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
-                        partlyComposited(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset))
+                slot(k)?.let { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 } == true && run {
+                    // Composited only down to a line, black below it (#1442): the report checks HA's card isn't the same.
+                    val p = partlyComposited(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset)
+                    if (p) partial += k
+                    p || flat(cap, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset)
+                }
             }
+            // Of those, the islands the emulator never put on the screen, rather than pages that draw nothing: their cards
+            // couldn't be compared, and the driver draws the screen once more (IslandMiss, #1442).
+            val missed = IslandMiss.missed(undrawn, partial, { k -> slot(k)?.optJSONArray("islandIds")?.optString(0)?.takeIf { it.isNotEmpty() } },
+                islandWait?.drawsNothing.orEmpty())
+            if (missed.isNotEmpty()) Log.w(TAG, "$id: ${missed.size} island(s) never drew (slots ${missed.joinToString()})" +
+                (islandWait?.let { ", ${it.drawn} of ${it.total} drawn when the wait ended: ${it.outcome}" } ?: ""))
             older?.recycle()
             if (prev != null && prev !== cap) prev.recycle()
             if (shot != null && shot !== cap) shot.recycle()
@@ -466,6 +480,8 @@ class DeviceParityRun {
                 .put("screen", JSONObject().put("w", cap.width).put("h", cap.height).put("density", density.toDouble()))
                 .put("dump", finalDump)
                 .put("blank", blank).put("moving", org.json.JSONArray(moving)).put("undrawnIslands", org.json.JSONArray(undrawn))
+                .put("missedIslands", org.json.JSONArray(missed))
+                .apply { islandWait?.let { put("islands", it.json()) } }
                 .put("framed", !ready || framed || engine != "vitro")
             http("POST", "$control/result", result.toString().toByteArray())
             return if (ready) finalDump.optJSONArray("slots")?.length() ?: 0 else null
@@ -548,7 +564,7 @@ class DeviceParityRun {
      * [ISLAND_HOLD_MS] at most once it is otherwise in. Without any report from an island page (an extension that
      * can't reach the control server), the pixels alone decide after [ISLAND_UNREPORTED_MS], as they used to.
      */
-    private fun waitForIslands(control: String, page: Page, density: Float, deadline: Long) {
+    private fun waitForIslands(control: String, page: Page, density: Float, deadline: Long): IslandWait {
         val inset = (8 * density).toInt()
         val t0 = SystemClock.elapsedRealtime()
         var total = 0
@@ -632,6 +648,17 @@ class DeviceParityRun {
         Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +
             "${SystemClock.elapsedRealtime() - t0} ms: $outcome; all drawn at ${if (allDrawnAt < 0) "-" else "$allDrawnAt ms"}, all pages done at " +
             "${if (allDoneAt < 0) "-" else "$allDoneAt ms"}, an island drawn but its page not done for up to $drawnBeforeDone ms${if (done < total && late.isNotEmpty()) " (waiting on $late)" else ""}")
+        val end = SystemClock.elapsedRealtime()
+        return IslandWait(drawn, total, done, outcome, end - t0, doneSince.filterValues { end - it >= ISLAND_EMPTY_MS }.keys.toSet())
+    }
+
+    /**
+     * What [waitForIslands] found when it ended: [drawn] of [total] islands showed more than a flat fill and [done] of
+     * their pages were done, after [ms]; [drawsNothing] holds the pages done for [ISLAND_EMPTY_MS] while their island
+     * stayed one flat fill (a card that draws nothing), by their first slot id.
+     */
+    private data class IslandWait(val drawn: Int, val total: Int, val done: Int, val outcome: String, val ms: Long, val drawsNothing: Set<String>) {
+        fun json(): JSONObject = JSONObject().put("drawn", drawn).put("total", total).put("done", done).put("outcome", outcome).put("ms", ms)
     }
 
     /**

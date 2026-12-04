@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
+import dev.glassworks.engine.vitro.device.IslandMiss
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONArray
 import org.json.JSONObject
@@ -159,8 +160,8 @@ class DeviceParityReportTest {
         /** A difference the gates can't score: a card one side draws and the other doesn't, or a different slot count. */
         val finding: String? = null,
         /**
-         * Why the card's capture is a moment, not its look (it moved between the last two screenshots, or its island never
-         * drew): reported, not judged.
+         * Why the card's capture is a moment, not its look (it moved between the last two screenshots, or its island drew
+         * nothing where HA's card shows more): reported, not judged.
          */
         val unsettled: String? = null,
         /** A More Info case's dialog (its screen's `more_info`): HA's dialog against Vitro's sheet, at no card width. */
@@ -372,20 +373,28 @@ class DeviceParityReportTest {
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
-                // A card still changing between the last two screenshots on either side, or an island of it that never drew
-                // (DeviceParityRun's `moving` and `undrawnIslands`, slot indices): its capture is a moment, not its look.
+                // An island of the card that never drew (DeviceParityRun's `undrawnIslands`, slot indices): one the
+                // emulator never put on the screen (`missedIslands`) leaves the card uncompared; one whose page draws
+                // nothing where HA's card shows more leaves it unsettled (IslandMiss, #1442).
+                val islands = islandOutcome(vit, wIdx, vIdx) { wi, vi, inset ->
+                    // One flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its
+                    // empty pill): the island drew what HA draws, so its capture is the card's look.
+                    sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)) ||
+                        // Black to its bottom on both sides (#1442's test, IslandComposite): HA's card is that black
+                        // too, so the island drew it, and its capture is judged.
+                        blackBottom(wpx, wb.width, wb.height, webPx(ws[wi]), inset) && blackBottom(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)
+                }
+                if (islands == IslandMiss.Outcome.MISSED) {
+                    cards += card(null, image, notes, islandMissError(vit, batch))
+                    continue
+                }
+                // A card still changing between the last two screenshots on either side (DeviceParityRun's `moving`, slot
+                // indices), or an island of it that draws nothing: its capture is a moment, not its look.
                 fun flagged(r: JSONObject, key: String, idx: List<Int>) = r.optJSONArray(key)?.let { a -> (0 until a.length()).any { a.getInt(it) in idx } } == true
                 val unsettled = listOfNotNull(
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
-                    "its island never drew".takeIf { undrawnIsland(vit, wIdx, vIdx) { wi, vi, inset ->
-                        // One flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its
-                        // empty pill): the island drew what HA draws, so its capture is the card's look.
-                        sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)) ||
-                            // Black to its bottom on both sides (#1442's test, IslandComposite): HA's card is that black
-                            // too, so the island drew it, and its capture is judged.
-                            blackBottom(wpx, wb.width, wb.height, webPx(ws[wi]), inset) && blackBottom(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)
-                    } },
+                    "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
@@ -476,16 +485,6 @@ class DeviceParityReportTest {
     }
 
     /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
-    /**
-     * Whether one of [vIdx]'s islands never drew: DeviceParityRun flagged it (`undrawnIslands`, its inside still one flat
-     * fill after its wait), and [drewFlat] doesn't say the web's card it pairs with is that same flat fill inside.
-     */
-    private fun undrawnIsland(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewFlat: (wi: Int, vi: Int, inset: Int) -> Boolean): Boolean {
-        val a = vit.optJSONArray("undrawnIslands") ?: return false
-        val undrawn = (0 until a.length()).map { a.getInt(it) }.toSet()
-        val inset = (8 * vit.getJSONObject("screen").getDouble("density")).toInt()
-        return vIdx.withIndex().any { (n, vi) -> vi in undrawn && wIdx.getOrNull(n).let { wi -> wi == null || !drewFlat(wi, vi, inset) } }
-    }
 
     /** Case [id]'s `masks`, each [x, y, w, h] in CSS px from its slot (a negative x from the slot's right edge). */
     private fun caseMasks(id: String): List<DoubleArray> = caseJson(id)?.optJSONArray("masks")?.let { a ->
@@ -628,7 +627,7 @@ h1{font-size:20px;margin:0 0 4px}p{color:var(--mu);margin:0 0 16px;max-width:900
 img{max-width:100%;height:auto;margin-top:8px;border-radius:6px}
 ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 </style></head><body>""")
-            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a card device-known.json doesn't hold, past a gate by a clear margin. Borderline: such a card nearer its gates. Open: a card the list holds, with its issue. Unsettled: it moved, or its island never drew, so its capture isn't judged. Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
+            append("<h1>Vitro device parity</h1><p>${esc(counts)}. ${esc(gatesLine)} Each card drawn on one emulator by HA's frontend in GeckoView and by Vitro, at each width. Regression: a card device-known.json doesn't hold, past a gate by a clear margin. Borderline: such a card nearer its gates. Open: a card the list holds, with its issue. Unsettled: it moved, or its island drew nothing where HA's card shows more, so its capture isn't judged. Error: the run couldn't draw or compare it (a side never ready, a blank capture, an island the emulator never put on the screen, even after a second draw). Diff: red differs even with a 1 px shift, orange only by a shift.</p>")
             for (c in sorted) {
                 val v = verdicts.getValue(c)
                 append("<div class=\"r\"><div class=\"h\"><span class=\"s v-${v.status}\">${esc(v.status)}</span><b>${esc(c.key)}</b><span class=\"m\">${esc(c.batch)}</span>")
@@ -778,6 +777,27 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /**
+         * What [vIdx]'s islands make of their card ([IslandMiss.outcome]), from Vitro's result [vit]: its `undrawnIslands`
+         * (inside one flat fill or only partly composited at the capture) and `missedIslands` (of those, the ones the
+         * emulator never put on the screen). [drewLikeHa] says whether the web's card a slot pairs with shows the same.
+         */
+        internal fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
+            fun ints(key: String) = vit.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }.orEmpty()
+            val undrawn = ints("undrawnIslands")
+            if (undrawn.isEmpty()) return IslandMiss.Outcome.DRAWN
+            val inset = (8 * vit.getJSONObject("screen").getDouble("density")).toInt()
+            return IslandMiss.outcome(undrawn, ints("missedIslands"), wIdx, vIdx) { wi, vi -> drewLikeHa(wi, vi, inset) }
+        }
+
+        /** Why a card with a missed island couldn't be compared: the island wait's count from [vit], and whether [batch] was drawn twice. */
+        fun islandMissError(vit: JSONObject, batch: JSONObject): String {
+            val w = vit.optJSONObject("islands")
+            return "couldn't be compared: an island of it never drew on the emulator" +
+                (w?.let { " (the screen's islands: ${it.optInt("drawn")} of ${it.optInt("total")} drawn when the ${it.optLong("ms") / 1000} s wait ended, ${it.optString("outcome")})" } ?: "") +
+                (if (batch.optString("redrawn") == "islands") ", on the screen's second draw too" else "")
+        }
+
         /** How far past a gate a card the known list doesn't hold must be to fail the run ([Gates.checks]). */
         const val CLEAR_MARGIN = 1.3
 

@@ -219,7 +219,7 @@ a few others. Read from its artifacts (verified 2026-11-30):
 |---|---|---|
 | A whole screen's web capture near black (mean luma 17), its cards laid out in the page | GeckoView's surface not composited when two identical (black) screenshots said "stable" | A flat capture while the page holds cards is taken again, then the screen is drawn once more, then it's an error |
 | A dark batch drawn light by HA, dark by Vitro | Every screen opens a new tab on the same origin: HA read the previous screen's `selectedTheme` before the extension wrote this one's | The extension sends HA's `settheme` until HA's state has the screen's mode; the web side waits for it |
-| Islands blank at 20 s ("2 of 4 drawn after 20,878 ms") | CI's emulator draws islands slower | 40 s, and a card whose island never drew is unsettled, not judged |
+| Islands blank at 20 s ("2 of 4 drawn after 20,878 ms") | CI's emulator draws islands slower | 40 s. A card whose island page draws nothing where HA's card shows more is unsettled, not judged. One whose island the emulator never drew gets its screen drawn once more, then couldn't be compared (#1442, below) |
 | A Bubble Card's name at another point of its scroll | An animation | A card that changed between the last two screenshots is unsettled |
 | HA's page half drawn: no icons, no graph lines, no forecast, cards still empty (shard 1 of run 46360459892: 42 cards on one screen; locally shard 0's `m-light-*` and `s-date-*`) | HA loads icons, charts and some cards in lazy chunks and holds still meanwhile: two equal captures 400 ms apart called it stable | The probe counts icons not drawn, Lit updates queued, undefined elements and charts not drawn; the web side waits for each to reach 0 (or hold 3 s), at least 5 s, then three equal captures a second apart. Shards 0 and 1 locally: 0 regressions, twice the same counts |
 | Vitro's cards 23 px off their crops, under an island still sizing itself (shard 10 of run 46374659283: the Glass tiles, the Mushroom chips) | The dump of where the cards are was read after the stable screenshots, and an island that grew in between moved every card below it | Each screenshot is taken between two dumps, and counts only when both agree with each other and with the last round's; the report pairs the screenshot with that dump |
@@ -9938,3 +9938,67 @@ line). Logcat has `VitroIsland: Island …: its page stayed hidden on screen aft
 (a warning) when a page was still hidden half a second after Vitro asked it to show: the dropped request this section
 is about. The first ask is only a debug line, `…: its page was hidden while on screen; asked to show again`, because a
 card moved between masonry columns hides its page for a moment too (its surface goes and comes back) and needs nothing.
+
+## Islands the emulator never drew: couldn't be compared, after a second draw (#1442, 2026-12-04)
+
+### Question
+
+The section above on islands composited only down to a line (#1442, 2026-12-03) stopped such islands from being judged
+as regressions: they went into `undrawnIslands`, and the report called their cards unsettled. That still mixed two
+different things under one word. An island whose page is done and draws nothing (a Mushroom card with an empty entity, a
+Bubble Card's empty pill) shows its page's own background, and that is its look. An island the emulator never put on the
+screen (black below a line, or a page that never finished within the 40 s wait) says nothing about Vitro at all. Its card
+is an infrastructure miss, like a side that never became ready or a capture that stayed blank, and those are drawn once
+more and then reported as couldn't be compared. #1442 asked for the same: not judged, and retried.
+
+### How we got here
+
+- **What the run knows per island.** `waitForIslands` already decides, per island, whether it is in. An island is in
+  when it shows more than a flat fill and isn't partly composited, or when its page has been done for 5 s
+  (`ISLAND_EMPTY_MS`) while it stays one flat fill: a card that draws nothing. The log's `N of M drawn` counts the first
+  kind only. So the wait is where "draws nothing" and "never drew" part, and the capture's `undrawnIslands` lost that
+  (**read**, `DeviceParityRun.kt`).
+- **Why not make every undrawn island an error.** The earlier sections show 2 unsettled island cards in every run, the
+  pages that draw nothing ("Islands captured before their icons", Result). As errors, they would fail every run. So
+  only the islands the wait can't account for count.
+- **Why a partly composited island is always missed.** HA never draws opaque `#000000` (`IslandComposite`), so a band
+  of it to the island's bottom is a surface not composited, whatever its page reports. In the issue's log
+  (`10 of 12 drawn, 12 of 12 pages done … in and still`) the two undrawn apexcharts islands had pages that said done.
+- **Where the run already retries.** `device.mjs` draws a blank screen once more before its result is kept. A screen
+  with a missed island now gets the same one redraw (at most one a screen, for either reason). It comes after the
+  overflow, unframed and frontend checks, since those split the screen into new ones anyway. On CI about 17 screens a
+  full run had undrawn islands (the issue's count, 12 shards), so the redraws cost about a minute and a half a shard.
+
+### The change
+
+- **Run** (`DeviceParityRun`). `waitForIslands` returns what it found (`IslandWait`): drawn, total, pages done, its
+  outcome and time, and the pages done for 5 s while their island stayed flat (`drawsNothing`). After the capture, the
+  undrawn island slots skip a slot whose islands a condition all hides (`islandsShown` 0, as the wait does since the
+  section above). Of those, `IslandMiss.missed` keeps the ones the emulator missed: partly composited, or flat without a
+  page in `drawsNothing` (a slot with no island page included, since nothing says it draws nothing). The result carries
+  `missedIslands` and the wait's `islands` count, and logcat gets a warning naming the slots.
+- **Driver** (`device.mjs`, `lib/redraw.mjs`). A Vitro result with `missedIslands` draws the screen once more
+  (`redrawReason`). The screen's `batch.json` records `redrawn` (`blank` or `islands`).
+- **Report** (`DeviceParityReportTest`, `IslandMiss.outcome`). A card with a missed island is an error, "couldn't be
+  compared: an island of it never drew on the emulator (the screen's islands: 10 of 12 drawn when the 40 s wait ended,
+  out of time), on the screen's second draw too", and its side-by-side image is kept. Like every error, it fails the
+  run, and it leaves its `device-known.json` entry as it was. A card whose undrawn island shows what HA's card shows (the
+  same flat fill, or the same black band) is judged, as before. One whose island draws nothing where HA's card shows
+  more stays unsettled, now with the reason "its island drew nothing where HA's card shows more".
+
+### Tests
+
+- `IslandMissTest`: a screen of five island cards. One drew, one is partly composited though its page is done, one
+  draws nothing, one never finished but shows HA's same flat fill, and one has no island page. Only the partly
+  composited one and the one with no page couldn't be compared. The one that draws nothing stays unsettled, the other two
+  are judged, and a missed slot outweighs a card's other slots. The error says what the island wait found and whether
+  the screen was drawn twice.
+- `test/redraw.test.mjs`: a screen with a missed island is drawn once more, a blank one first, never twice, and not
+  when it never became ready.
+
+### What's left
+
+Whether the redraw draws every island on CI is **untested** until the next device run. A card still missed after it
+fails the run, which is what #1442 asked for: an infrastructure miss is reported, never judged. Why GeckoView leaves
+some surfaces uncomposited under CI's load is still open. The section above names one possible path, a page left
+inactive while on screen (**untested**).

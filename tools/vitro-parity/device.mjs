@@ -34,6 +34,7 @@ import { startFakeServer } from './lib/fake.mjs';
 import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
+import { redrawNote, redrawReason } from './lib/redraw.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -493,14 +494,17 @@ async function main() {
         }
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
-          if (batch.blank && !batch.redrawn) {
+          // Drawn once more, at most once a screen (lib/redraw.mjs): a capture that stayed blank, at once; an island
+          // that never drew, below, once the screen isn't split for another reason.
+          const redraw = (why) => {
             batch.blank = false;
-            batch.redrawn = true;
+            batch.redrawn = why;
             queue.unshift(batch);
-            console.warn(`  ${r.batch}: drawing it once more for a capture that isn't blank`);
+            console.warn(`  ${redrawNote(r.batch, why, r)}`);
             current = null;
             return send(res, 200, {});
-          }
+          };
+          if (redrawReason(batch, r) === 'blank') return redraw('blank');
           if (batch.overflow) {
             try {
               await splitAgain(batch, 'overflow');
@@ -549,11 +553,14 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
+          if (redrawReason(batch, r) === 'islands') return redraw('islands');
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
             ...(batch.more_info ? { more_info: batch.more_info } : {}),
             ...(batch.resources ? { resources: batch.resources } : {}),
+            // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
+            ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
           }, null, 1));
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
           if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
