@@ -31,7 +31,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -352,7 +352,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         // spacing: HA's "Office Blind" is 72.13 CSS px (its letters apart: 72.08; the ligature: 70.92), so a 50 px
         // column shows "Office…" where Vitro's narrower "Office " fit its space, and a 15 px one "Of" where Vitro's
         // "Off" fit (w324 and w150 m-glance-cover, #1310).
-        fontFeatureSettings = NO_OPTIONAL_LIGATURES
+        cssNoOptionalLigatures()
         maxLines = 1
         squeeze(false)
     }
@@ -372,7 +372,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         // The box GlanceGrid gives it to a fraction of a px, else its own.
         val box = exactBox ?: (width - compoundPaddingLeft - compoundPaddingRight).toFloat()
         // Android's own cut ([NativeCut]) at that box: which characters stay may be a character or two off Gecko's.
-        val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else NativeCut.keep(text, paint, box)
+        val keep = if (text.isEmpty() || box <= 0f) GeckoTextCut.WHOLE else keepAt(box)
         val on = text.isNotEmpty() && (box <= 0f || layoutDirection != LAYOUT_DIRECTION_RTL && keep == GeckoTextCut.CLIP)
         val over = text.isNotEmpty() && box > 0f && keep != GeckoTextCut.WHOLE
         if (over != overflows) {
@@ -381,6 +381,31 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         }
         if (on != squeezed) squeeze(on)
     }
+
+    /**
+     * [NativeCut.keep] for the text at [box], kept for the next measure: a glance grid measures each line several times a
+     * pass, and the cut measures the whole text two to four times (5.3% of the S1's main thread on the heavy view).
+     */
+    private fun keepAt(box: Float): Int {
+        if (box == keptBox && keptSize == paint.textSize && keptFace === paint.typeface && keptSpacing == paint.letterSpacing &&
+            keptFeatures == paint.fontFeatureSettings && TextUtils.equals(keptText, text)) return kept
+        kept = NativeCut.keep(text, paint, box)
+        keptText = text.toString()
+        keptBox = box
+        keptSize = paint.textSize
+        keptFace = paint.typeface
+        keptSpacing = paint.letterSpacing
+        keptFeatures = paint.fontFeatureSettings
+        return kept
+    }
+
+    private var kept = GeckoTextCut.WHOLE
+    private var keptText: String? = null
+    private var keptBox = Float.NaN
+    private var keptSize = 0f
+    private var keptFace: android.graphics.Typeface? = null
+    private var keptSpacing = 0f
+    private var keptFeatures: String? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) check(MeasureSpec.getSize(widthMeasureSpec))

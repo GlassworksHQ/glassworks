@@ -323,8 +323,11 @@ class TileSourcePortTest {
         assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
         assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
         for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
-        // Any spacing turns the optional ligatures off, as Gecko does (cssFontFeatures).
-        for (t in listOf(name, state)) assertEquals(NO_OPTIONAL_LIGATURES, t.fontFeatureSettings)
+        // Spacing turns the optional ligatures off, as Gecko does (cssFontFeatures), only where the text has a pair its face
+        // joins (fi, fl in Roboto): "Hallway" and "On" have none, so no features, and minikin keeps them cached.
+        for (t in listOf(name, state)) assertEquals(null, t.fontFeatureSettings)
+        name.text = "Office"
+        assertEquals(NO_OPTIONAL_LIGATURES, name.fontFeatureSettings)
         // Back to `normal`: still linear, as all of Vitro's text is (CSS_TEXT_FLAGS), so it measures as a fresh view does.
         name.setCssLetterSpacing(0f)
         assertEquals(CSS_TEXT_FLAGS, name.paintFlags and CSS_TEXT_FLAGS)

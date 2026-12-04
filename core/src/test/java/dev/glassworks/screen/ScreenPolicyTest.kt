@@ -470,6 +470,52 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    /**
+     * Home Assistant's away mode turned the S1 off about 10 s after each restart, in the middle of Clarity's test hold,
+     * and an off screen voids the run (2026-12-03). A sleep asked for during the hold waits for it to end.
+     */
+    @Test fun aSleepAskedDuringATestHoldWaitsForItsEnd() {
+        activeAdmin()
+        val screen = policy()
+        screen.start(context)
+        screen.testHold(context, 600)
+        screen.sleep("home assistant")
+        assertFalse("no lockNow during the hold", lockedNow())
+        assertTrue(screen.screenOn)
+        screen.testHold(context, 0)
+        assertTrue("lockNow once the hold ends", lockedNow())
+        screen.stop()
+    }
+
+    /** A wake after it drops the waiting sleep: the screen stays on when the hold ends. */
+    @Test fun aWakeDuringATestHoldDropsTheWaitingSleep() {
+        activeAdmin()
+        val screen = policy()
+        screen.start(context)
+        screen.testHold(context, 600)
+        screen.sleep("home assistant")
+        screen.wake("home assistant")
+        screen.testHold(context, 0)
+        assertFalse("no lockNow", lockedNow())
+        screen.stop()
+    }
+
+    /** The runner renews its hold as it goes, and a hold() wakes too: neither drops the waiting sleep. */
+    @Test fun aRenewedTestHoldKeepsTheWaitingSleep() {
+        activeAdmin()
+        val screen = policy()
+        screen.start(context)
+        screen.testHold(context, 600)
+        screen.sleep("home assistant")
+        screen.testHold(context, 600)
+        screen.hold("voice")
+        screen.release("voice")
+        assertFalse("not while held", lockedNow())
+        screen.testHold(context, 0)
+        assertTrue("the sleep asked for during the hold, once it ends", lockedNow())
+        screen.stop()
+    }
+
     /** stop() then start() (the activity recreated) doesn't leave the panel held. */
     @Test fun stopEndsATestHold() {
         val screen = policy()

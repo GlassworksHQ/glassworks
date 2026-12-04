@@ -29,7 +29,7 @@ import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FAST = ("test_grade", "test_report", "test_summary", "test_notes", "test_opensplit")
+FAST = ("test_grade", "test_report", "test_summary", "test_notes", "test_opensplit", "test_vitro_fixture")
 # Worker k's ports: PORT_BASE + k * PORT_BLOCK + 76 .. + 100 (test_runner.port). Above the default
 # block (18000) and below every OS's ephemeral range (Linux 32768+, macOS 49152+), where the
 # tests' own port-0 servers land.

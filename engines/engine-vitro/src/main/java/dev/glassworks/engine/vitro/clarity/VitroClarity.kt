@@ -450,9 +450,12 @@ class VitroClarity internal constructor(
         // view's measurement.
         val over = java.util.concurrent.atomic.AtomicBoolean(false)
         lateinit var probe: (Double) -> Unit
+        // Each probe waits PROBE_DELAY_MS before it runs, as harness.js's setTimeout(0) does once Gecko clamps a nested
+        // timer to 4 ms, and its wait counts that delay as the page's does. Posted back to back with no delay, the probes
+        // kept the main thread spinning through the window they measure (6.5% of its samples on the S1's heavy view).
         probe = { posted ->
-            main.post {
-                if (stopped || over.get()) return@post
+            main.postDelayed(probeDelay@{
+                if (stopped || over.get()) return@probeDelay
                 val ran = now()
                 val k = ((posted - t0) / 1000).toInt()
                 if (k < 600) {
@@ -467,7 +470,7 @@ class VitroClarity internal constructor(
                 } else {
                     probe(now())
                 }
-            }
+            }, PROBE_DELAY_MS)
         }
         probe(now())
         val ok = try {
@@ -1250,6 +1253,9 @@ class VitroClarity internal constructor(
 
         /** The runner's deadline for a view that never becomes usable (perfrun.py VIEW_DEADLINE_S). */
         private const val VIEW_DEADLINE_MS = 300_000.0
+
+        /** [freeFrom]'s probe delay: Gecko's clamp on a nested setTimeout(0), which harness.js's probes wait. */
+        private const val PROBE_DELAY_MS = 4L
         private const val FRAME_WAIT_MS = 2_000.0
         private const val MAIN_WAIT_S = 60L
         private const val NEXT_TIMEOUT_MS = 30_000

@@ -80,7 +80,10 @@ internal fun cssBlockText(ctx: VitroCardContext, sizeCss: Float, color: Int, wei
  * [getText] then answers those lines; TalkBack reads the whole text from the content description. Right to left, or in a
  * script Gecko breaks between characters, it stays Android's.
  */
-internal open class CssBlockText(context: Context) : TextView(context) {
+internal open class CssBlockText(context: Context) : TextView(context), dev.glassworks.engine.vitro.ui.PicksLigatures {
+    /** Its optional ligatures, picked by its text (VitroFonts.kt, cssLigatures). */
+    override var ligatureRule: dev.glassworks.engine.vitro.ui.CssLigatureRule? = null
+
     /** The text the caller set, and whether this view is setting its own lines. */
     private var whole: CharSequence = ""
     private var setting = false
@@ -98,6 +101,7 @@ internal open class CssBlockText(context: Context) : TextView(context) {
 
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        ligatureRule?.pick(text)
         if (!setting) {
             whole = text ?: ""
             madeFor = null

@@ -34,7 +34,7 @@ import kotlin.math.min
  * cut doesn't cut itself again. [exactBox] gives the box to a fraction of a px where the layout knows it (a CSS width),
  * as Gecko's boxes often are; the text is cut at it.
  */
-open class GeckoCutText(context: Context) : TextView(context) {
+open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
     var exactBox: Float? = null
         set(v) {
@@ -81,6 +81,9 @@ open class GeckoCutText(context: Context) : TextView(context) {
      */
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        // Its ligatures first: a change of features lays the text out again, and the cut below waits for that pass.
+        // (TextView's constructor sets its text before [ligatureRule] exists.)
+        ligatureRule?.pick(text)
         // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
         // their text on every render, so the same text is told apart char by char, with no copy of it.
         if (TextUtils.equals(text, lastText)) return
@@ -129,6 +132,9 @@ open class GeckoCutText(context: Context) : TextView(context) {
         invalidate()
     }
 
+    /** Its optional ligatures, picked by its text ([cssLigatures]). */
+    override var ligatureRule: CssLigatureRule? = null
+
     /** The text [onTextChanged] last saw, to tell a new one from the same again. */
     private var lastText: String? = null
 
@@ -143,7 +149,64 @@ open class GeckoCutText(context: Context) : TextView(context) {
         }
     }
 
+    /**
+     * The last measure's decision, to skip making it again: a masonry column, a card and its stack measure a text
+     * several times per pass at the same spec, and each decision measures the whole text two to four times (once per
+     * glyph cluster near the box's edge). Valid while the spec, [exactBox], the text, the paint and the view's own
+     * one-line state are what they were when it was made; [wants] is the whole text's width [measureCut] keeps.
+     */
+    private var memoSpec = 0
+    private var memoBox: Float? = null
+    private var memoText: String? = null
+    private var memoSize = 0f
+    private var memoFace: android.graphics.Typeface? = null
+    private var memoSpacing = 0f
+    private var memoScaleX = 0f
+    private var memoFlags = 0
+    private var memoFeatures: String? = null
+    private var memoMethod: TransformationMethod? = null
+    private var memoEllipsize: TextUtils.TruncateAt? = null
+    private var memoMaxLines = 0
+    private var memoMaxWidth = 0
+    private var memoPads = 0
+    private var memoGecko = false
+    private var memoWants = -1
+    private var memoValid = false
+
+    private fun memoHit(widthMeasureSpec: Int): Boolean = memoValid && memoSpec == widthMeasureSpec && memoBox == exactBox &&
+        memoGecko == gecko && memoMethod === transformationMethod && memoEllipsize == ellipsize && memoMaxLines == maxLines &&
+        memoMaxWidth == maxWidth && memoPads == compoundPaddingLeft + compoundPaddingRight &&
+        memoSize == paint.textSize && memoFace === paint.typeface && memoSpacing == paint.letterSpacing &&
+        memoScaleX == paint.textScaleX && memoFlags == paint.flags && memoFeatures == paint.fontFeatureSettings &&
+        TextUtils.equals(memoText, text)
+
+    private fun remember(widthMeasureSpec: Int, wants: Int) {
+        memoSpec = widthMeasureSpec
+        memoBox = exactBox
+        memoText = text?.toString()
+        memoSize = paint.textSize
+        memoFace = paint.typeface
+        memoSpacing = paint.letterSpacing
+        memoScaleX = paint.textScaleX
+        memoFlags = paint.flags
+        memoFeatures = paint.fontFeatureSettings
+        memoMethod = transformationMethod
+        memoEllipsize = ellipsize
+        memoMaxLines = maxLines
+        memoMaxWidth = maxWidth
+        memoPads = compoundPaddingLeft + compoundPaddingRight
+        memoGecko = gecko
+        memoWants = wants
+        memoValid = true
+    }
+
     private fun measureText(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!clip && memoHit(widthMeasureSpec)) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (memoGecko) keepWholeWidth(memoWants, limit(widthMeasureSpec), widthMeasureSpec)
+            return
+        }
+        memoValid = false
         if (clip) {
             // The whole line, never Android's "…": a view that sets `ellipsize = END` after [clip] loses it here.
             if (ellipsize != null) ellipsize = null
@@ -157,18 +220,24 @@ open class GeckoCutText(context: Context) : TextView(context) {
         val limit = limit(widthMeasureSpec)
         val box = if (limit == null) null else exactBox ?: (limit - compoundPaddingLeft - compoundPaddingRight).toFloat()
         if (gecko && !fitsAgain(box)) {
-            measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
+            remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
             return
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val l = layout
         // Gecko's way of showing a cut is ported for left-to-right lines; a right-to-left one keeps Android's.
-        if (box == null || !oneLine() || l == null || l.lineCount == 0 || l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) return
+        if (box == null || !oneLine() || l == null || l.lineCount == 0 || l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) {
+            remember(widthMeasureSpec, -1)
+            return
+        }
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        if (keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) return
+        if (keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) {
+            remember(widthMeasureSpec, -1)
+            return
+        }
         gecko = true
-        measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
+        remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
     }
 
     /**
@@ -235,15 +304,43 @@ open class GeckoCutText(context: Context) : TextView(context) {
         get() {
             val l = layout ?: return 0
             if (l.lineCount != 1 || gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return 0
-            if (compoundDrawables.any { it != null }) return 0
             val box = height - extendedPaddingTop - extendedPaddingBottom
             if (box <= 0 || l.height <= box) return 0
-            val fm = paint.fontMetrics
-            val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize)
-            if (a + d - box <= 1) return 0
-            val baseline = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt()
-            return baseline - l.getLineBaseline(0)
+            // Drawn every frame: the answer is kept for this layout, box and font.
+            // TextView reuses one BoringLayout across texts, so the layout's own baseline and height are in the key:
+            // includeFontPadding, or (Android 13 and later) a taller fallback glyph in the new text, moves them.
+            val baseline = l.getLineBaseline(0)
+            if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
+                shiftSize == paint.textSize && shiftFace === paint.typeface &&
+                shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
+            shift = 0
+            if (compoundDrawables.none { it != null }) {
+                paint.getFontMetrics(shiftMetrics)
+                val (a, d) = CssLineBoxSpan.geckoAscentDescent(-shiftMetrics.ascent, shiftMetrics.descent, paint.textSize)
+                if (a + d - box > 1) shift = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt() - baseline
+            }
+            shiftLayout = l
+            shiftBaseline = baseline
+            shiftHeight = l.height
+            shiftBox = box
+            shiftSize = paint.textSize
+            shiftFace = paint.typeface
+            shiftPadLeft = compoundPaddingLeft
+            shiftPadRight = compoundPaddingRight
+            return shift
         }
+
+    /** [lineBoxShiftPx]'s last answer, and what it was for (a compound drawable changes the compound paddings). */
+    private var shift = 0
+    private var shiftLayout: Layout? = null
+    private var shiftBaseline = 0
+    private var shiftHeight = 0
+    private var shiftBox = 0
+    private var shiftSize = 0f
+    private var shiftFace: android.graphics.Typeface? = null
+    private var shiftPadLeft = 0
+    private var shiftPadRight = 0
+    private val shiftMetrics = android.graphics.Paint.FontMetrics()
 
     /**
      * Draws the one line [shift] px from where TextView would ([lineBoxShiftPx]), clipped where TextView clips it (the
@@ -268,13 +365,20 @@ open class GeckoCutText(context: Context) : TextView(context) {
      * offers): the cut is narrower, and a parent that measures again at the width its child took would otherwise
      * cut it again, a character at a time.
      */
-    private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
         apply(box)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
         val inner = (transformationMethod as? Cut)?.inner
         val whole = inner?.getTransformation(text, this) ?: text
         val wants = ceil(Layout.getDesiredWidth(whole, paint).toDouble()).toInt() + compoundPaddingLeft + compoundPaddingRight
+        keepWholeWidth(wants, limit, widthMeasureSpec)
+        return wants
+    }
+
+    /** [measureCut]'s width: the whole text's ([wants]) up to [limit], never under what TextView measured. */
+    private fun keepWholeWidth(wants: Int, limit: Int?, widthMeasureSpec: Int) {
+        if (wants < 0 || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return
         val w = max(measuredWidth, min(max(wants, suggestedMinimumWidth), limit ?: Int.MAX_VALUE))
         if (w != measuredWidth) setMeasuredDimension(w, measuredHeight)
     }
