@@ -200,10 +200,12 @@ echo "$src" > "$T/profman-src"; cat "$src" > "$T/profman-saw" 2>/dev/null
 e=$(cat "$T/profman-exit" 2>/dev/null || echo 0); [ "$e" = 0 ] || exit "$e"
 [ -f "$T/profman-writes-nothing" ] || cat "$src" > "$ref"
 PF
+# toybox's timeout: runs the rest, or answers 124 (timed out) with $T/profman-hangs, profman never run then.
+mock timeout 'echo "$*" >> "$T/timeout.log"; [ -f "$T/profman-hangs" ] && exit 124; shift; exec "$@"'
 pm_bin() { cp "$T/profman-fake" "$T/apex/$1/profman"; chmod +x "$T/apex/$1/profman"; } # <art|runtime>
 # One update with the compile on and its waits at 0; $1 the API level ("" for none). Every case starts clean.
 prun() {
-  rm -rf "$T/profiles" "$T/log" "$T/am.log" "$T/cmd.log" "$T/unzip.log" "$T/profman.log" "$T/profman-src" "$T/profman-saw" "$T/setprop.log"
+  rm -rf "$T/profiles" "$T/timeout.log" "$T/log" "$T/am.log" "$T/cmd.log" "$T/unzip.log" "$T/profman.log" "$T/profman-src" "$T/profman-saw" "$T/setprop.log"
   mkdir -p "$T/profiles/cur/0/com.example.panel"
   [ -f "$T/no-ref-dir" ] || mkdir -p "$T/profiles/ref/com.example.panel"
   if [ -n "$1" ]; then setp ro.build.version.sdk "$1"; else rm -f "$T/props/ro.build.version.sdk"; fi
@@ -235,6 +237,7 @@ has "profman (API 29): running status names profman" "$(grep '^sys.glassworks.co
 has "profman (API 29): logged" "$(cat "$T/log")" "compile: profman ($T/apex/runtime/profman) wrote the reference profile"
 has "profman (API 29): the test knobs logged" "$(cat "$T/log")" "profiles $T/profiles, profman $T/apex/art/profman $T/apex/runtime/profman"
 no_tmp "profman (API 29)"
+eq "profman (API 29): bounded by timeout's 60 s" "$(cut -d' ' -f1-2 "$T/timeout.log")" "60 $T/apex/runtime/profman"
 
 # Android 11: profman in the ART APEX, first when both are there.
 pm_bin art
@@ -270,6 +273,21 @@ eq "profman fails: the compile as before" "$(cat "$T/cmd.log")" "package compile
 has "profman fails: logged with its exit code" "$(cat "$T/log")" "compile: no profman profile (profman exit 2); ProfileInstaller's broadcast instead"
 no_tmp "profman fails"
 rm -f "$T/profman-exit"
+
+# profman hangs: timeout stops it, the broadcast instead.
+touch "$T/profman-hangs"
+prun 30
+has "profman hangs: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "profman hangs: the ProfileInstaller broadcast" "$(broadcast)" 1
+has "profman hangs: logged" "$(cat "$T/log")" "compile: no profman profile (profman timed out after 60 s); ProfileInstaller's broadcast instead"
+no_tmp "profman hangs"
+rm -f "$T/profman-hangs"
+
+# A copy an earlier run left (the service stopped mid-step) is removed by the next one.
+printf stale > "$T/stage/update/baseline-1.prof"
+prun 29
+has "stale baseline copy: status ends ok, by profman" "$(cst)" ", profman"
+no_tmp "stale baseline copy"
 
 # profman says 0 but leaves no reference profile: the broadcast instead.
 touch "$T/profman-writes-nothing"

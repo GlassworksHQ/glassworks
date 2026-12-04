@@ -97,6 +97,8 @@ PROFILES=${GWU_PROFILES:-/data/misc/profiles}
 # profman: in the ART APEX (Android 11) or the runtime APEX (Android 10). Used on API 29-30 only: the baseline
 # profile's format (010) is ART's on Android 9 to 11 (12 reads 015), and the copy was verified on Android 10.
 PROFMAN_BINS=${GWU_PROFMAN:-/apex/com.android.art/bin/profman /apex/com.android.runtime/bin/profman}
+# How long profman may take, s (toybox's timeout; as Clarity's 60 s root step): past it, the broadcast instead.
+PROFMAN_TIMEOUT=60
 SELF=$0                                   # this script, to run again for a newer update (as the loader ran it)
 
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
@@ -164,7 +166,8 @@ odex_mb() { # the compiled code's size, for the status
 }
 # As root: the APK's baseline profile (assets/dexopt/baseline.prof) written into the reference profile by
 # profman, the profile `cmd package compile` reads. 0 when profman wrote it; otherwise 1, with why in $pwhy_.
-# The copy unzip makes is this service's own file in $STAGE_DIR (root 0700), removed before and after.
+# The copy unzip makes is this service's own file in $STAGE_DIR (root 0700), removed before and after; a copy an
+# earlier run left (the service stopped between the two) goes too.
 profman_ref() {
   pwhy_=""; api_=$(getprop ro.build.version.sdk)
   case "$api_" in 29|30) ;; *) pwhy_="not on API ${api_:-unknown}"; return 1 ;; esac
@@ -175,12 +178,15 @@ profman_ref() {
   # installd makes the package's reference profile directory at install; never one of ours.
   [ -d "$PROFILES/ref/$PKG" ] || { pwhy_="no $PROFILES/ref/$PKG"; return 1; }
   pt_=$STAGE_DIR/baseline-$$.prof
-  rm -f "$pt_"
+  rm -f "$STAGE_DIR"/baseline-*.prof
   unzip -p "$pa_" assets/dexopt/baseline.prof > "$pt_" 2>/dev/null; pe_=$?
   if [ ! -s "$pt_" ]; then rm -f "$pt_"; pwhy_="no baseline profile in the APK (unzip exit $pe_)"; return 1; fi
-  "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
+  # Bounded: a profman that hangs would hold the service, and the app's next update with it.
+  to_=""; command -v timeout >/dev/null 2>&1 && to_="timeout $PROFMAN_TIMEOUT"
+  $to_ "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
     --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1; pe_=$?
   rm -f "$pt_"
+  [ -n "$to_" ] && [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFMAN_TIMEOUT s"; return 1; }
   [ "$pe_" = 0 ] || { pwhy_="profman exit $pe_"; return 1; }
   [ -s "$PROFILES/ref/$PKG/primary.prof" ] || { pwhy_="profman left no reference profile"; return 1; }
   say "compile: profman ($pb_) wrote the reference profile from the APK's baseline profile"

@@ -559,8 +559,12 @@ Otherwise the log says why (`no profman`, `not on API <n>`, `no baseline profile
 `profman exit <n>`, `profman left no reference profile`, or the missing directory), and the broadcast runs with the
 compile exactly as before. The `running` and `ok` statuses end with `profman` or `ProfileInstaller`.
 
-Read from AOSP 10, **untested** on a panel through the service: installd opens the reference profile itself and
-fixes its owner when it compiles, so the file profman rewrites as root doesn't need a `chown`. Clarity's runs
+Read from ART 10 and 11, **untested** on a panel through the service: profman saves into the existing reference
+profile in place (it opens it without `O_CREAT`), so the file keeps installd's owner, mode and label and needs no
+`chown`. A missing file makes the save fail, and the broadcast runs instead. (The compile itself opens the reference
+read-only and wouldn't fix an owner.) profman runs under toybox's `timeout` at 60 s, as Clarity bounds each root
+step; past it, the broadcast runs. A copy of the baseline an earlier run left in the staging dir (the service
+stopped mid-step) is removed at the next run. Clarity's runs
 compiled from it on the S1 without one (**verified**, 2026-12-04, as adb root).
 
 #### The panel runs owed
