@@ -34,7 +34,8 @@ import kotlin.math.log10
  *  - [stayOn] pauses the idle timeout and changes nothing else: no wake, no brightness. A frame with no
  *    presence sensor keeps the screen on with it until setup is done and the dashboard is up (#449).
  *  - [testHold] keeps the screen on past the idle timeout for a test run, and changes nothing else:
- *    brightness stays as it is. It ends by itself.
+ *    brightness stays as it is. It ends by itself. A [sleep] asked for while it lasts (Home Assistant's away mode
+ *    turning the panel off) waits for it to end: an off screen voids a Clarity run.
  *  - A voice run pauses the idle timeout while it runs ([voiceRunning]) and while it shows ([voiceShowing]), so the
  *    screen doesn't go dark in the middle of a long answer; the countdown starts again when the run ends.
  *
@@ -301,6 +302,7 @@ class ScreenPolicy(
      */
     fun wake(reason: String) {
         Log.i(logTag, "wake ($reason)")
+        sleepAfterTestHold = null
         lastActivity = SystemClock.elapsedRealtime()
         setKeepOn(true)
         keepAwake()
@@ -456,6 +458,10 @@ class ScreenPolicy(
             Log.i(logTag, "test dashboard off ($why)")
             onTestDashboard?.invoke(null)
         }
+        // The sleep the hold kept off, now: not when the policy stops (the activity goes; the next start decides).
+        val pending = sleepAfterTestHold
+        sleepAfterTestHold = null
+        if (pending != null && why != "stopped") sleep(pending, asked = true)
     }
 
     /**
@@ -506,7 +512,18 @@ class ScreenPolicy(
         if (holds.isEmpty() && started) updateBrightness(immediate = true)
     }
 
-    fun sleep(reason: String) = sleep(reason, asked = true)
+    fun sleep(reason: String) {
+        if (testHeld) {
+            // A test run's screen stays on; the panel goes dark as asked once the hold ends (unless a wake comes first).
+            sleepAfterTestHold = reason
+            Log.i(logTag, "sleep ($reason) after the test hold")
+            return
+        }
+        sleep(reason, asked = true)
+    }
+
+    /** A [sleep] asked for during a [testHold], done when the hold ends or expires; a [wake] drops it. */
+    private var sleepAfterTestHold: String? = null
 
     /**
      * [asked]: someone turned the screen off (Home Assistant), not the idle timeout. Without device admin, "always" then
