@@ -115,12 +115,20 @@ internal fun VitroView.cardSpillChanged(surface: View) {
 }
 
 /**
- * The bytes a view's card layers may take: [BIG_LAYER_BUDGET_BYTES] on a 2 GB panel ([CardLayers.BIG]), and half of
- * HWUI's GPU cache with [CardLayers.ALL], so Skia keeps room for what every card draws with.
+ * The bytes a view's card layers may take: half of HWUI's GPU cache with [CardLayers.ALL], so Skia keeps room for what
+ * every card draws with, and [BIG_LAYER_BUDGET_BYTES] on a 2 GB panel ([CardLayers.BIG]), but never more than that half:
+ * on a small screen (800 x 480 px, an 18 MB cache) 16 MB would fill the cache as in #960.
  */
-internal fun VitroView.cardLayerBudgetBytes(): Long = when (cardLayers) {
-    CardLayers.BIG -> BIG_LAYER_BUDGET_BYTES
-    CardLayers.ALL -> resources.displayMetrics.let { it.widthPixels.toLong() * it.heightPixels } * HWUI_CACHE_BYTES_PER_PIXEL / 2
+internal fun VitroView.cardLayerBudgetBytes(): Long =
+    resources.displayMetrics.let { cardLayerBudgetBytes(cardLayers, it.widthPixels.toLong() * it.heightPixels) }
+
+/** [VitroView.cardLayerBudgetBytes] for a display of [pixels] (tests). */
+internal fun cardLayerBudgetBytes(mode: CardLayers, pixels: Long): Long {
+    val halfCache = pixels * HWUI_CACHE_BYTES_PER_PIXEL / 2
+    return when (mode) {
+        CardLayers.BIG -> minOf(BIG_LAYER_BUDGET_BYTES, halfCache)
+        CardLayers.ALL -> halfCache
+    }
 }
 
 /** [layout] is HA's `layout` for this card ([VitroCardContext.cardLayout]): `"grid"` straight in a section. */
