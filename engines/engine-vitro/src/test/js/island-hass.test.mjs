@@ -42,8 +42,11 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false } = {}) {
   const listeners = {};
+  // The document's own listeners (visibilitychange), and whether it's hidden (its browser inactive).
+  const docListeners = {};
+  let docHidden = hidden;
   const sockets = [];
   let defined = !defineLater;
   let define = () => {};
@@ -110,6 +113,8 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     },
     document: {
       dir,
+      get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
+      addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       getElementById: (id) => (id === 'mount' ? mount : mount.children.find((c) => c.id === id) || null),
       createElement: (t) => {
         const el = {
@@ -135,6 +140,8 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     // An error the page's handlers hear, as a browser reports an uncaught one.
     throwInPage(err) { for (const fn of listeners.error || []) fn({ error: err }); },
     rejectInPage(err) { for (const fn of listeners.unhandledrejection || []) fn({ reason: err }); },
+    // The browser makes the page hidden or visible, as GeckoView's setActive does.
+    setHidden(h) { docHidden = h; for (const fn of docListeners.visibilitychange || []) fn({}); },
   };
   vm.runInContext(DURATION, sandbox, { filename: 'format-duration.js' });
   vm.runInContext(source, sandbox, { filename: 'island-module.js' });
@@ -1089,3 +1096,18 @@ test('a page tells the panel its card is opaque only when it can be sure, once i
   await tick(2000);
   assert.equal(page.sent('cover').length, covers.length);
 });
+
+test('a page tells the panel when it is hidden, so an island on screen never keeps a frame from before its icons', async () => {
+  // Visible as its bridge opens: nothing to say.
+  const shown = await openPage({ card: plainCard });
+  assert.deepEqual(shown.sent('visibility'), []);
+  // Hidden while the panel shows it (Gecko dropped the surface's request as the page loaded), then shown, then hidden.
+  shown.setHidden(true);
+  shown.setHidden(false);
+  assert.deepEqual(shown.sent('visibility').map((m) => m.hidden), [true, false]);
+
+  // Hidden as its bridge opens: it says so at once, so the panel can ask it to show.
+  const hidden = await openPage({ card: plainCard, hidden: true });
+  assert.deepEqual(hidden.sent('visibility').map((m) => m.hidden), [true]);
+});
+

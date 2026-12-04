@@ -9859,3 +9859,80 @@ node tools/vitro-parity/debug/firefox-marquee.mjs --cases locale-fr-clock [--fre
 ### Tests
 
 `node --test tools/vitro-parity/test/parity-extension.test.mjs` runs HA's marquee as it steps over a stub `Element`. Without the hold, a text that overflows by a px moves to −0.5 px within three steps (the control). With the hold, on HA's page and in an island's, it stays at 0 through frames, pauses and a touch's end, with nothing left pending. HA's setup still measures 139 px, and every other element's shadow root is left as it was. The hold test fails on the extension before this change.
+
+## An island that kept its first frame: a page left inactive while on screen (2026-12-04)
+
+### Question
+
+`w498/x-sections-island-plain-light` failed the push run of `exp/vitro` at `0652cc9a4` (run 47380116517, shard 2,
+screen `b158`: ink 96.9%, SSIM 0.00) and passed on `b8d0395f9` (run 47358357019). Nothing that draws changed between
+those heads (`git diff b8d0395f9 0652cc9a4` touches line ends in `WebIslandPage` and visibility modifiers only). Vitro's
+Mushroom lock island drew its green badge and its button with no icon in either; GeckoView's page drew both. It's the
+same case batch 6 left "not explained" above, which is why the island report gained its `icons` list.
+
+### How we got here
+
+The hypotheses going in were all on the page's side: (a) the probe's `iconsPending` counts only `ha-icon`s with an
+icon set, so an `ha-state-icon` not resolved yet (`__vitroStateIcons`) would look done; (b) the shim's icon fetch
+swallows a failure and never retries, and later elements with the same name skip it; (c) the card's first snapshot
+leaves the icon empty until another push.
+
+The failing shard's `b158/islands.json`, the last report of each of the screen's eight island pages, rules all three out
+(**verified** 2026-12-04, read from the artifact `vitro-parity-2`). Every page, the failing one included (only one of the
+eight islands drew no icons), reports both icons with their path, 24 and 21 px, `display: inline-flex`, visible,
+opacity 1, filled `rgb(76, 175, 80)` and `rgb(20, 20, 20)`, `settled`, `iconsPending` 0. The island server answered
+`GET /__vitro/icon/lock` and `lock-open` with 200, and the wait logged `8 of 8 drawn, 8 of 8 pages done after 6921 ms:
+in and still; all drawn at 1495 ms, all pages done at 1495 ms`. So the page had its icons from 1.5 s on, and the screen
+never showed them: the page's paints stopped reaching the screen after its card's first frame.
+
+What stops an island page from painting, read from GeckoView 159 (`geckoview-x86_64-159.0.20261102144711.aar`'s
+`classes.jar` with `javap`, and `geckoview-omni`'s `omni.ja`) (**read**):
+
+- `GeckoSession.setActive(b)` sends `GeckoView:SetActive`, with no check of the value it had. `GeckoViewContent.sys.mjs`
+  sets `browser.docShellIsActive = b`. In `browser-custom-element.mjs`, that setter returns at once when the browser
+  has no `browsingContext`, and sets `remoteTab.renderLayers` only when `frameLoader.remoteTab` exists.
+- `geckoview.js` calls `browser.preserveLayers(true)`: an inactive browser's last frame stays on screen.
+- Two writers set a session active. `GeckoView$Display.onSurfaceChanged` calls `setActive(true)` on the first surface
+  after none (`mValid` false), and `onSurfaceDestroyed` calls `setActive(false)`. Vitro's `WebIslandCardView.setShown`
+  calls `Page.setActive`, but only when its own `pageActive` changes, and `pageActive` starts true.
+- `GeckoEngine`'s `GeckoPage.start()` opens every session with `setActive(false)`, and its surface makes it active.
+  For an island, that request reaches Gecko while the page is still loading its loopback address, and that load can
+  move the page to another content process (the run's logcat starts a `sandboxed_tab` process during `b158`).
+
+So an island page can be left inactive while it's on screen: the surface's request dropped while the page loaded, and
+Vitro never repeats it, since its `pageActive` already says true. The page then runs its script (its reports kept
+coming) and keeps its DOM up to date, but paints nothing after the frame it had, here its card before the icons'
+fetches came back. Which exact path left this page inactive is **untested**: there's no record of the page's
+`visibilityState` in that run. The partly composited islands of #1442, drawn down to a line and black below after
+their island grew, fit the same cause, a page that stopped painting before its new size, and are **untested** too.
+
+### The fix
+
+- **Engine** (`WebIslandCardView.showPageAgain`). The island card asks its page to be active again when the card shows
+  it (`pageActive`) and it's on screen (`isShown`). It asks once when the page's bridge connects (the document runs, so
+  the load is over), and whenever the page says it is hidden (`island-bridge.js`, `vitroReportVisibility`, on
+  `visibilitychange` and when the bridge opens). It retries every 500 ms while the page stays hidden, 5 times at most,
+  and logs a warning each time. A page that a hidden view or card paused stays paused. Asking an active page changes
+  nothing (`renderLayers` set to the value it has).
+- **Probe.** The island report says whether the page is hidden (`hidden`, `parity-extension/content.js`), and
+  `DeviceParityRun.islandDone` doesn't count a hidden page as done. `VitroDump` names only islands on screen in a slot's
+  `islandIds`, so the run never waits on a page that a condition hides on purpose.
+
+What it doesn't cover: a page whose browsing context is active but whose remote tab has `renderLayers` false reads as
+visible to its own document. The ask when the bridge connects covers that case at load. A later one would show up in
+`islands.json` as a page that's done, not hidden, with its icons' paths, as this one did.
+
+### Tests
+
+- `IslandSessionsTest`: a page hidden while its island is on screen is asked to show at once, then 5 times in all while
+  it stays hidden, and no more once it says it's visible or the card hands it off. A page that's off screen, or paused
+  by its view, isn't asked. A page is asked once its document runs, unless its view paused it.
+- `island-hass.test.mjs` (`IslandHassContractTest`): a page says `visibility: hidden` when its bridge opens hidden, and
+  on each change; a visible page says nothing when its bridge opens.
+
+### How to reproduce
+
+The race needs the emulator under load and wasn't reproduced. On CI, the device parity job's island log line and the
+screen's `islands.json` now say whether an island page was hidden (`hidden true` in the "waiting on" part of the log
+line), and logcat has `VitroIsland: Island …: its page was hidden while on screen; asked to show again` each time
+Vitro asked.

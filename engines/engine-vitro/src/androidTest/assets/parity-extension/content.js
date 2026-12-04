@@ -404,7 +404,8 @@
    * error card, a script still on its way, a card handed to HA's frontend), its stand-in icons still loading (an
    * `ha-icon` naming an MDI icon whose `ha-svg-icon` has no path yet: the page fetches each from Vitro's island
    * server after the card has drawn, so a card shows its shape without its icon meanwhile, and can hold still like
-   * that between two screenshots), Lit updates queued and elements not defined yet. Posted to the control server
+   * that between two screenshots), whether the page is hidden (it paints nothing then), Lit updates queued and elements
+   * not defined yet. Posted to the control server
    * (POST /island/state) when it changes, and every 2 s; DeviceParityRun waits on it (waitForIslands).
    */
   function islandReport(controlUrl, id) {
@@ -442,6 +443,10 @@
       });
       return {
         card: !!s, settled: !!(s && s.settled), error: !!(s && s.error), waiting: !!(s && s.waiting),
+        // A hidden page (its browser inactive) paints nothing: GeckoView keeps its last frame, which can be its card
+        // before its icons loaded while the page has them (x-sections-island-plain-light at 498 px, run 47380116517:
+        // every icon here had its path). DeviceParityRun doesn't count a hidden page as done.
+        hidden: document.visibilityState === 'hidden',
         icons,
         needsFrontend: !!(s && s.needsFrontend), iconsPending,
         updating: all.filter((e) => e.isUpdatePending === true).length,

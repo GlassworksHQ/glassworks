@@ -329,8 +329,9 @@ object VitroDump {
                 // A card in an island is drawn by its own web page (GeckoView inside Vitro): its texts aren't views.
                 val islands = all(v).filterIsInstance<WebIslandCardView>().toList()
                 val island = islands.isNotEmpty()
-                // Each island page's slot id, which its report to the run names (DeviceParityRun.waitForIslands).
-                val islandIds = JSONArray().also { a -> islands.mapNotNull { it.islandSlotId }.forEach { a.put(it) } }
+                // Each island page's slot id, which its report to the run names (DeviceParityRun.waitForIslands). Only
+                // islands on screen: one a condition hides has its page hidden on purpose, and the run waits for none.
+                val islandIds = JSONArray().also { a -> islands.filter { it.isShown }.mapNotNull { it.islandSlotId }.forEach { a.put(it) } }
                 slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", v.width).put("h", v.height)
                     .put("type", v.javaClass.simpleName).put("section", section).put("island", island).put("islandIds", islandIds)
                     .apply { columns[v]?.let { put("column", it) } })
