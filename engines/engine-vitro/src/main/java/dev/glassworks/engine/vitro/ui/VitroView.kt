@@ -1516,9 +1516,10 @@ class VitroView(
          * the S1's 1440 x 720 (about 50 MB, [HWUI_CACHE_BYTES_PER_PIXEL]), the margin [CardLayers.ALL] keeps too, so Skia
          * keeps room for its masks and atlases (#960: layers filling the cache at 36 MB made the S1's scroll frames three
          * times slower). Every card's layer was too much there (816b3b4de measured 17 MB of GPU memory). At 8 MB the
-         * Shelly Wall Display XL (1280 x 800 dp, 2 GB) spent it on heavy's first 11 big cards, and its render thread
-         * drew every other card on each scroll frame: 52 fps with a p95 of 33 ms. At 16 MB, 57.6 fps with a p95 of 16.7 ms
-         * (2026-12-04, Clarity's heavy view, 3 runs each).
+         * Shelly Wall Display XL (1280 x 800 px, 2 GB) spent it on heavy's first 11 big cards, and its render thread
+         * drew every other card on each scroll frame: 51.8 to 53.2 fps with a p95 of 33.3 ms. At 16 MB, 58.6 fps with a p95 of 16.7 ms
+         * (2026-12-04, Clarity's heavy view, 3 runs each); the S1 stayed at its 60 fps ceiling. A smaller
+         * screen gets less ([cardLayerBudgetBytes]).
          */
         internal const val BIG_LAYER_BUDGET_BYTES = 16L * 1024 * 1024
 
