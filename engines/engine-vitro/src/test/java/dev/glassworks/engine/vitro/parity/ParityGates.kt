@@ -262,13 +262,17 @@ object ParityGates {
             if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
-            // Two cuts of one text share their start.
+            // Two cuts of one text share their start. A cut against a whole text needs four characters of it to be
+            // the same text; two cuts need one, since a narrow box keeps one or two either side ("In…" and "I…" of
+            // "Inside" in a 150 px glance card), and the runs both show the same text whole were paired first.
             fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
             val cut = wv.endsWith('…')
             val sameText = vitro.indices.firstOrNull { k -> left[k].isNotBlank() && (norm(vitro[k].text) == wt || (wt.isNotEmpty() && norm(vitro[k].text).contains(wt))) }
                 ?: vitro.indices.firstOrNull { k ->
                     val a = stem(wv); val b = stem(vitro[k].visible)
-                    left[k].isNotBlank() && (cut || vitro[k].visible.trimEnd().endsWith('…')) && minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))
+                    val vitroCut = vitro[k].visible.trimEnd().endsWith('…')
+                    val least = if (cut && vitroCut) 1 else 4
+                    left[k].isNotBlank() && (cut || vitroCut) && minOf(a.length, b.length) >= least && (a.startsWith(b) || b.startsWith(a))
                 }
             if (sameText != null) {
                 val v = vitro[sameText]

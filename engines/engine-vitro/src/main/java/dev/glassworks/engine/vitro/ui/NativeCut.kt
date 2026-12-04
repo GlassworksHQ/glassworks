@@ -1,6 +1,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Paint
+import android.text.TextPaint
+import kotlin.math.abs
 
 /**
  * Where Android's own ellipsis cuts a one-line text (`TextUtils.TruncateAt.END`), as [GeckoTextCut.keep] answers for
@@ -16,8 +18,18 @@ import android.graphics.Paint
  *
  * Like GeckoView, a box with no room for one visible character before the "…" drops the marker: [GeckoTextCut.CLIP],
  * and the caller draws the text clipped at its box.
+ *
+ * Two edges change how a label looks, not just where it's cut, and there the answer is Gecko's own
+ * ([GeckoTextCut.keep], at the [TextPaint]'s density; device parity runs, 150 px cards):
+ * - whether it gets its "…" at all: where Android keeps one visible character before the "…" or none ("Last" cut off
+ *   bare where HA showed "L…");
+ * - whether it's cut at all: a text within [FIT_EDGE_PX] of its box (HA's "Back" whole, Android's "Ba…").
+ * Only those labels pay Gecko's measure.
  */
 internal object NativeCut {
+    /** How near its box a text's width is (either side) for Gecko to say whether it fits: device px. */
+    const val FIT_EDGE_PX = 1f
+
     /**
      * How much of [text] Android keeps on one line [box] device px wide, drawn with [paint]. [width], when known, is
      * [text]'s width in [paint] (`paint.measureText`), so a caller that keeps it measures nothing for a text that fits.
@@ -26,6 +38,8 @@ internal object NativeCut {
         val n = text.length
         if (n == 0) return GeckoTextCut.WHOLE
         val whole = if (width.isNaN()) paint.measureText(text, 0, n) else width
+        val density = (paint as? TextPaint)?.density ?: 0f
+        if (density > 0f && abs(whole - box) < FIT_EDGE_PX) return GeckoTextCut.keep(text, paint, box, density)
         if (whole <= box) return GeckoTextCut.WHOLE
         val limit = box - paint.measureText(GeckoTextCut.ELLIPSIS)
         if (limit <= 0f) return GeckoTextCut.CLIP
@@ -33,7 +47,7 @@ internal object NativeCut {
         paint.getTextWidths(text, 0, n, w)
         var end = 0
         var x = 0f
-        var visible = false
+        var visible = 0
         while (end < n) {
             // A cluster: the char and every char after it with no advance of its own (a surrogate's low half, a mark).
             var next = end + 1
@@ -42,9 +56,12 @@ internal object NativeCut {
             for (i in end until next) cw += w[i]
             if (x + cw > limit) break
             x += cw
-            for (i in end until next) if (!Character.isWhitespace(text[i])) visible = true
+            var ink = false
+            for (i in end until next) if (!Character.isWhitespace(text[i])) ink = true
+            if (ink) visible++
             end = next
         }
-        return if (visible) end else GeckoTextCut.CLIP
+        if (visible <= 1 && density > 0f) return GeckoTextCut.keep(text, paint, box, density)
+        return if (visible > 0) end else GeckoTextCut.CLIP
     }
 }

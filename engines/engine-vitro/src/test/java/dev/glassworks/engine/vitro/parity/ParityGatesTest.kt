@@ -159,6 +159,11 @@ class ParityGatesTest {
         val cut = ParityGates.matchTexts(listOf(run("10:20 AM…", "10:20 AM UTC")), listOf(run("10:20 …", "10:20 AM UTC"))).single()
         assertTrue(cut.problems.single(), cut.problems.single().startsWith("cut differently"))
         // Another line count.
+        // Two short cuts of one text pair on their start (Vitro's run holds only what it shows): "In…" and "I…" of
+        // "Inside", a 150 px glance card. A short start against a whole text isn't enough to call it the same text.
+        val short = ParityGates.matchTexts(listOf(run("In…", "Inside")), listOf(run("I…", "I…"))).single()
+        assertTrue(short.problems.toString(), short.vitro != null && short.problems.isEmpty())
+        assertTrue(ParityGates.matchTexts(listOf(run("In…", "Inside")), listOf(run("Ink"))).first().problems.single().startsWith("not in Vitro"))
         val lines = ParityGates.matchTexts(listOf(run("Living room", lines = 1)), listOf(run("Living room", lines = 2))).single()
         assertTrue(lines.problems.single().contains("line"))
         assertTrue(ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Hall"))).first().problems.single().startsWith("not in Vitro"))

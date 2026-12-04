@@ -76,7 +76,8 @@ class NativeCutTest {
         var checked = 0
         val off = ArrayList<String>()
         for (face in fonts()) for (size in sizes) for (name in names) {
-            val p = paint(face, size)
+            // Android's own cut, without the edges NativeCut leaves to Gecko (a paint with no density).
+            val p = paint(face, size).apply { density = 0f }
             val width = p.measureText(name)
             for (box in 1..ceil(width + 2f).toInt()) {
                 val native = NativeCut.keep(name, p, box.toFloat())
@@ -141,20 +142,45 @@ class NativeCutTest {
         assertTrue("outside the gate's slack: ${outside.size} of $compared, ${outside.take(12)}", outside.size * 100 < compared)
     }
 
+    /**
+     * Whether a label gets its "…" at all is GeckoView's call: where Android keeps no character before the "…" but
+     * GeckoView keeps one, the label shows "L…", not "Last" cut off bare (device parity run, an entities row at 150 px).
+     */
+    @Test
+    fun clipOrEllipsisFollowsGecko() {
+        for (face in listOf(VitroFonts.system(400), VitroFonts.system(500))) for (size in listOf(14f, 21f, 28f)) {
+            val p = paint(face, size)
+            for (name in listOf("Last changed", "Next alarm", "Wohnzimmer", "iPad", "W", "Back", "Path")) {
+                val first = p.measureText(name, 0, 1) + p.measureText(GeckoTextCut.ELLIPSIS)
+                var box = p.measureText(GeckoTextCut.ELLIPSIS) - 1f
+                while (box < maxOf(first, p.measureText(name)) + 2f) {
+                    val gecko = GeckoTextCut.keep(name, p, box, p.density)
+                    val native = NativeCut.keep(name, p, box)
+                    if (gecko == GeckoTextCut.CLIP || native == GeckoTextCut.CLIP)
+                        assertEquals("$name at $size px in a $box px box", gecko, native)
+                    // Whole on one side and cut on the other, never: within a px of the box, Gecko says.
+                    if (gecko == GeckoTextCut.WHOLE || native == GeckoTextCut.WHOLE)
+                        assertEquals("$name at $size px in a $box px box", gecko, native)
+                    box += 0.05f
+                }
+            }
+        }
+    }
+
     @Test
     fun wholeClipAndClusters() {
         val p = paint(VitroFonts.system(400), 21f)
         val name = "Kitchen"
         val width = p.measureText(name)
-        assertEquals("fits", GeckoTextCut.WHOLE, NativeCut.keep(name, p, width))
+        assertEquals("fits", GeckoTextCut.WHOLE, NativeCut.keep(name, p, width + NativeCut.FIT_EDGE_PX))
         assertEquals("an empty text", GeckoTextCut.WHOLE, NativeCut.keep("", p, 0f))
         // A known width is used as given: no measure.
         assertEquals(GeckoTextCut.WHOLE, NativeCut.keep(name, p, 10f, width = 5f))
         // The "K" as the cut measures it, in its text (its advance there, kerning and all).
         val w = FloatArray(name.length).also { p.getTextWidths(name, 0, name.length, it) }
         val first = w[0] + p.measureText(GeckoTextCut.ELLIPSIS)
-        assertEquals("no room for a letter and the …", GeckoTextCut.CLIP, NativeCut.keep(name, p, first - 0.5f))
-        assertEquals("a letter and the …", 1, NativeCut.keep(name, p, first + 0.01f))
+        assertEquals("no room for a letter and the …", GeckoTextCut.CLIP, NativeCut.keep(name, p, first - 1.5f))
+        assertEquals("a letter and the …", 1, NativeCut.keep(name, p, first + 1f))
         // Only blanks before the "…" are no character: clipped.
         assertEquals(GeckoTextCut.CLIP, NativeCut.keep("   Kitchen", p, p.measureText("  ") + p.measureText(GeckoTextCut.ELLIPSIS)))
         // A surrogate pair stays whole: never cut between its halves.
