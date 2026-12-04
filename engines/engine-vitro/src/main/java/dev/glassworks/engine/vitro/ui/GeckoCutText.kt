@@ -21,16 +21,18 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * A one-line TextView (`maxLines = 1`, `ellipsize = END`) cut where GeckoView cuts it ([GeckoTextCut]): HA's
- * `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`. Android lays the text out first, as any TextView
- * does. Where its cut keeps the same characters as Gecko's, nothing changes. Where it doesn't, the view shows Gecko's
- * choice on one unbounded line, clipped at its content box: the characters Gecko keeps and the "…", the whole text
- * where Gecko finds it fits, or the text cut with no "…" where no character fits before one. The glyphs stay where
- * Android places them. [getText] keeps the whole text, for TalkBack and for [setTextIfChanged].
+ * A one-line TextView (`maxLines = 1`, `ellipsize = END`) for HA's `white-space: nowrap; overflow: hidden;
+ * text-overflow: ellipsis`, cut by Android's own ellipsis ([NativeCut]) and shown as GeckoView shows a cut: where not
+ * one character fits before the "…", the text cut at its box with no "…" (Gecko drops such a marker), and the "…"
+ * shaped as a run of its own, not kerned against the last kept character. Android lays the text out first, as any
+ * TextView does; where that is what Gecko would show, nothing changes. Where it isn't, the view shows its own cut on
+ * one unbounded line, clipped at its content box. The glyphs stay where Android places them. [getText] keeps the whole
+ * text, for TalkBack and for [setTextIfChanged].
  *
- * The box is the width the parent offers (its measure spec), not the view's own width, so a wrap-content text that
- * shrinks to its cut doesn't cut itself again. [exactBox] gives the box to a fraction of a px where the layout knows
- * it (a CSS width), as Gecko's boxes often are.
+ * Which characters stay is Android's, not Gecko's (the two can keep a character or two apart: [NativeCut]). The box is
+ * the width the parent offers (its measure spec), not the view's own width, so a wrap-content text that shrinks to its
+ * cut doesn't cut itself again. [exactBox] gives the box to a fraction of a px where the layout knows it (a CSS width),
+ * as Gecko's boxes often are; the text is cut at it.
  */
 open class GeckoCutText(context: Context) : TextView(context) {
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
@@ -61,7 +63,7 @@ open class GeckoCutText(context: Context) : TextView(context) {
             invalidate()
         }
 
-    /** True once Android's cut differed from Gecko's for this view: it then shows [GeckoTextCut]'s choice. */
+    /** True once Android's own layout didn't show the cut as GeckoView would for this view: it then shows [Cut]. */
     private var gecko = false
 
     /** Whether [clip] has turned Android's horizontal scrolling on (TextView has no getter before API 29). */
@@ -160,16 +162,36 @@ open class GeckoCutText(context: Context) : TextView(context) {
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val l = layout
-        // Gecko's cut is ported for left-to-right lines; a right-to-left one keeps Android's.
+        // Gecko's way of showing a cut is ported for left-to-right lines; a right-to-left one keeps Android's.
         if (box == null || !oneLine() || l == null || l.lineCount == 0 || l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) return
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        // A whole line well inside its box fits Gecko's too: its advances, each rounded to an app unit, can't add
-        // up to more than a few hundredths of a px a character over Android's.
-        if (android == GeckoTextCut.WHOLE && l.getLineWidth(0) + FIT_MARGIN_PER_CHAR * shown.length < box) return
-        if (GeckoTextCut.keep(shown, paint, box, resources.displayMetrics.density) == android && !ellipsisKerns(shown, android)) return
+        if (keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) return
         gecko = true
         measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
+     * kept ([android]), but cut at [exactBox] where that is narrower than the layout, and [NativeCut]'s answer at the
+     * two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the box (cut or whole), and a cut that
+     * keeps one visible character before the "…" or none (the "…" or a bare clip).
+     */
+    private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
+        val exact = exactBox
+        if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, paint, box)
+        if (android == GeckoTextCut.WHOLE) {
+            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, paint, box) else android
+        }
+        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, paint, box)
+        return android
+    }
+
+    /** How many of [text]'s first [end] chars show ink (a surrogate pair is one). */
+    private fun visibleChars(text: CharSequence, end: Int): Int {
+        var n = 0
+        for (i in 0 until end) if (!Character.isWhitespace(text[i]) && !Character.isLowSurrogate(text[i]) && TextUtils.isGraphic(text[i])) n++
+        return n
     }
 
     /**
@@ -272,15 +294,19 @@ open class GeckoCutText(context: Context) : TextView(context) {
     }
 
     /**
-     * Whether a view showing Gecko's cut can go back to Android's own one-line layout: Gecko finds the whole text fits
-     * [box], and so does Android (its width rounded up, as BoringLayout rounds it). It then shows the whole text with
-     * its END ellipsis back, as it was set.
+     * Whether a view showing [Cut] can go back to Android's own one-line layout: the whole text fits [box] (its width
+     * rounded up, as BoringLayout rounds it). It then shows the whole text with its END ellipsis back, as it was set.
      */
     private fun fitsAgain(box: Float?): Boolean {
         val cut = transformationMethod as? Cut ?: return false
         val whole = cut.inner?.getTransformation(text, this) ?: text
-        if (box != null && (GeckoTextCut.keep(whole, paint, box, resources.displayMetrics.density) != GeckoTextCut.WHOLE ||
-                ceil(Layout.getDesiredWidth(whole, paint).toDouble()) > box)) return false
+        if (box != null) {
+            val w = Layout.getDesiredWidth(whole, paint)
+            // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
+            if (abs(w - box) < NativeCut.FIT_EDGE_PX) {
+                if (NativeCut.keep(whole, paint, box, w) != GeckoTextCut.WHOLE) return false
+            } else if (ceil(w.toDouble()) > box) return false
+        }
         gecko = false
         transformationMethod = cut.inner
         ellipsize = TextUtils.TruncateAt.END
@@ -311,27 +337,24 @@ open class GeckoCutText(context: Context) : TextView(context) {
         return abs(paint.measureText(last + ellipsis) - paint.measureText(last) - paint.measureText(ellipsis)) > KERN_EPSILON
     }
 
-    /** Shows Gecko's cut for a [box] px wide content box: [Cut] over the view's own transformation. */
+    /** Shows the cut for a [box] px wide content box ([NativeCut]): [Cut] over the view's own transformation. */
     private fun apply(box: Float?) {
         val current = transformationMethod
         val inner = if (current is Cut) current.inner else current
         val keep = if (box == null) GeckoTextCut.WHOLE
-            else GeckoTextCut.keep(inner?.getTransformation(text, this) ?: text, paint, box, resources.displayMetrics.density)
+            else NativeCut.keep(inner?.getTransformation(text, this) ?: text, paint, box)
         if (current !is Cut || current.keep != keep || current.inner !== inner) transformationMethod = Cut(inner, keep)
         if (ellipsize != null) ellipsize = null
         setHorizontallyScrolling(true)
     }
 
     private companion object {
-        /** Px a character's app unit rounding (half of 1/40 px at 1.5) and Android's 1/256 px truncation can add. */
-        const val FIT_MARGIN_PER_CHAR = 0.05f
-
         /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
         const val KERN_EPSILON = 0.05f
     }
 
 
-    /** The text cut after [keep] chars with "…" ([GeckoTextCut.keep]'s answer), over [inner]'s transformation. */
+    /** The text cut after [keep] chars with "…" ([NativeCut.keep]'s answer), over [inner]'s transformation. */
     private class Cut(val inner: TransformationMethod?, val keep: Int) : TransformationMethod {
         override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
             val t = inner?.getTransformation(source, view) ?: source ?: return null

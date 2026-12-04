@@ -17,8 +17,8 @@ import kotlin.math.sqrt
  *
  * - **Ink share** ([inkShare]): differing pixels over the *ink*, the pixels either side draws on its background. A
  *   share of the whole crop shrinks with the blank around a card; over the ink it doesn't.
- * - **Visible text** ([matchTexts]): every text as the reader sees it, exactly: the same characters, the ellipsis at the
- *   same place and the same number of lines.
+ * - **Visible text** ([matchTexts]): every text as the reader sees it, exactly: the same characters and the same number
+ *   of lines, and the ellipsis at the same place give or take [CUT_SLACK_CHARS] ([cutWithinSlack]).
  * - **Weight and width** ([inkProfile]): each text run's ink per column (how heavy its strokes are) and its ink's
  *   width, Vitro's against the web's.
  * - **Shape** ([worstSsim]): structural similarity of the luma over small squares that hold ink, the worst one. A
@@ -234,7 +234,8 @@ object ParityGates {
      * in one view where HA has two nodes), or that shows, ellipsis and all, a line of several web runs one ellipsis cuts
      * ([cutLines]), then one whose full text is the same but shows other characters (cut elsewhere, by another
      * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
-     * visible text differs, the ellipsis is elsewhere, the line count differs, or Vitro shows nothing like it.
+     * visible text differs, the ellipsis is elsewhere by more than [cutWithinSlack] allows, the line count differs, or
+     * Vitro shows nothing like it.
      * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
      * there is present, with nothing more to compare.
      */
@@ -261,22 +262,31 @@ object ParityGates {
             if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
-            // Two cuts of one text share their start.
+            // Two cuts of one text share their start. A cut against a whole text needs four characters of it to be
+            // the same text; two cuts need one, since a narrow box keeps one or two either side ("In…" and "I…" of
+            // "Inside" in a 150 px glance card), and the runs both show the same text whole were paired first.
             fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
             val cut = wv.endsWith('…')
+            // A Vitro stem must also be a start of the web's own full text ("Ink…" isn't "Inside"), and of the
+            // candidates the one sharing the longest start wins ("Kitch…" takes "Kit…" over "K…").
+            val a = stem(wv)
             val sameText = vitro.indices.firstOrNull { k -> left[k].isNotBlank() && (norm(vitro[k].text) == wt || (wt.isNotEmpty() && norm(vitro[k].text).contains(wt))) }
-                ?: vitro.indices.firstOrNull { k ->
-                    val a = stem(wv); val b = stem(vitro[k].visible)
-                    left[k].isNotBlank() && (cut || vitro[k].visible.trimEnd().endsWith('…')) && minOf(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a))
-                }
+                ?: vitro.indices.filter { k ->
+                    val b = stem(vitro[k].visible)
+                    val vitroCut = vitro[k].visible.trimEnd().endsWith('…')
+                    val least = if (cut && vitroCut) 1 else 4
+                    left[k].isNotBlank() && (cut || vitroCut) && minOf(a.length, b.length) >= least && (a.startsWith(b) || b.startsWith(a)) &&
+                        (wt.isEmpty() || wt.startsWith(b))
+                }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
             if (sameText != null) {
                 val v = vitro[sameText]
                 takeAll(sameText)
                 val why = when {
-                    wv.contains('…') || v.visible.contains('…') -> "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    wv.contains('…') || v.visible.contains('…') ->
+                        if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                     else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                 }
-                return TextPair(wr, v, listOf(why))
+                return TextPair(wr, v, listOfNotNull(why))
             }
             return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
         }
@@ -303,6 +313,67 @@ object ParityGates {
             pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
         }
         return pairs
+    }
+
+    /**
+     * How many characters two cuts of one text may keep apart and still pass ([cutWithinSlack]). Vitro cuts a one-line
+     * text with Android's own ellipsis (float advances, a whole-px box, a "…" measured at its own size), where GeckoView
+     * cuts at app units, so the two may keep a character or two apart at the same box: "Livin…" against "Living…".
+     * Copying Gecko's cut point exactly cost a measure at 32 times the font size on the main thread for every cut label
+     * (agreed 2026-12-03). Three characters off is a box or a font that differs, and stays a problem.
+     */
+    const val CUT_SLACK_CHARS = 2
+
+    /**
+     * How many characters a text one side shows whole may run past what the other side keeps before its "…", and still
+     * pass ([cutWithinSlack]): the text barely fits the one box and barely doesn't fit the other.
+     */
+    const val BARELY_FITS_CHARS = 1
+
+    /**
+     * Whether [web] and [vitro] (one text, matched by its full text or its kept start, at least one of them cut) differ
+     * only where they cut, within the slack Android's own ellipsis is allowed:
+     *
+     * Only for one line each: a cut on a wrapped text's last line is GeckoWrap's, still Gecko's exact point.
+     *
+     * - both cut, the shorter kept stem a start of the longer, at most [CUT_SLACK_CHARS] apart;
+     * - one cut and the other whole, the whole one showing all of its text (and all of the web's, when the web is the
+     *   cut side), starting with the cut one's stem and barely fitting: at most [BARELY_FITS_CHARS] longer than that
+     *   stem, or its box at most one average glyph (the cut side's box over its shown characters) wider than the cut
+     *   side's box. A side that lost its ellipsis (clipped bare, or only its first line shown) isn't whole.
+     *
+     * Anything else stays a problem: a cut three or more characters off, a whole text that runs well past where the
+     * other side cuts it (spilling out of its box instead of being cut), another line count, other characters.
+     */
+    internal fun cutWithinSlack(web: Run, vitro: Run): Boolean {
+        if (web.lines != 1 || vitro.lines != 1) return false
+        val wv = norm(web.visible)
+        val vv = norm(vitro.visible)
+        val webCut = wv.endsWith('…')
+        val vitroCut = vv.endsWith('…')
+        fun stem(s: String) = s.removeSuffix("…").trimEnd()
+        if (webCut && vitroCut) {
+            val a = stem(wv)
+            val b = stem(vv)
+            val (short, long) = if (a.length <= b.length) a to b else b to a
+            return long.startsWith(short) && long.length - short.length <= CUT_SLACK_CHARS
+        }
+        if (webCut == vitroCut) return false
+        val (cutRun, wholeRun) = if (webCut) web to vitro else vitro to web
+        val cut = if (webCut) wv else vv
+        val whole = if (webCut) vv else wv
+        // An ellipsis inside the text (not where it ends) is no cut this slack is for.
+        if (whole.contains('…') || cut.dropLast(1).contains('…')) return false
+        val kept = stem(cut)
+        if (!whole.startsWith(kept)) return false
+        // Whole means all of it: the side's own full text, and the web's when the web is the one cut.
+        if (whole != norm(wholeRun.text)) return false
+        if (webCut && whole != norm(web.text)) return false
+        if (whole.length - kept.length <= BARELY_FITS_CHARS) return true
+        val cb = cutRun.box ?: return false
+        val wb = wholeRun.box ?: return false
+        val glyph = cb[2].toDouble() / cut.length
+        return wb[2] - cb[2] <= glyph
     }
 
     /**

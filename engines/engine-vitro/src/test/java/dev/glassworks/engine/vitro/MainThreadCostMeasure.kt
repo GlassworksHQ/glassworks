@@ -91,49 +91,53 @@ class MainThreadCostMeasure {
     fun entitiesCardLayout() {
         assumeTrue(System.getenv("VITRO_MAIN_THREAD_MEASURE") == "1")
         val json = heavyCard(250)
-        val root = FrameLayout(activity)
-        activity.setContentView(root)
-        val w = View.MeasureSpec.makeMeasureSpec(464, View.MeasureSpec.EXACTLY)
-        val h = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        // A card made and laid out for the first time: the column places each row and gives it its unrounded top.
-        val first = median(15) {
-            val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
-            root.removeAllViews()
-            root.addView(card, FrameLayout.LayoutParams(464, ViewGroup.LayoutParams.WRAP_CONTENT))
-            card.measure(w, h)
-            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        // A wide card, where most names fit, and two narrow ones (300 and 225 device px: 200 and 150 CSS px at 1.5),
+        // where most names are cut. Each width built a few times first, so the first one measured doesn't pay for the
+        // JIT and the font caches.
+        val widths = listOf(464, 300, 225)
+        repeat(3) {
+            for (px in widths) {
+                val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+                card.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
         }
-        val card = root.getChildAt(0)
-        // The same card laid out again, every view asked to (a page's relayout).
-        val again = median(30) {
-            forceAll(card)
-            card.measure(w, h)
-            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        for (px in widths) {
+            val root = FrameLayout(activity)
+            activity.setContentView(root)
+            val w = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            val h = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            // A card made and laid out for the first time: the column places each row and gives it its unrounded top.
+            val first = median(15) {
+                val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+                root.removeAllViews()
+                root.addView(card, FrameLayout.LayoutParams(px, ViewGroup.LayoutParams.WRAP_CONTENT))
+                card.measure(w, h)
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+            val card = root.getChildAt(0)
+            // The same card laid out again, every view asked to (a page's relayout).
+            val again = median(30) {
+                forceAll(card)
+                card.measure(w, h)
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            }
+            println("MEASURE entities 250 rows at $px px: build + first measure and layout median %.2f ms; forced relayout median %.2f ms".format(first, again))
         }
-        println("MEASURE entities 250 rows: build + first measure and layout median %.2f ms; forced relayout median %.2f ms".format(first, again))
     }
 
     @Test
     fun nameCutPerRow() {
         assumeTrue(System.getenv("VITRO_MAIN_THREAD_MEASURE") == "1")
-        // What a row's layout asked for its name before (squeezes, then the layout's cut: two full measures at Gecko's
-        // advances, a TextPaint copy each and one for the "…") against now (the shortcut, once per width).
-        val paint = dev.glassworks.engine.vitro.cards.EntityRowView.paint(VitroCardContext(
-            context = dev.glassworks.engine.vitro.ui.VitroFontContext(activity, "Inter, sans-serif"), haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
-            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
-        ))
+        // One row name's cut, as GeckoView makes it (GeckoTextCut.keep: the advances at 32 times the size) and as
+        // Android does (NativeCut.keep, what the row asks now), for 250 names in boxes that cut most of them.
+        val paint = dev.glassworks.engine.vitro.cards.EntityRowView.paint(ctx())
         val names = (0 until 250).map { "${rooms[it % rooms.size]} ${things[(it / rooms.size) % things.size]} ${it / 100 + 1}" }
-        val box = 260f
-        val full = median(30) { for (n in names) { dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(n, paint, box, 1.5f); dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(n, paint, box, 1.5f) } }
-        val fast = median(30) {
-            for (n in names) {
-                if (!dev.glassworks.engine.vitro.ui.GeckoTextCut.surelyFits(paint.measureText(n), n.length, paint, box, 1.5f)) {
-                    dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(n, paint, box, 1.5f)
-                }
-            }
+        for (box in listOf(260f, 120f)) {
+            val gecko = median(30) { for (n in names) dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(n, paint, box, 1.5f) }
+            val native = median(30) { for (n in names) dev.glassworks.engine.vitro.ui.NativeCut.keep(n, paint, box) }
+            println("MEASURE name cut, 250 names at $box px: GeckoTextCut.keep median %.2f ms; NativeCut.keep median %.2f ms".format(gecko, native))
         }
-        println("MEASURE name cut, 250 rows at 260 px: two full cuts a row median %.2f ms; shortcut median %.2f ms".format(full, fast))
     }
 
     @Test

@@ -248,15 +248,18 @@ class EntitiesColumnTest {
         assertEquals("the input_number's field shrinks to nothing", 0, inputNumber.width)
     }
 
-    @Test fun aTextRowsTextIsCutWhereGeckoCutsIt() {
+    @Test fun aTextRowsTextThatBarelyFitsAndroidIsCutWhereGeckoCutsIt() {
         // `s-row-text-icon-mdi-lamp` at 324: the text's half of the row is 117.33 px (176 device px); Gecko's advances
-        // for the sentence overrun it, Android's fit with a px to spare.
+        // for the sentence overrun it, and HA's page shows "Bins go out tonig…". Android's fit it with under a px to
+        // spare, inside NativeCut's fit edge, where Gecko's measure decides: Vitro shows HA's cut.
         val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Note", "text": "Bins go out tonight", "icon": "mdi:lamp"}]}""")
         layout(c, 324)
         val text = all(c).filterIsInstance<TextView>().first { it.text.toString() == "Bins go out tonight" }
         assertEquals(176, text.width)
-        val shown = text.layout.text.toString().replace("﻿", "")
-        assertEquals("Bins go out tonig…", shown)
+        val box = (text.width - text.totalPaddingLeft - text.totalPaddingRight).toFloat()
+        assertTrue("Android's whole width is within the fit edge", kotlin.math.abs(text.paint.measureText("Bins go out tonight") - box) < dev.glassworks.engine.vitro.ui.NativeCut.FIT_EDGE_PX)
+        assertEquals("Bins go out tonig…", text.layout.text.toString().replace("\uFEFF", ""))
+        assertTrue("inside its box", text.layout.getLineWidth(0) <= box)
     }
 
     @Test fun aWrappedStatesLinesAre22Point4PxApartAsDrawnAndAsReportedAndTheRowIsTheirUnroundedHeight() {

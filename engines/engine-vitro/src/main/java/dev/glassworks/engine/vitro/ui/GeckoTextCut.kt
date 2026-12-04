@@ -35,6 +35,11 @@ import kotlin.math.roundToInt
  * docs/research/vitro-gecko-text-cut.md has the device run's cases this was checked on.
  *
  * Android still draws the glyphs where it places them; only the choice of what's kept follows Gecko.
+ *
+ * Since 2026-12-03 a one-line label is cut by Android's own ellipsis instead ([NativeCut]: [GeckoCutText], the entities
+ * row's name, the glance card's lines), a character or two off Gecko's at most, at a fraction of the cost. This port
+ * still decides where a text wraps and how many lines it takes ([GeckoWrap]), and cuts the lines it breaks, since it
+ * has measured them already: that sets a card's height.
  */
 internal object GeckoTextCut {
     const val ELLIPSIS = "…"
@@ -137,44 +142,13 @@ internal object GeckoTextCut {
     }
 
     /**
-     * Whether [keep] answers [WHOLE] for a text Android measures [width] device px wide ([chars] chars, drawn with
-     * [paint] at [density]) in a [box] px wide box, known without measuring the text as Gecko does: true only where
-     * Gecko's sum can't reach past the box. False says nothing; [keep] then decides.
-     *
-     * Gecko's line is `Σ round(au · gᵢ)` app units ([advances]), each gᵢ a glyph's unhinted advance at the 26.6 size.
-     * [paint] is linear and unhinted ([CSS_TEXT_FLAGS]; else no answer), so Android's own advance aᵢ is the same
-     * outline's at its size, give or take the fixed point it comes in: gᵢ ≤ r · (aᵢ + [SLACK_PX_PER_CHAR]), r the
-     * larger of 1 and the 26.6 size over the smallest size Android may have measured at (exact, or truncated to 1/64). Each rounding adds
-     * at most half an app unit, and the box, held to its nearest app unit, loses at most half of one. With no letter
-     * spacing (else no answer) nothing else is added. So the line fits when
-     * `au · r · (width + n · slack) + n / 2 + 1 ≤ au · box − 1/2`, an app unit spared for float error. [width] may be
-     * rounded up (a BoringLayout's width is): that only spares more.
-     */
-    fun surelyFits(width: Float, chars: Int, paint: Paint, box: Float, density: Float): Boolean {
-        if (chars <= 0 || paint.letterSpacing != 0f || paint.textSize <= 0f) return false
-        if (paint.flags and Paint.LINEAR_TEXT_FLAG == 0 || paint.hinting != Paint.HINTING_OFF) return false
-        val au = appUnitsPerDevPx(density).toDouble()
-        // Android may measure at the exact size, the 26.6 size or the size truncated to 1/64: the smallest of these sets r.
-        val truncated = floor(paint.textSize * 64.0) / 64.0
-        if (truncated <= 0.0) return false
-        val r = max(1.0, freetypeSize(paint.textSize).toDouble() / minOf(paint.textSize.toDouble(), truncated))
-        val most = au * r * (width + chars * SLACK_PX_PER_CHAR) + chars * 0.5 + 1.0
-        return most <= au * box - 0.5
-    }
-
-    /**
-     * What a glyph's advance as Android reports it may fall short of its outline's, px: FreeType's advances come in
-     * 26.6 fixed point (1/64 px) and Android's are truncated to 1/256 px (#1379); twice the coarser, for margin.
-     */
-    private const val SLACK_PX_PER_CHAR = 1.0 / 32
-
-    /**
      * How much of [text] GeckoView shows on one line [box] device px wide, drawn with [paint] at [density]: [WHOLE]
      * when it fits, [CLIP] when not one visible character fits before the "…", else how many chars stay before it.
      */
     fun keep(text: CharSequence, paint: Paint, box: Float, density: Float): Int {
         val au = appUnitsPerDevPx(density)
-        val adv = advances(text, paint, au)
+        // Cached: NativeCut asks again for the same narrow labels at every layout (its two edges).
+        val adv = cachedAdvances(text, paint, au)
         return keep(text, adv, toAppUnits(box, au), markerWidth(paint, au))
     }
 

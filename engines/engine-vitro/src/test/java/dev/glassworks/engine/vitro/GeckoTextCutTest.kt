@@ -8,8 +8,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -169,7 +168,7 @@ class GeckoTextCutTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun aTextViewShowsGeckosCutAndKeepsItsWholeText() {
+    fun aTextViewShowsAndroidsCutWithinTheGatesSlackAndKeepsItsWholeText() {
         val context = RuntimeEnvironment.getApplication()
         val density = context.resources.displayMetrics.density
         val text = "Kitchen Pendant"
@@ -183,31 +182,27 @@ class GeckoTextCutTest {
             view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             return view
         }
-        // Every box from "K…" to the whole name: the view shows what GeckoTextCut keeps, whatever Android's own cut.
-        var differed = 0
+        // Every box from "K…" to the whole name: the view keeps the characters Android's own ellipsis keeps (since
+        // 2026-12-03, NativeCut), within the device gate's two characters of GeckoView's cut (ParityGates.CUT_SLACK_CHARS).
         val whole = TextView(context).apply { textSize = 14f }.paint.measureText(text)
         for (width in 20..(whole.toInt() + 2)) {
             val view = laidOut(GeckoCutText(context), width)
-            val keep = GeckoTextCut.keep(text, view.paint, width.toFloat(), density)
             val plain = laidOut(TextView(context), width).layout
-            val androidShows = if (plain.getEllipsisCount(0) > 0) text.take(plain.getEllipsisStart(0)) + "…" else text
+            val androidKeeps = if (plain.getEllipsisCount(0) > 0) plain.getEllipsisStart(0) else GeckoTextCut.WHOLE
             // Android pads its cut text with U+FEFF to keep its length; nothing that's read.
-            val shows = view.layout.text.toString().replace("\uFEFF", "")
-            val gecko = when (keep) {
-                GeckoTextCut.WHOLE, GeckoTextCut.CLIP -> text
-                else -> text.take(keep) + "…"
+            val shows = view.layout.text.toString().replace("﻿", "")
+            val expected = when {
+                androidKeeps == GeckoTextCut.WHOLE -> text
+                // No letter before the "…": GeckoView drops the marker and clips the text at its box.
+                androidKeeps == 0 -> text
+                else -> text.take(androidKeeps) + "…"
             }
-            // Where Android already agrees, the view is Android's; where it doesn't, it's Gecko's.
-            assertEquals("at $width px", if (gecko == androidShows) androidShows else gecko, shows)
-            if (shows != androidShows) {
-                differed++
-                // Android's own ellipsis is off then: the line isn't cut again.
-                assertNull(view.ellipsize)
-                assertEquals(0, view.layout.getEllipsisCount(0))
+            assertEquals("at $width px", expected, shows)
+            val geckoKeeps = GeckoTextCut.keep(text, view.paint, width.toFloat(), density)
+            if (androidKeeps != GeckoTextCut.WHOLE && geckoKeeps != GeckoTextCut.WHOLE && androidKeeps > 0 && geckoKeeps > 0) {
+                assertTrue("at $width px: Android keeps $androidKeeps, Gecko $geckoKeeps", kotlin.math.abs(androidKeeps - geckoKeeps) <= 2)
             }
             assertEquals("TalkBack and setTextIfChanged see the whole text", text, view.text.toString())
         }
-        // The Robolectric font's widths decide which boxes differ; at least the ceiled "…" leaves some.
-        assertNotEquals(0, differed)
     }
 }

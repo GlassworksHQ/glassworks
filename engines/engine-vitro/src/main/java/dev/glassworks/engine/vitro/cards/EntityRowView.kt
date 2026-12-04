@@ -29,6 +29,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -57,8 +58,8 @@ internal class EntityRowView(
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
-    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, ctx.dp)
-    private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false, ctx.dp) else null
+    private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
+    private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false) else null
 
     private val padStart = ctx.px(16f)
     private val padEnd = ctx.px(16f)
@@ -396,12 +397,12 @@ internal class EntityRowView(
         fitState(w)
         val used = padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + nameMarginEnd + endWidth
         nameWidth = (w - used).coerceAtLeast(0)
-        // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.geckoKeep]).
+        // [squeezes], with the name's cut made once for its width and kept for its layout ([RowText.cutKeep]).
         squeezed = when {
             name.text.isEmpty() -> false
             nameWidth <= 0 -> true
             rtl -> false
-            else -> name.geckoKeep(nameWidth) == GeckoTextCut.CLIP
+            else -> name.cutKeep(nameWidth) == GeckoTextCut.CLIP
         }
         // A squeezed name is laid out on one unbounded line (no ellipsis), as `setHorizontallyScrolling` lays it out.
         name.layOut(if (squeezed) VERY_WIDE else nameWidth, dir, ellipsize = !squeezed)
@@ -475,10 +476,10 @@ internal class EntityRowView(
      * One line of text, laid out as a TextView with `maxLines = 1` lays it out (`TextView.makeSingleLayout`): a
      * [BoringLayout] for text that fits and needs no bidi, else a [StaticLayout] of one line, ellipsized at its end
      * when [ellipsize] (the name). Its line spacing takes fallback fonts' heights into account where a TextView's does
-     * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name keeps the
-     * characters GeckoView keeps ([GeckoTextCut], at [density]), not Android's: one boring line of them and the "…".
+     * (Android 9 and up, and from Android 13 for the boring layout too). An ellipsized left-to-right name is cut by
+     * Android's own ellipsis ([NativeCut]) and laid out as one boring line of the kept characters and the "…".
      */
-    private class RowText(val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean, private val density: Float) {
+    private class RowText(val paint: TextPaint, private val alignment: Layout.Alignment, private val ellipsize: Boolean) {
         /**
          * Android 13's BoringLayout calls, with fallback fonts' line heights, in a class of their own: Android 10's
          * verifier can't find them, and one inline here would have it verify RowText again at every start
@@ -551,17 +552,15 @@ internal class EntityRowView(
         private var keptFor = -1
         private var kept = GeckoTextCut.WHOLE
 
-        /**
-         * [text]'s width in [paint], spans left out as [GeckoTextCut.advances] leaves them, once per text (NaN until
-         * asked).
-         */
+        /** [text]'s width in [paint], spans left out, once per text (NaN until asked). */
         private var plain = Float.NaN
 
         private fun plainWidth(): Float {
             if (plain.isNaN()) {
-                // The boring metrics a measure already found give it free: their width is rounded up, which only spares
-                // more ([GeckoTextCut.surelyFits]). Only for the very text with no spans, whose width BoringLayout and
-                // measureText agree on.
+                // The boring metrics a measure already found give it free: their width is rounded up, which for a whole
+                // px box fits exactly where the float width does ([cutKeep]'s boxes are whole px, as a TextView's
+                // BoringLayout decides). Only for the very text with no spans, whose width BoringLayout and measureText
+                // agree on.
                 val m = boring.takeIf { boringDir != null && layoutText === text && text !is Spanned }
                 plain = m?.width?.toFloat() ?: paint.measureText(text, 0, text.length)
             }
@@ -569,15 +568,13 @@ internal class EntityRowView(
         }
 
         /**
-         * `GeckoTextCut.keep(text, paint, width, density)`, made once per text and width: the row asks it whether the
-         * name is squeezed and again to lay the name out ([place], [geckoCut]), at every layout. A name with room to
-         * spare, by Android's width and [GeckoTextCut.surelyFits]'s margin, is [GeckoTextCut.WHOLE] with no measure at
-         * Gecko's advances.
+         * `NativeCut.keep(text, paint, width)`, made once per text and width: the row asks it whether the name is
+         * squeezed and again to lay the name out ([place], [cutLine]), at every layout. A name that fits is
+         * [GeckoTextCut.WHOLE] by its width alone, measured once per text.
          */
-        fun geckoKeep(width: Int): Int {
+        fun cutKeep(width: Int): Int {
             if (keptFor == width) return kept
-            kept = if (GeckoTextCut.surelyFits(plainWidth(), text.length, paint, width.toFloat(), density)) GeckoTextCut.WHOLE
-                else GeckoTextCut.keep(text, paint, width.toFloat(), density)
+            kept = NativeCut.keep(text, paint, width.toFloat(), plainWidth())
             keptFor = width
             return kept
         }
@@ -672,7 +669,7 @@ internal class EntityRowView(
 
         private fun make(width: Int, dir: TextDirectionHeuristic, ellipsize: Boolean): Layout {
             val w = width.coerceAtLeast(0)
-            if (ellipsize) geckoCut(w, dir)?.let { return it }
+            if (ellipsize) cutLine(w, dir)?.let { return it }
             boring(dir)?.let { m ->
                 if (m.width <= w) {
                     return if (Platform.hasBoringFallbackLineSpacing) {
@@ -696,14 +693,14 @@ internal class EntityRowView(
         }
 
         /**
-         * The line as GeckoView cuts it [width] px wide, when it's left to right and boring: the whole text where Gecko
-         * finds it fits (Android's ceiled width may not), else the characters it keeps and the "…", on one line that
-         * isn't ellipsized again. Null for Android's own layout: right to left, not boring, or no character kept
-         * (the row then draws the name [squeezes]).
+         * The line cut [width] px wide ([cutKeep]), when it's left to right and boring: the whole text where it fits by
+         * its float width (Android's ceiled one may not), else the characters Android's ellipsis keeps and the "…", on one
+         * line that isn't ellipsized again. Null for Android's own layout: right to left, not boring, or no character
+         * kept (the row then draws the name [squeezes]).
          */
-        private fun geckoCut(width: Int, dir: TextDirectionHeuristic): Layout? {
+        private fun cutLine(width: Int, dir: TextDirectionHeuristic): Layout? {
             if (dir.isRtl(text, 0, text.length)) return null
-            val keep = geckoKeep(width)
+            val keep = cutKeep(width)
             if (keep == GeckoTextCut.CLIP) return null
             val shown: CharSequence = if (keep == GeckoTextCut.WHOLE) text else SpannableStringBuilder(text, 0, keep).append(GeckoTextCut.ELLIPSIS)
             // The whole text is what [boring] already measured (same text, paint and direction; right to left left above).
@@ -762,20 +759,18 @@ internal class EntityRowView(
 
         /**
          * Whether a name [text] laid out [width] px wide is drawn without its ellipsis, cut instead: when it doesn't fit
-         * and its first character and the ellipsis don't fit either, measured as GeckoView measures them at [density]
-         * ([GeckoTextCut.CLIP]). GeckoView's `text-overflow: ellipsis` drops a
+         * and its first character and the ellipsis don't fit either, by Android's own widths ([NativeCut],
+         * [GeckoTextCut.CLIP]). GeckoView's `text-overflow: ellipsis` drops a
          * marker that would leave no character before it, and the line is clipped at `.info`'s padding box, 8 px past
          * its content (device parity run: "Kitc" under the toggle, "Go" before a Run button, at 150 px). Chrome draws
          * a name squeezed to nothing the same way. A right-to-left row keeps its ellipsis, but for that last case:
          * its unbounded line would sit at the far end of its box.
          */
-        internal fun squeezes(text: CharSequence, paint: android.graphics.Paint, width: Int, rtl: Boolean, density: Float): Boolean {
+        internal fun squeezes(text: CharSequence, paint: android.graphics.Paint, width: Int, rtl: Boolean): Boolean {
             if (text.isEmpty()) return false
             if (width <= 0) return true
             if (rtl) return false
-            // A name with room to spare keeps every char ([GeckoTextCut.surelyFits]): no measure at Gecko's advances.
-            if (GeckoTextCut.surelyFits(paint.measureText(text, 0, text.length), text.length, paint, width.toFloat(), density)) return false
-            return GeckoTextCut.keep(text, paint, width.toFloat(), density) == GeckoTextCut.CLIP
+            return NativeCut.keep(text, paint, width.toFloat()) == GeckoTextCut.CLIP
         }
 
         /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */

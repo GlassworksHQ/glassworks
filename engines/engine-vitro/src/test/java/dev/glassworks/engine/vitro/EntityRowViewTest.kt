@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.device.ShownChars
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -360,16 +359,17 @@ class EntityRowViewTest {
     fun anEllipsisNeedsRoomForOneLetter() {
         val paint = EntityRowView.paint(ctx())
         val name = "Kitchen Pendant"
-        // The first letter and the "\u2026" as GeckoView measures them (app units, the "\u2026" not rounded up to a px as
-        // Paint.measureText rounds it): GeckoTextCut.
-        val au = GeckoTextCut.appUnitsPerDevPx(1.5f)
-        val fits = kotlin.math.ceil((GeckoTextCut.advances("K", paint, au)[0] + GeckoTextCut.markerWidth(paint, au)) / au.toDouble()).toInt()
-        assertTrue("no room at all", EntityRowView.squeezes(name, paint, 0, rtl = false, density = 1.5f))
-        assertTrue("a letter but no ellipsis", EntityRowView.squeezes(name, paint, fits - 1, rtl = false, density = 1.5f))
-        assertFalse("a letter and the ellipsis", EntityRowView.squeezes(name, paint, fits, rtl = false, density = 1.5f))
-        assertFalse("the whole name fits", EntityRowView.squeezes(name, paint, paint.measureText(name).toInt() + 1, rtl = false, density = 1.5f))
-        assertFalse("an empty name", EntityRowView.squeezes("", paint, 0, rtl = false, density = 1.5f))
-        assertFalse("right to left keeps its ellipsis", EntityRowView.squeezes(name, paint, 5, rtl = true, density = 1.5f))
+        // GeckoView drops a marker that would leave no letter before it. Around the first letter and the "\u2026",
+        // whether one fits is Gecko's call (NativeCut leaves that edge to GeckoTextCut), so Vitro squeezes where it does.
+        val fits = kotlin.math.ceil((paint.measureText("K") + paint.measureText("\u2026")).toDouble()).toInt()
+        assertTrue("no room at all", EntityRowView.squeezes(name, paint, 0, rtl = false))
+        assertTrue("a letter but no ellipsis", EntityRowView.squeezes(name, paint, fits - 3, rtl = false))
+        assertFalse("a letter and the ellipsis", EntityRowView.squeezes(name, paint, fits + 2, rtl = false))
+        for (w in fits - 2..fits + 1) assertEquals("$w px", dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(name, paint, w.toFloat(), paint.density) == dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP,
+            EntityRowView.squeezes(name, paint, w, rtl = false))
+        assertFalse("the whole name fits", EntityRowView.squeezes(name, paint, paint.measureText(name).toInt() + 1, rtl = false))
+        assertFalse("an empty name", EntityRowView.squeezes("", paint, 0, rtl = false))
+        assertFalse("right to left keeps its ellipsis", EntityRowView.squeezes(name, paint, 5, rtl = true))
     }
 
     @Test
