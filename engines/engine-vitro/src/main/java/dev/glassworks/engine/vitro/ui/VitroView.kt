@@ -1301,7 +1301,7 @@ class VitroView(
             /**
              * Total RAM from which every card gets a layer: 2 GiB. `MemTotal` reads below a device's nominal size, so
              * a 2 GB panel stays on the big-card rule: on the S1 (2.07 GB) every card's layer cost about 11 MB more
-             * PSS than no layers, 17 MB of it GPU memory (2026-11-24), over the 8 MB it may take. Tablets (the Pixel
+             * PSS than no layers, 17 MB of it GPU memory (2026-11-24), over the 8 MB it could take then. Tablets (the Pixel
              * Tablet reads 7.8 GB) layer every card.
              */
             const val ALL_MIN_TOTAL_MEM = 2_147_483_648L
@@ -1512,10 +1512,16 @@ class VitroView(
         }
 
         /**
-         * What a view's card layers may take on a 2 GB panel ([CardLayers.BIG]): the S1 may give layers about 8 MB
-         * (816b3b4de measured every card's layer at 17 MB of GPU memory there, too much).
+         * What a view's card layers may take on a 2 GB panel ([CardLayers.BIG]): 16 MB, under half of HWUI's GPU cache at
+         * the S1's 1440 x 720 (about 50 MB, [HWUI_CACHE_BYTES_PER_PIXEL]), the margin [CardLayers.ALL] keeps too, so Skia
+         * keeps room for its masks and atlases (#960: layers filling the cache at 36 MB made the S1's scroll frames three
+         * times slower). Every card's layer was too much there (816b3b4de measured 17 MB of GPU memory). At 8 MB the
+         * Shelly Wall Display XL (1280 x 800 px, 2 GB) spent it on heavy's first 11 big cards, and its render thread
+         * drew every other card on each scroll frame: 51.8 to 53.2 fps with a p95 of 33.3 ms. At 16 MB, 58.6 fps with a p95 of 16.7 ms
+         * (2026-12-04, Clarity's heavy view, 3 runs each); the S1 stayed at its 60 fps ceiling. A smaller
+         * screen gets less ([cardLayerBudgetBytes]).
          */
-        internal const val BIG_LAYER_BUDGET_BYTES = 8L * 1024 * 1024
+        internal const val BIG_LAYER_BUDGET_BYTES = 16L * 1024 * 1024
 
         /**
          * HWUI's GPU cache per pixel of the display (Android 10's `SURFACE_SIZE_MULTIPLIER`, 12 x 4 bytes; later versions
