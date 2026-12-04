@@ -385,16 +385,16 @@ The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, pu
 - `rkr.simplekeyboard.inputmethod`, F-Droid build 149, unmodified. Apache-2.0. Copyright the Simple
   Keyboard authors. https://github.com/rkkr/simple-keyboard
 
-### Glass Panes system images (lululemon Studio Mirror)
+### Lemon Glass Panes system images (lululemon Studio Mirror)
 
 - By git-nimrod, https://github.com/git-nimrod/glass-panes. The project's own code is MIT. The Android and
   kernel sources in the images keep their own licences, and the vendor binaries in them (Qualcomm,
   Quectel) belong to their owners; the image's release grants no licence for those.
-- Kiln fetches the release files from Glass Panes' own GitHub release through Refract
+- Kiln fetches the release files from Lemon Glass Panes' own GitHub release through Refract
   ([`kiln/workers/refract`](kiln/workers/refract)), our pass-through proxy at `refract.glassworks.dev`. Refract
   streams the files with CORS headers, stores nothing, serves only the files in its allowlist (pinned by
   size and SHA-256 in [`kiln/workers/refract/allowlist.json`](kiln/workers/refract/allowlist.json)) and
-  credits Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
+  credits Lemon Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
   before writing it to the Mirror. Why, and the terms we read:
   [community-image-terms.md](frames/lululemon-mirror/research/community-image-terms.md).
 
