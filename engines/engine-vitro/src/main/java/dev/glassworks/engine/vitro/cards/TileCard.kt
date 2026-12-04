@@ -326,7 +326,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
-        // A box that changed asks for a layout of the lines: they measure again with it.
+        // A box that changed asks for a layout of the lines: they measure again with it. The whole card, not the lines
+        // alone: whether a line takes Gecko's cut depends on each measure its row gives it in a pass (an earlier, looser
+        // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
+        // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
         if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
