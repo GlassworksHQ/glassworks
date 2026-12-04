@@ -69,7 +69,7 @@ def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **co
              "compiled": None, "warning": None}
     notes = []
     result = compile_run.get("profile_installer_result")
-    if clarity_compiled and result != PROFILE_INSTALLED:
+    if clarity_compiled and compile_run.get("profile_by") != "profman" and result != PROFILE_INSTALLED:
         # Without the baseline profile, speed-profile compiles only what the app's own runs have profiled.
         notes.append(f"ProfileInstaller answered {result} (not {PROFILE_INSTALLED}): the baseline profile may not "
                      "have been written, so speed-profile may have compiled little of the app")
@@ -108,7 +108,10 @@ def compile_line(comp):
     if comp.get("clarity_compiled"):
         b = (comp.get("before") or [None])[0]
         was = f", from {b['status']} ({b['reason']})" if b else ""
-        return f"Graded compiled: {state}. Clarity compiled the app before the runs, as an update does{was}.{notes}"
+        # The update's own way is ProfileInstaller's broadcast: profman as root is that done surely (perfrun.profman_profile).
+        by = (", its baseline profile written by profman as root, as an update's broadcast should leave it"
+              if comp.get("profile_by") == "profman" else "")
+        return f"Graded compiled: {state}. Clarity compiled the app before the runs, as an update does{was}{by}.{notes}"
     return f"Graded as installed (--no-compile): {state}.{notes}"
 
 

@@ -7,8 +7,9 @@
 #     as its test dashboard (`--es test_dashboard`), ended on exit. Its dashboard setting and sign-in don't change.
 #   - Unless the app is compiled already, or with --no-compile: the app compiled as an update compiles it, as run.sh
 #     does (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
-#     `cmd package compile -m speed-profile -f`, as adb's shell. A test install (`adb install -r`) skips both. Its
-#     compiled code changes, as an update would leave it; no setting does.
+#     `cmd package compile -m speed-profile -f`, as adb's shell; on Android 10 and 11 with adb root, profman writes the
+#     baseline profile instead (through /data/local/tmp, removed after). A test install (`adb install -r`) skips both.
+#     Its compiled code changes, as an update would leave it; no setting does.
 #   - One restart of the app (force-stop, then `am start`; the app's own restart where Android ignores the force-stop),
 #     back to the reference dashboard's start view, then the view opened once through the fake (no taps, swipes or
 #     dialogs). Android's wake key before the restart.
