@@ -220,16 +220,14 @@ data class ActionConfig(
     val serviceData: JSONObject? = null,
     val target: JSONObject? = null,
     val urlPath: String? = null,
-    /** Text of HA's `confirmation:` prompt (`true` gives "Are you sure?"), or null when the action runs straight away. */
-    val confirmation: String? = null,
+    /** HA's `confirmation:` ([ActionConfirmation]), or null when the action runs straight away. */
+    val confirmation: ActionConfirmation? = null,
     /** A `more-info` action's own `entity`, which HA's `handleAction` opens before the card's. */
     val entity: String? = null,
     /** A `navigate` action's `navigation_replace`: HA's `navigate(path, {replace: true})`, no step in the history. */
     val replace: Boolean = false,
 ) {
     companion object {
-        private const val DEFAULT_CONFIRMATION = "Are you sure?"
-
         /**
          * HA's `DOMAINS_TOGGLE` (`common/const.ts`): the domains a card's default tap toggles. Every other domain opens
          * More Info, a lock, a cover, a script or a siren included: HA never actuates them on a tap nobody configured.
@@ -244,17 +242,31 @@ data class ActionConfig(
         fun defaultTap(entityId: String?): String =
             if (entityId != null && entityId.substringBefore('.') in DOMAINS_TOGGLE) "toggle" else "more-info"
 
-        /** Reads HA's `confirmation`: `true`, `false`, or `{ text: "..." }`. */
-        fun parseConfirmation(raw: JSONObject): String? {
-            val c = raw.opt("confirmation")
-            return when {
-                c is Boolean -> if (c) DEFAULT_CONFIRMATION else null
-                c is JSONObject -> c.optString("text", "").ifEmpty { DEFAULT_CONFIRMATION }
-                c is String && c.lowercase() == "true" -> DEFAULT_CONFIRMATION
-                c is String && c.isNotEmpty() && c.lowercase() != "false" -> c
-                else -> null
+        /**
+         * Reads HA's `confirmation` as `handleAction` does: any truthy value asks (`true`, a non-empty string, a
+         * number but 0, an object or a list), and only an object carries its own words and exemptions.
+         */
+        fun parseConfirmation(raw: JSONObject): ActionConfirmation? {
+            return when (val c = raw.opt("confirmation")) {
+                null, JSONObject.NULL -> null
+                is Boolean -> if (c) ActionConfirmation() else null
+                is String -> if (c.isNotEmpty()) ActionConfirmation() else null
+                is Number -> if (c.toDouble() != 0.0 && !c.toDouble().isNaN()) ActionConfirmation() else null
+                is JSONObject -> ActionConfirmation(
+                    text = c.stringOrNull("text"),
+                    title = c.stringOrNull("title"),
+                    dismissText = c.stringOrNull("dismiss_text"),
+                    confirmText = c.stringOrNull("confirm_text"),
+                    exemptions = c.optJSONArray("exemptions")?.let { list ->
+                        (0 until list.length()).map { i -> (list.opt(i) as? JSONObject)?.stringOrNull("user") }
+                    },
+                )
+                else -> ActionConfirmation()
             }
         }
+
+        /** [key] as JS reads it for a truthy check: a non-empty string, else null. */
+        private fun JSONObject.stringOrNull(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotEmpty() }
 
         /**
          * [raw]'s [key] as a double tap HA binds (`hasAction`): any config but `action: none`, one without an `action`
@@ -284,6 +296,25 @@ data class ActionConfig(
             )
         }
     }
+}
+
+/**
+ * HA's `confirmation:` on an action (`ConfirmationRestrictionConfig`): the dialog's [text], [title] and button words
+ * ([dismissText], [confirmText]), each null for HA's own, and who is never asked ([exemptions], the users' ids; null
+ * with none, as HA's `exemptions` is absent).
+ */
+data class ActionConfirmation(
+    val text: String? = null,
+    val title: String? = null,
+    val dismissText: String? = null,
+    val confirmText: String? = null,
+    val exemptions: List<String?>? = null,
+) {
+    /**
+     * Whether [userId] (the signed-in user, null while unknown) is exempt: HA's `exemptions.some((e) => e.user ===
+     * hass.user?.id)`. An exemption without a user matches while no user is known, as it does in HA.
+     */
+    fun exempts(userId: String?): Boolean = exemptions?.any { it == userId } == true
 }
 
 data class EntityRowConfig(

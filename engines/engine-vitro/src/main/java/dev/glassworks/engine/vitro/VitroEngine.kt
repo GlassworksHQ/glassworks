@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -217,6 +218,11 @@ class VitroEngine(
         private val vitroView = VitroView(activity, store, backgroundColor)
         private var fallbackPage: Page? = null
         private var client: HaDashboardClient? = null
+
+        /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
+        private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
+            main.post { if (!disposed) client?.networkAvailable() }
+        }
         /**
          * What one island's page reports: its own host, so a crashed or killed content process names the island it
          * took. Only permissions go on to the activity's host.
@@ -714,6 +720,7 @@ class VitroEngine(
             fallbackPage?.close()
             fallbackPage = null
             activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
+            networkWake.stop()
             retireClient()
             detachRegistries()
             registryWatchers.clear()
@@ -798,6 +805,7 @@ class VitroEngine(
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
             activity.application.registerActivityLifecycleCallbacks(lifecycle)
+            networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
             container.addView(vitroView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -1731,6 +1739,15 @@ class VitroEngine(
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.
                         host.onPageStop(false)
+                    }
+                }
+            }
+
+            /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */
+            override fun onServiceCallFailed(message: String) {
+                post {
+                    if (!disposed) {
+                        vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
                     }
                 }
             }

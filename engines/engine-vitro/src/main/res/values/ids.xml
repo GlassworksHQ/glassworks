@@ -5,4 +5,6 @@
 <resources>
     <!-- The view tag that holds a view's ActionGestures (HA's action handler). -->
     <item name="vitro_action_gestures" type="id" />
+    <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
+    <item name="vitro_sheet_swipe_locked" type="id" />
 </resources>

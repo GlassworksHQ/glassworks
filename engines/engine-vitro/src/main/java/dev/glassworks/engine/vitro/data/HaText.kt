@@ -26,6 +26,8 @@ object HaText {
         "state.default.unavailable" to "Unavailable",
         "state.default.unknown" to "Unknown",
         "ui.notification_toast.connection_lost" to "Connection lost. Reconnecting…",
+        // A call that failed because the connection went: the likeliest moment to have no HA strings yet.
+        "ui.notification_toast.action_failed" to "Failed to perform the action {service}.",
         // The tile's cover-open-close buttons (HA's own English for these keys).
         "ui.card.cover.open_cover" to "Open cover",
         "ui.card.cover.stop_cover" to "Stop cover",

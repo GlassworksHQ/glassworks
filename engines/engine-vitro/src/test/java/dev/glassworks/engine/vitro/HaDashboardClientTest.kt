@@ -79,6 +79,8 @@ class HaDashboardClientTest {
         override fun onLocaleChanged() { localeChanges.incrementAndGet() }
         override fun onCurrentUser(user: JSONObject) { users += user }
         override fun onDashboardRefused(urlPath: String?) { refused += urlPath }
+        val serviceFailures = CopyOnWriteArrayList<String>()
+        override fun onServiceCallFailed(message: String) { serviceFailures += message }
     }
 
     private val server = FakeHaServer()
@@ -1238,6 +1240,100 @@ class HaDashboardClientTest {
         awaitCondition("template unsubscribe") { server.commands("unsubscribe_events").isNotEmpty() }
         val unsub = server.commands("unsubscribe_events").single()
         assertEquals(sub, unsub.getInt("subscription"))
+    }
+
+    // ---- A failed service call: HA's toast (`hass.callService`'s `notifyOnError`) ----
+
+    @Test
+    fun aServiceCallHomeAssistantTurnsDownIsToldInHasWords() {
+        server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "Entity light.porch is unavailable")
+        val c = connected()
+        val done = CompletableFuture<Boolean>()
+        c.callService("light", "turn_on", JSONObject().put("entity_id", "light.porch")) { done.complete(it) }
+        assertFalse(done.get(10, TimeUnit.SECONDS))
+        awaitCondition("the failure told") { listener.serviceFailures.isNotEmpty() }
+        assertEquals(listOf("Failed to perform the action light/turn_on. Entity light.porch is unavailable"), listener.serviceFailures.toList())
+    }
+
+    @Test
+    fun aFailureWithATranslationKeyIsToldInTheIntegrationsOwnWords() {
+        server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "Device offline")
+            .put("translation_domain", "acme").put("translation_key", "offline")
+            .put("translation_placeholders", JSONObject().put("name", "Porch light"))
+        server.exceptionTranslations = JSONObject().put("component.acme.exceptions.offline.message", "{name} is not answering")
+        val c = connected()
+        c.callService("acme", "flash")
+        awaitCondition("the failure told") { listener.serviceFailures.isNotEmpty() }
+        assertEquals(listOf("Porch light is not answering"), listener.serviceFailures.toList())
+        val ask = server.commands("frontend/get_translations").single { it.optString("category") == "exceptions" }
+        assertEquals("acme", ask.getJSONArray("integration").getString(0))
+    }
+
+    @Test
+    fun aFailureWhoseTranslationIsMissingFallsBackToHasMessage() {
+        server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "Device offline")
+            .put("translation_domain", "acme").put("translation_key", "gone")
+        val c = connected()
+        c.callService("acme", "flash")
+        awaitCondition("the failure told") { listener.serviceFailures.isNotEmpty() }
+        assertEquals(listOf("Failed to perform the action acme/flash. Device offline"), listener.serviceFailures.toList())
+    }
+
+    @Test
+    fun aCallWithNoConnectionIsToldAsConnectionLost() {
+        val c = newClient()
+        c.callService("light", "toggle", JSONObject().put("entity_id", "light.lounge_lamp"))
+        assertEquals(listOf("Failed to perform the action light/toggle. connection lost"), listener.serviceFailures.toList())
+    }
+
+    @Test
+    fun aRestartThatTakesTheConnectionWithItIsNoFailure() {
+        // HA's `serviceCallWillDisconnect`: the call did what it was asked when the connection drops under it.
+        val c = newClient()
+        val done = CompletableFuture<Boolean>()
+        c.callService("homeassistant", "restart") { done.complete(it) }
+        assertTrue(done.get(1, TimeUnit.SECONDS))
+        assertTrue(listener.serviceFailures.isEmpty())
+    }
+
+    @Test
+    fun aServiceCallThatWorksTellsNothing() {
+        val c = connected()
+        val done = CompletableFuture<Boolean>()
+        c.callService("light", "turn_on") { done.complete(it) }
+        assertTrue(done.get(10, TimeUnit.SECONDS))
+        assertTrue(listener.serviceFailures.isEmpty())
+    }
+
+    // ---- A network that comes back wakes the reconnect ----
+
+    @Test
+    fun aNetworkThatComesBackWakesAReconnectWaitingOutItsBackoff() {
+        server.refuseConnections = true
+        val c = newClient()
+        c.start(null)
+        // Two refused attempts: the client now waits 2 s before its third.
+        awaitCondition("two refused attempts") { listener.disconnected.size >= 2 }
+        server.refuseConnections = false
+        val woken = System.nanoTime()
+        c.networkAvailable()
+        awaitConnection(1, timeoutMs = 1_500)
+        val tookMs = (System.nanoTime() - woken) / 1_000_000
+        assertTrue("reconnected ${tookMs} ms after the network came back, not after the 2 s backoff", tookMs < 1_000)
+    }
+
+    @Test
+    fun aNetworkThatCameUpWhileConnectedDoesntSkipALaterBackoff() {
+        val c = connected()
+        c.networkAvailable() // noted while the connection is up
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("the drop and a refused attempt") { listener.disconnected.size >= 2 }
+        // The refused retry waits its backoff (1 s, then 2 s); the noted network doesn't make it spin.
+        Thread.sleep(500)
+        assertTrue("no retry storm: ${listener.disconnected.size}", listener.disconnected.size <= 3)
+        server.refuseConnections = false
+        awaitConnection(2)
     }
 
     // ---- Authentication problems ----

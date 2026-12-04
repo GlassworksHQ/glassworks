@@ -43,6 +43,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   over WebRTC (through go2rtc, Nest and other integrations) plays that way, with low delay and hardware decoding.
   Cameras without WebRTC, or where it doesn't connect, play HLS or MJPEG as before, and a camera goes back to WebRTC
   once Home Assistant is back after a restart. Nothing changes in Home Assistant.
+- **Vitro handles touches, confirmations and errors the way Home Assistant does.** With Vitro on, a tap just off a
+  toggle switch still flips it instead of opening More Info, and More Info's bottom sheet closes when you swipe it
+  down. An action that asks for confirmation shows Home Assistant's own dialog in your language, and skips it for users
+  the dashboard exempts. When Home Assistant turns an action down, or the connection is lost, a message says so for
+  10 seconds, and after a network outage the panel reconnects as soon as the network is back.
 - **Vitro dashboards with live cameras scroll more smoothly.** With Vitro on, a live camera that's scrolled out of
   view stops drawing its video until it's back on screen, so cameras you can't see no longer slow down the rest of the
   dashboard.

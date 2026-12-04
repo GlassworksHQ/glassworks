@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -289,7 +288,8 @@ class VitroCardContext(
 
     /**
      * Dispatches a standard HA Lovelace `tap_action` / `hold_action` / `double_tap_action`. When the action carries
-     * a `confirmation`, a native dialog asks first and the action only runs on Confirm.
+     * a `confirmation` the signed-in user isn't exempt from, HA's confirmation dialog asks first
+     * ([dev.glassworks.engine.vitro.cards.HaConfirmDialog]) and the action only runs on its OK.
      */
     fun performAction(action: ActionConfig, defaultEntityId: String?) {
         // A tap runs in its own message, outside the card's guards: a throw here is logged, the tap does nothing.
@@ -302,9 +302,11 @@ class VitroCardContext(
 
     private fun performActionNow(action: ActionConfig, defaultEntityId: String?) {
         val prompt = action.confirmation
-        if (prompt != null && action.action != "none") {
+        // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
+        val userId = haUser().optString("id", "").ifEmpty { null }
+        if (prompt != null && action.action != "none" && !prompt.exempts(userId)) {
             // The dialog's button runs on its own message, outside [performAction]'s guard.
-            confirmThen(prompt) {
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) {
                 try {
                     runAction(action, defaultEntityId)
                 } catch (e: Exception) {
@@ -314,16 +316,6 @@ class VitroCardContext(
             return
         }
         runAction(action, defaultEntityId)
-    }
-
-    private fun confirmThen(message: String, onConfirm: () -> Unit) {
-        runCatching {
-            AlertDialog.Builder(context)
-                .setMessage(message)
-                .setNegativeButton(HaText.ui("ui.common.cancel"), null)
-                .setPositiveButton("Confirm") { _, _ -> onConfirm() }
-                .show()
-        }
     }
 
     private fun runAction(action: ActionConfig, defaultEntityId: String?) {

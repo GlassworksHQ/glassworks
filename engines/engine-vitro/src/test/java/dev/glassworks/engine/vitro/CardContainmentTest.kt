@@ -331,9 +331,9 @@ class CardContainmentTest {
         )
         ctx.performAction(action, null)
         ShadowLooper.idleMainLooper()
-        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val dialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView
         assertNotNull("asks first", dialog)
-        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick()
+        dialog!!.confirmButton.performClick()
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("action"), contained.map { it.first })
     }
