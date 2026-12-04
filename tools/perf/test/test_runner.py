@@ -478,6 +478,24 @@ class NoCompile(unittest.TestCase):
             self.assertNotIn("cmd package compile", f.read())
 
 
+class SlowLogDump(unittest.TestCase):
+    """On an S1 whose log buffer was full, one whole `logcat -d` took 12.7 s (2026-12-04), and the test dashboard's 15 s
+    check read the kiosk's answer too late: twice a run failed. The checks read only the log's last lines."""
+
+    def test_the_checks_never_dump_the_whole_buffer(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_LOGCAT_DUMP_S="30")
+        perfrun_ = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        t0 = time.monotonic()
+        for args in (["hold"], ["engine"], ["testdash", "--url", "http://127.0.0.1:8089/clarity-ref/start"],
+                     ["panes", "--set", "sendspin_enabled=true", "--settle", "0", "--tries", "1"]):
+            p = subprocess.run([sys.executable, perfrun_, *args, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=120)
+            self.assertEqual(p.returncode, 0, f"{args}: {p.stderr[-800:]}")
+        self.assertLess(time.monotonic() - t0, 60)
+        self.assertFalse(os.path.exists(os.path.join(state, "full_dumps.json")), "a whole-buffer dump")
+
+
 class FramePackages(unittest.TestCase):
     """Each frame's app package, from its frame data (run.sh and profile.sh take it when --package isn't given)."""
 

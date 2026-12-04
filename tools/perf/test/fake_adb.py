@@ -314,6 +314,10 @@ def shell(cmd):
         real = f"{PKG}/{ACTIVITY}"
         return ("ACTIVITY MANAGER RECENT TASKS (dumpsys activity recents)\n  Recent tasks:\n  * Recent #0: TaskRecord{91b2af #4 A=x}\n"
                 f"    realActivity={real}\n  * Recent #1: TaskRecord{{2a #3 A=y}}\n    realActivity=com.android.launcher3/.Launcher\n")
+    if cmd.startswith("logcat -d") and not re.search(r" -t \d+", cmd) and os.environ.get("FAKE_LOGCAT_DUMP_S"):
+        # A full buffer: a whole dump takes this long (12.7 s on an S1, 2026-12-04); the last lines (-t) don't.
+        save("full_dumps.json", state("full_dumps.json", 0) + 1)
+        time.sleep(float(os.environ["FAKE_LOGCAT_DUMP_S"]))
     if cmd.startswith("logcat -d"):
         # The kiosk's start lines for the panes it runs now (perflib.pane_state reads them).
         s = state("settings.json", {})
@@ -327,12 +331,12 @@ def shell(cmd):
             out.append(f"{stamp(t - 4.8)}  31236  31237 I Glassworks.ESPHome: Pane {pane} {'on' if on else 'off'}")
         if voice and s.get("mic_muted", "false") != "true":
             out.append(f"{stamp(t - 3)}  31236  31237 I Glassworks.Voice: Microphone open: source=6 buffer=20480")
-        if os.environ.get("FAKE_IDLE_SCREEN_OFF") and " -t 1" not in cmd:
+        if os.environ.get("FAKE_IDLE_SCREEN_OFF") and not re.search(r" -t 1$", cmd):
             # One before the sample's window (an earlier night, not this sample's) and one in it.
             out.insert(0, f"{stamp(t - 600)}   1919   1920 I PowerManagerService: Going to sleep due to timeout (uid 1000)...")
             out.append(f"{stamp(t - 0.5)}   1919   1920 I PowerManagerService: Going to sleep due to device_admin (uid 1000)...")
         out += [f"{stamp(at)}  31236  31236 I Glassworks.Screen: {said}" for at, said in state("hold_log.json", [])]
-        if " -t 1" in cmd:
+        if re.search(r" -t 1$", cmd):
             out = [f"{stamp(t - 2)}      1      1 I old: the last line"]
         return "\n".join(out) + "\n"
     if cmd.startswith(("input swipe", "input tap")):

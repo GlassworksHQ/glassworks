@@ -647,7 +647,8 @@ def cmd_panes(dev, a):
         else:
             dev.sh(f"am start -W -n {dev.component} --ez restart true", timeout=60)
         C.sleep(a.settle)
-        st = P.pane_state(dev.log_dump())
+        # The restarted kiosk's start lines, a few seconds old: the log's last lines, not the whole buffer.
+        st = P.pane_state(dev.log_dump(tail=RECENT_LINES * 2))
         res["state"] = st
         exp = expected_state(want, st["voice"])
         res["ok"] = st["voice"] is not None and all(st.get(k) == v for k, v in exp.items()) and res["url_taken"] is not False
@@ -762,6 +763,11 @@ def cmd_testdash(dev, a):
     print(json.dumps({"said": said}))
 
 
+# How many of the log's last lines a check reads (kiosk_says, panes): enough for the seconds since the intent on a
+# busy panel, and a small dump whatever the buffer holds. The buffer itself is never cleared: other tools read it.
+RECENT_LINES = int(os.environ.get("GW_PERF_RECENT_LINES", "2000"))
+
+
 def kiosk_says(dev, cmd, pattern, timeout):
     """Sends `cmd`, then reads the kiosk's log until a line after it matches `pattern`: that line's message,
     or None within `timeout` seconds."""
@@ -779,7 +785,9 @@ def kiosk_says(dev, cmd, pattern, timeout):
         return None
     while True:
         try:
-            lines = sh(f"logcat -d -v {fmt}").splitlines()
+            # Only the log's last lines: the answer comes within a second or two of the intent, and a whole buffer
+            # dump took 12.7 s on an S1 whose buffer was full (2026-12-04), most of the 15 s this check gets.
+            lines = sh(f"logcat -d -v {fmt} -t {RECENT_LINES}").splitlines()
         except subprocess.TimeoutExpired:
             return None
         for line in lines:
