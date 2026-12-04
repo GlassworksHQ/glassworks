@@ -433,8 +433,14 @@ test("HA's marquee stands at its start for good, on HA's page and in an island's
 
 test("the hold leaves every other element's shadow root as it was", () => {
   const { injected } = boot({ held: AT });
-  const page = marqueePage(injected.find((src) => /ha-marquee-text/.test(src)), 0);
+  const hold = injected.find((src) => /ha-marquee-text/.test(src));
+  assert.ok(hold, 'the hold is injected');
+  const page = marqueePage(hold, 0);
   runInContext('o = new Element(); o.localName = "ha-card"; root = o.attachShadow({ mode: "open" });', page);
   assert.equal(runInContext('root === o.shadowRoot && root.mode', page), 'open');
   assert.equal(runInContext("'_animate' in o", page), false);
+  // A marquee whose frontend has no `_animate` to replace isn't marked held, and the page is told.
+  runInContext('warned = []; console = { warn: (m) => warned.push(m) }; b = new Element(); b.localName = "ha-marquee-text"; b.attachShadow({ mode: "open" });', page);
+  assert.equal(runInContext('b.__gwHeld === true', page), false);
+  assert.equal(runInContext('warned.length', page), 1);
 });

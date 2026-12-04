@@ -15,6 +15,7 @@
 //   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
+//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdMarquee, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -379,7 +380,12 @@
     const still = () => {};
     E.prototype.attachShadow = function (...a) {
       const root = attach.apply(this, a);
-      if (this.localName === 'ha-marquee-text') this._animate = still;
+      // Only where HA's step is there to replace, marked (\`__gwHeld\`, in the probe's dump as \`held\`): a frontend that
+      // renamed it would otherwise scroll again unnoticed, since the probe's freeze puts the text back before it reads.
+      if (this.localName === 'ha-marquee-text') {
+        if (typeof this._animate === 'function') { this._animate = still; this.__gwHeld = true; }
+        else if (globalThis.console) console.warn('vitro-parity: ha-marquee-text has no _animate to hold; it may scroll between screenshots');
+      }
       return root;
     };
   })();`;

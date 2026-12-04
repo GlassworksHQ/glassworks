@@ -641,6 +641,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       measured: typeof e._maxOffset === 'number' ? e._maxOffset : null,
       overflow: span && box ? Math.max(0, span.offsetWidth - box.offsetWidth) : null,
       position: typeof e._position === 'number' ? e._position : null,
+      // Whether the parity extension's hold took (content.js holdMarquee): false on a frontend whose marquee lost `_animate`.
+      held: e.__gwHeld === true,
     };
   });
   return {
