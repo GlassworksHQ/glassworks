@@ -43,6 +43,9 @@ export async function pageProbe(opts, topLevelViewCards) {
     // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
     // `locale-fr-clock` unsettled at w150). It stops where HA's `_setupAnimation` starts it, at 0, with its frame and its
     // pause cancelled and nothing left to schedule the next one; Vitro's `DateLine` holds the same place (HoldsStill).
+    // On the device the parity extension holds every marquee there from the start (content.js holdMarquee): stopped
+    // here only, one that had moved under a device pixel was captured where it had been (#1453). This stays for a page
+    // without the extension.
     for (const root of roots) {
       for (const m of root.querySelectorAll('ha-marquee-text')) {
         try {
@@ -625,8 +628,25 @@ export async function pageProbe(opts, topLevelViewCards) {
       .map((x) => ({ ...box(x), top: x.scrollTop, height: x.scrollHeight, client: x.clientHeight }));
     calendars.push({ section: si, ...box(e), rows, days, events, links, scrollers });
   }
+  // HA's marquees (`ha-marquee-text`): what each measured as its overflow when it was set up (`measured`, HA's
+  // `_maxOffset`), what its text overflows now, and where it stands (CSS px). The parity extension holds each at 0
+  // (content.js holdMarquee); a `measured` past `overflow` is a marquee set up while its card was narrower, which would
+  // scroll a text that fits ("The French clock's date line" in docs/research/vitro-device-parity.md).
+  const marquees = all.filter((e) => e.localName === 'ha-marquee-text').map((e) => {
+    const span = e.shadowRoot && e.shadowRoot.querySelector('.marquee-text');
+    const box = e.shadowRoot && e.shadowRoot.querySelector('.marquee-container');
+    const r = e.getBoundingClientRect();
+    return {
+      x: r.x, y: r.y, w: r.width, text: (e.textContent || '').replace(/\s+/g, ' ').trim(),
+      measured: typeof e._maxOffset === 'number' ? e._maxOffset : null,
+      overflow: span && box ? Math.max(0, span.offsetWidth - box.offsetWidth) : null,
+      position: typeof e._position === 'number' ? e._position : null,
+      // Whether the parity extension's hold took (content.js holdMarquee): false on a frontend whose marquee lost `_animate`.
+      held: e.__gwHeld === true,
+    };
+  });
   return {
-    loaded, slots, texts, charts, calendars, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

@@ -15,6 +15,7 @@
 //   - holds HA's page's wall clock (`Date`) at the instant the fake names for the screen, before any of the page's own
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
+//   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdMarquee, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -29,6 +30,9 @@
   // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
+  // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
+  // in an island's alike (holdMarquee, below).
+  inject(holdMarquee());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -344,6 +348,46 @@
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
     globalThis.Date = HeldDate;
+  })();`;
+  }
+
+  /**
+   * HA's marquee, `ha-marquee-text` (the clock card's date line, frontend 20261125.1), held at its start (0) on every
+   * element. Its setup still runs as HA's does: it measures how far the text overflows (`_maxOffset`), puts the text at
+   * 0 and cancels anything pending. Only its step does nothing: `_animate`, an arrow function each element holds, which
+   * the setup calls, and then each animation frame, the pause's timeout and a touch's end. So the text never moves, and
+   * stands where the capture's probe puts it (`freeze` in tools/vitro-parity/lib/devicepage.mjs) and where Vitro's
+   * `DateLine` holds it.
+   *
+   * The step is replaced when the element attaches its shadow root, as Lit does when it connects: after the
+   * constructor gave the element its own step, before Lit's first update runs the setup. Not through
+   * `customElements.define`: HA installs the scoped custom element registry polyfill, which replaces
+   * `window.customElements` and hands the native `define` a stand-in class, not HA's. Its own `attachShadow` calls
+   * this one.
+   *
+   * Stopped by the probe alone, a marquee that had moved was captured where it had been: `locale-fr-clock`'s date at
+   * 324 px sat 2 or 3 of the marquee's 1/6 px steps (0.5 or 0.75 device px) left of 0 in GeckoView's screenshots, while the
+   * probe read it at 0 and three screenshots a second apart agreed (CI runs 47327904776 and 47334824023; the ink gate
+   * failed on the first). The text fits that card, so the marquee should never have moved at all. Held from the start,
+   * it never moves, so GeckoView draws what the probe reads (docs/research/vitro-device-parity.md, "The French clock's
+   * date line").
+   */
+  function holdMarquee() {
+    return `(() => {
+    const E = globalThis.Element;
+    const attach = E && E.prototype && E.prototype.attachShadow;
+    if (typeof attach !== 'function') return;
+    const still = () => {};
+    E.prototype.attachShadow = function (...a) {
+      const root = attach.apply(this, a);
+      // Only where HA's step is there to replace, marked (\`__gwHeld\`, in the probe's dump as \`held\`): a frontend that
+      // renamed it would otherwise scroll again unnoticed, since the probe's freeze puts the text back before it reads.
+      if (this.localName === 'ha-marquee-text') {
+        if (typeof this._animate === 'function') { this._animate = still; this.__gwHeld = true; }
+        else if (globalThis.console) console.warn('vitro-parity: ha-marquee-text has no _animate to hold; it may scroll between screenshots');
+      }
+      return root;
+    };
   })();`;
   }
 
