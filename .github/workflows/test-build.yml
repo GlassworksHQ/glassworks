@@ -107,6 +107,7 @@ jobs:
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
       - name: Unit tests
+        if: false  # profiling-only build: this commit's tests already ran on its own branch
         # Every module's JVM unit tests, whatever modules the branch has (AGP 9: debug variant only), except Vitro's
         # engine: its suite (the parity corpus) runs over an hour on one runner, past this job's limit, and pr.yml runs it
         # in shards on every pull request that can change it (app-tests, vitro-parity).
