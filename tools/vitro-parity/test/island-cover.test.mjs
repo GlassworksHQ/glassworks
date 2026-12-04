@@ -1,5 +1,5 @@
 // Where the island page's card is opaque (its `cover` message, which the panel draws an earlier card's spill only round:
-// IslandSpill.setCover): the page's own functions (WebIslandCardView.kt, from `VITRO_COVER_RECHECK_MS` to the end of
+// IslandSpill.setCover): the page's own functions (island/island-bridge.js, from `VITRO_COVER_RECHECK_MS` to the end of
 // wireResize), run in Node against a fake mount, card, ResizeObserver and clock. The card's box can change with no
 // update for it to draw (a rotation, a grid slot that narrows, a masonry reflow): the page tells the panel the new box
 // when it reports its size, so the panel doesn't keep treating a strip the card no longer covers as covered. Touches
@@ -12,12 +12,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const KT = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt'), 'utf8');
-const start = KT.indexOf('const VITRO_COVER_RECHECK_MS');
-const end = KT.indexOf("// stack-in-card 0.2.0's style");
+const PAGE = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-bridge.js'), 'utf8');
+const start = PAGE.indexOf('const VITRO_COVER_RECHECK_MS');
+const end = PAGE.indexOf("// stack-in-card 0.2.0's style");
 assert.ok(start > 0 && end > start, 'the cover and resize functions are where this test looks for them');
-// The page is a Kotlin raw string: `${'$'}` is a `$` in the page.
-const SOURCE = KT.slice(start, end).replaceAll("${'$'}", '$');
+const SOURCE = PAGE.slice(start, end);
 
 function clock() {
   let t = 0;

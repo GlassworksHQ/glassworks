@@ -4,7 +4,7 @@
 // `fixture`, with the card's pinned script from cards.json loaded as a module. Then it lists every custom element in
 // the card's shadow tree and which of them the island page would lack: elements HA's frontend defines (`ha-*`,
 // `hui-*`, `state-*`, …) that are neither the card's own nor among the island's stand-ins (the `vitroDefine` names in
-// WebIslandCardView.kt). A card that draws with one of those can't draw whole in an island: the island page finds that
+// island/island-shims.js). A card that draws with one of those can't draw whole in an island: the island page finds that
 // itself (frontend-watch.js) and sends the card's view to HA's frontend; this shows what HA's side draws.
 //
 // Touches: a fake HA on 127.0.0.1 (stopped at the end) and a throwaway headless Chromium. Reads the pinned cards from
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
-const ISLAND = join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt');
+const ISLAND = join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-shims.js');
 
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
