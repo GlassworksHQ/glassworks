@@ -157,6 +157,12 @@ open class PlatformApi(
     val hasPaintWordSpacing: Boolean get() = apiLevel >= 29
 
     /**
+     * `Canvas.drawDoubleRoundRect` exists (Android 10): a ring between two rounded rects, which Skia draws analytically.
+     * Below it, the ring is an even-odd path, which Skia rasterizes into a coverage mask on the RenderThread.
+     */
+    val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
+
+    /**
      * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
      */

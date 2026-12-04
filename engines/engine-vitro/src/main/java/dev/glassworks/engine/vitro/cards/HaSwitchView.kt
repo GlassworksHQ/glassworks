@@ -15,6 +15,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.platform.Platform
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -115,11 +116,17 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         val radius = h / 2f
         canvas.drawRoundRect(rect, radius, radius, fill)
         innerRect.set(borderPx, borderPx, w - borderPx, h - borderPx)
-        ring.rewind()
-        ring.fillType = android.graphics.Path.FillType.EVEN_ODD
-        ring.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
-        ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
-        canvas.drawPath(ring, stroke)
+        // Android 10 on: Skia draws the ring analytically. An even-odd path is rasterized into a mask on the RenderThread
+        // instead, and one made again at every draw is a new path to its mask cache each time.
+        if (Platform.hasDoubleRoundRect) {
+            Api29.ring(canvas, rect, radius, innerRect, radius - borderPx, stroke)
+        } else {
+            ring.rewind()
+            ring.fillType = android.graphics.Path.FillType.EVEN_ODD
+            ring.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW)
+            ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
+            canvas.drawPath(ring, stroke)
+        }
         val thumbR = ctx.dp * 7f
         // The thumb's box, which Gecko snaps to whole device px as it settles (half up: 4.5 to 5, 31.5 to 32 at 1.5), so
         // its edge is crisp where a centered circle blends half a pixel into the next row and column. Mid-slide it
@@ -176,6 +183,11 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
     /** How many times the shadow's stops were made (tests: once per theme, not per frame). */
     internal var stopsMade = 0
         private set
+
+    private object Api29 {
+        fun ring(canvas: Canvas, outer: RectF, r: Float, inner: RectF, ri: Float, paint: Paint) =
+            canvas.drawDoubleRoundRect(outer, r, r, inner, ri, ri, paint)
+    }
 
     private class Colors(
         val offTrack: Int, val offBorder: Int, val offThumb: Int,

@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import dev.glassworks.platform.Platform
 
 /**
  * A card's surface painted as GeckoView paints HA's `ha-card` (frontend 20261125.1, `src/components/ha-card.ts`, its
@@ -56,6 +57,12 @@ class HaCardDrawable : GradientDrawable {
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val outer = Path()
     private val ring = Path()
+
+    /** The ring's two boxes and their radii ([buildPaths]), for [drawRing]; [ringInner] empty when the ring is solid. */
+    private val ringOuter = RectF()
+    private val ringInner = RectF()
+    private var ringOuterRadii = FloatArray(8)
+    private var ringInnerRadii = FloatArray(8)
     private val pathBounds = Rect()
     private var pathsDirty = true
 
@@ -212,8 +219,26 @@ class HaCardDrawable : GradientDrawable {
         if (Color.alpha(stroke) > 0) {
             ringPaint.color = modulate(stroke, a)
             ringPaint.colorFilter = filter
+            drawRing(canvas)
+        }
+    }
+
+    /**
+     * The border ring in [ringPaint]. Android 10 on, two rounded rects Skia draws analytically; below it, and when the
+     * border fills the box, the even-odd path, which Skia rasterizes into a coverage mask on the RenderThread (one per
+     * card on a heavy dashboard).
+     */
+    private fun drawRing(canvas: Canvas) {
+        if (Platform.hasDoubleRoundRect && !ringInner.isEmpty) {
+            Api29.ring(canvas, ringOuter, ringOuterRadii, ringInner, ringInnerRadii, ringPaint)
+        } else {
             canvas.drawPath(ring, ringPaint)
         }
+    }
+
+    private object Api29 {
+        fun ring(canvas: Canvas, outer: RectF, outerRadii: FloatArray, inner: RectF, innerRadii: FloatArray, paint: Paint) =
+            canvas.drawDoubleRoundRect(outer, outerRadii, inner, innerRadii, paint)
     }
 
     /**
@@ -248,7 +273,7 @@ class HaCardDrawable : GradientDrawable {
         if (colors.all { it == colors[0] }) {
             if (Color.alpha(colors[0]) == 0) return
             ringPaint.color = modulate(colors[0], a)
-            canvas.drawPath(ring, ringPaint)
+            drawRing(canvas)
             return
         }
         for (i in 0 until 4) {
@@ -272,6 +297,9 @@ class HaCardDrawable : GradientDrawable {
         ring.reset()
         ring.fillType = Path.FillType.EVEN_ODD
         ring.addRoundRect(box, outerRadii, Path.Direction.CW)
+        ringOuter.set(box)
+        ringOuterRadii = outerRadii
+        ringInner.setEmpty()
         if (inner.width() > 0f && inner.height() > 0f) {
             // Each corner's inner radii: across, less the side beside it; down, less the side above or below it.
             // Corners: top-left (0, 1), top-right (2, 3), bottom-right (4, 5), bottom-left (6, 7).
@@ -282,6 +310,8 @@ class HaCardDrawable : GradientDrawable {
                 (outerRadii[i] - if (i % 2 == 0) across[corner] else down[corner]).coerceAtLeast(0f)
             }
             ring.addRoundRect(inner, innerRadii, Path.Direction.CW)
+            ringInner.set(inner)
+            ringInnerRadii = innerRadii
         }
         if (sides == null) return
         // Each side's share of the ring, cut on the line from each outer corner through the padding box's corner. The
