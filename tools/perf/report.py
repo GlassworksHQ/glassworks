@@ -25,6 +25,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import grade as G  # noqa: E402
 import notes as N  # noqa: E402
+import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
 SCHEMA = "glassworks.perf/4"
@@ -1700,6 +1701,14 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     if net and net["limited"]:
         # The test rig's network, not the frame's (#649): a real Home Assistant sits on a wired or quiet link.
         reasons.append(net["limited"])
+    comp = device.get("compile") or {}
+    if comp.get("compiled") is False:
+        # Clarity grades the app as users' updates leave it, compiled (run.sh compiles it first). One that wasn't (the
+        # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
+        # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
+        d = comp["dexopt"][0] if comp.get("dexopt") else {}
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
+                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
@@ -1752,6 +1761,10 @@ def build(run_dir, apks=(), budgets=None):
     s = synthetic_summary(syn) if syn else None
     med = lambda x: x and x["median"]  # noqa: E731
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
+    # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
+    split = S.open_split(raw_refs)
+    if split:
+        detail["open_split"] = split
 
     r = real_use_summary(cold, idles, package) if (cold or idles) else None
     real_use = None
@@ -2288,7 +2301,12 @@ def markdown(rep):
     dev = rep["frame"]["device"]
     app = rep["frame"]["app"]
     na = g.get("not_applicable") or {}
+    warning = (dev.get("compile") or {}).get("warning")
+    compiled = S.compile_line(dev.get("compile"))
     out = [f"# {G.NAME} report: {rep['frame']['name']}", "", device_line(dev, app), "",
+           # Which compile state was graded, and an app ART didn't compile (measured slower than it is) said loudly.
+           *([compiled, ""] if compiled else []),
+           *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
@@ -2416,6 +2434,7 @@ def markdown(rep):
                         f"{fmt_n(x['latency_p95_ms'], ' ms')} ({x['updates_level'] or 'n/a'}), opens in {fmt_n(x['load_ms'], ' ms')}"
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
+    out += S.split_markdown(rep["detail"].get("open_split"))
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:
@@ -2573,6 +2592,9 @@ def main():
     with open(os.path.join(out, "report.md"), "w") as f:
         f.write(md)
     print(md)
+    warning = (rep["frame"]["device"].get("compile") or {}).get("warning")
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
 
 
 def label_app_version(rep, label):

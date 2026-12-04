@@ -23,6 +23,11 @@
 #     is down or starting.
 #   - Taps each reference dashboard's "Living room" toggle (`input tap`) and swipes it (`input swipe`),
 #     only where and when the page asks, to measure taps and scrolling.
+#   - Compiles the app before the graded runs, as an update does (frame-agent/glassworks_update.sh): the
+#     ProfileInstaller broadcast to the app (its baseline profile), then `cmd package compile -m speed-profile -f`, as
+#     adb's shell. A test install (`adb install -r`) skips both; users' updates don't. Its compiled code changes, as an
+#     update would leave it; no setting does. Not on Android 6 (it compiles an app in full at install), nor with
+#     --no-compile.
 #   - Force-stops the app for each cold start (KEYCODE_WAKEUP first, so the screen is on); the app
 #     comes back on the saved dashboard. If the run stops early or the last cold start fails, the
 #     exit trap restarts the app.
@@ -41,7 +46,9 @@
 #   only for the run, and the panel reaches it over the network.
 #
 # Usage: tools/perf/run.sh --frame aqara-s1-plus [--name "Aqara S1 Plus"] [--serial S] [--runs 3] [--out DIR]
-#          [--package sh.edm.s1kiosk] [--activity A]   # the app; its activity is read from the device unless given
+#          [--package P] [--activity A]   # the app (default: the frame's, from its frame data; else sh.edm.s1kiosk);
+#                                         # its activity is read from the device unless given
+#          [--no-compile]                 # grade the app as installed, without compiling it first
 #          [--pane-ram assist=on,sendspin=on,mic=on]
 #          [--skip-synthetic] [--skip-reference] [--skip-real-use] [--taps 10] [--quick] [--apk FILE]...
 #          [--webrtc-transport auto|adb|lan-turn|lan-udp]   # the camera video's path; auto (default) asks the panel
@@ -69,8 +76,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ADB="${ADB:-adb}"
-FRAME="" NAME="" RUNS=3 OUT="" PORT=8089 TURN_PORT="" WEBRTC_TRANSPORT=auto PACKAGE=sh.edm.s1kiosk ACTIVITY="" TAPS=10 QUICK=0
-SYNTH=1 REF=1 REAL=1 IDLE_ONLY="" MAX_TEMP_C=50 APKS=() PANE_RAM="" SF_POLL=auto SF_CHECK_ONLY=0 ENGINE=""
+FRAME="" NAME="" RUNS=3 OUT="" PORT=8089 TURN_PORT="" WEBRTC_TRANSPORT=auto PACKAGE="" ACTIVITY="" TAPS=10 QUICK=0
+COMPILE=1 SYNTH=1 REF=1 REAL=1 IDLE_ONLY="" MAX_TEMP_C=50 APKS=() PANE_RAM="" SF_POLL=auto SF_CHECK_ONLY=0 ENGINE=""
 # How the panel reaches the fake Home Assistant (adb, lan or auto), and the host its pages are on for the panel.
 HA_TRANSPORT=adb HA_HOST=127.0.0.1 HA_URL="" TESTDASH_LAN_HINT=""
 # Waits, in seconds. Only the off-device test (test/test_runner.py) shortens them.
@@ -93,6 +100,7 @@ while [ $# -gt 0 ]; do
     --skip-synthetic) SYNTH=0; shift ;;
     --skip-reference) REF=0; shift ;;
     --skip-real-use) REAL=0; shift ;;
+    --no-compile) COMPILE=0; shift ;;
     --idle-only) IDLE_ONLY="$2"; shift 2 ;;
     --max-start-temp) MAX_TEMP_C="$2"; shift 2 ;;
     --apk) APKS+=(--apk "$2"); shift 2 ;;
@@ -153,6 +161,17 @@ wait_cool() {
 "$ADB" get-state >/dev/null || { echo "no device" >&2; exit 1; }
 # Checks of a command's output match a pattern, not `| grep -q`: grep exits at its match, and under
 # pipefail the writer's SIGPIPE (141) then fails the check (2026-11-15: a restore that worked, exit 3).
+# The app: --package, else the frame's (frames/<id>/design/frame.json's release lines, the first one installed), else
+# the S1's, whose package is fixed.
+if [ -z "$PACKAGE" ]; then
+  FRAME_PACKAGES=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import perflib
+print(" ".join(perflib.frame_packages(sys.argv[2], sys.argv[3])))' "$HERE" "$HERE/../../frames" "$FRAME")
+  for p in $FRAME_PACKAGES sh.edm.s1kiosk; do
+    if [[ $(sh_dev pm path "$p") == *package:* ]]; then PACKAGE=$p; break; fi
+  done
+  # None installed: the frame's own, which the check below names.
+  [ -n "$PACKAGE" ] || read -r PACKAGE _ <<< "$FRAME_PACKAGES sh.edm.s1kiosk"
+fi
 [[ $(sh_dev pm path "$PACKAGE") == *package:* ]] || { echo "$PACKAGE is not installed" >&2; exit 1; }
 # GW_PERF_TIME_SCALE (clock.py) is for the off-device tests: refused on a real device here, before
 # anything else on it is touched. Without it, this asks the device nothing.
@@ -349,7 +368,12 @@ PY
 ) || exit 2
 fi
 
-run device ${NAME:+--name "$NAME"}
+[ "$SF_CHECK_ONLY" = 1 ] && COMPILE=0
+run device ${NAME:+--name "$NAME"} $([ "$COMPILE" = 1 ] || echo --no-compile)
+if [ "$COMPILE" = 1 ]; then
+  # Clarity grades the app as users' updates leave it: compiled. The cooling below lets the panel settle after it.
+  run compile
+fi
 thermal start
 VSYNC=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["display"]["vsync_ms"] or 16.667)' "$OUT/device.json")
 log "device recorded; vsync ${VSYNC} ms"

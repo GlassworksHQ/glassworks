@@ -34,6 +34,8 @@ Some devices, like the lululemon Mirror, have no touchscreen, so nobody can scro
 
 Some panels run short of memory on the bigger dashboards, and Android closes the browser page to free some. When that happens mid-test, Clarity counts that dashboard as failed for that run and carries on with the rest, so a panel that can't hold a dashboard isn't graded as if it could. The device card says which dashboard was lost, in how many runs, and why. This isn't a missing measurement, so it never makes the grade provisional.
 
+Clarity grades the app the way your updates leave it. An update compiles the app ahead of time, so before it measures anything Clarity compiles it the same way. A test install skips that step, and an app that runs uncompiled is slower than the one on your panel. If the app still isn't compiled when it's measured, the grade is marked **provisional**.
+
 All thresholds come from published web and mobile UX standards (Core Web Vitals, RAIL, and Android vitals) rather than numbers tuned to any particular piece of hardware.
 
 ## Reading a device's Clarity card

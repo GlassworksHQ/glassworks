@@ -52,6 +52,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.BubbleFallback
@@ -297,6 +298,12 @@ class VitroView(
         private set
 
     /**
+     * Where the view Clarity opens now goes in its build ([BuildSplit]): set by [VitroClarity] for one view open, null
+     * otherwise, and then every hook that times the build is one null check.
+     */
+    internal var buildSplit: BuildSplit? = null
+
+    /**
      * Gives the view Clarity's harness ([VitroClarity]), or takes it away (null). A harness learns each view's cards as
      * the view is built, so the views built before it (cached) are dropped: the load that attaches it renders its view
      * next (a tab-like switch or a new dashboard), built with the harness there, and none is measured without its cards.
@@ -476,6 +483,8 @@ class VitroView(
         val made = ArrayList<Pair<CardStep, View>>()
         buildingIndex = b.index
         buildingLayers = b.layers
+        val split = buildSplit
+        val madeFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro chunk")
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
@@ -493,6 +502,11 @@ class VitroView(
             buildingIndex = -1
             buildingLayers = null
         }
+        val placeFrom = split?.now() ?: 0L
+        if (split != null) {
+            split.chunks++
+            split.chunkMakeNs += placeFrom - madeFrom
+        }
         if (building !== b) return
         // Into their columns, in config order: the next frame lays out and draws these.
         android.os.Trace.beginSection("Vitro place")
@@ -501,6 +515,7 @@ class VitroView(
         } finally {
             android.os.Trace.endSection()
         }
+        if (split != null) split.chunkPlaceNs += split.now() - placeFrom
         val added = made.map { it.second }
         onChunk?.invoke(added)
         b.longestMs = maxOf(b.longestMs, sliceClock() - began)
@@ -792,6 +807,24 @@ class VitroView(
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(statusLabel, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(toasts, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** While Clarity opens a view, its measure passes and their time ([BuildSplit]); one null check otherwise. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val split = buildSplit ?: return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val from = split.now()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        split.measures++
+        split.measureNs += split.now() - from
+    }
+
+    /** As [onMeasure], for its layout passes. */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val split = buildSplit ?: return super.onLayout(changed, left, top, right, bottom)
+        val from = split.now()
+        super.onLayout(changed, left, top, right, bottom)
+        split.layouts++
+        split.layoutNs += split.now() - from
     }
 
     /**
@@ -1551,11 +1584,14 @@ class VitroView(
             val layers = CardLayerBudget(cardLayerBudgetBytes())
             buildingLayers = layers
             clarity?.buildStarted(index)
+            val split = buildSplit
+            val passFrom = split?.now() ?: 0L
             android.os.Trace.beginSection("Vitro first pass")
             val built = try {
                 buildViewTree(viewCfg, cardCtx)
             } finally {
                 android.os.Trace.endSection()
+                if (split != null) split.firstPassNs += split.now() - passFrom
                 pendingPinned = null
                 pendingSteps = null
                 buildingIndex = -1
@@ -2689,6 +2725,23 @@ class VitroView(
         fillViewport: Boolean,
         layout: String? = null,
         islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
+    ): View {
+        // While Clarity opens a view, each card type's own build time ([BuildSplit]).
+        val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+        split.cardStart()
+        try {
+            return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+        } finally {
+            split.cardEnd(card.type)
+        }
+    }
+
+    private fun makeCard(
+        card: CardConfig,
+        parentCtx: VitroCardContext,
+        fillViewport: Boolean,
+        layout: String?,
+        islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
     ): View {
         val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
             val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
