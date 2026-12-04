@@ -77,6 +77,27 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     /** The month grid's scroll at its last layout, CSS px (tests). */
     internal var monthScrollCss = 0f
         private set
+
+    /**
+     * Each place FullCalendar can leave the month grid's weeks scrolled at its last layout, CSS px ([MonthScroll]), and
+     * the one Vitro draws, for the device parity run: HA's page ends at either of two from run to run (#1453).
+     */
+    internal var monthScrollOutcomes: Map<MonthScroll.Window, Float> = mapOf(MonthScroll.Window.FINAL to 0f)
+        private set
+    internal var monthScrollWindow: MonthScroll.Window = MonthScroll.Window.FINAL
+        private set
+
+    /**
+     * The device parity run's hold on which of [monthScrollOutcomes] the grid draws, where HA's page drew its grid on
+     * that screen (DeviceParityRun, through `CalendarScrollPick`); null, as everywhere else, for Vitro's own rule
+     * ([MonthScroll.settled]). Test-only: nothing in the app sets it.
+     */
+    internal var monthScrollHold: MonthScroll.Window? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            for (i in 0 until body.childCount) body.getChildAt(i).let { it.forceLayout(); it.requestLayout() }
+        }
     private val body = FrameLayout(ctx.context)
     /** The card's own title line (`title`), the calendar's header and its controls, for the grid's exact top ([gridShift]). */
     private var titleLine: View? = null
@@ -954,30 +975,31 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // What scrolls, in Gecko's lines: the weeks less the last one's line, in the box less its two borders.
             val content = y - line
             val visible = hCss - 2f * line - headerCss
-            scrollCss = scrollFor(content, visible, wCss)
+            val outcomes = scrollOutcomes(content, visible, wCss)
+            val window = monthScrollHold?.takeIf { it in outcomes } ?: MonthScroll.settled(outcomes)
+            scrollCss = outcomes.getValue(window)
             monthScrollCss = scrollCss
+            monthScrollOutcomes = outcomes
+            monthScrollWindow = window
         }
 
         /**
-         * Where FullCalendar leaves a grid of [content] px scrolled in a [visible] px window. It scrolls to today's
-         * week (its top, plus 1 for the line above it) each time a row's measured height changes, and the browser
-         * clamps that to the scroll there is then (DayGridLayout.updateScrollY, fullcalendar 7.1.5 chunks/34962c89.js:
-         * 230-244). HA's card lays out under its wide header first and switches to the narrow one 250 ms later
-         * ([NarrowHeader.wideHeightCss]). When the rows already sat at their least height under the wide header, the
-         * switch only shrinks the window: no row changes, so the scroll stays where the wide window clamped it, short
-         * of today's week. Otherwise the rows shrink at the switch and the scroll lands on today's week, clamped to the
-         * narrow window. Read in GeckoView on the emulator (2026-12-02, docs/research/vitro-device-parity.md): a
-         * titled month at 324 px stays at 3.17 (the wide window's limit) where today's week is at 31.87, and at 498
-         * and 672 px goes to the narrow window's limit, 11.37 and 14.73.
+         * Where FullCalendar can leave a grid of [content] px scrolled in a [visible] px window ([MonthScroll]), from the
+         * windows HA's card passes through on its way there: its wide header's first ([NarrowHeader.wideHeightCss]),
+         * and, where the weekday names end wide, the window under FullCalendar's narrow names (`HEADER_BOX` less
+         * `NARROW_HEADER_BOX`). Read in GeckoView on the emulator (2026-12-02 and run 47303335908,
+         * docs/research/vitro-device-parity.md): a titled month at 324 px stays at 3.17 (the wide window's limit) or
+         * goes to 11.37 (the narrow window's), and at 672 px at 14.73 or 11.37.
          */
-        private fun scrollFor(content: Float, visible: Float, innerCss: Float): Float {
-            if (content <= visible + 0.5f) return 0f
-            val todayRow = (0 until rows).firstOrNull { r -> (0 until cols).any { c -> days[r * cols + c] == today } } ?: return 0f
-            val target = rowTops[todayRow].let { if (it > 0f) it + 1f else 0f }
+        private fun scrollOutcomes(content: Float, visible: Float, innerCss: Float): Map<MonthScroll.Window, Float> {
+            // Weeks that fit: nothing scrolls, and the header isn't measured for it.
+            if (content <= visible + 0.5f) return MonthScroll.outcomes(content, visible, null, null, null)
+            val todayRow = (0 until rows).firstOrNull { r -> (0 until cols).any { c -> days[r * cols + c] == today } }
+            val target = todayRow?.let { r -> rowTops[r].let { if (it > 0f) it + 1f else 0f } }
             val bar = toolbar
-            val wide = if (bar == null) visible else visible + bar.heightCssAt(innerCss) - bar.wideHeightCss(innerCss)
-            val window = if (wide >= visible && content > wide + 0.5f) wide else visible
-            return target.coerceIn(0f, content - window)
+            val wide = bar?.let { visible + it.heightCssAt(innerCss) - it.wideHeightCss(innerCss) }
+            val names = if (narrow) null else visible + HEADER_BOX - NARROW_HEADER_BOX
+            return MonthScroll.outcomes(content, visible, target, wide, names)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -1337,6 +1359,56 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         private fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
             Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis
     }
+}
+
+/**
+ * Where FullCalendar leaves a month grid whose weeks don't fit. It scrolls to today's week (its top, plus 1 for the
+ * line above it) each time a row's measured height changes, and the browser clamps that to the scroll there is then
+ * (DayGridLayout.updateScrollY, fullcalendar 7.1.5 chunks/34962c89.js:230-244). So the scroll is today's week clamped
+ * to the window the grid had at its rows' last change, and HA's card passes through more than one window: it lays out
+ * under its wide header and switches to the narrow one 250 ms later (hui-calendar-card.ts:298-311). When the weeks
+ * already sat at their least height under the wide header, the switch only shrinks the window and no row changes,
+ * so the scroll stays at the wide window's limit; whether a row changes once more after the switch, which takes it
+ * to the narrow window's limit, is a race inside HA's page. GeckoView ended `s-calendar-title-living-room` at 324 px
+ * at 3.17 in five runs of five on 2026-12-02 and at 11.37 in CI's run 47303335908 (#1453).
+ *
+ * Under the parity triage rule each of those is what HA draws, so the device run draws Vitro at the one HA's page
+ * shows on that screen ([CalendarCardView.monthScrollHold]); Vitro itself draws [settled], the more common one.
+ */
+internal object MonthScroll {
+    /** The window the grid had at its rows' last change. */
+    enum class Window {
+        /** The one it ends in, under HA's narrow header. */
+        FINAL,
+        /** HA's wide header's, before its 250 ms switch. */
+        WIDE_HEADER,
+        /** Under FullCalendar's narrow weekday names, where they end wide (HA's narrow header). */
+        NARROW_NAMES,
+    }
+
+    /**
+     * Each place the grid can end, CSS px: [content] the weeks at their least height (in GeckoView's lines), [visible]
+     * the window it ends in, [target] today's week's top plus 1 (null: today isn't in the grid, which FullCalendar
+     * leaves at the top), [wideHeader] and [narrowNames] the earlier windows (null: none). An earlier window counts only
+     * when it's larger than [visible] and the weeks already overflowed it at their least height: in one that held
+     * them, they stretch, and the next window's change moves their rows, which scrolls again.
+     */
+    fun outcomes(content: Float, visible: Float, target: Float?, wideHeader: Float?, narrowNames: Float?): Map<Window, Float> {
+        if (content <= visible + 0.5f || target == null) return mapOf(Window.FINAL to 0f)
+        val out = LinkedHashMap<Window, Float>()
+        out[Window.FINAL] = target.coerceIn(0f, content - visible)
+        for ((w, window) in listOf(Window.WIDE_HEADER to wideHeader, Window.NARROW_NAMES to narrowNames)) {
+            if (window == null || window <= visible || content <= window + 0.5f) continue
+            out[w] = target.coerceIn(0f, content - window)
+        }
+        return out
+    }
+
+    /**
+     * The one Vitro draws: the wide header's limit when there is one (the weeks overflowed the wide header's window, so
+     * the switch moved no row, the common outcome), else the final window's.
+     */
+    fun settled(outcomes: Map<Window, Float>): Window = if (Window.WIDE_HEADER in outcomes) Window.WIDE_HEADER else Window.FINAL
 }
 
 internal object CalendarCardSpec : CardSpec(
