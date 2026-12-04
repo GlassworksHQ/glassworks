@@ -67,7 +67,8 @@ class HeavyViewGuardrailsTest {
      * order, ten to a grid section, up to 4 columns (2 fit the panel's 960 dp). Clarity has no sections page of its
      * own, so the view is made here from heavy's, and so follows it when Clarity's dashboard changes.
      */
-    private fun heavySections(): VitroView = open(SECTIONS_PATH, chunked = false)
+    private fun heavySections(chunked: Boolean = false, queued: ArrayDeque<Runnable> = ArrayDeque()): VitroView =
+        open(SECTIONS_PATH, chunked, queued)
 
     private fun lovelace(): JSONObject {
         val raw = JSONObject(resource("clarity-lovelace.json"))
@@ -124,7 +125,11 @@ class HeavyViewGuardrailsTest {
     @Test
     fun aChunkMeasuresOnlyTheCardsItPlaced() {
         val queued = ArrayDeque<Runnable>()
-        val vv = heavy(chunked = true, queued = queued)
+        assertTrue("built in chunks", chunksMeasuringOnlyTheirCards(heavy(chunked = true, queued = queued), queued) > 10)
+    }
+
+    /** Runs [vv]'s build chunk by chunk, checking each measures and lays out only its own cards; how many chunks it took. */
+    private fun chunksMeasuringOnlyTheirCards(vv: VitroView, queued: ArrayDeque<Runnable>): Int {
         var chunks = 0
         while (vv.buildInProgress) {
             assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
@@ -136,7 +141,7 @@ class HeavyViewGuardrailsTest {
             val again = before.keys.filter { (it.measures to it.layouts) != before.getValue(it) }
             assertTrue("chunk $chunks measured or laid out again: ${again.map { it.cardType }}", again.isEmpty())
         }
-        assertTrue("built in chunks", chunks > 10)
+        return chunks
     }
 
     // The heavy view's cards are measured no more often than they are now, a ratchet: each card once, but for one
@@ -173,12 +178,11 @@ class HeavyViewGuardrailsTest {
     }
 
     // The sections view is held to the same bars as masonry, at its own numbers. What is known to differ, not fixed
-    // here: a sections view builds every card in one pass (no chunks between frames, so the chunk test above has
-    // nothing to run on), and draws every card (ViewportCull culls a masonry view's columns only).
+    // here: a sections view builds every card in one pass, and draws every card (ViewportCull culls a masonry view's
+    // columns only).
     @Test
     fun theSectionsViewBuildsAndMeasuresNoMoreThanBefore() {
         val vv = heavySections()
-        assertTrue("the sections view built in one pass: when it builds in chunks, run the chunk test on it too", !vv.buildInProgress)
         val surfaces = all(vv).filterIsInstance<CardSurface>()
         val total = surfaces.sumOf { it.measures }
         val views = all(vv).size
@@ -186,6 +190,16 @@ class HeavyViewGuardrailsTest {
         assertEquals("the sections view built in full", SECTIONS_CARDS, surfaces.size)
         assertTrue("${surfaces.size} cards measured $total times, past $SECTIONS_MEASURES; per type (times measured: cards): $byType", total <= SECTIONS_MEASURES)
         assertTrue("the sections view holds $views views, past $SECTIONS_VIEWS", views <= SECTIONS_VIEWS)
+    }
+
+    // Built as on a panel, with the build's clock running and its chunks queued as masonry's are: a sections view
+    // queues none today, so it builds in one pass. Any chunk it does queue is held to the chunk check above; once
+    // sections builds in chunks, raise SECTIONS_CHUNKS to the count and the check runs on every one of them.
+    @Test
+    fun theSectionsViewBuildsInOnePassToday() {
+        val queued = ArrayDeque<Runnable>()
+        val chunks = chunksMeasuringOnlyTheirCards(heavySections(chunked = true, queued = queued), queued)
+        assertEquals("chunks the sections view's build took after its first pass", SECTIONS_CHUNKS, chunks)
     }
 
     @Test
@@ -220,6 +234,9 @@ class HeavyViewGuardrailsTest {
 
         const val SECTIONS_PATH = "heavy-sections"
         const val CARDS_PER_SECTION = 10
+
+        /** Chunks after the first pass: none, a sections view builds every card at once. */
+        const val SECTIONS_CHUNKS = 0
 
         /** The sections view's cards, every one built: heavy's 122 ([SECTIONS_MEASURES]'s count). */
         const val SECTIONS_CARDS = 122
