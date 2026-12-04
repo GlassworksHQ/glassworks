@@ -314,7 +314,7 @@ class IslandEndToEndTest {
     /** True once the guard island's page has a bridge open (its seed went out, with no config yet). */
     private fun guardConnected(island: WebIslandCardView?): Boolean {
         island ?: return false
-        val senders = WebIslandCardView::class.java.getDeclaredField("senders").apply { isAccessible = true }.get(island) as Collection<*>
+        val senders = WebIslandBridge::class.java.getDeclaredField("senders").apply { isAccessible = true }.get(island) as Collection<*>
         return senders.isNotEmpty()
     }
 
