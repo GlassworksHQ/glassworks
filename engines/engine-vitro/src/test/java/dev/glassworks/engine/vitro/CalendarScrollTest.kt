@@ -9,6 +9,10 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.MonthScroll
+import dev.glassworks.engine.vitro.cards.MonthScroll.Window.FINAL
+import dev.glassworks.engine.vitro.cards.MonthScroll.Window.NARROW_NAMES
+import dev.glassworks.engine.vitro.cards.MonthScroll.Window.WIDE_HEADER
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -75,7 +79,7 @@ class CalendarScrollTest {
         return CalendarCardView(ctx, LovelaceParser.parseCard(config))
     }
 
-    private fun scrollAt(title: String?, w: Int): Float {
+    private fun laidOut(title: String?, w: Int, hold: MonthScroll.Window? = null): CalendarCardView {
         val c = card(title)
         activity.setContentView(c)
         val dp = activity.resources.displayMetrics.density
@@ -87,7 +91,18 @@ class CalendarScrollTest {
         lay()
         shadowOf(Looper.getMainLooper()).idle()
         lay()
-        return c.monthScrollCss
+        if (hold != null) {
+            c.monthScrollHold = hold
+            lay()
+        }
+        return c
+    }
+
+    private fun scrollAt(title: String?, w: Int): Float = laidOut(title, w).monthScrollCss
+
+    private fun assertOutcomes(expect: Map<MonthScroll.Window, Float>, c: CalendarCardView) {
+        assertEquals(expect.keys, c.monthScrollOutcomes.keys)
+        for ((k, v) in expect) assertEquals("$k", v, c.monthScrollOutcomes.getValue(k), 0.35f)
     }
 
     @Test
@@ -112,5 +127,31 @@ class CalendarScrollTest {
         assertEquals(31.87f, scrollAt(null, 150), 0.35f)
         assertEquals(0f, scrollAt(null, 324), 0f)
         assertEquals(0f, scrollAt(null, 672), 0f)
+    }
+
+    @Test
+    fun aTitledMonthKnowsFullCalendarsOtherOutcomes() {
+        // HA's page ends the titled month at either of these from run to run (#1453; run 47303335908's web dumps: 11.37
+        // at 324 px, 31.87 at 150, 11.37 at 672), and the device run draws Vitro at the one HA's shows.
+        assertOutcomes(mapOf(WIDE_HEADER to 3.17f, FINAL to 31.87f), laidOut("Living Room", 150))
+        assertOutcomes(mapOf(WIDE_HEADER to 3.17f, FINAL to 11.37f), laidOut("Living Room", 324))
+        assertOutcomes(mapOf(FINAL to 11.37f), laidOut("Living Room", 498))
+        assertOutcomes(mapOf(FINAL to 14.73f, NARROW_NAMES to 11.37f), laidOut("Living Room", 672))
+        // The untitled month has one place to end at every width.
+        assertOutcomes(mapOf(FINAL to 31.87f), laidOut(null, 150))
+        assertOutcomes(mapOf(FINAL to 0f), laidOut(null, 672))
+    }
+
+    @Test
+    fun aHeldOutcomeDrawsTheGridThere() {
+        val c = laidOut("Living Room", 324, hold = FINAL)
+        assertEquals(FINAL, c.monthScrollWindow)
+        assertEquals(11.37f, c.monthScrollCss, 0.35f)
+        assertEquals(NARROW_NAMES, laidOut("Living Room", 672, hold = NARROW_NAMES).monthScrollWindow)
+        assertEquals(11.37f, laidOut("Living Room", 672, hold = NARROW_NAMES).monthScrollCss, 0.35f)
+        // A hold the grid has no such outcome for leaves it on its own rule.
+        val d = laidOut("Living Room", 498, hold = WIDE_HEADER)
+        assertEquals(FINAL, d.monthScrollWindow)
+        assertEquals(11.37f, d.monthScrollCss, 0.35f)
     }
 }
