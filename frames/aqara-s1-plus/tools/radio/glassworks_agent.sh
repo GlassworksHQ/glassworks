@@ -1487,15 +1487,19 @@ PUB_DIR=${GWA_PUB:-/data/glassworks-pub} # as glassworks_loader.sh: root 0755, a
 # slots are up (glassworks_agent, glassworks_netwatch), boot still holds the image written, and the radio mode
 # carried over to persist.glassworks.radio_mode. The result goes to $PUB_DIR/boot-writer, as the writer's own
 # lines did, for Manage's Device page: "ok|error <epoch> <detail>". Once: the state becomes "checked".
+# The keys mode (#1430: the hybrid verifier and keyring into a loader image, started by bu_start below) keeps its
+# state in $BU_DIR and is checked the same way, plus the keyring now in the boot image.
 BW_DIR=$DIR/boot-writer
+BU_DIR=$DIR/boot-upgrade
 bw_pub() {
   { [ -d "$PUB_DIR" ] || { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; }; } || return 0
   printf '%s %s %s\n' "$1" "$(date +%s)" "$2" > "$PUB_DIR/boot-writer.tmp" && chmod 644 "$PUB_DIR/boot-writer.tmp" &&
     mv -f "$PUB_DIR/boot-writer.tmp" "$PUB_DIR/boot-writer"
   say "boot writer: $1: $2"
 }
-bw_check() {
-  set -- $(cat "$BW_DIR/state" 2>/dev/null)
+bw_check() { # state dir
+  bwd_=$1
+  set -- $(cat "$bwd_/state" 2>/dev/null)
   case "${1:-}" in written|restarting) ;; *) return 0 ;; esac
   want_sha=$3; want_mode=$5; [ "$want_mode" = - ] && want_mode=""
   ( i_=0
@@ -1520,12 +1524,29 @@ bw_check() {
       set -- $(dd if="$dev_" bs=1048576 2>/dev/null | sha256sum)
       [ "$1" = "$want_sha" ] || why_="boot no longer holds the image written"
     fi
+    if [ -z "$why_" ] && [ "$bwd_" = "$BU_DIR" ]; then
+      [ -s "$BOOT/glassworks_bundle.keys" ] || why_="the boot image has no keyring"
+    fi
     if [ -z "$why_" ]; then
-      bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept"
+      if [ "$bwd_" = "$BU_DIR" ]; then
+        bw_pub ok "boot checks both signatures now: the keyring is in, the loader ran, radio mode ${want_mode:-off} kept"
+      else bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept"; fi
       r_=ok
     else bw_pub error "after the restart: $why_"; r_=error; fi
-    echo "checked $r_" > "$BW_DIR/state.tmp" && chmod 600 "$BW_DIR/state.tmp" && mv -f "$BW_DIR/state.tmp" "$BW_DIR/state"
+    echo "checked $r_" > "$bwd_/state.tmp" && chmod 600 "$bwd_/state.tmp" && mv -f "$bwd_/state.tmp" "$bwd_/state"
   ) &
+}
+
+# The keys mode of the boot writer (#1430): a frame bundle that carries bootwriter/ moves this loader image to the
+# hybrid verifier and keyring, once. Only from a loaded bundle (never the boot copy or a developer override), and only
+# while the image has no keyring. In the background; the writer keeps its own state and lock.
+bu_start() {
+  case "$SOURCE" in bundle\ *) ;; *) return 0 ;; esac
+  { [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/bootwriter/glassworks_bootwriter.sh" ]; } || return 0
+  [ -e "$BOOT/glassworks_bundle.keys" ] && return 0
+  v_=$(sed -n 's/^version \([0-9][0-9]*\)$/\1/p' "$RBUNDLE/manifest" 2>/dev/null | head -1)
+  GWB_MODE=keys GWB_FILES="$RBUNDLE/bootwriter" GWB_BOOTFILES="$BOOT" GWB_DIR="$BU_DIR" GWB_CURRENT="$RBUNDLE" \
+    GWB_BUNDLE_VERSION="${v_:-0}" /system/bin/sh "$RBUNDLE/bootwriter/glassworks_bootwriter.sh" </dev/null >/dev/null 2>&1 &
 }
 
 # --- main ------------------------------------------------------------------------------------
@@ -1537,7 +1558,9 @@ ov_apply
 aa_apply     # adbd checks keys again (a Magisk module, from the next restart)
 adb_restore  # the installer's key, if Android dropped it and nobody removed it on Manage
 adb_start    # the computers allowed over USB adb: the follower, and Android's key timeout off
-bw_check     # once, on the first boot after the boot writer's restart
+bw_check "$BW_DIR"   # once, on the first boot after the boot writer's restart
+bw_check "$BU_DIR"   # ...and after its keys mode's
+bu_start             # the keys mode itself, when this bundle carries it and boot has no keyring yet
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 
 while true; do

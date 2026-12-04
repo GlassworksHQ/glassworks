@@ -38,7 +38,7 @@ function assets(): Record<AssetName, () => Uint8Array> {
     'uboot-spl': () => new Uint8Array(0), uboot: () => new Uint8Array(0),
     magisk: () => rd(join(G, 'fixtures/Magisk-v31.1.apk')),
     'otbr-agent': ov('otbr-agent'), 'ot-ctl': ov('ot-ctl'),
-    rc: ov('glassworks.rc'), 'frame-sh': ov('glassworks_frame.sh'), 'loader-sh': ov('glassworks_loader.sh'), verify: ov('glassworks_verify'), 'bundle-pub': ov('glassworks_bundle.pub'),
+    rc: ov('glassworks.rc'), 'frame-sh': ov('glassworks_frame.sh'), 'loader-sh': ov('glassworks_loader.sh'), verify: ov('glassworks_verify'), 'bundle-pub': ov('glassworks_bundle.pub'), 'bundle-keys': ov('glassworks_bundle.keys'),
     'agent-lib-sh': ov('glassworks_agent_lib.sh'), 'agent-sh': ov('glassworks_agent.sh'), 'firstboot-sh': ov('glassworks_firstboot.sh'),
     'netwatch-sh': ov('glassworks_netwatch.sh'), 'update-sh': ov('glassworks_update.sh'),
     bootanimation: ov('glassworks_bootanimation.zip'),

@@ -776,6 +776,14 @@ def lost(tier, out, gone):
     return fail_unmeasured(tier, out, round(VIEW_DEADLINE_S * 1000), "lost", "page lost")
 
 
+# A graded run's launch "app-restart" (perfrun.py app_restart): Android ignored the force-stop (a Device Owner app is
+# protected from Android 11 on), so the runner had the app restart itself. A new process all the same, and the restart is
+# timed from its start as every other one is, so it is graded alike; only how the old process went differs.
+APP_RESTART_NOTE = ("app-restart: Android ignored the force-stop (the app is protected as the Device Owner), so the "
+                    "app was restarted with its own restart, which ends its process and starts a new one; the restart "
+                    "is timed from that new process's start, as with a force-stop.")
+
+
 def reference_run(c):
     """One graded run: restart (protocol 4: process start to the reference dashboard the kiosk comes
     back to being usable; before it, to engine ready), then each reference dashboard."""
@@ -2331,7 +2339,8 @@ def markdown(rep):
         out += ["", f"Restart, app process to {to}: {fmt(ref['start_ms'], ' ms')} ({band_cell(g['start']['band'])}; "
                     f"{', '.join(ref['launch']) or 'n/a'}; first page {', '.join(ref['engine_uris']) or 'n/a'}). "
                     + (f"Engine ready {fmt(ref.get('engine_ready_ms'), ' ms')}, not graded. " if to != "engine ready" else "")
-                    + f"Android's TTID {fmt(ref['android_ttid_ms'], ' ms')}: the first frame of the kiosk's loading screen; not graded.",
+                    + f"Android's TTID {fmt(ref['android_ttid_ms'], ' ms')}: the first frame of the kiosk's loading screen; not graded."
+                    + (f" {APP_RESTART_NOTE}" if "app-restart" in ref["launch"] else ""),
                 f"Viewport (CSS px, device pixel ratio): {', '.join(seen) or 'n/a'}; zoom check: {vp.get('state', 'n/a')}"
                 + (f" ({vp['reason']})" if vp.get("reason") else "") + "."]
         if ref["start_errors"]:
@@ -2430,7 +2439,9 @@ def markdown(rep):
                 "Your own dashboard and panes. These numbers change with your Home Assistant, so they are not in the grade.", "",
                 f"App process start to dashboard load {fmt(r['app_start_to_dashboard_ms'], ' ms')} ({', '.join(r['launch']) or 'n/a'}). "
                 f"Dashboard load {fmt(r['dashboard_load_ms'], ' ms')} ({', '.join(r['settle_how']) or 'n/a'}); "
-                f"its load event {fmt(r['dashboard_page_stop_ms'], ' ms')}; force-stop to a settled dashboard "
+                f"its load event {fmt(r['dashboard_page_stop_ms'], ' ms')}; "
+                f"{'stop (the force-stop, or the app restart where Android ignored it)' if 'app-restart' in r['launch'] else 'force-stop'} "
+                f"to a settled dashboard "
                 f"{fmt(r['stop_to_dashboard_ms'], ' ms')}." + (f" Failed cold starts: {len(r['errors'])}." if r["errors"] else "")
                 + (f" The screen went off in {', '.join(r['screen_off_samples'])}; left out." if r.get("screen_off_samples") else ""),
                 f"Idle: app PSS {fmt(i['app_pss_kb'], ' MB', 1024)}, device RAM in use {fmt(i['device_used_pct'], ' %')}, "

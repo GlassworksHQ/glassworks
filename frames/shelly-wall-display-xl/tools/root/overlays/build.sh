@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Builds the XL's two resource overlays (hotspot-name/, boot-strings/) into <out>/hotspot-name.apk and
-# <out>/boot-strings.apk, for the frame bundle, as frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh does for the
-# S1's. Off-device only: needs the Android SDK's build-tools (aapt2, zipalign, apksigner), a platform android.jar and
+# <out>/boot-strings.apk, for both fresh Kiln installs (published as blobs/xl-overlays/v* and pinned by
+# SHA-256 in kiln/assets.lock.json; staged into the Magisk module on first boot and active from the next
+# restart) and signed OTA frame bundles (rebuilt from source by frame-bundle.sh in release.yml). Off-device
+# only: needs the Android SDK's build-tools (aapt2, zipalign, apksigner), a platform android.jar and
 # keytool. Signed with a key made for this one build and thrown away: Android checks a preinstalled overlay's
-# signature only for being intact, and the frame bundle's signature is what the panel trusts. Writes only <out>.
+# signature only for being intact, and Kiln's assets.lock.json / the frame bundle's hybrid signature are what
+# the panel trusts. Writes only <out>.
 # Usage: build.sh <out-dir>
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

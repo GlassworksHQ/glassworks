@@ -8,8 +8,9 @@ export interface S1OverlayInputs {
   rc: Uint8Array;             // ../../tools/root/glassworks.rc (the init service slots)
   frameSh: Uint8Array;        // ../../tools/root/glassworks_frame.sh (frame config)
   loaderSh: Uint8Array;       // ../../../../frame-agent/glassworks_loader.sh
-  verify: Uint8Array;         // ../../tools/root/out/s1kiosk_verify (frame-agent/verify/build.sh)
+  verify: Uint8Array;         // ../../tools/root/out/s1kiosk_verify (frame-agent/verify/build.sh --pq)
   bundlePub: Uint8Array;      // ../../tools/root/glassworks_bundle.pub (bundle signing key, public half)
+  bundleKeys: Uint8Array;     // ../../../../frame-agent/glassworks_bundle.keys (the hybrid keyring, #1430)
   /** adb authorized_keys line(s) ('QAAAA... name\n'), or empty (ADB_PUBKEY=none). */
   adbKeys: Uint8Array;
   agentLibSh: Uint8Array;     // ../../../../frame-agent/glassworks_agent_lib.sh
@@ -33,6 +34,7 @@ export function s1Overlay(i: S1OverlayInputs): OverlayFile[] {
     loaderSh: i.loaderSh,
     verify: i.verify,
     bundlePub: i.bundlePub,
+    bundleKeys: i.bundleKeys,
     adbKeys: i.adbKeys,
     agentLibSh: i.agentLibSh,
     agentSh: i.agentSh,
