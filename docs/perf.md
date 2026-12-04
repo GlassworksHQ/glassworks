@@ -211,12 +211,19 @@ the frame agent has ProfileInstaller write the app's baseline profile and then r
 Android's background dexopt compiles the app there, later, while the tablet is idle and charging. A test install
 (`adb install -r`) skips both, so the app runs mostly interpreted: on the S1 its compiled code was 498 KB instead of
 54 MB, and every timing was slower than a user's panel would show. Before the graded runs, `run.sh` does the same two
-steps over plain `adb shell` (no root), waits for them (15 minutes at most), and lets the panel cool as usual before
-run 1.
+steps over plain `adb shell`, waits for them (15 minutes at most), and lets the panel cool as usual before run 1.
+
+On a frame where adb's shell can get root (the S1), Clarity writes the profile a surer way. ProfileInstaller writes
+the app's *current* profile, which Android's own profile saver also reads and rewrites, and the two can race: the
+compile then finds little or nothing to compile. With root, `profman` copies the APK's baseline profile straight into
+the app's *reference* profile, the one `speed-profile` compiles from, and the compile reads it as it is
+(`cmd package compile -m speed-profile -f --check-prof false`). On the S1 that gives 17.4 MB of compiled code every
+time. If `profman` fails, Clarity falls back to the broadcast and says so.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
 each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
-answer (`profile_installer_result`, 1 when it wrote the profile), what the compile said (`compile_said`), the
+answer (`profile_installer_result`, 1 when it wrote the profile) or `profile_by: "profman"` with what profman said
+(`profman_said`), what the compile said (`compile_said`), the
 compiled code's size before and after (`odex_bytes_before`, `odex_bytes`: `base.odex` beside the APK, when adb's shell
 can read it) and the APK's `primary_cpu_abi`. The report says in one line which state was graded. If the app still
 isn't compiled after that (the compile failed or timed out, or the app runs from its APK), the grade is provisional

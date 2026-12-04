@@ -580,7 +580,7 @@ class FakeHA(unittest.TestCase):
         # Drawn on its first request, heavy's 11 new pictures held the GIL for seconds while its camera offers
         # waited, and run 1's cameras fell back to HLS (METIS, 2026-12-03).
         names = fakeha.CLARITY.pictures()
-        self.assertEqual(len(names), 13)                      # heavy's 13; every other view's are among them
+        self.assertEqual(len(names), fakeha.CLARITY.view_spec("heavy")["pictures"])   # heavy's; every other view's are among them
         self.assertTrue(set(names) <= set(fakeha.CLARITY._assets))
 
     def test_paths_never_leave_the_frontend(self):

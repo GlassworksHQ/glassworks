@@ -943,6 +943,9 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
     Handler.index = render_index(front, Handler.harness if harness else None)
     Handler.hub = hub = Hub(open(log_path, "a") if log_path else None)
     threading.Thread(target=hub.ws_seconds, daemon=True).start()
+    # Before the WebRTC peer's warm-up, which would share the GIL with them (dashboards.draw_pictures).
+    if D is CLARITY:
+        D.draw_pictures()
     # A home with Clarity's cameras (its CAMERA_PROFILES; WEBRTC_CAMERAS = True) gets the peer too.
     if webrtc.available() and (D is CLARITY or getattr(D, "WEBRTC_CAMERAS", False)):
         hub.webrtc = webrtc.WebRTC((port + 1 if port else 0) if turn_port is None else turn_port, camera.annexb,
@@ -950,8 +953,6 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
                                    preload=sorted(set(D.CAMERA_PROFILES.values())))
         hub.turn_port = hub.webrtc.turn_port
         hub.record({"t": time.time(), "webrtc_transport": transport, "media": hub.webrtc.addr})
-    if D is CLARITY:
-        D.draw_pictures()
     # The frontend fetches dozens of modules at once; the default backlog (5) resets connections.
     ThreadingHTTPServer.request_queue_size = 256
     srv = ThreadingHTTPServer((bind, port), Handler)

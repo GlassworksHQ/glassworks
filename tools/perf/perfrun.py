@@ -32,7 +32,9 @@ What it touches on the device:
   idle       The test hold before the sample; otherwise read-only.
   compile    Before the graded runs and profile.sh's view (not with --no-compile), as an update compiles the app
              (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
-             `cmd package compile -m speed-profile -f`, as adb's shell. The app's compiled code changes, as an update
+             `cmd package compile -m speed-profile -f`, as adb's shell. With root, profman writes the APK's baseline
+             profile into the app's reference profile instead (through /data/local/tmp, removed after), and the
+             compile reads it as is (`--check-prof false`). The app's compiled code changes, as an update
              would leave it; no setting does. Nothing on Android 6, which compiles an app in full at install.
   profile    profile.sh's one view: as refstart, for one view opened once (no taps, swipes or dialogs). With
              --simpleperf, as root: `simpleperf record` of the app's process into /data/local/tmp, then its report,
@@ -321,6 +323,33 @@ COMPILE_MIN_API = 24
 COMPILE_TIMEOUT_S = float(os.environ.get("GW_PERF_COMPILE_TIMEOUT_S", "900"))
 
 
+# profman: in the ART APEX (Android 11 and later), the runtime APEX (Android 10), or /system (Android 9 and before).
+PROFMAN = ("/apex/com.android.art/bin/profman", "/apex/com.android.runtime/bin/profman", "/system/bin/profman")
+BASELINE_TMP = "/data/local/tmp/gw-clarity-baseline.prof"
+
+
+def profman_profile(dev, root):
+    """As root: the APK's baseline profile (`assets/dexopt/baseline.prof`) written straight into the app's reference
+    profile by profman, as the profile the next `cmd package compile -m speed-profile` compiles from. ProfileInstaller
+    writes the current profile instead, which ART's own ProfileSaver reads, merges and rewrites without a lock that
+    excludes it, and an update's leftover reference can come out of the merge as bad and empty both (AOSP read,
+    2026-12-03): the compile then left 564 KB of code. (what profman said, whether it wrote the profile)."""
+    apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
+    if not apk:
+        return "no APK path", False
+    apk = shlex.quote(apk[0])
+    ref = shlex.quote(f"/data/misc/profiles/ref/{dev.package}/primary.prof")
+    found = dev.sh(root("for p in " + " ".join(PROFMAN) + "; do [ -x $p ] && echo $p && break; done")).strip()
+    if not found:
+        return "no profman", False
+    out = dev.sh(root(f"unzip -p {apk} assets/dexopt/baseline.prof > {BASELINE_TMP} && [ -s {BASELINE_TMP} ] && "
+                      f"{found.splitlines()[-1]} --copy-and-update-profile-key --profile-file={BASELINE_TMP} "
+                      f"--reference-profile-file={ref} --apk={apk} --dex-location={apk}; echo profman=$?; "
+                      f"rm -f {BASELINE_TMP}"), timeout=120)
+    code = (re.findall(r"profman=(\d+)", out) or ["?"])[-1]
+    return f"profman exit {code}", code == "0"
+
+
 def cmd_compile(dev, a):
     """The app compiled as an update compiles it (frame-agent/glassworks_update.sh on the S1 and the Shelly XL; on a
     generic tablet, Android's background dexopt does it later): its baseline profile written by ProfileInstaller's
@@ -340,25 +369,38 @@ def cmd_compile(dev, a):
         # profile.sh: an app compiled already (an update's, or this tool's last time) isn't compiled again.
         print(f"the app is compiled already ({before[0]['status']}, {before[0]['reason']})", file=sys.stderr)
         return
-    print("compiling the app as an update does (ProfileInstaller, then cmd package compile -m speed-profile -f)",
-          file=sys.stderr)
+    # With root, profman writes the baseline profile where the compile reads it; without, ProfileInstaller's
+    # broadcast, as the frame agent's update does.
+    root = root_shell(dev)
+    profman_said, by_profman = profman_profile(dev, root) if root else (None, False)
+    if root and not by_profman:
+        print(f"profman didn't write the profile ({profman_said}): ProfileInstaller's broadcast instead", file=sys.stderr)
+    how = "profman" if by_profman else "ProfileInstaller"
+    print(f"compiling the app as an update does ({how}, then cmd package compile -m speed-profile -f)", file=sys.stderr)
     t0, said, out = time.time(), "", ""
     try:
-        said = dev.sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "
-                      f"-n {dev.package}/androidx.profileinstaller.ProfileInstallReceiver", timeout=60)
-        out = dev.sh(f"cmd package compile -m speed-profile -f {dev.package}", timeout=COMPILE_TIMEOUT_S).strip()
+        if not by_profman:
+            said = dev.sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "
+                          f"-n {dev.package}/androidx.profileinstaller.ProfileInstallReceiver", timeout=60)
+        # From the reference profile as profman left it: no merge of the current one (--check-prof false), which
+        # could only add the runs' own profile to it.
+        out = dev.sh(f"cmd package compile -m speed-profile -f {'--check-prof false ' if by_profman else ''}"
+                     f"{dev.package}", timeout=COMPILE_TIMEOUT_S).strip()
     except subprocess.TimeoutExpired:
         out = S.COMPILE_TIMED_OUT
     result = (re.findall(r"Broadcast completed: result=(-?\d+)", said) or [None])[-1]
     after, abi = dexopt(dev)
-    d["compile"] = S.compile_state(after, abi, before=before, clarity_compiled=True,
+    extra = {"profile_by": "profman"} if by_profman else {}
+    if profman_said:
+        extra["profman_said"] = profman_said
+    d["compile"] = S.compile_state(after, abi, before=before, clarity_compiled=True, **extra,
                                    profile_installer_result=None if result is None else int(result),
                                    compile_said=out.splitlines()[-1][:200] if out else "",
                                    compile_s=round(time.time() - t0, 1), odex_bytes=odex_bytes(dev),
                                    odex_bytes_before=d["compile"].get("odex_bytes"))
     write_json(path, d)
     now = d["compile"]["dexopt"][0]["status"] if d["compile"]["dexopt"] else "unknown"
-    print(f"compiled in {d['compile']['compile_s']} s: {now} (ProfileInstaller result {result}; "
+    print(f"compiled in {d['compile']['compile_s']} s: {now} ({profman_said if by_profman else f'ProfileInstaller result {result}'}; "
           f"{d['compile']['compile_said'] or 'no answer'})", file=sys.stderr)
     for n in d["compile"].get("notes") or []:
         print(f"WARNING: {n}", file=sys.stderr)

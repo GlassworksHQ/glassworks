@@ -35,6 +35,7 @@ def port(n):
 sys.path.insert(0, os.path.dirname(HERE))
 import fakeha  # noqa: E402
 import perfrun  # noqa: E402
+import opensplit as S  # noqa: E402
 import report  # noqa: E402
 import perflib as P  # noqa: E402
 import summary  # noqa: E402
@@ -341,7 +342,8 @@ class Runner(unittest.TestCase):
         self.assertLess(k("shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
                           "androidx.profileinstaller.ProfileInstallReceiver"), k("shell cmd package compile -m speed-profile -f sh.edm.s1kiosk"))
         self.assertLess(k("shell cmd package compile"), k("shell am force-stop"))
-        self.assertFalse([c for c in self.commands if c.startswith("shell su") or " su -c" in c])     # no root
+        # No root: only compile's probe for it (perfrun.root_shell), which this fake's shell answers as no root.
+        self.assertFalse([c for c in self.commands if (c.startswith("shell su") or " su -c" in c) and "id -u" not in c])
         c = self.rep["frame"]["device"]["compile"]
         self.assertEqual(c["before"], [{"isa": "arm", "status": "speed-profile", "reason": "bg-dexopt"}])
         self.assertEqual(c["dexopt"], [{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}])
@@ -412,6 +414,22 @@ class CompileGoesWrong(unittest.TestCase):
         self.assertIn("Clarity's compile didn't take (timed out)", c["warning"])
         g = report.grade_part({"frame": "x", "compile": c}, [], 0, None, lambda r: None, lambda r, t: None)[1]
         self.assertTrue(any("wasn't compiled when graded" in r for r in g.get("provisional_reasons", [])))
+
+    def test_with_root_profman_writes_the_profile(self):
+        p, c = self.compile(FAKE_ROOT="1")
+        self.assertEqual((c["profile_by"], c["profman_said"]), ("profman", "profman exit 0"))
+        self.assertIsNone(c["profile_installer_result"])                  # no broadcast
+        self.assertTrue(c["compiled"])
+        self.assertNotIn("notes", c)                                       # no "ProfileInstaller answered None"
+        self.assertIn("profman exit 0", p.stderr)
+        self.assertIn("its baseline profile written by profman as root", S.compile_line(c))
+
+    def test_a_profman_that_fails_falls_back_to_the_broadcast(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_PROFMAN_FAILS="1")
+        self.assertNotIn("profile_by", c)
+        self.assertEqual((c["profman_said"], c["profile_installer_result"]), ("profman exit 1", 1))
+        self.assertTrue(c["compiled"])
+        self.assertIn("profman didn't write the profile (profman exit 1)", p.stderr)
 
     def test_a_profile_not_written_is_said(self):
         p, c = self.compile(FAKE_PROFILE_RESULT="0")

@@ -25,7 +25,8 @@
 #     only where and when the page asks, to measure taps and scrolling.
 #   - Compiles the app before the graded runs, as an update does (frame-agent/glassworks_update.sh): the
 #     ProfileInstaller broadcast to the app (its baseline profile), then `cmd package compile -m speed-profile -f`, as
-#     adb's shell. A test install (`adb install -r`) skips both; users' updates don't. Its compiled code changes, as an
+#     adb's shell; with root, profman writes the APK's baseline profile into the app's reference profile instead
+#     (through /data/local/tmp, removed after). A test install (`adb install -r`) skips both; users' updates don't. Its compiled code changes, as an
 #     update would leave it; no setting does. Not on Android 6 (it compiles an app in full at install), nor with
 #     --no-compile.
 #   - Force-stops the app for each cold start (KEYCODE_WAKEUP first, so the screen is on); the app

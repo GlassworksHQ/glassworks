@@ -402,6 +402,20 @@ def shell(cmd):
         frames = sorted(set(frames))                          # the check's range and the pages' interleave in time
         rows = [f"{f - 1000}\t{f}\t{f - 2000}" for f in frames[-SF_HISTORY:]]
         return "\n".join([str(PERIOD_NS)] + rows + ["0\t0\t0"]) + "\n"
+    # FAKE_ROOT: adb's shell is root (adb root), so a root command comes as is: profman finds the APEX's, and writes
+    # the profile (FAKE_PROFMAN_FAILS: exits 1).
+    if cmd == "id -u" and os.environ.get("FAKE_ROOT"):
+        return "0\n"
+    if cmd.startswith("for p in /apex/com.android.art/bin/profman") and os.environ.get("FAKE_ROOT"):
+        return "/apex/com.android.runtime/bin/profman\n"
+    if "--copy-and-update-profile-key" in cmd and os.environ.get("FAKE_ROOT"):
+        if os.environ.get("FAKE_PROFMAN_FAILS"):
+            return "profman=1\n"
+        save("profman.json", True)
+        return "profman=0\n"
+    if cmd == f"cmd package compile -m speed-profile -f --check-prof false {PKG}":
+        save("compiled.json", True)
+        return "Success\n"
     if cmd.startswith("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE"):
         # FAKE_PROFILE_RESULT: ProfileInstaller's answer (1: written).
         return ("Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\n"
