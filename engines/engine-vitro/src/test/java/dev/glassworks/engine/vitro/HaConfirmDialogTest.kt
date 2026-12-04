@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -43,11 +44,13 @@ class HaConfirmDialogTest {
     private val calls = ArrayList<String>()
     private val ws = ArrayList<JSONObject>()
     private var wsAnswer: (JSONObject) -> Any? = { null }
+    /** While true, WebSocket answers wait in [held] (a slow link) until the test releases them. */
+    private var holdWs = false
+    private val held = ArrayList<() -> Unit>()
     private var user = JSONObject().put("id", "user-wall").put("name", "Wall")
 
     @Before fun forget() {
-        HaConfirmDialog.lastShown = null
-        HaConfirmDialog.lastView = null
+        HaConfirmDialog.forget()
         store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
     }
 
@@ -56,7 +59,11 @@ class HaConfirmDialogTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += "$d.$s ${data?.optString("entity_id").orEmpty()}".trim() },
-        callWs = { msg, done -> ws += msg; val a = wsAnswer(msg); done(a != null, a, null) },
+        callWs = { msg, done ->
+            ws += msg
+            val answer = { val a = wsAnswer(msg); done(a != null, a, null) }
+            if (holdWs) held += answer else answer()
+        },
         haUser = { user },
         navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
@@ -153,6 +160,97 @@ class HaConfirmDialogTest {
         assertEquals("Are you sure you want to run action 'Light: Turn on'?", shown().textView.text.toString())
         assertEquals(listOf("get_services", "frontend/get_translations", "frontend/get_translations"), ws.map { it.getString("type") })
         assertEquals(listOf("light"), ws.drop(1).map { it.getJSONArray("integration").getString(0) }.distinct())
+    }
+
+    private val lightServices: (JSONObject) -> Any? = { msg ->
+        when {
+            msg.optString("type") == "get_services" -> JSONObject("""{"light": {"turn_on": {"name": ""}}}""")
+            msg.optString("category") == "title" -> JSONObject().put("resources", JSONObject().put("component.light.title", "Light"))
+            msg.optString("category") == "services" ->
+                JSONObject().put("resources", JSONObject().put("component.light.services.turn_on.name", "Turn on"))
+            else -> null
+        }
+    }
+    private val lightAction = """{"action": "perform-action", "perform_action": "light.turn_on", "confirmation": true}"""
+
+    @Test
+    fun aSecondTapWhileTheWordsAreLookedUpOpensNoSecondDialog() {
+        // A slow link: the first tap's lookups are still out when the second tap comes.
+        wsAnswer = lightServices
+        holdWs = true
+        val ctx = ctx()
+        ctx.performAction(ActionConfig.parse(JSONObject(lightAction)), null)
+        ctx.performAction(ActionConfig.parse(JSONObject(lightAction)), null)
+        idle()
+        assertEquals("one lookup", 1, ws.count { it.optString("type") == "get_services" })
+        holdWs = false
+        while (held.isNotEmpty()) held.removeAt(0)()
+        idle()
+        val first = HaConfirmDialog.lastShown!!
+        assertTrue(first.isShowing)
+        // And a tap that reaches a card while the dialog shows opens nothing either.
+        ctx.performAction(ActionConfig.parse(JSONObject(lightAction)), null)
+        idle()
+        assertTrue(first === HaConfirmDialog.lastShown)
+        shown().confirmButton.performClick()
+        idle(400)
+        assertEquals("the action ran once", listOf("light.turn_on"), calls)
+        // Once it's closed, the next tap asks again.
+        ctx.performAction(ActionConfig.parse(JSONObject(lightAction)), null)
+        idle()
+        assertTrue(HaConfirmDialog.lastShown !== first && HaConfirmDialog.lastShown!!.isShowing)
+    }
+
+    @Test
+    fun aServiceNameReadOnceIsKeptAndAnswersOffline() {
+        wsAnswer = lightServices
+        act(lightAction, null)
+        shown().dismissButton.performClick()
+        idle(400)
+        val asked = ws.size
+        // Home Assistant can't be reached now: HA's frontend still names the action from what it holds.
+        wsAnswer = { null }
+        act(lightAction, null)
+        assertEquals("Are you sure you want to run action 'Light: Turn on'?", shown().textView.text.toString())
+        assertEquals("nothing asked again", asked, ws.size)
+    }
+
+    @Test
+    fun theDialogsWordsAreBuiltInForAFirstStart() {
+        // HA's English for every key the dialog reads, so it never asks in blanks before HA's files are read.
+        val english = JSONObject(javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/locale/strings-en.json")!!.readBytes().toString(Charsets.UTF_8))
+        for (key in HaConfirmDialog.STRING_KEYS) {
+            assertTrue("$key is built in", !HaText.builtIn(key).isNullOrEmpty())
+            assertEquals(key, english.optString(key), HaText.builtIn(key))
+        }
+        assertEquals("Are you sure you want to run action 'Toggle'?",
+            HaText.format(HaText.builtIn("ui.panel.lovelace.cards.actions.action_confirmation")!!, mapOf("action" to "Toggle")))
+    }
+
+    @Test
+    fun aPageThatGoesClosesItsConfirmation() {
+        act("""{"action": "toggle", "confirmation": true}""")
+        val dialog = HaConfirmDialog.lastShown!!
+        val v = shown()
+        HaConfirmDialog.closeFor(activity)
+        idle()
+        assertFalse(dialog.isShowing)
+        v.confirmButton.performClick()
+        idle(400)
+        assertTrue("OK on a closed confirmation runs nothing", calls.isEmpty())
+    }
+
+    @Test
+    fun aLookupThatAnswersAfterThePageWentShowsNothing() {
+        wsAnswer = lightServices
+        holdWs = true
+        ctx().performAction(ActionConfig.parse(JSONObject(lightAction)), null)
+        idle()
+        HaConfirmDialog.closeFor(activity)
+        holdWs = false
+        while (held.isNotEmpty()) held.removeAt(0)()
+        idle()
+        assertNull(HaConfirmDialog.lastShown)
     }
 
     @Test

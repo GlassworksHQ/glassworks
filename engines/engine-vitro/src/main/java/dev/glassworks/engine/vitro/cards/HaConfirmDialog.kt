@@ -45,14 +45,77 @@ import kotlin.math.min
  * or Escape (`preventScrimClose`). [onConfirm] runs once, on OK; Cancel runs nothing.
  */
 internal object HaConfirmDialog {
-    /** The last dialog shown, for tests. */
-    @Volatile internal var lastShown: Dialog? = null
+    /** The actions the action editor names (`ui.panel.lovelace.editor.action-editor.actions.*`). */
+    private val ACTION_NAMES = listOf("perform-action", "more-info", "toggle", "navigate", "assist", "url", "none")
 
-    /** The last dialog's content, for tests. */
-    @Volatile internal var lastView: ConfirmView? = null
+    /**
+     * The HA strings the dialog reads. [HaText] carries HA's English for each ([HaText.builtIn]), so a first start
+     * that hasn't read HA's translation files yet still asks in words, as it does for a failed call's toast.
+     */
+    internal val STRING_KEYS = listOf(
+        "ui.dialogs.generic.default_confirmation_title",
+        "ui.panel.lovelace.cards.actions.action_confirmation",
+        "ui.common.cancel",
+        "ui.common.ok",
+    ) + ACTION_NAMES.map { "ui.panel.lovelace.editor.action-editor.actions.$it" }
 
-    /** Asks [confirmation] for [action] and runs [onConfirm] on OK. Main thread. */
+    /** The dialog on screen, or the last one (tests). Weak: a closed dialog and its activity aren't kept. */
+    private var shown: java.lang.ref.WeakReference<Dialog>? = null
+    private var shownView: java.lang.ref.WeakReference<ConfirmView>? = null
+
+    /** The context whose confirmation is being asked (looked up or on screen), weakly; null when none is. */
+    private var asking: java.lang.ref.WeakReference<android.content.Context>? = null
+
+    /** Counts asks and [closeFor]s: a lookup that answers after either shows nothing. Main thread. */
+    private var generation = 0
+
+    /** When the ask in progress began looking its words up ([SystemClock.elapsedRealtime]); -1 once it shows or ends. */
+    private var lookupSince = -1L
+
+    /**
+     * Whether a confirmation is being asked: its dialog is on screen, or its words are being looked up (for at most
+     * [LOOKUP_GRACE_MS], so a lookup that never answers can't keep every later confirmation away).
+     */
+    private fun busy(): Boolean {
+        val owner = asking?.get() ?: return false
+        // A page that went without closing its confirmation holds nothing up.
+        if (activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
+        if (shown?.get()?.isShowing == true && shownGeneration == generation) return true
+        return lookupSince >= 0 && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
+    }
+
+    /** The ask [shown] belongs to. */
+    private var shownGeneration = -1
+
+    /** How long an ask waits for its words before another may start. */
+    private const val LOOKUP_GRACE_MS = 10_000L
+
+    /** The dialog shown last, while anything still holds it (tests). */
+    internal val lastShown: Dialog? get() = shown?.get()
+
+    /** Its content, while anything still holds it (tests). */
+    internal val lastView: ConfirmView? get() = shownView?.get()
+
+    /** Forgets the last dialog and any ask in progress (tests). */
+    internal fun forget() {
+        shown = null
+        shownView = null
+        asking = null
+        lookupSince = -1L
+        generation++
+        ServiceNames.reset()
+    }
+
+    /**
+     * Asks [confirmation] for [action] and runs [onConfirm] on OK. Main thread. While a confirmation is being asked
+     * (its words looked up, or its dialog on screen) another ask does nothing: HA's dialog covers the dashboard, so a
+     * second tap can't reach a card, and a second dialog would run the action twice.
+     */
     fun ask(ctx: VitroCardContext, action: ActionConfig, confirmation: ActionConfirmation, onConfirm: () -> Unit) {
+        if (busy()) return
+        asking = java.lang.ref.WeakReference(ctx.context)
+        val gen = ++generation
+        lookupSince = android.os.SystemClock.elapsedRealtime()
         val words = { name: String ->
             Words(
                 title = confirmation.title ?: HaText.ui("ui.dialogs.generic.default_confirmation_title"),
@@ -62,20 +125,44 @@ internal object HaConfirmDialog {
             )
         }
         if (confirmation.text != null) {
-            show(ctx, words(""), onConfirm)
+            show(ctx, gen, words(""), onConfirm)
             return
         }
-        actionName(ctx, action) { name -> show(ctx, words(name), onConfirm) }
+        actionName(ctx, action) { name -> show(ctx, gen, words(name), onConfirm) }
+    }
+
+    /**
+     * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
+     * the page that asked is going away (`dispose`). Main thread.
+     */
+    fun closeFor(context: android.content.Context) {
+        // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.
+        var c: android.content.Context? = asking?.get() ?: return
+        while (c != null && c !== context) c = (c as? android.content.ContextWrapper)?.baseContext
+        if (c == null) return
+        asking = null
+        lookupSince = -1L
+        generation++
+        shown?.get()?.let { d -> runCatching { if (d.isShowing) d.dismiss() } }
+    }
+
+    /** The activity [context] is, or wraps (a card's font context wraps the page's). */
+    private fun activityOf(context: android.content.Context): android.app.Activity? {
+        var c: android.content.Context? = context
+        while (c != null && c !is android.app.Activity) c = (c as? android.content.ContextWrapper)?.baseContext
+        return c as? android.app.Activity
     }
 
     /** What the dialog says. */
     internal data class Words(val title: String, val text: String, val dismiss: String, val confirm: String)
 
     /**
-     * How HA's text names [action]: a `call-service` or `perform-action` of a service Home Assistant has
-     * (`get_services`) by its integration's title and the service's name in the user's language ("Light: Turn on"),
-     * which HA's frontend loads before it asks; anything else by the action editor's word for it ("Toggle"), else the
-     * action as written. [done] runs on the main thread.
+     * How HA's text names [action]: a `call-service` or `perform-action` of a service Home Assistant has by its
+     * integration's title and the service's name in the user's language ("Light: Turn on"); anything else by the
+     * action editor's word for it ("Toggle"), else the action as written. HA's frontend has the services
+     * (`hass.services`) and keeps the translations it loaded, so its dialog opens at once: Vitro keeps what it read
+     * ([ServiceNames]) and answers from it at once, offline too, and asks Home Assistant only for what it hasn't read
+     * yet. [done] runs on the main thread, at once when nothing had to be asked.
      */
     internal fun actionName(ctx: VitroCardContext, action: ActionConfig, done: (String) -> Unit) {
         val plain = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.${action.action}").ifEmpty { action.action }
@@ -87,46 +174,38 @@ internal object HaConfirmDialog {
             done(plain)
             return
         }
-        fun finish(name: String) = ctx.main.post { done(name) }
-        ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
-            val info = (result as? JSONObject)?.takeIf { ok }?.optJSONObject(domain)?.opt(service) as? JSONObject
-            if (info == null) {
-                finish(plain)
-                return@callWs
-            }
-            fun translations(category: String, then: (JSONObject) -> Unit) {
-                val msg = JSONObject().put("type", "frontend/get_translations").put("category", category)
-                    .put("integration", JSONArray().put(domain)).put("language", HaLocale.current.language)
-                ctx.callWs(msg) { found, res, _ ->
-                    then((res as? JSONObject)?.takeIf { found }?.optJSONObject("resources") ?: JSONObject())
-                }
-            }
-            translations("title") { titles ->
-                translations("services") { services ->
-                    val integration = titles.optString("component.$domain.title").ifEmpty { domain }
-                    val placeholders = info.optJSONObject("description_placeholders")
-                    val translated = services.optString("component.$domain.services.$service.name").let { raw ->
-                        if (raw.isEmpty()) raw
-                        else HaText.format(raw, placeholders?.let { p -> p.keys().asSequence().associateWith { p.opt(it) } }.orEmpty())
-                    }
-                    val name = translated.ifEmpty { (info.opt("name") as? String).orEmpty() }.ifEmpty { service }
-                    finish("$integration: $name")
-                }
-            }
+        val names = ServiceNames.of(ctx.haBase)
+        val language = HaLocale.current.language
+        names.name(domain, service, language)?.let { known ->
+            done(known.ifEmpty { plain })
+            names.refresh(ctx)
+            return
         }
+        names.load(ctx, domain, language) { ctx.main.post { done(names.name(domain, service, language)?.ifEmpty { plain } ?: plain) } }
     }
 
-    private fun show(ctx: VitroCardContext, words: Words, onConfirm: () -> Unit) {
+    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit) {
+        // A close (the page went) or another ask since this one began: nothing to show.
+        if (gen != generation || asking?.get() !== ctx.context) return
+        lookupSince = -1L
+        val activity = activityOf(ctx.context)
+        if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+            asking = null
+            return
+        }
         var settled = false
         lateinit var dialog: Dialog
         lateinit var view: ConfirmView
         fun settle(confirmed: Boolean) {
             if (settled) return
             settled = true
-            if (confirmed) onConfirm()
+            // Closed for its page meanwhile ([closeFor]): its OK runs nothing.
+            val current = gen == generation
+            if (current) asking = null
+            if (confirmed && current) onConfirm()
             view.playExit { runCatching { if (dialog.isShowing) dialog.dismiss() } }
         }
-        runCatching {
+        val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
             view = ConfirmView(ctx, words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
             dialog.setContentView(view)
@@ -140,8 +219,121 @@ internal object HaConfirmDialog {
             }
             dialog.show()
             view.playEnter()
-            lastShown = dialog
-            lastView = view
+            shown = java.lang.ref.WeakReference(dialog)
+            shownView = java.lang.ref.WeakReference(view)
+            shownGeneration = gen
+        }
+        if (opened.isFailure) asking = null
+    }
+
+    /**
+     * What Vitro has read of one Home Assistant's services and their names, as HA's frontend holds `hass.services`
+     * and the translations it loaded: per service its own `name` and `description_placeholders` (`get_services`), and
+     * per language and integration its title and services' names (`frontend/get_translations`, `title` and
+     * `services`). Services are read again in the background once they are [SERVICES_TTL_MS] old, as HA follows
+     * services that come and go; a language's names stay. Main thread, but for the lookups' answers.
+     */
+    internal class ServiceNames {
+        private class Service(val name: String?, val placeholders: Map<String, Any?>)
+
+        @Volatile private var services: Map<String, Map<String, Service>>? = null
+        @Volatile private var servicesAt = 0L
+        @Volatile private var servicesLoading = false
+        private val titles = java.util.concurrent.ConcurrentHashMap<String, String>()
+        private val serviceTitles = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
+
+        /**
+         * The name HA's dialog gives [domain].[service] in [language] from what's been read: null when something it
+         * needs hasn't been read, empty when HA has no such service (the action's plain word names it then).
+         */
+        fun name(domain: String, service: String, language: String): String? {
+            val all = services ?: return null
+            val info = all[domain]?.get(service) ?: return ""
+            val title = titles["$language|$domain"] ?: return null
+            val resources = serviceTitles["$language|$domain"] ?: return null
+            val translated = resources.optString("component.$domain.services.$service.name").let { raw ->
+                if (raw.isEmpty()) raw else HaText.format(raw, info.placeholders)
+            }
+            val name = translated.ifEmpty { info.name.orEmpty() }.ifEmpty { service }
+            return "${title.ifEmpty { domain }}: $name"
+        }
+
+        /** Reads what [name] lacks for [domain] in [language], then calls [done] (any thread), read or not. */
+        fun load(ctx: VitroCardContext, domain: String, language: String, done: () -> Unit) {
+            val left = java.util.concurrent.atomic.AtomicInteger(1)
+            fun step() { if (left.decrementAndGet() == 0) done() }
+            if (services == null) {
+                left.incrementAndGet()
+                loadServices(ctx) { step() }
+            }
+            if (!titles.containsKey("$language|$domain") || !serviceTitles.containsKey("$language|$domain")) {
+                left.incrementAndGet()
+                loadNames(ctx, domain, language) { step() }
+            }
+            step()
+        }
+
+        /** Reads the services again in the background when they're [SERVICES_TTL_MS] old. */
+        fun refresh(ctx: VitroCardContext) {
+            if (android.os.SystemClock.elapsedRealtime() - servicesAt >= SERVICES_TTL_MS) loadServices(ctx) {}
+        }
+
+        private fun loadServices(ctx: VitroCardContext, done: () -> Unit) {
+            if (servicesLoading) {
+                done()
+                return
+            }
+            servicesLoading = true
+            ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
+                val all = (result as? JSONObject)?.takeIf { ok }
+                if (all != null) {
+                    val read = HashMap<String, Map<String, Service>>(all.length() * 2)
+                    for (d in all.keys()) {
+                        val list = all.optJSONObject(d) ?: continue
+                        val byName = HashMap<String, Service>(list.length() * 2)
+                        for (s in list.keys()) {
+                            val info = list.optJSONObject(s) ?: JSONObject()
+                            val p = info.optJSONObject("description_placeholders")
+                            byName[s] = Service(info.opt("name") as? String, p?.keys()?.asSequence()?.associateWith { p.opt(it) }.orEmpty())
+                        }
+                        read[d] = byName
+                    }
+                    services = read
+                    servicesAt = android.os.SystemClock.elapsedRealtime()
+                }
+                servicesLoading = false
+                done()
+            }
+        }
+
+        private fun loadNames(ctx: VitroCardContext, domain: String, language: String, done: () -> Unit) {
+            fun ask(category: String, then: (JSONObject?) -> Unit) {
+                val msg = JSONObject().put("type", "frontend/get_translations").put("category", category)
+                    .put("integration", JSONArray().put(domain)).put("language", language)
+                ctx.callWs(msg) { found, res, _ -> then((res as? JSONObject)?.takeIf { found }?.optJSONObject("resources")) }
+            }
+            ask("title") { titleRes ->
+                ask("services") { serviceRes ->
+                    // Kept only when both came back: a lookup that failed (offline) is asked again next time.
+                    if (titleRes != null && serviceRes != null) {
+                        titles["$language|$domain"] = titleRes.optString("component.$domain.title")
+                        serviceTitles["$language|$domain"] = serviceRes
+                    }
+                    done()
+                }
+            }
+        }
+
+        companion object {
+            /** How long the services read stand before a confirmation reads them again in the background. */
+            const val SERVICES_TTL_MS = 5 * 60_000L
+
+            private val byServer = java.util.concurrent.ConcurrentHashMap<String, ServiceNames>()
+
+            fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
+
+            /** Forgets every server's (tests). */
+            internal fun reset() = byServer.clear()
         }
     }
 }

@@ -28,6 +28,18 @@ object HaText {
         "ui.notification_toast.connection_lost" to "Connection lost. Reconnecting…",
         // A call that failed because the connection went: the likeliest moment to have no HA strings yet.
         "ui.notification_toast.action_failed" to "Failed to perform the action {service}.",
+        // An action's confirmation (HaConfirmDialog): it must ask in words before HA's files are read, never blank.
+        "ui.dialogs.generic.default_confirmation_title" to "Are you sure?",
+        "ui.panel.lovelace.cards.actions.action_confirmation" to "Are you sure you want to run action ''{action}''?",
+        "ui.common.cancel" to "Cancel",
+        "ui.common.ok" to "OK",
+        "ui.panel.lovelace.editor.action-editor.actions.perform-action" to "Perform action",
+        "ui.panel.lovelace.editor.action-editor.actions.more-info" to "More info",
+        "ui.panel.lovelace.editor.action-editor.actions.toggle" to "Toggle",
+        "ui.panel.lovelace.editor.action-editor.actions.navigate" to "Navigate",
+        "ui.panel.lovelace.editor.action-editor.actions.assist" to "Assist",
+        "ui.panel.lovelace.editor.action-editor.actions.url" to "URL",
+        "ui.panel.lovelace.editor.action-editor.actions.none" to "Nothing",
         // The tile's cover-open-close buttons (HA's own English for these keys).
         "ui.card.cover.open_cover" to "Open cover",
         "ui.card.cover.stop_cover" to "Stop cover",
@@ -63,6 +75,9 @@ object HaText {
         this.language = language
         version++
     }
+
+    /** Vitro's own English for [key] ([BUILT_IN]), or null: what a first start shows before HA's files are read. */
+    internal fun builtIn(key: String): String? = BUILT_IN[key]
 
     /** Every string installed now ([install]), keyed as HA's `localize` reads them: what a web island's page gets. */
     fun installed(): Map<String, String> = strings

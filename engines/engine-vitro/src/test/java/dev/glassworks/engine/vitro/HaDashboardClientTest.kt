@@ -1312,26 +1312,30 @@ class HaDashboardClientTest {
         server.refuseConnections = true
         val c = newClient()
         c.start(null)
-        // Two refused attempts: the client now waits 2 s before its third.
-        awaitCondition("two refused attempts") { listener.disconnected.size >= 2 }
+        // Three refused attempts (after 1 s and 2 s): the client now waits 4 s before its fourth.
+        awaitCondition("three refused attempts", timeoutMs = 10_000) { listener.disconnected.size >= 3 }
         server.refuseConnections = false
         val woken = System.nanoTime()
         c.networkAvailable()
-        awaitConnection(1, timeoutMs = 1_500)
+        awaitConnection(1, timeoutMs = 3_500)
         val tookMs = (System.nanoTime() - woken) / 1_000_000
-        assertTrue("reconnected ${tookMs} ms after the network came back, not after the 2 s backoff", tookMs < 1_000)
+        assertTrue("reconnected ${tookMs} ms after the network came back, well before the 4 s backoff", tookMs < 3_000)
     }
 
     @Test
-    fun aNetworkThatCameUpWhileConnectedDoesntSkipALaterBackoff() {
-        val c = connected()
-        c.networkAvailable() // noted while the connection is up
+    fun aNetworkThatCameUpBeforeTheConnectionWasMadeDoesntSkipTheNextBackoff() {
+        // Noted before the connection was made: the connection that follows forgets it (`auth_ok`), so a later
+        // drop still waits its 1 s backoff rather than retrying at once.
+        val c = newClient()
+        c.networkAvailable()
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitConnection(1)
         server.refuseConnections = true
         server.dropConnection()
-        awaitCondition("the drop and a refused attempt") { listener.disconnected.size >= 2 }
-        // The refused retry waits its backoff (1 s, then 2 s); the noted network doesn't make it spin.
+        awaitCondition("the drop") { listener.disconnected.isNotEmpty() }
         Thread.sleep(500)
-        assertTrue("no retry storm: ${listener.disconnected.size}", listener.disconnected.size <= 3)
+        assertEquals("no retry before the backoff: ${listener.disconnected}", 1, listener.disconnected.size)
         server.refuseConnections = false
         awaitConnection(2)
     }

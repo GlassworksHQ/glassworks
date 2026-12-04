@@ -721,6 +721,9 @@ class VitroEngine(
             fallbackPage = null
             activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
             networkWake.stop()
+            // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
+            // run against a page that's gone, and its window would leak.
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             retireClient()
             detachRegistries()
             registryWatchers.clear()
