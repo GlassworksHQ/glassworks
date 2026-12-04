@@ -4,7 +4,7 @@
 # Android compiles these ahead of time the next time it optimizes the app. `*` is one package level, `**` any depth.
 # A package listed here runs at every start; the ones left out run only when someone opens them.
 
-# The app and its frame (dev.glassworks.shelly_xl)
+# The app and its frame (Kotlin package dev.glassworks.shellyxl; the app id is dev.glassworks.shelly_xl)
 HSPLdev/glassworks/shellyxl/*;->**(**)**
 Ldev/glassworks/shellyxl/*;
 HSPLdev/glassworks/shellyxl/frame/**;->**(**)**
