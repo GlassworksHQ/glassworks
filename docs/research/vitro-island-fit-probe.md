@@ -5,10 +5,12 @@ evidence: verified
 
 # Vitro islands in a panel view: why a viewport-fit card's clock digits were cut on the Mirror
 
-**Status (2026-12-04): dead end on emulators.** A made-up card that sizes itself to the viewport drew whole in a
-Vitro panel-view island on API 29 (GeckoView 159) and on API 23 (GeckoView 144, the legacy engine the Mirror runs). None
-of the four suspects in Vitro's island showed up. What cut the digits on the Mirror is still unknown. The next step
-needs the real Mirror: a screencap and the build it runs.
+**Status (2026-12-04): fixed in current `exp/vitro`, cause not isolated.** On the real Mirror, the build it ran
+(a legacy test build of `exp/vitro` at `0c9d7a0b3`, 2026-11-28) cut the clock's digits flat at one row. A legacy test
+build of `exp/vitro` at `b8d0395f9` (2026-12-04) draws the same dashboard whole on the same Mirror. On emulators, a
+made-up card with the same mechanism drew whole on API 29 (GeckoView 159) and API 23 (GeckoView 144, the legacy engine
+the Mirror runs), and none of the four suspects in Vitro's island showed up. Which of the 655 commits between the two
+builds fixed it wasn't bisected: that would take a reinstall on the Mirror per step, for a bug current code no longer has.
 
 Device: Android emulators only (`gw_devparity_api29`, Android 10, arm64; `vlf_api23`, Android 6, arm64), both on
 `swiftshader_indirect`. Tools: `IslandFitProbe` (engine-vitro's androidTest), Clarity's fake Home Assistant
@@ -119,6 +121,31 @@ It also means the font alone can't be the difference from HA's page, which draws
    `system-ui, sans-serif`. The fake HA serving the runs was an older copy without that view (the restart failed with
    `Address already in use`), so this case drew the first view again. There is no Roboto island screenshot yet.
 
+5. **The real Mirror, both builds** (2026-12-04, verified). lululemon Mirror, Android 6.0.1, 1080 × 1920 px, the
+   generic app's legacy build (GeckoView 144), Vitro on, the maintainer's own dashboard (one `type: panel` view
+   holding the card). adb over the network, on an adb server of its own. The old build's commit comes from the
+   installed APK's `META-INF/version-control-info.textproto`. Home Assistant's presence automation keeps the Mirror
+   dark when no one is in front of it (Glassworks' backlight-off sleep: a black screen over the page), so a
+   screencap is black then. The kiosk's own test hold lights it without changing any setting, and ends by itself:
+   ```
+   $ adb shell am start -n dev.glassworks.generic_android.legacy/dev.glassworks.MainActivity --ez test_hold true --ei test_hold_s 25
+   $ adb exec-out screencap -p > hold.png
+   $ adb shell am start -n dev.glassworks.generic_android.legacy/dev.glassworks.MainActivity --ez test_hold false
+   ```
+   The first row of the digits with any lit pixel (luma above 128, across the clock's columns) tells a cut from a
+   round top:
+
+   | Build | Digits | First lit row (device px), lit pixels in it | Next rows |
+   |---|---|---|---|
+   | `0c9d7a0b3` (2026-11-28), screencap at 8:23 AM | cut | 98: 177 | 157, 131, 119 |
+   | `b8d0395f9` (2026-12-04), screencap at 9:40 AM during the test hold | whole | 90: 31 | 50, 76, 88 |
+
+   A round or pointed top starts with a few pixels and widens. The old build's first row is its widest, a straight
+   edge across every digit, 8 device px below where today's build starts the digits. The rest of the dashboard drew
+   the same in both. Both screencaps, like the photos, show the colon's lower dot on the baseline: Roboto, not the
+   bundled Inter, though `b8d0395f9`'s island page declares Inter and the Mirror has no Google Sans, Product Sans or
+   Inter of its own (`/system/fonts`). The Mirror's logcat says nothing about the font load.
+
 ## Result
 
 | Suspect | Emulators (API 29 / GeckoView 159, API 23 / GeckoView 144) |
@@ -127,6 +154,10 @@ It also means the font alone can't be the difference from HA's page, which draws
 | (b) capture or clip below the card's top | Ruled out: the label and digits drew in full, nothing above them (**verified**) |
 | (c) line-box or glyph clip at the island's edge | Not seen on either Gecko: the only edge is the screen's (**verified**) |
 | (d) measured height feeds back into `innerHeight` | No loop: the panel ignores a full-screen island's resize reports (**read**, `cards/WebIslandCardView.kt`) |
+
+**On the real Mirror** (step 5): cut on `0c9d7a0b3`, whole on `b8d0395f9`. The cut was a straight edge 8 device px into
+the digits, which fits a clip at the clock's line box or at a layer's edge more than a misplaced card, but which
+island change between the two builds removed it is unknown.
 
 Vitro's island draws this card whole on both Geckos on an emulator. Whatever cut the Mirror's digits is outside what
 these runs reach: the Mirror's real GPU (an Adreno where the emulators render in software), the island code of the build
@@ -156,11 +187,11 @@ Every step is on an emulator and writes only the emulator's app data and screen 
 
 ## Open questions
 
-- **What the Mirror itself shows.** The root agent's `adb exec-out screencap -p` on the Mirror while the clock is
-  cut. If the screencap has whole digits, the cut is in the photo, not the frame. If it's cut, the next step is the
-  island page's own numbers on the Mirror: the clock's `getBoundingClientRect()` and its computed font.
-- **The build the Mirror runs.** Its version and commit say which island code drew the photo, and whether its islands
-  have the bundled Inter (from 2026-12-02).
+- **Which change fixed the cut.** Bisecting `0c9d7a0b3..b8d0395f9` on the Mirror would answer it, one reinstall per
+  step. Only worth it if the cut comes back.
+- **Why the Mirror's island draws Roboto.** On the API 23 emulator the same island drew the bundled Inter. On the
+  Mirror, `b8d0395f9` still shows Roboto's colon. Whether the font request to the island server fails there, or
+  GeckoView 144 on the Mirror rejects the face, isn't known. It doesn't hurt parity: HA's page there draws Roboto too.
 - **The card in Roboto in an island** (run 4 above), on both Geckos.
 - **Whether the legacy engine's Inter weights** (the side finding) can be fixed in the island, for example with
   static faces per weight (#1474).
