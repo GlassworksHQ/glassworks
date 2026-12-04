@@ -47,6 +47,12 @@ import java.time.Duration
 class HeavyViewGuardrailsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
+    // The clock card reads VitroClock, the system's time, and draws again as its minute turns: frozen at the
+    // fixture's instant, so a chunk never finds it measured again for a minute that turned mid-build.
+    @org.junit.Before fun freezeClock() = VitroClock.freeze(NOW)
+
+    @org.junit.After fun thawClock() = VitroClock.reset()
+
     private fun resource(name: String) = javaClass.classLoader!!.getResource("clarity/$name")!!.readText()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
