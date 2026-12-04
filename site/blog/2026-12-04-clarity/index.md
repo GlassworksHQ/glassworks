@@ -3,7 +3,7 @@ title: "Introducing Clarity: an open performance grade for Home Assistant wall p
 date: 2026-12-04
 author: "Eduardo"
 summary: "Spec sheets can't tell you whether a wall panel will feel snappy on your actual dashboard. Clarity runs the real Home Assistant frontend on fixed reference dashboards and gives every device an honest A+ to E grade."
-cover_alt: "We gave our own flagship panel a D, above an A+ to E grade scale: B for the Pixel Tablet (heavy dashboards block 0.9 s), D for the Aqara S1 Plus (typical dashboards block 2.7 s) and E for the lululemon Mirror (taps take 480 ms)."
+cover_alt: "The Clarity A+ lens seal icon glowing sky to violet, flanked by faint A+ through E grade rings, above the title Introducing Clarity and the line Open performance grades for Home Assistant wall panels."
 ---
 
 Earlier this week I shared [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0). Today I'm introducing **Clarity**, an open performance benchmark and A+ to E grading system for Home Assistant wall panels.
