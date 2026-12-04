@@ -27,6 +27,7 @@ internal object WebIslandPage {
     internal val FRONTEND_WATCH_JS: String by lazy {
         WebIslandCardView::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/island/frontend-watch.js")
             ?.use { it.readBytes().toString(Charsets.UTF_8) }
+            ?.replace("\r\n", "\n")
             ?: error("frontend-watch.js is missing from the engine's resources")
     }
 
@@ -34,6 +35,7 @@ internal object WebIslandPage {
     internal val FORMAT_DURATION_JS: String by lazy {
         WebIslandCardView::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/island/format-duration.js")
             ?.use { it.readBytes().toString(Charsets.UTF_8) }
+            ?.replace("\r\n", "\n")
             ?: error("format-duration.js is missing from the engine's resources")
     }
 
@@ -42,7 +44,8 @@ internal object WebIslandPage {
      * the license header the file starts with, which the page never had. Each is read once, by the holder below that
      * keeps it; the four that were Kotlin raw strings keep the newline those started with. Line ends are LF, as the raw
      * strings' were, whatever the checkout made of the file (a Windows `core.autocrlf` one turns them into CRLF, and the
-     * header would then stay in the page); .gitattributes asks for LF too.
+     * header would then stay in the page); .gitattributes asks for LF too. [FRONTEND_WATCH_JS] and [FORMAT_DURATION_JS]
+     * keep their header and are read the same way.
      */
     private fun islandScript(name: String): String =
         (WebIslandCardView::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/island/$name")
