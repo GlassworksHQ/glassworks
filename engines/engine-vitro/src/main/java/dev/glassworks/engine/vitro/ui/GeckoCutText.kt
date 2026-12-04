@@ -258,29 +258,6 @@ open class GeckoCutText(context: Context) : TextView(context) {
     }
 
     /**
-     * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
-     * kept ([android]), but cut at [exactBox] where that is narrower than the layout, and [NativeCut]'s answer at the
-     * two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the box (cut or whole), and a cut that
-     * keeps one visible character before the "…" or none (the "…" or a bare clip).
-     */
-    private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
-        val exact = exactBox
-        if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, paint, box)
-        if (android == GeckoTextCut.WHOLE) {
-            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, paint, box) else android
-        }
-        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, paint, box)
-        return android
-    }
-
-    /** How many of [text]'s first [end] chars show ink (a surrogate pair is one). */
-    private fun visibleChars(text: CharSequence, end: Int): Int {
-        var n = 0
-        for (i in 0 until end) if (!Character.isWhitespace(text[i]) && !Character.isLowSurrogate(text[i]) && TextUtils.isGraphic(text[i])) n++
-        return n
-    }
-
-    /**
      * In [clip] mode with an [exactBox] narrower than the content box, the line is clipped at the exact box's edge:
      * TextView's own clip is its content box in whole px ([GeckoTextCut.clipEdge]).
      */
