@@ -420,7 +420,8 @@ internal fun VitroView.wrapConditions(
     if (conds.isEmpty() && contentShown == null) return view
     val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
     var shown: Boolean? = null
-    val update = {
+    // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
+    fun check(snap: Boolean) {
         val userId = ctx.haUser().optString("id", "").ifEmpty { null }
         val nowMs = ctx.now()
         val contentMet = contentShown?.invoke() ?: true
@@ -428,7 +429,7 @@ internal fun VitroView.wrapConditions(
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
-            val fadeMs = if (!contentMet) 0L else transitionMs ?: DEFAULT_FADE_MS
+            val fadeMs = if (!contentMet || snap) 0L else transitionMs ?: DEFAULT_FADE_MS
             crossfade(view, visible, fadeMs)
             // An island inside pauses once the card is hidden (the fade's end), and runs again when it's shown.
             if (islandsIn(view).isNotEmpty()) {
@@ -436,6 +437,8 @@ internal fun VitroView.wrapConditions(
             }
         }
     }
+    // One instance: the periodic check is added and removed by it.
+    val update: () -> Unit = { check(snap = false) }
     update()
     onRecheck?.invoke(update)
     val refs = LinkedHashSet<String>()
@@ -446,15 +449,20 @@ internal fun VitroView.wrapConditions(
     var unsubs = emptyList<() -> Unit>()
     // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
     val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
+    var attachedBefore = false
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Attached (or back after a detach): listen, and catch up with what changed since the check above.
+            // Attached (or back after a detach): listen, and catch up with what changed since the check above. The
+            // first attach's catch-up snaps: the card shows as it is now, as if built so, with no fade (a card
+            // hidden since its build would keep its room for the fade, then collapse and move the view under it).
+            val snap = !attachedBefore
+            attachedBefore = true
             if (unsubs.isEmpty() && refs.isNotEmpty()) {
                 unsubs = subscribe()
-                if (!ticks) update()
+                if (!ticks) check(snap)
             }
             if (ticks) {
-                update() // The clock may have moved on while detached.
+                check(snap) // The clock may have moved on while detached.
                 addPeriodicCheck(update, secondBoundaries(conds))
             }
         }

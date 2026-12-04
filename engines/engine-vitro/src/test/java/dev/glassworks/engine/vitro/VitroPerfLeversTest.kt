@@ -21,16 +21,17 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.followMushroomRows
 import dev.glassworks.engine.vitro.ui.wrapVisibility
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -564,7 +565,6 @@ class VitroPerfLeversTest {
         put(store, "sensor.kitchen", "20.0")
         put(store, "sensor.hall", "15.0")
         val metrics = ArrayList<VitroMetrics>()
-        val scansBefore = CardRouter.viewScans.get()
         // Waiting for states (they're all in): the first build of each view asks which entities it names, and whether
         // it follows them all, before it builds; the build's report asks again.
         val vv = vitroView(store, """{"views": [
@@ -578,7 +578,8 @@ class VitroPerfLeversTest {
             idle()
         }
         assertEquals(listOf(false, false, true, true, true), metrics.map { it.cacheHit })
-        assertEquals("one walk for each answer (its entities, whether it follows all) per view", 2 * 2, CardRouter.viewScans.get() - scansBefore)
+        // Counted on each view's own config, so nothing else walking other configs meanwhile counts.
+        assertEquals("one walk for each answer (its entities, whether it follows all) per view", listOf(2, 2), vv.dashboard!!.views.map { it.scans.get() })
         val (built, shownAgain) = metrics.filter { it.viewIndex == 0 }.let { it.first() to it.last() }
         assertTrue(shownAgain.cacheHit)
         assertEquals(1, shownAgain.subscribedEntities)
@@ -633,6 +634,60 @@ class VitroPerfLeversTest {
         host.removeAllViews()
         assertEquals("detached: nothing listens", 0, store.listenerCount("sensor.kitchen"))
         assertEquals(0, store.listenerCount("sensor.hall"))
+    }
+
+    /**
+     * HA's names and icons landing ([EntityStore.renotifyAll]) re-send the same state objects: a badge detached then
+     * heard nothing, and draws them once it's attached again.
+     */
+    @Test
+    fun aBadgeDetachedWhenHasNamesLandDrawsThemOnAttach() {
+        val store = EntityStore()
+        put(store, "sensor.hall", "15.0")
+        val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val badge = vv.buildBadge(LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.hall", "show_name": true}""")), ctx(store))!!
+        val host = FrameLayout(activity).apply { addView(badge) }
+        activity.setContentView(host)
+        idle()
+        assertTrue(texts(badge).toString(), "Kitchen" in texts(badge))
+        host.removeView(badge)
+        try {
+            HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Hallway"}]"""))
+            HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.hall", "di": "d1"}]}"""))
+            store.renotifyAll()
+            idle()
+            host.addView(badge)
+            assertTrue(texts(badge).toString(), "Hallway" in texts(badge))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    /**
+     * A conditional whose condition stopped holding between its build and its first attach takes no room from the
+     * attach on: the catch-up snaps it, with no fade that would hold its room and then move the cards under it.
+     */
+    @Test
+    fun aConditionalHiddenBeforeItsFirstAttachTakesNoRoomAtOnce() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val conditional = vv.wrapVisibility(
+            LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x", "visibility": [{"condition": "state", "entity": "sensor.kitchen", "state": "20.0"}]}""")),
+            TextView(activity).apply { text = "shown" }, ctx(store),
+        )
+        assertEquals(View.VISIBLE, conditional.visibility)
+        put(store, "sensor.kitchen", "21.0")
+        activity.setContentView(FrameLayout(activity).apply { addView(conditional) })
+        assertEquals("gone at the attach, not after a fade", View.GONE, conditional.visibility)
+        // Once on screen, a change fades as before.
+        put(store, "sensor.kitchen", "20.0")
+        idle()
+        assertEquals(View.VISIBLE, conditional.visibility)
     }
 
     @Test

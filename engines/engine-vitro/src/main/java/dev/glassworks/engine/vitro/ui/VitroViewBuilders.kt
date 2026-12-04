@@ -160,25 +160,29 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
         if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), badgeIconColor(theme, s))
     }
+    // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
     var rendered = store[eid]
+    var renderedDisplay = store.displayGeneration
     render(rendered)
     val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
     pill.setOnClickListener { ctx.performAction(tap, eid) }
     pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
     pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
-    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { rendered = store[eid]; render(rendered) } }
+    fun redraw() {
+        rendered = store[eid]
+        renderedDisplay = store.displayGeneration
+        render(rendered)
+    }
+    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
     // Listening starts on attach ([wrapConditions] says why): a pill dropped before it's attached keeps no listener.
     var unsub: (() -> Unit)? = null
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Attached (or back after a detach): listen, and show what changed since it last drew, if anything did.
+            // Attached (or back after a detach): listen, and show what changed since it last drew, if anything did:
+            // its state, or HA's names and icons for the same state.
             if (unsub == null) {
                 unsub = subscribe()
-                val now = store[eid]
-                if (now !== rendered) {
-                    rendered = now
-                    render(now)
-                }
+                if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
             }
         }
         override fun onViewDetachedFromWindow(v: View) {

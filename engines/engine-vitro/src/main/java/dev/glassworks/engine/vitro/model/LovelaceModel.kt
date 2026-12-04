@@ -138,6 +138,9 @@ data class ViewConfig(
     internal val referencedEntities: Set<String> by lazy { CardRouter.scanReferencedEntities(this) }
     internal val followsAllEntities: Boolean by lazy { CardRouter.scanFollowsAllEntities(this) }
 
+    /** How many times this config has been walked for those two (tests): once each. */
+    internal val scans = java.util.concurrent.atomic.AtomicInteger()
+
     /**
      * What HA's `hui-root` puts in this view's tab (frontend 20261125.1): a view with an icon shows the icon alone, or
      * the icon and its title when the view sets `show_icon_and_title` and has a title; a view with no icon shows its
@@ -1088,11 +1091,8 @@ object CardRouter {
      */
     fun followsAllEntities(view: ViewConfig): Boolean = view.followsAllEntities
 
-    /** How many times a view's config has been walked for [referencedEntities] or [followsAllEntities] (tests). */
-    internal val viewScans = java.util.concurrent.atomic.AtomicInteger()
-
     internal fun scanFollowsAllEntities(view: ViewConfig): Boolean {
-        viewScans.incrementAndGet()
+        view.scans.incrementAndGet()
         // An area card's sensors, alerts and camera are its area's entities, known only from HA's registries.
         // A shopping list card without an entity shows the first to-do list it finds.
         fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || c.childCards.any(::walk) ||
@@ -1138,7 +1138,7 @@ object CardRouter {
     fun referencedEntities(view: ViewConfig): Set<String> = view.referencedEntities
 
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
-        viewScans.incrementAndGet()
+        view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
         fun scanJson(v: Any?) {
             when (v) {
