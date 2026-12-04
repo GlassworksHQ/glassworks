@@ -30,7 +30,6 @@ import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.cardLayerBudgetBytes
-import dev.glassworks.engine.vitro.ui.followMushroomRows
 import dev.glassworks.engine.vitro.ui.wrapVisibility
 import org.json.JSONArray
 import org.json.JSONObject
@@ -606,52 +605,37 @@ class VitroPerfLeversTest {
         assertSame(built.islands, shownAgain.islands)
     }
 
-    // ---- What a view's build makes listens to the store only once it's attached
+    // ---- What a view's build listens to ends when the view is dropped, attached or not
 
     /**
-     * A card made but never attached (a chunk a re-entrant render cut short drops what it made) never detaches, so it
-     * mustn't hold a store listener from its build: a conditional's, a badge's and a Mushroom slot's start on attach,
-     * and catch up with what changed before it.
+     * A view built while the page is out of the window follows its conditions, badges, Mushroom rows and cards from
+     * its build (it's never attached, so never detached): dropping it ends those listeners, as a detach would.
      */
     @Test
-    fun whatABuildMakesListensOnlyWhileAttached() {
+    fun aViewDroppedWithoutEverBeingAttachedKeepsNoListener() {
         val store = EntityStore()
-        put(store, "sensor.kitchen", "20.0")
+        put(store, "input_boolean.guest", "on")
         put(store, "sensor.hall", "15.0")
-        val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
-        activity.setContentView(vv)
+        put(store, "light.porch", "on")
+        put(store, "light.desk", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "type": "sections",
+            "badges": [{"type": "entity", "entity": "sensor.hall"}],
+            "sections": [{"type": "grid", "cards": [
+              {"type": "tile", "entity": "light.desk", "visibility": [{"condition": "state", "entity": "input_boolean.guest", "state": "on"}]},
+              {"type": "custom:mushroom-light-card", "entity": "light.porch", "collapsible_controls": true}]}]}]}""")
         idle()
-        val ctx = ctx(store)
-        fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
-        val conditional = vv.wrapVisibility(
-            card("""{"type": "markdown", "content": "x", "visibility": [{"condition": "state", "entity": "sensor.kitchen", "state": "20.0"}]}"""),
-            TextView(activity).apply { text = "shown" }, ctx,
-        )
-        val badge = vv.buildBadge(card("""{"type": "entity", "entity": "sensor.hall"}"""), ctx)!!
-        val slot = View(activity)
-        vv.followMushroomRows(
-            card("""{"type": "custom:mushroom-light-card", "entity": "sensor.hall", "collapsible_controls": true}"""),
-            slot, 12, true, 1,
-        ) { it * 10 }
-        assertEquals("made, not attached: nothing listens", 0, store.listenerCount("sensor.kitchen"))
-        assertEquals(0, store.listenerCount("sensor.hall"))
+        assertFalse("built out of the window", vv.isAttachedToWindow)
+        assertTrue("the conditional follows its condition", store.listenerCount("input_boolean.guest") > 0)
+        assertTrue("the badge follows its entity", store.listenerCount("sensor.hall") > 0)
+        assertTrue("the Mushroom slot follows its entity", store.listenerCount("light.porch") > 0)
 
-        // What changed before the attach shows at the attach.
-        put(store, "sensor.hall", "16.5")
-        val host = FrameLayout(activity)
-        listOf(conditional, badge, slot).forEach { host.addView(it) }
-        activity.setContentView(host)
+        // Another dashboard: the view goes without a detach.
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Other", "cards": []}]}""")), null)
         idle()
-        assertEquals(1, store.listenerCount("sensor.kitchen"))
-        assertEquals("the badge and the slot", 2, store.listenerCount("sensor.hall"))
-        assertTrue(texts(badge).toString(), "16.5" in texts(badge))
-        put(store, "sensor.hall", "17.5")
-        idle()
-        assertTrue(texts(badge).toString(), "17.5" in texts(badge))
-
-        host.removeAllViews()
-        assertEquals("detached: nothing listens", 0, store.listenerCount("sensor.kitchen"))
-        assertEquals(0, store.listenerCount("sensor.hall"))
+        assertEquals("nothing follows the condition", 0, store.listenerCount("input_boolean.guest"))
+        assertEquals("nor the badge's entity", 0, store.listenerCount("sensor.hall"))
+        assertEquals("nor the Mushroom card's and its slot's", 0, store.listenerCount("light.porch"))
+        assertEquals("nor the tile's own, from its setup", 0, store.listenerCount("light.desk"))
     }
 
     /**

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
@@ -412,6 +413,34 @@ internal fun VitroView.wrapVisibility(
 }
 
 /**
+ * Ends what [this] listens to from its build, which its detach would end otherwise: a view dropped without ever
+ * being attached (a chunk a re-entrant render cut short, a view built and dropped while the page is out of the
+ * window) is never detached, so whoever drops it ends them ([releaseBuildListeners]). Calling [end] when nothing
+ * listens any more is harmless.
+ */
+internal fun View.endOnDrop(end: () -> Unit) {
+    @Suppress("UNCHECKED_CAST")
+    val ends = getTag(R.id.vitro_build_listeners) as? MutableList<() -> Unit>
+        ?: ArrayList<() -> Unit>().also { setTag(R.id.vitro_build_listeners, it) }
+    ends += end
+}
+
+/**
+ * [root] and every view inside it are dropped: what they listen to from their build ends ([endOnDrop]), and so do
+ * the cards' own subscriptions from their setup ([CardSurface.endSubscriptions]). For a tree that was attached, its
+ * detach already ended them, and this finds nothing left.
+ */
+internal fun releaseBuildListeners(root: View) {
+    if (root is CardSurface) root.endSubscriptions()
+    @Suppress("UNCHECKED_CAST")
+    (root.getTag(R.id.vitro_build_listeners) as? List<() -> Unit>)?.let { ends ->
+        root.setTag(R.id.vitro_build_listeners, null)
+        ends.forEach { runCatching { it() } }
+    }
+    if (root is android.view.ViewGroup) for (i in 0 until root.childCount) releaseBuildListeners(root.getChildAt(i))
+}
+
+/**
  * Shows [view] only while every condition holds, re-checking live as the referenced entities change, once a
  * minute for `time` conditions, and until the signed-in user is known for `user` conditions. A [contentShown] that
  * answers false hides it too, at once (a section whose cards are all hidden, [sectionContentHidden]), and
@@ -452,27 +481,29 @@ internal fun VitroView.wrapConditions(
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
     fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
-    // Listening starts on attach, not here: a card made and dropped before it's attached (a chunk a re-entrant
-    // render cut short, [runSlice]) never detaches, so a listener taken now would keep it, and its tree, for good.
-    var unsubs = emptyList<() -> Unit>()
+    // Listening from the build, so a card follows its conditions before it's attached (a view built while the page
+    // is out of the window). A detach ends it; a card dropped without ever being attached ends it as it's dropped.
+    var unsubs = subscribe()
+    view.endOnDrop {
+        unsubs.forEach { it() }
+        unsubs = emptyList()
+    }
     // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
     val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
     var attachedBefore = false
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Attached (or back after a detach): listen, and catch up with what changed since the check above. The
-            // first attach's catch-up snaps: the card shows as it is now, as if built so, with no fade (a card
-            // hidden since its build would keep its room for the fade, then collapse and move the view under it).
-            val snap = !attachedBefore
+            val first = !attachedBefore
             attachedBefore = true
-            if (unsubs.isEmpty() && refs.isNotEmpty()) {
-                unsubs = subscribe()
-                if (!ticks) check(snap)
-            }
-            if (ticks) {
-                check(snap) // The clock may have moved on while detached.
-                addPeriodicCheck(update, secondBoundaries(conds))
-            }
+            // Back after a detach: listen again.
+            val resubscribed = unsubs.isEmpty() && refs.isNotEmpty()
+            if (resubscribed) unsubs = subscribe()
+            // Catch up with what changed while detached, or (the clock) may have moved on. The first attach also
+            // takes what changed since the build, whose check is still queued, and snaps to it with no fade: a card
+            // hidden since its build takes no room from its first frame, instead of fading out and then collapsing
+            // and moving the cards under it.
+            if (first || resubscribed || ticks) check(snap = first)
+            if (ticks) addPeriodicCheck(update, secondBoundaries(conds))
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsubs.forEach { it() }

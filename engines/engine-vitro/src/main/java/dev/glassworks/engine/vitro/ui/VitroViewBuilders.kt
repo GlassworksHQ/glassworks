@@ -174,16 +174,18 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         render(rendered)
     }
     fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
-    // Listening starts on attach ([wrapConditions] says why): a pill dropped before it's attached keeps no listener.
-    var unsub: (() -> Unit)? = null
+    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
+    var unsub: (() -> Unit)? = subscribe()
+    pill.endOnDrop {
+        unsub?.invoke()
+        unsub = null
+    }
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Attached (or back after a detach): listen, and show what changed since it last drew, if anything did:
-            // its state, or HA's names and icons for the same state.
-            if (unsub == null) {
-                unsub = subscribe()
-                if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
-            }
+            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
+            // HA's names and icons for the same state (a renotify that came while it heard nothing).
+            if (unsub == null) unsub = subscribe()
+            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsub?.invoke()
@@ -287,6 +289,7 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
         if (card != null && i >= 0) {
             val lp = child.layoutParams
             grid.removeViewAt(i)
+            releaseBuildListeners(child)
             // Its visibility conditions still hold: a hidden card stays hidden as the error card.
             grid.addView(wrapVisibility(card, errorCard(card, ctx), ctx), i, lp)
             grid.childVisibilityChanged()
@@ -377,11 +380,15 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
         slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1, full)
     }
     fun subscribe() = store.subscribe(eid) { _ -> post { update() } }
-    // Listening starts on attach ([wrapConditions] says why): a slot dropped before it's attached keeps no listener.
-    var unsub: (() -> Unit)? = null
+    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
+    var unsub: (() -> Unit)? = subscribe()
+    slot.endOnDrop {
+        unsub?.invoke()
+        unsub = null
+    }
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Attached (or back after a detach): listen, and take the rows of what changed since it was built.
+            // Back after a detach: listen again, and take the rows of what changed meanwhile.
             if (unsub == null) {
                 unsub = subscribe()
                 update()
