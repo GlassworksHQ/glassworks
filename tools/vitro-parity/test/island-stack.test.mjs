@@ -1,4 +1,4 @@
-// stack-in-card's style on an island's card (#1030): the island page's own functions (WebIslandCardView.kt, from
+// stack-in-card's style on an island's card (#1030): the island page's own functions (island/island-bridge.js, from
 // `let vitroStackKeep` to the card-mod hook), run in Node against a fake card whose styles keep longhands as a
 // browser does. The style goes on, comes off with the card's own inline values back (longhands and priorities
 // included), and a walk that was waiting when the stack went styles nothing. Touches nothing.
@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const KT = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt'), 'utf8');
-const start = KT.indexOf('let vitroStackKeep = null;');
-const end = KT.indexOf("// How card-mod styles the island's own card");
+const PAGE = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-bridge.js'), 'utf8');
+const start = PAGE.indexOf('let vitroStackKeep = null;');
+const end = PAGE.indexOf("// How card-mod styles the island's own card");
 assert.ok(start > 0 && end > start, "the stack functions are where this test looks for them");
-const SOURCE = KT.slice(start, end);
+const SOURCE = PAGE.slice(start, end);
 
 const SHORTHANDS = {
   margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],

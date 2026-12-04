@@ -1,5 +1,5 @@
 // An island card that runs past the bottom of its fixed grid slot late (a chart's legend drawn after the settle's last
-// recheck, #1443): the page's own size reporting (WebIslandCardView.kt, from `VITRO_COVER_RECHECK_MS` to the end of
+// recheck, #1443): the page's own size reporting (island/island-bridge.js, from `VITRO_COVER_RECHECK_MS` to the end of
 // wireResize), run in Node against a fake mount, card, ResizeObserver and clock. A fixed slot's #mount never resizes,
 // so the page watches the card's own boxes too, and a box that grows inside the card is measured then, not at the
 // card's next update. Touches nothing.
@@ -11,11 +11,11 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const KT = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'java', 'dev', 'glassworks', 'engine', 'vitro', 'cards', 'WebIslandCardView.kt'), 'utf8');
-const start = KT.indexOf('const VITRO_COVER_RECHECK_MS');
-const end = KT.indexOf("// stack-in-card 0.2.0's style");
+const PAGE = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'main', 'resources', 'dev', 'glassworks', 'engine', 'vitro', 'island', 'island-bridge.js'), 'utf8');
+const start = PAGE.indexOf('const VITRO_COVER_RECHECK_MS');
+const end = PAGE.indexOf("// stack-in-card 0.2.0's style");
 assert.ok(start > 0 && end > start, 'the resize functions are where this test looks for them');
-const SOURCE = KT.slice(start, end).replaceAll("${'$'}", '$');
+const SOURCE = PAGE.slice(start, end);
 
 function clock() {
   let t = 0;
