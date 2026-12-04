@@ -76,9 +76,10 @@ class HeavyViewGuardrailsTest {
             vv.postSlice = { task, _ -> queued += task; { queued.remove(task); Unit } }
         }
         activity.setContentView(vv)
-        // The window's first traversal measures its views twice before it lays them out (ViewRootImpl.performTraversals:
-        // measureHierarchy, then again once it applies the window's insets), so a card in it then counts twice. A view
-        // opens on a panel long after that, as Clarity opens heavy: the window traverses once, empty, before the dashboard.
+        // A window's first traversal can measure its views twice before it lays them out (ViewRootImpl.performTraversals:
+        // measureHierarchy, then again when it applies the window's insets in the same pass, as here), so a card in it then
+        // counts twice. A panel opens a view long after that (VitroView.setDashboard waits on Home Assistant's config), as
+        // Clarity opens heavy: the window traverses once, empty, before the dashboard.
         idle()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(resource("clarity-lovelace.json"))), "heavy")
         idle()
