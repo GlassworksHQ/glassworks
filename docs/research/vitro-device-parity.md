@@ -9796,6 +9796,6 @@ apart (11.37 and 14.73 at 672).
   `calendars`: 3.14 and 31.87 at 150 px, 3.14 and 11.34 at 324, 11.34 at 498, 14.71 and 11.34 at 672, each within
   0.03 px of HA's. In all four attempts HA's page took the common outcome (3.17, 3.17, 11.37 and 14.73), so no grid was
   held and every calendar case matched. The held path ran on the computer only (`CalendarScrollTest`): HA's rarer
-  outcome didn't come up in these four attempts, which fits the earlier count (2 of 5 at 150 px locally, about 1 run
-  in 2 on CI for the batch).
+  outcome didn't come up in these four attempts (it came up in 2 of 5 local runs at 150 px, and in one of the two
+  attempts of run 47303335908).
 - Not fixed: `locale-fr-clock` (#1453's other half) failed shard 9 at 324 px, as on the base.
