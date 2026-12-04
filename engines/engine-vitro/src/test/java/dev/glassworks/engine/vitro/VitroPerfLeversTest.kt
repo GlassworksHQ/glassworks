@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
+import dev.glassworks.engine.vitro.ui.cardLayerBudgetBytes
 import dev.glassworks.engine.vitro.ui.followMushroomRows
 import dev.glassworks.engine.vitro.ui.wrapVisibility
 import org.json.JSONArray
@@ -380,6 +381,23 @@ class VitroPerfLeversTest {
             assertTrue("$mode $type: $used bytes of layers within $limit", used <= limit)
             assertTrue("$mode $type: the next card wouldn't have fit", used + VitroView.layerBytes(held[0].width, held[0].height) > limit)
         }
+    }
+
+    // The big-card tier's budget stays under half of HWUI's GPU cache, as the every-card tier's does: at 36 MB of layers
+    // (#960) the S1's cache filled and Skia purged its path masks. 16 MB on the S1 and the Shelly XL, less on a small screen.
+    @Test
+    fun theBigCardBudgetIs16MbButNeverOverHalfTheGpuCache() {
+        val big = VitroView.CardLayers.BIG
+        for ((w, h) in listOf(1440L to 720L, 1280L to 800L, 1024L to 600L, 800L to 480L)) {
+            val half = w * h * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2
+            val budget = cardLayerBudgetBytes(big, w * h)
+            assertTrue("$w x $h: $budget within half the cache ($half)", budget <= half)
+            assertTrue("$w x $h: no more than 16 MB", budget <= 16L * 1024 * 1024)
+            assertTrue("$w x $h: never more than the every-card tier", budget <= cardLayerBudgetBytes(VitroView.CardLayers.ALL, w * h))
+        }
+        assertEquals("the S1", 16L * 1024 * 1024, cardLayerBudgetBytes(big, 1440L * 720))
+        assertEquals("the Shelly XL", 16L * 1024 * 1024, cardLayerBudgetBytes(big, 1280L * 800))
+        assertEquals("800 x 480", 800L * 480 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2, cardLayerBudgetBytes(big, 800L * 480))
     }
 
     @Test
