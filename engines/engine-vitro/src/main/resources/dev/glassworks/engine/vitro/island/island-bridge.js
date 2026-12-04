@@ -866,6 +866,20 @@ const VITRO_FILL = __VITRO_FILL_fillViewport__;
 const VITRO_CARD_MOD_STYLE = __VITRO_FILL_cardModStyle__;
 let cardEl = null;
 
+// Whether the page is hidden (its document's visibilityState). GeckoView paints nothing for a page whose browser is
+// inactive and keeps its last frame on screen, so a page hidden while the panel shows its island would stay on that
+// frame (a card drawn before its icons loaded, with no icons for good). The panel shows the page while its island is
+// on screen and asks again when it hears the page is hidden (WebIslandCardView.showPageAgain). [onlyHidden]: when the
+// bridge opens, a visible page says nothing.
+function vitroReportVisibility(onlyHidden) {
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  if (onlyHidden && !hidden) return;
+  sendIfOpen({ type: 'visibility', hidden });
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => vitroReportVisibility(false));
+}
+
 function connectBridge() {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   sock = new WebSocket(proto + '//' + location.host + VITRO_BASE + '/__vitro/ws/' + __VITRO_FILL_slotId__);
@@ -883,6 +897,8 @@ function connectBridge() {
     // The panel forgets how this page's card is drawn when a bridge opens: it hears it again.
     vitroCoverKey = null;
     vitroReportCover();
+    // A page hidden as its bridge opens says so: the panel asks it to show if its island is on screen.
+    vitroReportVisibility(true);
   };
   sock.onmessage = (ev) => {
     const lines = String(ev.data || '').split('\n').filter(Boolean);

@@ -1160,4 +1160,103 @@ class IslandSessionsTest {
         assertTrue(slots(engines.single().islandServer).isEmpty())
     }
 
+    // ---- An island page that went hidden while its card shows it (WebIslandCardView.showPageAgain) ----
+
+    /** What the island's page says when its document goes hidden or visible (island-bridge.js, vitroReportVisibility). */
+    private fun visibility(card: WebIslandCardView, hidden: Boolean) =
+        card.handleIslandMessage(JSONObject().put("type", "visibility").put("hidden", hidden)) {}
+
+    private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+
+    /** An island card on screen, its page's activity calls so far cleared. */
+    private fun shownIsland(islands: VitroIslandServer, pages: ArrayList<RecordingPage>): WebIslandCardView {
+        val card = WebIslandCardView(context(EntityStore(), islands, dark = false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        activity.setContentView(card)
+        idle()
+        assertTrue("the island is on screen", card.isShown)
+        pages.single().actives.clear()
+        return card
+    }
+
+    @Test fun aPageHiddenWhileItsIslandIsOnScreenIsAskedToShowAgainAFewTimesAtMost() {
+        // GeckoView keeps an inactive page's last frame: device parity run 47380116517 captured a Mushroom lock card's
+        // island with its first frame, no icons, while its page had both icons' paths.
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val card = shownIsland(islands, pages)
+        val page = pages.single()
+
+        visibility(card, hidden = true)
+        idle()
+        assertEquals("asked to show at once", listOf(true), page.actives.toList())
+        // Still hidden (the browser dropped that request too): asked again, a few times at most.
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * (WebIslandCardView.MAX_SHOW_TRIES + 3))
+        assertEquals("asked ${WebIslandCardView.MAX_SHOW_TRIES} times in all", List(WebIslandCardView.MAX_SHOW_TRIES) { true }, page.actives.toList())
+        // However often it says so (a page's script can): no more asks until it shows.
+        repeat(20) { visibility(card, hidden = true) }
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("still ${WebIslandCardView.MAX_SHOW_TRIES}", WebIslandCardView.MAX_SHOW_TRIES, page.actives.size)
+
+        // It shows: no more asking, and a later hide is asked about again.
+        visibility(card, hidden = false)
+        idle()
+        page.actives.clear()
+        visibility(card, hidden = true)
+        idle()
+        visibility(card, hidden = false)
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("asked once: it showed", listOf(true), page.actives.toList())
+
+        // Handed to the next build while it's still hidden: this card asks no more.
+        page.actives.clear()
+        visibility(card, hidden = true)
+        idle()
+        assertNotNull(card.handOff())
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("asked once, before the hand-off", listOf(true), page.actives.toList())
+    }
+
+    @Test fun aPageHiddenOnPurposeOrOffScreenIsNotAskedToShow() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        // Not on screen (never attached): a hidden page is left as it is.
+        val loose = WebIslandCardView(context(EntityStore(), islands, dark = false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        visibility(loose, hidden = true)
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertTrue(pages.single().actives.toString(), pages.single().actives.isEmpty())
+        loose.release()
+
+        // On screen, but its view paused it (a hidden view or card): hidden on purpose.
+        pages.clear()
+        val card = shownIsland(islands, pages)
+        val page = pages.single()
+        card.setShown(false)
+        visibility(card, hidden = true)
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("paused, and nothing else", listOf(false), page.actives.toList())
+        // Shown again: it's the view's call that shows it, and a page still hidden then is asked again.
+        card.setShown(true)
+        visibility(card, hidden = true)
+        idle()
+        assertEquals(listOf(false, true, true), page.actives.toList())
+        card.release()
+    }
+
+    @Test fun aPageIsAskedToShowOnceItsDocumentRunsWhileItsIslandIsOnScreen() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val card = shownIsland(islands, pages)
+        val page = pages.single()
+        // The load is over once the bridge connects: a request the browser dropped while it loaded is made again.
+        slots(islands).values.single().onConnected {}
+        idle()
+        assertEquals(listOf(true), page.actives.toList())
+        // One its view paused stays paused when its bridge connects again.
+        card.setShown(false)
+        page.actives.clear()
+        slots(islands).values.single().onConnected {}
+        idle()
+        assertTrue(page.actives.toString(), page.actives.isEmpty())
+        card.release()
+    }
 }

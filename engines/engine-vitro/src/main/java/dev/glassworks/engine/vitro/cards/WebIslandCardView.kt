@@ -147,6 +147,52 @@ class WebIslandCardView(
     /** Whether the island's page is active ([setShown]); a new page starts active. */
     private var pageActive = true
 
+    /**
+     * Whether the page last said it is hidden (its document's `visibilityState`, the `visibility` message). Main
+     * thread. A page that is hidden while this card shows it paints nothing ([showPageAgain]).
+     */
+    private var pageHidden = false
+
+    /** How many times in a row [showPageAgain] asked a hidden page to show; a page that says it's visible resets it. */
+    private var showRetries = 0
+
+    /** Asks again while the page still says it is hidden ([showPageAgain]). */
+    private val showCheck = Runnable { if (pageHidden) showPageAgain(ShowAsk.RETRY) }
+
+    /** Why [showPageAgain] asks: the page's bridge connected, it said it's hidden, or it still is after an ask. */
+    private enum class ShowAsk { CONNECTED, HIDDEN, RETRY }
+
+    /**
+     * Tells the island's page it is active again, when this card shows it ([pageActive]) and the card is on screen.
+     *
+     * Two writers set a GeckoView session active: [setShown], and GeckoView itself, which makes a session active when
+     * its view gets a surface and inactive when the surface goes. An inactive page paints nothing, and GeckoView keeps
+     * its last frame on screen (`preserveLayers`). A page opens inactive and the surface shows it while the page is
+     * still loading; Gecko drops a `SetActive` that reaches a browser with no browsing context or no remote tab yet
+     * (browser-custom-element's `docShellIsActive`, GeckoView 159), which a load's switch to a content process can
+     * leave. Such an island showed its card's first frame for good, its icons missing while its page had them
+     * (`x-sections-island-plain-light` at 498 px, device parity run 47380116517: every page's icons had their path).
+     * So the page is asked again once its document runs ([ShowAsk.CONNECTED]), when the load is over, and when it says
+     * it is hidden while shown ([ShowAsk.HIDDEN]), then again while it stays hidden ([ShowAsk.RETRY]): [MAX_SHOW_TRIES]
+     * asks in all until it shows or this card is shown again, however often it says so. Asking an active page changes
+     * nothing. A move between columns hides the page for a moment (its surface goes and comes back), so only a page
+     * still hidden after an ask is a warning: the one that says the browser dropped a request. Main thread.
+     */
+    private fun showPageAgain(why: ShowAsk) {
+        ctx.main.removeCallbacks(showCheck)
+        if (islandGone || !pageActive || !isShown) return
+        val page = islandPage ?: return
+        if (why != ShowAsk.CONNECTED && showRetries >= MAX_SHOW_TRIES) return
+        page.setActive(true)
+        if (why == ShowAsk.CONNECTED) return
+        if (why == ShowAsk.RETRY) {
+            android.util.Log.w(TAG, "Island ${config.type}: its page stayed hidden on screen after it was asked to show; asked again")
+        } else {
+            android.util.Log.d(TAG, "Island ${config.type}: its page was hidden while on screen; asked to show again")
+        }
+        if (++showRetries < MAX_SHOW_TRIES) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
+    }
+
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
@@ -343,6 +389,9 @@ class WebIslandCardView(
                         // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
                         ctx.main.post { spill.pageConnected() }
                     }
+                    // The document runs, so its load is over: the page is asked to show again if this card shows it
+                    // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
+                    ctx.main.post { showPageAgain(ShowAsk.CONNECTED) }
                 }
 
                 override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
@@ -513,6 +562,20 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> ctx.main.post { scriptArrived() }
+            // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
+            // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
+            "visibility" -> {
+                val hidden = msg.optBoolean("hidden", false)
+                ctx.main.post {
+                    pageHidden = hidden
+                    if (!hidden) {
+                        showRetries = 0
+                        ctx.main.removeCallbacks(showCheck)
+                    } else {
+                        showPageAgain(ShowAsk.HIDDEN)
+                    }
+                }
+            }
             "resize" -> {
                 // The page holds its card at the width it has until it hears how far its view reaches ([overflowMessage]):
                 // every pin is answered, by a full-screen island too (its view reaches nowhere past the card), or the
@@ -589,6 +652,9 @@ class WebIslandCardView(
      */
     override fun setShown(shown: Boolean) {
         if (shown == pageActive) return
+        // Hidden on purpose: no asking it to show again. Shown: a page that says it's still hidden is asked from here on.
+        ctx.main.removeCallbacks(showCheck)
+        showRetries = 0
         pageActive = shown
         islandPage?.setActive(shown)
     }
@@ -611,6 +677,7 @@ class WebIslandCardView(
         val server = ctx.islandServer ?: return null
         islandGone = true
         detached = true
+        ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
         server.replaceSlot(id, PARKED)
@@ -630,6 +697,7 @@ class WebIslandCardView(
     override fun release() {
         ctx.main.removeCallbacks(releaseIfDetached)
         ctx.main.removeCallbacks(giveUpWaiting)
+        ctx.main.removeCallbacks(showCheck)
         if (islandGone) return
         islandGone = true
         detached = true
@@ -1014,6 +1082,10 @@ class WebIslandCardView(
          * cold cache on a slow panel takes seconds, not minutes.
          */
         internal const val SCRIPT_WAIT_MS = 120_000L
+
+        /** How long [showPageAgain] waits for a hidden page it asked to show before it asks again, and how often in a row. */
+        internal const val SHOW_RETRY_MS = 500L
+        internal const val MAX_SHOW_TRIES = 5
 
         private const val TAG = "VitroIsland"
 

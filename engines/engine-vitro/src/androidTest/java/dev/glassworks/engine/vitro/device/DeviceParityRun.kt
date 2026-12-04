@@ -574,7 +574,10 @@ class DeviceParityRun {
         while (SystemClock.elapsedRealtime() < deadline) {
             val dump = onMain { VitroDump.dump(page.view, density) }
             val slots = dump.optJSONArray("slots")
-            val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }.filter { it.optBoolean("island") }
+            // Islands on screen only: a slot whose islands a condition all hides has no page to wait for, and its flat
+            // pixels would hold the wait to its deadline.
+            val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }
+                .filter { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 }
             if (islands.isEmpty()) { outcome = "no islands"; break }
             total = islands.size
             val shot = screenshot()
@@ -607,7 +610,7 @@ class DeviceParityRun {
             done = total - pending.size
             late = pending.take(3).joinToString { s ->
                 val st = s.optJSONArray("islandIds")?.optString(0)?.let { states?.optJSONObject(it) }
-                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}" } ?: "no report")
+                "${s.optString("type")} at ${s.optInt("x")},${s.optInt("y")}: " + (st?.let { "card ${it.optBoolean("card")}, settled ${it.optBoolean("settled")}, hidden ${it.optBoolean("hidden")}, icons ${it.optInt("iconsPending")}, updating ${it.optInt("updating")}, undefined ${it.optInt("undefinedElements")}" } ?: "no report")
             }
             if (drawn == total && allDrawnAt < 0) allDrawnAt = now - t0
             if (done == total && allDoneAt < 0) allDoneAt = now - t0
@@ -633,14 +636,17 @@ class DeviceParityRun {
 
     /**
      * Whether island page [id] is done with its card, from its last report [st]: HA's error card or a page that handed
-     * its card to HA's frontend has nothing more to draw; otherwise its card has settled and none of its icons is still
-     * loading. Lit updates queued and elements not defined yet count as the web probe's do (a count that has held for
+     * its card to HA's frontend has nothing more to draw; otherwise the page isn't hidden (a hidden page paints nothing),
+     * its card has settled and none of its icons is still loading. Lit updates queued and elements not defined yet count as the web probe's do (a count that has held for
      * [ISLAND_KEPT_MS] is what the page keeps: a card's code the fake doesn't serve stays undefined). [held] keeps
      * when each page's counts last changed.
      */
     private fun islandDone(id: String, st: JSONObject?, held: MutableMap<String, Pair<String, Long>>, now: Long): Boolean {
         if (st == null) return false
         if (st.optBoolean("error") || st.optBoolean("waiting") || st.optBoolean("needsFrontend")) return true
+        // A hidden page paints nothing, whatever its DOM holds: its island shows an older frame (Vitro asks it to show
+        // again, WebIslandCardView.showPageAgain).
+        if (st.optBoolean("hidden")) return false
         if (!st.optBoolean("card") || !st.optBoolean("settled") || st.optInt("iconsPending") > 0) return false
         val key = "${st.optInt("updating")}/${st.optInt("undefinedElements")}"
         if (key == "0/0") return true
