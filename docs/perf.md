@@ -213,12 +213,15 @@ Android's background dexopt compiles the app there, later, while the tablet is i
 54 MB, and every timing was slower than a user's panel would show. Before the graded runs, `run.sh` does the same two
 steps over plain `adb shell`, waits for them (15 minutes at most), and lets the panel cool as usual before run 1.
 
-On a frame where adb's shell can get root (the S1), Clarity writes the profile a surer way. ProfileInstaller writes
+On Android 10 and 11, where adb's shell runs as root (`adb root`, as on the S1), Clarity writes the profile a surer way. ProfileInstaller writes
 the app's *current* profile, which Android's own profile saver also reads and rewrites, and the two can race: the
 compile then finds little or nothing to compile. With root, `profman` copies the APK's baseline profile straight into
 the app's *reference* profile, the one `speed-profile` compiles from, and the compile reads it as it is
 (`cmd package compile -m speed-profile -f --check-prof false`). On the S1 that gives 17.4 MB of compiled code every
-time. If `profman` fails, Clarity falls back to the broadcast and says so.
+time. If `profman` fails or takes more than a minute, or the APK has no baseline profile, Clarity falls back to the
+broadcast and says so. It doesn't try `su`, since an `su` such as Magisk's can put a prompt on the panel's screen;
+`GW_PERF_SU=1` lets it. Users' updates still use the broadcast, so on those frames a grade measures the compile an
+update should leave.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
 each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's

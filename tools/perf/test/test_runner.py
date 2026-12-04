@@ -398,7 +398,8 @@ class CompileGoesWrong(unittest.TestCase):
 
     def compile(self, **env_extra):
         tmp = tempfile.mkdtemp()
-        env, _ = fake_env(tmp, FAKE_UNCOMPILED="1", **env_extra)
+        env, state = fake_env(tmp, FAKE_UNCOMPILED="1", **env_extra)
+        self.state = state
         perfrun_ = os.path.join(os.path.dirname(HERE), "perfrun.py")
         for cmd in ("device", "compile"):
             p = subprocess.run([sys.executable, perfrun_, cmd, "--out", tmp, "--frame", "test-frame"], env=env,
@@ -415,14 +416,25 @@ class CompileGoesWrong(unittest.TestCase):
         g = report.grade_part({"frame": "x", "compile": c}, [], 0, None, lambda r: None, lambda r, t: None)[1]
         self.assertTrue(any("wasn't compiled when graded" in r for r in g.get("provisional_reasons", [])))
 
+    def commands(self):
+        with open(os.path.join(self.state, "commands.log")) as f:
+            return f.read().splitlines()
+
     def test_with_root_profman_writes_the_profile(self):
         p, c = self.compile(FAKE_ROOT="1")
         self.assertEqual((c["profile_by"], c["profman_said"]), ("profman", "profman exit 0"))
+        pm = next(x for x in self.commands() if "--copy-and-update-profile-key" in x)
+        apk = "/data/app/sh.edm.s1kiosk-1/base.apk"
+        for part in ("--reference-profile-file=/data/misc/profiles/ref/sh.edm.s1kiosk/primary.prof",
+                     f"--apk={apk}", f"--dex-location={apk}", "/apex/com.android.runtime/bin/profman"):
+            self.assertIn(part, pm)
+        self.assertTrue(pm.rstrip().endswith("rm -f /data/local/tmp/gw-clarity-baseline.prof"), pm)
+        self.assertIn("shell cmd package compile -m speed-profile -f --check-prof false sh.edm.s1kiosk", self.commands())
         self.assertIsNone(c["profile_installer_result"])                  # no broadcast
         self.assertTrue(c["compiled"])
         self.assertNotIn("notes", c)                                       # no "ProfileInstaller answered None"
         self.assertIn("profman exit 0", p.stderr)
-        self.assertIn("its baseline profile written by profman as root", S.compile_line(c))
+        self.assertIn("its baseline profile written by profman as root, as an update's broadcast should leave it", S.compile_line(c))
 
     def test_a_profman_that_fails_falls_back_to_the_broadcast(self):
         p, c = self.compile(FAKE_ROOT="1", FAKE_PROFMAN_FAILS="1")
@@ -430,6 +442,29 @@ class CompileGoesWrong(unittest.TestCase):
         self.assertEqual((c["profman_said"], c["profile_installer_result"]), ("profman exit 1", 1))
         self.assertTrue(c["compiled"])
         self.assertIn("profman didn't write the profile (profman exit 1)", p.stderr)
+        self.assertIn("shell cmd package compile -m speed-profile -f sh.edm.s1kiosk", self.commands())   # no --check-prof
+        self.assertNotIn("by profman", S.compile_line(c))
+
+    def test_a_hung_profman_falls_back_and_the_run_goes_on(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_ROOT_SLOW="3", GW_PERF_ROOT_STEP_TIMEOUT_S="1")
+        self.assertEqual((c["profman_said"], c["profile_installer_result"]), ("timed out", 1))
+        self.assertTrue(c["compiled"])
+        self.assertIn("shell rm -f /data/local/tmp/gw-clarity-baseline.prof", self.commands())     # removed after the hang
+
+    def test_an_apk_without_a_baseline_profile_is_said(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_NO_BASELINE="1")
+        self.assertEqual(c["profman_said"], "no baseline profile in the APK (unzip exit 11)")
+        self.assertNotIn("profile_by", c)
+
+    def test_without_adb_root_no_su_is_tried(self):
+        p, c = self.compile()
+        self.assertFalse([x for x in self.commands() if " su " in f" {x} " or "profman" in x])
+        self.assertNotIn("profman_said", c)
+
+    def test_profman_only_on_android_10_and_11(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_SDK="33")
+        self.assertNotIn("profman_said", c)
+        self.assertFalse([x for x in self.commands() if "profman" in x])
 
     def test_a_profile_not_written_is_said(self):
         p, c = self.compile(FAKE_PROFILE_RESULT="0")

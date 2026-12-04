@@ -34,7 +34,8 @@ What it touches on the device:
              (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
              `cmd package compile -m speed-profile -f`, as adb's shell. With root, profman writes the APK's baseline
              profile into the app's reference profile instead (through /data/local/tmp, removed after), and the
-             compile reads it as is (`--check-prof false`). The app's compiled code changes, as an update
+             compile reads it as is (`--check-prof false`): on Android 10 and 11, as adb root (`su` only with
+             GW_PERF_SU=1). The app's compiled code changes, as an update
              would leave it; no setting does. Nothing on Android 6, which compiles an app in full at install.
   profile    profile.sh's one view: as refstart, for one view opened once (no taps, swipes or dialogs). With
              --simpleperf, as root: `simpleperf record` of the app's process into /data/local/tmp, then its report,
@@ -323,9 +324,25 @@ COMPILE_MIN_API = 24
 COMPILE_TIMEOUT_S = float(os.environ.get("GW_PERF_COMPILE_TIMEOUT_S", "900"))
 
 
-# profman: in the ART APEX (Android 11 and later), the runtime APEX (Android 10), or /system (Android 9 and before).
-PROFMAN = ("/apex/com.android.art/bin/profman", "/apex/com.android.runtime/bin/profman", "/system/bin/profman")
+# profman: in the ART APEX (Android 11), or the runtime APEX (Android 10). Only there: Android 10 is where the copy was
+# verified (the S1, 2026-12-03), and the baseline profile's format (010) is ART's on Android 9 to 11; Android 12 reads
+# 015, and Android 7 and 8 an older one.
+PROFMAN = ("/apex/com.android.art/bin/profman", "/apex/com.android.runtime/bin/profman")
+PROFMAN_APIS = range(29, 31)
 BASELINE_TMP = "/data/local/tmp/gw-clarity-baseline.prof"
+# A root step that takes longer than this (adb stalled, a prompt on the screen) is given up on: the broadcast instead.
+ROOT_STEP_TIMEOUT_S = float(os.environ.get("GW_PERF_ROOT_STEP_TIMEOUT_S", "60"))
+
+
+def compile_root(dev):
+    """How to run a compile step as root, or None: adb's shell as root (adb root) always; `su` only with GW_PERF_SU=1,
+    since an `su` such as Magisk's can put a prompt on the panel's screen and wait for a tap."""
+    try:
+        if dev.sh("id -u", timeout=15).strip() == "0":
+            return lambda c: c
+        return root_shell(dev) if os.environ.get("GW_PERF_SU") == "1" else None
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def profman_profile(dev, root):
@@ -333,19 +350,32 @@ def profman_profile(dev, root):
     profile by profman, as the profile the next `cmd package compile -m speed-profile` compiles from. ProfileInstaller
     writes the current profile instead, which ART's own ProfileSaver reads, merges and rewrites without a lock that
     excludes it, and an update's leftover reference can come out of the merge as bad and empty both (AOSP read,
-    2026-12-03): the compile then left 564 KB of code. (what profman said, whether it wrote the profile)."""
-    apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
-    if not apk:
-        return "no APK path", False
-    apk = shlex.quote(apk[0])
-    ref = shlex.quote(f"/data/misc/profiles/ref/{dev.package}/primary.prof")
-    found = dev.sh(root("for p in " + " ".join(PROFMAN) + "; do [ -x $p ] && echo $p && break; done")).strip()
-    if not found:
-        return "no profman", False
-    out = dev.sh(root(f"unzip -p {apk} assets/dexopt/baseline.prof > {BASELINE_TMP} && [ -s {BASELINE_TMP} ] && "
-                      f"{found.splitlines()[-1]} --copy-and-update-profile-key --profile-file={BASELINE_TMP} "
-                      f"--reference-profile-file={ref} --apk={apk} --dex-location={apk}; echo profman=$?; "
-                      f"rm -f {BASELINE_TMP}"), timeout=120)
+    2026-12-03): the compile then left 564 KB of code. (what it said, whether profman wrote the profile). Every step
+    is said apart (`unzip=`, `profman=`), and the copy in /data/local/tmp is removed before and after."""
+    try:
+        apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
+        if not apk:
+            return "no APK path", False
+        apk = shlex.quote(apk[0])
+        ref = shlex.quote(f"/data/misc/profiles/ref/{dev.package}/primary.prof")
+        found = dev.sh(root("for p in " + " ".join(PROFMAN) + "; do [ -x $p ] && echo $p && break; done"),
+                       timeout=ROOT_STEP_TIMEOUT_S).strip()
+        if not found:
+            return "no profman", False
+        out = dev.sh(root(f"rm -f {BASELINE_TMP}; unzip -p {apk} assets/dexopt/baseline.prof > {BASELINE_TMP}; "
+                          f"echo unzip=$?; if [ -s {BASELINE_TMP} ]; then {found.splitlines()[-1]} "
+                          f"--copy-and-update-profile-key --profile-file={BASELINE_TMP} --reference-profile-file={ref} "
+                          f"--apk={apk} --dex-location={apk}; echo profman=$?; else echo no-baseline; fi; "
+                          f"rm -f {BASELINE_TMP}"), timeout=ROOT_STEP_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        try:
+            dev.sh(root(f"rm -f {BASELINE_TMP}"), timeout=15)
+        except subprocess.TimeoutExpired:
+            pass
+        return "timed out", False
+    if "no-baseline" in out:
+        unzip = (re.findall(r"unzip=(\d+)", out) or ["?"])[-1]
+        return f"no baseline profile in the APK (unzip exit {unzip})", False
     code = (re.findall(r"profman=(\d+)", out) or ["?"])[-1]
     return f"profman exit {code}", code == "0"
 
@@ -371,7 +401,7 @@ def cmd_compile(dev, a):
         return
     # With root, profman writes the baseline profile where the compile reads it; without, ProfileInstaller's
     # broadcast, as the frame agent's update does.
-    root = root_shell(dev)
+    root = compile_root(dev) if d.get("api") in PROFMAN_APIS else None
     profman_said, by_profman = profman_profile(dev, root) if root else (None, False)
     if root and not by_profman:
         print(f"profman didn't write the profile ({profman_said}): ProfileInstaller's broadcast instead", file=sys.stderr)

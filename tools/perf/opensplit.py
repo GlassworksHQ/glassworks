@@ -108,7 +108,9 @@ def compile_line(comp):
     if comp.get("clarity_compiled"):
         b = (comp.get("before") or [None])[0]
         was = f", from {b['status']} ({b['reason']})" if b else ""
-        by = ", its baseline profile written by profman as root" if comp.get("profile_by") == "profman" else ""
+        # The update's own way is ProfileInstaller's broadcast: profman as root is that done surely (perfrun.profman_profile).
+        by = (", its baseline profile written by profman as root, as an update's broadcast should leave it"
+              if comp.get("profile_by") == "profman" else "")
         return f"Graded compiled: {state}. Clarity compiled the app before the runs, as an update does{was}{by}.{notes}"
     return f"Graded as installed (--no-compile): {state}.{notes}"
 

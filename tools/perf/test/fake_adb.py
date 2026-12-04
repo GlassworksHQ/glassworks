@@ -409,10 +409,14 @@ def shell(cmd):
     if cmd.startswith("for p in /apex/com.android.art/bin/profman") and os.environ.get("FAKE_ROOT"):
         return "/apex/com.android.runtime/bin/profman\n"
     if "--copy-and-update-profile-key" in cmd and os.environ.get("FAKE_ROOT"):
+        # FAKE_ROOT_SLOW: the step hangs this many s. FAKE_NO_BASELINE: the APK has no baseline profile.
+        time.sleep(float(os.environ.get("FAKE_ROOT_SLOW", "0")))
+        if os.environ.get("FAKE_NO_BASELINE"):
+            return "unzip=11\nno-baseline\n"
         if os.environ.get("FAKE_PROFMAN_FAILS"):
-            return "profman=1\n"
+            return "unzip=0\nprofman=1\n"
         save("profman.json", True)
-        return "profman=0\n"
+        return "unzip=0\nprofman=0\n"
     if cmd == f"cmd package compile -m speed-profile -f --check-prof false {PKG}":
         save("compiled.json", True)
         return "Success\n"
