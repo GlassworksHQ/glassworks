@@ -1,16 +1,10 @@
 ---
 title: "Introducing Clarity: an open performance grade for Home Assistant wall panels"
-date: 2026-12-03
+date: 2026-12-04
 author: "Eduardo"
 summary: "Spec sheets can't tell you whether a wall panel will feel snappy on your actual dashboard. Clarity runs the real Home Assistant frontend on fixed reference dashboards and gives every device an honest A+ to E grade."
 cover_alt: "We gave our own flagship panel a D, above an A+ to E grade scale: B for the Pixel Tablet (heavy dashboards block 0.9 s), D for the Aqara S1 Plus (typical dashboards block 2.7 s) and E for the lululemon Mirror (taps take 480 ms)."
-draft: true
 ---
-
-<!--
-Draft. Text in [brackets] waits on the release; fill it from each frame's clarity/clarity.json
-on the day it goes out. The date in the folder name and `date:` is a placeholder too.
--->
 
 Earlier this week I shared [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0). Today I'm introducing **Clarity**, an open performance benchmark and A+ to E grading system for Home Assistant wall panels.
 
@@ -88,6 +82,6 @@ A Clarity run also logs metrics that don't affect the letter grade but are genui
 
 Even though Clarity started as Glassworks' own benchmark, nothing about it is tied to Glassworks. It already runs fine on other Android wall panels, tablets, and kiosk apps today.
 
-If you build or test wall panels, run Clarity on your hardware and share the results. Join us on [Discord](https://discord.gg/hHpf77fBMj) or [open a discussion](https://github.com/GlassworksHQ/glassworks/discussions) if you spot a flaw in the rubric. The rules evolve in public for every device at once.
+If you build or test wall panels, run Clarity on your hardware and [share your results in GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions/1391). Join us on [Discord](https://discord.gg/hHpf77fBMj) or [open a discussion](https://github.com/GlassworksHQ/glassworks/discussions) if you spot a flaw in the rubric. The rules evolve in public for every device at once.
 
 Eduardo
