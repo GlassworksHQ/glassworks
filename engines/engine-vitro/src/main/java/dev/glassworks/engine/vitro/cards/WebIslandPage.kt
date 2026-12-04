@@ -40,12 +40,15 @@ internal object WebIslandPage {
     /**
      * One of the island page's scripts in the engine's resources (`island/<name>`, next to `frontend-watch.js`), less
      * the license header the file starts with, which the page never had. Each is read once, by the holder below that
-     * keeps it; the four that were Kotlin raw strings keep the newline those started with.
+     * keeps it; the four that were Kotlin raw strings keep the newline those started with. Line ends are LF, as the raw
+     * strings' were, whatever the checkout made of the file (a Windows `core.autocrlf` one turns them into CRLF, and the
+     * header would then stay in the page); .gitattributes asks for LF too.
      */
     private fun islandScript(name: String): String =
         (WebIslandCardView::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/island/$name")
             ?.use { it.readBytes().toString(Charsets.UTF_8) }
             ?: error("$name is missing from the engine's resources"))
+            .replace("\r\n", "\n")
             .removePrefix(SCRIPT_LICENSE)
 
     /** The header each of [islandScript]'s files starts with (the engine's MPL-2.0 notice): not part of the page. */
