@@ -9790,4 +9790,12 @@ apart (11.37 and 14.73 at 672).
   numbers above, a grid without today, an earlier window no larger than the last), `CalendarScrollTest` (the same
   outcomes from the card's own layout, and a held outcome drawn), `CalendarScrollPickTest` (HA at Vitro's own outcome,
   at the other one, at neither, with no reading; the web dump's scrollers by section).
-- The device run: see the PR's shard runs.
+  59 tests in the calendar and harness classes, none failing; the androidTest APK compiles.
+- The device run (PR #1480's run 47327904776, **verified** 2026-12-04): all twelve shards draw, and shards 1 and 2
+  (every calendar case) pass. Shard 2 ran four times. Vitro's outcomes on the emulator, read from its dump's
+  `calendars`: 3.14 and 31.87 at 150 px, 3.14 and 11.34 at 324, 11.34 at 498, 14.71 and 11.34 at 672, each within
+  0.03 px of HA's. In all four attempts HA's page took the common outcome (3.17, 3.17, 11.37 and 14.73), so no grid was
+  held and every calendar case matched. The held path ran on the computer only (`CalendarScrollTest`): HA's rarer
+  outcome didn't come up in these four attempts, which fits the earlier count (2 of 5 at 150 px locally, about 1 run
+  in 2 on CI for the batch).
+- Not fixed: `locale-fr-clock` (#1453's other half) failed shard 9 at 324 px, as on the base.
