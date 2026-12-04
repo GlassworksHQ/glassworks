@@ -9710,3 +9710,32 @@ the viewport-length rewrite b0661b76a added, which the test says it mustn't. Thi
 - On every other screen with islands it flags nothing: 84 of them, across all twelve shards of `152e83266` and shards 5–7 of `6f69e1e70`.
 
 Why GeckoView leaves some surfaces partly composited on CI's busy emulator is still open (#1442).
+
+## A calendar the reference left scrolled (#1453, 2026-12-04)
+
+**Problem.** `w324/s-calendar-title-living-room` and `w150/s-calendar-title-living-room` failed on code that can't
+change them: the two baseline runs for #1417, batch 9's run on #1450, and the 2026-12-04 runs on #1470 and #1473. On
+other runs the same shard passed, including exp/vitro's own run at ea5e7d4ef on 2026-12-04. The issue first blamed the
+date. The emulator's clock was already held at the fake's instant (device.mjs `heldNow`, set again every 20 s), and
+so was the page's `Date`, so the date couldn't move between the two captures.
+
+**What the capture showed** (verified, run 47303335908, shard 2, `img/w324` and `img/w150`):
+- On the web side the month grid was scrolled. At 324 px, the first week's numbers were cut at the top and every row
+  sat about 13 px higher than Vitro's. At 150 px the first week was gone and the grid started at the 8th.
+- The probe's `calendars[].scrollers` (web.json) give the scroll box of each calendar grid. Its weeks overflow it by
+  a few px: `scrollHeight` 210 against `clientHeight` 196–199 at 307–655 px, and 178 at 133 px.
+- When the shard failed, `scrollTop` was exactly that overflow (11 and 32 px): the box sat scrolled to its bottom.
+  Other calendars in the same run were at 0.
+- Nobody scrolls during a capture, so GeckoView leaves the box scrolled on its own, sometimes. Browser scroll
+  anchoring as events arrive is the likely mechanism (untested). HA's calendar opens at the top of its month, and that
+  is what Vitro draws.
+
+**The fix.** The capture probe's `freeze` step (lib/devicepage.mjs) puts every scroll box inside an `ha-full-calendar`
+back at 0 before the screenshot. It reports how many it moved as `calendarScrollsReset`. A probe without `freeze`
+still only reads.
+
+The triage rule ("would someone looking at Vitro on the wall see it as wrong?") says this is a reference artifact, not
+a Vitro bug. Test: devicepage.e2e.test.mjs, "freeze: a calendar's month grid back at its top, counted (#1453)".
+
+The other half of #1453, `w324/locale-fr-clock`, which inked two different minutes, is a separate cause and still
+open.

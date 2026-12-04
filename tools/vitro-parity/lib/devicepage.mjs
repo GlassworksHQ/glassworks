@@ -57,6 +57,24 @@ export async function pageProbe(opts, topLevelViewCards) {
         } catch (e) { /* not HA's marquee */ }
       }
     }
+    // A calendar's month grid back at its top (#1453). FullCalendar gives a short card's grid a scroll box whose weeks
+    // overflow it by a few px (11 to 32 px at 150 to 672 px wide), and GeckoView sometimes leaves that box scrolled to
+    // its bottom by the time of the capture: the first week cut at the top, or hidden at 150 px. The same run, or the
+    // same code on a rerun, finds it at 0. Nobody scrolled it, and HA's calendar opens at the top of its month, as Vitro
+    // draws it, so the capture shows that. `calendarScrollsReset` counts the boxes put back.
+    for (const root of roots) {
+      for (const cal of root.querySelectorAll('ha-full-calendar')) {
+        const inner = [];
+        const walk = (r) => r.querySelectorAll('*').forEach((x) => { inner.push(x); if (x.shadowRoot) walk(x.shadowRoot); });
+        if (cal.shadowRoot) walk(cal.shadowRoot);
+        for (const x of inner) {
+          if (x.scrollTop > 0 && x.scrollHeight > x.clientHeight + 1) {
+            x.scrollTop = 0;
+            window.__gwCalendarScrollsReset = (window.__gwCalendarScrollsReset || 0) + 1;
+          }
+        }
+      }
+    }
   }
   try { await document.fonts.ready; } catch (e) { /* no fonts API */ }
 
@@ -626,7 +644,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     calendars.push({ section: si, ...box(e), rows, days, events, links, scrollers });
   }
   return {
-    loaded, slots, texts, charts, calendars, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, charts, calendars, calendarScrollsReset: window.__gwCalendarScrollsReset || 0, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

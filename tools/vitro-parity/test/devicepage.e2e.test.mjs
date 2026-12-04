@@ -723,6 +723,37 @@ test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's 
   }
 });
 
+test("freeze: a calendar's month grid back at its top, counted (#1453)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // FullCalendar's grid box inside ha-full-calendar's shadow root, its weeks a little taller than it, left scrolled to
+      // its bottom as GeckoView sometimes leaves it; and a scroll box outside any calendar, which stays where it is.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = '<div class="card"><hui-card><ha-full-calendar style="display:block"></ha-full-calendar></hui-card></div>' +
+        '<div id="other" style="height:50px;overflow-y:auto"><div style="height:80px"></div></div>';
+      const cal = root.querySelector('ha-full-calendar');
+      cal.attachShadow({ mode: 'open' }).innerHTML = '<div class="fc-classic-9yp" style="height:196px;overflow-y:auto">' +
+        '<div class="ha-fc-day-row" style="height:35px"></div>'.repeat(6) + '</div>';
+      cal.shadowRoot.querySelector('.fc-classic-9yp').scrollTop = 14;
+      root.getElementById('other').scrollTop = 20;
+    });
+    // A probe that doesn't freeze only reads the scroll.
+    let r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.calendars[0].scrollers[0].top, 14);
+    assert.equal(r.calendarScrollsReset, 0);
+    r = await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true })})`);
+    assert.equal(r.calendars[0].scrollers[0].top, 0);
+    assert.equal(r.calendarScrollsReset, 1);
+    assert.equal(await page.evaluate(() => document.querySelector('hui-grid-section').shadowRoot.getElementById('other').scrollTop), 20);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("moreInfo: the probe opens HA's More Info as a card's tap does and reads its dialog as the one slot", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
