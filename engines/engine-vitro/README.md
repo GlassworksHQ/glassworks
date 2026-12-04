@@ -375,6 +375,24 @@ The report covers the cards in the dashboard config, auto-entities' own `card:` 
 - **Keep-alive view cache:** Switching views toggles the visibility of pre-built native trees instead of tearing down and recreating cards. The cards of a hidden view stop drawing live changes and catch up from the store when the view shows again.
 - **Startup warm-up:** As soon as the dashboard is parsed, a background thread decides each card's route (`CompatWarmup`), starting with the view that opens first, so the view being built finds the answers ready.
 
+## Android's fast paths
+
+Vitro is fast because it lets Android do what Android is fast at. A parity fix that copies a browser detail by working against Android's text and layout fast paths can cost more than it gains: on 2026-12-03 the S1's heavy view went from 282 to 914 ms of blocking on fixes like that, mostly one setting that took every label out of Android's text cache. Keep to these when you change a card or the text code:
+
+- **Font features stay off ordinary text.** On Android 10, minikin keeps no shaped text in its cache for a paint with any font feature settings, so every measure and draw shapes the label again, about 8 to 15 times slower. Set `fontFeatureSettings` only for a real CSS feature the card asks for (`tnum`), and turn optional ligatures off only where a text has a pair its face joins: `setCssLetterSpacing` and `cssNoOptionalLigatures` do that for the text views that pick by their text (`GeckoCutText`, `CssBlockText`).
+- **A card measures once per layout pass.** Don't measure, look at the result, change something and measure again. A chunk of cards placed below the first screen measures and lays out those cards only.
+- **Nothing is allocated in `onDraw`.** No `Paint`, `Path`, `FontMetrics` or arrays per frame: keep them, and keep anything worked out from the layout until the layout changes.
+- **A plain `TextView` by default.** Use `GeckoCutText` or `GeckoWrapText` only where Android's own text would visibly cut or wrap a label differently from Home Assistant's page.
+
+`HeavyViewGuardrailsTest` checks the first three on Clarity's heavy dashboard in every CI run, by structure rather than by time, so they hold on any runner. When you change shared text, layout or `CardSurface` code, also run `tools/perf/profile.sh --view heavy` on a panel ([docs/perf.md](../../docs/perf.md)).
+
+### Parity or a browser quirk
+
+The parity gates compare Vitro with GeckoView to the pixel, and GeckoView has quirks Android doesn't share: where an ellipsis falls, sub-pixel rounding, how a kerned pair or a ligature shapes. Before working around one, ask: would someone looking at Vitro on the wall, with no GeckoView beside it, see something wrong? If so, fix the card. If not, give the gate the slack (as it allows a cut a couple of characters off) or note the difference, rather than work against Android.
+
+- **Exact:** the columns and card order, the line count and card height, alignment, padding, colors, borders and radii, icons, the formatted state and units, and any text that's missing, extra, clipped or spilling out.
+- **Slack:** where the ellipsis cuts a label, a pixel of rounding, and kerning or shaping that changes no line and clips nothing.
+
 ## The legacy build (Android 6)
 
 The legacy build runs on Android 6 panels such as the lululemon Studio Mirror, with an older GeckoView that is locked to the dashboard's Home Assistant. Vitro draws dashboards there the same way, and islands load in that GeckoView.

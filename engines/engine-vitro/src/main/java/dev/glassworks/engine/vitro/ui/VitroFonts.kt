@@ -293,7 +293,7 @@ var TextView.cssTypeface: Typeface?
         setCssText()
         typeface = value
         // Whether the text's ligatures matter depends on the face ([optionalLigaturesMatter]).
-        (this as? GeckoCutText)?.pickLigatures()
+        (this as? PicksLigatures)?.ligatureRule?.pick()
     }
 
 /** [TextView.cssTypeface] for a paint that draws or measures text on a canvas. */
@@ -333,8 +333,9 @@ fun TextView.cssNoOptionalLigatures() {
 }
 
 /**
- * The text's [own] font features, or [off] (its optional ligatures off too). A [GeckoCutText] (every cut label, a
- * tile's, a glance line) takes [off] only while turning them off can change how its text looks
+ * The text's [own] font features, or [off] (its optional ligatures off too). A text view that [PicksLigatures] (every
+ * [GeckoCutText]: a cut label, a tile's, a glance line; a CSS block of text) takes [off] only while turning them off can
+ * change how its text looks
  * ([optionalLigaturesMatter]), and picks again on every new text: Android 10's minikin keeps no shaped text in its cache
  * for a paint with any feature settings, so a text measured and drawn under them is shaped again every time (S1 heavy,
  * 2026-12-03: about 190 ms of the view's open, on HA's `letter-spacing: 0.1px` names). Any other text view takes [off]
@@ -342,12 +343,39 @@ fun TextView.cssNoOptionalLigatures() {
  * dynamically, which doesn't ellipsize.
  */
 private fun TextView.cssLigatures(own: String?, off: String?) {
-    if (this is GeckoCutText) {
-        ligatureRule(own, off)
+    if (this is PicksLigatures) {
+        (ligatureRule ?: CssLigatureRule(this).also { ligatureRule = it }).set(own, off)
         return
     }
     // TextView compares the settings by reference, and lays the text out again on any new string.
     if (off != fontFeatureSettings) fontFeatureSettings = off
+}
+
+/**
+ * A text view that picks its optional ligatures by its text ([cssLigatures]): it holds a [CssLigatureRule] once one is
+ * set, and calls [CssLigatureRule.pick] from its `onTextChanged` (null while TextView's constructor sets its text).
+ */
+interface PicksLigatures {
+    var ligatureRule: CssLigatureRule?
+}
+
+/** A text's [own] font features and the ones with its optional ligatures off, for [PicksLigatures]. */
+class CssLigatureRule(private val view: TextView) {
+    private var own: String? = null
+    private var off: String? = null
+
+    fun set(own: String?, off: String?) {
+        this.own = own
+        this.off = off
+        pick()
+    }
+
+    /** The features for [text] ([optionalLigaturesMatter]); a change lays the text out again, as TextView does. */
+    fun pick(text: CharSequence? = view.text) {
+        val want = if (off != own && optionalLigaturesMatter(text, view.typeface)) off else own
+        // TextView compares the settings by reference, and lays the text out again on any new string.
+        if (want != view.fontFeatureSettings) view.fontFeatureSettings = want
+    }
 }
 
 /**

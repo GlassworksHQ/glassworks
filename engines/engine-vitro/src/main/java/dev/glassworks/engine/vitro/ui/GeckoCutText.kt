@@ -34,7 +34,7 @@ import kotlin.math.min
  * cut doesn't cut itself again. [exactBox] gives the box to a fraction of a px where the layout knows it (a CSS width),
  * as Gecko's boxes often are; the text is cut at it.
  */
-open class GeckoCutText(context: Context) : TextView(context) {
+open class GeckoCutText(context: Context) : TextView(context), PicksLigatures {
     /** The content box's exact width in device px, when the layout knows it better than whole px; else null. */
     var exactBox: Float? = null
         set(v) {
@@ -82,8 +82,8 @@ open class GeckoCutText(context: Context) : TextView(context) {
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         // Its ligatures first: a change of features lays the text out again, and the cut below waits for that pass.
-        // (TextView's constructor sets its text while [ligatureRule] is still false.)
-        if (ligatureRule) pickLigatures(text)
+        // (TextView's constructor sets its text before [ligatureRule] exists.)
+        ligatureRule?.pick(text)
         // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
         // their text on every render, so the same text is told apart char by char, with no copy of it.
         if (TextUtils.equals(text, lastText)) return
@@ -132,28 +132,8 @@ open class GeckoCutText(context: Context) : TextView(context) {
         invalidate()
     }
 
-    /**
-     * The text's own font features and the ones with optional ligatures off ([setCssLetterSpacing],
-     * [cssNoOptionalLigatures]): [pickLigatures] shows the second only while they could join a pair of the text.
-     */
-    private var ligatureOwn: String? = null
-    private var ligatureOff: String? = null
-    private var ligatureRule = false
-
-    internal fun ligatureRule(own: String?, off: String?) {
-        ligatureOwn = own
-        ligatureOff = off
-        ligatureRule = off != own
-        if (ligatureRule) pickLigatures() else if (own != fontFeatureSettings) fontFeatureSettings = own
-    }
-
-    /** The features for [t] ([optionalLigaturesMatter]); a change lays the text out again, as TextView does. */
-    internal fun pickLigatures(t: CharSequence? = text) {
-        if (!ligatureRule) return
-        val want = if (optionalLigaturesMatter(t, typeface)) ligatureOff else ligatureOwn
-        // TextView compares the settings by reference, and lays the text out again on any new string.
-        if (want != fontFeatureSettings) fontFeatureSettings = want
-    }
+    /** Its optional ligatures, picked by its text ([cssLigatures]). */
+    override var ligatureRule: CssLigatureRule? = null
 
     /** The text [onTextChanged] last saw, to tell a new one from the same again. */
     private var lastText: String? = null
