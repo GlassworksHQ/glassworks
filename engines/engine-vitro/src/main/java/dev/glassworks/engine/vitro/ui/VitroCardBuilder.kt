@@ -1,0 +1,570 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.View.GONE
+import android.view.View.LAYER_TYPE_HARDWARE
+import android.view.View.LAYER_TYPE_NONE
+import android.view.View.LAYOUT_DIRECTION_RTL
+import android.view.View.OnAttachStateChangeListener
+import android.view.View.VISIBLE
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.FrameLayout.LayoutParams
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CardBuild
+import dev.glassworks.engine.vitro.cards.CardBuilder
+import dev.glassworks.engine.vitro.cards.CardHost
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.SwipeCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.clarity.BuildSplit
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroView.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.VitroView.CardLayers
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.BIG_LAYER_BUDGET_BYTES
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.cardLayerWanted
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.DEFAULT_FADE_MS
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.HWUI_CACHE_BYTES_PER_PIXEL
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.isBigCard
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.PERIODIC_CHECK_MS
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.spillsPastCard
+import dev.glassworks.engine.vitro.ui.VitroView.LayerCheck
+import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.VitroFailures
+
+/**
+ * A card on its own hardware layer: a live value redraws only the card it changed into its layer, and every frame
+ * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
+ * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
+ * [BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
+ * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
+ * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
+ * layer again. Sections, masonry and sidebar views alike.
+ *
+ * Never for a card that holds an island ([IslandCard]: a custom card's page, an iframe) either: the island is a
+ * browser's SurfaceView, whose picture shows through the hole its window leaves for it, and a layer draws that
+ * hole as its own pixels. The island then stays blank while its page draws and sizes the card. The 160 px an island
+ * holds before its page reports a size is already big on the S1, so every masonry island was blank there.
+ *
+ * And only while the view's layers fit its budget ([CardLayerBudget], [cardLayerBudgetBytes]), first laid out first:
+ * the layers stay in HWUI's GPU cache, and once they fill it, Skia purges the masks and atlases every card draws
+ * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
+ * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
+ */
+internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
+    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
+    val budget = buildingLayers ?: CardLayerBudget(cardLayerBudgetBytes())
+    val want = { v: View, w: Int, h: Int ->
+        when {
+            islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+            // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
+            spillsPastCard(v) -> LAYER_TYPE_NONE
+            (cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
+            else -> LAYER_TYPE_NONE
+        }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
+    }
+    // The card's own listener keeps the check alive ([layerChecks] holds it weakly, see there).
+    val check = LayerCheck(budget, want)
+    layerChecks[cardView] = java.lang.ref.WeakReference(check)
+    if (cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
+    // Again when the card's size changes: a big card by its new size, and an island a card made later (an
+    // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
+    // grid_options.rows) never hears of that island here: the island lifts the layer itself ([liftLayersAbove]).
+    cardView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
+        if (r - l == or - ol && b - t == ob - ot) return@addOnLayoutChangeListener
+        val want = check.want(v, r - l, b - t)
+        if (v.layerType != want) v.setLayerType(want, null)
+    }
+}
+
+/**
+ * A card surface inside one of the view's cards ([surface]) found its content spilling past it as it laid out, or
+ * fitting again ([CardSurface.spillContent], [CardSurface.unspillContent]): the card it's part of takes its layer
+ * again by its rule, off it (and its share of the budget given back) while it spills, on it again once it fits.
+ */
+internal fun VitroView.cardSpillChanged(surface: View) {
+    var v: View? = surface
+    while (v != null && v !== this) {
+        val check = layerChecks[v]?.get()
+        if (check != null) {
+            val want = check.want(v, v.width, v.height)
+            if (v.layerType != want) v.setLayerType(want, null)
+            return
+        }
+        v = v.parent as? View
+    }
+}
+
+/**
+ * The bytes a view's card layers may take: [BIG_LAYER_BUDGET_BYTES] on a 2 GB panel ([CardLayers.BIG]), and half of
+ * HWUI's GPU cache with [CardLayers.ALL], so Skia keeps room for what every card draws with.
+ */
+internal fun VitroView.cardLayerBudgetBytes(): Long = when (cardLayers) {
+    CardLayers.BIG -> BIG_LAYER_BUDGET_BYTES
+    CardLayers.ALL -> resources.displayMetrics.let { it.widthPixels.toLong() * it.heightPixels } * HWUI_CACHE_BYTES_PER_PIXEL / 2
+}
+
+/** [layout] is HA's `layout` for this card ([VitroCardContext.cardLayout]): `"grid"` straight in a section. */
+/** [islandGrid]: the card's slot when it's a grid section's own card and an island draws it ([IslandGrid]). */
+internal fun VitroView.buildCard(
+    card: CardConfig,
+    parentCtx: VitroCardContext,
+    fillViewport: Boolean,
+    layout: String? = null,
+    islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid? = null,
+): View {
+    // While Clarity opens a view, each card type's own build time ([BuildSplit]).
+    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+    split.cardStart()
+    try {
+        return makeCard(card, parentCtx, fillViewport, layout, islandGrid)
+    } finally {
+        split.cardEnd(card.type)
+    }
+}
+
+internal fun VitroView.makeCard(
+    card: CardConfig,
+    parentCtx: VitroCardContext,
+    fillViewport: Boolean,
+    layout: String?,
+    islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
+): View {
+    val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
+        val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
+        contextFactory?.invoke(overrideTheme)?.let { themed ->
+            // The card's theme sets the body font for the text inside it only if it sets one; a theme of colors
+            // only keeps the font in force outside the card.
+            themed.withFontFamily(VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context))
+                .also { it.viewType = parentCtx.viewType }
+        } ?: parentCtx
+    } else {
+        parentCtx
+    }
+    // Custom properties set on a card (`ha-card { --vertical-stack-card-gap: 8px }`) inherit into the cards
+    // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
+    val outerVars = inheritedCardVars
+    // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
+    val stackMod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
+    // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
+    val ctx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
+    val outerCtxVars = ctx.cardVars
+    val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
+    // Children built later (a refresh, a filter that changes) re-enter this card's scope.
+    val childBuilder: CardBuilder = { child ->
+        val savedVars = inheritedCardVars
+        val savedCtxVars = ctx.cardVars
+        inheritedCardVars = scope
+        ctx.cardVars = scope
+        try {
+            wrapVisibility(child, buildCard(child, ctx, false), ctx)
+        } finally {
+            inheritedCardVars = savedVars
+            ctx.cardVars = savedCtxVars
+        }
+    }
+    val outerLayout = ctx.cardLayout
+    inheritedCardVars = scope
+    ctx.cardVars = scope
+    ctx.cardLayout = layout
+    try {
+        return buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
+    } catch (e: Exception) {
+        // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
+        VitroFailures.report("build", card.type, e)
+        return errorCard(card, parentCtx)
+    } finally {
+        inheritedCardVars = outerVars
+        ctx.cardVars = outerCtxVars
+        ctx.cardLayout = outerLayout
+    }
+}
+
+/**
+ * HA's stack host (`hui-stack-card`, the vertical and horizontal stacks' and the grid's): its `h1.card-header`
+ * title when the config has one, over its `#root` (`flex: 1`, so a stretched stack's cards take the rest of its
+ * height). [pad] applies the card's card-mod padding to the outermost view.
+ */
+internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (View) -> Unit, root: View): View {
+    val title = card.title?.takeIf { it.isNotEmpty() } ?: return root.also(pad)
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        pad(this)
+        addView(stackTitle(ctx, title), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(root, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
+}
+
+/**
+ * The stacks' `h1.card-header`: `--ha-card-header-font-size` (24 px) in the normal weight, `line-height:
+ * var(--ha-line-height-condensed)` (1.2), `letter-spacing: -0.012em`, `padding: 24px 16px 16px`, in
+ * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps.
+ */
+internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
+    val vars = ctx.theme.vars + inheritedCardVars
+    fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
+    val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
+    val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
+    return cssText(ctx, size, color).apply {
+        text = title
+        setCssLetterSpacing(-0.012f)
+        textAlignment = when (v("ha-stack-title-text-align")?.lowercase()) {
+            "center" -> View.TEXT_ALIGNMENT_CENTER
+            "end" -> View.TEXT_ALIGNMENT_VIEW_END
+            "right" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_START else View.TEXT_ALIGNMENT_VIEW_END
+            "left" -> if (layoutDirection == LAYOUT_DIRECTION_RTL) View.TEXT_ALIGNMENT_VIEW_END else View.TEXT_ALIGNMENT_VIEW_START
+            else -> View.TEXT_ALIGNMENT_VIEW_START
+        }
+        lineBox(ctx, this, size, 1.2f)
+        setPadding(ctx.px(16f), ctx.px(24f), ctx.px(16f), ctx.px(16f))
+    }
+}
+
+/**
+ * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
+ * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
+ */
+private fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
+    if (gap <= 0) return
+    dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
+        setColor(android.graphics.Color.TRANSPARENT)
+        if (vertical) setSize(0, gap) else setSize(gap, 0)
+    }
+    showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+}
+
+/** HA's error card for [card], or an empty view if even that can't be made (a theme it can't read). */
+internal fun VitroView.errorCard(card: CardConfig, ctx: VitroCardContext): View =
+    try {
+        ErrorCardView(ctx, card)
+    } catch (e: Exception) {
+        VitroFailures.report("build", ErrorCardView.TYPE, e)
+        View(context)
+    }
+
+/** A gap from HA's stack and grid variables (`--grid-card-gap`, `--vertical-stack-card-gap`, ...), 8 px by default. */
+internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int {
+    for (n in names) {
+        val v = inheritedCardVars[n] ?: ctx.theme.vars[n] ?: continue
+        return px(ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f))
+    }
+    return px(8f)
+}
+
+internal fun VitroView.buildCardWithVars(
+    card: CardConfig,
+    ctx: VitroCardContext,
+    fillViewport: Boolean,
+    childBuilder: CardBuilder,
+    stackMod: CardModStyle,
+    islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
+): View {
+    val verticalGap = cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap")
+    val horizontalGap = cardGap(ctx, "horizontal-stack-card-gap", "stack-card-gap")
+    val gridGap = cardGap(ctx, "grid-card-gap")
+    fun applyStackPadding(v: View) {
+        stackMod.paddingInsets?.let { p ->
+            v.setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
+        }
+    }
+    val spec = CardSpecs[card.type]
+    // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
+    val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources))) {
+        WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
+    } else if (HaConfigErrors.of(card) != null) {
+        // The card's setConfig throws for this config: HA draws hui-error-card in its place.
+        HaErrorCardView(ctx, HaConfigErrors.of(card)!!)
+    } else if (spec?.emptyWithoutEntity == true && card.entity == null) {
+        // Mushroom's entity cards render `nothing` without an `entity` (each card's render): an empty slot, which
+        // still holds its grid cell (the card's getGridOptions). Its own class, not a bare View: a bare View in a
+        // grid is where a pinned or deferred card was taken out.
+        EmptyCardView(context)
+    } else {
+        // VitroView's side of a card's build: HA's stacks, grid and conditional card, whose code stays here (it
+        // owns their gaps and padding), and the island.
+        val host = object : CardHost {
+            override fun stateForBuild(card: CardConfig): EntityState? = this@buildCardWithVars.stateForBuild(card)
+            override fun adoptIsland(key: String): WebIslandCardView.Island? = this@buildCardWithVars.adoptIsland(key)
+            // Arbitrary unrecognized custom cards (Tier 3) -> stripped Micro-Web Island
+            override fun island(b: CardBuild): View = WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
+            override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gapBetweenShown(verticalGap, vertical = true)
+                card.childCards.forEach { child ->
+                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+            })
+            override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gapBetweenShown(horizontalGap, vertical = false)
+                val childH = if (card.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
+                card.childCards.forEach { child ->
+                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
+                }
+            })
+            // HA's `square` is on unless the config turns it off (`square !== false`).
+            override fun grid(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, GridCardLayout(context, card.gridColumns(), gridGap, square = card.raw.opt("square") != false).apply {
+                card.childCards.forEach { child ->
+                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), android.view.ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+            })
+            override fun conditional(b: CardBuild): View {
+                val child = card.childCards.firstOrNull()
+                // The conditional card stands in for its card, in the grid as anywhere else.
+                return if (child == null) View(context) else buildCard(child, ctx, fillViewport, layout = ctx.cardLayout)
+            }
+        }
+        val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)
+        // Built-in HA cards (Tier 1) and popular HACS cards (Tier 2) by their specs; any other type, or one Vitro
+        // only sizes, in an island.
+        spec?.build?.invoke(b) ?: b.island()
+    }
+    (built as? CardSurface)?.let { surface ->
+        // A conditional's child keeps its own type.
+        if (surface.cardType == null) surface.cardType = card.type
+        // Its first render threw (and was contained): HA's error card, sized as one, rather than the half-made card.
+        if (surface.failure != null && surface !is ErrorCardView) return errorCard(card, ctx)
+    }
+    // An island that styles its card itself (card-mod loaded in it, or the card's plain style applied there):
+    // styling the native frame too would apply it twice (a 0.5 opacity would show as 0.25). Only for the island
+    // drawing this card: a `conditional` returns its child's island, which never receives the conditional's own
+    // card_mod. The frame under the island still takes the card_mod's surface (fill, border, radius, shadow), as
+    // the island's ha-card does: with the theme's fill and border left on it, `background: none; border: none`
+    // showed a card HA doesn't draw (#1042).
+    val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
+    (built as? CardSurface)?.applyCardMod(card, surfaceOnly = islandStyles)
+    // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
+    // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
+    if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }
+    val contained = contain(card, built, ctx)
+    // `margin` on the card insets it inside its slot, as an outer margin does in the browser.
+    // Not around an island that applies card-mod: its `margin` is drawn there, and twice would double the inset.
+    val margin = stackMod.marginInsets?.takeUnless { islandStyles } ?: return contained
+    return FrameLayout(context).apply {
+        setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
+        addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+}
+
+/**
+ * [built] inside a [ContainedCard] when it's a card without [CardSurface]'s own guards (a heading, Mushroom's chips
+ * and title, a stack or another container): a throw in its measure, layout, draw or touch shows HA's error card in
+ * its slot, wherever the card sits. A [CardSurface] guards itself; a conditional's card was contained when it was
+ * built; a plain [View] (an empty slot) and an [EmptyCardView] run no card code.
+ */
+internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardContext): View = when {
+    built is CardSurface || built is ContainedCard || card.type == "conditional" || built.javaClass == View::class.java ||
+        built is EmptyCardView -> built
+    else -> ContainedCard(ctx, card.type, built) { errorCard(card, ctx) }
+}
+
+/**
+ * Whether [card] shows now: the conditions [wrapVisibility] gives its view (its `visibility`, a conditional's
+ * `conditions`) hold for the store's states, the time, the screen's width and the signed-in user, as its view
+ * decides when it's built.
+ */
+internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean {
+    val conds = card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions"))
+    if (conds.isEmpty()) return true
+    val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
+    val userId = ctx.haUser().optString("id", "").ifEmpty { null }
+    val nowMs = ctx.now()
+    return conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId) }
+}
+
+internal fun VitroView.wrapVisibility(
+    card: CardConfig,
+    view: View,
+    ctx: VitroCardContext,
+    extra: List<VisibilityCondition> = emptyList(),
+): View {
+    val conds = extra + card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions"))
+    if (conds.isEmpty()) return view
+    val transitionMs = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars).transitionOpacityMs
+    return wrapConditions(conds, view, ctx, transitionMs)
+}
+
+/**
+ * Shows [view] only while every condition holds, re-checking live as the referenced entities change, once a
+ * minute for `time` conditions, and until the signed-in user is known for `user` conditions. A [contentShown] that
+ * answers false hides it too, at once (a section whose cards are all hidden, [sectionContentHidden]), and
+ * [onRecheck] is given the check to run when that answer may have changed.
+ */
+internal fun VitroView.wrapConditions(
+    conds: List<VisibilityCondition>,
+    view: View,
+    ctx: VitroCardContext,
+    transitionMs: Long? = null,
+    contentShown: (() -> Boolean)? = null,
+    onRecheck: (((() -> Unit)) -> Unit)? = null,
+): View {
+    if (conds.isEmpty() && contentShown == null) return view
+    val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
+    var shown: Boolean? = null
+    val update = {
+        val userId = ctx.haUser().optString("id", "").ifEmpty { null }
+        val nowMs = ctx.now()
+        val contentMet = contentShown?.invoke() ?: true
+        val visible = contentMet && conds.all { VisibilityCondition.evaluateAt(it, nowMs, store::get, widthDp, userId) }
+        if (visible != shown) {
+            shown = visible
+            // HA hides a section whose cards are all hidden with no fade of its own.
+            val fadeMs = if (!contentMet) 0L else transitionMs ?: DEFAULT_FADE_MS
+            crossfade(view, visible, fadeMs)
+            // An island inside pauses once the card is hidden (the fade's end), and runs again when it's shown.
+            if (islandsIn(view).isNotEmpty()) {
+                if (visible) updateIslandsShown() else view.postDelayed({ updateIslandsShown() }, fadeMs + 16)
+            }
+        }
+    }
+    update()
+    onRecheck?.invoke(update)
+    val refs = LinkedHashSet<String>()
+    conds.forEach { it.referencedEntities(refs) }
+    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
+    var unsubs = subscribe()
+    // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
+    val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
+    view.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            // Back after a detach: listen again, and catch up with what changed meanwhile.
+            if (unsubs.isEmpty() && refs.isNotEmpty()) {
+                unsubs = subscribe()
+                if (!ticks) update()
+            }
+            if (ticks) {
+                update() // The clock may have moved on while detached.
+                addPeriodicCheck(update, secondBoundaries(conds))
+            }
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            unsubs.forEach { it() }
+            unsubs = emptyList()
+            if (ticks) removePeriodicCheck(update)
+            // A cancelled fade never runs its end action: snap to the state it was heading for.
+            v.animate().cancel()
+            shown?.let { snapVisibility(v, it) }
+        }
+    })
+    return view
+}
+
+/**
+ * Shows or hides a conditional card. Detached (first bind, tests) it flips at once; on screen it fades its
+ * opacity over [durationMs] (`card_mod` `transition: opacity …`, else 300 ms) and only goes GONE at the end.
+ */
+internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
+    view.animate().cancel()
+    if (!view.isAttachedToWindow || durationMs <= 0L) {
+        snapVisibility(view, show)
+        return
+    }
+    val target = restingAlpha(view)
+    if (show) {
+        if (view.visibility != VISIBLE) {
+            view.alpha = 0f
+            view.visibility = VISIBLE
+        }
+        view.animate().alpha(target).setDuration(durationMs).start()
+        notifyGrid(view)
+    } else {
+        if (view.visibility != VISIBLE) {
+            snapVisibility(view, false)
+            return
+        }
+        view.animate().alpha(0f).setDuration(durationMs).withEndAction {
+            if (view.alpha == 0f) {
+                view.visibility = GONE
+                notifyGrid(view)
+            }
+        }.start()
+    }
+}
+
+internal fun VitroView.snapVisibility(view: View, show: Boolean) {
+    view.visibility = if (show) VISIBLE else GONE
+    view.alpha = if (show) restingAlpha(view) else 0f
+    notifyGrid(view)
+}
+
+/** A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). */
+internal fun VitroView.notifyGrid(view: View) {
+    (view.parent as? HaGridLayout)?.childVisibilityChanged()
+}
+
+/**
+ * A shown card's opacity: its `card_mod` `opacity` when it sets one, else fully opaque. A [ContainedCard] rests
+ * opaque: the card inside it (a swipe-card's pager) keeps its own opacity.
+ */
+internal fun VitroView.restingAlpha(view: View): Float = (view as? CardSurface)?.activeCardMod?.opacity?.coerceIn(0f, 1f) ?: 1f
+
+internal fun VitroView.addPeriodicCheck(check: () -> Unit, boundaries: List<Int> = emptyList()) {
+    periodicChecks += check
+    if (boundaries.isNotEmpty()) checkBoundaries[check] = boundaries
+    if (isAttachedToWindow) scheduleTick()
+}
+
+internal fun VitroView.removePeriodicCheck(check: () -> Unit) {
+    periodicChecks -= check
+    checkBoundaries -= check
+    if (periodicChecks.isEmpty()) removeCallbacks(periodicTick)
+}
+
+/** The `time` bounds in [conds] (nested ones too) that don't fall on a minute: the minute tick would miss them. */
+internal fun VitroView.secondBoundaries(conds: List<VisibilityCondition>): List<Int> {
+    val out = ArrayList<Int>()
+    fun walk(c: VisibilityCondition) {
+        when (c) {
+            is VisibilityCondition.Time -> listOfNotNull(c.after, c.before).filterTo(out) { it % 60 != 0 }
+            is VisibilityCondition.And -> c.conditions.forEach(::walk)
+            is VisibilityCondition.Or -> c.conditions.forEach(::walk)
+            is VisibilityCondition.Not -> c.conditions.forEach(::walk)
+            else -> Unit
+        }
+    }
+    conds.forEach(::walk)
+    return out
+}
+
+/**
+ * Next tick just after the coming minute boundary, so `after: "07:00"` flips at 07:00, not up to 60 s late; or
+ * sooner, just after a bound with seconds (`08:00:30`) when one comes first.
+ */
+internal fun VitroView.scheduleTick() {
+    removeCallbacks(periodicTick)
+    if (periodicChecks.isEmpty()) return
+    val now = VitroClock.now()
+    var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
+    if (checkBoundaries.isNotEmpty()) {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        // All from one clock sample: a second read could cross the boundary and push it to tomorrow.
+        val nowSec = cal.get(java.util.Calendar.HOUR_OF_DAY) * 3_600 + cal.get(java.util.Calendar.MINUTE) * 60 +
+            cal.get(java.util.Calendar.SECOND)
+        val msInSecond = cal.get(java.util.Calendar.MILLISECOND)
+        for (b in checkBoundaries.values.flatten()) {
+            val ahead = ((b - nowSec) % 86_400 + 86_400) % 86_400
+            val ms = (if (ahead == 0) 86_400 else ahead) * 1_000L - msInSecond + 250L
+            if (ms in 1 until delay) delay = ms
+        }
+    }
+    postDelayed(periodicTick, delay)
+}

@@ -49,7 +49,7 @@ internal object VitroDrawing {
     fun frontend(view: ViewConfig, reason: String) = ViewDrawing(name(view), frontend = plain(reason))
 
     /**
-     * [view] as its config says Vitro draws it, from the same reasons the view's build reads ([dev.glassworks.engine.vitro.ui.VitroView.fallbackReason]),
+     * [view] as its config says Vitro draws it, from the same reasons the view's build reads ([dev.glassworks.engine.vitro.ui.fallbackReason]),
      * except what only the running dashboard knows: the rows auto-entities matches now, and a custom card an island
      * found drawing with HA's own elements. Those show once the view is open. Any thread: each answer is the config's.
      */

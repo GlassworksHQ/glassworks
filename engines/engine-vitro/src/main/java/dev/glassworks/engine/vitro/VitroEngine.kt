@@ -55,6 +55,12 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cardFailedInIsland
+import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.gaveUpReason
+import dev.glassworks.engine.vitro.ui.islandPagesGone
+import dev.glassworks.engine.vitro.ui.learnedViewReason
+import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
