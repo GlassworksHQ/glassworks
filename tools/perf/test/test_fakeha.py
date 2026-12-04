@@ -576,6 +576,13 @@ class FakeHA(unittest.TestCase):
         # The hash follows the content: another harness, another URL.
         self.assertEqual(url, fakeha.harness_url())
 
+    def test_every_picture_is_drawn_before_the_fake_serves(self):
+        # Drawn on its first request, heavy's 11 new pictures held the GIL for seconds while its camera offers
+        # waited, and run 1's cameras fell back to HLS (METIS, 2026-12-03).
+        names = fakeha.CLARITY.pictures()
+        self.assertEqual(len(names), 13)                      # heavy's 13; every other view's are among them
+        self.assertTrue(set(names) <= set(fakeha.CLARITY._assets))
+
     def test_paths_never_leave_the_frontend(self):
         for path in ("/static/../../etc/passwd", "/frontend_latest/%2e%2e/%2e%2e/x", "/clarity/page/../fakeha.py"):
             self.assertEqual(self.http("GET", path)[0], 404, path)

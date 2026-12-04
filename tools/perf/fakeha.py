@@ -950,6 +950,8 @@ def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", ho
                                    preload=sorted(set(D.CAMERA_PROFILES.values())))
         hub.turn_port = hub.webrtc.turn_port
         hub.record({"t": time.time(), "webrtc_transport": transport, "media": hub.webrtc.addr})
+    if D is CLARITY:
+        D.draw_pictures()
     # The frontend fetches dozens of modules at once; the default backlog (5) resets connections.
     ThreadingHTTPServer.request_queue_size = 256
     srv = ThreadingHTTPServer((bind, port), Handler)
