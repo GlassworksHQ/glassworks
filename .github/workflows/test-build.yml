@@ -21,7 +21,7 @@
 #   - No radio bundle: its key is only for releases from main (release.yml, `radio-signing`). Without
 #     a bundle the app leaves the panel's root side (radio helper, otbr-agent…) exactly as it is.
 #   - No unit tests: a test build only compiles, signs and uploads, so a commit or a bisect midpoint is on a panel in
-#     minutes. pr.yml runs every module's tests, sharded, on each pull request (they ran past this job's limit here).
+#     minutes. pr.yml runs every module's tests, sharded, on each pull request that touches the app (they ran past this job's limit here).
 #   - Kept for 3 days. The repo is public, so any signed-in GitHub user can download the artifact:
 #     only push branches you would be happy to see installed on a panel.
 #

@@ -711,7 +711,7 @@ gh run download <run-id> -n s1-kiosk-test-arm64-v8a-<sha>    # arm64-v8a, its ow
 ```
 
 [`test-build.yml`](../.github/workflows/test-build.yml) builds the release
-variant with the release key, once per ABI, without the unit tests (pull requests run those), so a branch is on a
+variant with the release key, once per ABI, without the unit tests (pull requests that touch the app run those), so a branch is on a
 panel in minutes. It takes the latest release's version, or the one in the branch name
 (Android refuses to install a lower versionCode, so a panel on an unreleased version needs that). The
 APK then installs over the panel's app, HA's update entity offers nothing, and the next real release
