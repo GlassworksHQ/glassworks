@@ -189,5 +189,6 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <profileable android:shell="true" tools:targetApi="29" />
     </application>
 </manifest>

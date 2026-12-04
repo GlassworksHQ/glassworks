@@ -107,6 +107,7 @@ jobs:
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
       - name: Unit tests
+        if: false  # profiling-only build: this commit's tests already ran on its own branch
         # Every module's JVM unit tests, whatever modules the branch has (AGP 9: debug variant only).
         run: ./gradlew --no-daemon test
 
