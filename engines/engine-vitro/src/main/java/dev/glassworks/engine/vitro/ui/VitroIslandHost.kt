@@ -32,13 +32,13 @@ import dev.glassworks.engine.vitro.ui.VitroView.ScriptVerdict
  * Why [view] went to HA's frontend this session after its islands kept failing ([gaveUpViews]), or null. Any thread:
  * Settings → Labs reads it for each view of the dashboard.
  */
-fun VitroView.gaveUpReason(view: ViewConfig): String? = if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)]
+internal fun VitroView.gaveUpReason(view: ViewConfig): String? = if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)]
 
 /**
  * Why [view] goes to HA's frontend for a card an island learned this session needs HA's own elements, or that kept
  * failing ([learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
  */
-fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
+internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
     if (IslandFrontend.isEmpty && gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { learnedReason(it, resources) }
 
 /** A view of this dashboard, as [gaveUpViews] keys it: its place and its config. */
@@ -51,7 +51,7 @@ internal fun VitroView.viewKey(view: ViewConfig): String = "${view.index}:${view
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([islandBudget]). Null: Vitro draws it.
  */
-fun VitroView.fallbackReason(view: ViewConfig): String? =
+internal fun VitroView.fallbackReason(view: ViewConfig): String? =
     view.webFallbackReason ?: (if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)])
         ?: (if (IslandFrontend.isEmpty && gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
@@ -79,7 +79,7 @@ internal fun VitroView.learnedReason(card: CardConfig, resources: List<LovelaceR
  * An island's [card] threw on something its page doesn't have and drew nothing ([reason] says what): remembered for
  * the session as [cardNeedsFrontend] does, so every view with such a card goes to HA's frontend from now on.
  */
-fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) {
+internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) {
     if (IslandFrontend.recordReason(resources, card.type, reason)) Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
     leaveForFrontend()
 }
@@ -90,7 +90,7 @@ fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: Li
  * reports from its own build. Nothing is remembered: the view is decided again from the states each time it's
  * shown, so one whose matches are all native again comes back to Vitro.
  */
-fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) {
+internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) {
     Log.i(TAG, "${card.type}: $reason")
     mainHandler.post { leaveForFrontend() }
 }
@@ -243,7 +243,7 @@ internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
  * page waiting in the pool closes, so no build takes it. A card that holds one closes it, and its view is built
  * again with its other islands handed over alive: the view on screen now, a hidden view when it's shown.
  */
-fun VitroView.islandPagesGone(pages: Set<Page>) {
+internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     if (pages.isEmpty()) return
     // Each card whose page died counts a loss: one that keeps dying is given up for, and goes to HA's frontend.
     var gaveUp = false

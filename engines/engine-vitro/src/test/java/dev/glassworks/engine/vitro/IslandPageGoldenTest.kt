@@ -10,7 +10,9 @@ import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -19,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.fail
 import org.junit.Test
@@ -45,6 +48,19 @@ import java.io.File
 class IslandPageGoldenTest {
 
     private val locale = HaLocale.current
+
+    /**
+     * The page's global inputs as a fresh process has them: HA's strings and display data none (the goldens name the
+     * strings file of `{}`), the clock running and the locale the default. Another test in the same sandbox can leave any
+     * of them behind, and the three pages would then differ for a reason that isn't theirs.
+     */
+    @Before
+    fun freshGlobals() {
+        HaText.reset()
+        HaDisplay.reset()
+        VitroClock.reset()
+        HaLocale.reset()
+    }
 
     @After
     fun putBack() {

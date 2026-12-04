@@ -27,6 +27,9 @@ class CalendarScrollPickTest {
         // Within half a px either way.
         assertNull(pick(3.0, WIDE_HEADER, at324))
         assertNull(pick(3.95, WIDE_HEADER, at324))
+        // Today's week first: every outcome is 0, so HA at 0 is Vitro's own and nothing is held (no "held" note on an
+        // unchanged grid).
+        assertNull(pick(0.0, WIDE_HEADER, mapOf(WIDE_HEADER to 0.0, FINAL to 0.0)))
     }
 
     @Test
