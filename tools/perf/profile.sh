@@ -83,7 +83,16 @@ if [ -z "$ACTIVITY" ]; then
   ACTIVITY=${COMPONENT#*/}
 fi
 
-SERVER_PID="" SWITCHED=0 REVERSED=0 ENGINE_WAS=""
+
+# This computer's side first, before anything reaches the device: the frontend, the port, the fake.
+python3 "$HERE/hafrontend.py" >/dev/null
+HA_URL="http://127.0.0.1:$PORT"
+if curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json"; then
+  echo "port $PORT is already in use (a run.sh or profile.sh fake?); stop it or use --port" >&2
+  exit 2
+fi
+
+SERVER_PID="" SWITCHED=0 REVERSED=0 ENGINE_WAS="" HELD=0
 restore_engine() {
   [ -n "$ENGINE_WAS" ] || return 0
   local want=web
@@ -107,13 +116,24 @@ cleanup() {
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   [ "$REVERSED" = 1 ] && { "$ADB" reverse --remove "tcp:$PORT" 2>/dev/null || true; }
   restore_engine
-  run hold --off >/dev/null 2>&1 || true
+  # Only a hold this script started: one that was on already is another run's, and stays as it was.
+  [ "$HELD" = 1 ] && { run hold --off >/dev/null 2>&1 || true; }
   [ "$SWITCHED" = 0 ] && [ -z "$ENGINE_WAS" ] || exit 3
   exit "$status"
 }
 trap cleanup EXIT
 
+python3 "$HERE/fakeha.py" --port "$PORT" --bind 127.0.0.1 --log "$OUT/fakeha.jsonl" >"$OUT/server.log" 2>&1 &
+SERVER_PID=$!
+for _ in $(seq 1 60); do curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json" && break; sleep 0.5; done
+kill -0 "$SERVER_PID" 2>/dev/null || { echo "the fake Home Assistant didn't start; see $OUT/server.log" >&2; exit 2; }
+
 HOLD_OUT=$(run hold) || { echo "$PACKAGE didn't take Clarity's test hold (--ez test_hold true): install an app built from main after #240" >&2; exit 2; }
+if [[ $HOLD_OUT == *renewed* ]]; then
+  log "a test hold was on already (another run's?): it stays on after this one"
+else
+  HELD=1
+fi
 SAID_ENGINE=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("engine") or "")' "$HOLD_OUT")
 if [ -n "$ENGINE" ] && [ "$ENGINE" != "${SAID_ENGINE:-web}" ]; then
   ENGINE_WAS=$(python3 -c 'import json,sys; v = json.loads(sys.argv[1]).get("vitro_setting"); print("" if v is None else str(v).lower())' "$HOLD_OUT")
@@ -132,21 +152,13 @@ if [ "$COMPILE" = 1 ]; then
 fi
 VSYNC=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["display"]["vsync_ms"] or 16.667)' "$OUT/device.json")
 
-python3 "$HERE/hafrontend.py" >/dev/null
-HA_URL="http://127.0.0.1:$PORT"
-if curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json"; then
-  echo "port $PORT is already in use (a run.sh or profile.sh fake?); stop it or use --port" >&2
-  exit 2
-fi
-python3 "$HERE/fakeha.py" --port "$PORT" --bind 127.0.0.1 --log "$OUT/fakeha.jsonl" >"$OUT/server.log" 2>&1 &
-SERVER_PID=$!
-for _ in $(seq 1 60); do curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json" && break; sleep 0.5; done
-kill -0 "$SERVER_PID" 2>/dev/null || { echo "the fake Home Assistant didn't start; see $OUT/server.log" >&2; exit 2; }
 reverse_err=$("$ADB" reverse "tcp:$PORT" "tcp:$PORT" 2>&1 >/dev/null) || { echo "adb reverse failed: ${reverse_err:-no reason given}" >&2; exit 2; }
 REVERSED=1
 
+# The test dashboard asks the app for the main thread's time between frames too (ClarityFrames.MAIN_THREAD_QUERY):
+# Looper's message log, which graded runs leave off. It lasts as long as the test dashboard.
 SWITCHED=1
-run testdash --url "$HA_URL/clarity-ref/start" >/dev/null || {
+run testdash --url "$HA_URL/clarity-ref/start?clarity_main_thread=1" >/dev/null || {
   echo "$PACKAGE didn't take Clarity's test dashboard (--es test_dashboard): install an app built from main after it came in" >&2
   exit 2
 }

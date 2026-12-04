@@ -304,17 +304,31 @@ def dexopt(dev, pkg=None):
             (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
 
 
+def odex_bytes(dev):
+    """The app's compiled code's size: `base.odex` beside its APK (`oat/<isa>/`), as adb's shell reads it; None when it
+    can't. "Compiled" can say more than the code does: speed-profile compiles only what the profile names."""
+    apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
+    if not apk:
+        return None
+    sizes = [int(x) for x in dev.sh(f"stat -c %s {apk[0].rsplit('/', 1)[0]}/oat/*/base.odex 2>/dev/null").split()
+             if x.isdigit()]
+    return max(sizes) if sizes else None
+
+
 # Below Android 7 there is no `cmd package compile` (nor a dexopt dump): Android 6 compiles an app in full at install.
 COMPILE_MIN_API = 24
+# How long the compile may take; past it the run goes on with the state it finds, provisional (opensplit).
+COMPILE_TIMEOUT_S = float(os.environ.get("GW_PERF_COMPILE_TIMEOUT_S", "900"))
 
 
 def cmd_compile(dev, a):
-    """The app compiled as an update compiles it (frame-agent/glassworks_update.sh, every frame): its baseline profile
-    written by ProfileInstaller's receiver, then `cmd package compile -m speed-profile -f`, both as adb's shell (it has
-    DUMP for the receiver, and `cmd package compile` works for it on user builds). A test install (`adb install -r`)
-    skips both, and the app then runs almost uncompiled: Clarity grades what users' updates leave. After device:
-    device.json's `compile` becomes the state after, with the one before (`before`) and what the compile said. A compile
-    that fails doesn't stop the run: the state after says so, and the grade is provisional (report.grade_part)."""
+    """The app compiled as an update compiles it (frame-agent/glassworks_update.sh on the S1 and the Shelly XL; on a
+    generic tablet, Android's background dexopt does it later): its baseline profile written by ProfileInstaller's
+    receiver, then `cmd package compile -m speed-profile -f`, both as adb's shell (it has DUMP for the receiver, and
+    `cmd package compile` works for it on user builds). A test install (`adb install -r`) skips both, and the app then
+    runs almost uncompiled: Clarity grades what users' updates leave. After device: device.json's `compile` becomes the
+    state after, with the one before (`before`) and what the compile said. A compile that fails or hangs doesn't stop
+    the run: the state after says so, and the grade is provisional (report.grade_part)."""
     path = os.path.join(a.out, "device.json")
     with open(path) as f:
         d = json.load(f)
@@ -328,20 +342,26 @@ def cmd_compile(dev, a):
         return
     print("compiling the app as an update does (ProfileInstaller, then cmd package compile -m speed-profile -f)",
           file=sys.stderr)
-    t0 = time.time()
-    said = dev.sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "
-                  f"-n {dev.package}/androidx.profileinstaller.ProfileInstallReceiver", timeout=60)
+    t0, said, out = time.time(), "", ""
+    try:
+        said = dev.sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "
+                      f"-n {dev.package}/androidx.profileinstaller.ProfileInstallReceiver", timeout=60)
+        out = dev.sh(f"cmd package compile -m speed-profile -f {dev.package}", timeout=COMPILE_TIMEOUT_S).strip()
+    except subprocess.TimeoutExpired:
+        out = S.COMPILE_TIMED_OUT
     result = (re.findall(r"Broadcast completed: result=(-?\d+)", said) or [None])[-1]
-    out = dev.sh(f"cmd package compile -m speed-profile -f {dev.package}", timeout=900).strip()
     after, abi = dexopt(dev)
     d["compile"] = S.compile_state(after, abi, before=before, clarity_compiled=True,
                                    profile_installer_result=None if result is None else int(result),
                                    compile_said=out.splitlines()[-1][:200] if out else "",
-                                   compile_s=round(time.time() - t0, 1))
+                                   compile_s=round(time.time() - t0, 1), odex_bytes=odex_bytes(dev),
+                                   odex_bytes_before=d["compile"].get("odex_bytes"))
     write_json(path, d)
     now = d["compile"]["dexopt"][0]["status"] if d["compile"]["dexopt"] else "unknown"
     print(f"compiled in {d['compile']['compile_s']} s: {now} (ProfileInstaller result {result}; "
           f"{d['compile']['compile_said'] or 'no answer'})", file=sys.stderr)
+    for n in d["compile"].get("notes") or []:
+        print(f"WARNING: {n}", file=sys.stderr)
     if d["compile"]["warning"]:
         print(f"WARNING: {d['compile']['warning']}", file=sys.stderr)
 
@@ -355,7 +375,12 @@ def cmd_device(dev, a):
     freqs = dev.sh("cat /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq 2>/dev/null").split()
     pkg = dev.sh(f"dumpsys package {dev.package}")
     # How ART compiled the app as found. Unless --no-compile, `compile` compiles it next and records the state after.
-    comp = S.compile_state(*dexopt(dev, pkg))
+    # Android 6 has no dexopt dump to ask for.
+    api = int(props["ro.build.version.sdk"] or 0)
+    if api >= COMPILE_MIN_API:
+        comp = S.compile_state(*dexopt(dev, pkg), odex_bytes=odex_bytes(dev))
+    else:
+        comp = S.compile_state([], (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
     if comp["warning"] and a.no_compile:
         print(f"WARNING: {comp['warning']}", file=sys.stderr)
     apk_path = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
@@ -1309,11 +1334,20 @@ def cmd_coldstart(dev, a):
         if ref and pl and pl.get("t") in S.NATIVE_LINES:
             # The kiosk's frame split (ClarityFrames, detail): it names the view, not the page's nonce. Kept on the view
             # open now when it is that view, on the restart before the first; dropped otherwise (the start view between).
+            # A window that ran on past its view's usable can end after the next view opened: it still names its view,
+            # so it goes to that view's record, marked late.
+            tier_of = lambda s: a.warmup_tier if s == "warmup" else s  # noqa: E731
             slot = cur[0] if cur else None
-            if slot is not None and pl.get("view") == (a.warmup_tier if slot == "warmup" else slot):
+            if slot is not None and pl.get("view") == tier_of(slot):
                 S.attach_native(pl, entry_of(slot))
             elif slot is None and not st["opened"]:
                 S.attach_native(pl, res.setdefault("restart_split", {}))
+            else:
+                before = [s for s in slots[:st["opened"]] if tier_of(s) == pl.get("view") and s != slot]
+                if before:
+                    S.attach_native(pl, entry_of(before[-1]), late=True)
+                else:
+                    res["frame_lines_unmatched"] = res.get("frame_lines_unmatched", 0) + 1
             return False
         m = PAGE_RE.search(msg)
         if not m or res["proc_mono"] is None:

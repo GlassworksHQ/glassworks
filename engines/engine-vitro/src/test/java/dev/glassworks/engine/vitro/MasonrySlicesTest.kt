@@ -241,14 +241,24 @@ class MasonrySlicesTest {
     }
 
     @Test
-    fun outsideClarityNothingIsTimed() {
+    fun onceClarityLetsGoNothingIsTimed() {
+        // A split held for one view's build, then let go (VitroClarity, once the view has settled): the next view's
+        // build, its chunks, cards and measure and layout passes run without a look at its clock.
         var looks = 0
-        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { looks++; 0L }
-        val vv = vitroView(dashboard("heavy" to 80), sliced = true)
-        assertNull(vv.buildSplit)
+        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { looks++; looks * 1_000_000L }
+        val vv = vitroView(dashboard("heavy" to 80, "light" to 80), sliced = true, beforeLoad = { it.buildSplit = split })
         drain(vv)
-        assertEquals("a split no view holds is never asked the time", 0, looks)
-        assertEquals(0, split.toJson().getInt("chunks"))
+        assertTrue("timed while held", looks > 0)
+        val chunks = split.chunks
+        vv.buildSplit = null
+        val before = looks
+        assertTrue(vv.openViewAsTab("light"))
+        drain(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
+        assertTrue("the second view was built in chunks", vv.chunksRun > chunks)
+        assertEquals("not one look at the clock once let go", before, looks)
+        assertEquals(chunks, split.chunks)
     }
 
     @Test

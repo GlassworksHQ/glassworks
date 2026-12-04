@@ -205,19 +205,29 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
 
 ### The app is compiled first
 
-Clarity grades the app as your updates leave it: compiled. When a panel takes an update, the frame agent has
-ProfileInstaller write the app's baseline profile and then runs `cmd package compile -m speed-profile -f`
-(`frame-agent/glassworks_update.sh`). A test install (`adb install -r`) skips both, so the app runs mostly
-interpreted: on the S1 its compiled code was 498 KB instead of 54 MB, and every timing was slower than a user's
-panel would show. Before the graded runs, `run.sh` does the same two steps over plain `adb shell` (no root),
-waits for them, and lets the panel cool as usual before run 1.
+Clarity grades the app as your updates leave it: compiled. When the S1 or the Shelly Wall Display XL takes an update,
+the frame agent has ProfileInstaller write the app's baseline profile and then runs
+`cmd package compile -m speed-profile -f` (`frame-agent/glassworks_update.sh`). A generic tablet has no frame agent:
+Android's background dexopt compiles the app there, later, while the tablet is idle and charging. A test install
+(`adb install -r`) skips both, so the app runs mostly interpreted: on the S1 its compiled code was 498 KB instead of
+54 MB, and every timing was slower than a user's panel would show. Before the graded runs, `run.sh` does the same two
+steps over plain `adb shell` (no root), waits for them (15 minutes at most), and lets the panel cool as usual before
+run 1.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
-each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), and the APK's
-`primary_cpu_abi`. The report says in one line which state was graded. If the app still isn't compiled after
-that (the compile failed, or the app runs from its APK), the grade is provisional with that as the reason.
-`--no-compile` grades the app exactly as installed, and the same rule applies. Android 6 has neither step and
-compiles an app in full when it installs it, so nothing is done there.
+each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
+answer (`profile_installer_result`, 1 when it wrote the profile), what the compile said (`compile_said`), the
+compiled code's size before and after (`odex_bytes_before`, `odex_bytes`: `base.odex` beside the APK, when adb's shell
+can read it) and the APK's `primary_cpu_abi`. The report says in one line which state was graded. If the app still
+isn't compiled after that (the compile failed or timed out, or the app runs from its APK), the grade is provisional
+with that as the reason. `--no-compile` grades the app exactly as installed, and the same rule applies.
+
+"Compiled" can say more than the code does. `speed-profile` compiles only what the app's profile names: on the S1
+(2026-12-04) the broadcast and the compile left a 564 KB `base.odex`, because profman merged the 5,982-byte current
+profile into an 854-byte reference profile. When ProfileInstaller answers anything but 1, the report and stderr say
+so, and the odex size shows how much was compiled. Clarity reads the dexopt state in the form Android 10 to 14 print
+it; an Android that prints another form (Android 7 and 8 do) leaves the state unknown, with a warning, and not
+provisional. Android 6 has neither step and compiles an app in full when it installs it, so nothing is done there.
 
 ### Other Glassworks apps, and Android 6
 
@@ -476,13 +486,20 @@ things in every run help with that, none of them graded, and `profile.sh` gets t
 
 **The frame split.** While Clarity opens a reference view, the app splits its own window's frames
 (`dev.glassworks.clarity.ClarityFrames`, Android 8 and later, release builds, no root). From the view's navigation until
-its main thread has been free for 500 ms (`freeWindowMs`, as Clarity's usable), each frame over 50 ms is logged with
-Android's frame metrics phases (`frame` lines: waiting for the main thread, input, animation, layout and measure,
-draw, sync, command issue, swap buffers, total), then the window's sums with the main thread's own time between
-frames (`frames`), which frame metrics don't see: a card built in a message of its own, for one. The app registers
-nothing outside such a window. With the web engine, Home Assistant's own work runs in GeckoView's content process
-and draws on its own surface, so the split shows only what the app's window does. Each view's `refstart-<n>.json`
-entry keeps it as `frame_split`, and report.md shows the medians under "Where each view's open went".
+no frame has run over 50 ms and the main thread has answered within 50 ms for 500 ms (`freeWindowMs`, as Clarity's
+usable), each frame over 50 ms is logged with Android's frame metrics phases (`frame` lines: waiting for the main
+thread, input, animation, layout and measure, draw, sync, command issue, swap buffers, total), then the window's sums
+(`frames`), with the frames Android dropped from its reports. The app registers nothing outside such a window. With
+the web engine, Home Assistant's own work runs in GeckoView's content process and draws on its own surface, so the
+split shows only what the app's window does. Each view's `refstart-<n>.json` entry keeps it as `frame_split`, and
+report.md shows the medians under "Where each view's open went". A window that runs on past its view's usable can end
+after the next view opened: it still goes to its own view, marked `late`.
+
+**The main thread between frames, with `profile.sh` only.** The main thread's own time between frames is the work frame
+metrics don't see, a card built in a message of its own for one. The app times it from Looper's log of each message,
+which builds two strings a message while it is on, so a graded run leaves it off and its `frames` lines have no
+`main` at all (absent, not zeros). `profile.sh` asks for it through its test dashboard's address
+(`?clarity_main_thread=1`), which lasts as long as the test dashboard.
 
 **Vitro's build split.** On Vitro, each view open also logs one `vitro-build` line once the view has settled: the
 first pass (the first screen's cards), the chunks after it split into making and placing their cards, each card
@@ -511,9 +528,11 @@ tools/perf/profile.sh --view heavy --trace           # with a Perfetto trace, fo
 | `--capture-s` | `15` | How long a capture records |
 | `--out`, `--serial`, `--package`, `--activity`, `--port` | | As in `run.sh` |
 
-It reaches the device as `run.sh` does (`ADB`, `--serial`, `ANDROID_ADB_SERVER_PORT`) and never starts or stops an
-adb server itself. Its fake Home Assistant runs without the WebRTC peer, so a view's cameras show no picture. What it
-changes on the device is listed at the top of the script; everything it sets is put back on exit.
+It reaches the device as `run.sh` does (`ADB`, `--serial`, `ANDROID_ADB_SERVER_PORT`) and starts or stops no adb
+server beyond what an adb command does. It checks its port and starts its fake Home Assistant before anything reaches
+the device. The fake runs without the WebRTC peer, so a view's cameras show no picture. What it changes on the device
+is listed at the top of the script; everything it sets is put back on exit, but a test hold that was on before it
+started, another run's, stays on.
 
 ## The reference dashboards
 
@@ -2117,7 +2136,7 @@ spread of the `all-on` samples, the report says "within noise". On the S1:
 | `protocol_version` | The measurement protocol the pages ran (`null` if the runs disagree). See [Protocol and rubric versions](#protocol-and-rubric-versions) |
 | `measured_on` | The run's date (UTC, from the computer that ran it) |
 | `runs_attempted` | Graded runs attempted (`plan.json`), the count each band is over |
-| `frame` | `id`, `name`, `device` (model, Android, API, ABI, SoC, CPU, RAM, display with density and refresh, temperatures, `touch`: whether the frame has a touchscreen, from its frame data; a report from before it has none and is graded as having touch; `compile`: the dexopt lines before (`before`) and as graded (`dexopt`, each `isa`, `status`, `reason`), `clarity_compiled`, `primary_cpu_abi`, `compiled`, `warning`, see [The app is compiled first](#the-app-is-compiled-first)), `app` (package, version, APK bytes on the device, GeckoView version) |
+| `frame` | `id`, `name`, `device` (model, Android, API, ABI, SoC, CPU, RAM, display with density and refresh, temperatures, `touch`: whether the frame has a touchscreen, from its frame data; a report from before it has none and is graded as having touch; `compile`: the dexopt lines before (`before`) and as graded (`dexopt`, each `isa`, `status`, `reason`), `clarity_compiled`, `profile_installer_result`, `compile_said`, `odex_bytes_before`, `odex_bytes`, `primary_cpu_abi`, `compiled`, `warning`, `notes`, see [The app is compiled first](#the-app-is-compiled-first)), `app` (package, version, APK bytes on the device, GeckoView version) |
 | `apk` | One entry per APK given with `--apk`: `abis`, `bytes`, `parts_bytes` (dex, native, assets, resources, other) |
 | `notes` | What's good and what holds it back, in words ([The notes](#the-notes-whats-good-what-holds-it-back)): `good` and `limits` (a sentence each, or `null`), `causes` (the likely cause and memory, each a sentence, either may be missing), `text` (the paragraph), `rubric` (the rubric version it judged by) |
 | `thermal` | Each stage's thermal zones from `thermal.tsv`, in order: `phase`, `zones` (°C) |
@@ -2127,7 +2146,7 @@ spread of the `all-on` samples, the report says "within noise". On the S1:
 | `ram` | Not graded. RAM on the reference dashboards (`null` if none was sampled): `reference_idle` (`samples`, `app_pss_kb`, `by_role_pss_kb`, `main_kb`, `device_used_pct`, `cpu_app_pct_of_core`), `graded_peak` (`samples`, `app_pss_kb`, `by_role_pss_kb`, `app_rss_hwm_kb`, `mem_available_min_kb`), `panes` (each: `id`, `method` `on-alone`, `samples_on`, `samples_off`, `pss_kb`, `pss_tolerance_kb` (`null` under two samples a side), `pss_measurable`, `by_role_pss_kb`, `cpu_pct_of_core`, `cpu_tolerance_pct`, `cpu_measurable`, `verified`, `excluded`, `boot_samples_on` and `boot_samples_off` (samples `:boot` ran in, left out of the share), `boot_pss_kb` (its median PSS, or `null`), and `off_by: "mute"` when Assist was off by its mute alone; or `id`, `method` and `error` when no sample ran as asked), `screen_off_samples` (idle samples the screen went off in, left out), `panes_waiting` (`id`, `waiting_on`, `note`; empty since #67, kept because this version only adds fields), `panes_not_switched` (`id`, `why`, `note`: a pane not measured on its own, and why), `budget` (the frame's `ram` checks) and `pane_budget` (per pane: `value_kb`, `budget_kb`, `tolerance_kb`, `measurable` (three samples a side and a tolerance at most a quarter of the budget), `ok` (`null` when not measurable: read it as unknown, not as over)). See [RAM](#ram) |
 | `grade` | `grade` (`null` when refused), `meaning`, `headline`, `levels` (per page: `premium`, `good`, `fluid` or `null`), `bands` (per page: `tap`, `load` and `blocking` bands, `scroll`, `updates`, `camera` and, since Clarity v3, `dialog` levels), `start`, `capped_by_start`, `viewport` (`state`, `reason`), `refused`, `provisional`, `provisional_reasons`, `missing`, `rubric_version`; when something is missing that can't change the letter, `missing_settled_by` (`capped_by_start`, and `limits`: the measured tasks that keep it from the next letter up, as `[{"page", "needs", "tasks"}]`) and, when a page's camera is the missing one, `unmeasured` (why, in the words `provisional_reasons` would use); and on a frame without touch (rubric 2) `not_applicable` (`{"scroll": "this frame has no touch"}`; its `bands` say `n/a` for the scroll). Computed from `graded` only. `provisional_reasons` are measurement facts: the kiosk's own page never finished loading in a graded run; graded runs failed or are missing; the restart or a task was measured in fewer runs than attempted; a page's live changes rest on a loose clock tie; no swipe ran during the live updates; scrolling rests on rAF only; the fake Home Assistant's log is missing, or it didn't know or failed a command, or sent a graded view's change late; page lines didn't parse or never arrived whole (`bad_page_lines`); swipes were answered with no scroll step back (`lost_scroll_steps`); "measured with a pre-release version of Clarity (protocol N): re-measure"; the pages ran another protocol; "<page>: N camera run(s) whose stalls couldn't be measured (no freeze counts from the receiver, or no frames to measure gaps over): n/a, not measured" (in `unmeasured` instead when the letter can't change); the viewport couldn't be checked; the app wasn't compiled when graded (`frame.device.compile.compiled` false) |
 | `graded` | `reference`: `start_ms`, `restart_to` (`usable` since protocol 4, else `engine-ready`), `engine_ready_ms` (detail), `start_errors`, `engine_uris`, `android_ttid_ms` (not graded), `launch`, `own_page_states`, `orders` (each run's page order), `warmups`, `protocols`, `bad_page_lines` (page lines that didn't parse or never arrived whole), `lost_scroll_steps` (swipes answered with no scroll step back), `lost` (graded views whose browser page the panel closed, as `[run, view, why]`; only when there was one), `errors`, `runs`, `graded_runs`, `per_run` (each with its `order` and `between`, whether the screen was still before each page opened), and `tiers` with, per page: `inp_ms`, `load_ms` (rubric 2: to the first screen drawn), `blocking_ms` (rubric 2: from the draw to usable, graded), `usable_ms` (detail), `load_errors`, `paint_to_screen_ms`, `scroll` (p95, jank, frozen, fps, n), `scroll_levels` (per run) and `scroll_level` (graded), `scroll_bands` and `scroll_band` (the 60 fps rule, detail), `scroll_runs` (each run's frame stats), `scroll_sources`, `scroll_limited_by`, `scroll_raf_only` (per run), `sf_swipes`, `swipes_moved`, `swipes_at_edge` (left out), `swipes_during_updates` (per run), `scroll_errors`, `scrolled_px`, `first_scroll_ms`, `sf_valid` (per run), `latency_p95_ms` and `latency_median_ms` (change to screen), `updates_levels` (per run) and `updates_level` (graded), `updates_runs` (each run's latency and change frames), `updates` and `updates_bands` (pacing of the frames that had a change to draw, detail), `updates_all_p95_ms` (every frame of the pacing stretch, detail), `updates_errors`, `camera_runs` (each run's worst stream and its `path`, with each stream as `detail`, and as detail `fetches` (the HLS fetch times) and `media` (the decoders the view got, from logcat)), `camera_levels` (per run) and `camera_level` (graded), `camera_fallback` (protocol 6, detail: `path` `hls`, `runs` (each run's worst HLS stream on the view's HLS copy, with its `view`, `media` and `error`), `levels` and `level` as the camera bars would give them; `null` on a page without streams), Clarity v3's more-info dialogs: `dialog_runs` (each run's `n`, `failed`, `settled_ms` (the slowest; `null` when one failed), `frames` (the open animations' frame stats, pooled), and as detail `open_ms`, `close_ms`, `longest_frame_ms`, `dropped`, `modes`, `reduced_motion`, `errors` and each dialog; `{"timed_out": true}` when the view didn't get to them, `{"lost": true}` when its page was lost), `dialog_levels` (per run) and `dialog_level` (graded), `dialog_settled_ms`, `dialog_open_ms` and `dialog_close_ms` (spreads), `dialog_errors`, `dialog_settles_away` (#410, detail: each run's `settle` in which the view was left for the start view); `state_ticks`, `positions` and `by_position` (the page's results at each place in the order), `fcp_ms`, `nodes`, `cards`, `viewport`; `lost_runs` and `lost_why` (in how many runs the panel closed the page's browser page, and why in words; only when it did) |
-| `detail` | `synthetic`, the animation test page: `ladder` (per family: `held_60fps`, `held_30fps`, `…_at_top`), `steps_without_sf`, `screen_off_runs` (left out of the rest), `scroll`, `scroll_moved`, `js_burst_ms`, `js_band`, `js_checksum_ok`, `page_lcp_ms`, `page_lcp_from`, `per_run`. `open_split`, per page (only when the app logged it; [Why a view opens slowly](#why-a-view-opens-slowly)): the medians of `window_ms`, `frames`, `slow_frames`, `between_frames_ms`, `longest_between_ms`, `phases_ms` and, on Vitro, `vitro` (`first_pass_ms`, `chunks`, `chunk_make_ms`, `chunk_place_ms`, `measure_ms`, `layout_ms` and their `_passes`, `cards_ms`) |
+| `detail` | `synthetic`, the animation test page: `ladder` (per family: `held_60fps`, `held_30fps`, `…_at_top`), `steps_without_sf`, `screen_off_runs` (left out of the rest), `scroll`, `scroll_moved`, `js_burst_ms`, `js_band`, `js_checksum_ok`, `page_lcp_ms`, `page_lcp_from`, `per_run`. `open_split`, per page (only when the app logged it; [Why a view opens slowly](#why-a-view-opens-slowly)): the medians of `window_ms`, `frames`, `slow_frames`, `phases_ms`, `late_runs` (windows that ended after the next view opened) and, on Vitro, `vitro` (`first_pass_ms`, `chunks`, `chunk_make_ms`, `chunk_place_ms`, `measure_ms`, `layout_ms` and their `_passes`, `cards_ms`) |
 | `real_use` | Not graded. Your dashboard: `app_start_to_dashboard_ms`, `android_ttid_ms`, `launch`, `stop_to_dashboard_ms`, `dashboard_load_ms`, `dashboard_page_stop_ms`, `settle_how`, `errors`, `screen_off_samples`, `per_run`. Then `idle`, `peak`, `memory` (`idle`, `peak`, `budget`) and `panes` |
 
 `own_page_states` says, per run, how the kiosk's own page ended before the reference dashboards
@@ -2441,9 +2460,10 @@ The app itself, whatever engine draws the page, logs two more with the tag `Glas
 (`view`) and no nonce, while a reference view opens (`ClarityFrames`): `frame`, one per frame over 50 ms (`at_ms`,
 its vsync on the monotonic clock, then each phase in ms: `unknown_delay`, `input_handling`, `animation`,
 `layout_measure`, `draw`, `sync`, `command_issue`, `swap_buffers`, `total`), and `frames`, the window's (`from_ms`,
-`to_ms`, `ms`, `ended`: `settled`, `cap`, `next` or `left`; `frames`, `slow`, `sum` of each phase, `main`: `busy_ms`,
-`in_frames_ms`, `between_ms`, `longest_between_ms`, `long_between`). The runner keeps them on the view open then,
-under `frame_split` (`slow`, `window`).
+`to_ms`, `ms`, `ended`: `settled`, `cap`, `next`, `left`, `gone` or `error`; `frames`, `slow`, `dropped`, `sum` of each
+phase, and with `profile.sh` only `main`: `busy_ms`, `in_frames_ms`, `between_ms`, `longest_between_ms`,
+`long_between`). The runner keeps them on the view they name, under `frame_split` (`slow`, `window`, and `late` when
+the window ended after the next view had opened).
 
 The restart page logs with an empty nonce (its parts are numbered `restart:<n>`): only `refdash` and
 `done`, kept in `refstart-<k>.json` under `restart_page`. A warm-up view (`--warmup-tier`, none by

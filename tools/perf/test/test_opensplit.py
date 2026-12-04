@@ -81,6 +81,23 @@ class Compile(unittest.TestCase):
         self.assertIsNone(c["warning"])
         self.assertIn("Android didn't say", S.compile_line(c))
 
+    def test_a_form_it_doesnt_read_is_unknown(self):
+        # Listed, but not in the `isa: [status=…] [reason=…]` form (Android 7 and 8 print theirs otherwise): unknown.
+        text = f"Dexopt state:\n  [{PKG}]\n    Instruction Set: arm\n      path: /data/app/{PKG}-1/base.apk\n"
+        self.assertIsNone(S.parse_dexopt(text, PKG))
+        c = S.compile_state(S.parse_dexopt(text, PKG), "armeabi-v7a")
+        self.assertIsNone(c["compiled"])
+        self.assertIn("in a form Clarity doesn't read", c["warning"])
+        self.assertEqual(c["dexopt"], [])
+
+    def test_a_profile_not_written_is_noted(self):
+        c = S.compile_state([{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}], None, clarity_compiled=True,
+                            profile_installer_result=-1, compile_said="Success", odex_bytes=564000)
+        self.assertTrue(c["compiled"])
+        self.assertIn("ProfileInstaller answered -1", c["notes"][0])
+        self.assertIn("compiled code 0.6 MB", S.compile_line(c))
+        self.assertIn("Note: ProfileInstaller answered -1", S.compile_line(c))
+
     def test_clarity_compiled_it(self):
         before = [{"isa": "arm", "status": "verify", "reason": "install"}]
         c = S.compile_state([{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}], "armeabi-v7a",
@@ -132,7 +149,7 @@ class NativeLines(unittest.TestCase):
         self.assertEqual(h["phases_ms"]["layout_measure"], 132.5)
         self.assertEqual(list(h["vitro"]["cards_ms"]), ["entities", "tile"])   # biggest first
         md = "\n".join(S.split_markdown(s))
-        self.assertIn("| heavy | 1400 ms | 420 ms (longest 310 ms) | 31 (1) | layout and measure 132 ms", md)
+        self.assertIn("| heavy | 1400 ms | 31 (1) | layout and measure 132 ms", md)
         self.assertIn("first pass 230 ms, 14 chunks: make 980 ms, place 120 ms", md)
 
     def test_nothing_without_a_split(self):

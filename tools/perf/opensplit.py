@@ -4,9 +4,9 @@ wasn't compiled (report.grade_part).
 
 What it reads (docs/perf.md, "Why a view opens slowly"):
 - `frame` and `frames` lines (dev.glassworks.clarity.ClarityFrames, the core, every engine): each frame of the app's
-  window over 50 ms while a reference view opens, split by Android's FrameMetrics phases, and the window's sums with
-  the main thread's time between frames, which FrameMetrics doesn't see. They carry the view (`view`), not a page's
-  nonce: the core doesn't know the page's.
+  window over 50 ms while a reference view opens, split by Android's FrameMetrics phases, and the window's sums. With
+  profile.sh only, the window also has the main thread's time between frames (`main`), which FrameMetrics doesn't see;
+  a graded run leaves it out. They carry the view (`view`), not a page's nonce: the core doesn't know the page's.
 - `vitro-build` lines (VitroClarity, Vitro only, with the view's nonce): where Vitro's build of the view went.
 - `dumpsys package dexopt`: how ART compiled the app. An app left at `verify` or running from its APK
   (`run-from-apk`) runs its Kotlin interpreted or JIT-compiled, and every timing is slower than the app's own.
@@ -28,13 +28,18 @@ MAX_FRAMES = 60
 # run-from-apk, assume-verified) leaves most of it to the interpreter and the JIT.
 COMPILED = {"speed-profile", "speed", "everything"}
 DEXOPT_RE = re.compile(r"^\s*([\w-]+): \[status=([^\]]*)\] \[reason=([^\]]*)\]")
+# ProfileInstaller's receiver answers 1 (RESULT_INSTALL_SUCCESS) when it wrote the app's baseline profile.
+PROFILE_INSTALLED = 1
+# A compile that took longer than this is given up on (perfrun.py compile); the run goes on, provisional.
+COMPILE_TIMED_OUT = "timed out"
 
 
 def parse_dexopt(text, package):
-    """`dumpsys package dexopt` -> [{isa, status, reason}] for `package`'s APKs (its `[package]` block), in order.
-    Android 7 to 15 print `  [pkg]`, then `path:` lines, then `arm: [status=…] [reason=…]` per ISA. [] when the
-    package isn't listed (Android 6 has no such dump)."""
-    out, inside, depth = [], False, None
+    """`dumpsys package dexopt` -> [{isa, status, reason}] for `package`'s APKs (its `[package]` block), in order, in the
+    form Android 10 to 14 print (`arm: [status=…] [reason=…]` per ISA; verified on the S1's Android 10). [] when the
+    package isn't listed (Android 6 has no such dump); None when it is, in a form this doesn't read (Android 7 and 8
+    print theirs differently): then the state is unknown, never guessed."""
+    out, inside, depth, listed = [], False, None, False
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]") and " " not in stripped:
@@ -42,30 +47,45 @@ def parse_dexopt(text, package):
             if inside and indent <= depth:
                 break
             if stripped[1:-1] == package:
-                inside, depth = True, indent
+                inside, depth, listed = True, indent, True
             continue
         if inside:
             m = DEXOPT_RE.match(line)
             if m:
                 out.append({"isa": m.group(1), "status": m.group(2), "reason": m.group(3)})
-    return out
+    return None if listed and not out else out
 
 
 def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **compile_run):
     """device.json's `compile`: how ART had compiled the app when it was measured (`dexopt`, the dexopt lines), as it
     was found (`before`), whether Clarity compiled it in between (`clarity_compiled`, with what the compile said in
-    `compile_run`), the APK's primary ABI, and `compiled`: true, false, or None when Android didn't say (Android 6 has
-    no such dump; it compiles an app in full when it installs). `warning` says what is wrong in a sentence, for stderr,
-    the report and the grade's provisional reason."""
-    state = {"dexopt": dexopt, "before": dexopt if before is None else before, "clarity_compiled": clarity_compiled,
-             **compile_run, "primary_cpu_abi": None if primary_abi in (None, "", "null") else primary_abi,
+    `compile_run`: the ProfileInstaller result, the compile's answer, the compiled code's size), the APK's primary ABI,
+    and `compiled`: true, false, or None when Android didn't say in a form Clarity reads (Android 6 has no such dump; it
+    compiles an app in full when it installs). `warning` says what is wrong in a sentence, for stderr, the report and
+    the grade's provisional reason; `notes` what to read the state with."""
+    state = {"dexopt": dexopt or [], "before": (dexopt or []) if before is None else before,
+             "clarity_compiled": clarity_compiled, **compile_run,
+             "primary_cpu_abi": None if primary_abi in (None, "", "null") else primary_abi,
              "compiled": None, "warning": None}
+    notes = []
+    result = compile_run.get("profile_installer_result")
+    if clarity_compiled and result != PROFILE_INSTALLED:
+        # Without the baseline profile, speed-profile compiles only what the app's own runs have profiled.
+        notes.append(f"ProfileInstaller answered {result} (not {PROFILE_INSTALLED}): the baseline profile may not "
+                     "have been written, so speed-profile may have compiled little of the app")
+    if notes:
+        state["notes"] = notes
+    if dexopt is None:
+        state["warning"] = ("Android listed the app's dexopt state in a form Clarity doesn't read (Android 7 or 8?): "
+                            "its compile state is unknown")
+        return state
     if not dexopt:
         return state
     bad = [d for d in dexopt if d["status"] not in COMPILED or d["reason"] == "run-from-apk"]
-    state["compiled"] = not bad
-    if bad:
-        d = bad[0]
+    timed_out = clarity_compiled and compile_run.get("compile_said") == COMPILE_TIMED_OUT
+    state["compiled"] = not bad and not timed_out
+    if bad or timed_out:
+        d = (bad or dexopt)[0]
         how = (f"Clarity's compile didn't take ({compile_run.get('compile_said') or 'no answer'})" if clarity_compiled
                else "run without --no-compile, and Clarity compiles it first as an update does (ProfileInstaller's "
                     "profile, then cmd package compile -m speed-profile -f)")
@@ -81,19 +101,24 @@ def compile_line(comp):
         return None
     d = (comp.get("dexopt") or [None])[0]
     if d is None:
-        return "Compile state: Android didn't say (no dexopt state; Android 6 compiles an app in full when it installs)."
-    state = f"{d['status']} ({d['reason']}, {d['isa']}{', ' + comp['primary_cpu_abi'] if comp.get('primary_cpu_abi') else ''})"
+        return "Compile state: Android didn't say (no dexopt state Clarity reads; Android 6 compiles an app in full when it installs)."
+    odex = f", compiled code {comp['odex_bytes'] / 1e6:.1f} MB" if comp.get("odex_bytes") else ""
+    state = f"{d['status']} ({d['reason']}, {d['isa']}{', ' + comp['primary_cpu_abi'] if comp.get('primary_cpu_abi') else ''}{odex})"
+    notes = "".join(f" Note: {n}." for n in comp.get("notes") or [])
     if comp.get("clarity_compiled"):
         b = (comp.get("before") or [None])[0]
         was = f", from {b['status']} ({b['reason']})" if b else ""
-        return f"Graded compiled: {state}. Clarity compiled the app before the runs, as an update does{was}."
-    return f"Graded as installed (--no-compile): {state}."
+        return f"Graded compiled: {state}. Clarity compiled the app before the runs, as an update does{was}.{notes}"
+    return f"Graded as installed (--no-compile): {state}.{notes}"
 
 
-def attach_native(pl, entry):
+def attach_native(pl, entry, late=False):
     """A `frame` or `frames` line into a view's record (refstart's tiers, profile.sh's view): entry["frame_split"]
-    holds the slow frames (`slow`, at most MAX_FRAMES) and the window's sums (`window`)."""
+    holds the slow frames (`slow`, at most MAX_FRAMES) and the window's sums (`window`). `late`: it came after the next
+    view had opened (a window that ran on past the view's usable), and says so (`late: true`)."""
     fs = entry.setdefault("frame_split", {"slow": []})
+    if late:
+        fs["late"] = True
     rec = {k: v for k, v in pl.items() if k not in ("t", "view")}
     if pl.get("t") == "frame":
         if len(fs["slow"]) < MAX_FRAMES:
@@ -110,9 +135,9 @@ def _median(xs):
 
 
 def view_split(entries):
-    """One view's records across runs -> the medians report.md shows: the open window's length, the main thread's
-    time between frames and its longest stretch, each FrameMetrics phase's sum, and Vitro's build split. None when
-    no run has any of it (an app before it, or Android before 8)."""
+    """One view's records across runs -> the medians report.md shows: the open window's length, each FrameMetrics
+    phase's sum, Vitro's build split and, only where a run had it (profile.sh's), the main thread's time between frames.
+    None when no run has any of it (an app before it, or Android before 8)."""
     wins = [(e.get("frame_split") or {}).get("window") for e in entries]
     wins = [w for w in wins if w]
     builds = [e.get("vitro_build") for e in entries if e.get("vitro_build")]
@@ -123,9 +148,14 @@ def view_split(entries):
         out["window_ms"] = _median([w.get("ms") for w in wins])
         out["frames"] = _median([w.get("frames") for w in wins])
         out["slow_frames"] = _median([w.get("slow") for w in wins])
-        out["between_frames_ms"] = _median([(w.get("main") or {}).get("between_ms") for w in wins])
-        out["longest_between_ms"] = _median([(w.get("main") or {}).get("longest_between_ms") for w in wins])
         out["phases_ms"] = {p: _median([(w.get("sum") or {}).get(p) for w in wins]) for p in PHASES}
+        mains = [w["main"] for w in wins if w.get("main")]
+        if mains:
+            out["between_frames_ms"] = _median([m.get("between_ms") for m in mains])
+            out["longest_between_ms"] = _median([m.get("longest_between_ms") for m in mains])
+        late = sum(1 for e in entries if (e.get("frame_split") or {}).get("late"))
+        if late:
+            out["late_runs"] = late
     if builds:
         out["vitro"] = {k: _median([b.get(k) for b in builds]) for k in ("first_pass_ms", "chunks", "chunk_make_ms",
                                                                           "chunk_place_ms")}
@@ -164,20 +194,21 @@ def split_markdown(split):
         return []
     out = ["", "## Detail: where each view's open went (not graded)", "",
            "From the kiosk's own frames while each view opened, until its main thread was free (median of runs). "
-           "Between frames is the main thread's work outside a frame, which Android's frame metrics don't see. "
-           "With the web engine, Home Assistant's own work runs in GeckoView's content process and isn't in it.", "",
-           "| Page | Window | Main thread between frames | Frames (over 50 ms) | Where the frames' time went | Vitro build |",
-           "|---|---|---|---|---|---|"]
+           "With the web engine, Home Assistant's own work runs in GeckoView's content process and isn't in it. The main "
+           "thread's work between frames, which Android's frame metrics don't see, is profile.sh's: a graded run doesn't "
+           "record it.", "",
+           "| Page | Window | Frames (over 50 ms) | Where the frames' time went | Vitro build |",
+           "|---|---|---|---|---|"]
     for t, s in split.items():
         v = s.get("vitro")
         build = (f"first pass {_ms(v['first_pass_ms'])}, {v['chunks'] or 0:.0f} chunks: make {_ms(v['chunk_make_ms'])}, "
                  f"place {_ms(v['chunk_place_ms'])}; measure {_ms(v['measure_ms'])}, layout {_ms(v['layout_ms'])}; "
                  + ", ".join(f"{k} {_ms(ms)}" for k, ms in list(v["cards_ms"].items())[:3])) if v else ""
-        between = (f"{_ms(s.get('between_frames_ms'))} (longest {_ms(s.get('longest_between_ms'))})"
-                   if "window_ms" in s else "")
+        window = (_ms(s.get("window_ms")) + (f" ({s['late_runs']} late)" if s.get("late_runs") else "")
+                  if "window_ms" in s else "")
         frames = f"{s['frames']:.0f} ({s['slow_frames']:.0f})" if s.get("frames") is not None else ""
-        out.append(f"| {t} | {_ms(s.get('window_ms')) if 'window_ms' in s else ''} | {between} | {frames} "
-                   f"| {phases_words(s.get('phases_ms')) if 'window_ms' in s else ''} | {build} |")
+        out.append(f"| {t} | {window} | {frames} | {phases_words(s.get('phases_ms')) if 'window_ms' in s else ''} "
+                   f"| {build} |")
     return out
 
 
@@ -228,9 +259,11 @@ def table(prof, device=None, width=110):
         lines.append(f"Compiled: {d['status']} ({d['reason']}), {d['isa']}, {comp.get('primary_cpu_abi') or 'n/a'}"
                      + (f"; Clarity compiled it, from {b['status']} ({b['reason']})" if comp.get("clarity_compiled") and b
                         else "; as installed" if not comp.get("clarity_compiled") else "")
+                     + (f"; compiled code {comp['odex_bytes'] / 1e6:.1f} MB" if comp.get("odex_bytes") else "")
                      + ("" if comp.get("compiled") else "  << NOT COMPILED: timings are slower than the app's own"))
+        lines += [f"  note: {n}" for n in comp.get("notes") or []]
     elif dev:
-        lines.append("Compiled: Android didn't say (no dexopt state)")
+        lines.append("Compiled: Android didn't say (no dexopt state Clarity reads)")
     page = prof.get("page") or {}
     u = page.get("usable") or {}
     nav = page.get("nav_ms")
@@ -245,11 +278,13 @@ def table(prof, device=None, width=110):
     fs = prof.get("frame_split") or {}
     w = fs.get("window")
     if w:
-        m = w.get("main") or {}
+        m = w.get("main")
         lines += ["", f"Open window {_ms(w.get('ms'))} ({w.get('ended')}): {w.get('frames')} frames, "
-                      f"{w.get('slow')} over 50 ms",
-                  f"  main thread between frames {_ms(m.get('between_ms'))} (longest {_ms(m.get('longest_between_ms'))}, "
-                  f"{m.get('long_between', 0)} over 50 ms); in frames {_ms(m.get('in_frames_ms'))}",
+                      f"{w.get('slow')} over 50 ms" + (f", {w['dropped']} dropped from Android's reports" if w.get("dropped") else "")
+                      + (" (it came after the next view opened)" if fs.get("late") else ""),
+                  (f"  main thread between frames {_ms(m.get('between_ms'))} (longest {_ms(m.get('longest_between_ms'))}, "
+                   f"{m.get('long_between', 0)} over 50 ms); in frames {_ms(m.get('in_frames_ms'))}") if m else
+                  "  main thread between frames: not recorded (an app from before profile.sh asked for it)",
                   "  frames: " + ", ".join(f"{PHASE_WORDS[p]} {_ms((w.get('sum') or {}).get(p))}" for p in PHASES[:4]) + ",",
                   "          " + ", ".join(f"{PHASE_WORDS[p]} {_ms((w.get('sum') or {}).get(p))}" for p in PHASES[4:])]
     else:

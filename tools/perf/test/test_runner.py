@@ -322,10 +322,15 @@ class Runner(unittest.TestCase):
         for t in ("light", "typical-nocam", "typical", "heavy"):
             fs = raw["tiers"][t]["frame_split"]
             self.assertEqual([f["total"] for f in fs["slow"]], [180.5, 92.0], t)
-            self.assertEqual(fs["window"]["main"]["between_ms"], 420.0, t)
+            self.assertEqual(fs["window"]["sum"]["layout_measure"], 132.5, t)
+            self.assertNotIn("main", fs["window"], t)                    # profile.sh's only: absent, not zeros
+            self.assertNotIn("late", fs, t)
         split = self.rep["detail"]["open_split"]
-        self.assertEqual(split["heavy"]["between_frames_ms"], 420.0)
+        self.assertEqual(split["heavy"]["phases_ms"]["layout_measure"], 132.5)
+        self.assertNotIn("between_frames_ms", split["heavy"])
         self.assertNotIn("vitro", split["heavy"])                       # the web engine: no Vitro build
+        # The test dashboard a graded run shows doesn't ask the app for the main thread's log.
+        self.assertFalse([c for c in self.commands if "clarity_main_thread" in c])
         with open(os.path.join(self.out, "report.md")) as f:
             self.assertIn("## Detail: where each view's open went (not graded)", f.read())
 
@@ -343,10 +348,11 @@ class Runner(unittest.TestCase):
         self.assertTrue(c["clarity_compiled"])
         self.assertEqual(c["profile_installer_result"], 1)
         self.assertEqual(c["primary_cpu_abi"], "armeabi-v7a")
+        self.assertEqual((c["odex_bytes_before"], c["odex_bytes"]), (54000000, 54000000))
         self.assertTrue(c["compiled"])
         self.assertNotIn("WARNING", self.proc.stderr)
         with open(os.path.join(self.out, "report.md")) as f:
-            self.assertIn("Graded compiled: speed-profile (cmdline, arm, armeabi-v7a). Clarity compiled the app before "
+            self.assertIn("Graded compiled: speed-profile (cmdline, arm, armeabi-v7a, compiled code 54.0 MB). Clarity compiled the app before "
                           "the runs, as an update does, from speed-profile (bg-dexopt).", f.read())
 
 
@@ -380,8 +386,55 @@ class CompileFails(unittest.TestCase):
         self.assertIn("WARNING: the app wasn't compiled when measured", self.proc.stderr)
         with open(os.path.join(self.out, "report.md")) as f:
             md = f.read()
-        self.assertIn("Graded compiled: run-from-apk (unknown, arm, armeabi-v7a)", md)
+        self.assertIn("Graded compiled: run-from-apk (unknown, arm, armeabi-v7a, compiled code 0.5 MB)", md)
         self.assertIn("**Warning: the app wasn't compiled when measured", md)
+
+
+class CompileGoesWrong(unittest.TestCase):
+    """A compile that hangs doesn't stop the run: it's given up on, recorded, and the grade goes provisional. A
+    ProfileInstaller that didn't write the profile is said, since speed-profile then compiles little."""
+
+    def compile(self, **env_extra):
+        tmp = tempfile.mkdtemp()
+        env, _ = fake_env(tmp, FAKE_UNCOMPILED="1", **env_extra)
+        perfrun_ = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        for cmd in ("device", "compile"):
+            p = subprocess.run([sys.executable, perfrun_, cmd, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        with open(os.path.join(tmp, "device.json")) as f:
+            return p, json.load(f)["compile"]
+
+    def test_a_hung_compile_is_given_up_on(self):
+        p, c = self.compile(FAKE_COMPILE_SLOW="5", GW_PERF_COMPILE_TIMEOUT_S="1")
+        self.assertEqual(c["compile_said"], "timed out")
+        self.assertFalse(c["compiled"])
+        self.assertIn("Clarity's compile didn't take (timed out)", c["warning"])
+        g = report.grade_part({"frame": "x", "compile": c}, [], 0, None, lambda r: None, lambda r, t: None)[1]
+        self.assertTrue(any("wasn't compiled when graded" in r for r in g.get("provisional_reasons", [])))
+
+    def test_a_profile_not_written_is_said(self):
+        p, c = self.compile(FAKE_PROFILE_RESULT="0")
+        self.assertTrue(c["compiled"])
+        self.assertEqual(c["profile_installer_result"], 0)
+        self.assertIn("ProfileInstaller answered 0", p.stderr)
+        self.assertEqual((c["odex_bytes_before"], c["odex_bytes"]), (498000, 54000000))
+
+
+class LateSplit(unittest.TestCase):
+    """A window that ran on past its view's usable can end after the next view opened: it goes to its own view, marked
+    late, never to the view open then and never dropped."""
+
+    def test_it_goes_to_its_own_view(self):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_LATE_SPLIT="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        order = c["order"]
+        for t in order[:-1]:                     # the last view's summary would come after the run
+            fs = c["tiers"][t]["frame_split"]
+            self.assertTrue(fs.get("late"), t)
+            self.assertEqual(fs["window"]["sum"]["total"], 272.5, t)
+        self.assertNotIn("window", c["tiers"][order[-1]]["frame_split"])
 
 
 class NoCompile(unittest.TestCase):
@@ -402,7 +455,7 @@ class NoCompile(unittest.TestCase):
         md = report.markdown({"frame": {"name": "x", "device": dev, "app": dev["app"]}, "grade": {"headline": "h"},
                               "notes": {}, "graded": {"reference": None}, "detail": {"synthetic": None},
                               "real_use": None})
-        self.assertIn("Graded as installed (--no-compile): run-from-apk (unknown, arm, armeabi-v7a).", md)
+        self.assertIn("Graded as installed (--no-compile): run-from-apk (unknown, arm, armeabi-v7a, compiled code 0.5 MB).", md)
 
     def test_without_the_flag_device_waits_for_the_compile(self):
         tmp = tempfile.mkdtemp()
@@ -481,6 +534,44 @@ class Profile(unittest.TestCase):
 
     def test_an_app_compiled_already_isnt_compiled_again(self):
         self.assertFalse([c for c in self.commands if "cmd package compile" in c or "am broadcast" in c])
+
+    def test_it_asks_for_the_main_threads_time_and_checks_the_port_first(self):
+        dash = [c for c in self.commands if "--es test_dashboard 'http" in c]
+        self.assertTrue(dash and all("/clarity-ref/start?clarity_main_thread=1'" in c for c in dash), dash)
+        first = next(i for i, c in enumerate(self.commands) if c.startswith("shell am "))
+        self.assertTrue(self.commands[first].endswith("--ez test_hold true --ei test_hold_s 1800"), self.commands[first])
+        self.assertIn("Clarity profile:", self.proc.stdout)
+
+
+class ProfileOnAHeldPanel(unittest.TestCase):
+    """A test hold another run had on stays on: profile.sh ends only the hold it started."""
+
+    def test_the_hold_it_found_stays(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5")
+        with open(os.path.join(state, "test_hold.json"), "w") as f:
+            json.dump(1e12, f)                                            # held, by another run
+        p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out",
+                            os.path.join(tmp, "out"), "--port", port(95)], env=env, capture_output=True, text=True,
+                           timeout=180)
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertIn("a test hold was on already", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("--ez test_hold false", f.read())
+
+    def test_a_port_in_use_stops_it_before_the_device(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp)
+        with FakeHA() as ha:
+            busy = ha.url.rsplit(":", 1)[1]
+            p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out",
+                                os.path.join(tmp, "out"), "--port", busy], env=env, capture_output=True, text=True,
+                               timeout=120)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("already in use", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("shell am ", f.read())
+
 
 
 def profile_sh(tmp, *extra, **env_extra):

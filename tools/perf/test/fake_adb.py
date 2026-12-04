@@ -399,9 +399,12 @@ def shell(cmd):
         rows = [f"{f - 1000}\t{f}\t{f - 2000}" for f in frames[-SF_HISTORY:]]
         return "\n".join([str(PERIOD_NS)] + rows + ["0\t0\t0"]) + "\n"
     if cmd.startswith("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE"):
-        return "Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\nBroadcast completed: result=1\n"
+        # FAKE_PROFILE_RESULT: ProfileInstaller's answer (1: written).
+        return ("Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\n"
+                f"Broadcast completed: result={os.environ.get('FAKE_PROFILE_RESULT', '1')}\n")
     if cmd == f"cmd package compile -m speed-profile -f {PKG}":
-        # FAKE_COMPILE_FAILS: dex2oat fails, and the app stays as it was.
+        # FAKE_COMPILE_FAILS: dex2oat fails, and the app stays as it was. FAKE_COMPILE_SLOW: it takes this many s.
+        time.sleep(float(os.environ.get("FAKE_COMPILE_SLOW", "0")))
         if os.environ.get("FAKE_COMPILE_FAILS"):
             return "Failure: dex2oat failed\n"
         save("compiled.json", True)
@@ -422,6 +425,9 @@ def shell(cmd):
     if cmd.startswith("pm path"):
         # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
         return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
+    if cmd.startswith("stat -c %s") and "base.odex" in cmd:
+        # The compiled code: as the S1's after a test install (498 KB), or compiled (54 MB).
+        return "54000000\n" if state("compiled.json") or not os.environ.get("FAKE_UNCOMPILED") else "498000\n"
     if cmd.startswith("stat -c %s"):
         return "123456789\n"
     if cmd == "ps -A -o PID,NAME" and ANDROID6:
@@ -639,6 +645,9 @@ def refdash(nonce, url):
     m = re.search(r"swipes=(\d+)", url)
     swipes = int(m.group(1)) if m else int(os.environ.get("FAKE_SWIPES", "2"))
     save("opened.json", state("opened.json", []) + [tier + ("-warmup" if "warmup=1" in url else "")])
+    if state("late_split.json"):
+        line("Glassworks.Frames", state("late_split.json"))         # the view before's (FAKE_LATE_SPLIT)
+        save("late_split.json", None)
     foreign = os.environ.get("FAKE_FOREIGN_PAGE")
     foreign = foreign if (foreign == "end") == (tier == "heavy") else None
     dpr = float(os.environ.get("FAKE_DPR", "1.5"))
@@ -912,10 +921,18 @@ def frame_split(tier, nonce):
         line("Glassworks.Frames", "GWPERF " + json.dumps(f, separators=(",", ":")))
     sums = {"unknown_delay": 80.0, "input_handling": 0.0, "animation": 2.0, "layout_measure": 132.5, "draw": 40.0,
             "sync": 8.0, "command_issue": 8.0, "swap_buffers": 2.0, "total": 272.5}
-    line("Glassworks.Frames", "GWPERF " + json.dumps({
-        "t": "frames", "view": tier, "from_ms": at - 900, "to_ms": at, "ms": 900.0, "ended": "settled", "frames": 31,
-        "slow": 2, "sum": sums, "main": {"busy_ms": 610.0, "in_frames_ms": 190.0, "between_ms": 420.0,
-                                         "longest_between_ms": 310.0, "long_between": 2}}, separators=(",", ":")))
+    w = {"t": "frames", "view": tier, "from_ms": at - 900, "to_ms": at, "ms": 900.0, "ended": "settled", "frames": 31,
+         "slow": 2, "dropped": 0, "sum": sums}
+    if "clarity_main_thread=1" in (state("test_dash.json") or ""):
+        # The main thread's time between frames: only when the test dashboard asks for it (profile.sh).
+        w["main"] = {"busy_ms": 610.0, "in_frames_ms": 190.0, "between_ms": 420.0, "longest_between_ms": 310.0,
+                     "long_between": 2}
+    summary = "GWPERF " + json.dumps(w, separators=(",", ":"))
+    if os.environ.get("FAKE_LATE_SPLIT"):
+        # A window that ran on past the view's usable: its summary comes after the next view opened (late_split).
+        save("late_split.json", summary)
+    else:
+        line("Glassworks.Frames", summary)
     if vitro():
         page_log({"t": "vitro-build", "tier": tier, "first_pass_ms": 230.1, "chunks": 14, "chunk_make_ms": 980.2,
                   "chunk_place_ms": 120.3, "measure": {"passes": 22, "ms": 310.0}, "layout": {"passes": 22, "ms": 90.0},
