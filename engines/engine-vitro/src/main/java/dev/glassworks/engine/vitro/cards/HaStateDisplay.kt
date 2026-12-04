@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -167,7 +168,7 @@ internal object HaStateDisplay {
         if (hasTs) return timestamp(ts, "relative", nowMs, ticks)
         // HA 2026.12 shows a timer's `finishes_at` as a date and time (`TIMESTAMP_DOMAIN_CONTENTS`' `datetime` format);
         // before, as any other attribute.
-        if (domain == "timer" && content == "finishes_at" && HaRelease.is202612(config)) {
+        if (domain == "timer" && content == "finishes_at" && HaRelease.has(HaChange.TIMER_FINISHES_AT, config)) {
             when (val v = s.attributes[content]) {
                 null -> Unit
                 is String -> if (v.isNotEmpty()) return dateTime(jsDate(v))
@@ -335,7 +336,7 @@ internal object HaStateDisplay {
             }
         }
         val text = jsString(value)
-        return HaDisplay.attributeLabel(s, attribute, text, HaRelease.is202612(config)) ?: text
+        return HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text
     }
 
     /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "2:03". */

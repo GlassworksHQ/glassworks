@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.content.Context
 import android.graphics.Color
@@ -62,7 +63,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * 24 px after the checkbox, and no 8 px padding around the list; before, `ha-check-list-item` rows of 40 px (21 px
      * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
      */
-    private val modern = HaRelease.is202612(ctx.haConfig())
+    private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
     private val titleView = extLabel(ctx, 24f, ctx.theme.primaryTextColor)
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), null)
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }

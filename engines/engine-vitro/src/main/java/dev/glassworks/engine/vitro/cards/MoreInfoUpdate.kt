@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -311,7 +312,7 @@ internal class MoreInfoUpdateView(
         // HA 2026.12 translates the messages into the user's language; an older HA refuses a key it doesn't know, so
         // it goes only to an HA known to be 2026.12 or later (not to one whose config hasn't come yet).
         val version = ctx.haConfig().optString("version", "")
-        if (version.isNotEmpty() && HaRelease.atLeast(version, 2026, 12)) msg.put("language", HaLocale.current.language)
+        if (version.isNotEmpty() && HaRelease.has(HaChange.RELEASE_NOTES_LANGUAGE, version)) msg.put("language", HaLocale.current.language)
         ctx.callWs(msg) { ok, result, err ->
             ctx.main.post {
                 if (detached) return@post

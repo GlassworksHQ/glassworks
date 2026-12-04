@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Color
 import android.graphics.Paint
@@ -433,7 +434,7 @@ object HaTimelineChart {
         // Frames are as wide as one device pixel of the chart, snapped to the clock (downSampleTimelineSegments).
         val rawFrame = ceil(span / floor(widthCss * ctx.dp))
         val frameMs = if (rawFrame.isFinite() && rawFrame > 0) HaGraph.snapFrameSize(rawFrame) else 0.0
-        val since202612 = HaRelease.is202612(ctx.haConfig())
+        val since202612 = HaRelease.has(HaChange.TIMELINE_DOWN_SAMPLING, ctx.haConfig())
         rows.forEachIndexed { i, row ->
             val cy = grid.top + band * (i + 0.5f)
             val segs = segments(row, start.toDouble(), end.toDouble())
@@ -597,10 +598,10 @@ object HaTimelineChart {
             return HaStateColor.of(ctx, st, state)
                 ?: if (st.copy(state = state).isActive) ctx.theme.activeColor(st.domain) else ctx.theme.stateInactiveColor
         }
-        if (zoned || HaRelease.is202612(ctx.haConfig())) {
+        if (zoned || HaRelease.has(HaChange.TIMELINE_THEME_COLORS, ctx.haConfig())) {
             // A state without a state color takes the theme's exact variable when it sets one (HA 2026.12 for any domain,
             // its device class's first; before, only a zone): `--state-<domain>[-<device class>]-<state>-color`.
-            val deviceClass = st.deviceClass?.takeIf { HaRelease.is202612(ctx.haConfig()) }
+            val deviceClass = st.deviceClass?.takeIf { HaRelease.has(HaChange.TIMELINE_THEME_COLORS, ctx.haConfig()) }
             listOfNotNull(deviceClass?.let { "state-${st.domain}-$it-$slug-color" }, "state-${st.domain}-$slug-color")
                 .firstNotNullOfOrNull { ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
         }

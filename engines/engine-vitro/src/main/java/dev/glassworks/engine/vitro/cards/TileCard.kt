@@ -26,6 +26,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -431,7 +432,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // hui-tile-card's `fixedInfoHeight` (`layout === "grid" && grid_options.rows !== "auto"`, HA 2026.8+): a vertical
         // tile in a sections grid reserves its info block (`.vertical.fixed-info-height`): a 2 px gap, a 48 px info
         // block (`--ha-space-12`) and a 32 px primary line box (`--ha-space-8`), so sibling tiles line up.
-        val fixedInfo = tileVertical && ctx.cardLayout == "grid" && haAtLeast(2026, 8) &&
+        val fixedInfo = tileVertical && ctx.cardLayout == "grid" && haHas(HaChange.TILE_FIXED_INFO_HEIGHT) &&
             config.raw.optJSONObject("grid_options")?.opt("rows") != "auto"
         val row = LinearLayout(ctx.context).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
@@ -632,9 +633,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
     }
 
-    /** True when the HA this card shows is [year].[month] or later (or doesn't say: the current one). */
+    /** True when the HA this card shows draws [change] (or doesn't say: the current one). */
     // Internal for MushroomTileLayout.kt.
-    internal fun haAtLeast(year: Int, month: Int): Boolean = HaRelease.atLeast(ctx.haConfig(), year, month)
+    internal fun haHas(change: HaChange): Boolean = HaRelease.has(change, ctx.haConfig())
 
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
@@ -886,9 +887,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 if (action.isNullOrEmpty() || action == "off") { unavailableBadge?.visibility = GONE; return }
                 val mode = (if (s.domain == "climate") CLIMATE_ACTION_MODE else HUMIDIFIER_ACTION_MODE)[action]
                 // No mode for the action: HA's `stateColorCss(stateObj, undefined)` is the entity's own state color.
-                show(HaDisplay.attributeIcon(s, attribute, action, HaRelease.is202612(ctx.haConfig())), HaStateColor.of(ctx, s, mode ?: s.state))
+                show(HaDisplay.attributeIcon(s, attribute, action, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())), HaStateColor.of(ctx, s, mode ?: s.state))
                 // role="img", named by the action ("Heating").
-                badge().contentDescription = HaDisplay.attributeLabel(s, attribute, action, HaRelease.is202612(ctx.haConfig())) ?: action
+                badge().contentDescription = HaDisplay.attributeLabel(s, attribute, action, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) ?: action
             }
             else -> unavailableBadge?.visibility = GONE
         }

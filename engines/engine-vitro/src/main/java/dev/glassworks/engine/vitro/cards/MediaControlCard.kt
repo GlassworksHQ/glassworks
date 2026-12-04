@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -237,7 +238,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         moreIcon.setIcon("mdi:dots-vertical", fg)
         sizeMoreInfo(narrow && !veryNarrow)
 
-        val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.is202612(ctx.haConfig())) else null
+        val buttons = if (s != null && !unavailableLook) cardControls(s, HaRelease.has(HaChange.MEDIA_CARD_PAUSED_STOP, ctx.haConfig())) else null
         val showControls = !unavailableLook && buttons != null &&
             (!veryNarrow || off || state == "idle" || state == "on")
         val title = cleanupMediaTitle(s?.attributes?.get("media_title") as? String)

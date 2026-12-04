@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import android.graphics.Canvas
@@ -32,7 +33,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     private val maxY: Double? = limits?.optDouble("max")?.takeIf { !it.isNaN() }
 
     /** Draws as HA 2026.12's footer does (quiet stretches held flat), read on the main thread. */
-    private val since202612: Boolean get() = HaRelease.is202612(ctx.haConfig())
+    private val since202612: Boolean get() = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig())
 
     /** The color the line and fill take: `--accent-color`, or the card's state color when its `color` asks for it. */
     var color: Int = ctx.theme.accentColor

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import android.content.Context
@@ -282,7 +283,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * these two with their icon.
      */
     private fun showMetric(s: EntityState?, unit: String, metric: TextView, icon: MdiIconView, row: View) {
-        val (high, low) = extrema(forecast, ctx.now(), HaRelease.is202612(ctx.haConfig()))
+        val (high, low) = extrema(forecast, ctx.now(), HaRelease.has(HaChange.WEATHER_EXTREMA, ctx.haConfig()))
         val text: String
         var iconName: String? = null
         // A humidity an integration reports as text ("55", or a word) is a number only if it reads as one: no cast
