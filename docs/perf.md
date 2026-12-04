@@ -509,7 +509,8 @@ keeps it as `vitro_build`.
 **The compile state** is in `device.json` (see [The app is compiled first](#the-app-is-compiled-first)).
 
 To look at one view, run `profile.sh`. It restarts the app to the start view, opens the view once (no taps, swipes,
-dialogs, cameras or HLS copies, and no cooling wait), prints one screen and writes `profile.json`:
+dialogs, cameras or HLS copies, and no cooling wait), prints one screen and writes `profile.json`: the view's own
+lines, its splits, and the compile state under `compile`, as `device.json` has it:
 
 ```sh
 tools/perf/profile.sh --view heavy --frame aqara-s1-plus --engine vitro

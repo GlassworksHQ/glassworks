@@ -601,6 +601,15 @@ class ProfileCompile(unittest.TestCase):
         self.assertEqual(c["dexopt"][0], {"isa": "arm", "status": "speed-profile", "reason": "cmdline"})
         self.assertTrue(c["compiled"])
         self.assertIn("Clarity compiled it, from run-from-apk (unknown)", p.stdout)
+        # profile.json keeps the state the table prints, in device.json's shape.
+        with open(os.path.join(out, "profile.json")) as f:
+            pc = json.load(f)["compile"]
+        self.assertEqual(pc, c)
+        self.assertEqual(pc["before"], [{"isa": "arm", "status": "run-from-apk", "reason": "unknown"}])
+        self.assertEqual(pc["dexopt"], [{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}])
+        self.assertTrue(pc["clarity_compiled"])
+        self.assertEqual(pc["profile_installer_result"], 1)
+        self.assertEqual((pc["odex_bytes_before"], pc["odex_bytes"]), (498000, 54000000))
         self.assertNotIn("NOT COMPILED", p.stdout)
 
     def test_no_compile_measures_it_as_installed(self):
@@ -609,6 +618,12 @@ class ProfileCompile(unittest.TestCase):
         self.assertFalse([c for c in commands if "cmd package compile" in c or "am broadcast" in c])
         self.assertIn("WARNING: the app wasn't compiled when measured", p.stderr)
         self.assertIn("NOT COMPILED", p.stdout)
+        with open(os.path.join(out, "profile.json")) as f:
+            pc = json.load(f)["compile"]
+        self.assertFalse(pc["clarity_compiled"])
+        self.assertFalse(pc["compiled"])
+        self.assertEqual(pc["before"], pc["dexopt"])
+        self.assertEqual(pc["odex_bytes"], 498000)
 
 
 def fake_env(tmp, **extra):

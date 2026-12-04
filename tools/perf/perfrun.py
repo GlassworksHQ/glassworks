@@ -1989,12 +1989,14 @@ def profile_end(dev, a, lc, out, caps=None):
                 out["trace_error"] = f"perfetto: {(said or '').strip()[-200:]} {pulled.stderr.strip()[-200:]}".strip()
             dev.sh(f"rm -f {PF_OUT} {PF_CFG}")
     lc.terminate()
-    write_json(os.path.join(a.out, "profile.json"), out)
     path = os.path.join(a.out, "device.json")
     device = None
     if os.path.exists(path):
         with open(path) as f:
             device = json.load(f)
+    # The compile state the table prints, in device.json's shape (before and after, Clarity's compile, odex sizes).
+    out["compile"] = (device or {}).get("compile")
+    write_json(os.path.join(a.out, "profile.json"), out)
     print(S.table(out, device))
     if out["error"] or not out["page"]:
         sys.exit(1)
