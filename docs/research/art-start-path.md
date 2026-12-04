@@ -11,7 +11,10 @@ through the service, and a voice reply during a compile.** The app's classes now
 every start before, 0 on the start path now), and the release APK ships a baseline profile of the start path that
 ProfileInstaller hands to Android. On the S1, a compiled start path brings the heavy dashboard's first full frame to
 1.76–1.80 s, but nothing compiles it in the field, so the root update service now compiles it after every update
-([The compile after an update](#the-compile-after-an-update)).
+([The compile after an update](#the-compile-after-an-update)). **Since 2026-12-04 the service writes the profile it
+compiles from with profman on Android 10 and 11, as Clarity does, with ProfileInstaller as the fallback. That is
+tested off-device only: the S1 and Shelly Wall Display XL runs are owed
+([profman before the compile](#profman-before-the-compile-2026-12-04)).**
 
 ## Question
 
@@ -425,12 +428,17 @@ service compiles in its own foreground, so it lasts up to about 13 minutes after
    update's, `skipped: versionCode <n> was replaced by <m> …`); PackageManager not answering (a framework restart);
    another update running (`sys.glassworks.update.status` is `running…`, the script run by hand); memory under 300 MB.
    It waits a minute and checks again, ten times at most, then gives up;
-4. sends ProfileInstaller's `INSTALL_PROFILE` broadcast to `sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver`,
-   which writes the APK's baseline profile synchronously, and logs its result code;
-5. gives up if there is no profile at all (`/data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof` and the
-   reference profile both empty);
-6. runs `cmd package compile -m speed-profile -f sh.edm.s1kiosk`, moving dex2oat to the background groups as above;
-7. reports `ok` with the time it took and the odex's size, or `error` with `cmd`'s last line.
+4. on Android 10 and 11 (`ro.build.version.sdk` 29 or 30), with profman at one of its APEX paths, copies the APK's
+   baseline profile into the reference profile with profman
+   ([profman before the compile](#profman-before-the-compile-2026-12-04)). Anywhere else, or when that fails, it
+   sends ProfileInstaller's `INSTALL_PROFILE` broadcast to
+   `sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver`, which writes the APK's baseline profile
+   synchronously, and logs its result code;
+5. after the broadcast, gives up if there is no profile at all (`/data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof`
+   and the reference profile both empty);
+6. runs `cmd package compile -m speed-profile -f sh.edm.s1kiosk` (with `--check-prof false` after profman), moving
+   dex2oat to the background groups as above;
+7. reports `ok` with the time it took, the odex's size and which wrote the profile, or `error` with `cmd`'s last line.
 
 Every second of its waits and of the compile, it reads `sys.glassworks.update.status`. `requested` means the app
 staged a newer update and its `ctl.start` found the service still running. The job then stops: it kills `cmd` if a
@@ -452,8 +460,8 @@ Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagn
 | `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows (if that update is refused before it installs, this stays until the next one: #1201) |
 | `skipped: versionCode <n> was replaced by <m> during the wait` (or `before compiling`, `while compiling`) | Something else installed over this update |
 | `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
-| `running: speed-profile, versionCode <n>, <m> MB available` | dex2oat is running |
-| `ok: speed-profile, versionCode <n>, <s> s, odex <m> MB` | Compiled |
+| `running: speed-profile, versionCode <n>, <m> MB available, <profman\|ProfileInstaller>` | dex2oat is running, from the profile that one wrote |
+| `ok: speed-profile, versionCode <n>, <s> s, odex <m> MB, <profman\|ProfileInstaller>` | Compiled |
 | `error: after <s> s: <cmd's last line>` | The compile failed; the app runs as installed |
 
 Every step is logged under `glassworks_update` (`logcat -s glassworks_update`).
@@ -481,6 +489,102 @@ service, whose new job compiles it; PackageManager away for a check (waits, then
 profile; a failing compile; every status within a property's 91 bytes. The mocks can't show what init does: the
 panel run does.
 
+The profile's two paths have their own cases in `frame-agent/test/shell-tests.sh` (`frame-agent/test/run.sh`, dash or
+mksh on the host, no container; 2026-12-04, 72 checks, all passing on macOS's dash): profman on API 29 (the runtime
+APEX's) and API 30 (the ART APEX's, first when both are there), with its exact arguments, the APK's baseline as its
+input through a file in the service's staging dir, no broadcast, and `--check-prof false` on the compile; the
+broadcast and the old compile on API 28, 31 and with no API level; the broadcast when profman is missing, not
+executable, fails, exits 0 but writes nothing, when the APK has no baseline profile, and when the package has no
+reference profile directory; the `no profile` skip after the broadcast; the copy gone from the staging dir after every
+one of them; and the longest statuses (a 10-digit versionCode, `ProfileInstaller`) whole within 91 bytes. Fakes:
+`getprop`, `unzip`, `profman` (at test paths, through `GWU_PROFMAN` and `GWU_PROFILES`), `am` and `cmd`. The S1's
+container cases above have no API level set, so they take the broadcast path as before.
+
+### profman before the compile (2026-12-04)
+
+**Status: tested off-device only. The S1 (Android 10) and Shelly Wall Display XL (Android 11) runs through the
+update service are owed, and hard rule 5 holds the change until they pass.**
+
+#### How we got here
+
+Clarity grades the app compiled, the way an update leaves it, so it repeats the service's two steps before a run. On
+the S1 on 2026-12-04 those two steps (the ProfileInstaller broadcast, then `cmd package compile -m speed-profile -f`)
+left a 564 KB `base.odex` where a good compile leaves about 17 MB (**verified**, Clarity's `device.json`). The
+compile had run, and dexopt read `speed-profile`, but the profile it compiled from named almost nothing: the merge
+had combined the 5,982-byte current profile with an 854-byte reference profile left over from the build before.
+
+Read from AOSP 10 (**read**; `installd/dexopt.cpp`, `analyze_primary_profiles`, and ART's `ProfileSaver`):
+ProfileInstaller writes the app's *current* profile, `cur/0/<pkg>/primary.prof`. ART's ProfileSaver, inside the
+running app, reads, merges and rewrites that same file, and nothing locks one out while the other writes. With
+`--check-prof` on (the default for `speed-profile`), the compile first has profman merge the current profile into
+the reference one, and when profman finds a profile bad, installd clears both. A race or a stale reference profile
+can therefore leave a compile with next to no profile, and it still reports `Success`. That fits the S1's 564 KB.
+
+Three ways were weighed:
+
+- **Keep the broadcast and retry until the odex is big enough.** That adds a size threshold per frame and per build,
+  and every retry is another dex2oat run on a panel that's in use. It treats the symptom.
+- **A `.dm` at install.** Already turned down above: it delays the update and changes the install path.
+- **profman straight into the reference profile.** As root, `profman --copy-and-update-profile-key` copies the APK's
+  `assets/dexopt/baseline.prof` into `ref/<pkg>/primary.prof`, rekeyed to the installed APK's checksums. The compile
+  then reads that profile alone (`--check-prof false`), so nothing merges with the current profile and the
+  ProfileSaver race can't reach it. Clarity adopted this in `tools/perf/perfrun.py` (`profman_profile`,
+  `compile_root`) and got 17.4 MB of compiled code on every S1 run (**verified**, 2026-12-04).
+
+The update service already runs as root and already compiles, so it takes the third path with Clarity's recipe.
+The baseline profile format in the APK (`010`) is ART's own on Android 9 to 11 only (Android 12 reads `015`, and 7
+and 8 an older one), and the copy was verified on Android 10, so the service uses profman only on API 29 and 30.
+Elsewhere, and whenever profman can't write the profile, it sends the broadcast as before, so no frame is worse off
+than it was.
+
+#### What the service runs
+
+On API 29 or 30 (`getprop ro.build.version.sdk`), with profman executable at `/apex/com.android.art/bin/profman`
+(Android 11) or `/apex/com.android.runtime/bin/profman` (Android 10), checked in that order, and the package's
+reference profile directory present (installd makes it at install; the service never creates it):
+
+```
+rm -f /data/glassworks/update/baseline-<pid>.prof
+unzip -p <apk> assets/dexopt/baseline.prof > /data/glassworks/update/baseline-<pid>.prof
+<profman> --copy-and-update-profile-key --profile-file=/data/glassworks/update/baseline-<pid>.prof \
+  --reference-profile-file=/data/misc/profiles/ref/<pkg>/primary.prof --apk=<apk> --dex-location=<apk>
+rm -f /data/glassworks/update/baseline-<pid>.prof
+cmd package compile -m speed-profile -f --check-prof false <pkg>
+```
+
+`<apk>` is `pm path`'s answer for the installed package. The copy goes in the service's own staging dir (root,
+0700), not `/data/local/tmp` as Clarity's does: adb's shell can write there, and this service takes no input it
+doesn't own. It counts as profman's only when profman exits 0 and the reference profile isn't empty afterwards.
+Otherwise the log says why (`no profman`, `not on API <n>`, `no baseline profile in the APK (unzip exit <n>)`,
+`profman exit <n>`, `profman left no reference profile`, or the missing directory), and the broadcast runs with the
+compile exactly as before. The `running` and `ok` statuses end with `profman` or `ProfileInstaller`.
+
+Read from AOSP 10, **untested** on a panel through the service: installd opens the reference profile itself and
+fixes its owner when it compiles, so the file profman rewrites as root doesn't need a `chown`. Clarity's runs
+compiled from it on the S1 without one (**verified**, 2026-12-04, as adb root).
+
+#### The panel runs owed
+
+The same frame bundle path as the compile itself: `services/update.sh` in a frame bundle, nothing in the boot image or
+the `.rc`. On each frame, with the bundle carrying this script installed and a release-signed test build staged as
+an update, as in run 2 above:
+
+1. Before: `getprop ro.build.version.sdk` (29 on the S1, 30 on the XL), `ls -l /apex/*/bin/profman`, and
+   `stat -c '%s %U' /data/misc/profiles/ref/<pkg>/primary.prof`.
+2. Start the update from the app, then `logcat -s glassworks_update` until the compile's `ok`: expect
+   `compile: profman (/apex/…/profman) wrote the reference profile …`, then
+   `running: …, profman` and `ok: speed-profile, versionCode <n>, <s> s, odex <m> MB, profman`.
+3. After: `ls /data/glassworks/update/` has no `baseline-*.prof`; `base.odex` is in the 16–17 MB range (S1), not
+   hundreds of KB; `dumpsys package dexopt` reads `speed-profile`; the reference profile's size and owner.
+4. One cold start of the heavy dashboard, against run 2's 1.98–2.00 s first full frame (S1).
+
+The fallback isn't part of these runs: a panel has no switch that takes profman away (`/apex` is read-only and the
+service reads no environment), and the broadcast path it falls back to is run 2's, unchanged. Which path runs when is
+covered by the off-device cases.
+
+On the XL, also time the compile through the service with a camera dashboard on screen (the open item from
+[the XL section](#on-the-shelly-wall-display-xl-android-11-2026-12-03)).
+
 ### What is still untested on the S1
 
 Run 2 (2026-11-30) took the service path through two updates on the S1: the compile logged from the service, lived as
@@ -489,6 +593,8 @@ compile took over ([above](#the-job-on-the-s1-2026-11-30)). Two things were not 
 
 - **The off switch through the service.** It rests on run 1's hand check of the job's code and the shell tests.
 - **A voice reply during a compile.** It needs someone speaking. The cameras were checked; voice wasn't.
+- **profman before the compile** (2026-12-04): the whole path through the service, on the S1 and on the XL
+  ([above](#profman-before-the-compile-2026-12-04)).
 
 Two edges are known and left out of this change, which stays what the panel proved:
 

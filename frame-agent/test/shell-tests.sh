@@ -169,6 +169,163 @@ GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_DEV=1 GW_BO
 eq "update (GW_DEV=1): prefers sibling glassworks_frame.sh over bundle/boot" "$(prop sys.glassworks.update.status)" "error: com.example.devpanel is not installed"
 rm -rf "$T"
 
+# --- 2b. glassworks_update.sh: the profile the compile after an update reads ----------------------
+# profman writes the reference profile from the APK's baseline profile on API 29-30 (Android 10, 11), where one
+# of its two APEX paths is executable; anywhere else, or when it fails, ProfileInstaller's broadcast does, as
+# before. The rest of the compile (waits, newer updates, dex2oat's priority) has its cases in the S1's
+# frames/aqara-s1-plus/tools/radio/test. Fakes: getprop (ro.build.version.sdk), unzip, profman, am, cmd.
+fresh
+write_frame_conf
+mkdir -p "$T/data/files/update" "$T/stage" "$T/apex/art" "$T/apex/runtime"
+echo 100 > "$T/pm/com.example.panel"; echo 10999 > "$T/pm-uid.com.example.panel"
+printf 'apk-payload' > "$T/data/files/update/pending.apk"
+printf 'MemAvailable:     900000 kB\n' > "$T/meminfo"
+mock log 'shift 2; printf "%s\n" "$*" >> "$T/log"'
+# ProfileInstaller's receiver writes the current profile (unless $T/pi-writes-nothing) and answers result=1.
+mock am 'echo "$*" >> "$T/am.log"; case "$1" in broadcast)
+  [ -f "$T/pi-writes-nothing" ] || printf "pi-profile" > "$T/profiles/cur/0/com.example.panel/primary.prof"
+  echo "Broadcast completed: result=1" ;; esac'
+mock cmd 'case "$1 $2" in "package compile") echo "$*" >> "$T/cmd.log"; echo Success ;; *) exit 0 ;; esac'
+# unzip -p <apk> assets/dexopt/baseline.prof: the baseline profile on stdout (none with $T/no-baseline).
+mock unzip 'echo "$*" >> "$T/unzip.log"; [ "$1 $3" = "-p assets/dexopt/baseline.prof" ] || exit 9
+  [ -f "$T/no-baseline" ] && exit 11; printf "baseline-profile"'
+# profman: logs which binary ran and its arguments, keeps what its --profile-file held, and copies it into the
+# --reference-profile-file; exits $T/profman-exit's code (and writes nothing then), or writes nothing on 0
+# with $T/profman-writes-nothing.
+cat > "$T/profman-fake" <<'PF'
+#!/bin/sh
+echo "$0 $*" >> "$T/profman.log"
+for a in "$@"; do case "$a" in --profile-file=*) src=${a#*=} ;; --reference-profile-file=*) ref=${a#*=} ;; esac; done
+echo "$src" > "$T/profman-src"; cat "$src" > "$T/profman-saw" 2>/dev/null
+e=$(cat "$T/profman-exit" 2>/dev/null || echo 0); [ "$e" = 0 ] || exit "$e"
+[ -f "$T/profman-writes-nothing" ] || cat "$src" > "$ref"
+PF
+pm_bin() { cp "$T/profman-fake" "$T/apex/$1/profman"; chmod +x "$T/apex/$1/profman"; } # <art|runtime>
+# One update with the compile on and its waits at 0; $1 the API level ("" for none). Every case starts clean.
+prun() {
+  rm -rf "$T/profiles" "$T/log" "$T/am.log" "$T/cmd.log" "$T/unzip.log" "$T/profman.log" "$T/profman-src" "$T/profman-saw" "$T/setprop.log"
+  mkdir -p "$T/profiles/cur/0/com.example.panel"
+  [ -f "$T/no-ref-dir" ] || mkdir -p "$T/profiles/ref/com.example.panel"
+  if [ -n "$1" ]; then setp ro.build.version.sdk "$1"; else rm -f "$T/props/ro.build.version.sdk"; fi
+  GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/boot" \
+    GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=2 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/no-cgroups" \
+    GWU_PROFILES="$T/profiles" GWU_PROFMAN="$T/apex/art/profman $T/apex/runtime/profman" \
+    "$SH" "$FA_DIR/glassworks_update.sh" >/dev/null 2>&1
+}
+cst() { prop sys.glassworks.compile.status; }
+APK=/data/app/com.example.panel/base.apk
+REF="$T/profiles/ref/com.example.panel/primary.prof"
+no_tmp() { eq "$1: the baseline's copy is gone from the staging dir" "$(ls "$T/stage/update" | grep -c baseline)" 0; }
+broadcast() { cat "$T/am.log" 2>/dev/null | grep -c '^broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n com.example.panel/androidx.profileinstaller.ProfileInstallReceiver$'; }
+
+# Android 10: profman in the runtime APEX.
+pm_bin runtime
+prun 29
+has "profman (API 29): the update went in" "$(prop sys.glassworks.update.status)" "ok: com.example.panel 100 -> 101"
+eq "profman (API 29): status ends ok, by profman" "$(cst | sed 's/, [0-9]* s,/, N s,/;s/, [0-9]* s$/, N s/')" "ok: speed-profile, versionCode 101, N s, profman"
+eq "profman (API 29): the runtime APEX's profman, copy-and-update, into the reference profile, against the installed APK" \
+  "$(cat "$T/profman.log")" "$T/apex/runtime/profman --copy-and-update-profile-key --profile-file=$(cat "$T/profman-src") --reference-profile-file=$REF --apk=$APK --dex-location=$APK"
+eq "profman (API 29): its input is the APK's baseline profile" "$(cat "$T/profman-saw")" baseline-profile
+has "profman (API 29): ...copied out of the installed APK" "$(cat "$T/unzip.log")" "-p $APK assets/dexopt/baseline.prof"
+eq "profman (API 29): ...through a file in the service's own staging dir" "$(dirname "$(cat "$T/profman-src")")" "$T/stage/update"
+eq "profman (API 29): the reference profile holds the baseline" "$(cat "$REF")" baseline-profile
+eq "profman (API 29): no ProfileInstaller broadcast" "$(broadcast)" 0
+eq "profman (API 29): compiled from the reference alone" "$(cat "$T/cmd.log")" "package compile -m speed-profile -f --check-prof false com.example.panel"
+has "profman (API 29): running status names profman" "$(grep '^sys.glassworks.compile.status=running' "$T/setprop.log")" "running: speed-profile, versionCode 101, 878 MB available, profman"
+has "profman (API 29): logged" "$(cat "$T/log")" "compile: profman ($T/apex/runtime/profman) wrote the reference profile"
+has "profman (API 29): the test knobs logged" "$(cat "$T/log")" "profiles $T/profiles, profman $T/apex/art/profman $T/apex/runtime/profman"
+no_tmp "profman (API 29)"
+
+# Android 11: profman in the ART APEX, first when both are there.
+pm_bin art
+prun 30
+has "profman (API 30): status ends ok, by profman" "$(cst)" ", profman"
+has "profman (API 30): the ART APEX's profman first" "$(cat "$T/profman.log")" "$T/apex/art/profman --copy-and-update-profile-key"
+eq "profman (API 30): one profman run" "$(wc -l < "$T/profman.log" | tr -d ' ')" 1
+eq "profman (API 30): no ProfileInstaller broadcast" "$(broadcast)" 0
+has "profman (API 30): compiled from the reference alone" "$(cat "$T/cmd.log")" "--check-prof false"
+no_tmp "profman (API 30)"
+
+# Other API levels: ProfileInstaller, profman never run, nothing unzipped.
+for api in 28 31 ""; do
+  prun "$api"
+  w="API ${api:-unset}"
+  has "$w: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+  eq "$w: profman not run, nothing unzipped" "$(cat "$T/profman.log" "$T/unzip.log" 2>/dev/null)" ""
+  eq "$w: the ProfileInstaller broadcast, once" "$(broadcast)" 1
+  eq "$w: the compile as before (current profile merged)" "$(cat "$T/cmd.log")" "package compile -m speed-profile -f com.example.panel"
+  has "$w: running status names ProfileInstaller" "$(grep '^sys.glassworks.compile.status=running' "$T/setprop.log")" "MB available, ProfileInstaller"
+  has "$w: logged why" "$(cat "$T/log")" "compile: no profman profile (not on API ${api:-unknown}); ProfileInstaller's broadcast instead"
+  has "$w: ProfileInstaller's result logged" "$(cat "$T/log")" "compile: ProfileInstaller result=1"
+  no_tmp "$w"
+done
+
+# profman fails: the broadcast instead.
+echo 2 > "$T/profman-exit"
+prun 30
+has "profman fails: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "profman fails: it ran once" "$(wc -l < "$T/profman.log" | tr -d ' ')" 1
+eq "profman fails: the ProfileInstaller broadcast" "$(broadcast)" 1
+eq "profman fails: the compile as before" "$(cat "$T/cmd.log")" "package compile -m speed-profile -f com.example.panel"
+has "profman fails: logged with its exit code" "$(cat "$T/log")" "compile: no profman profile (profman exit 2); ProfileInstaller's broadcast instead"
+no_tmp "profman fails"
+rm -f "$T/profman-exit"
+
+# profman says 0 but leaves no reference profile: the broadcast instead.
+touch "$T/profman-writes-nothing"
+prun 29
+has "profman writes nothing: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+has "profman writes nothing: logged" "$(cat "$T/log")" "(profman left no reference profile)"
+no_tmp "profman writes nothing"
+rm -f "$T/profman-writes-nothing"
+
+# No baseline profile in the APK: profman not run, the broadcast instead.
+touch "$T/no-baseline"
+prun 29
+has "no baseline in the APK: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "no baseline in the APK: profman not run" "$(cat "$T/profman.log" 2>/dev/null)" ""
+has "no baseline in the APK: logged with unzip's exit" "$(cat "$T/log")" "(no baseline profile in the APK (unzip exit 11))"
+no_tmp "no baseline in the APK"
+rm -f "$T/no-baseline"
+
+# No reference profile directory (installd makes one at install): profman isn't asked to create it.
+touch "$T/no-ref-dir"
+prun 29
+has "no reference profile dir: status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "no reference profile dir: profman not run" "$(cat "$T/profman.log" 2>/dev/null)" ""
+has "no reference profile dir: logged" "$(cat "$T/log")" "(no $T/profiles/ref/com.example.panel)"
+no_tmp "no reference profile dir"
+rm -f "$T/no-ref-dir"
+
+# No profman at either path.
+rm -f "$T/apex/art/profman" "$T/apex/runtime/profman"
+prun 29
+has "no profman (API 29): status ends ok, by ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "no profman (API 29): nothing unzipped" "$(cat "$T/unzip.log" 2>/dev/null)" ""
+eq "no profman (API 29): the ProfileInstaller broadcast" "$(broadcast)" 1
+has "no profman (API 29): logged" "$(cat "$T/log")" "compile: no profman profile (no profman); ProfileInstaller's broadcast instead"
+no_tmp "no profman (API 29)"
+# A profman path that isn't executable doesn't count.
+cp "$T/profman-fake" "$T/apex/runtime/profman"; chmod -x "$T/apex/runtime/profman"
+prun 29
+has "profman not executable: ProfileInstaller" "$(cst)" ", ProfileInstaller"
+eq "profman not executable: not run" "$(cat "$T/profman.log" 2>/dev/null)" ""
+
+# The fallback's own check stays: ProfileInstaller writes nothing and no reference is left: skipped.
+touch "$T/pi-writes-nothing"
+prun 31
+eq "ProfileInstaller writes nothing: skipped, with its result" "$(cst)" "skipped: no profile (ProfileInstaller result=1)"
+eq "ProfileInstaller writes nothing: no compile" "$(cat "$T/cmd.log" 2>/dev/null)" ""
+rm -f "$T/pi-writes-nothing"
+
+# The longest statuses (a 10-digit versionCode, the longer name) still fit a property's 91 bytes uncut.
+echo 2147483646 > "$T/pm/com.example.panel"
+prun 31
+has "a 10-digit versionCode: the running status whole" "$(grep '^sys.glassworks.compile.status=running' "$T/setprop.log")" "versionCode 2147483647, 878 MB available, ProfileInstaller"
+has "a 10-digit versionCode: the ok status whole" "$(cst)" "versionCode 2147483647, "
+has "...ending with the profile's source" "$(cst)" ", ProfileInstaller"
+rm -rf "$T"
+
 # --- 3. glassworks_firstboot.sh ------------------------------------------------------------------
 fresh
 write_frame_conf 0 "$T/old/.firstboot-done" 0 0
