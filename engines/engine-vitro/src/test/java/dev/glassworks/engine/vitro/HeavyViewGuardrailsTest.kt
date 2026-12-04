@@ -76,6 +76,11 @@ class HeavyViewGuardrailsTest {
             vv.postSlice = { task, _ -> queued += task; { queued.remove(task); Unit } }
         }
         activity.setContentView(vv)
+        // A window's first traversal can measure its views twice before it lays them out (ViewRootImpl.performTraversals:
+        // measureHierarchy, then again when it applies the window's insets in the same pass, as here), so a card in it then
+        // counts twice. A panel opens a view long after that (VitroView.setDashboard waits on Home Assistant's config), as
+        // Clarity opens heavy: the window traverses once, empty, before the dashboard.
+        idle()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(resource("clarity-lovelace.json"))), "heavy")
         idle()
         layOut(vv)
@@ -109,8 +114,8 @@ class HeavyViewGuardrailsTest {
         assertTrue("built in chunks", chunks > 10)
     }
 
-    // The heavy view's cards are measured no more often than they are now, a ratchet: lower [MEASURES] when a card stops
-    // measuring twice (a tile's exact info boxes, 2026-12-03), never raise it to let a parity fix through.
+    // The heavy view's cards are measured no more often than they are now, a ratchet: each card once, but for one
+    // picture-entity. Lower [MEASURES] when that one stops measuring twice; never raise it to let a parity fix through.
     @Test
     fun theCardsAreMeasuredNoMoreThanBefore() {
         val vv = heavy(chunked = false)
@@ -146,11 +151,11 @@ class HeavyViewGuardrailsTest {
         const val NOW = 1_794_500_000_000L
 
         /**
-         * Every card's measures on a one-pass build of heavy, 2026-12-03: 154 for 122 cards. Once: 36 tiles, 19 entities,
-         * 14 sensors, 11 pictures, 8 history graphs, 4 glances. Twice: 14 tiles, 7 entities, 3 picture-entities, 2
-         * sensors, 2 pictures, the clock. One picture-entity 4 times.
+         * Every card's measures on a one-pass build of heavy in a window past its first traversal, 2026-12-04: 123 for
+         * 122 cards. Every card once except one picture-entity, twice. (154 before the window traversed first: its first
+         * traversal measured the 30 cards it held twice.)
          */
-        const val MEASURES = 154
+        const val MEASURES = 123
 
         /** The heavy view's cards, every one built ([MEASURES]'s count). */
         const val CARDS = 122
