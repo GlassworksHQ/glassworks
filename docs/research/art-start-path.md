@@ -498,3 +498,25 @@ Two edges are known and left out of this change, which stays what the panel prov
 - A newer update that is refused before its install starts leaves the compile status at `skipped: a newer update was
   requested` until the next update. Diagnostics only; the fix goes with the next root-side change that gets a panel
   run (#1201).
+
+### On the Shelly Wall Display XL (Android 11, 2026-12-03)
+
+The XL first shipped without the compile (`COMPILE_AFTER_UPDATE=0`) because the compile had only run on the S1's
+Android 10. That changed once Clarity showed how much an uncompiled app costs: on 2026-12-03 an uncompiled S1 build drew
+heavy in 539 ms where a compiled one took 281. So the steps were run by hand on an XL, over adb shell, to see whether
+Android 11 behaves the same. Root wasn't available: the XL's `su` is Magisk's, with no grant for the shell.
+
+| What | Result (2026-12-03, **verified** unless noted) |
+|---|---|
+| The ProfileInstaller broadcast | `Broadcast completed: result=1` (installed) |
+| `cmd package compile -m speed-profile -f dev.glassworks.shelly_xl` | `Success` in 29–33 s, at full priority on all cores, with the app in front throughout; dexopt then reads `arm64: speed-profile` |
+| `bg_dex2oat`'s scan, run without the root-only writes | found installd's `dex2oat32` (2 threads) in 28 of 29 one-second scans. Android 11's APK paths (`/data/app/~~…==/dev.glassworks.shelly_xl-…==/base.apk`) still match `*"/$PKG-"*`, and the `dex2oat*` name check covers `dex2oat32` |
+| Background groups | present, unlike on the S1: `/dev/cpuset/background/cpus` is `0-2` (3 of the 4 A55 cores; `foreground` and `top-app` are `0-3`), `/dev/stune/background/schedtune.boost` is `0` |
+| Memory | 1.19 GB available of 2.0 GB, well over the 300 MB the service waits for |
+| The root-only writes (cgroup `tasks`, `renice`, `ionice`) and a full update through the service | **untested**: they need root, or a frame bundle carrying the service |
+
+On the XL, the service therefore moves dex2oat onto 3 cores at nice 19, where the S1 only nices it. Expect the compile
+to take longer than the 29–33 s above while a dashboard is busy. Before an XL frame bundle with the compile ships, time
+one compile through the service with a camera dashboard on screen. `cmd package compile` holds PackageManager's install
+lock for the whole compile (read from AOSP, untested on the XL), so a starved compile would also hold up the next
+install.
