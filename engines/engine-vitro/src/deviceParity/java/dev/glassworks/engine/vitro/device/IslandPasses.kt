@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+/**
+ * The island wait's bookkeeping, pass by pass (DeviceParityRun's `waitForIslands` feeds it each pass's screenshot and
+ * page reports). It says how many islands are in and, when the wait ends, what it knew of each page ([facts]): which
+ * pages draw nothing ([IslandMiss.WaitFacts.drawsNothing]), which were done, and which ever drew. Pure, so the JVM tests
+ * drive it as the wait does.
+ */
+internal class IslandPasses(
+    /** How long a page must be done while its island stays one flat fill to count as drawing nothing (5 s in the run). */
+    private val emptyMs: Long,
+) {
+    /**
+     * One island slot in a pass: [page] its first island page id (null for a slot with no page), [undrawn] whether its
+     * inside is one flat fill or only partly composited, [partial] the latter, and [done] whether every page of it
+     * reported it is done with its card.
+     */
+    data class Island(val page: String?, val undrawn: Boolean, val partial: Boolean, val done: Boolean)
+
+    /** When each page was first done, in the current run of passes it stayed done. */
+    private val doneSince = HashMap<String, Long>()
+
+    /** When each page's island first showed more than a flat fill. */
+    private val drawnAt = HashMap<String, Long>()
+
+    private var last: List<Island> = emptyList()
+    private var lastAt = 0L
+
+    /** The longest an island stood drawn before its page was done (its icons still loading), ms. */
+    var drawnBeforeDone = 0L
+        private set
+
+    /** Takes one pass at [now] and returns how many of its [islands] are in ([shown]). */
+    fun pass(islands: List<Island>, now: Long): Int {
+        val doneIds = islands.filter { it.done }.mapNotNull { it.page }.toSet()
+        doneSince.keys.retainAll(doneIds)
+        for (id in doneIds) doneSince.getOrPut(id) {
+            drawnAt[id]?.let { drawnBeforeDone = maxOf(drawnBeforeDone, now - it) }
+            now
+        }
+        for (i in islands) if (!i.undrawn && i.page != null) drawnAt.getOrPut(i.page) { now }
+        last = islands
+        lastAt = now
+        return islands.count { shown(it, now) }
+    }
+
+    /** Whether [island] is in at [now]: drawn, or one flat fill (never partly composited) whose page has been done a while. */
+    fun shown(island: Island, now: Long): Boolean = !island.undrawn || !island.partial && emptyDone(island.page, now)
+
+    private fun emptyDone(page: String?, now: Long): Boolean = page != null && doneSince[page]?.let { now - it >= emptyMs } == true
+
+    /**
+     * What the wait knew of the pages at its last pass. A page draws nothing only when its island was one flat fill
+     * (not partly composited) on that pass, had been done for [emptyMs] by then, and never drew in any pass: an island
+     * that drew and then went flat lost its surface (a page left inactive, #1486), and is no card that draws nothing.
+     * [reported] is whether any island page reported at all.
+     */
+    fun facts(reported: Boolean): IslandMiss.WaitFacts = IslandMiss.WaitFacts(
+        drawsNothing = last.filter { it.undrawn && !it.partial && it.page != null && it.page !in drawnAt && emptyDone(it.page, lastAt) }
+            .mapNotNull { it.page }.toSet(),
+        done = last.filter { it.done }.mapNotNull { it.page }.toSet(),
+        drawn = drawnAt.keys.toSet(),
+        reported = reported,
+    )
+}

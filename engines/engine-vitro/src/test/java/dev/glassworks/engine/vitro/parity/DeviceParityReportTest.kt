@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.parity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.Rect
 import dev.glassworks.engine.vitro.device.IslandMiss
 import dev.glassworks.testing.RepoFiles
@@ -373,19 +372,12 @@ class DeviceParityReportTest {
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
-                // An island of the card that never drew (DeviceParityRun's `undrawnIslands`, slot indices): one the
-                // emulator never put on the screen (`missedIslands`) leaves the card uncompared; one whose page draws
-                // nothing where HA's card shows more leaves it unsettled (IslandMiss, #1442).
-                val islands = islandOutcome(vit, wIdx, vIdx) { wi, vi, inset ->
-                    // One flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its
-                    // empty pill): the island drew what HA draws, so its capture is the card's look.
-                    sameFlatFill(flatFill(wpx, wb.width, wb.height, webPx(ws[wi]), inset), flatFill(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)) ||
-                        // Black to its bottom on both sides (#1442's test, IslandComposite): HA's card is that black
-                        // too, so the island drew it, and its capture is judged.
-                        blackBottom(wpx, wb.width, wb.height, webPx(ws[wi]), inset) && blackBottom(vpx, vb.width, vb.height, vitroPx(vs[vi]), inset)
-                }
+                // An island of the card that wasn't drawn (DeviceParityRun's `undrawnIslands`, slot indices): one that was
+                // missed at the capture (`missedIslands`) leaves the card uncompared; one whose page draws nothing where
+                // HA's card shows more leaves it unsettled (IslandMiss, #1442).
+                val islands = islandOutcome(vit, wIdx, vIdx, Capture(wpx, wb.width, wb.height) { webPx(ws[it]) }, Capture(vpx, vb.width, vb.height) { vitroPx(vs[it]) })
                 if (islands == IslandMiss.Outcome.MISSED) {
-                    cards += card(null, image, notes, islandMissError(vit, batch))
+                    cards += card(null, image, notes, islandMissError(vit, batch, vIdx))
                     continue
                 }
                 // A card still changing between the last two screenshots on either side (DeviceParityRun's `moving`, slot
@@ -484,8 +476,6 @@ class DeviceParityReportTest {
         return "the masonry columns differ: the web's cards sit in columns ${web.joinToString(",")}, Vitro's in ${vitro.joinToString(",")}"
     }
 
-    /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
-
     /** Case [id]'s `masks`, each [x, y, w, h] in CSS px from its slot (a negative x from the slot's right edge). */
     private fun caseMasks(id: String): List<DoubleArray> = caseJson(id)?.optJSONArray("masks")?.let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }.map { o -> doubleArrayOf(o.getDouble("x"), o.getDouble("y"), o.getDouble("w"), o.getDouble("h")) }
@@ -498,26 +488,7 @@ class DeviceParityReportTest {
 
     private fun caseJson(id: String): JSONObject? = File(corpus, "corpus/$id.json").takeIf { it.isFile }?.let { JSONObject(it.readText()) }
 
-    /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
-    private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
-        val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
-        if (rw <= 0 || rh <= 0) return null
-        val x0 = x.coerceIn(0, w - 1); val y0 = y.coerceIn(0, h - 1)
-        val x1 = (x + rw).coerceIn(x0 + 1, w); val y1 = (y + rh).coerceIn(y0 + 1, h)
-        val first = px[y0 * w + x0]
-        for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (!near(px[yy * w + xx], first)) return null
-        return first
-    }
-
-    private fun sameFlatFill(a: Int?, b: Int?): Boolean = a != null && b != null && near(a, b)
-
-    /** Whether a slot's inside ([r] less [inset]) is pure black over its bottom [inset] rows or more (DeviceParityRun's `partlyComposited`). */
-    private fun blackBottom(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Boolean =
-        dev.glassworks.engine.vitro.device.IslandComposite.partlyComposited(px, w, h, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset)
-
-    private fun near(a: Int, b: Int): Boolean =
-        abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b)) <= 24
-
+    /** Cards HA's masonry views left away from where their settled sizes put them, in the web dump (lib/devicepage.mjs). */
     private fun masonryOff(dump: JSONObject): Int = dump.optJSONArray("masonry")?.let { a -> (0 until a.length()).sumOf { a.optJSONObject(it)?.optInt("differs") ?: 0 } } ?: 0
 
     /** Each run's weight and width ratios over [pairs], each side's profile from its own screenshot. */
@@ -777,12 +748,29 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /** One side's capture: its pixels, [w] x [h], and each slot's rect in them ([rect]: x, y, w, h in screen px). */
+        class Capture(val px: IntArray, val w: Int, val h: Int, val rect: (slot: Int) -> IntArray)
+
         /**
          * What [vIdx]'s islands make of their card ([IslandMiss.outcome]), from Vitro's result [vit]: its `undrawnIslands`
-         * (inside one flat fill or only partly composited at the capture) and `missedIslands` (of those, the ones the
-         * emulator never put on the screen). [drewLikeHa] says whether the web's card a slot pairs with shows the same.
+         * (inside one flat fill or only partly composited at the capture) and `missedIslands` (of those, the ones that
+         * weren't drawn at the capture). An undrawn island is judged when the web's card it pairs with shows the same
+         * ([drewLikeHa], from the two captures [web] and [vitro]).
          */
-        internal fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
+        internal fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, web: Capture, vitro: Capture): IslandMiss.Outcome =
+            islandOutcome(vit, wIdx, vIdx) { wi, vi, inset -> drewLikeHa(web, web.rect(wi), vitro, vitro.rect(vi), inset) }
+
+        /**
+         * Whether an undrawn island at [vr] in [vitro] shows what HA's card at [wr] in [web] does, inside the [inset]. One
+         * flat fill where HA's card shows the same one (a Bubble Card with nothing in it but its empty pill): the island
+         * drew what HA draws, so its capture is the card's look. Or black to its bottom on both sides (#1442's test,
+         * IslandComposite): HA's card is that black too, so the island drew it, and its capture is judged.
+         */
+        internal fun drewLikeHa(web: Capture, wr: IntArray, vitro: Capture, vr: IntArray, inset: Int): Boolean =
+            sameFlatFill(flatFill(web.px, web.w, web.h, wr, inset), flatFill(vitro.px, vitro.w, vitro.h, vr, inset)) ||
+                blackBottom(web.px, web.w, web.h, wr, inset) && blackBottom(vitro.px, vitro.w, vitro.h, vr, inset)
+
+        private fun islandOutcome(vit: JSONObject, wIdx: List<Int>, vIdx: List<Int>, drewLikeHa: (wi: Int, vi: Int, inset: Int) -> Boolean): IslandMiss.Outcome {
             fun ints(key: String) = vit.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() }.orEmpty()
             val undrawn = ints("undrawnIslands")
             if (undrawn.isEmpty()) return IslandMiss.Outcome.DRAWN
@@ -790,13 +778,42 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             return IslandMiss.outcome(undrawn, ints("missedIslands"), wIdx, vIdx) { wi, vi -> drewLikeHa(wi, vi, inset) }
         }
 
-        /** Why a card with a missed island couldn't be compared: the island wait's count from [vit], and whether [batch] was drawn twice. */
-        fun islandMissError(vit: JSONObject, batch: JSONObject): String {
+        /**
+         * Why a card with a missed island couldn't be compared: why each of its slots [vIdx] that was missed wasn't drawn
+         * (DeviceParityRun's `missedWhy`), the island wait's count from [vit], and whether [batch] was drawn a second time
+         * (for any reason). The cause is the run's best guess: an emulator miss and a page that never finishes look alike.
+         */
+        fun islandMissError(vit: JSONObject, batch: JSONObject, vIdx: List<Int>): String {
+            val missed = vit.optJSONArray("missedIslands")
+            val why = vit.optJSONArray("missedWhy")
+            val whys = (0 until (missed?.length() ?: 0)).filter { missed!!.getInt(it) in vIdx }.mapNotNull { why?.optString(it)?.takeIf { w -> w.isNotEmpty() } }.distinct()
             val w = vit.optJSONObject("islands")
-            return "couldn't be compared: an island of it never drew on the emulator" +
-                (w?.let { " (the screen's islands: ${it.optInt("drawn")} of ${it.optInt("total")} drawn when the ${it.optLong("ms") / 1000} s wait ended, ${it.optString("outcome")})" } ?: "") +
-                (if (batch.optString("redrawn") == "islands") ", on the screen's second draw too" else "")
+            return "couldn't be compared: an island of it wasn't drawn at the capture" +
+                (if (whys.isNotEmpty()) " (${whys.joinToString("; ")})" else "") +
+                (w?.let { "; the screen's islands: ${it.optInt("drawn")} of ${it.optInt("total")} drawn when the ${it.optLong("ms") / 1000} s wait ended, ${it.optString("outcome")}" } ?: "") +
+                (if (batch.optString("redrawn").isNotEmpty()) ", on the screen's second draw too" else "")
         }
+
+        /** The one color a slot's inside ([r] less [inset] on every side) is filled with, or null when it holds more (DeviceParityRun's `flat`). */
+        private fun flatFill(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Int? {
+            val x = r[0] + inset; val y = r[1] + inset; val rw = r[2] - 2 * inset; val rh = r[3] - 2 * inset
+            if (rw <= 0 || rh <= 0) return null
+            val x0 = x.coerceIn(0, w - 1); val y0 = y.coerceIn(0, h - 1)
+            val x1 = (x + rw).coerceIn(x0 + 1, w); val y1 = (y + rh).coerceIn(y0 + 1, h)
+            val first = px[y0 * w + x0]
+            for (yy in y0 until y1 step 3) for (xx in x0 until x1 step 3) if (!near(px[yy * w + xx], first)) return null
+            return first
+        }
+
+        private fun sameFlatFill(a: Int?, b: Int?): Boolean = a != null && b != null && near(a, b)
+
+        /** Whether a slot's inside ([r] less [inset]) is pure black over its bottom [inset] rows or more (DeviceParityRun's `partlyComposited`). */
+        private fun blackBottom(px: IntArray, w: Int, h: Int, r: IntArray, inset: Int): Boolean =
+            dev.glassworks.engine.vitro.device.IslandComposite.partlyComposited(px, w, h, r[0] + inset, r[1] + inset, r[2] - 2 * inset, r[3] - 2 * inset, inset)
+
+        /** Within 24 levels over the three channels (`Color.red` and so on as bit masks, so plain JVM tests run it). */
+        private fun near(a: Int, b: Int): Boolean =
+            abs((a shr 16 and 0xff) - (b shr 16 and 0xff)) + abs((a shr 8 and 0xff) - (b shr 8 and 0xff)) + abs((a and 0xff) - (b and 0xff)) <= 24
 
         /** How far past a gate a card the known list doesn't hold must be to fail the run ([Gates.checks]). */
         const val CLEAR_MARGIN = 1.3
