@@ -159,6 +159,7 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
     viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it) }
     overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it) }
     builtScripts.remove(index)
+    builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
 }
 
@@ -171,6 +172,7 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
     builtScripts.clear()
+    builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()
 }

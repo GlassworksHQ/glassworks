@@ -441,12 +441,14 @@ internal fun VitroView.wrapConditions(
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
     fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
-    var unsubs = subscribe()
+    // Listening starts on attach, not here: a card made and dropped before it's attached (a chunk a re-entrant
+    // render cut short, [runSlice]) never detaches, so a listener taken now would keep it, and its tree, for good.
+    var unsubs = emptyList<() -> Unit>()
     // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
     val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
-    view.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+    object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again, and catch up with what changed meanwhile.
+            // Attached (or back after a detach): listen, and catch up with what changed since the check above.
             if (unsubs.isEmpty() && refs.isNotEmpty()) {
                 unsubs = subscribe()
                 if (!ticks) update()
@@ -464,7 +466,11 @@ internal fun VitroView.wrapConditions(
             v.animate().cancel()
             shown?.let { snapVisibility(v, it) }
         }
-    })
+    }.let { l ->
+        view.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (view.isAttachedToWindow) l.onViewAttachedToWindow(view)
+    }
     return view
 }
 

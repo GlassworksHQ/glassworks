@@ -397,6 +397,48 @@ class ActionGesturesTest {
         assertNotNull(ActionConfig.doubleTap(JSONObject("""{"double_tap_action": {}}""")))
     }
 
+    // ---- A card that turns into HA's error card mid-press ([ActionGestures.clear]) runs nothing it was timing
+
+    @Test
+    fun aClearedHandlerEndsTheHoldItWasTiming() {
+        var haptics = 0
+        val v = object : View(activity) {
+            override fun performHapticFeedback(feedbackConstant: Int): Boolean {
+                haptics++
+                return true
+            }
+        }.apply { isClickable = true }
+        activity.setContentView(FrameLayout(activity).apply { addView(v, FrameLayout.LayoutParams(100, 100)) }, ViewGroup.LayoutParams(200, 200))
+        ActionGestures.bindHold(v) { events += "hold" }
+        v.isLongClickable = true
+        looper.idle()
+        touch(v, MotionEvent.ACTION_DOWN)
+        after(100)
+        ActionGestures.clear(v)
+        after(ActionGestures.HOLD_MS * 2)
+        assertEquals("no long-press haptic for a press the card no longer takes", 0, haptics)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun aClearedHandlerDropsBubblesTapWaitingForASecondOne() {
+        val v = target(doubleTap = true, style = ActionGestures.Style.BUBBLE)
+        tap(v)
+        ActionGestures.clear(v)
+        after(1000)
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun clearingACardDropsTheTapItsRowLeftInTheSharedWindow() {
+        // The row's tap waits for a second one; the card around it fails meanwhile.
+        val row = target(doubleTap = true)
+        tap(row)
+        ActionGestures.clear(row.parent as View)
+        after(1000)
+        assertEquals(emptyList<String>(), events)
+    }
+
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 

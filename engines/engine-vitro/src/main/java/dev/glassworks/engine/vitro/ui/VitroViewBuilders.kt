@@ -160,26 +160,36 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
         if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), badgeIconColor(theme, s))
     }
-    render(store[eid])
+    var rendered = store[eid]
+    render(rendered)
     val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
     pill.setOnClickListener { ctx.performAction(tap, eid) }
     pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
     pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
-    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { render(store[eid]) } }
-    var unsub: (() -> Unit)? = subscribe()
-    pill.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { rendered = store[eid]; render(rendered) } }
+    // Listening starts on attach ([wrapConditions] says why): a pill dropped before it's attached keeps no listener.
+    var unsub: (() -> Unit)? = null
+    object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again, and show what changed meanwhile.
+            // Attached (or back after a detach): listen, and show what changed since it last drew, if anything did.
             if (unsub == null) {
                 unsub = subscribe()
-                render(store[eid])
+                val now = store[eid]
+                if (now !== rendered) {
+                    rendered = now
+                    render(now)
+                }
             }
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsub?.invoke()
             unsub = null
         }
-    })
+    }.let { l ->
+        pill.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
+    }
     return pill
 }
 
@@ -363,10 +373,11 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
         slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1, full)
     }
     fun subscribe() = store.subscribe(eid) { _ -> post { update() } }
-    var unsub: (() -> Unit)? = subscribe()
-    slot.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+    // Listening starts on attach ([wrapConditions] says why): a slot dropped before it's attached keeps no listener.
+    var unsub: (() -> Unit)? = null
+    object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again, and take the rows of what changed meanwhile.
+            // Attached (or back after a detach): listen, and take the rows of what changed since it was built.
             if (unsub == null) {
                 unsub = subscribe()
                 update()
@@ -376,7 +387,11 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
             unsub?.invoke()
             unsub = null
         }
-    })
+    }.let { l ->
+        slot.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (slot.isAttachedToWindow) l.onViewAttachedToWindow(slot)
+    }
 }
 
 /**
