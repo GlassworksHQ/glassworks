@@ -366,6 +366,14 @@ class VitroPerfLeversTest {
         }
     }
 
+    // The big-card tier's budget stays under half of HWUI's GPU cache at the S1's 1440 x 720, as the every-card tier's
+    // does: at 36 MB of layers (#960) the S1's cache filled and Skia purged its path masks.
+    @Test
+    fun theBigCardBudgetIs16MbUnderHalfTheS1sGpuCache() {
+        assertEquals(16L * 1024 * 1024, VitroView.BIG_LAYER_BUDGET_BYTES)
+        assertTrue(VitroView.BIG_LAYER_BUDGET_BYTES < 1440L * 720 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2)
+    }
+
     @Test
     fun aLayerCountsAtTheSizeSkiaAllocatesIt() {
         assertEquals(512L * 512 * 4, VitroView.layerBytes(348, 314))
