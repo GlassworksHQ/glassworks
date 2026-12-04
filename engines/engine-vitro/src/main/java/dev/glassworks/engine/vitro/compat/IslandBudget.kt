@@ -16,7 +16,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
  * Every island is a browser page of its own, loading every Lovelace resource of the dashboard: about 24 MiB of PSS for
  * a blank one on the tablet, more with what its scripts parse. A view with 20 custom cards would be 20 of those on a
  * 2 GB panel, and past a few, one session of HA's frontend that draws the whole view costs less. A view over the
- * budget goes there ([WebFallback] reasons, through [dev.glassworks.engine.vitro.ui.VitroView.fallbackReason]), as a
+ * budget goes there ([WebFallback] reasons, through [dev.glassworks.engine.vitro.ui.fallbackReason]), as a
  * view with a card Vitro can't draw does. The count is [islandCount]: what the view's build opens, not what's on screen.
  */
 object IslandBudget {
