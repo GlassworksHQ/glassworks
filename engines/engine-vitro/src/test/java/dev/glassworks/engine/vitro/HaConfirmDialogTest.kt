@@ -215,6 +215,50 @@ class HaConfirmDialogTest {
         assertEquals("nothing asked again", asked, ws.size)
     }
 
+    /** One perform-action confirmation, closed with Cancel; its text. */
+    private fun askLight(): String {
+        act(lightAction, null)
+        val text = shown().textView.text.toString()
+        shown().dismissButton.performClick()
+        idle(400)
+        return text
+    }
+
+    private fun servicesAsked() = ws.count { it.optString("type") == "get_services" }
+
+    @Test
+    fun signingOutForgetsTheNamesRead() {
+        wsAnswer = lightServices
+        assertEquals("Are you sure you want to run action 'Light: Turn on'?", askLight())
+        // Signed out (Vitro's onAuthRequired): what that sign-in read goes, and is read again next time.
+        HaConfirmDialog.ServiceNames.forget(FakeHaServer.BASE)
+        wsAnswer = { null }
+        assertEquals("Are you sure you want to run action 'Perform action'?", askLight())
+        assertEquals("read again", 2, servicesAsked())
+    }
+
+    @Test
+    fun anotherHomeAssistantVersionReadsTheNamesAgain() {
+        HaConfirmDialog.ServiceNames.noteVersion(FakeHaServer.BASE, "2026.11.0")
+        wsAnswer = lightServices
+        askLight()
+        // A reconnect to the same version keeps them.
+        HaConfirmDialog.ServiceNames.noteVersion(FakeHaServer.BASE, "2026.11.0")
+        askLight()
+        assertEquals(1, servicesAsked())
+        // Upgraded (or another Home Assistant at the same address): read again, with what it says now.
+        HaConfirmDialog.ServiceNames.noteVersion(FakeHaServer.BASE, "2026.12.0")
+        wsAnswer = { msg ->
+            if (msg.optString("category") == "services") {
+                JSONObject().put("resources", JSONObject().put("component.light.services.turn_on.name", "Switch on"))
+            } else {
+                lightServices(msg)
+            }
+        }
+        assertEquals("Are you sure you want to run action 'Light: Switch on'?", askLight())
+        assertEquals(2, servicesAsked())
+    }
+
     @Test
     fun theDialogsWordsAreBuiltInForAFirstStart() {
         // HA's English for every key the dialog reads, so it never asks in blanks before HA's files are read.

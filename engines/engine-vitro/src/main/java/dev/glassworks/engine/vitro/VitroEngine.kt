@@ -1066,6 +1066,8 @@ class VitroEngine(
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
             if (origin != currentOrigin) {
                 if (currentOrigin != null) vitroView.resetForServer()
+                // The service names the last Home Assistant's confirmations read are its own.
+                currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
                 // Nothing of the previous Home Assistant carries over: not its token, entity states or images. Its
                 // client closes first: once close() returns it writes nothing more, so the clear below sticks.
                 client?.close()
@@ -1087,7 +1089,7 @@ class VitroEngine(
             val generation = retireClient()
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
-            val listener = WsListener(generation)
+            val listener = WsListener(generation, origin)
             val wsClient = HaDashboardClient(
                 haBase = origin,
                 tokenProvider = { force, done ->
@@ -1521,7 +1523,7 @@ class VitroEngine(
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
-        private inner class WsListener(private val generation: Int) : HaDashboardClient.Listener {
+        private inner class WsListener(private val generation: Int, private val origin: String) : HaDashboardClient.Listener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1559,6 +1561,9 @@ class VitroEngine(
 
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
+                // Another version (an upgrade, or another Home Assistant at the same address): the service names a
+                // confirmation keeps are read again, as HA's frontend reads them on its new page.
+                dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.noteVersion(origin, haVersion)
                 // The islands' hass.connection is ready again: their subscriptions start over on this connection.
                 connectionIs(true, generation)
                 post {
@@ -1584,6 +1589,8 @@ class VitroEngine(
                     // That client's reader has stopped: the load after sign-in starts a new one instead of reusing it.
                     // Images fetched with the rejected sign-in go too.
                     VitroCardContext.clearImageCache()
+                    // Nor the service names its confirmations read: the next sign-in reads them again.
+                    dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
                     retireClient()
                     // Nor does the page keep that session's registries for its islands: the next client's feed brings them.
                     detachRegistries()

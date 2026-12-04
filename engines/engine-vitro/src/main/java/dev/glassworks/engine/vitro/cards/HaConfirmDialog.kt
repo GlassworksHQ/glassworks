@@ -330,10 +330,31 @@ internal object HaConfirmDialog {
 
             private val byServer = java.util.concurrent.ConcurrentHashMap<String, ServiceNames>()
 
+            /** The Home Assistant version each server's names were read under ([noteVersion]). */
+            private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
+
             fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
 
+            /** Forgets what [haBase]'s confirmations read: signed out, or the panel moved to another Home Assistant. */
+            fun forget(haBase: String) {
+                byServer.remove(haBase)
+                versions.remove(haBase)
+            }
+
+            /**
+             * A connection to [haBase] reports Home Assistant [version] (any thread): names read under another version
+             * (an upgrade, or another Home Assistant at the same address) are forgotten, and read again when asked.
+             */
+            fun noteVersion(haBase: String, version: String) {
+                val before = versions.put(haBase, version)
+                if (before != null && before != version) byServer.remove(haBase)
+            }
+
             /** Forgets every server's (tests). */
-            internal fun reset() = byServer.clear()
+            internal fun reset() {
+                byServer.clear()
+                versions.clear()
+            }
         }
     }
 }
