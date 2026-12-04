@@ -7,117 +7,92 @@ draft: true
 ---
 
 <!--
-Draft. Planned for Week 2 (after Glassworks 1.0 and Introducing Clarity are both live).
-Update any bracketed launch-week text or new community frames before setting `draft: false`.
+Draft. Planned for after Vitro & Shelly XL (target early Jan 2027).
+Update any bracketed launch-week text, Vitro comparison notes, or new frames before setting `draft: false`.
 -->
 
-[Since sharing [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0) and [Clarity](https://www.glassworks.dev/blog/clarity), two questions have come up over and over:]
+When you look at a Home Assistant wall panel app from the outside, most of the stack feels invisible. You mount a screen, open your dashboard, and assume it works more or less like every other kiosk app.
 
-1. **For Home Assistant users:** *"Why should I use Glassworks over Fully Kiosk, Kiosk Satellite, the Companion App, or ESPHome LVGL, and when shouldn't I?"*
-2. **For hardware hackers, image maintainers, and makers:** *"If I'm bringing up a new wall switch, smart mirror, or custom display, why should I build on Glassworks instead of shipping my own app or bare ROM?"*
+Under the hood, Glassworks makes two deliberate bets, one for people running panels at home and one for people building or hacking on wall hardware:
 
-Those are both fair questions, and answering them honestly is the clearest way to explain what Glassworks is trying to be (and what it isn't).
+1. **For Home Assistant users:** when does Glassworks actually make sense over Fully Kiosk, Kiosk Satellite, the Companion App, or ESPHome LVGL, and when should you pick one of those instead?
+2. **For hardware hackers, ROM maintainers, and makers:** why build a new wall switch or smart display on Glassworks instead of shipping your own app or bare ROM?
 
-## Why use Glassworks
+Laying both out honestly is the clearest way to explain what Glassworks is trying to be (and what it isn't).
 
-- **Your own Home Assistant dashboard, zero HA plugins.** Glassworks renders the dashboard you already built full screen and joins Home Assistant as a single native ESPHome device. Nothing to install from HACS, no cloud service, and no account with us.
-- **True open source (MPL-2.0 core + MIT libraries).** You can inspect, fork, port new devices, ship commercial hardware on top of it, or drop our standalone MIT protocol libraries into your own project without worrying about paywalls or non-commercial restrictions.
-- **Built for real wall hardware, not just modern tablets.** [Kiln](https://kiln.glassworks.dev) unlocks and flashes supported hardware straight from Chrome or Edge over USB, backs up stock firmware first where the bootloader allows it, and bundles a modern GeckoView web engine so older panels (whose stock WebView can't load Home Assistant) still work.
-- **Modular hardware features that stay out of your way.** Local Assist wake word and timers, Sendspin synced multi-room audio, built-in Zigbee/Thread radio modes, lighting-invariant camera presence, Bluetooth proxy, and rich notifications are all modular panes. Optional ones stay off until you turn them on so they never burn RAM or CPU.
-- **Honest performance expectations.** Measured frames publish a public [Clarity](../../../docs/clarity.md) grade (A+ to E) on the real Home Assistant frontend, and unmeasured ones show clearly as pending, so you know what a panel can handle before you buy or mount it.
-- **One shared stack for new devices.** If you're porting a new panel or maintaining a community ROM, you write only the thin device layer instead of rebuilding onboarding, ESPHome, updates, and a WebUSB flasher from scratch.
-
-## Why not to use Glassworks
-
-Glassworks is opinionated on purpose ([docs/principles.md](../../../docs/principles.md)), which means there are plenty of cases where another tool is a better fit:
-
-- **You're using an ESP32 or microcontroller screen.** If you want instant boot, ultra-low power, and hand-crafted widgets on a small embedded display, use **ESPHome LVGL** or **OpenHASP**. Glassworks is for Android screens running the full Home Assistant web frontend.
-- **You just want a quick dashboard on an everyday tablet.** If you don't need kiosk lockdown, local Assist wake word, Sendspin audio, or native ESPHome sensors, the official **Home Assistant Companion App** is simpler and already on the Play Store.
-- **You want built-in photo-frame screensavers, view cycling, or tablet-to-tablet intercom today.** Glassworks intentionally keeps Core focused on hardware and Home Assistant rather than duplicating those features inside the base app (in **1.2**, [Shards](https://github.com/GlassworksHQ/glassworks/issues/940) will add an opt-in plugin SDK for community screensavers, photo frames, and intercom without bloating Core). If you want all of those baked into one Android tablet app today, **Kiosk Satellite** or **Fully Kiosk Browser** may fit you better.
-- **You're running iPads (iOS) or Raspberry Pi / Linux touchscreens.** Glassworks targets Android-based wall panels, mirrors, and tablets today.
-- **You want to keep vendor apps and cloud features on locked wall hardware.** On devices like the Aqara S1 Plus or lululemon Studio Mirror, Glassworks replaces the vendor experience. On the S1 Plus, Kiln backs up stock partitions before writing so you can restore stock Aqara firmware anytime. On supported Qualcomm Mirrors (stock 1.x), Kiln offers both the community Lemon Glass Panes image (which replaces stock firmware, with rollback to plain Lemon Glass Panes) and an experimental **stock-in-place** path that keeps lululemon's stock firmware intact and saves a byte-exact restore point back to a stock factory reset.
-
-## How Glassworks compares to the alternatives
+## How Glassworks compares
 
 | Option | Best when you want… | Where Glassworks is different |
 |---|---|---|
-| **Home Assistant Companion App** | The simplest possible setup on a regular Android tablet or phone | No kiosk lockdown, no local Assist wake word, no Sendspin multi-room audio, no built-in Zigbee/Thread radio modes, and no browser ROM installer for locked wall hardware. |
-| **Fully Kiosk Browser** | A battle-tested web wrapper on an everyday Android tablet | Closed source, with per-device paid licenses for features like motion detection and remote admin. Relies on the device's system WebView (which breaks on older panels) and doesn't act as a native ESPHome voice/radio/Sendspin device. |
-| **Kiosk Satellite** | A feature-packed Android app with built-in photo-frame screensavers, view rotation, and tablet-to-tablet intercom | Kiosk Satellite is a great all-in-one Android app, but it's **source-available (`CC BY-NC-ND 4.0`)** (you can't fork it, ship modified builds, or bundle it on hardware) and it only runs on already-unlocked Android devices. Glassworks is **true open source (MPL-2.0 core + MIT libraries)**, includes a **WebUSB browser installer (Kiln)** for locked vendor hardware, bundles its own modern web engine for old Android panels, exposes hardware radios and wall-base relays, and stays strictly native ESPHome with nothing to install in Home Assistant. |
-| **ESPHome LVGL / OpenHASP** | Tiny ESP32 microcontroller displays with instant boot and ultra-low power | You have to design and maintain a separate UI in YAML/JSON instead of using your existing Home Assistant dashboard. Glassworks targets Android screens where you want your real HA dashboard full screen. |
-| **Rolling your own ROM or kiosk app** | Complete custom control for a one-off hardware hack | Every device ends up rebuilding Wi-Fi setup, ESPHome integration, OTA updates, camera presence, voice, and an installer, spreading maintenance across a dozen small repos. |
+| **HA Companion App** | Quickest setup on an everyday tablet or phone | No kiosk lockdown, local Assist wake word, Sendspin multi-room audio, Zigbee/Thread radio modes, or browser flasher for locked wall hardware. |
+| **Fully Kiosk Browser** | Battle-tested web wrapper on a modern Android tablet | Closed source with per-device paid licenses. Relies on the device's system WebView (which breaks on older panels) and doesn't act as a native ESPHome voice/radio/Sendspin device. |
+| **Kiosk Satellite** | All-in-one Android tablet app with built-in photo screensavers, view cycling, and intercom today | Source-available (`CC BY-NC-ND 4.0`, can't be forked or bundled on hardware) and targets already-unlocked Android devices. Glassworks is **true open source (MPL-2.0 core + MIT libraries)**, includes **Kiln** for locked vendor hardware, bundles its own engine, exposes hardware radios and relays, and stays strictly native ESPHome with zero HA plugins. |
+| **ESPHome LVGL / OpenHASP** | Tiny ESP32 screens with instant boot and ultra-low power | Requires maintaining a separate UI in YAML/JSON instead of your real Home Assistant dashboard. |
+| **Rolling your own ROM/app** | Total control for a one-off hack | Every board ends up rebuilding Wi-Fi setup, ESPHome, OTA updates, presence, voice, and an installer across separate repos. |
+
+## When you shouldn't use Glassworks
+
+Glassworks is opinionated on purpose ([docs/principles.md](../../../docs/principles.md)), so other tools are a better fit when:
+
+- **You're using an ESP32 or microcontroller display:** use **ESPHome LVGL** or **OpenHASP**.
+- **You just want a casual dashboard on a normal tablet** without kiosk lockdown, Assist wake word, Sendspin, or ESPHome sensors: use the official **Home Assistant Companion App**.
+- **You want built-in photo-frame screensavers, view rotation, or tablet intercom today:** Glassworks keeps Core focused on hardware and Home Assistant until [Shards](https://github.com/GlassworksHQ/glassworks/issues/940) arrives in 1.2. **Kiosk Satellite** or **Fully Kiosk** fit better if you want those baked in now.
+- **You're on iPad (iOS) or Raspberry Pi / Linux touchscreens:** Glassworks targets Android panels, mirrors, and tablets today.
+- **You want to keep vendor apps and cloud features on locked panels:** Glassworks replaces the vendor launcher (keeping a guided restore path back to stock where hardware allows it).
 
 ## The wall-panel tax (and why we built a shared core)
 
-If you've ever followed a community thread for unlocking a wall switch, smart mirror, or discontinued smart display, you've seen the same pattern play out:
+If you've followed community threads for unlocking a wall switch, smart mirror, or discontinued display, you've seen the same wall every project hits. Someone does heroic reverse engineering to get Android or Linux booting, and then runs into the second mountain:
 
-Someone does heroic reverse-engineering work, tearing down the board, finding UART pads, figuring out bootloaders and kernels, and getting Android or Linux to boot. And then they hit the second mountain:
+- How do regular users flash it without installing `platform-tools` and nervously pasting 15 `fastboot` commands?
+- How do they join Wi-Fi without a keyboard or touchscreen?
+- How does it talk to Home Assistant without a custom HACS integration and manual tokens?
+- What happens when the stock 2018 WebView can't load Home Assistant?
+- Who maintains OTA updates, wake-word detection, Music Assistant playback, camera presence, and a browser settings UI for the next three years?
 
-- How do regular users flash this without installing `platform-tools` and nervously copy-pasting 15 `fastboot` commands?
-- How do they get onto Wi-Fi if the screen has no touch (like a smart mirror) or no keyboard?
-- How does the panel talk to Home Assistant without asking users to install a custom HACS integration and juggle long-lived tokens?
-- What happens when the stock system WebView is from 2018 and refuses to load modern Home Assistant?
-- Who maintains OTA updates, wake-word detection, Music Assistant playback, camera presence, and a browser settings page for the next three years?
+Most bring-up projects stall right there, not because the hardware hack failed, but because maintaining the software stack around one device is a full-time job. Glassworks exists so nobody has to pay that tax again.
 
-Most hardware bring-up projects stall right there, not because the hardware hack failed, but because maintaining the software stack around a single device is a full-time job.
+## What you get out of the box
 
-Glassworks exists so you never have to pay that tax again.
+### 1. Frames as data
+Each device is a self-contained folder under [`frames/<id>/`](../../../frames/README.md): a `design/frame.json` declaring specs and capabilities (`provides`), optional hardware recovery diagrams, an optional Kiln recipe, and research notes.
 
-## What you get out of the box when you build on Glassworks
+Glassworks Core handles everything else automatically: full-screen Home Assistant dashboards (embedded GeckoView, legacy Android 6–7 engine, and Vitro in 1.1), local Wi-Fi onboarding (Improv BLE, hotspot, or browser), native ESPHome discovery and updates under *Settings → Updates*, consistent native overlays for voice/timers/notifications, and a PIN-protected local Manage web UI.
 
-### 1. Frames as data: write only the thin hardware layer
-Every supported device in Glassworks is a self-contained folder under [`frames/<id>/`](../../../frames/README.md): a `design/frame.json` declaring specs and hardware capabilities (`provides`), an optional `design/recovery.json` for hardware button diagrams (only frames with hardware recovery steps need one), an optional Kiln installer recipe, and research notes.
+### 2. One browser installer (Kiln), including community images
+[Kiln](https://kiln.glassworks.dev) is a single WebUSB engine driven by per-frame recipes: SHA-256 verification, animated recovery guides, automatic stock backups and guided restore, and FEL/fastboot/RockUSB/ADB orchestration right in Chrome or Edge.
 
-Glassworks Core handles everything else automatically:
-- Full-screen Home Assistant dashboard rendering (with an embedded modern GeckoView engine, plus a legacy engine path for older Android 6–7 devices)
-- Local Wi-Fi onboarding (Improv Bluetooth, setup hotspot, or browser setup)
-- Native ESPHome discovery, encrypted API, and automatic update checks under Home Assistant's *Settings → Updates*. Tap **Install** in Home Assistant for hands-free installation on rooted/system-app panels, Android 12+ with "Install unknown apps" allowed, or device-owner setups on Android 8–11.
-- Consistent native overlays for setup, Assist voice, timers, and notifications
-- A local, PIN-protected Manage web UI that works across all your panels
+**If you maintain a community image for a smart display, mirror, or panel, I'd love to collaborate so your users can flash it through Kiln.** On the lululemon Studio Mirror, Kiln pulls [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) directly from its maintainer's GitHub release via pass-through proxy with full credit and rollback back to the plain image.
 
-### 2. One browser installer (Kiln) for every frame, including community images
-[Kiln](https://kiln.glassworks.dev) isn't hardcoded to one device. It's a single WebUSB engine driven by per-frame data and recipes: SHA-256 download verification, animated step-by-step recovery guides, automatic stock partition backups and guided restore where the bootloader allows it, and clean ADB/fastboot/FEL orchestration right inside Chrome or Edge.
+### 3. Modular panes matched by hardware
+Features live behind the [Pane API](../../../pane-api/src/main/java/dev/glassworks/README.md). A pane declares what it `requires` and a frame declares what it `provides`:
 
-Even better: **if you already maintain a custom community image for a smart display, mirror, or panel, I'm happy to collaborate so users can flash it cleanly through Kiln.** On the lululemon Studio Mirror, Kiln fetches [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) directly from its maintainer's GitHub release through a pass-through proxy without storing it, with full credit in the installer, docs, and website, plus a clean path back to the plain image anytime. And if your project needs direct hosting for a community image instead of pulling from your own release host, I'm happy to work with you on that too so your users never have to wrestle with `fastboot` in a terminal.
+- Add a board with a mic and speaker and it inherits Assist voice, timers, and Sendspin synced music with zero extra code.
+- Unique hardware (relays, radar, climate sensors) takes one small frame pane, with the [frame agent](../../../docs/frame-agent.md) providing an audited root boundary when needed.
+- Optional panes stay off until enabled, so low-RAM panels never pay for unused features.
 
-### 3. Modular panes matched by hardware capability
-Features in Glassworks live behind the [Pane API](../../../pane-api/src/main/java/dev/glassworks/README.md). A pane declares what hardware it `requires` (microphone, speaker, camera, Bluetooth LE, Silicon Labs radio, etc.), and a frame declares what it `provides`.
+### 4. Standalone MIT protocol libraries
+Even if you never touch Glassworks Core, every protocol client is published as an **MIT-licensed** standalone library:
 
-- If your new panel has a microphone and speaker, it automatically gets Assist voice, timers, and Sendspin synced music with zero extra code.
-- If your panel has unique hardware (like wired relays or an ambient light sensor), you write one small frame-specific pane. If it needs privileged root actions on a rooted board, the [frame agent](../../../docs/frame-agent.md) gives you a clean, audited boundary.
-- Optional panes stay off until enabled, so low-RAM hardware never pays for features a user doesn't turn on.
-
-### 4. Standalone MIT protocol libraries, even if you don't use Glassworks Core
-We didn't lock our protocol code inside the app. Every core protocol client is split out as a standalone **MIT-licensed** library you can drop straight into your own project:
-
-- [`esphome-api`](../../../libs/esphome-api/README.md) (published on Maven Central) & `esphome-api-android`
+- [`esphome-api`](../../../libs/esphome-api/README.md) (Maven Central) & `esphome-api-android`
 - [`improv`](../../../libs/improv/README.md): Improv Wi-Fi provisioning
 - [`sendspin`](../../../libs/sendspin/README.md): Music Assistant synced multi-room audio
 - [`bluetooth-proxy`](../../../libs/bluetooth-proxy/README.md): Home Assistant Bluetooth proxy
 - [`voice`](../../../libs/voice/README.md): local wake-word detection and Assist satellite audio
 
-If you're building a completely different Kotlin or Android app for Home Assistant, take the libraries and run with them.
-
-### 5. MPL-2.0 open core: built for both hackers and hardware makers
-We chose **MPL-2.0** for Glassworks Core intentionally. Because MPL-2.0 is file-level copyleft:
-- **Community hackers** can fork, port new devices, and improve the core knowing the platform can't suddenly close up behind a paywall.
-- **Commercial hardware makers** can ship Glassworks on their own wall panels and keep proprietary device drivers, frames, or panes separate. When distributing binaries, they only need to make the covered Glassworks source files (including any modifications to those files) available to recipients, with no requirement to open their own separate files.
-
-Wall hardware stays mounted for years, usually longer than any single startup or vendor cloud. An open core keeps both users and hardware makers protected.
+### 5. MPL-2.0 open core for hackers and hardware makers
+Because **MPL-2.0** is file-level copyleft, community contributors know the core can never close up behind a paywall, while commercial hardware makers can ship Glassworks on their own panels and keep separate proprietary drivers or panes independent (only modifications to covered Glassworks files need to stay open).
 
 ### 6. Honest benchmarks and permanent research notes
-Bring-up knowledge usually dies inside a 600-post forum thread or disappears into Discord scrollback. Every Glassworks frame ships with:
-- **[Open hardware research notes](../../../docs/research/README.md)** checked straight into the repo alongside the code: exact commands, redacted logs, dead ends, and confidence tags so the next person can build on what you learned.
-- **[Clarity performance grading](../../../docs/clarity.md)** so buyers and contributors see honest, repeatable numbers on how a board handles light, typical, camera, and heavy HA dashboards.
-- **Shared test harnesses and update-compatibility checks** so updates keep installing cleanly in place across releases.
+Every frame gets [open hardware research notes](../../../docs/research/README.md) checked straight into the repo (exact commands, redacted logs, dead ends), a public [Clarity grade](../../../docs/clarity.md), and shared update-compatibility checks so OTA updates keep installing cleanly in place.
 
 ## Build a frame or bring your image to Kiln
 
-If you have a locked-down wall panel sitting on your bench, a community ROM looking for a great Home Assistant app and browser installer, or custom smart-home hardware you want to ship with Glassworks:
+If you have a locked wall panel on your bench, a community ROM looking for a browser installer, or custom smart-home hardware you want to ship with Glassworks:
 
 - Browse the architecture and libraries on [glassworks.dev/developers](https://www.glassworks.dev/developers)
 - Read [Adding a device](../../../frames/README.md), [Pane API](../../../pane-api/src/main/java/dev/glassworks/README.md), and [Glassworks Principles](../../../docs/principles.md)
-- Jump into `#hardware-bringup` on [Discord](https://discord.gg/hHpf77fBMj) or start a thread in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) ([CONTRIBUTING.md](../../../CONTRIBUTING.md))
+- Jump into `#bring-up` on [Discord](https://discord.gg/hHpf77fBMj) or open a thread in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) ([CONTRIBUTING.md](../../../CONTRIBUTING.md))
 
 Let's stop rebuilding the same kiosk plumbing ten times over and put that energy into unlocking more great hardware.
 

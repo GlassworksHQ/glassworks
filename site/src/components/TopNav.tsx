@@ -83,9 +83,8 @@ export function TopNav({ hasFreshPost = false }: { hasFreshPost?: boolean }) {
 
         <div className={s.actions}>
           <ThemeToggle />
-          <a href={links.discord} className={s.discordPill} aria-label="Join Glassworks on Discord" title="Join Discord">
+          <a href={links.discord} className={s.iconLink} aria-label="Join Glassworks on Discord" title="Discord">
             <DiscordGlyph />
-            <span className={s.discordLabel}>Discord</span>
           </a>
           <a href={links.org} className={s.iconLink} aria-label="Glassworks on GitHub" title="GitHub">
             <GitHubGlyph />
