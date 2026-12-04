@@ -1192,6 +1192,10 @@ class IslandSessionsTest {
         // Still hidden (the browser dropped that request too): asked again, a few times at most.
         idleFor(WebIslandCardView.SHOW_RETRY_MS * (WebIslandCardView.MAX_SHOW_TRIES + 3))
         assertEquals("asked ${WebIslandCardView.MAX_SHOW_TRIES} times in all", List(WebIslandCardView.MAX_SHOW_TRIES) { true }, page.actives.toList())
+        // However often it says so (a page's script can): no more asks until it shows.
+        repeat(20) { visibility(card, hidden = true) }
+        idleFor(WebIslandCardView.SHOW_RETRY_MS * 3)
+        assertEquals("still ${WebIslandCardView.MAX_SHOW_TRIES}", WebIslandCardView.MAX_SHOW_TRIES, page.actives.size)
 
         // It shows: no more asking, and a later hide is asked about again.
         visibility(card, hidden = false)

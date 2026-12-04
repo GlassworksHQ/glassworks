@@ -9934,5 +9934,7 @@ visible to its own document. The ask when the bridge connects covers that case a
 
 The race needs the emulator under load and wasn't reproduced. On CI, the device parity job's island log line and the
 screen's `islands.json` now say whether an island page was hidden (`hidden true` in the "waiting on" part of the log
-line), and logcat has `VitroIsland: Island …: its page was hidden while on screen; asked to show again` each time
-Vitro asked.
+line). Logcat has `VitroIsland: Island …: its page stayed hidden on screen after it was asked to show; asked again`
+(a warning) when a page was still hidden half a second after Vitro asked it to show: the dropped request this section
+is about. The first ask is only a debug line, `…: its page was hidden while on screen; asked to show again`, because a
+card moved between masonry columns hides its page for a moment too (its surface goes and comes back) and needs nothing.

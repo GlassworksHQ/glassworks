@@ -157,7 +157,10 @@ class WebIslandCardView(
     private var showRetries = 0
 
     /** Asks again while the page still says it is hidden ([showPageAgain]). */
-    private val showCheck = Runnable { if (pageHidden) showPageAgain(hiddenReport = true) }
+    private val showCheck = Runnable { if (pageHidden) showPageAgain(ShowAsk.RETRY) }
+
+    /** Why [showPageAgain] asks: the page's bridge connected, it said it's hidden, or it still is after an ask. */
+    private enum class ShowAsk { CONNECTED, HIDDEN, RETRY }
 
     /**
      * Tells the island's page it is active again, when this card shows it ([pageActive]) and the card is on screen.
@@ -169,17 +172,24 @@ class WebIslandCardView(
      * (browser-custom-element's `docShellIsActive`, GeckoView 159), which a load's switch to a content process can
      * leave. Such an island showed its card's first frame for good, its icons missing while its page had them
      * (`x-sections-island-plain-light` at 498 px, device parity run 47380116517: every page's icons had their path).
-     * So the page is asked again once its document runs ([hiddenReport] false), when the load is over, and each time it
-     * says it is hidden while shown ([hiddenReport] true), a few times at most. Asking an active page changes nothing.
-     * Main thread.
+     * So the page is asked again once its document runs ([ShowAsk.CONNECTED]), when the load is over, and when it says
+     * it is hidden while shown ([ShowAsk.HIDDEN]), then again while it stays hidden ([ShowAsk.RETRY]): [MAX_SHOW_TRIES]
+     * asks in all until it shows or this card is shown again, however often it says so. Asking an active page changes
+     * nothing. A move between columns hides the page for a moment (its surface goes and comes back), so only a page
+     * still hidden after an ask is a warning: the one that says the browser dropped a request. Main thread.
      */
-    private fun showPageAgain(hiddenReport: Boolean) {
+    private fun showPageAgain(why: ShowAsk) {
         ctx.main.removeCallbacks(showCheck)
         if (islandGone || !pageActive || !isShown) return
         val page = islandPage ?: return
+        if (why != ShowAsk.CONNECTED && showRetries >= MAX_SHOW_TRIES) return
         page.setActive(true)
-        if (!hiddenReport) return
-        android.util.Log.w(TAG, "Island ${config.type}: its page was hidden while on screen; asked to show again")
+        if (why == ShowAsk.CONNECTED) return
+        if (why == ShowAsk.RETRY) {
+            android.util.Log.w(TAG, "Island ${config.type}: its page stayed hidden on screen after it was asked to show; asked again")
+        } else {
+            android.util.Log.d(TAG, "Island ${config.type}: its page was hidden while on screen; asked to show again")
+        }
         if (++showRetries < MAX_SHOW_TRIES) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
 
@@ -381,7 +391,7 @@ class WebIslandCardView(
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
-                    ctx.main.post { showPageAgain(hiddenReport = false) }
+                    ctx.main.post { showPageAgain(ShowAsk.CONNECTED) }
                 }
 
                 override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
@@ -562,7 +572,7 @@ class WebIslandCardView(
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
                     } else {
-                        showPageAgain(hiddenReport = true)
+                        showPageAgain(ShowAsk.HIDDEN)
                     }
                 }
             }

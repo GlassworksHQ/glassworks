@@ -574,7 +574,10 @@ class DeviceParityRun {
         while (SystemClock.elapsedRealtime() < deadline) {
             val dump = onMain { VitroDump.dump(page.view, density) }
             val slots = dump.optJSONArray("slots")
-            val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }.filter { it.optBoolean("island") }
+            // Islands on screen only: a slot whose islands a condition all hides has no page to wait for, and its flat
+            // pixels would hold the wait to its deadline.
+            val islands = (0 until (slots?.length() ?: 0)).map { slots!!.getJSONObject(it) }
+                .filter { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 }
             if (islands.isEmpty()) { outcome = "no islands"; break }
             total = islands.size
             val shot = screenshot()
