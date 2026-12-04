@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12: More Info of a cover that only tilts: the tilt mode alone, the slats with the gauge handle, the tilt buttons and the tilt favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.patio_louvres"
+ },
+ "more_info": "cover.patio_louvres",
+ "expect": {
+  "cover.patio_louvres": "open"
+ },
+ "masks": [
+  {
+   "x": -108,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "states": {
+   "cover.patio_louvres": {
+    "state": "open",
+    "last_changed": -1800,
+    "attributes": {
+     "current_tilt_position": 30,
+     "supported_features": 240,
+     "friendly_name": "Patio Louvres"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.patio_louvres",
+    "pl": "zha",
+    "di": "dev-patio-louvres",
+    "en": "Louvres",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio-louvres",
+    "name": "Patio"
+   }
+  ]
+ }
+}

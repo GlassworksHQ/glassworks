@@ -1,0 +1,39 @@
+{
+ "title": "HA 2026.12: More Info of a curtain opening at 40%: the gathered curtain, the moving hint, Open disabled while it opens; no registry entry, so no favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.lounge_curtain"
+ },
+ "more_info": "cover.lounge_curtain",
+ "expect": {
+  "cover.lounge_curtain": "opening"
+ },
+ "masks": [
+  {
+   "x": -108,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "states": {
+   "cover.lounge_curtain": {
+    "state": "opening",
+    "last_changed": -20,
+    "attributes": {
+     "device_class": "curtain",
+     "current_position": 40,
+     "supported_features": 15,
+     "friendly_name": "Lounge Curtain"
+    }
+   }
+  }
+ }
+}

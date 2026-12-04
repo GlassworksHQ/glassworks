@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12: More Info of a window cover that sets a position but reports none: no panel drawn, no handle, the plain panel shape's frame",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.hall_window"
+ },
+ "more_info": "cover.hall_window",
+ "expect": {
+  "cover.hall_window": "open"
+ },
+ "masks": [
+  {
+   "x": -108,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "states": {
+   "cover.hall_window": {
+    "state": "open",
+    "last_changed": -1800,
+    "attributes": {
+     "device_class": "window",
+     "supported_features": 15,
+     "friendly_name": "Hall Window"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.hall_window",
+    "pl": "zha",
+    "di": "dev-hall-window",
+    "en": "Window",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall-window",
+    "name": "Hall"
+   }
+  ]
+ }
+}

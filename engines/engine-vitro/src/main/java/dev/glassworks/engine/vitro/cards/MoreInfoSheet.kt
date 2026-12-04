@@ -431,7 +431,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // HA's `.content` (24 px all round) around the controls drawn as HA's newer dialogs are; an update's sides are
         // its own (its state row and summary), and its sticky footer takes the bottom's place.
         if (!showingHistory && domain == "update") body.setPadding(0, ctx.px(24f), 0, 0)
-        else if (!showingHistory && domain in CONTENT_DOMAINS) body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+        else if (!showingHistory && (domain in CONTENT_DOMAINS || (domain == "cover" && MoreInfoCoverView.redesigned(ctx)))) {
+            body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+        }
         else if (custom) body.setPadding(0, ctx.px(if (showingHistory) 8f else 24f), 0, ctx.px(24f))
         else body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
         val update: (EntityState?) -> Unit = if (showingHistory) {
@@ -442,7 +444,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             "fan" -> buildFan(id, s)
             "camera" -> buildCamera(id)
             "climate" -> buildClimate(id)
-            "cover" -> buildCover(id, s)
+            "cover" -> if (!MoreInfoCoverView.redesigned(ctx)) buildCover(id, s) else MoreInfoCoverView(ctx, id) {
+                ctx.moreInfoInFrontend(id, null, "a cover's favorite positions (edit mode)")
+            }.also { body.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }::update
             "lock" -> buildLock(id)
             "media_player" -> buildMedia(id)
             "alarm_control_panel" -> buildAlarm(id, s)

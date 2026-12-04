@@ -1,0 +1,53 @@
+{
+ "title": "HA 2026.12: More Info of an unavailable awning: the faded drawing with no awning or handle, every button disabled",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.terrace_awning"
+ },
+ "more_info": "cover.terrace_awning",
+ "expect": {
+  "cover.terrace_awning": "unavailable"
+ },
+ "masks": [
+  {
+   "x": -108,
+   "y": 6,
+   "w": 108,
+   "h": 56,
+   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
+  }
+ ],
+ "fixture": {
+  "states": {
+   "cover.terrace_awning": {
+    "state": "unavailable",
+    "last_changed": -3600,
+    "attributes": {
+     "device_class": "awning",
+     "supported_features": 15,
+     "friendly_name": "Terrace Awning"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.terrace_awning",
+    "pl": "zha",
+    "di": "dev-terrace-awning",
+    "en": "Awning",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-terrace-awning",
+    "name": "Terrace"
+   }
+  ]
+ }
+}

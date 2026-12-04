@@ -58,6 +58,11 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
+  own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
+  what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
+  move it, Open, Stop and Close, the position and tilt switch for a blind that tilts, and your favorite positions.
+  Editing the favorites still opens Home Assistant's dialog.
 - **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
   settings page instead of **Screen**.
 - **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
@@ -69,8 +74,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
   sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
   update's details show the release's own notices, a media player's details show its Stop button, and buttons and
-  switches follow a theme that sets only its primary color. Tapping a cover opens Home Assistant's own redesigned
-  dialog, which takes longer to open than Vitro's. On an older Home Assistant, Vitro keeps that version's look.
+  switches follow a theme that sets only its primary color. On an older Home Assistant, Vitro keeps that version's
+  look.
 - **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
   and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
   first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start

@@ -9,6 +9,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
+  own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
+  what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
+  move it, Open, Stop and Close, the position and tilt switch for a blind that tilts, and your favorite positions.
+  Editing the favorites still opens Home Assistant's dialog.
 - **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
   every frame update for the current signature and a post-quantum one, and refuses an update that has only the
   first. Comes with Kiln.
@@ -72,8 +77,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
   sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
   update's details show the release's own notices, a media player's details show its Stop button, and buttons and
-  switches follow a theme that sets only its primary color. Tapping a cover opens Home Assistant's own redesigned
-  dialog, which takes longer to open than Vitro's. On an older Home Assistant, Vitro keeps that version's look.
+  switches follow a theme that sets only its primary color. On an older Home Assistant, Vitro keeps that version's
+  look.
 - **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
   cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
   changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
