@@ -26,10 +26,17 @@
 # (docs/research/art-start-path.md): pm install on Android 10 compiles nothing without a profile, and
 # the background optimizer that would wants an idle device, which a wall panel rarely is. It never
 # delays the status above: it starts after it, waits GWU_COMPILE_DELAY (60 s) for the kiosk's first
-# start, has ProfileInstaller write the APK's baseline profile, then runs
+# start, writes the APK's baseline profile where the compile reads it, then runs
 # `cmd package compile -m speed-profile -f` with installd's dex2oat niced (and in the background
 # cgroups where the kernel has them; the S1's has none). It takes no input; it waits (then gives up)
 # while memory is low or another update runs.
+# The profile: on Android 10 and 11 (API 29-30), where the APK's baseline profile (format 010) is ART's own,
+# profman copies it from the installed APK straight into the reference profile, and the compile reads that
+# one alone (--check-prof false), as Clarity does (tools/perf/perfrun.py). Anywhere else, or when profman is
+# missing or fails, ProfileInstaller's broadcast writes the current profile instead. That one ART's
+# ProfileSaver reads, merges and rewrites without a lock that excludes it, and a merge with an update's
+# leftover reference can leave both bad and empty: the compile then kept 564 KB of code (AOSP read and an S1
+# measurement, 2026-12-03). The baseline's copy is a file of this service's own, in $STAGE_DIR.
 # It runs in the foreground, so the service lasts until it ends (up to about 13 min): init kills a
 # oneshot service's whole process group when the service exits (Android 10's init, verified on the S1),
 # so a job left behind would die with it. While the service runs, init ignores the app's next
@@ -76,7 +83,7 @@ MAX_BYTES=268435456                      # 256 MiB, as the app's own limit
 # on a panel; GWU_RESTART_WAIT is for the off-device tests, and anything else is logged below.
 RESTART_WAIT=${GWU_RESTART_WAIT:-300}
 VERIFY=$BOOT/glassworks_verify           # the boot image's, also when this script comes from a bundle
-# The compile after an update. The GWU_COMPILE_* and GWU_MEMINFO/GWU_CGROUPS knobs are for the off-device
+# The compile after an update. The GWU_COMPILE_* and GWU_MEMINFO/CGROUPS/PROFILES/PROFMAN knobs are for the off-device
 # tests (the .rc sets no environment); a panel runs the defaults, and anything else is logged below.
 COMPILE_OFF=persist.glassworks.compile_after_update
 COMPILE_STATUS=sys.glassworks.compile.status
@@ -86,7 +93,12 @@ COMPILE_TRIES=${GWU_COMPILE_TRIES:-10}    # checks before giving up for this upd
 COMPILE_MIN_MB=${GWU_COMPILE_MIN_MB:-300} # MemAvailable needed to start dex2oat
 MEMINFO=${GWU_MEMINFO:-/proc/meminfo}
 CGROUPS=${GWU_CGROUPS:-/dev/cpuset/background /dev/stune/background}
-PROFILES=/data/misc/profiles
+PROFILES=${GWU_PROFILES:-/data/misc/profiles}
+# profman: in the ART APEX (Android 11) or the runtime APEX (Android 10). Used on API 29-30 only: the baseline
+# profile's format (010) is ART's on Android 9 to 11 (12 reads 015), and the copy was verified on Android 10.
+PROFMAN_BINS=${GWU_PROFMAN:-/apex/com.android.art/bin/profman /apex/com.android.runtime/bin/profman}
+# How long profman may take, s (toybox's timeout; as Clarity's 60 s root step): past it, the broadcast instead.
+PROFMAN_TIMEOUT=60
 SELF=$0                                   # this script, to run again for a newer update (as the loader ran it)
 
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
@@ -104,7 +116,7 @@ field() { echo "$1" | tr ' ' '\n' | sed -n "s/^$2://p"; }
 # Every other package with its versionCode, sorted.
 snapshot() { pm list packages --show-versioncode 2>/dev/null | grep -v "^package:$PKG " | sort > "$1"; }
 num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
-uptime_s() { read -r u_ x_ < /proc/uptime; echo "${u_%%.*}"; }   # monotonic, unlike date
+uptime_s() { u_=0; read -r u_ x_ < /proc/uptime; echo "${u_%%.*}"; } 2>/dev/null   # monotonic, unlike date (0 off-device without /proc)
 
 # --- 5. the compile after an update (in the foreground; see the header) --------------------------
 cstatus() { setprop "$COMPILE_STATUS" "$(printf %s "$1" | cut -c 1-91)"; say "compile: $1"; }
@@ -152,6 +164,33 @@ odex_mb() { # the compiled code's size, for the status
   a_=$(pm path "$PKG" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
   for f_ in "${a_%/*}"/oat/*/base.odex; do [ -f "$f_" ] && echo $(( $(stat -c %s "$f_") / 1048576 )) && return; done
 }
+# As root: the APK's baseline profile (assets/dexopt/baseline.prof) written into the reference profile by
+# profman, the profile `cmd package compile` reads. 0 when profman wrote it; otherwise 1, with why in $pwhy_.
+# The copy unzip makes is this service's own file in $STAGE_DIR (root 0700), removed before and after; a copy an
+# earlier run left (the service stopped between the two) goes too.
+profman_ref() {
+  pwhy_=""; api_=$(getprop ro.build.version.sdk)
+  case "$api_" in 29|30) ;; *) pwhy_="not on API ${api_:-unknown}"; return 1 ;; esac
+  pb_=""; for b_ in $PROFMAN_BINS; do [ -x "$b_" ] && { pb_=$b_; break; }; done
+  [ -n "$pb_" ] || { pwhy_="no profman"; return 1; }
+  pa_=$(pm path "$PKG" 2>/dev/null | sed -n 's/^package://p' | head -n 1)
+  [ -n "$pa_" ] || { pwhy_="no APK path"; return 1; }
+  # installd makes the package's reference profile directory at install; never one of ours.
+  [ -d "$PROFILES/ref/$PKG" ] || { pwhy_="no $PROFILES/ref/$PKG"; return 1; }
+  pt_=$STAGE_DIR/baseline-$$.prof
+  rm -f "$STAGE_DIR"/baseline-*.prof
+  unzip -p "$pa_" assets/dexopt/baseline.prof > "$pt_" 2>/dev/null; pe_=$?
+  if [ ! -s "$pt_" ]; then rm -f "$pt_"; pwhy_="no baseline profile in the APK (unzip exit $pe_)"; return 1; fi
+  # Bounded: a profman that hangs would hold the service, and the app's next update with it.
+  to_=""; command -v timeout >/dev/null 2>&1 && to_="timeout $PROFMAN_TIMEOUT"
+  $to_ "$pb_" --copy-and-update-profile-key --profile-file="$pt_" --reference-profile-file="$PROFILES/ref/$PKG/primary.prof" \
+    --apk="$pa_" --dex-location="$pa_" >/dev/null 2>&1; pe_=$?
+  rm -f "$pt_"
+  [ -n "$to_" ] && [ "$pe_" = 124 ] && { pwhy_="profman timed out after $PROFMAN_TIMEOUT s"; return 1; }
+  [ "$pe_" = 0 ] || { pwhy_="profman exit $pe_"; return 1; }
+  [ -s "$PROFILES/ref/$PKG/primary.prof" ] || { pwhy_="profman left no reference profile"; return 1; }
+  say "compile: profman ($pb_) wrote the reference profile from the APK's baseline profile"
+}
 compile_after_update() { # <versionCode> the update installed
   v_=$1
   [ "${COMPILE_AFTER_UPDATE:-1}" = 0 ] && { cstatus "off: not on this frame (COMPILE_AFTER_UPDATE=0)"; return; }
@@ -175,18 +214,26 @@ compile_after_update() { # <versionCode> the update installed
     cstatus "waiting: $why_"
     nap "$COMPILE_RETRY" || newer "during the compile's wait"
   done
-  # The baseline profile in the APK, written where Android reads it, as ProfileInstaller does at a first
-  # start (which an install that restarts the kiosk midway can lose). Its receiver writes synchronously.
-  out_=$(am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" 2>&1)
-  r_=$(echo "$out_" | sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' | tail -n 1)
-  say "compile: ProfileInstaller result=${r_:-none}"
-  [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
-    { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
+  # The baseline profile in the APK, written where the compile reads it. profman first (API 29-30; see the
+  # header). Else ProfileInstaller's broadcast, as the app's own first start does (which an install that
+  # restarts the kiosk midway can lose); its receiver writes synchronously.
+  if profman_ref; then
+    how_=profman; chk_="--check-prof false"   # compile from profman's reference alone: no merge of the current
+  else
+    say "compile: no profman profile ($pwhy_); ProfileInstaller's broadcast instead"
+    how_=ProfileInstaller; chk_=""
+    out_=$(am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" 2>&1)
+    r_=$(echo "$out_" | sed -n 's/.*Broadcast completed: result=\([0-9-]*\).*/\1/p' | tail -n 1)
+    say "compile: ProfileInstaller result=${r_:-none}"
+    [ -s "$PROFILES/cur/0/$PKG/primary.prof" ] || [ -s "$PROFILES/ref/$PKG/primary.prof" ] ||
+      { cstatus "skipped: no profile (ProfileInstaller result=${r_:-none})"; return; }
+  fi
   replaced "before compiling" && return
   requested && newer "before compiling"
-  cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available"
+  cstatus "running: speed-profile, versionCode $v_, ${m_:-?} MB available, $how_"
   t0_=$(uptime_s); o_=$STAGE_DIR/compile-$$.out; seen=" "
-  cmd package compile -m speed-profile -f "$PKG" > "$o_" 2>&1 &
+  # shellcheck disable=SC2086  # $chk_ is two words or none
+  cmd package compile -m speed-profile -f $chk_ "$PKG" > "$o_" 2>&1 &
   p_=$!
   while kill -0 "$p_" 2>/dev/null; do
     bg_dex2oat
@@ -201,7 +248,7 @@ compile_after_update() { # <versionCode> the update installed
   t_=$(( $(uptime_s) - t0_ ))
   replaced "while compiling" && return
   case "$out_" in
-    *Success*) mb_=$(odex_mb); cstatus "ok: speed-profile, versionCode $v_, ${t_} s${mb_:+, odex $mb_ MB}" ;;
+    *Success*) mb_=$(odex_mb); cstatus "ok: speed-profile, versionCode $v_, ${t_} s${mb_:+, odex $mb_ MB}, $how_" ;;
     *) cstatus "error: after ${t_} s: $(echo "$out_" | grep -v '^$' | tail -n 1 | cut -c 1-60)" ;;
   esac
 }
@@ -212,8 +259,8 @@ num "$COMPILE_DELAY" || COMPILE_DELAY=60
 num "$COMPILE_RETRY" || COMPILE_RETRY=60
 num "$COMPILE_TRIES" || COMPILE_TRIES=10
 num "$COMPILE_MIN_MB" || COMPILE_MIN_MB=300
-[ "$COMPILE_DELAY $COMPILE_RETRY $COMPILE_TRIES $COMPILE_MIN_MB" = "60 60 10 300" ] && [ -z "${GWU_MEMINFO}${GWU_CGROUPS}" ] ||
-  say "compile test knobs: delay $COMPILE_DELAY retry $COMPILE_RETRY tries $COMPILE_TRIES min $COMPILE_MIN_MB MB, meminfo ${GWU_MEMINFO:-default}, cgroups ${GWU_CGROUPS:-default}"
+[ "$COMPILE_DELAY $COMPILE_RETRY $COMPILE_TRIES $COMPILE_MIN_MB" = "60 60 10 300" ] && [ -z "${GWU_MEMINFO}${GWU_CGROUPS}${GWU_PROFILES}${GWU_PROFMAN}" ] ||
+  say "compile test knobs: delay $COMPILE_DELAY retry $COMPILE_RETRY tries $COMPILE_TRIES min $COMPILE_MIN_MB MB, meminfo ${GWU_MEMINFO:-default}, cgroups ${GWU_CGROUPS:-default}, profiles ${GWU_PROFILES:-default}, profman ${GWU_PROFMAN:-default}"
 status "running: checking the request"
 
 # 1. the kiosk's uid

@@ -206,8 +206,8 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
 ### The app is compiled first
 
 Clarity grades the app as your updates leave it: compiled. When the S1 or the Shelly Wall Display XL takes an update,
-the frame agent has ProfileInstaller write the app's baseline profile and then runs
-`cmd package compile -m speed-profile -f` (`frame-agent/glassworks_update.sh`). A generic tablet has no frame agent:
+the frame agent writes the app's baseline profile (with `profman` on Android 10 and 11, otherwise through
+ProfileInstaller) and then runs `cmd package compile -m speed-profile -f` (`frame-agent/glassworks_update.sh`). A generic tablet has no frame agent:
 Android's background dexopt compiles the app there, later, while the tablet is idle and charging. A test install
 (`adb install -r`) skips both, so the app runs mostly interpreted: on the S1 its compiled code was 498 KB instead of
 54 MB, and every timing was slower than a user's panel would show. Before the graded runs, `run.sh` does the same two
@@ -220,8 +220,8 @@ the app's *reference* profile, the one `speed-profile` compiles from, and the co
 (`cmd package compile -m speed-profile -f --check-prof false`). On the S1 that gives 17.4 MB of compiled code every
 time. If `profman` fails or takes more than a minute, or the APK has no baseline profile, Clarity falls back to the
 broadcast and says so. It doesn't try `su`, since an `su` such as Magisk's can put a prompt on the panel's screen;
-`GW_PERF_SU=1` lets it. Users' updates still use the broadcast, so on those frames a grade measures the compile an
-update should leave.
+`GW_PERF_SU=1` lets it. The frame agent's update, which runs as root, writes the profile the same way on Android 10
+and 11 and falls back to the broadcast the same way, so on those frames a grade measures the compile an update leaves.
 
 `device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
 each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), ProfileInstaller's
