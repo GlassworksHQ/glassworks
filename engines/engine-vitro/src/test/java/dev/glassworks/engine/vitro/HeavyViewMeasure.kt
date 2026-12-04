@@ -154,6 +154,75 @@ class HeavyViewMeasure {
     }
 
     /**
+     * Whether a chunk below the first screen measures and lays out only the cards it placed (as
+     * MasonrySlicesTest.aChunkLaysOutOnlyTheCardsItPlaced checks with stand-in cards), on Clarity's real heavy view.
+     * After each chunk the tree is laid out as a frame would; a card placed by an earlier chunk whose
+     * [CardSurface.measures] or [CardSurface.layouts] moved was done again. Appends a table per card type to
+     * `heavy-measure.txt`. A measure, not a check: it fails only when the build doesn't end.
+     */
+    @Test
+    fun chunkRedoes() {
+        assumeTrue("set -PvitroHeavyMeasure=<dir> with Clarity's dashboard in it", dir != null && File(dir, "clarity-lovelace.json").isFile)
+        val store = EntityStore()
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject(File(dir, "clarity-states.json").readText())), snapshotScope = emptySet())
+        val vv = VitroView(activity, store, 0xFF111111.toInt())
+        vv.contextFactory = { theme ->
+            VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
+            )
+        }
+        // As on a panel: chunks on a clock that moves (5 ms a look), one a frame.
+        var t = 0L
+        vv.sliceClock = { t += 5; t }
+        val queued = ArrayDeque<Runnable>()
+        vv.postSlice = { task, _ -> queued += task; { queued.remove(task); Unit } }
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(File(dir, "clarity-lovelace.json").readText())), "heavy")
+        idle()
+        layOut(vv)
+        fun surfaces() = all(vv).filterIsInstance<CardSurface>()
+        class Redo { var chunks = 0; var cards = 0; var measures = 0; var layouts = 0 }
+        val redo = LinkedHashMap<String, Redo>()
+        var chunks = 0
+        var newMeasures = 0
+        val perChunk = ArrayList<String>()
+        while (vv.buildInProgress) {
+            assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
+            assertTrue("the build ends within 300 chunks", chunks++ < 300)
+            val before = surfaces().associateWith { it.measures to it.layouts }
+            queued.removeFirst().run()
+            idle()
+            layOut(vv)
+            val after = surfaces()
+            val again = before.keys.filter { (it.measures to it.layouts) != before.getValue(it) }
+            val added = after.filter { it !in before }
+            newMeasures += added.sumOf { it.measures }
+            for ((type, cs) in again.groupBy { it.cardType ?: it.javaClass.simpleName }) {
+                val r = redo.getOrPut(type) { Redo() }
+                r.chunks++
+                r.cards += cs.size
+                r.measures += cs.sumOf { it.measures - before.getValue(it).first }
+                r.layouts += cs.sumOf { it.layouts - before.getValue(it).second }
+            }
+            perChunk += "chunk $chunks: ${added.size} new surfaces, ${again.size} old ones done again"
+        }
+        val out = StringBuilder("\nchunked build of heavy: $chunks chunks, ${surfaces().size} card surfaces, " +
+            "$newMeasures measures of the cards each chunk placed\n")
+        if (redo.isEmpty()) out.append("no card placed by an earlier chunk was measured or laid out again\n")
+        else {
+            out.append(String.format("%-28s %7s %7s %9s %8s%n", "done again (card type)", "chunks", "cards", "measures", "layouts"))
+            for ((type, r) in redo.entries.sortedByDescending { it.value.measures }) {
+                out.append(String.format("%-28s %7d %7d %9d %8d%n", type, r.chunks, r.cards, r.measures, r.layouts))
+            }
+        }
+        perChunk.forEach { out.append(it).append('\n') }
+        File(dir, "heavy-measure.txt").appendText(out.toString())
+        println(out)
+    }
+
+    /**
      * What the heavy view's entities cards cost to make, measure, lay out and draw, off the dashboard, at the width
      * the view gives them: the median of [ROUNDS] rounds after a warm-up, all 26 cards each round. Robolectric's
      * clock is the computer's, not the S1's, so only the split and a before/after ratio mean anything: the rows as

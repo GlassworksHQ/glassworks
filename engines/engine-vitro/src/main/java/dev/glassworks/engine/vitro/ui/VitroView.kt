@@ -354,7 +354,7 @@ class VitroView(
         var longestMs = 0L
         /** [onFirstScreenDrawn] has been told for this build. */
         var firstScreenTold = false
-        val run = Runnable { runSlice(this) }
+        val run = Runnable { runSlice(this, budgetMs = restBudget()) }
         private var scheduled: (() -> Unit)? = null
 
         /** The next chunk; the first waits for the first screen to be drawn twice ([postSlice]). */
@@ -380,7 +380,11 @@ class VitroView(
     internal var postSlice: (Runnable, Boolean) -> (() -> Unit) = { task, afterFrames ->
         fun send() = mainHandler.sendMessage(chunkMessage(task))
         val choreographer = android.view.Choreographer.getInstance()
-        val second = android.view.Choreographer.FrameCallback { send() }
+        val second = android.view.Choreographer.FrameCallback {
+            // An animation callback runs before the frame's layout and draw: what follows, up to the chunk, is them.
+            frameWorkStartedAt = sliceClock()
+            send()
+        }
         val first = android.view.Choreographer.FrameCallback { choreographer.postFrameCallback(second) }
         choreographer.postFrameCallback(if (afterFrames) first else second)
         val cancel = {
@@ -389,6 +393,26 @@ class VitroView(
             mainHandler.removeCallbacks(task)
         }
         cancel
+    }
+
+    /**
+     * When the frame before the next chunk began its layout and draw ([postSlice]), on [sliceClock]; -1 when unknown
+     * (tests that post their own chunks). [restBudget] reads it once.
+     */
+    internal var frameWorkStartedAt = -1L
+
+    /**
+     * The next chunk's budget: what's left of [FRAME_TARGET_MS] once the frame before it is counted, between
+     * [MIN_REST_SLICE_MS] and [REST_SLICE_BUDGET_MS]. Clarity, like a user, sees the time from one frame to the next,
+     * which holds a chunk and the frame that lays out and draws the cards it placed, about as costly as the last one
+     * (Shelly XL heavy, 2026-12-03: a chunk made and placed its cards in 31 ms, and the next frame measured, laid out
+     * and drew them in about 24 more, past 50 ms nearly every time).
+     */
+    private fun restBudget(): Long {
+        val began = frameWorkStartedAt
+        frameWorkStartedAt = -1L
+        if (began < 0) return REST_SLICE_BUDGET_MS
+        return (FRAME_TARGET_MS - (sliceClock() - began)).coerceIn(MIN_REST_SLICE_MS, REST_SLICE_BUDGET_MS)
     }
 
     /** The message a chunk runs in: an ordinary one, which a pending frame's barrier holds back ([postSlice]). */
@@ -437,7 +461,7 @@ class VitroView(
      * chunk runs in the build's own pass ([renderView]), with HA's [SLICE_BUDGET_MS] counted from the build's start:
      * a first screen that took longer than that is drawn before any card below it is made.
      */
-    private fun runSlice(b: SlicedBuild, start: Long = sliceClock(), budgetMs: Long = REST_SLICE_BUDGET_MS) {
+    private fun runSlice(b: SlicedBuild, start: Long? = null, budgetMs: Long = REST_SLICE_BUDGET_MS) {
         if (building !== b) return
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
         if (b.slices > 0 && !b.firstScreenTold) {
@@ -446,6 +470,8 @@ class VitroView(
         }
         chunksRun++
         val began = sliceClock()
+        // A chunk after the first counts from its own start, on the same reading, so it always makes a card.
+        val from = start ?: began
         b.slices++
         val made = ArrayList<Pair<CardStep, View>>()
         buildingIndex = b.index
@@ -454,7 +480,7 @@ class VitroView(
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
             while (building === b && b.steps.isNotEmpty()) {
-                if ((made.isNotEmpty() || start != began) && sliceClock() - start > budgetMs) break
+                if ((made.isNotEmpty() || from != began) && sliceClock() - from > budgetMs) break
                 // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
                 if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
                 val step = b.steps.removeFirst()
@@ -3168,6 +3194,12 @@ class VitroView(
          * Clarity's main-thread probe uses too). One card that takes longer is still made whole.
          */
         internal const val REST_SLICE_BUDGET_MS = 24L
+
+        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
+        internal const val FRAME_TARGET_MS = 44L
+
+        /** The least a chunk gets however long its frame was ([restBudget]): one card or a few, not a frame each. */
+        internal const val MIN_REST_SLICE_MS = 8L
 
         /**
          * How far down a masonry view its first pass builds ([buildMasonryLayout]), as a share of the viewport's height:

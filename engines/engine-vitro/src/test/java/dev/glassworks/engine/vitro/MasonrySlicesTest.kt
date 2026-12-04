@@ -417,6 +417,35 @@ class MasonrySlicesTest {
         assertEquals("the columns are HA's, hidden cards and all", layoutDump(once), layoutDump(vv))
     }
 
+    // A chunk's budget is what's left of FRAME_TARGET_MS after the frame before it: a long frame (30 ms) leaves a
+    // chunk 14 ms, fewer cards than a short one (2 ms: the whole 24 ms), and a very long one (60 ms) still leaves 8.
+    @Test
+    fun aChunkTakesWhatTheFrameBeforeItLeft() {
+        val vv = vitroView(dashboard("heavy" to 120), sliced = true)
+        layOut(vv)
+        chunk()
+        val sizes = ArrayList<Int>()
+        vv.onChunk = { sizes += it.size }
+        var now = 0L
+        val clock = vv.sliceClock
+        vv.sliceClock = { clock().also { now = it } }
+        fun after(frameMs: Long) {
+            vv.sliceClock()
+            vv.frameWorkStartedAt = now - frameMs
+            chunk()
+        }
+        after(2)
+        after(30)
+        after(60)
+        vv.frameWorkStartedAt = -1L
+        chunk()
+        assertEquals(4, sizes.size)
+        val (short, long, veryLong, unknown) = sizes
+        assertTrue("a long frame leaves fewer cards: $sizes", long < short)
+        assertTrue("a very long one still makes some: $sizes", veryLong in 1..long)
+        assertEquals("no frame known: the whole budget, as a short one", short, unknown)
+    }
+
     // A chunk's cards fill their empty slots, and the next frame measures and lays out those alone: the cards already
     // in the columns keep their place and size, and nothing measures or lays them out again (on the S1 a frame had laid
     // the whole dashboard out). Their columns are the ones that grow.
