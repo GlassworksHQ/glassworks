@@ -49,6 +49,7 @@ class PlatformTest {
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
         Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
         Triple("hasDescendantInvalidated", 26) { it.hasDescendantInvalidated },
+        Triple("hasFrameMetrics", 26) { it.hasFrameMetrics },
         Triple("hasAccessibilityPaneTitle", 28) { it.hasAccessibilityPaneTitle },
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
         Triple("hasStateDescription", 30) { it.hasStateDescription },

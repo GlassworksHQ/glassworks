@@ -24,9 +24,14 @@
 #   row measures a reading's min-content width as CSS does); below it, java.text.BreakIterator.
 # GeckoUnderline.kt: Paint.getUnderlinePosition and getUnderlineThickness behind Platform.hasPaintUnderlineMetrics (a
 #   link's underline at the font's own offset); below Android 10, Roboto's.
+# ClarityFrames.kt: Window's FrameMetrics listener behind Platform.hasFrameMetrics (Clarity's frame split, only while
+#   Clarity measures); below Android 8 it records nothing.
 dev/glassworks/camera/onvif/OnvifServer.kt|java.util.Collection#removeIf
 dev/glassworks/camera/onvif/OnvifServer.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
 dev/glassworks/camera/onvif/RtspServer.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
+dev/glassworks/clarity/ClarityFrames.kt|android.view.FrameMetrics#getMetric
+dev/glassworks/clarity/ClarityFrames.kt|android.view.Window#addOnFrameMetricsAvailableListener
+dev/glassworks/clarity/ClarityFrames.kt|android.view.Window#removeOnFrameMetricsAvailableListener
 dev/glassworks/diagnostics/AndroidProbe.kt|android.os.Process#getStartElapsedRealtime
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#isBoring
 dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#make

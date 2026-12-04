@@ -34,6 +34,7 @@ import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.SetupHotspot
 import dev.glassworks.auth.AuthRedirectGuard
+import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
@@ -110,6 +111,9 @@ open class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
     private var currentUrl: String? = null
+
+    /** Clarity's frame split while it opens a reference view (tools/perf, profile.sh); nothing outside a Clarity run. */
+    private val clarityFrames = ClarityFrames({ window })
 
     /** The panes' definitions: their setup steps, settings sections and adb extras. */
     private val panes by lazy { glassworks.paneDefinitions(this) }
@@ -1504,6 +1508,7 @@ open class MainActivity : Activity() {
 
         override fun onLocationChange(url: String?) {
             currentUrl = url
+            clarityFrames.onLocation(url, glassworks.screen.testDashboard)
             // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
             // with the QR code (unless the user asked for the panel's own login page).
             handler.post { refreshSetup() }
@@ -1779,6 +1784,7 @@ open class MainActivity : Activity() {
         glassworks.screen.stayOn(NOT_READY, false)
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
         glassworks.commandSink = null
+        clarityFrames.release()
         handler.removeCallbacksAndMessages(null)
         // The page's session goes with this activity: a recreate (Kiln's set_locale, a font scale change) opens its own,
         // and a session left open would keep the destroyed activity and its view alive.

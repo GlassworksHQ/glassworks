@@ -610,6 +610,26 @@ def frame_touch(frames_dir, frame_id):
     return (inherited or {}).get("touch") is not False
 
 
+def frame_packages(frames_dir, frame_id):
+    """The packages of the apps a frame runs, in its order: design/frame.json `release.app` (its base frame's when it
+    names none), each line's `package` from the frames' release data. [] for a frame the repo doesn't know, or whose
+    app line names no package (the S1's: its package is fixed, sh.edm.s1kiosk, run.sh's default)."""
+    def frame(fid):
+        if not fid or os.sep in fid or fid.startswith("."):
+            return {}
+        try:
+            with open(os.path.join(frames_dir, fid, "design", "frame.json")) as f:
+                return json.load(f)
+        except (FileNotFoundError, NotADirectoryError, ValueError):
+            return {}
+    own = frame(frame_id)
+    app = (own.get("release") or {}).get("app") or (frame(own.get("base")).get("release") or {}).get("app") or []
+    lines = {}
+    for name in sorted(os.listdir(frames_dir)) if os.path.isdir(frames_dir) else []:
+        lines.update((frame(name).get("release") or {}).get("lines") or {})
+    return [lines[k]["package"] for k in app if (lines.get(k) or {}).get("package")]
+
+
 # ---- a view whose browser page was closed (perfrun.py content_gone)
 
 def content_gone_why(gone):

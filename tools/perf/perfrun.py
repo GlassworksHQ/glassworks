@@ -30,6 +30,14 @@ What it touches on the device:
              `input tap` on its toggle when --taps > 0, and `input swipe` where the page asks (only
              on our page, only for the run's nonce).
   idle       The test hold before the sample; otherwise read-only.
+  compile    Before the graded runs and profile.sh's view (not with --no-compile), as an update compiles the app
+             (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
+             `cmd package compile -m speed-profile -f`, as adb's shell. The app's compiled code changes, as an update
+             would leave it; no setting does. Nothing on Android 6, which compiles an app in full at install.
+  profile    profile.sh's one view: as refstart, for one view opened once (no taps, swipes or dialogs). With
+             --simpleperf, as root: `simpleperf record` of the app's process into /data/local/tmp, then its report,
+             then the file removed. With --trace: a Perfetto config pushed to /data/local/tmp and a trace into
+             /data/misc/perfetto-traces, both pulled and removed.
 Everything it writes goes to --out on this machine. It records no URLs, hosts or tokens.
 """
 import argparse
@@ -40,6 +48,7 @@ import urllib.parse
 import urllib.request
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import threading
@@ -47,6 +56,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clock as C  # noqa: E402
+import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
 FRAMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "frames")
@@ -287,6 +297,75 @@ def cmd_activity(dev, a):
     print(dev.component)
 
 
+def dexopt(dev, pkg=None):
+    """(the app's dexopt lines, its APK's primary ABI): `dumpsys package dexopt` and `dumpsys package`."""
+    pkg = pkg if pkg is not None else dev.sh(f"dumpsys package {dev.package}")
+    return (S.parse_dexopt(dev.sh("dumpsys package dexopt"), dev.package),
+            (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
+
+
+def odex_bytes(dev):
+    """The app's compiled code's size: `base.odex` beside its APK (`oat/<isa>/`), as adb's shell reads it; None when it
+    can't. "Compiled" can say more than the code does: speed-profile compiles only what the profile names."""
+    apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
+    if not apk:
+        return None
+    sizes = [int(x) for x in dev.sh(f"stat -c %s {apk[0].rsplit('/', 1)[0]}/oat/*/base.odex 2>/dev/null").split()
+             if x.isdigit()]
+    return max(sizes) if sizes else None
+
+
+# Below Android 7 there is no `cmd package compile` (nor a dexopt dump): Android 6 compiles an app in full at install.
+COMPILE_MIN_API = 24
+# How long the compile may take; past it the run goes on with the state it finds, provisional (opensplit).
+COMPILE_TIMEOUT_S = float(os.environ.get("GW_PERF_COMPILE_TIMEOUT_S", "900"))
+
+
+def cmd_compile(dev, a):
+    """The app compiled as an update compiles it (frame-agent/glassworks_update.sh on the S1 and the Shelly XL; on a
+    generic tablet, Android's background dexopt does it later): its baseline profile written by ProfileInstaller's
+    receiver, then `cmd package compile -m speed-profile -f`, both as adb's shell (it has DUMP for the receiver, and
+    `cmd package compile` works for it on user builds). A test install (`adb install -r`) skips both, and the app then
+    runs almost uncompiled: Clarity grades what users' updates leave. After device: device.json's `compile` becomes the
+    state after, with the one before (`before`) and what the compile said. A compile that fails or hangs doesn't stop
+    the run: the state after says so, and the grade is provisional (report.grade_part)."""
+    path = os.path.join(a.out, "device.json")
+    with open(path) as f:
+        d = json.load(f)
+    if (d.get("api") or 0) < COMPILE_MIN_API:
+        print(f"no compile on API {d.get('api')}: Android 6 compiles an app in full when it installs", file=sys.stderr)
+        return
+    before, _ = dexopt(dev)
+    if a.if_needed and d["compile"].get("compiled"):
+        # profile.sh: an app compiled already (an update's, or this tool's last time) isn't compiled again.
+        print(f"the app is compiled already ({before[0]['status']}, {before[0]['reason']})", file=sys.stderr)
+        return
+    print("compiling the app as an update does (ProfileInstaller, then cmd package compile -m speed-profile -f)",
+          file=sys.stderr)
+    t0, said, out = time.time(), "", ""
+    try:
+        said = dev.sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE "
+                      f"-n {dev.package}/androidx.profileinstaller.ProfileInstallReceiver", timeout=60)
+        out = dev.sh(f"cmd package compile -m speed-profile -f {dev.package}", timeout=COMPILE_TIMEOUT_S).strip()
+    except subprocess.TimeoutExpired:
+        out = S.COMPILE_TIMED_OUT
+    result = (re.findall(r"Broadcast completed: result=(-?\d+)", said) or [None])[-1]
+    after, abi = dexopt(dev)
+    d["compile"] = S.compile_state(after, abi, before=before, clarity_compiled=True,
+                                   profile_installer_result=None if result is None else int(result),
+                                   compile_said=out.splitlines()[-1][:200] if out else "",
+                                   compile_s=round(time.time() - t0, 1), odex_bytes=odex_bytes(dev),
+                                   odex_bytes_before=d["compile"].get("odex_bytes"))
+    write_json(path, d)
+    now = d["compile"]["dexopt"][0]["status"] if d["compile"]["dexopt"] else "unknown"
+    print(f"compiled in {d['compile']['compile_s']} s: {now} (ProfileInstaller result {result}; "
+          f"{d['compile']['compile_said'] or 'no answer'})", file=sys.stderr)
+    for n in d["compile"].get("notes") or []:
+        print(f"WARNING: {n}", file=sys.stderr)
+    if d["compile"]["warning"]:
+        print(f"WARNING: {d['compile']['warning']}", file=sys.stderr)
+
+
 def cmd_device(dev, a):
     props = {k: dev.sh(f"getprop {k}").strip() for k in (
         "ro.product.manufacturer", "ro.product.model", "ro.build.version.release", "ro.build.version.sdk",
@@ -295,6 +374,15 @@ def cmd_device(dev, a):
     parts = sorted(set(re.findall(r"CPU part\s*:\s*(\S+)", cpuinfo)))
     freqs = dev.sh("cat /sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq 2>/dev/null").split()
     pkg = dev.sh(f"dumpsys package {dev.package}")
+    # How ART compiled the app as found. Unless --no-compile, `compile` compiles it next and records the state after.
+    # Android 6 has no dexopt dump to ask for.
+    api = int(props["ro.build.version.sdk"] or 0)
+    if api >= COMPILE_MIN_API:
+        comp = S.compile_state(*dexopt(dev, pkg), odex_bytes=odex_bytes(dev))
+    else:
+        comp = S.compile_state([], (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
+    if comp["warning"] and a.no_compile:
+        print(f"WARNING: {comp['warning']}", file=sys.stderr)
     apk_path = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
     apk_bytes = dev.sh(f"stat -c %s {apk_path[0]}").strip() if apk_path else ""
     period, _ = dev.sf()
@@ -322,6 +410,7 @@ def cmd_device(dev, a):
                 "version_name": (re.findall(r"versionName=(\S+)", pkg) or [None])[0],
                 "version_code": (re.findall(r"versionCode=(\d+)", pkg) or [None])[0],
                 "apk_bytes": int(apk_bytes) if apk_bytes.isdigit() else None},
+        "compile": comp,
         "thermal_c": {l.split()[0]: int(l.split()[1]) / 1000 for l in zones.splitlines()
                       if len(l.split()) == 2 and l.split()[1].lstrip("-").isdigit()},
         "loadavg": dev.sh("cat /proc/loadavg").split()[:3],
@@ -558,7 +647,8 @@ def cmd_panes(dev, a):
         else:
             dev.sh(f"am start -W -n {dev.component} --ez restart true", timeout=60)
         C.sleep(a.settle)
-        st = P.pane_state(dev.log_dump())
+        # The restarted kiosk's start lines, a few seconds old: the log's last lines, not the whole buffer.
+        st = P.pane_state(dev.log_dump(tail=RECENT_LINES * 2))
         res["state"] = st
         exp = expected_state(want, st["voice"])
         res["ok"] = st["voice"] is not None and all(st.get(k) == v for k, v in exp.items()) and res["url_taken"] is not False
@@ -673,6 +763,11 @@ def cmd_testdash(dev, a):
     print(json.dumps({"said": said}))
 
 
+# How many of the log's last lines a check reads (kiosk_says, panes): enough for the seconds since the intent on a
+# busy panel, and a small dump whatever the buffer holds. The buffer itself is never cleared: other tools read it.
+RECENT_LINES = int(os.environ.get("GW_PERF_RECENT_LINES", "2000"))
+
+
 def kiosk_says(dev, cmd, pattern, timeout):
     """Sends `cmd`, then reads the kiosk's log until a line after it matches `pattern`: that line's message,
     or None within `timeout` seconds."""
@@ -690,7 +785,9 @@ def kiosk_says(dev, cmd, pattern, timeout):
         return None
     while True:
         try:
-            lines = sh(f"logcat -d -v {fmt}").splitlines()
+            # Only the log's last lines: the answer comes within a second or two of the intent, and a whole buffer
+            # dump took 12.7 s on an S1 whose buffer was full (2026-12-04), most of the 15 s this check gets.
+            lines = sh(f"logcat -d -v {fmt} -t {RECENT_LINES}").splitlines()
         except subprocess.TimeoutExpired:
             return None
         for line in lines:
@@ -1237,7 +1334,29 @@ def cmd_coldstart(dev, a):
             # A warm-up's settle (#410) can come after the first view was opened: still the restart's.
             return handle_restart(pl, rec)
         if cur and pl and pl.get("nonce") == cur[1]:
+            if pl.get("t") == "vitro-build":
+                # Vitro's build split (detail): kept on the view, and not the view's last word (timeouts).
+                entry_of(cur[0])["vitro_build"] = dict(pl, mono=rec["mono"])
+                return False
             return handle_page(cur[0], pl, rec)
+        if ref and pl and pl.get("t") in S.NATIVE_LINES:
+            # The kiosk's frame split (ClarityFrames, detail): it names the view, not the page's nonce. Kept on the view
+            # open now when it is that view, on the restart before the first; dropped otherwise (the start view between).
+            # A window that ran on past its view's usable can end after the next view opened: it still names its view,
+            # so it goes to that view's record, marked late.
+            tier_of = lambda s: a.warmup_tier if s == "warmup" else s  # noqa: E731
+            slot = cur[0] if cur else None
+            if slot is not None and pl.get("view") == tier_of(slot):
+                S.attach_native(pl, entry_of(slot))
+            elif slot is None and not st["opened"]:
+                S.attach_native(pl, res.setdefault("restart_split", {}))
+            else:
+                before = [s for s in slots[:st["opened"]] if tier_of(s) == pl.get("view") and s != slot]
+                if before:
+                    S.attach_native(pl, entry_of(before[-1]), late=True)
+                else:
+                    res["frame_lines_unmatched"] = res.get("frame_lines_unmatched", 0) + 1
+            return False
         m = PAGE_RE.search(msg)
         if not m or res["proc_mono"] is None:
             return False
@@ -1688,6 +1807,209 @@ def cmd_coldstart(dev, a):
 RESTART_DONE_WAIT_S = 10
 
 
+# ---- profile: one view, once (profile.sh)
+
+# Where profile.sh's captures go on the device; each is removed after it is read.
+SP_DATA = "/data/local/tmp/gw-profile.data"
+PF_CFG = "/data/local/tmp/gw-profile.pbtx"
+PF_OUT = "/data/misc/perfetto-traces/gw-profile.pftrace"
+# How long the start view's lines must stay quiet after its done (its warm-up opens each more-info dialog once).
+PROFILE_QUIET_S = float(os.environ.get("GW_PERF_PROFILE_QUIET_S", "3"))
+# After the view is usable, how long profile waits for the kiosk's frame split and Vitro's build split (Vitro's comes
+# after the still time, 2.5 s).
+PROFILE_AFTER_USABLE_S = 10
+
+
+def root_shell(dev):
+    """How to run one command as root on this device (adb root, an `su` that takes -c, or one that takes a uid), as a
+    function of the command; None without root."""
+    if dev.sh("id -u").strip() == "0":
+        return lambda c: c
+    if dev.sh("su -c 'id -u' 2>/dev/null").strip() == "0":
+        return lambda c: "su -c " + shlex.quote(c)
+    if dev.sh("su 0 id -u 2>/dev/null").strip() == "0":
+        return lambda c: "su 0 sh -c " + shlex.quote(c)
+    return None
+
+
+def perfetto_config(package, secs):
+    """A Perfetto trace of `secs` s: the scheduler and CPU clocks, Android's graphics, view and input sections, and
+    app tracing for `package` (its own android.os.Trace sections: Vitro's `Vitro chunk`, `Vitro place`, …)."""
+    events = "".join(f'    ftrace_events: "{e}"\n' for e in ("sched/sched_switch", "sched/sched_wakeup",
+                                                                "power/cpu_frequency"))
+    cats = "".join(f'    atrace_categories: "{c}"\n' for c in ("gfx", "view", "input", "dalvik"))
+    return ('buffers { size_kb: 65536 fill_policy: RING_BUFFER }\n'
+            'data_sources { config { name: "linux.process_stats" } }\n'
+            'data_sources { config { name: "linux.ftrace" ftrace_config {\n'
+            f'{events}{cats}    atrace_apps: "{package}"\n'
+            '} } }\n'
+            f'duration_ms: {int(secs * 1000)}\n')
+
+
+def cmd_profile(dev, a):
+    """profile.sh: one reference view opened once, from the start view, with no taps, swipes or dialogs. Restarts the
+    kiosk (it comes back to the start view, its test dashboard), waits until that view is usable and its warm-up
+    quiet, then opens --view through the fake Home Assistant as refstart does and follows its lines: drawn and usable
+    (the page's), the frame split (the kiosk's, opensplit), Vitro's build split. With --simpleperf (root) or --trace,
+    a capture runs across the open. Writes profile.json, prints the table; exit 1 when the view wasn't usable."""
+    lc = dev.logcat()
+    lines = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(l) for l in lc.stdout], daemon=True).start()
+    pls = P.PageLines()
+    out = {"view": a.view, "engine": dev.engine, "error": None, "drawn": None, "page": None}
+
+    def follow(step, timeout):
+        """Feeds each page line to step(pl) until it returns True (True), or `timeout` s pass (False). step also gets
+        None at least every 0.2 s, for the waits that end on quiet."""
+        end = C.now() + timeout
+        while C.now() < end:
+            try:
+                rec = dev.parse(lines.get(timeout=C.real(0.2)))
+            except queue.Empty:
+                rec = None
+            if step(pls.feed(rec["msg"]) if rec else None):
+                return True
+        return False
+
+    # The restart, as refstart's without its timing. Where Android ignores the force-stop (a Device Owner app from
+    # Android 11 on), the app's own restart.
+    before = dev.sh(f"pidof {dev.package}").strip()
+    dev.sh("input keyevent KEYCODE_WAKEUP")
+    dev.sh(f"am force-stop {dev.package}")
+    if before and dev.sh(f"pidof {dev.package}").strip() == before:
+        dev.sh(f"am start -n {dev.component} --ez restart true")
+    else:
+        dev.sh(f"am start -W -n {dev.component}", timeout=120)
+    st = {"done": False, "last": C.now()}
+
+    def restarted(pl):
+        if pl is not None and pl.get("nonce") == "":
+            st["last"] = C.now()
+            st["done"] = st["done"] or pl.get("t") in ("done", "error")
+        # The start view's done, then its warm-up quiet for PROFILE_QUIET_S.
+        return st["done"] and C.now() - st["last"] >= PROFILE_QUIET_S
+
+    if not follow(restarted, a.timeout):
+        out["error"] = f"the kiosk wasn't back on the start view within {a.timeout:.0f} s"
+        return profile_end(dev, a, lc, out)
+    dev.hold()
+    caps = profile_captures(dev, a, dev.pids(()).get(dev.package), out)
+    nonce = secrets.token_hex(4)
+    q = urllib.parse.urlencode({"view": a.view, "nonce": nonce, "run": 1, "vsync": a.vsync, "taps": 0, "swipes": 0,
+                                "dialogs": 0})
+    try:
+        with urllib.request.urlopen(f"{a.url.rstrip('/')}/clarity/open?{q}", timeout=10) as r:
+            r.read()
+    except OSError as e:
+        out["error"] = f"the fake Home Assistant didn't take the command to open {a.view}: {e}"
+        return profile_end(dev, a, lc, out, caps)
+    seen = {}
+
+    def opened(pl):
+        if pl is not None and pl.get("nonce") == nonce:
+            t = pl.get("t")
+            if t == "drawn":
+                out["drawn"] = pl
+            elif t == "refdash":
+                out["page"], seen["usable_at"] = pl, C.now()
+            elif t == "vitro-build":
+                out["vitro_build"] = pl
+            elif t == "error":
+                out["error"] = pl.get("message")
+                return True
+        elif pl is not None and pl.get("t") in S.NATIVE_LINES and pl.get("view") == a.view:
+            S.attach_native(pl, out)
+        if "usable_at" not in seen:
+            return False
+        late = C.now() - seen["usable_at"] > PROFILE_AFTER_USABLE_S
+        split = bool((out.get("frame_split") or {}).get("window")) or late
+        return split and (dev.engine != "vitro" or "vitro_build" in out or late)
+
+    if not follow(opened, a.timeout) and not out["page"] and not out["error"]:
+        out["error"] = f"{a.view} wasn't usable within {a.timeout:.0f} s"
+    # The view goes on (its live updates) until the test dashboard ends; its stream stops now, and nothing else opens.
+    for path in (f"/clarity/still?nonce={nonce}", "/clarity/cancel"):
+        try:
+            with urllib.request.urlopen(f"{a.url.rstrip('/')}{path}", timeout=10) as r:
+                r.read()
+        except OSError:
+            pass
+    return profile_end(dev, a, lc, out, caps)
+
+
+def profile_captures(dev, a, pid, out):
+    """profile.sh's captures, started just before the open: {name: (process, what reading it needs)}."""
+    caps = {}
+    if a.simpleperf:
+        root = root_shell(dev)
+        if root is None:
+            out["simpleperf_error"] = "simpleperf needs root (adb root, or su on the device): skipped"
+        elif not pid:
+            out["simpleperf_error"] = "the app's process wasn't found: skipped"
+        else:
+            tasks = S.threads(dev.sh(f"for t in /proc/{pid}/task/*; do echo ${{t##*/}} $(cat $t/comm); done"))
+            tids = {"main thread": int(pid)}
+            render = next((t for t, n in sorted(tasks.items()) if n == "RenderThread"), None)
+            if render:
+                tids["RenderThread"] = render
+            cmd = root(f"simpleperf record -p {pid} -f 2000 --duration {a.capture_s:g} -o {SP_DATA}")
+            caps["simpleperf"] = (subprocess.Popen(dev.adb + ["shell", cmd], stdout=subprocess.PIPE,
+                                                   stderr=subprocess.STDOUT, text=True), (root, tids))
+    if a.trace:
+        cfg = os.path.join(a.out, "trace-config.pbtx")
+        with open(cfg, "w") as f:
+            f.write(perfetto_config(dev.package, a.capture_s))
+        subprocess.run(dev.adb + ["push", cfg, PF_CFG], capture_output=True, timeout=60)
+        caps["trace"] = (subprocess.Popen(dev.adb + ["shell", f"cat {PF_CFG} | perfetto --txt -c - -o {PF_OUT}"],
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True), None)
+    if caps:
+        C.sleep(0.5)                    # recording before the open
+    return caps
+
+
+def profile_end(dev, a, lc, out, caps=None):
+    """Waits for the captures and reads them into `out` (their reports into --out), removes what they left on the
+    device, writes profile.json and prints the table."""
+    for name, (proc, extra) in (caps or {}).items():
+        try:
+            said, _ = proc.communicate(timeout=a.capture_s + 60)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            said = "it didn't finish"
+        if name == "simpleperf":
+            root, tids = extra
+            if proc.returncode != 0:
+                out["simpleperf_error"] = f"simpleperf record failed: {(said or '').strip()[-300:]}"
+            else:
+                out["simpleperf"] = {}
+                for who, tid in tids.items():
+                    text = dev.sh(root(f"simpleperf report -i {SP_DATA} --sort tid,symbol,dso --tids {tid}"), timeout=120)
+                    with open(os.path.join(a.out, f"simpleperf-{who.replace(' ', '-').lower()}.txt"), "w") as f:
+                        f.write(text)
+                    out["simpleperf"][who] = S.parse_simpleperf(text)
+            dev.sh(root(f"rm -f {SP_DATA}"))
+        elif name == "trace":
+            local = os.path.join(a.out, "trace.pftrace")
+            pulled = subprocess.run(dev.adb + ["pull", PF_OUT, local], capture_output=True, text=True, timeout=120)
+            if pulled.returncode == 0:
+                out["trace"] = local
+            else:
+                out["trace_error"] = f"perfetto: {(said or '').strip()[-200:]} {pulled.stderr.strip()[-200:]}".strip()
+            dev.sh(f"rm -f {PF_OUT} {PF_CFG}")
+    lc.terminate()
+    path = os.path.join(a.out, "device.json")
+    device = None
+    if os.path.exists(path):
+        with open(path) as f:
+            device = json.load(f)
+    # The compile state the table prints, in device.json's shape (before and after, Clarity's compile, odex sizes).
+    out["compile"] = (device or {}).get("compile")
+    write_json(os.path.join(a.out, "profile.json"), out)
+    print(S.table(out, device))
+    if out["error"] or not out["page"]:
+        sys.exit(1)
+
+
 # ---- idle: CPU, frames and memory on the dashboard
 
 def cpu_snapshot(dev, pids):
@@ -1780,7 +2102,8 @@ def memory_sample(dev, radio, summaries=True):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["activity", "device", "hold", "engine", "testdash", "sfcheck", "synthetic", "refstart", "coldstart", "idle", "panes"])
+    ap.add_argument("cmd", choices=["activity", "device", "hold", "engine", "testdash", "sfcheck", "synthetic", "refstart", "coldstart", "idle", "panes",
+                                    "profile", "compile"])
     ap.add_argument("--off", action="store_true", help="hold: end the test hold; testdash: end the test dashboard")
     ap.add_argument("--set", help="panes: the kiosk's pane extras, extra=true|false,...")
     ap.add_argument("--want", choices=["web", "vitro"], help="engine: switch the kiosk to this engine first")
@@ -1810,17 +2133,25 @@ def main():
     ap.add_argument("--warmup-tier", default="", help="refstart: a warm-up page opened first and not graded (protocol 4: none; the restart page is the warm-up)")
     ap.add_argument("--memory", type=int, default=1, help="refstart: sample RAM between the graded pages (0: no)")
     ap.add_argument("--between-quiet", type=float, default=2.0, help="refstart: seconds of still screen before each page opens")
-    ap.add_argument("--vsync", default="16.667", help="refstart: the display's refresh period in ms")
+    ap.add_argument("--vsync", default="16.667", help="refstart, profile: the display's refresh period in ms")
+    ap.add_argument("--view", default="heavy", help="profile: the reference view to open")
+    ap.add_argument("--simpleperf", action="store_true", help="profile: a root simpleperf record across the open")
+    ap.add_argument("--trace", action="store_true", help="profile: a Perfetto trace across the open")
+    ap.add_argument("--capture-s", type=float, default=15, help="profile: how long a capture records")
+    ap.add_argument("--no-compile", action="store_true",
+                    help="device: the app is measured as found (a warning now if it isn't compiled); else compile is next")
+    ap.add_argument("--if-needed", action="store_true", help="compile: only when device.json says the app isn't compiled")
     a = ap.parse_args()
     if a.timeout is None:
         # refstart: room for views that time out (VIEW_DEADLINE_S each) and the restarts after them.
-        a.timeout = {"hold": 15, "engine": 20, "testdash": 15, "sfcheck": 30, "coldstart": 120, "refstart": 1800}.get(a.cmd, 1200)
+        a.timeout = {"hold": 15, "engine": 20, "testdash": 15, "sfcheck": 30, "coldstart": 120, "refstart": 1800,
+                     "profile": 90, "compile": 900}.get(a.cmd, 1200)
     os.makedirs(a.out, exist_ok=True)
     dev = Device(a.serial, a.package, a.activity)
     C.check_device(lambda name: dev.sh(f"getprop {name}"))
     {"activity": cmd_activity, "device": cmd_device, "hold": cmd_hold, "engine": cmd_engine, "testdash": cmd_testdash, "sfcheck": cmd_sfcheck,
      "synthetic": cmd_synthetic, "refstart": cmd_coldstart, "coldstart": cmd_coldstart,
-     "idle": cmd_idle, "panes": cmd_panes}[a.cmd](dev, a)
+     "idle": cmd_idle, "panes": cmd_panes, "profile": cmd_profile, "compile": cmd_compile}[a.cmd](dev, a)
 
 
 if __name__ == "__main__":

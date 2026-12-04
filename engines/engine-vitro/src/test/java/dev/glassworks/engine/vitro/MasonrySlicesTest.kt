@@ -222,6 +222,46 @@ class MasonrySlicesTest {
     }
 
     @Test
+    fun whileClarityOpensAViewItsBuildIsSplit() {
+        // Clarity's split ([BuildSplit]) on a clock that moves 1 ms per look: the first pass, each chunk's make and
+        // place, each card type's own time, and the view's measure and layout passes.
+        var t = 0L
+        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { t += 1_000_000; t }
+        val vv = vitroView(dashboard("heavy" to 80), sliced = true, beforeLoad = { it.buildSplit = split })
+        drain(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
+        val j = split.toJson()
+        assertTrue(j.getDouble("first_pass_ms") > 0)
+        assertTrue("below the first screen, in chunks", j.getInt("chunks") > 1)
+        assertTrue(j.getDouble("chunk_make_ms") > j.getDouble("chunk_place_ms"))
+        assertEquals("every card is a markdown card, and counts once", 80, j.getJSONObject("cards").getJSONObject("markdown").getInt("n"))
+        assertTrue(j.getJSONObject("measure").getInt("passes") >= 1)
+        assertTrue(j.getJSONObject("layout").getInt("passes") >= 1)
+    }
+
+    @Test
+    fun onceClarityLetsGoNothingIsTimed() {
+        // A split held for one view's build, then let go (VitroClarity, once the view has settled): the next view's
+        // build, its chunks, cards and measure and layout passes run without a look at its clock.
+        var looks = 0
+        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { looks++; looks * 1_000_000L }
+        val vv = vitroView(dashboard("heavy" to 80, "light" to 80), sliced = true, beforeLoad = { it.buildSplit = split })
+        drain(vv)
+        assertTrue("timed while held", looks > 0)
+        val chunks = split.chunks
+        vv.buildSplit = null
+        val before = looks
+        assertTrue(vv.openViewAsTab("light"))
+        drain(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
+        assertTrue("the second view was built in chunks", vv.chunksRun > chunks)
+        assertEquals("not one look at the clock once let go", before, looks)
+        assertEquals(chunks, split.chunks)
+    }
+
+    @Test
     fun theFinishedViewIsTheOneABuildInOneGoMakes() {
         val config = dashboard("heavy" to 80)
         val once = vitroView(config, sliced = false)

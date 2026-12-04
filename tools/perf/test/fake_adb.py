@@ -225,8 +225,9 @@ def shell(cmd):
         if "KEYCODE_WAKEUP" in cmd:
             save("nudges.json", state("nudges.json", 0) + 1)
             return ""
+    # FAKE_SDK: another API level (the Android 6 fake keeps 29 unless asked: its other tests don't read it).
     props = {"ro.product.manufacturer": "Example", "ro.product.model": "Test Panel", "ro.build.version.release": "10",
-             "ro.build.version.sdk": "29", "ro.product.cpu.abi": "armeabi-v7a", "ro.product.cpu.abilist": "armeabi-v7a,armeabi",
+             "ro.build.version.sdk": os.environ.get("FAKE_SDK", "29"), "ro.product.cpu.abi": "armeabi-v7a", "ro.product.cpu.abilist": "armeabi-v7a,armeabi",
              "ro.board.platform": "testsoc", "ro.hardware": "testhw"}
     if cmd.startswith("getprop "):
         # FAKE_REAL_DEVICE: answers as a real device does, which has no such property.
@@ -313,6 +314,10 @@ def shell(cmd):
         real = f"{PKG}/{ACTIVITY}"
         return ("ACTIVITY MANAGER RECENT TASKS (dumpsys activity recents)\n  Recent tasks:\n  * Recent #0: TaskRecord{91b2af #4 A=x}\n"
                 f"    realActivity={real}\n  * Recent #1: TaskRecord{{2a #3 A=y}}\n    realActivity=com.android.launcher3/.Launcher\n")
+    if cmd.startswith("logcat -d") and not re.search(r" -t \d+", cmd) and os.environ.get("FAKE_LOGCAT_DUMP_S"):
+        # A full buffer: a whole dump takes this long (12.7 s on an S1, 2026-12-04); the last lines (-t) don't.
+        save("full_dumps.json", state("full_dumps.json", 0) + 1)
+        time.sleep(float(os.environ["FAKE_LOGCAT_DUMP_S"]))
     if cmd.startswith("logcat -d"):
         # The kiosk's start lines for the panes it runs now (perflib.pane_state reads them).
         s = state("settings.json", {})
@@ -326,12 +331,12 @@ def shell(cmd):
             out.append(f"{stamp(t - 4.8)}  31236  31237 I Glassworks.ESPHome: Pane {pane} {'on' if on else 'off'}")
         if voice and s.get("mic_muted", "false") != "true":
             out.append(f"{stamp(t - 3)}  31236  31237 I Glassworks.Voice: Microphone open: source=6 buffer=20480")
-        if os.environ.get("FAKE_IDLE_SCREEN_OFF") and " -t 1" not in cmd:
+        if os.environ.get("FAKE_IDLE_SCREEN_OFF") and not re.search(r" -t 1$", cmd):
             # One before the sample's window (an earlier night, not this sample's) and one in it.
             out.insert(0, f"{stamp(t - 600)}   1919   1920 I PowerManagerService: Going to sleep due to timeout (uid 1000)...")
             out.append(f"{stamp(t - 0.5)}   1919   1920 I PowerManagerService: Going to sleep due to device_admin (uid 1000)...")
         out += [f"{stamp(at)}  31236  31236 I Glassworks.Screen: {said}" for at, said in state("hold_log.json", [])]
-        if " -t 1" in cmd:
+        if re.search(r" -t 1$", cmd):
             out = [f"{stamp(t - 2)}      1      1 I old: the last line"]
         return "\n".join(out) + "\n"
     if cmd.startswith(("input swipe", "input tap")):
@@ -397,10 +402,36 @@ def shell(cmd):
         frames = sorted(set(frames))                          # the check's range and the pages' interleave in time
         rows = [f"{f - 1000}\t{f}\t{f - 2000}" for f in frames[-SF_HISTORY:]]
         return "\n".join([str(PERIOD_NS)] + rows + ["0\t0\t0"]) + "\n"
+    if cmd.startswith("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE"):
+        # FAKE_PROFILE_RESULT: ProfileInstaller's answer (1: written).
+        return ("Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\n"
+                f"Broadcast completed: result={os.environ.get('FAKE_PROFILE_RESULT', '1')}\n")
+    if cmd == f"cmd package compile -m speed-profile -f {PKG}":
+        # FAKE_COMPILE_FAILS: dex2oat fails, and the app stays as it was. FAKE_COMPILE_SLOW: it takes this many s.
+        time.sleep(float(os.environ.get("FAKE_COMPILE_SLOW", "0")))
+        if os.environ.get("FAKE_COMPILE_FAILS"):
+            return "Failure: dex2oat failed\n"
+        save("compiled.json", True)
+        return "Success\n"
+    if cmd == "dumpsys package dexopt" and ANDROID6:
+        return ""                                   # Android 6 has no dexopt dump
+    if cmd == "dumpsys package dexopt":
+        # How ART compiled the app (Android 10's shape); FAKE_UNCOMPILED: as an install that left it to the JIT, until
+        # `cmd package compile` (Clarity's compile).
+        status, reason = ("run-from-apk", "unknown") if os.environ.get("FAKE_UNCOMPILED") else ("speed-profile", "bg-dexopt")
+        if state("compiled.json"):
+            status, reason = "speed-profile", "cmdline"
+        return ("Dexopt state:\n  [com.android.other]\n    path: /data/app/com.android.other-1/base.apk\n"
+                "      arm: [status=verify] [reason=install]\n"
+                f"  [{PKG}]\n    path: /data/app/{PKG}-1/base.apk\n      arm: [status={status}] [reason={reason}]\n")
     if cmd.startswith("dumpsys package"):
-        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n"
+        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n    primaryCpuAbi=armeabi-v7a\n"
     if cmd.startswith("pm path"):
-        return "package:/data/app/sh.edm.s1kiosk-1/base.apk\n"
+        # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
+        return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
+    if cmd.startswith("stat -c %s") and "base.odex" in cmd:
+        # The compiled code: as the S1's after a test install (498 KB), or compiled (54 MB).
+        return "54000000\n" if state("compiled.json") or not os.environ.get("FAKE_UNCOMPILED") else "498000\n"
     if cmd.startswith("stat -c %s"):
         return "123456789\n"
     if cmd == "ps -A -o PID,NAME" and ANDROID6:
@@ -618,6 +649,9 @@ def refdash(nonce, url):
     m = re.search(r"swipes=(\d+)", url)
     swipes = int(m.group(1)) if m else int(os.environ.get("FAKE_SWIPES", "2"))
     save("opened.json", state("opened.json", []) + [tier + ("-warmup" if "warmup=1" in url else "")])
+    if state("late_split.json"):
+        line("Glassworks.Frames", state("late_split.json"))         # the view before's (FAKE_LATE_SPLIT)
+        save("late_split.json", None)
     foreign = os.environ.get("FAKE_FOREIGN_PAGE")
     foreign = foreign if (foreign == "end") == (tier == "heavy") else None
     dpr = float(os.environ.get("FAKE_DPR", "1.5"))
@@ -682,6 +716,7 @@ def refdash(nonce, url):
         "usable": {"rendered_tick_ms": round(nav + drawn_after, 1), "first_screen_cards": 14, "head_cards": 10,
                    "interactive_ms": round(nav + drawn_after + 20, 1), "blocking_ms": 0.0, "long_frames": 0, "longest_frame_ms": 16.7}},
         **tie(origin)))
+    frame_split(tier, nonce)
     C.sleep(1.0)
     if os.environ.get("FAKE_HANG") == tier:
         return                 # as smoke10's heavy: usable, then nothing more (no done)
@@ -874,6 +909,40 @@ def page_gone():
     saved = (state("test_dash.json") if held() else None) or state("saved_url.json") or os.environ.get("FAKE_SAVED_URL")
     C.sleep(float(os.environ.get("FAKE_PAGE_GONE_LATE_S", "0")))   # the page comes back this late
     restart_page(saved, done=not os.environ.get("FAKE_PAGE_GONE_NO_DONE"))
+
+
+def frame_split(tier, nonce):
+    """The kiosk's own split of the open (ClarityFrames, every engine): two frames over 50 ms and the window's sums,
+    with the view and no nonce; on Vitro, its build split too (VitroClarity, with the view's nonce).
+    FAKE_NO_FRAME_SPLIT: an app from before them."""
+    if os.environ.get("FAKE_NO_FRAME_SPLIT"):
+        return
+    at = round(now() * 1000, 1)
+    for k, total in enumerate((180.5, 92.0)):
+        f = {"t": "frame", "view": tier, "at_ms": at - 600 + k * 200, "total": total, "unknown_delay": 40.0,
+             "input_handling": 0.0, "animation": 1.0, "layout_measure": total - 70, "draw": 20.0, "sync": 4.0,
+             "command_issue": 4.0, "swap_buffers": 1.0}
+        line("Glassworks.Frames", "GWPERF " + json.dumps(f, separators=(",", ":")))
+    sums = {"unknown_delay": 80.0, "input_handling": 0.0, "animation": 2.0, "layout_measure": 132.5, "draw": 40.0,
+            "sync": 8.0, "command_issue": 8.0, "swap_buffers": 2.0, "total": 272.5}
+    w = {"t": "frames", "view": tier, "from_ms": at - 900, "to_ms": at, "ms": 900.0, "ended": "settled", "frames": 31,
+         "slow": 2, "dropped": 0, "sum": sums}
+    if "clarity_main_thread=1" in (state("test_dash.json") or ""):
+        # The main thread's time between frames: only when the test dashboard asks for it (profile.sh).
+        w["main"] = {"busy_ms": 610.0, "in_frames_ms": 190.0, "between_ms": 420.0, "longest_between_ms": 310.0,
+                     "long_between": 2}
+    summary = "GWPERF " + json.dumps(w, separators=(",", ":"))
+    if os.environ.get("FAKE_LATE_SPLIT"):
+        # A window that ran on past the view's usable: its summary comes after the next view opened (late_split).
+        save("late_split.json", summary)
+    else:
+        line("Glassworks.Frames", summary)
+    if vitro():
+        page_log({"t": "vitro-build", "tier": tier, "first_pass_ms": 230.1, "chunks": 14, "chunk_make_ms": 980.2,
+                  "chunk_place_ms": 120.3, "measure": {"passes": 22, "ms": 310.0}, "layout": {"passes": 22, "ms": 90.0},
+                  "cards": {"entities": {"ms": 420.0, "n": 12}, "history-graph": {"ms": 300.0, "n": 3},
+                            "tile": {"ms": 120.0, "n": 20}}, "build_done": True, "run": 1, "nonce": nonce},
+                 record=False)
 
 
 def restart_page(saved, done=True):
