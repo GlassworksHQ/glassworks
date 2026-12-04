@@ -258,7 +258,10 @@ class Runner(unittest.TestCase):
         self.assertEqual(sum(1 for c in shell if c == "input tap 720 360"), 12)    # 2 on each page and HLS copy (#202)
         self.assertEqual(sum(1 for c in shell if c.startswith("input swipe ")), 8)            # 2 on each page; none on a copy
         forbidden = re.compile(r"(^|[;&|]\s*)(settings|svc|cmd|setprop|am broadcast|pm (?!path\b))|--ez (?!test_hold )")   # no pane is switched without --pane-ram
-        self.assertEqual([c for c in shell if forbidden.search(c)], [])
+        # The compile an update does (run.sh's default): these two commands, once each, and nothing else of the kind.
+        compile_ = ["am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                    "androidx.profileinstaller.ProfileInstallReceiver", "cmd package compile -m speed-profile -f sh.edm.s1kiosk"]
+        self.assertEqual([c for c in shell if forbidden.search(c)], compile_)
         extras = {m for c in shell for m in re.findall(r"--e\w \w+", c)}
         self.assertEqual(extras, {"--es open", "--es test_dashboard", "--ez test_hold", "--ei test_hold_s"})
         opens = [re.search(r"--es open '([^']+)'", c).group(1) for c in shell if "--es open" in c]
@@ -310,6 +313,211 @@ class Runner(unittest.TestCase):
         stops = [i for i, c in enumerate(self.commands) if c.startswith("shell am force-stop")]
         for i in stops:
             self.assertTrue(any(c.endswith(hold) for c in self.commands[i + 1:]), self.commands[i])
+
+    def test_the_open_split_is_detail(self):
+        """The kiosk's frame split names its view, not the page's nonce: each view keeps its own, and the report shows
+        their medians as detail. The grade doesn't read it (A+ above, as before)."""
+        with open(os.path.join(self.out, "refstart-1.json")) as f:
+            raw = json.load(f)
+        for t in ("light", "typical-nocam", "typical", "heavy"):
+            fs = raw["tiers"][t]["frame_split"]
+            self.assertEqual([f["total"] for f in fs["slow"]], [180.5, 92.0], t)
+            self.assertEqual(fs["window"]["main"]["between_ms"], 420.0, t)
+        split = self.rep["detail"]["open_split"]
+        self.assertEqual(split["heavy"]["between_frames_ms"], 420.0)
+        self.assertNotIn("vitro", split["heavy"])                       # the web engine: no Vitro build
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertIn("## Detail: where each view's open went (not graded)", f.read())
+
+    def test_the_app_is_compiled_first_as_an_update_does(self):
+        """Clarity grades the app as users' updates leave it: ProfileInstaller's broadcast, then cmd package compile, as
+        adb's shell, before the first graded run; device.json has the state before and after."""
+        k = lambda s: next(i for i, c in enumerate(self.commands) if s in c)  # noqa: E731
+        self.assertLess(k("shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                          "androidx.profileinstaller.ProfileInstallReceiver"), k("shell cmd package compile -m speed-profile -f sh.edm.s1kiosk"))
+        self.assertLess(k("shell cmd package compile"), k("shell am force-stop"))
+        self.assertFalse([c for c in self.commands if c.startswith("shell su") or " su -c" in c])     # no root
+        c = self.rep["frame"]["device"]["compile"]
+        self.assertEqual(c["before"], [{"isa": "arm", "status": "speed-profile", "reason": "bg-dexopt"}])
+        self.assertEqual(c["dexopt"], [{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}])
+        self.assertTrue(c["clarity_compiled"])
+        self.assertEqual(c["profile_installer_result"], 1)
+        self.assertEqual(c["primary_cpu_abi"], "armeabi-v7a")
+        self.assertTrue(c["compiled"])
+        self.assertNotIn("WARNING", self.proc.stderr)
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertIn("Graded compiled: speed-profile (cmdline, arm, armeabi-v7a). Clarity compiled the app before "
+                          "the runs, as an update does, from speed-profile (bg-dexopt).", f.read())
+
+
+class CompileFails(unittest.TestCase):
+    """A compile that doesn't take leaves the app as a test install left it, measured slower than it is: the run goes
+    on, and the grade is provisional with that as the reason, said in report.md and on stderr."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        env, state = fake_env(cls.tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(93)}", GW_PERF_COLD_SETTLE="0",
+                              GW_PERF_RUN_GAP="0", GW_PERF_BETWEEN_QUIET="0.5", FAKE_UNCOMPILED="1",
+                              FAKE_COMPILE_FAILS="1")
+        cls.out = os.path.join(cls.tmp, "out")
+        cls.proc = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", cls.out, "--port", port(93),
+                                   "--taps", "2", "--skip-synthetic", "--skip-real-use"], env=env, capture_output=True,
+                                  text=True, timeout=300)
+        with open(os.path.join(cls.out, "report.json")) as f:
+            cls.rep = json.load(f)
+
+    def test_the_grade_is_provisional_for_it(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+        g = self.rep["grade"]
+        self.assertTrue(g["provisional"])
+        self.assertIn("the app wasn't compiled when graded (arm: status run-from-apk, reason unknown): Clarity's compile "
+                      "didn't take", g["provisional_reasons"])
+        c = self.rep["frame"]["device"]["compile"]
+        self.assertTrue(c["clarity_compiled"])
+        self.assertFalse(c["compiled"])
+        self.assertEqual(c["compile_said"], "Failure: dex2oat failed")
+        self.assertIn("WARNING: the app wasn't compiled when measured", self.proc.stderr)
+        with open(os.path.join(self.out, "report.md")) as f:
+            md = f.read()
+        self.assertIn("Graded compiled: run-from-apk (unknown, arm, armeabi-v7a)", md)
+        self.assertIn("**Warning: the app wasn't compiled when measured", md)
+
+
+class NoCompile(unittest.TestCase):
+    """--no-compile grades the app as installed: nothing compiled, and an uncompiled one is said at once."""
+
+    def test_device_says_so_at_once(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_UNCOMPILED="1")
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "device", "--out", tmp,
+                            "--frame", "test-frame", "--no-compile"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("WARNING: the app wasn't compiled when measured (arm: status run-from-apk, reason unknown)", p.stderr)
+        self.assertIn("Run without --no-compile", p.stderr)
+        with open(os.path.join(tmp, "device.json")) as f:
+            dev = json.load(f)
+        self.assertFalse(dev["compile"]["compiled"])
+        self.assertFalse(dev["compile"]["clarity_compiled"])
+        md = report.markdown({"frame": {"name": "x", "device": dev, "app": dev["app"]}, "grade": {"headline": "h"},
+                              "notes": {}, "graded": {"reference": None}, "detail": {"synthetic": None},
+                              "real_use": None})
+        self.assertIn("Graded as installed (--no-compile): run-from-apk (unknown, arm, armeabi-v7a).", md)
+
+    def test_without_the_flag_device_waits_for_the_compile(self):
+        tmp = tempfile.mkdtemp()
+        env, _ = fake_env(tmp, FAKE_UNCOMPILED="1")
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "device", "--out", tmp,
+                            "--frame", "test-frame"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("WARNING", p.stderr)
+
+    def test_android_6_isnt_compiled(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_ANDROID6="1", FAKE_SDK="23")
+        perfrun = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        for cmd in ("device", "compile"):
+            p = subprocess.run([sys.executable, perfrun, cmd, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("no compile on API 23", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("cmd package compile", f.read())
+
+
+class FramePackages(unittest.TestCase):
+    """Each frame's app package, from its frame data (run.sh and profile.sh take it when --package isn't given)."""
+
+    def test_each_frame(self):
+        frames = os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "frames")
+        self.assertEqual(P.frame_packages(frames, "shelly-wall-display-xl"), ["dev.glassworks.shelly_xl"])
+        self.assertEqual(P.frame_packages(frames, "lululemon-mirror"), ["dev.glassworks.generic_android.legacy"])
+        self.assertEqual(P.frame_packages(frames, "google-pixel-tablet"), ["dev.glassworks.generic_android"])
+        self.assertEqual(P.frame_packages(frames, "generic-android"),
+                         ["dev.glassworks.generic_android", "dev.glassworks.generic_android.legacy"])
+        self.assertEqual(P.frame_packages(frames, "aqara-s1-plus"), [])          # sh.edm.s1kiosk, run.sh's default
+        self.assertEqual(P.frame_packages(frames, "test-frame"), [])
+        self.assertEqual(P.frame_packages(frames, "../etc"), [])
+
+
+class Profile(unittest.TestCase):
+    """profile.sh: one view opened once from a restart to the start view, no taps, swipes or dialogs; the split read
+    and the table printed; everything it set put back."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        env, cls.state = fake_env(cls.tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5")
+        cls.out = os.path.join(cls.tmp, "out")
+        cls.proc = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "heavy", "--frame",
+                                   "test-frame", "--out", cls.out, "--port", port(95)], env=env, capture_output=True,
+                                  text=True, timeout=180)
+        with open(os.path.join(cls.state, "commands.log")) as f:
+            cls.commands = f.read().splitlines()
+
+    def test_it_succeeds_with_one_screen(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 0.4.3)", self.proc.stdout)
+        self.assertIn("Compiled: speed-profile (bg-dexopt), arm, armeabi-v7a; as installed", self.proc.stdout)
+        self.assertIn("main thread between frames 420 ms", self.proc.stdout)
+        self.assertLessEqual(len(self.proc.stdout.splitlines()), 40)
+
+    def test_one_view_once_with_nothing_else(self):
+        views = [c for c in self.commands if c.startswith("view ")]
+        self.assertEqual(len(views), 1, views)
+        self.assertTrue(views[0].startswith("view heavy ") and views[0].endswith("taps=0"), views)
+        self.assertFalse([c for c in self.commands if c.startswith(("shell input tap", "shell input swipe"))])
+        with open(os.path.join(self.out, "profile.json")) as f:
+            prof = json.load(f)
+        self.assertIsNone(prof["error"])
+        self.assertEqual(prof["page"]["tier"], "heavy")
+        self.assertEqual(prof["frame_split"]["window"]["frames"], 31)
+
+    def test_everything_goes_back(self):
+        self.assertIn("reverse --remove tcp:" + port(95), self.commands)
+        i = max(k for k, c in enumerate(self.commands) if "test_dashboard ''" in c)
+        self.assertLess(i, max(k for k, c in enumerate(self.commands) if "--ez test_hold false" in c))
+        self.assertFalse([c for c in self.commands if "kill-server" in c or "start-server" in c])
+
+    def test_an_app_compiled_already_isnt_compiled_again(self):
+        self.assertFalse([c for c in self.commands if "cmd package compile" in c or "am broadcast" in c])
+
+
+def profile_sh(tmp, *extra, **env_extra):
+    env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5", **env_extra)
+    out = os.path.join(tmp, "out")
+    p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out", out, "--port",
+                        port(95), *extra], env=env, capture_output=True, text=True, timeout=180)
+    with open(os.path.join(state, "commands.log")) as f:
+        return p, out, f.read().splitlines()
+
+
+class ProfileCompile(unittest.TestCase):
+    """profile.sh on an app a test install left uncompiled: compiled as an update does (ProfileInstaller's broadcast,
+    then cmd package compile), before the restart the view opens from, with the state before and after recorded.
+    --no-compile measures it as installed, and says so."""
+
+    def test_compiled_before_the_view(self):
+        p, out, commands = profile_sh(tempfile.mkdtemp(), FAKE_UNCOMPILED="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        k = lambda s: next(i for i, c in enumerate(commands) if s in c)  # noqa: E731
+        self.assertLess(k("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                          "androidx.profileinstaller.ProfileInstallReceiver"), k("cmd package compile -m speed-profile -f"))
+        self.assertLess(k("cmd package compile"), k("am force-stop"))
+        with open(os.path.join(out, "device.json")) as f:
+            c = json.load(f)["compile"]
+        self.assertEqual(c["before"][0]["status"], "run-from-apk")
+        self.assertEqual(c["dexopt"][0], {"isa": "arm", "status": "speed-profile", "reason": "cmdline"})
+        self.assertTrue(c["compiled"])
+        self.assertIn("Clarity compiled it, from run-from-apk (unknown)", p.stdout)
+        self.assertNotIn("NOT COMPILED", p.stdout)
+
+    def test_no_compile_measures_it_as_installed(self):
+        p, out, commands = profile_sh(tempfile.mkdtemp(), "--no-compile", FAKE_UNCOMPILED="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertFalse([c for c in commands if "cmd package compile" in c or "am broadcast" in c])
+        self.assertIn("WARNING: the app wasn't compiled when measured", p.stderr)
+        self.assertIn("NOT COMPILED", p.stdout)
 
 
 def fake_env(tmp, **extra):
@@ -2600,6 +2808,13 @@ class Vitro(unittest.TestCase):
         i = max(k for k, c in enumerate(self.commands) if "--ez vitro false" in c)
         self.assertLess(max(k for k, c in enumerate(self.commands) if "test_dashboard ''" in c), i)
         self.assertLess(i, max(k for k, c in enumerate(self.commands) if "--ez test_hold false" in c))
+
+    def test_vitros_build_split_is_kept_on_each_view(self):
+        with open(os.path.join(self.out, "refstart-1.json")) as f:
+            heavy = json.load(f)["tiers"]["heavy"]
+        self.assertEqual(heavy["vitro_build"]["chunks"], 14)
+        self.assertTrue(heavy["done"])                       # not the view's last word
+        self.assertEqual(self.rep["detail"]["open_split"]["heavy"]["vitro"]["cards_ms"]["entities"], 420.0)
 
     def test_it_is_recorded_as_vitro(self):
         self.assertEqual(self.rep["frame"]["device"]["engine"], "vitro")

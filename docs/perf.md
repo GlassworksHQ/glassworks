@@ -43,7 +43,8 @@ tools/perf/run.sh --frame aqara-s1-plus --name "Aqara S1 Plus" --runs 3 --out pe
 | `--frame` | *(required)* | Frame ID written into the report |
 | `--name` | Frame ID | Display name used in the report headline |
 | `--serial` | `$ANDROID_SERIAL` | Target adb device serial |
-| `--package` | `sh.edm.s1kiosk` | Glassworks package to test (`dev.glassworks.generic_android` for Generic Android, `dev.glassworks.generic_android.legacy` for Android 6–7 / Mirror) |
+| `--package` | The frame's app | Glassworks package to test. Without it, the app the frame's data names (`frames/<id>/design/frame.json`, the first one installed): `dev.glassworks.shelly_xl` on the Shelly Wall Display XL, `dev.glassworks.generic_android` on the tablets, `dev.glassworks.generic_android.legacy` on the Mirror, and `sh.edm.s1kiosk` on the S1 or a frame the repo doesn't know |
+| `--no-compile` | Off | Grade the app as it is installed, without compiling it first (see [The app is compiled first](#the-app-is-compiled-first)) |
 | `--activity` | Auto-detected | Activity accepting Clarity extras (pass manually only if the app has not run since reboot; see [Other Glassworks apps, and Android 6](#other-glassworks-apps-and-android-6)) |
 | `--runs` | `3` | Number of measurement runs (report uses medians and ranges) |
 | `--pane-ram` | Off | Measure per-pane RAM impact by toggling switchable panes and restoring them afterward (the frame's switchable panes: on the S1 `assist`, `sendspin`, `wall-base`, `time-zone`, `diagnostics`, `mic`; on Generic Android and the frames based on it `assist`, `sendspin`, `camera`, `diagnostics`, `mic`); includes one unrecorded warm-up cycle (see [RAM](#ram)) |
@@ -192,12 +193,31 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   **Settings → Labs → Vitro** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
   app's answer, and on exit switches it back the same way, after the test dashboard has ended and before the
   hold does. If that fails, it logs the command to send yourself. See [Vitro](#vitro).
+- **The app is compiled before the graded runs**, as an update compiles it (see
+  [The app is compiled first](#the-app-is-compiled-first)): its compiled code changes, as an update would
+  leave it, and no setting does. Not with `--no-compile`, and not on Android 6.
 - **On Android 6 only, five lines in the device's log** per runner step, ten in the steps that record the
   clock's drift (`ClarityClock: <nonce> <n>`):
   how the runner ties logcat's wall clock to the monotonic one (see
   [Other Glassworks apps, and Android 6](#other-glassworks-apps-and-android-6)).
 - Everything else is read-only: `getprop`, `/proc`, `dumpsys meminfo`, `dumpsys SurfaceFlinger
   --latency`, `dumpsys activity recents` (the app's activity), logcat.
+
+### The app is compiled first
+
+Clarity grades the app as your updates leave it: compiled. When a panel takes an update, the frame agent has
+ProfileInstaller write the app's baseline profile and then runs `cmd package compile -m speed-profile -f`
+(`frame-agent/glassworks_update.sh`). A test install (`adb install -r`) skips both, so the app runs mostly
+interpreted: on the S1 its compiled code was 498 KB instead of 54 MB, and every timing was slower than a user's
+panel would show. Before the graded runs, `run.sh` does the same two steps over plain `adb shell` (no root),
+waits for them, and lets the panel cool as usual before run 1.
+
+`device.json` records the compile state under `compile`: the dexopt line before (`before`) and after (`dexopt`),
+each with its ISA, status and reason, whether Clarity compiled the app (`clarity_compiled`), and the APK's
+`primary_cpu_abi`. The report says in one line which state was graded. If the app still isn't compiled after
+that (the compile failed, or the app runs from its APK), the grade is provisional with that as the reason.
+`--no-compile` grades the app exactly as installed, and the same rule applies. Android 6 has neither step and
+compiles an app in full when it installs it, so nothing is done there.
 
 ### Other Glassworks apps, and Android 6
 
@@ -448,6 +468,52 @@ another engine as a frame's published `clarity.json`, which the site shows as th
 other name, it keeps its `engine`. The site shows no grade for a frame whose summary is another engine's
 (`frameGradeSummary`): publishing a Vitro grade is the maintainer's call. Vitro's restart reports engine ready at
 Vitro's start (`Starting Vitro` in logcat; `engine_uri` `vitro`), as detail.
+
+## Why a view opens slowly
+
+A grade says how long a view took to open and how long its main thread blocked after; it doesn't say why. Three
+things in every run help with that, none of them graded, and `profile.sh` gets them for one view in about a minute.
+
+**The frame split.** While Clarity opens a reference view, the app splits its own window's frames
+(`dev.glassworks.clarity.ClarityFrames`, Android 8 and later, release builds, no root). From the view's navigation until
+its main thread has been free for 500 ms (`freeWindowMs`, as Clarity's usable), each frame over 50 ms is logged with
+Android's frame metrics phases (`frame` lines: waiting for the main thread, input, animation, layout and measure,
+draw, sync, command issue, swap buffers, total), then the window's sums with the main thread's own time between
+frames (`frames`), which frame metrics don't see: a card built in a message of its own, for one. The app registers
+nothing outside such a window. With the web engine, Home Assistant's own work runs in GeckoView's content process
+and draws on its own surface, so the split shows only what the app's window does. Each view's `refstart-<n>.json`
+entry keeps it as `frame_split`, and report.md shows the medians under "Where each view's open went".
+
+**Vitro's build split.** On Vitro, each view open also logs one `vitro-build` line once the view has settled: the
+first pass (the first screen's cards), the chunks after it split into making and placing their cards, each card
+type's own build time (a stack's cards count as theirs), and the view's measure and layout passes. `refstart-<n>.json`
+keeps it as `vitro_build`.
+
+**The compile state** is in `device.json` (see [The app is compiled first](#the-app-is-compiled-first)).
+
+To look at one view, run `profile.sh`. It restarts the app to the start view, opens the view once (no taps, swipes,
+dialogs, cameras or HLS copies, and no cooling wait), prints one screen and writes `profile.json`:
+
+```sh
+tools/perf/profile.sh --view heavy --frame aqara-s1-plus --engine vitro
+tools/perf/profile.sh --view heavy --simpleperf      # with a root simpleperf record of the app's process
+tools/perf/profile.sh --view heavy --trace           # with a Perfetto trace, for ui.perfetto.dev
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `--view` | *(required)* | The reference view to open: `light`, `typical-nocam`, `typical`, `heavy` (or an HLS copy) |
+| `--frame` | None | The frame, for its app package (as in `run.sh`) |
+| `--engine` | The engine the app runs | `vitro` or `web`, switched for the run and put back, as in `run.sh` |
+| `--no-compile` | Off | Measure the app as installed. Without it, an app that isn't compiled is compiled first, as `run.sh` does |
+| `--simpleperf` | Off | `simpleperf record -p <pid> -f 2000` across the open, as root (adb root or `su`), then the top 30 symbols of the main thread and of RenderThread (`simpleperf-*.txt`) |
+| `--trace` | Off | A Perfetto trace across the open: the scheduler, CPU clocks, graphics, view and input sections, and the app's own trace sections (`trace.pftrace`) |
+| `--capture-s` | `15` | How long a capture records |
+| `--out`, `--serial`, `--package`, `--activity`, `--port` | | As in `run.sh` |
+
+It reaches the device as `run.sh` does (`ADB`, `--serial`, `ANDROID_ADB_SERVER_PORT`) and never starts or stops an
+adb server itself. Its fake Home Assistant runs without the WebRTC peer, so a view's cameras show no picture. What it
+changes on the device is listed at the top of the script; everything it sets is put back on exit.
 
 ## The reference dashboards
 
@@ -2051,7 +2117,7 @@ spread of the `all-on` samples, the report says "within noise". On the S1:
 | `protocol_version` | The measurement protocol the pages ran (`null` if the runs disagree). See [Protocol and rubric versions](#protocol-and-rubric-versions) |
 | `measured_on` | The run's date (UTC, from the computer that ran it) |
 | `runs_attempted` | Graded runs attempted (`plan.json`), the count each band is over |
-| `frame` | `id`, `name`, `device` (model, Android, API, ABI, SoC, CPU, RAM, display with density and refresh, temperatures, `touch`: whether the frame has a touchscreen, from its frame data; a report from before it has none and is graded as having touch), `app` (package, version, APK bytes on the device, GeckoView version) |
+| `frame` | `id`, `name`, `device` (model, Android, API, ABI, SoC, CPU, RAM, display with density and refresh, temperatures, `touch`: whether the frame has a touchscreen, from its frame data; a report from before it has none and is graded as having touch; `compile`: the dexopt lines before (`before`) and as graded (`dexopt`, each `isa`, `status`, `reason`), `clarity_compiled`, `primary_cpu_abi`, `compiled`, `warning`, see [The app is compiled first](#the-app-is-compiled-first)), `app` (package, version, APK bytes on the device, GeckoView version) |
 | `apk` | One entry per APK given with `--apk`: `abis`, `bytes`, `parts_bytes` (dex, native, assets, resources, other) |
 | `notes` | What's good and what holds it back, in words ([The notes](#the-notes-whats-good-what-holds-it-back)): `good` and `limits` (a sentence each, or `null`), `causes` (the likely cause and memory, each a sentence, either may be missing), `text` (the paragraph), `rubric` (the rubric version it judged by) |
 | `thermal` | Each stage's thermal zones from `thermal.tsv`, in order: `phase`, `zones` (°C) |
@@ -2059,9 +2125,9 @@ spread of the `all-on` samples, the report says "within noise". On the S1:
 | `webrtc_transport` | Protocol 7: `transport` (`lan-udp`, `lan-turn`, `adb`), `chosen_by` (`auto`, `flag`), `reason` (lanprobe.py's), `limited` (over adb with heavy's cameras measured: why heavy's camera result may be the link's; else `null`). `null` before protocol 7 |
 | `fake_ha` | What the fake Home Assistant's log (`fakeha.jsonl`) says: `commands` (the frontend sent), `unknown` and `failed` (per command; any makes the grade provisional), `stream_sent`, `stream_late_max_ms` (the graded views' streams only; over 200 ms, one update interval, is provisional), `stream_late_detail_max_ms` (the views that aren't graded: the HLS copies and a warm-up; detail, a line in report.md, never provisional: #205, s1rtc8's one 2 s burst on typical-hls). Each change belongs to the view open when it was sent. `null` without the log, which is provisional |
 | `ram` | Not graded. RAM on the reference dashboards (`null` if none was sampled): `reference_idle` (`samples`, `app_pss_kb`, `by_role_pss_kb`, `main_kb`, `device_used_pct`, `cpu_app_pct_of_core`), `graded_peak` (`samples`, `app_pss_kb`, `by_role_pss_kb`, `app_rss_hwm_kb`, `mem_available_min_kb`), `panes` (each: `id`, `method` `on-alone`, `samples_on`, `samples_off`, `pss_kb`, `pss_tolerance_kb` (`null` under two samples a side), `pss_measurable`, `by_role_pss_kb`, `cpu_pct_of_core`, `cpu_tolerance_pct`, `cpu_measurable`, `verified`, `excluded`, `boot_samples_on` and `boot_samples_off` (samples `:boot` ran in, left out of the share), `boot_pss_kb` (its median PSS, or `null`), and `off_by: "mute"` when Assist was off by its mute alone; or `id`, `method` and `error` when no sample ran as asked), `screen_off_samples` (idle samples the screen went off in, left out), `panes_waiting` (`id`, `waiting_on`, `note`; empty since #67, kept because this version only adds fields), `panes_not_switched` (`id`, `why`, `note`: a pane not measured on its own, and why), `budget` (the frame's `ram` checks) and `pane_budget` (per pane: `value_kb`, `budget_kb`, `tolerance_kb`, `measurable` (three samples a side and a tolerance at most a quarter of the budget), `ok` (`null` when not measurable: read it as unknown, not as over)). See [RAM](#ram) |
-| `grade` | `grade` (`null` when refused), `meaning`, `headline`, `levels` (per page: `premium`, `good`, `fluid` or `null`), `bands` (per page: `tap`, `load` and `blocking` bands, `scroll`, `updates`, `camera` and, since Clarity v3, `dialog` levels), `start`, `capped_by_start`, `viewport` (`state`, `reason`), `refused`, `provisional`, `provisional_reasons`, `missing`, `rubric_version`; when something is missing that can't change the letter, `missing_settled_by` (`capped_by_start`, and `limits`: the measured tasks that keep it from the next letter up, as `[{"page", "needs", "tasks"}]`) and, when a page's camera is the missing one, `unmeasured` (why, in the words `provisional_reasons` would use); and on a frame without touch (rubric 2) `not_applicable` (`{"scroll": "this frame has no touch"}`; its `bands` say `n/a` for the scroll). Computed from `graded` only. `provisional_reasons` are measurement facts: the kiosk's own page never finished loading in a graded run; graded runs failed or are missing; the restart or a task was measured in fewer runs than attempted; a page's live changes rest on a loose clock tie; no swipe ran during the live updates; scrolling rests on rAF only; the fake Home Assistant's log is missing, or it didn't know or failed a command, or sent a graded view's change late; page lines didn't parse or never arrived whole (`bad_page_lines`); swipes were answered with no scroll step back (`lost_scroll_steps`); "measured with a pre-release version of Clarity (protocol N): re-measure"; the pages ran another protocol; "<page>: N camera run(s) whose stalls couldn't be measured (no freeze counts from the receiver, or no frames to measure gaps over): n/a, not measured" (in `unmeasured` instead when the letter can't change); the viewport couldn't be checked |
+| `grade` | `grade` (`null` when refused), `meaning`, `headline`, `levels` (per page: `premium`, `good`, `fluid` or `null`), `bands` (per page: `tap`, `load` and `blocking` bands, `scroll`, `updates`, `camera` and, since Clarity v3, `dialog` levels), `start`, `capped_by_start`, `viewport` (`state`, `reason`), `refused`, `provisional`, `provisional_reasons`, `missing`, `rubric_version`; when something is missing that can't change the letter, `missing_settled_by` (`capped_by_start`, and `limits`: the measured tasks that keep it from the next letter up, as `[{"page", "needs", "tasks"}]`) and, when a page's camera is the missing one, `unmeasured` (why, in the words `provisional_reasons` would use); and on a frame without touch (rubric 2) `not_applicable` (`{"scroll": "this frame has no touch"}`; its `bands` say `n/a` for the scroll). Computed from `graded` only. `provisional_reasons` are measurement facts: the kiosk's own page never finished loading in a graded run; graded runs failed or are missing; the restart or a task was measured in fewer runs than attempted; a page's live changes rest on a loose clock tie; no swipe ran during the live updates; scrolling rests on rAF only; the fake Home Assistant's log is missing, or it didn't know or failed a command, or sent a graded view's change late; page lines didn't parse or never arrived whole (`bad_page_lines`); swipes were answered with no scroll step back (`lost_scroll_steps`); "measured with a pre-release version of Clarity (protocol N): re-measure"; the pages ran another protocol; "<page>: N camera run(s) whose stalls couldn't be measured (no freeze counts from the receiver, or no frames to measure gaps over): n/a, not measured" (in `unmeasured` instead when the letter can't change); the viewport couldn't be checked; the app wasn't compiled when graded (`frame.device.compile.compiled` false) |
 | `graded` | `reference`: `start_ms`, `restart_to` (`usable` since protocol 4, else `engine-ready`), `engine_ready_ms` (detail), `start_errors`, `engine_uris`, `android_ttid_ms` (not graded), `launch`, `own_page_states`, `orders` (each run's page order), `warmups`, `protocols`, `bad_page_lines` (page lines that didn't parse or never arrived whole), `lost_scroll_steps` (swipes answered with no scroll step back), `lost` (graded views whose browser page the panel closed, as `[run, view, why]`; only when there was one), `errors`, `runs`, `graded_runs`, `per_run` (each with its `order` and `between`, whether the screen was still before each page opened), and `tiers` with, per page: `inp_ms`, `load_ms` (rubric 2: to the first screen drawn), `blocking_ms` (rubric 2: from the draw to usable, graded), `usable_ms` (detail), `load_errors`, `paint_to_screen_ms`, `scroll` (p95, jank, frozen, fps, n), `scroll_levels` (per run) and `scroll_level` (graded), `scroll_bands` and `scroll_band` (the 60 fps rule, detail), `scroll_runs` (each run's frame stats), `scroll_sources`, `scroll_limited_by`, `scroll_raf_only` (per run), `sf_swipes`, `swipes_moved`, `swipes_at_edge` (left out), `swipes_during_updates` (per run), `scroll_errors`, `scrolled_px`, `first_scroll_ms`, `sf_valid` (per run), `latency_p95_ms` and `latency_median_ms` (change to screen), `updates_levels` (per run) and `updates_level` (graded), `updates_runs` (each run's latency and change frames), `updates` and `updates_bands` (pacing of the frames that had a change to draw, detail), `updates_all_p95_ms` (every frame of the pacing stretch, detail), `updates_errors`, `camera_runs` (each run's worst stream and its `path`, with each stream as `detail`, and as detail `fetches` (the HLS fetch times) and `media` (the decoders the view got, from logcat)), `camera_levels` (per run) and `camera_level` (graded), `camera_fallback` (protocol 6, detail: `path` `hls`, `runs` (each run's worst HLS stream on the view's HLS copy, with its `view`, `media` and `error`), `levels` and `level` as the camera bars would give them; `null` on a page without streams), Clarity v3's more-info dialogs: `dialog_runs` (each run's `n`, `failed`, `settled_ms` (the slowest; `null` when one failed), `frames` (the open animations' frame stats, pooled), and as detail `open_ms`, `close_ms`, `longest_frame_ms`, `dropped`, `modes`, `reduced_motion`, `errors` and each dialog; `{"timed_out": true}` when the view didn't get to them, `{"lost": true}` when its page was lost), `dialog_levels` (per run) and `dialog_level` (graded), `dialog_settled_ms`, `dialog_open_ms` and `dialog_close_ms` (spreads), `dialog_errors`, `dialog_settles_away` (#410, detail: each run's `settle` in which the view was left for the start view); `state_ticks`, `positions` and `by_position` (the page's results at each place in the order), `fcp_ms`, `nodes`, `cards`, `viewport`; `lost_runs` and `lost_why` (in how many runs the panel closed the page's browser page, and why in words; only when it did) |
-| `detail` | `synthetic`, the animation test page: `ladder` (per family: `held_60fps`, `held_30fps`, `…_at_top`), `steps_without_sf`, `screen_off_runs` (left out of the rest), `scroll`, `scroll_moved`, `js_burst_ms`, `js_band`, `js_checksum_ok`, `page_lcp_ms`, `page_lcp_from`, `per_run` |
+| `detail` | `synthetic`, the animation test page: `ladder` (per family: `held_60fps`, `held_30fps`, `…_at_top`), `steps_without_sf`, `screen_off_runs` (left out of the rest), `scroll`, `scroll_moved`, `js_burst_ms`, `js_band`, `js_checksum_ok`, `page_lcp_ms`, `page_lcp_from`, `per_run`. `open_split`, per page (only when the app logged it; [Why a view opens slowly](#why-a-view-opens-slowly)): the medians of `window_ms`, `frames`, `slow_frames`, `between_frames_ms`, `longest_between_ms`, `phases_ms` and, on Vitro, `vitro` (`first_pass_ms`, `chunks`, `chunk_make_ms`, `chunk_place_ms`, `measure_ms`, `layout_ms` and their `_passes`, `cards_ms`) |
 | `real_use` | Not graded. Your dashboard: `app_start_to_dashboard_ms`, `android_ttid_ms`, `launch`, `stop_to_dashboard_ms`, `dashboard_load_ms`, `dashboard_page_stop_ms`, `settle_how`, `errors`, `screen_off_samples`, `per_run`. Then `idle`, `peak`, `memory` (`idle`, `peak`, `budget`) and `panes` |
 
 `own_page_states` says, per run, how the kiosk's own page ended before the reference dashboards
@@ -2367,7 +2433,17 @@ libwebrtc's shared parts and the renderer, since #989, so compare `first_frame_m
 change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `sessions` (its streams on the path) and, on
 WebRTC, `freezes`; `gaps_source` is `vitro-frames (freeze rule)` or `vitro-frames (gaps over 500 ms)`, and
 `others` lists `mjpeg` too. A build whose cameras don't report logs no `camera` line. They go to logcat with the tag
-`Glassworks.Clarity`.
+`Glassworks.Clarity`. Vitro also logs a `vitro-build` line once each view has settled ([Why a view opens
+slowly](#why-a-view-opens-slowly)): `tier`, `first_pass_ms`, `chunks`, `chunk_make_ms`, `chunk_place_ms`, `measure`
+and `layout` (`passes`, `ms`), `cards` (per card type, `ms` and `n`) and `build_done`.
+
+The app itself, whatever engine draws the page, logs two more with the tag `Glassworks.Frames`, with the view
+(`view`) and no nonce, while a reference view opens (`ClarityFrames`): `frame`, one per frame over 50 ms (`at_ms`,
+its vsync on the monotonic clock, then each phase in ms: `unknown_delay`, `input_handling`, `animation`,
+`layout_measure`, `draw`, `sync`, `command_issue`, `swap_buffers`, `total`), and `frames`, the window's (`from_ms`,
+`to_ms`, `ms`, `ended`: `settled`, `cap`, `next` or `left`; `frames`, `slow`, `sum` of each phase, `main`: `busy_ms`,
+`in_frames_ms`, `between_ms`, `longest_between_ms`, `long_between`). The runner keeps them on the view open then,
+under `frame_split` (`slow`, `window`).
 
 The restart page logs with an empty nonce (its parts are numbered `restart:<n>`): only `refdash` and
 `done`, kept in `refstart-<k>.json` under `restart_page`. A warm-up view (`--warmup-tier`, none by

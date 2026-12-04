@@ -222,6 +222,36 @@ class MasonrySlicesTest {
     }
 
     @Test
+    fun whileClarityOpensAViewItsBuildIsSplit() {
+        // Clarity's split ([BuildSplit]) on a clock that moves 1 ms per look: the first pass, each chunk's make and
+        // place, each card type's own time, and the view's measure and layout passes.
+        var t = 0L
+        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { t += 1_000_000; t }
+        val vv = vitroView(dashboard("heavy" to 80), sliced = true, beforeLoad = { it.buildSplit = split })
+        drain(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
+        val j = split.toJson()
+        assertTrue(j.getDouble("first_pass_ms") > 0)
+        assertTrue("below the first screen, in chunks", j.getInt("chunks") > 1)
+        assertTrue(j.getDouble("chunk_make_ms") > j.getDouble("chunk_place_ms"))
+        assertEquals("every card is a markdown card, and counts once", 80, j.getJSONObject("cards").getJSONObject("markdown").getInt("n"))
+        assertTrue(j.getJSONObject("measure").getInt("passes") >= 1)
+        assertTrue(j.getJSONObject("layout").getInt("passes") >= 1)
+    }
+
+    @Test
+    fun outsideClarityNothingIsTimed() {
+        var looks = 0
+        val split = dev.glassworks.engine.vitro.clarity.BuildSplit { looks++; 0L }
+        val vv = vitroView(dashboard("heavy" to 80), sliced = true)
+        assertNull(vv.buildSplit)
+        drain(vv)
+        assertEquals("a split no view holds is never asked the time", 0, looks)
+        assertEquals(0, split.toJson().getInt("chunks"))
+    }
+
+    @Test
     fun theFinishedViewIsTheOneABuildInOneGoMakes() {
         val config = dashboard("heavy" to 80)
         val once = vitroView(config, sliced = false)

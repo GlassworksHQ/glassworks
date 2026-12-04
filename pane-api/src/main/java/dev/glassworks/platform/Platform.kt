@@ -174,6 +174,13 @@ open class PlatformApi(
      */
     val hasDescendantInvalidated: Boolean get() = apiLevel >= 26
 
+    /**
+     * A window reports each frame's phases (`Window.addOnFrameMetricsAvailableListener`, Android 7) with the vsync it
+     * was meant for (`FrameMetrics.INTENDED_VSYNC_TIMESTAMP`, Android 8), which ties a frame to Clarity's clock. Below
+     * it, Clarity's frame split (dev.glassworks.clarity.ClarityFrames) records nothing.
+     */
+    val hasFrameMetrics: Boolean get() = apiLevel >= 26
+
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 

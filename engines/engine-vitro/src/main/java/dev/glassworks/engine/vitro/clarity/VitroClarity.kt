@@ -168,6 +168,7 @@ class VitroClarity internal constructor(
         main.removeCallbacks(holdWatch)
         main.post {
             ticking = false
+            view.buildSplit = null
             steps.clear()
             live.watch.clear()
             scrollWatch?.let { view.viewTreeObserver.removeOnScrollChangedListener(it) }
@@ -517,6 +518,18 @@ class VitroClarity internal constructor(
             .put("nav_ms", ClarityStats.round1(nav)).put("usable", u).put("video_caps", JSONObject.NULL)
             .put("dialogs_before", if (first) JSONObject.NULL else before ?: JSONObject.NULL)))
         return u
+    }
+
+    /**
+     * The view's build split as one `vitro-build` line (perfrun.py keeps it on the view; detail, never graded), once the
+     * view has settled: VitroView stops timing, and `build_done` says whether its chunks were all in by then.
+     */
+    private fun reportBuild(split: BuildSplit) {
+        val (fields, done) = onMain {
+            if (view.buildSplit === split) view.buildSplit = null
+            split.toJson() to !view.buildInProgress
+        }
+        line(fields.put("t", "vitro-build").put("tier", v.tier).put("build_done", done))
     }
 
     private fun countViews(v: View): Int {
@@ -1040,12 +1053,17 @@ class VitroClarity internal constructor(
         startTicks()
         val path = c.optString("DASHBOARD", DASHBOARD)
         val nav = now()
+        // Where the view's build goes ([BuildSplit], detail), from the tab's switch until the view has settled below.
+        val split = BuildSplit()
         // A view tab's switch (VitroView's tab), with the page's history and location as a tap on the tab keeps them.
-        if (!onMain { view.openViewAsTab(v.tier) }) throw IllegalStateException("no dashboard to open /$path/${v.tier} in")
+        if (!onMain { view.buildSplit = split; view.openViewAsTab(v.tier) }) {
+            throw IllegalStateException("no dashboard to open /$path/${v.tier} in")
+        }
         val u = reportUsable(nav, false, shownBefore)
         // In the still time after usable, before anything is timed: the view's own subscription replaced the last's.
         followDialogs()
         sleep(u.getDouble("interactive_ms") + ph.getDouble("stillAfterUsableMs") - now())
+        reportBuild(split)
         roomToFlick()
         syncClock()
         val h = c.getJSONObject("HEAD_ENTITIES")
@@ -1207,6 +1225,7 @@ class VitroClarity internal constructor(
                 }
                 unwatch()
                 stopTicks()
+                onMain { view.buildSplit = null }
             }
         }
     }

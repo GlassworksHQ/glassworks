@@ -225,8 +225,9 @@ def shell(cmd):
         if "KEYCODE_WAKEUP" in cmd:
             save("nudges.json", state("nudges.json", 0) + 1)
             return ""
+    # FAKE_SDK: another API level (the Android 6 fake keeps 29 unless asked: its other tests don't read it).
     props = {"ro.product.manufacturer": "Example", "ro.product.model": "Test Panel", "ro.build.version.release": "10",
-             "ro.build.version.sdk": "29", "ro.product.cpu.abi": "armeabi-v7a", "ro.product.cpu.abilist": "armeabi-v7a,armeabi",
+             "ro.build.version.sdk": os.environ.get("FAKE_SDK", "29"), "ro.product.cpu.abi": "armeabi-v7a", "ro.product.cpu.abilist": "armeabi-v7a,armeabi",
              "ro.board.platform": "testsoc", "ro.hardware": "testhw"}
     if cmd.startswith("getprop "):
         # FAKE_REAL_DEVICE: answers as a real device does, which has no such property.
@@ -397,10 +398,30 @@ def shell(cmd):
         frames = sorted(set(frames))                          # the check's range and the pages' interleave in time
         rows = [f"{f - 1000}\t{f}\t{f - 2000}" for f in frames[-SF_HISTORY:]]
         return "\n".join([str(PERIOD_NS)] + rows + ["0\t0\t0"]) + "\n"
+    if cmd.startswith("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE"):
+        return "Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE }\nBroadcast completed: result=1\n"
+    if cmd == f"cmd package compile -m speed-profile -f {PKG}":
+        # FAKE_COMPILE_FAILS: dex2oat fails, and the app stays as it was.
+        if os.environ.get("FAKE_COMPILE_FAILS"):
+            return "Failure: dex2oat failed\n"
+        save("compiled.json", True)
+        return "Success\n"
+    if cmd == "dumpsys package dexopt" and ANDROID6:
+        return ""                                   # Android 6 has no dexopt dump
+    if cmd == "dumpsys package dexopt":
+        # How ART compiled the app (Android 10's shape); FAKE_UNCOMPILED: as an install that left it to the JIT, until
+        # `cmd package compile` (Clarity's compile).
+        status, reason = ("run-from-apk", "unknown") if os.environ.get("FAKE_UNCOMPILED") else ("speed-profile", "bg-dexopt")
+        if state("compiled.json"):
+            status, reason = "speed-profile", "cmdline"
+        return ("Dexopt state:\n  [com.android.other]\n    path: /data/app/com.android.other-1/base.apk\n"
+                "      arm: [status=verify] [reason=install]\n"
+                f"  [{PKG}]\n    path: /data/app/{PKG}-1/base.apk\n      arm: [status={status}] [reason={reason}]\n")
     if cmd.startswith("dumpsys package"):
-        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n"
+        return "    versionCode=403 minSdk=26 targetSdk=34\n    versionName=0.4.3\n    primaryCpuAbi=armeabi-v7a\n"
     if cmd.startswith("pm path"):
-        return "package:/data/app/sh.edm.s1kiosk-1/base.apk\n"
+        # Only the fake's own app is installed (run.sh tries the frame's app first, then the S1's).
+        return f"package:/data/app/{PKG}-1/base.apk\n" if cmd.split()[-1] == PKG else ""
     if cmd.startswith("stat -c %s"):
         return "123456789\n"
     if cmd == "ps -A -o PID,NAME" and ANDROID6:
@@ -682,6 +703,7 @@ def refdash(nonce, url):
         "usable": {"rendered_tick_ms": round(nav + drawn_after, 1), "first_screen_cards": 14, "head_cards": 10,
                    "interactive_ms": round(nav + drawn_after + 20, 1), "blocking_ms": 0.0, "long_frames": 0, "longest_frame_ms": 16.7}},
         **tie(origin)))
+    frame_split(tier, nonce)
     C.sleep(1.0)
     if os.environ.get("FAKE_HANG") == tier:
         return                 # as smoke10's heavy: usable, then nothing more (no done)
@@ -874,6 +896,32 @@ def page_gone():
     saved = (state("test_dash.json") if held() else None) or state("saved_url.json") or os.environ.get("FAKE_SAVED_URL")
     C.sleep(float(os.environ.get("FAKE_PAGE_GONE_LATE_S", "0")))   # the page comes back this late
     restart_page(saved, done=not os.environ.get("FAKE_PAGE_GONE_NO_DONE"))
+
+
+def frame_split(tier, nonce):
+    """The kiosk's own split of the open (ClarityFrames, every engine): two frames over 50 ms and the window's sums,
+    with the view and no nonce; on Vitro, its build split too (VitroClarity, with the view's nonce).
+    FAKE_NO_FRAME_SPLIT: an app from before them."""
+    if os.environ.get("FAKE_NO_FRAME_SPLIT"):
+        return
+    at = round(now() * 1000, 1)
+    for k, total in enumerate((180.5, 92.0)):
+        f = {"t": "frame", "view": tier, "at_ms": at - 600 + k * 200, "total": total, "unknown_delay": 40.0,
+             "input_handling": 0.0, "animation": 1.0, "layout_measure": total - 70, "draw": 20.0, "sync": 4.0,
+             "command_issue": 4.0, "swap_buffers": 1.0}
+        line("Glassworks.Frames", "GWPERF " + json.dumps(f, separators=(",", ":")))
+    sums = {"unknown_delay": 80.0, "input_handling": 0.0, "animation": 2.0, "layout_measure": 132.5, "draw": 40.0,
+            "sync": 8.0, "command_issue": 8.0, "swap_buffers": 2.0, "total": 272.5}
+    line("Glassworks.Frames", "GWPERF " + json.dumps({
+        "t": "frames", "view": tier, "from_ms": at - 900, "to_ms": at, "ms": 900.0, "ended": "settled", "frames": 31,
+        "slow": 2, "sum": sums, "main": {"busy_ms": 610.0, "in_frames_ms": 190.0, "between_ms": 420.0,
+                                         "longest_between_ms": 310.0, "long_between": 2}}, separators=(",", ":")))
+    if vitro():
+        page_log({"t": "vitro-build", "tier": tier, "first_pass_ms": 230.1, "chunks": 14, "chunk_make_ms": 980.2,
+                  "chunk_place_ms": 120.3, "measure": {"passes": 22, "ms": 310.0}, "layout": {"passes": 22, "ms": 90.0},
+                  "cards": {"entities": {"ms": 420.0, "n": 12}, "history-graph": {"ms": 300.0, "n": 3},
+                            "tile": {"ms": 120.0, "n": 20}}, "build_done": True, "run": 1, "nonce": nonce},
+                 record=False)
 
 
 def restart_page(saved, done=True):
