@@ -32,12 +32,16 @@ internal object NativeCut {
 
     /**
      * How much of [text] Android keeps on one line [box] device px wide, drawn with [paint]. [width], when known, is
-     * [text]'s width in [paint] (`paint.measureText`), so a caller that keeps it measures nothing for a text that fits.
+     * [text]'s width in [paint] (`paint.measureText`, or BoringLayout's, rounded up), so a caller that keeps it measures
+     * nothing for a text that fits by more than a px or two. A [TextPaint]'s density is what Gecko's answer at the edges
+     * uses; a bare `TextPaint()` has 1, a plain [Paint] none (Android's answer throughout).
      */
     fun keep(text: CharSequence, paint: Paint, box: Float, width: Float = Float.NaN): Int {
         val n = text.length
         if (n == 0) return GeckoTextCut.WHOLE
-        val whole = if (width.isNaN()) paint.measureText(text, 0, n) else width
+        var whole = if (width.isNaN()) paint.measureText(text, 0, n) else width
+        // A given width may be rounded up to a whole px (BoringLayout's): near the box, the float width decides.
+        if (!width.isNaN() && abs(whole - box) <= FIT_EDGE_PX + 1f) whole = paint.measureText(text, 0, n)
         val density = (paint as? TextPaint)?.density ?: 0f
         if (density > 0f && abs(whole - box) < FIT_EDGE_PX) return GeckoTextCut.keep(text, paint, box, density)
         if (whole <= box) return GeckoTextCut.WHOLE

@@ -161,6 +161,9 @@ class NativeCutTest {
                     // Whole on one side and cut on the other, never: within a px of the box, Gecko says.
                     if (gecko == GeckoTextCut.WHOLE || native == GeckoTextCut.WHOLE)
                         assertEquals("$name at $size px in a $box px box", gecko, native)
+                    // A width given rounded up to a whole px (an entity row's BoringLayout width) answers the same.
+                    val rounded = ceil(p.measureText(name))
+                    assertEquals("$name at $size px in a $box px box, width $rounded", native, NativeCut.keep(name, p, box, rounded))
                     box += 0.05f
                 }
             }

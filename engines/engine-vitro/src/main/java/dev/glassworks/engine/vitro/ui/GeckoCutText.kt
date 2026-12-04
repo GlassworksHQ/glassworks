@@ -166,21 +166,32 @@ open class GeckoCutText(context: Context) : TextView(context) {
         if (box == null || !oneLine() || l == null || l.lineCount == 0 || l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) return
         val android = androidKeep()
         val shown = transformationMethod?.getTransformation(text, this) ?: text
-        if (keepFor(shown, box, android, l.width) == android && !ellipsisKerns(shown, android)) return
+        if (keepFor(shown, box, android, l.width, l.getLineWidth(0)) == android && !ellipsisKerns(shown, android)) return
         gecko = true
         measureCut(box, limit, widthMeasureSpec, heightMeasureSpec)
     }
 
     /**
-     * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide) kept ([android]), but
-     * cut at [exactBox] where that is narrower than the layout, and [GeckoTextCut.CLIP] where no visible character is
-     * kept before the "…".
+     * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
+     * kept ([android]), but cut at [exactBox] where that is narrower than the layout, and [NativeCut]'s answer at the
+     * two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the box (cut or whole), and a cut that
+     * keeps one visible character before the "…" or none (the "…" or a bare clip).
      */
-    private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int): Int {
+    private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
         val exact = exactBox
         if (exact != null && exact < layoutWidth) return NativeCut.keep(shown, paint, box)
-        if (android == GeckoTextCut.WHOLE) return android
-        return if (android <= 0 || android > shown.length || !TextUtils.isGraphic(shown.subSequence(0, android))) GeckoTextCut.CLIP else android
+        if (android == GeckoTextCut.WHOLE) {
+            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, paint, box) else android
+        }
+        if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1) return NativeCut.keep(shown, paint, box)
+        return android
+    }
+
+    /** How many of [text]'s first [end] chars show ink (a surrogate pair is one). */
+    private fun visibleChars(text: CharSequence, end: Int): Int {
+        var n = 0
+        for (i in 0 until end) if (!Character.isWhitespace(text[i]) && !Character.isLowSurrogate(text[i]) && TextUtils.isGraphic(text[i])) n++
+        return n
     }
 
     /**
@@ -289,7 +300,13 @@ open class GeckoCutText(context: Context) : TextView(context) {
     private fun fitsAgain(box: Float?): Boolean {
         val cut = transformationMethod as? Cut ?: return false
         val whole = cut.inner?.getTransformation(text, this) ?: text
-        if (box != null && ceil(Layout.getDesiredWidth(whole, paint).toDouble()) > box) return false
+        if (box != null) {
+            val w = Layout.getDesiredWidth(whole, paint)
+            // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
+            if (abs(w - box) < NativeCut.FIT_EDGE_PX) {
+                if (NativeCut.keep(whole, paint, box, w) != GeckoTextCut.WHOLE) return false
+            } else if (ceil(w.toDouble()) > box) return false
+        }
         gecko = false
         transformationMethod = cut.inner
         ellipsize = TextUtils.TruncateAt.END

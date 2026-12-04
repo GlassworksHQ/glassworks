@@ -147,7 +147,8 @@ internal object GeckoTextCut {
      */
     fun keep(text: CharSequence, paint: Paint, box: Float, density: Float): Int {
         val au = appUnitsPerDevPx(density)
-        val adv = advances(text, paint, au)
+        // Cached: NativeCut asks again for the same narrow labels at every layout (its two edges).
+        val adv = cachedAdvances(text, paint, au)
         return keep(text, adv, toAppUnits(box, au), markerWidth(paint, au))
     }
 

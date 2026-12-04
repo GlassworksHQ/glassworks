@@ -267,13 +267,17 @@ object ParityGates {
             // "Inside" in a 150 px glance card), and the runs both show the same text whole were paired first.
             fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
             val cut = wv.endsWith('…')
+            // A Vitro stem must also be a start of the web's own full text ("Ink…" isn't "Inside"), and of the
+            // candidates the one sharing the longest start wins ("Kitch…" takes "Kit…" over "K…").
+            val a = stem(wv)
             val sameText = vitro.indices.firstOrNull { k -> left[k].isNotBlank() && (norm(vitro[k].text) == wt || (wt.isNotEmpty() && norm(vitro[k].text).contains(wt))) }
-                ?: vitro.indices.firstOrNull { k ->
-                    val a = stem(wv); val b = stem(vitro[k].visible)
+                ?: vitro.indices.filter { k ->
+                    val b = stem(vitro[k].visible)
                     val vitroCut = vitro[k].visible.trimEnd().endsWith('…')
                     val least = if (cut && vitroCut) 1 else 4
-                    left[k].isNotBlank() && (cut || vitroCut) && minOf(a.length, b.length) >= least && (a.startsWith(b) || b.startsWith(a))
-                }
+                    left[k].isNotBlank() && (cut || vitroCut) && minOf(a.length, b.length) >= least && (a.startsWith(b) || b.startsWith(a)) &&
+                        (wt.isEmpty() || wt.startsWith(b))
+                }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
             if (sameText != null) {
                 val v = vitro[sameText]
                 takeAll(sameText)
