@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -116,6 +117,7 @@ class HeavyViewGuardrailsTest {
         val surfaces = all(vv).filterIsInstance<CardSurface>()
         val total = surfaces.sumOf { it.measures }
         val byType = surfaces.groupBy { it.cardType }.mapValues { (_, cs) -> cs.groupingBy { it.measures }.eachCount().toSortedMap() }
+        assertEquals("the heavy view built in full", CARDS, surfaces.size)
         assertTrue("${surfaces.size} cards measured $total times, past $MEASURES; per type (times measured: cards): $byType", total <= MEASURES)
     }
 
@@ -129,6 +131,13 @@ class HeavyViewGuardrailsTest {
             .filter { it.fontFeatureSettings?.startsWith(NO_OPTIONAL_LIGATURES) == true && !optionalLigaturesMatter(it.text, it.typeface) }
             .map { "${it.javaClass.simpleName} '${it.text}'" }
         assertTrue("ligatures turned off with nothing to join: $wasted", wasted.isEmpty())
+        // Without the rule's own test: every face heavy draws joins only fi and fl, so a spaced label without either
+        // keeps no features. A face the rule doesn't know (a derived typeface, a web font) would turn them off on all.
+        val spaced = all(vv).filterIsInstance<TextView>().filter { it.letterSpacing != 0f && !it.text.isNullOrEmpty() }
+        val off = spaced.filter { it.fontFeatureSettings != null && !it.text.contains("fi") && !it.text.contains("fl") }
+            .map { "${it.javaClass.simpleName} '${it.text}' (${it.fontFeatureSettings})" }
+        assertTrue("heavy has letter-spaced labels (${spaced.size})", spaced.size >= 20)
+        assertTrue("features on a spaced label without fi or fl: $off", off.isEmpty())
     }
 
     private companion object {
@@ -142,5 +151,8 @@ class HeavyViewGuardrailsTest {
          * sensors, 2 pictures, the clock. One picture-entity 4 times.
          */
         const val MEASURES = 154
+
+        /** The heavy view's cards, every one built ([MEASURES]'s count). */
+        const val CARDS = 122
     }
 }

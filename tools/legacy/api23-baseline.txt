@@ -153,3 +153,5 @@ dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#getLongVer
 dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#signingInfo
 dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInstaller.SessionParams#setRequireUserAction
 dev/glassworks/update/UpdateManager.kt|android.content.pm.SigningInfo#getApkContentsSigners
+dev/glassworks/engine/vitro/cards/HaSwitchView.kt|android.graphics.Canvas#drawDoubleRoundRect
+dev/glassworks/engine/vitro/ui/HaCardDrawable.kt|android.graphics.Canvas#drawDoubleRoundRect

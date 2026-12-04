@@ -258,7 +258,7 @@ class ScreenPolicy(
         // before the kiosk's idle timeout can turn it off.
         resumeTestHold(ctx)
         // A test hold from before start() (the intent that launched the activity) hasn't woken it yet.
-        if (testHeld) wake(TEST_HOLD)
+        if (testHeld) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
     /** Undoes [start]: the sensors, the screen broadcasts, the brightness observer and the tick. [start] may run again. */
@@ -300,9 +300,16 @@ class ScreenPolicy(
      * Turns the screen on and keeps it on until the idle timeout counts down from now (#257), also after
      * a lockNow() sleep, when nothing else would keep it on.
      */
-    fun wake(reason: String) {
+    fun wake(reason: String) = wake(reason, dropsWaitingSleep = true)
+
+    /**
+     * [wake], from the policy itself when [dropsWaitingSleep] is false: a test hold's start or renewal, a [hold], the
+     * screen coming back on. Those keep a sleep asked for during the test hold ([sleep]) waiting for its end; a wake
+     * someone asks for (Home Assistant, a person approaching) drops it.
+     */
+    private fun wake(reason: String, dropsWaitingSleep: Boolean) {
         Log.i(logTag, "wake ($reason)")
-        sleepAfterTestHold = null
+        if (dropsWaitingSleep) sleepAfterTestHold = null
         lastActivity = SystemClock.elapsedRealtime()
         setKeepOn(true)
         keepAwake()
@@ -356,7 +363,7 @@ class ScreenPolicy(
     fun hold(reason: String) {
         val first = holds.isEmpty()
         holds += reason
-        if (started) wake(reason)
+        if (started) wake(reason, dropsWaitingSleep = false)
         if (first && started) updateBrightness(immediate = true)
     }
 
@@ -380,7 +387,7 @@ class ScreenPolicy(
         testHeld = true
         testHoldUntil = SystemClock.elapsedRealtime() + s * 1000L
         file.write(testHoldUntil, TestHold.boot(context), testDashboard)
-        if (started) wake(TEST_HOLD)
+        if (started) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
     /**
@@ -610,7 +617,7 @@ class ScreenPolicy(
             val wasSystemOff = systemScreenOff
             systemScreenOff = false
             if (blackout && wasSystemOff) {
-                wake("screen on")
+                wake("screen on", dropsWaitingSleep = false)
                 return
             }
             screenOn = !blackout

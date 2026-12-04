@@ -500,6 +500,22 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    /** The runner renews its hold as it goes, and a hold() wakes too: neither drops the waiting sleep. */
+    @Test fun aRenewedTestHoldKeepsTheWaitingSleep() {
+        activeAdmin()
+        val screen = policy()
+        screen.start(context)
+        screen.testHold(context, 600)
+        screen.sleep("home assistant")
+        screen.testHold(context, 600)
+        screen.hold("voice")
+        screen.release("voice")
+        assertFalse("not while held", lockedNow())
+        screen.testHold(context, 0)
+        assertTrue("the sleep asked for during the hold, once it ends", lockedNow())
+        screen.stop()
+    }
+
     /** stop() then start() (the activity recreated) doesn't leave the panel held. */
     @Test fun stopEndsATestHold() {
         val screen = policy()
