@@ -255,6 +255,14 @@ class DeviceParityReportTest {
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
+                // A calendar the run drew at FullCalendar's other outcome, where HA's grid stopped on this screen (#1453).
+                vd.optJSONArray("calendars")?.let { a ->
+                    for (k in 0 until a.length()) {
+                        val c = a.optJSONObject(k) ?: continue
+                        if (!c.optBoolean("held") || (si != null && c.optInt("section") != si)) continue
+                        notes += String.format(java.util.Locale.ROOT, "the calendar drawn where HA's grid stopped scrolling: FullCalendar's %s outcome, %.2f px", c.optString("window"), c.optDouble("scroll"))
+                    }
+                }
                 if (!vd.optBoolean("native", true)) {
                     // Not a failure: Vitro's compat rule hands this card's view to HA's frontend on the device, as a
                     // panel would. Listed with the cards the device run doesn't compare.

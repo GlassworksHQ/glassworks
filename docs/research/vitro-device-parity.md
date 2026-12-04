@@ -9710,3 +9710,92 @@ the viewport-length rewrite b0661b76a added, which the test says it mustn't. Thi
 - On every other screen with islands it flags nothing: 84 of them, across all twelve shards of `152e83266` and shards 5–7 of `6f69e1e70`.
 
 Why GeckoView leaves some surfaces partly composited on CI's busy emulator is still open (#1442).
+
+## The calendar's scroll is a race in HA's page: the run draws Vitro at HA's outcome (#1453, 2026-12-04)
+
+### Question
+
+`w324/s-calendar-title-living-room` and `w150/s-calendar-title-living-room` failed some device runs and passed others
+on code that couldn't change them: run 47303335908 (PR #1473), shard 2, failed both on its first attempt and passed both
+on its second. [The calendar's scroll](#inter-at-15-px-and-the-calendars-scroll-1341-1308-2026-12-02) had already
+found HA's page ending the titled month at 150 px in one of two places, and called it a race no rule could match. Was
+this the same race at 324 px, and can the gate judge it without loosening anything else?
+
+### How we got here
+
+The web probe records every calendar's scrollers (`calendars[].scrollers` in each batch's `web.json`), so the two
+attempts can be read side by side. Screen `b074` holds the five calendar cases at 672 and 324 px, and `b074`'s other
+sections the rest (slot 8 is the titled month at 672, 9 at 324, 32 at 498, 46 at 150). HA's `scrollTop`, CSS px:
+
+| `s-calendar-title-living-room` | Attempt 1 (failed) | Attempt 2 (passed) | The wide header's limit | The narrow header's limit |
+|---|---|---|---|---|
+| w150 | 31.867 | 3.167 | 3.17 | 31.87 (today's week) |
+| w324 | 11.367 | 3.167 | 3.17 | 11.37 |
+| w498 | 11.367 | 11.367 | none (the weeks stretch) | 11.37 |
+| w672 | 11.367 | 14.733 | none (the weeks stretch) | 14.73 |
+
+The untitled calendars were at 31.867 at 150 px and didn't scroll wider, in both attempts. The weeks were 210.33 px
+at their least in both, so the rows were the same and only the scroll moved (**verified**, the artifacts' `web.json`).
+
+So the 150 and 324 px cases are the race the earlier note described. FullCalendar scrolls to today's week each time a
+row's measured height changes (`DayGridLayout.updateScrollY`), and the browser clamps that to the scroll there is
+then. HA's card lays out under its wide header and turns narrow 250 ms later. If no row changes after the switch, the
+grid stays at the wide window's limit (3.17); if one does, it goes to the narrow window's (11.37 at 324, today's week at
+150). Vitro's `scrollFor` modeled one branch per card, the wide one at 150 and 324, so a run where HA's page took the
+other failed those two.
+
+The 672 px column showed a third place nobody had seen. 11.367 isn't the narrow window's limit there (14.73): it's
+210.33 less 198.97, the window at 324 and 498 px. At 672 px the weekday names are FullCalendar's wide ones, whose row is
+3.37 px taller than the narrow names' (`HEADER_BOX` 18.28 against `NARROW_HEADER_BOX` 14.91 in `CalendarCard.kt`), and
+195.6 + 3.37 = 198.97. So at some point HA's grid sat under the narrow header with the narrow names, a row changed, the
+scroll was clamped to that window, and the names then turned wide, which shrank the window without changing a row.
+That is the same mechanism with a third window (**read** from the numbers, which agree to the hundredth; the order of
+events in the page is **untested**). The case is open in `device-known.json` for its ink alone, so this outcome would
+fail its shape, weight and text checks today.
+
+Two fixes were weighed. Resetting HA's scroll before the capture (#1475, closed) broke five cases that matched because
+Vitro models the scroll. Capturing the web side twice and passing if either matched would be weaker: it lets any
+difference through that happens to come and go. Under the triage rule
+([Parity or a browser quirk](../../engines/engine-vitro/README.md#parity-or-a-browser-quirk)) every one of FullCalendar's
+outcomes is what HA draws on a wall, so the honest comparison is Vitro drawn at the outcome HA's page took on that
+screen, judged by the same gates.
+
+### The fix
+
+- **The rule's outcomes** (`MonthScroll` in `CalendarCard.kt`): today's week clamped to each window the grid can have
+  had at its rows' last change. The final window always counts; the wide header's and the narrow names' count only when
+  they're larger than the final one and the weeks already overflowed them at their least height (in a window that held
+  them, they stretch, and the next change moves their rows and scrolls again). Vitro still draws the one its rule always
+  drew (`MonthScroll.settled`: the wide header's limit when there is one, else the final window's), so the app draws
+  nothing new.
+- **What the card exposes**: `CalendarCardView.monthScrollOutcomes` and `monthScrollWindow`, and a test-only
+  `monthScrollHold` that draws the grid at one of its outcomes. Nothing in the app sets it.
+- **The run** (`DeviceParityRun`): after the web side's capture it reads where each of HA's calendars stopped
+  (`CalendarScrollPick.webScrolls`, by section, in page order). On the Vitro side, once the cards are ready and before
+  the capture waits for the screen to hold still, `VitroDump.holdCalendarScrolls` pairs each Vitro calendar with HA's in
+  the same section. If HA's `scrollTop` is within 0.5 px of one of Vitro's *other* outcomes (`CalendarScrollPick.pick`),
+  the grid is held there. If it's at Vitro's own, or at none of them, nothing changes and the gates judge Vitro's own
+  scroll as before. HA's scroll is never touched.
+- **What the report says**: Vitro's dump lists each calendar's scroll, its outcomes and whether it was held
+  (`calendars`), and the report notes a held one on its row ("the calendar drawn where HA's grid stopped scrolling").
+
+The 0.5 px is the margin between Vitro's outcomes and GeckoView's: `CalendarScrollTest` has Vitro within 0.3 px of HA's
+page at every width (3.46 against 3.17 at 324 px is the widest), and the nearest two outcomes of one grid are 3.4 px
+apart (11.37 and 14.73 at 672).
+
+### Result
+
+- Host tests (`./gradlew --no-daemon --max-workers=2 :engine-vitro:testDebugUnitTest`, this Mac, 2026-12-04,
+  **verified**): `MonthScrollTest` (the outcomes for the titled and untitled month at 150, 324, 498 and 672 px from the
+  numbers above, a grid without today, an earlier window no larger than the last), `CalendarScrollTest` (the same
+  outcomes from the card's own layout, and a held outcome drawn), `CalendarScrollPickTest` (HA at Vitro's own outcome,
+  at the other one, at neither, with no reading; the web dump's scrollers by section).
+  59 tests in the calendar and harness classes, none failing; the androidTest APK compiles.
+- The device run (PR #1480's run 47327904776, **verified** 2026-12-04): all twelve shards draw, and shards 1 and 2
+  (every calendar case) pass. Shard 2 ran four times. Vitro's outcomes on the emulator, read from its dump's
+  `calendars`: 3.14 and 31.87 at 150 px, 3.14 and 11.34 at 324, 11.34 at 498, 14.71 and 11.34 at 672, each within
+  0.03 px of HA's. In all four attempts HA's page took the common outcome (3.17, 3.17, 11.37 and 14.73), so no grid was
+  held and every calendar case matched. The held path ran on the computer only (`CalendarScrollTest`): HA's rarer
+  outcome didn't come up in these four attempts (it came up in 2 of 5 local runs at 150 px, and in one of the two
+  attempts of run 47303335908).
+- Not fixed: `locale-fr-clock` (#1453's other half) failed shard 9 at 324 px, as on the base.

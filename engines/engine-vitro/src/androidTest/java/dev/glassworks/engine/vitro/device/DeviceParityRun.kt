@@ -98,6 +98,13 @@ class DeviceParityRun {
     /** The run's Home Assistant, the fake's origin (the plan's), which every screen's [Host] trusts. */
     private var haOrigin = ""
 
+    /**
+     * Where HA's calendars stopped scrolling on the web side of the screen being drawn, by section
+     * ([CalendarScrollPick.webScrolls]): the Vitro side that follows draws its grids at the same one of FullCalendar's
+     * outcomes (#1453).
+     */
+    private var webCalendarScrolls: Map<Int, List<Double>> = emptyMap()
+
     @Test
     fun drawBatches() {
         val args = InstrumentationRegistry.getArguments()
@@ -176,6 +183,7 @@ class DeviceParityRun {
         // in HA and in Vitro, as it did at 1 ms past, and read "12:34" in Vitro at the instant itself (PR #1419's run on
         // 6335496c3).
         val frozenAt = batch.optLong("now", 0L)
+        if (engine == "web") webCalendarScrolls = emptyMap()
         if (engine == "vitro") if (frozenAt > 0) VitroClock.hold(frozenAt) else VitroClock.reset()
         // HA's page is a fresh one for each screen, and so is its timeline's map of generic state colors (one graph color
         // per state value, in the order the page first meets them: timeline-color.ts's module-level stateColorMap). Vitro's
@@ -317,6 +325,13 @@ class DeviceParityRun {
                 // A dialog that never opened leaves the screen with no slot: the report then says which side shows none.
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: $moreInfo's More Info didn't open")
             }
+            // A calendar whose weeks don't fit stops where a race inside HA's page leaves it, at one of two places
+            // (CalendarCard.kt's MonthScroll, #1453), and both are what HA draws. Where the web side's grid stopped at
+            // the outcome Vitro doesn't take, Vitro's is drawn there too before the capture below, which waits for it.
+            if (ready && engine == "vitro" && !dialogOpen && webCalendarScrolls.isNotEmpty()) {
+                val held = onMain { VitroDump.holdCalendarScrolls(page.view, webCalendarScrolls) }
+                for (h in held) Log.i(TAG, "$id: calendar held at HA's scroll, $h")
+            }
             // Then until the screen holds still: two screenshots in a row the same (three, a second apart, on the web),
             // and the cards where they were. Each screenshot is taken between two dumps of where the cards are, and counts
             // only when both agree: an island above that grows after its page draws moves every card below it, and CI
@@ -399,6 +414,7 @@ class DeviceParityRun {
                 if (unframed) Log.w(TAG, "$id: no frame came after Vitro's layout; ${if (framed) "a forced layout pass drew one" else "not even after a forced layout pass"}")
             }
             val finalDump = (if (ready) pairDump ?: dump(freeze = true) else last) ?: JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
+            if (engine == "web" && !dialogOpen) webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
             var cap: Bitmap = repinned ?: shot ?: prev ?: screenshot()
             val slotRects = screenSlots(finalDump, engine, dpr = finalDump.optDouble("dpr", density.toDouble()))
             // A capture of one flat fill in the color the page was opened with (pure black, or white for a light

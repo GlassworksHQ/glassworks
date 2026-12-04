@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Space
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -302,6 +303,7 @@ object VitroDump {
         val texts = JSONArray()
         val described = JSONArray()
         val charts = JSONArray()
+        val calendars = JSONArray()
         val sheet = if (dialog) vv?.openSheet?.surface?.takeIf { it.isShown && it.width > 0 && it.height > 0 } else null
         if (sheet != null) {
             val at = screen(sheet)
@@ -344,10 +346,41 @@ object VitroDump {
                 // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
                 all(v).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, v) }
                     .forEach { d -> described.put(JSONObject().put("slot", i).put("text", d.contentDescription.toString().replace(Regex("\\s+"), " ").trim())) }
+                // Each calendar's month grid: the scroll it draws, which of FullCalendar's outcomes that is, the others,
+                // and whether the run held it at HA's (#1453, CalendarScrollPick), for the report and whoever reads it.
+                all(v).filterIsInstance<CalendarCardView>().forEach { c ->
+                    val outcomes = JSONObject().also { o -> c.monthScrollOutcomes.forEach { (k, s) -> o.put(k.name, s.toDouble()) } }
+                    calendars.put(JSONObject().put("slot", i).put("section", section).put("scroll", c.monthScrollCss.toDouble())
+                        .put("window", c.monthScrollWindow.name).put("outcomes", outcomes).put("held", c.monthScrollHold != null))
+                }
             }
         }
         return JSONObject().put("engine", "vitro").put("native", vv != null).put("density", density.toDouble())
             .put("slots", slots).put("texts", texts).put("described", described)
-            .put("charts", charts)
+            .put("charts", charts).put("calendars", calendars)
+    }
+
+    /**
+     * Each calendar's month grid held at the outcome HA's page drew on the same screen, where that's one of
+     * FullCalendar's others ([CalendarScrollPick]): [web] is the web dump's scrolls by section, paired with Vitro's
+     * calendars in order within each section (a section whose counts differ is left alone). Returns what it held,
+     * one line each, for the log.
+     */
+    fun holdCalendarScrolls(root: View, web: Map<Int, List<Double>>): List<String> {
+        val vv = vitroView(root) ?: return emptyList()
+        val bySection = LinkedHashMap<Int, MutableList<CalendarCardView>>()
+        for ((v, section) in slots(vv)) all(v).filterIsInstance<CalendarCardView>().forEach { bySection.getOrPut(section) { ArrayList() } += it }
+        val held = ArrayList<String>()
+        for ((section, cards) in bySection) {
+            val tops = web[section] ?: continue
+            if (tops.size != cards.size) continue
+            for ((c, top) in cards.zip(tops)) {
+                val outcomes = c.monthScrollOutcomes.mapValues { it.value.toDouble() }
+                val pick = CalendarScrollPick.pick(top, c.monthScrollWindow, outcomes) ?: continue
+                held += String.format(java.util.Locale.ROOT, "section %d: HA's grid at %.2f px, Vitro's %s %.2f → %s %.2f", section, top, c.monthScrollWindow, c.monthScrollCss, pick, outcomes.getValue(pick))
+                c.monthScrollHold = pick
+            }
+        }
+        return held
     }
 }
