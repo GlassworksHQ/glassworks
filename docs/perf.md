@@ -182,8 +182,12 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
 - **Restarts** send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
   and force-stop the app. A kiosk that is the device's home app, like the S1's, is started again by
   the system at once (0.2 s on the S1). Otherwise the runner starts it with `am start -W` after 3 s.
+  When the app is the device's Device Owner, Android 11 and later ignore the force-stop, as on the
+  Shelly Wall Display XL. The runner then sends the app's own restart instead
+  (`am start --ez restart true`), which ends the app's process and starts a new one
+  ([Restart: back to a usable dashboard](#restart-back-to-a-usable-dashboard)).
   If the run stops early, or the last restart doesn't reach the dashboard, the exit trap restarts
-  the app. While the app restarts, Home Assistant sees the panel go offline for a few seconds.
+  the app, the same way. While the app restarts, Home Assistant sees the panel go offline for a few seconds.
 - **Vitro, with `--engine`.** When the engine asked for isn't the one the app runs, the runner switches
   **Settings → Labs → Vitro** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
   app's answer, and on exit switches it back the same way, after the test dashboard has ended and before the
@@ -1080,7 +1084,7 @@ nothing else:
    report.md names it in the detail, and the report's and summary's `timed_out_runs` count it per
    page.
 3. The runner then restarts the kiosk as at the run's start (`am force-stop`; `am start` if nothing
-   relaunched it within 10 s), waits for its reference dashboard to be usable again (at most
+   relaunched it within 10 s; or the app's own restart where Android ignored the run's force-stop), waits for its reference dashboard to be usable again (at most
    180 s, or the run fails), and opens the run's remaining views (`recoveries` in the run's file).
    The run's restart time stays the first restart's, and RAM isn't sampled right after this one.
 
@@ -1757,6 +1761,23 @@ the start either way, so the measurement didn't change. The restart ends when th
 defined for open the view. Its start, the process start, is stamped on the device in logcat, and its
 end is on the page's clock, tied to logcat's by the page's log line, so the harness's adb round trips
 aren't in it. Engine ready is still reported (`engine_ready_ms`).
+
+**When Android won't force-stop the app.** From Android 11 on, a Device Owner app is a protected
+package: `am force-stop` leaves it running, and Android logs `Ignoring request to force stop protected
+package` instead. The Glassworks app is the Device Owner on the Shelly Wall Display XL. The runner
+notices the refusal from that log line, or, if it never comes, from the app still running 5 s later
+on the process it had before the stop. It then sends the app's own restart, `--ez restart true`,
+the same one it uses to switch engines. The app ends its process and asks Android to start it again
+0.6 s later, so the restart is a real cold start in a new process. If no new process starts within
+90 s, the run fails rather than time an app that never stopped.
+
+The graded restart is timed from the new process's start either way, so both ways of stopping the
+app are graded alike. What differs is the time before that start: the force-stop kills the app at
+once, while the app's own restart leaves a 0.6 s pause before the new process. That pause only shows
+in the real-use detail, which measures from the stop (the restart intent's log line, in place of the
+force-stop's) to a settled dashboard. The run's file records `launch: app-restart`, with
+`stop_via` and `force_stop_ignored` (`logcat` or `pid`), and the report's restart line says the app
+restarted itself.
 
 **How the 5 s bound compares with Android vitals.** Vitals apply 5 s to TTID, the first frame of any
 kind. Here the same 5 s covers the whole way to a dashboard you can use, so it is much stricter than

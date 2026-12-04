@@ -284,8 +284,17 @@ cleanup() {
   fi
   if [ "$DASHBOARD_OK" != 1 ] && restored; then
     log "restoring the dashboard (restart the app)"
+    # Android ignores the force-stop of a Device Owner app (Android 11 on): the app keeps its process, and the app's
+    # own restart (--ez restart true) ends it and starts a new one instead. A stopped app ignores that extra on its start.
+    local before
+    before=$(sh_dev pidof "$PACKAGE" 2>/dev/null || true)
     sh_dev am force-stop "$PACKAGE" || true
-    sh_dev am start -n "$PACKAGE/$ACTIVITY" >/dev/null || true
+    if [ -n "$before" ] && [ "$(sh_dev pidof "$PACKAGE" 2>/dev/null || true)" = "$before" ]; then
+      log "Android ignored the force-stop (the app is protected): restarting it with its own restart"
+      sh_dev am start -n "$PACKAGE/$ACTIVITY" --ez restart true >/dev/null || true
+    else
+      sh_dev am start -n "$PACKAGE/$ACTIVITY" >/dev/null || true
+    fi
   fi
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   # Over the LAN no reverse was made, and none is removed (another tool's on this device stays).

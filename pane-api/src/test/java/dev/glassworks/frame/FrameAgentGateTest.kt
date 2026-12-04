@@ -56,4 +56,49 @@ class FrameAgentGateTest {
         assertNull(NoAgent.bluetoothAddress())
     }
 
+    @Test fun frameBundleCapabilityMatchesSignedFrameRelease() {
+        for (id in frames) {
+            val json = JSONObject(RepoFiles.file("frames/$id/design/frame.json").readText())
+            val caps = json.optJSONObject("agent")?.optJSONArray("capabilities")
+                ?.let { a -> (0 until a.length()).map(a::getString).toSet() }
+                .orEmpty()
+            val hasCap = AgentCapability.FRAME_BUNDLE.id in caps
+            val hasSigned = json.optJSONObject("release")?.optJSONObject("frame")?.optString("bundle") == "signed"
+            assertEquals(
+                "$id: agent.capabilities \"frame-bundle\" ($hasCap) must match release.frame.bundle == \"signed\" ($hasSigned)",
+                hasCap,
+                hasSigned,
+            )
+        }
+    }
+
+    @Test fun everyFullFrameWithAReleaseOverridesFrameRelease() {
+        val frameImpl = Regex("""\bclass\s+\w+[\s\S]*?:\s*Frame\b""")
+        val frameReleaseOverride = Regex("""\boverride\s+val\s+frameRelease\b""")
+        for (id in frames) {
+            val json = JSONObject(RepoFiles.file("frames/$id/design/frame.json").readText())
+            if (json.optString("kind") != "full") continue
+            val hasRelease = json.optJSONObject("release")?.optJSONObject("frame") != null
+            val javaDir = RepoFiles.file("frames/$id/android/src/main/java")
+            val ktFiles = if (javaDir.isDirectory) {
+                javaDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+            } else {
+                emptyList()
+            }
+            val frameClasses = ktFiles.filter { frameImpl.containsMatchIn(it.readText()) }
+            val overrides = frameClasses.filter { frameReleaseOverride.containsMatchIn(it.readText()) }
+            if (hasRelease) {
+                assertTrue(
+                    "$id declares release.frame in frame.json, so its Frame implementation under frames/$id/android must override frameRelease",
+                    overrides.isNotEmpty(),
+                )
+            } else {
+                assertTrue(
+                    "$id overrides frameRelease in ${overrides.map { RepoFiles.rel(it) }} without declaring release.frame in frame.json",
+                    overrides.isEmpty(),
+                )
+            }
+        }
+    }
+
 }

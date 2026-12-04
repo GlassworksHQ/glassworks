@@ -49,6 +49,8 @@ export const ASSETS: Partial<Record<AssetName, Uint8Array>> = {
   'xl-agent-sh': ROOT_FILES.agentSh,
   'update-sh': ROOT_FILES.updateSh,
   'firstboot-sh': ROOT_FILES.firstbootSh,
+  'xl-verify': ROOT_FILES.verify,
+  'bundle-keys': ROOT_FILES.bundleKeys,
   'xl-apk': new TextEncoder().encode('a made-up Glassworks APK'),
 };
 

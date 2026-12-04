@@ -140,6 +140,24 @@ class DeviceFrameTest {
             if (frame.orientation == Orientation.PORTRAIT_FIXED) {
                 assertTrue("${frame.id}: a fixed portrait needs a portrait display", display.getInt("height") > display.getInt("width"))
             }
+            val hasFrameRelease = json.optJSONObject("release")?.optJSONObject("frame") != null
+            val release = frame.release { "" }
+            assertEquals("${frame.id}: DeviceFrame.release matches release.frame in frame.json", hasFrameRelease, release != null)
+            if (release != null) {
+                assertEquals("${frame.id}: DeviceFrame.release id", frame.id, release.id)
+            }
+        }
+    }
+
+    @Test fun everyDeviceFrameWithAReleaseIsRegistered() {
+        val registered = DeviceFrame.ALL.map { it.id }.toSet()
+        val framesDir = RepoFiles.file("frames")
+        for (dir in framesDir.listFiles { f -> java.io.File(f, "design/frame.json").isFile }.orEmpty()) {
+            val json = JSONObject(java.io.File(dir, "design/frame.json").readText())
+            if (json.optString("kind") != "device") continue
+            if (json.optJSONObject("release")?.optJSONObject("frame") == null) continue
+            val id = dir.name
+            assertTrue("$id declares release.frame in frame.json, so it must be registered in DeviceFrame.ALL", id in registered)
         }
     }
 }

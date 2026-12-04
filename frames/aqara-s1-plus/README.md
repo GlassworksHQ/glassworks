@@ -356,6 +356,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [view-open.md](research/view-open.md): Profiling Home Assistant dashboard view-open latency on GeckoView at 1.5 GHz
 - [install-crash-loop.md](research/install-crash-loop.md): Android 10 ActivityManager LRU bug after force-stops and framework watchdog recovery
 - [frame-loader.md](research/frame-loader.md): Frame loader architecture, fixed service slots, frame bundles, and over-the-air frame updates
+- [loader-keys-upgrade.md](research/loader-keys-upgrade.md): Moving a loader panel's boot image to hybrid Ed25519 + SLH-DSA signatures over the air
 
 ## Files
 

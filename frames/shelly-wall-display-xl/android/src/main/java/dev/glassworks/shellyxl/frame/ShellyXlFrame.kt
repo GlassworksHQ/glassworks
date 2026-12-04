@@ -9,7 +9,9 @@ import dev.glassworks.frame.Capability.BLUETOOTH_LE
 import dev.glassworks.frame.Capability.MICROPHONE
 import dev.glassworks.frame.Capability.RELAY
 import dev.glassworks.frame.Capability.SPEAKER
+import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
+import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.Hardware
 import dev.glassworks.frame.NamedBy
 import dev.glassworks.frame.Orientation
@@ -18,6 +20,7 @@ import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.shellyxl.relay.RelayDefinition
+import dev.glassworks.update.AppVersion
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -30,6 +33,7 @@ import java.util.concurrent.ScheduledExecutorService
 class ShellyXlFrame(
     private val context: Context,
     override val agent: ShellyXlAgent = ShellyXlAgent(),
+    private val prop: (String) -> String = DeviceFrame::systemProperty,
 ) : Frame {
     override val board = ID
 
@@ -60,6 +64,18 @@ class ShellyXlFrame(
     /** A wall panel, held landscape. */
     override val orientation = Orientation.LANDSCAPE
 
+    /**
+     * The Shelly XL frame's version, which the loader in its boot image sets at boot. Panels installed before
+     * [MIN_OTA_FRAME_VERSION] (0.1.0 boot images, which lacked `glassworks_verify` and `glassworks_bundle.keys`) or
+     * without a loader stamp need one Kiln boot patch first; once on [MIN_OTA_FRAME_VERSION] or newer, frame updates
+     * install over the air in hybrid-signed bundles.
+     */
+    override val frameRelease: FrameRelease by lazy {
+        val stamp = FrameRelease.stamp(board, prop)
+        val canOta = stamp?.let(AppVersion::parse)?.let { it >= MIN_OTA_FRAME_VERSION } == true
+        FrameRelease(board, stamp, install = if (canOta) null else NEEDS_KILN)
+    }
+
     private val relay: RelayDefinition by lazy { RelayDefinition(relayFile(context)) }
 
     /** The relay pane's on/off and page. One instance per process, shared with [panes]. */
@@ -77,6 +93,12 @@ class ShellyXlFrame(
 
         /** frame.json's `name`. */
         const val DISPLAY_NAME = "Shelly Wall Display XL"
+
+        /** How a panel without the hybrid verifier and keyring in its boot image gets a frame update. */
+        const val NEEDS_KILN = "To install it: update the panel once with Kiln, at ${FrameRelease.KILN}. Later frame updates install over the air"
+
+        /** First XL boot image version carrying `glassworks_verify` and `glassworks_bundle.keys` (#1432). */
+        val MIN_OTA_FRAME_VERSION = AppVersion(0, 2, 0)
 
         /**
          * `Build.DEVICE` on the XL, codename Blake: its fingerprint is `Shelly/Blake/Blake:11/...` (read live,

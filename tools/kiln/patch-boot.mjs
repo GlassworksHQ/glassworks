@@ -86,6 +86,7 @@ const from = opt['overlay-dir']
     'glassworks_agent_lib.sh': join(frameAgent, name),
     'glassworks_firstboot.sh': join(frameAgent, name),
     'glassworks_update.sh': join(frameAgent, name),
+    'glassworks_bundle.keys': join(frameAgent, name),
     'glassworks_agent.sh': join(radio, name),
     'otbr-agent': join(radio, 'out', name), 'ot-ctl': join(radio, 'out', name),
     'glassworks_verify': join(root, 'out', 's1kiosk_verify'),
@@ -96,7 +97,7 @@ const adbKey = opt['adb-key'] ?? join(homedir(), '.android/adbkey.pub');
 // The overlay always comes from this checkout (the S1's installer), so --package changes only the patch algorithm.
 const { s1Overlay } = await import(pathToFileURL(join(REPO, 'frames/aqara-s1-plus/installer/src/overlay.ts')).href);
 const overlay = s1Overlay({
-  rc: from('glassworks.rc'), frameSh: from('glassworks_frame.sh'), loaderSh: from('glassworks_loader.sh'), verify: from('glassworks_verify'), bundlePub: from('glassworks_bundle.pub'),
+  rc: from('glassworks.rc'), frameSh: from('glassworks_frame.sh'), loaderSh: from('glassworks_loader.sh'), verify: from('glassworks_verify'), bundlePub: from('glassworks_bundle.pub'), bundleKeys: from('glassworks_bundle.keys'),
   adbKeys: adbKey === 'none' ? new Uint8Array(0) : read(adbKey),
   agentLibSh: from('glassworks_agent_lib.sh'), agentSh: from('glassworks_agent.sh'), otbrAgent: from('otbr-agent'), otCtl: from('ot-ctl'),
   firstbootSh: from('glassworks_firstboot.sh'), netwatchSh: from('glassworks_netwatch.sh'), updateSh: from('glassworks_update.sh'),

@@ -9,6 +9,11 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+### Changed
+- **Signed for post-quantum security. Needs the Glassworks 1.1 app or later.** Frame updates are now signed twice,
+  with the current key and a post-quantum one, so a later update can make the panel require both. Update the S1 app
+  to 1.1 first, because older versions of the app can't install this frame update.
+
 ## [1.0.0] - 2026-12-01
 
 **The first Aqara S1 Plus frame release: over-the-air frame updates from Home Assistant, full Aqara internet isolation, and Manage-approved USB debugging.**

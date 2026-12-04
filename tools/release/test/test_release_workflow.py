@@ -55,7 +55,7 @@ class Keys(unittest.TestCase):
 
     def test_each_key_in_its_own_job(self):
         self.assertEqual(set(), self.secrets('plan') | self.secrets('inputs'))
-        self.assertEqual({'S1_RADIO_BUNDLE_KEY'}, self.secrets('sign-bundle'))
+        self.assertEqual({'S1_RADIO_BUNDLE_KEY', 'GLASSWORKS_BUNDLE_PQ_KEY'}, self.secrets('sign-bundle'))
         self.assertEqual({'S1_KEYSTORE_B64', 'S1_KEYSTORE_PASSWORD', 'S1_KEY_ALIAS', 'S1_KEY_PASSWORD'}, self.secrets('build-kiosk'))
         self.assertEqual({'GENERIC_KEYSTORE_B64', 'GENERIC_KEYSTORE_PASSWORD', 'GENERIC_KEY_PASSWORD'}, self.secrets('build-apps'))
         self.assertEqual({'RELEASE_TAG_DEPLOY_KEY'}, self.secrets('publish'))
@@ -83,6 +83,12 @@ class Keys(unittest.TestCase):
         for wf in ('release.yml', 'discord-releases.yml'):
             for ref in re.findall(r'uses: \S+@(\S+)', (WORKFLOWS / wf).read_text()):
                 self.assertRegex(ref, r'^[0-9a-f]{40}$', wf)
+
+    def test_hybrid_signing_runs_where_openssl_signs_slh_dsa(self):
+        # #1430: a frame with a keyring is also signed with SLH-DSA, which needs OpenSSL 3.5 (ubuntu-26.04 on).
+        self.assertRegex(JOBS['sign-bundle'], r'\n    runs-on: ubuntu-26\.04\n')
+        self.assertIn('PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring"', JOBS['sign-bundle'])
+        self.assertIn('rm -f "$RUNNER_TEMP/radio-bundle.pem" "$RUNNER_TEMP/bundle-pq.pem"', JOBS['sign-bundle'])
 
     def test_keys_are_removed(self):
         for job, f in (('sign-bundle', 'radio-bundle.pem'), ('build-kiosk', 'glassworks-s1-release.jks'),
@@ -112,6 +118,9 @@ class Publish(unittest.TestCase):
         self.assertIn('github.triggering_actor', JOBS['plan'])
         self.assertIn('[ "$role" = admin ]', JOBS['plan'])
         self.assertIn('tools/release/check-newer-than-released.sh', JOBS['plan'])
+        # needsApp counts only stable app releases: the plan gets them apart from every release.
+        self.assertIn('select(.isPrerelease | not)', JOBS['plan'])
+        self.assertIn('--stable "$RUNNER_TEMP/stable"', JOBS['plan'])
 
     def test_no_release_deploys_the_installer(self):
         # Kiln reads the releases at run time (its release route): a release redeploys nothing.
