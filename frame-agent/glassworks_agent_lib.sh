@@ -1,0 +1,777 @@
+# glassworks_agent_lib.sh: shared POSIX/mksh core library for Glassworks frame agents (frame-agent/README.md,
+# docs/frame-agent.md). Sourced by each frame's glassworks_agent.sh; not executed directly.
+#
+# Provides the hardware-neutral capabilities shared across rooted frames:
+#   - common helpers: say, setp, alive, sha256, ipt, gw_prepare_dir, gw_announce_agent
+#   - app file hand-off: take_app_file (glassworks_verify --copy/--move, with optional pure-shell fallback)
+#   - time-zone: persist.glassworks.timezone -> AlarmManager.setTimeZone (tz_valid, tz_check, tz_start, tz_stop)
+#   - hotspot-portal: captive portal DNAT for the setup hotspot, auto-detecting ip6tables nat via
+#                     portal_has_nat6 (hex_ip4, hex_ip6, ip4_net, ip6_canon, portal_*)
+#   - resource overlays: RRO Magisk module management for hotspot-name and optional extra overlays (ov_apply)
+#   - bluetooth-address: publishes the adapter's MAC to $PUB_DIR/bluetooth-address (bt_valid, bt_publish)
+#   - USB ADB: allowed computers for Manage's Security page, 7-day timeout disable, optional adb_harden (adb_*)
+#
+# Configuration variables (set by the frame's glassworks_agent.sh before sourcing or before calling):
+#   CONTRACT                 agent contract version (integer, written to sys.glassworks.agent.version)
+#   DIR                      root-only state dir (default ${GWA_DIR:-/data/glassworks/agent})
+#   PUB_DIR                  root-owned app-readable dir (default ${GWA_PUB:-/data/glassworks-pub})
+#   APP_DATA                 kiosk app data dir (e.g. /data/data/<pkg>)
+#   BOOT                     boot image sbin dir (default ${GW_BOOT:-${0%/*}})
+#   RBUNDLE                  active signed frame bundle dir (default ${GW_BUNDLE:-})
+#   SOURCE                   agent source string (default ${GW_SOURCE:-boot})
+#   DEV                      non-empty under developer override (default ${GW_DEV:-})
+#   VERIFY                   path to glassworks_verify (default ${GWA_VERIFY:-$BOOT/glassworks_verify})
+#   APP_FILE_REQUIRE_VERIFY  1 to require glassworks_verify; 0 (default) to allow pure-shell fallback
+#   TZ_ADOPT                 1 to adopt an existing non-default zone when unset; 0 (default) otherwise
+#   TZ_ADOPT_SKIP            vendor default zone never adopted (e.g. Antarctica/Casey)
+#   TZ_OFF_AS_NONE           1 (default): "(off)" -> "none: off"; 0: treat "(off)" as invalid zone id
+#   TZ_NONE_MSG              status message when no zone is chosen
+#   OV_MOD_ID                Magisk module id for resource overlays (default glassworks_overlays)
+#   OV_MOD_NAME              Magisk module display name
+#   OV_MOD_DESC              Magisk module description
+#   OV_PART_DIR              overlay path inside Magisk module (default system/product/overlay)
+#   OV_ENTRIES               space-separated "<apk-file>:<OverlayName>" entries
+#   OV_ALLOW_BOOT            1 (default): allow overlay APKs from $BOOT; 0: only $DEV and $RBUNDLE
+#   HN_PKG                   hotspot-name overlay package name (empty to skip hotspot-name status)
+#   HN_OVERLAY_NAME          directory/APK basename for hotspot-name overlay (default GlassworksHotspotName)
+
+BOOT=${BOOT:-${GW_BOOT:-${0%/*}}}
+DIR=${DIR:-${GWA_DIR:-/data/glassworks/agent}}
+PUB_DIR=${PUB_DIR:-${GWA_PUB:-/data/glassworks-pub}}
+APP_DATA=${APP_DATA:-${GWA_APP_DATA:-}}
+VERIFY=${VERIFY:-${GWA_VERIFY:-$BOOT/glassworks_verify}}
+RBUNDLE=${RBUNDLE:-${GW_BUNDLE:-}}
+SOURCE=${SOURCE:-${GW_SOURCE:-boot}}
+DEV=${DEV:-${GW_DEV:-}}
+APP_UID=""
+TAKE_MTIME=0
+APP_FILE_REQUIRE_VERIFY=${APP_FILE_REQUIRE_VERIFY:-0}
+
+# --- common helpers ------------------------------------------------------------------------------
+say() { log -t glassworks_agent "$*" 2>/dev/null; }
+setp() { # name value: setprop refuses values over 91 bytes (PROP_VALUE_MAX) and keeps the old one
+  v_=$2; [ ${#v_} -gt 91 ] && v_="$(printf '%.88s' "$v_")..."
+  setprop "$1" "$v_"
+}
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+sha256() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
+ipt() { f_=$1; shift; if [ "$f_" = 6 ]; then ip6tables -w 5 "$@"; else iptables -w 5 "$@"; fi; }
+
+gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists
+  for d_ in "${DIR%/*}" "$DIR"; do
+    [ -L "$d_" ] && rm -f "$d_"
+    [ -d "$d_" ] || mkdir -p "$d_"
+    chown root:root "$d_" 2>/dev/null; chmod 700 "$d_" 2>/dev/null
+  done
+}
+
+gw_announce_agent() { # publishes the running agent's contract version and source
+  setprop sys.glassworks.agent.version "$CONTRACT"
+  setp sys.glassworks.agent.source "$SOURCE"
+}
+
+# --- files the app hands over --------------------------------------------------------------------
+# take_app_file <path relative to files/> <N|max:N> <dest> [move]: copies a file the kiosk wrote into a
+# root-only place. Uses glassworks_verify --copy/--move (an openat(O_NOFOLLOW) walk, O_NONBLOCK fd checks,
+# exact byte copy) when present; when absent and APP_FILE_REQUIRE_VERIFY=0, checks every path component is
+# not a symlink and is owned by APP_UID, regular, 1 link, and within the size limit. Returns 1 quietly when
+# absent, 2 with WHY when refused; sets TAKE_MTIME.
+take_app_file() {
+  [ -n "$APP_UID" ] || APP_UID=$(stat -c %u "$APP_DATA" 2>/dev/null)
+  case "$APP_UID" in ''|*[!0-9]*) WHY="kiosk not installed"; return 2 ;; esac
+  [ "$APP_UID" -ge 10000 ] || { WHY="kiosk data dir has a system owner"; return 2; }
+  rm -f "$3"
+  if [ -x "$VERIFY" ]; then
+    o_=$("$VERIFY" "--${4:-copy}" "$APP_DATA" "files/$1" "$APP_UID" "$2" "$3" 2>&1); r_=$?
+    case $r_ in
+      0) set -- $o_; TAKE_MTIME=${2:-0}; return 0 ;;
+      3) return 1 ;;
+      4) o_=${o_#*_verify: }; WHY="${1##*/} refused: ${o_%%: *}" ;;
+      *) WHY="cannot copy ${1##*/}" ;;
+    esac
+    rm -f "$3"; return 2
+  fi
+  if [ "$APP_FILE_REQUIRE_VERIFY" = 1 ]; then
+    WHY="no glassworks_verify in the boot image"; return 2
+  fi
+  src_=$APP_DATA/files/$1
+  [ -e "$src_" ] || [ -L "$src_" ] || return 1
+  p_=$APP_DATA
+  for seg_ in files $(printf '%s' "$1" | tr '/' ' '); do
+    p_=$p_/$seg_
+    [ ! -L "$p_" ] || { WHY="${1##*/} refused: symlink"; return 2; }
+    [ "$(stat -c %u "$p_" 2>/dev/null)" = "$APP_UID" ] || { WHY="${1##*/} refused: wrong owner"; return 2; }
+  done
+  [ -f "$src_" ] || { WHY="${1##*/} refused: not a regular file"; return 2; }
+  [ "$(stat -c %h "$src_" 2>/dev/null)" = 1 ] || { WHY="${1##*/} refused: extra hard links"; return 2; }
+  sz_=$(stat -c %s "$src_" 2>/dev/null)
+  case "$2" in
+    max:*) max_=${2#max:}; [ -n "$sz_" ] && [ "$sz_" -le "$max_" ] || { WHY="${1##*/} refused: too large"; return 2; } ;;
+    *) [ "$sz_" = "$2" ] || { WHY="${1##*/} refused: wrong size"; return 2; } ;;
+  esac
+  TAKE_MTIME=$(stat -c %Y "$src_" 2>/dev/null || echo 0)
+  ( umask 077; cp "$src_" "$3" ) || { rm -f "$3"; WHY="cannot copy ${1##*/}"; return 2; }
+  [ "$4" = move ] && rm -f "$src_"
+  return 0
+}
+
+# --- time zone (time-zone) -----------------------------------------------------------------------
+# Keeps the owner's zone: persist.glassworks.timezone (the installer or the app sets it) is applied with
+# `service call alarm 3 s16 <id>` (AlarmManager.setTimeZone) whenever persist.sys.timezone differs, every 5 s
+# for the first 10 minutes, then every 15 s. A zone Android refuses is reported once and not tried again until
+# the wanted zone changes.
+TZ_PROP=persist.glassworks.timezone
+TZ_STATUS=sys.glassworks.timezone.status
+TZ_ADOPT=${TZ_ADOPT:-0}
+TZ_ADOPT_SKIP=${TZ_ADOPT_SKIP:-}
+TZ_OFF_AS_NONE=${TZ_OFF_AS_NONE:-1}
+TZ_NONE_MSG=${TZ_NONE_MSG:-"none: no time zone chosen"}
+TZ_PID=""; TZ_BAD=""; TZ_SHOWN=""
+
+tz_valid() { # an Olson id: letters/digits/_+- in up to 3 /-separated parts, or UTC/GMT forms
+  case "$1" in ""|/*|*/|*//*|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
+  [ ${#1} -le 64 ] && [ "$(echo "$1" | tr -cd / | wc -c)" -le 2 ]
+}
+tz_say() { [ "$1" = "$TZ_SHOWN" ] && return 0; TZ_SHOWN=$1; setp $TZ_STATUS "$1"; say "time zone: $1"; }
+tz_check() {
+  want_=$(getprop $TZ_PROP); have_=$(getprop persist.sys.timezone)
+  if [ -z "$want_" ]; then
+    if [ "$TZ_ADOPT" = 1 ] && tz_valid "$have_" && [ "$have_" != "$TZ_ADOPT_SKIP" ] && [ "$have_" != GMT ] && [ "$have_" != UTC ]; then
+      setprop $TZ_PROP "$have_"; say "time zone: adopted $have_ as the zone to keep"; want_=$have_
+    else
+      tz_say "$TZ_NONE_MSG"; return 0
+    fi
+  elif [ "$want_" = "(off)" ] && [ "$TZ_OFF_AS_NONE" = 1 ]; then
+    tz_say "none: off"; return 0
+  fi
+  if ! tz_valid "$want_"; then tz_say "error: '$(printf '%.24s' "$want_")' is not a time zone id"; return 0; fi
+  if [ "$want_" = "$have_" ]; then TZ_BAD=""; tz_say "ok $want_"; return 0; fi
+  [ "$want_" = "$TZ_BAD" ] && return 0     # Android refused it before: don't loop on it
+  [ "$(settings get global auto_time_zone 2>/dev/null)" = 0 ] || settings put global auto_time_zone 0 2>/dev/null
+  service call alarm 3 s16 "$want_" >/dev/null 2>&1
+  i_=0; while [ "$(getprop persist.sys.timezone)" != "$want_" ] && [ $i_ -lt 20 ]; do sleep 0.1; i_=$((i_ + 1)); done
+  now_=$(getprop persist.sys.timezone)
+  if [ "$now_" = "$want_" ]; then
+    say "time zone: ${have_:-unset} -> $want_ (re-applied)"; tz_say "ok $want_"
+  else
+    TZ_BAD=$want_; tz_say "error $want_: Android did not accept it (now ${now_:-unset})"
+  fi
+}
+tz_start() { # one check now, then the loop, which ends with the agent
+  tz_check
+  parent_=$$
+  ( t0_=$(date +%s)
+    while :; do
+      if [ $(( $(date +%s) - t0_ )) -lt 600 ]; then sleep ${GWA_TZ_SLEEP:-5}; else sleep 15; fi
+      kill -0 "$parent_" 2>/dev/null || exit 0
+      tz_check
+    done ) &
+  TZ_PID=$!
+}
+tz_stop() { alive "$TZ_PID" && kill "$TZ_PID"; TZ_PID=""; }
+
+# --- addresses as /proc/net prints them & the setup hotspot's captive portal (hotspot-portal) ----
+# While the kiosk's setup hotspot is up it runs a DNS responder on udp:$PORTAL_DNS and an HTTP redirect
+# to its setup page on tcp:$PORTAL_HTTP, bound to the AP's own addresses only. This loop sends the
+# hotspot's udp:53 and tcp:80 to them (nat PREROUTING, chain $PORTAL_CHAIN). Rules exist only while
+# hostapd runs, the kiosk's uid owns both sockets bound to one IPv4 address, and that address is on a
+# Wi-Fi interface. IPv6 nat is used automatically when the kernel supports ip6tables -t nat
+# (CONFIG_IP6_NF_NAT, checked via $PROC_NET/ip6_tables_names).
+PROC_NET=${GWA_PROC_NET:-/proc/net}
+PORTAL_DNS=8053
+PORTAL_HTTP=8098
+PORTAL_CHAIN=GWPORTAL
+PORTAL_PROP=sys.glassworks.portal.status
+PORTAL_EVERY=${GWA_PORTAL_SLEEP:-2}
+PORTAL_STATE=""; PORTAL_SHOWN=""; PORTAL_PID=""
+
+hex_ip4() { # 8 hex digits as /proc/net/tcp prints them (little-endian) -> dotted
+  h4_=$((0x$1)); echo "$((h4_ & 255)).$(((h4_ >> 8) & 255)).$(((h4_ >> 16) & 255)).$(((h4_ >> 24) & 255))"
+}
+hex_ip6() { # 32 hex digits, four little-endian words -> 8 groups without leading zeros; IPv4-mapped -> dotted
+  case "$1" in 0000000000000000[Ff][Ff][Ff][Ff]0000*) hex_ip4 "${1#????????????????????????}"; return ;; esac
+  o6_=""; r6_=$1
+  while [ -n "$r6_" ]; do
+    w6_=${r6_%"${r6_#????????}"}; r6_=${r6_#????????}; w6_=$((0x$w6_))
+    o6_="$o6_:$(printf '%x:%x' $(( ((w6_ & 255) << 8) | ((w6_ >> 8) & 255) )) $(( (((w6_ >> 16) & 255) << 8) | ((w6_ >> 24) & 255) )))"
+  done
+  echo "${o6_#:}"
+}
+ip6_canon() { # an IPv6 address, short (2001:db8::1) or full -> 8 groups, lower case, no leading zeros (as hex_ip6)
+  c_=$(printf '%s' "${1%%/*}" | tr 'A-F' 'a-f')
+  case "$c_" in *::*) l6_=${c_%%::*}; r6_=${c_#*::} ;; *) l6_=$c_; r6_=- ;; esac
+  o6_=""; n6_=0; ro6_=""
+  for g_ in $(printf '%s' "$l6_" | tr ':' ' '); do o6_="$o6_:$(printf '%x' $((0x$g_)))"; n6_=$((n6_ + 1)); done
+  if [ "$r6_" != - ]; then
+    for g_ in $(printf '%s' "$r6_" | tr ':' ' '); do ro6_="$ro6_:$(printf '%x' $((0x$g_)))"; n6_=$((n6_ + 1)); done
+    while [ "$n6_" -lt 8 ]; do o6_="$o6_:0"; n6_=$((n6_ + 1)); done
+  fi
+  echo "${o6_#:}$ro6_"
+}
+ip4_net() { # a.b.c.d prefix -> the network address (192.168.43.1 24 -> 192.168.43.0), as iptables-save prints -s
+  in_=$2; ir_=""
+  for io_ in $(printf '%s' "$1" | tr '.' ' '); do
+    if [ "$in_" -ge 8 ]; then im_=255; in_=$((in_ - 8)); elif [ "$in_" -gt 0 ]; then im_=$(( (255 << (8 - in_)) & 255 )); in_=0; else im_=0; fi
+    ir_="$ir_.$((io_ & im_))"
+  done
+  echo "${ir_#.}"
+}
+
+# The kiosk's sockets on one address: family proto port [state] -> each address (4: dotted, 6: hex).
+# Android's Java sockets are dual-stack, so a bind to an IPv4 address shows in udp6/tcp6 as IPv4-mapped.
+portal_addrs() {
+  pp_=$(printf '%04X' "$3")
+  for f_ in "$PROC_NET/$2" "$PROC_NET/${2}6"; do
+    [ -r "$f_" ] || continue
+    while read -r sl_ loc_ rem_ st_ q_ t_ r_ uid_ rest_; do
+      [ "$uid_" = "$APP_UID" ] && [ "${loc_##*:}" = "$pp_" ] || continue
+      [ -z "$4" ] || [ "$st_" = "$4" ] || continue
+      a_=${loc_%:*}
+      # 4: a wildcard bind comes out as 0.0.0.0, which no interface has, so portal_wanted drops it
+      case "$1:${#a_}:$a_" in
+        4:8:*) hex_ip4 "$a_" ;;
+        4:32:0000000000000000[Ff][Ff][Ff][Ff]0000*) hex_ip4 "${a_#????????????????????????}" ;;
+        6:32:0000000000000000[Ff][Ff][Ff][Ff]0000*|6:32:[Ff][Ee]80*) ;;
+        6:32:*[!0]*) echo "$a_" ;;
+      esac
+    done < "$f_"
+  done
+}
+
+# What the rules should be now: "<iface> <v4 address> <v4 prefix> [<v6 address>]", or nothing.
+portal_wanted() {
+  [ -n "$(pidof hostapd 2>/dev/null)" ] || return 0
+  [ -n "$APP_UID" ] || APP_UID=$(stat -c %u "$APP_DATA" 2>/dev/null)
+  case "$APP_UID" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$APP_UID" -ge 10000 ] || return 0
+  set -- $(portal_addrs 4 udp $PORTAL_DNS); [ $# = 1 ] || return 0; a4_=$1
+  set -- $(portal_addrs 4 tcp $PORTAL_HTTP 0A); [ "$*" = "$a4_" ] || return 0
+  # "23: wlan0    inet 192.168.43.1/24 brd ... scope global wlan0"
+  set -- $(ip -4 -o addr show 2>/dev/null | while read -r n_ i_ f_ c_ rest_; do
+    [ "$f_" = inet ] && [ "${c_%/*}" = "$a4_" ] && echo "$i_ ${c_#*/}"
+  done)
+  case "$1" in wlan[0-9]*|ap[0-9]*|swlan[0-9]*|softap[0-9]*) ;; *) return 0 ;; esac   # also: no interface has it
+  case "$2" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$2" -ge 16 ] && [ "$2" -le 30 ] || return 0
+  w_="$1 $a4_ $2"
+  set -- $(portal_addrs 6 udp $PORTAL_DNS)
+  [ $# = 1 ] && w_="$w_ $(hex_ip6 "$1")"
+  echo "$w_"
+}
+
+portal_rules() { # family iface v4 prefix [v6]
+  if [ "$1" = 4 ]; then
+    echo "-A $PORTAL_CHAIN -s $3/$4 -d $3/32 -i $2 -p udp -m udp --dport 53 -j DNAT --to-destination $3:$PORTAL_DNS"
+    echo "-A $PORTAL_CHAIN -s $3/$4 -d $3/32 -i $2 -p tcp -m tcp --dport 80 -j DNAT --to-destination $3:$PORTAL_HTTP"
+  elif [ -n "$5" ]; then
+    echo "-A $PORTAL_CHAIN -d $5/128 -i $2 -p udp -m udp --dport 53 -j DNAT --to-destination [$5]:$PORTAL_DNS"
+  fi
+}
+portal_save() { if [ "$1" = 6 ]; then ip6tables-save -t nat; else iptables-save -t nat; fi; }
+# Kernels without CONFIG_IP6_NF_NAT (e.g. RK3566 on Shelly XL) have no ip6tables nat table.
+# Skip family 6 when $PROC_NET/ip6_tables_names is readable and omits "nat" (or GWA_IP6_NAT=0 in tests).
+portal_has_nat6() {
+  [ "${GWA_IP6_NAT:-}" = 0 ] && return 1
+  [ "${GWA_IP6_NAT:-}" = 1 ] && return 0
+  [ ! -r "$PROC_NET/ip6_tables_names" ] || grep -qx nat "$PROC_NET/ip6_tables_names" 2>/dev/null
+}
+portal_families() { if portal_has_nat6; then echo "4 6"; else echo "4"; fi; }
+
+portal_ok() { # family "<iface> <v4> <prefix> [<v6>]"
+  s_=$(portal_save $1) || return 1
+  set -- $1 $2
+  n_=$(portal_rules "$@" | grep -c .)
+  [ "$(printf '%s\n' "$s_" | grep -c "^-A $PORTAL_CHAIN ")" = "$n_" ] || return 1
+  if [ "$1" = 4 ]; then
+    net_=$(ip4_net "$3" "$4")
+    for p_ in $PORTAL_DNS $PORTAL_HTTP; do
+      printf '%s\n' "$s_" | grep -qE "^-A $PORTAL_CHAIN -s ($3|$net_)/$4 -d $3/32 -i $2 .*--to-destination $3:$p_\$" || return 1
+    done
+  elif [ -n "$5" ]; then
+    l_=$(printf '%s\n' "$s_" | grep "^-A $PORTAL_CHAIN .*-i $2 .*--to-destination \[[0-9a-fA-F:]*\]:$PORTAL_DNS\$") || return 1
+    d_=$(printf '%s\n' "$l_" | sed -n 's/.* -d \([0-9a-fA-F:]*\)\/128 .*/\1/p')
+    t_=$(printf '%s\n' "$l_" | sed -n 's/.*--to-destination \[\([0-9a-fA-F:]*\)\]:.*/\1/p')
+    w6_=$(ip6_canon "$5")
+    [ -n "$d_" ] && [ "$(ip6_canon "$d_")" = "$w6_" ] && [ "$(ip6_canon "$t_")" = "$w6_" ] || return 1
+  fi
+  [ "$(printf '%s\n' "$s_" | grep -c "^-A PREROUTING .*-j $PORTAL_CHAIN\$")" = 1 ]
+}
+
+portal_clear() { # removes everything of ours, every supported family. 1 when a table couldn't be read or stays
+  r_=0
+  for f_ in $(portal_families); do
+    s_=$(portal_save $f_ 2>/dev/null) || { r_=1; continue; }
+    case "$s_" in *"$PORTAL_CHAIN"*) ;; *) continue ;; esac
+    printf '%s\n' "$s_" | grep "^-A PREROUTING .*-j $PORTAL_CHAIN\$" | while read -r l_; do
+      # shellcheck disable=SC2086
+      ipt $f_ -t nat -D ${l_#-A } 2>/dev/null
+    done
+    ipt $f_ -t nat -F $PORTAL_CHAIN 2>/dev/null; ipt $f_ -t nat -X $PORTAL_CHAIN 2>/dev/null
+    s_=$(portal_save $f_ 2>/dev/null) || { r_=1; continue; }
+    case "$s_" in *"$PORTAL_CHAIN"*) r_=1 ;; esac
+  done
+  return $r_
+}
+
+portal_set() { # family "<iface> <v4> <prefix> [<v6>]": the chain's contents (atomic), then one jump
+  f_=$1; set -- $1 $2
+  {
+    echo "*nat"
+    echo ":$PORTAL_CHAIN - [0:0]"
+    portal_rules "$@"
+    echo "COMMIT"
+  } | if [ "$f_" = 6 ]; then ip6tables-restore -w 5 --noflush; else iptables-restore -w 5 --noflush; fi || return 1
+  [ "$(portal_save $f_ | grep -c "^-A PREROUTING .*-j $PORTAL_CHAIN\$")" = 1 ] && return 0
+  portal_save $f_ | grep "^-A PREROUTING .*-j $PORTAL_CHAIN\$" | while read -r l_; do
+    # shellcheck disable=SC2086
+    ipt $f_ -t nat -D ${l_#-A }
+  done
+  ipt $f_ -t nat -I PREROUTING 1 -j $PORTAL_CHAIN
+}
+
+portal_say() { [ "$1" = "$PORTAL_SHOWN" ] && return 0; PORTAL_SHOWN=$1; setp $PORTAL_PROP "$1"; say "setup hotspot portal: $1"; }
+portal_check() {
+  w_=$(portal_wanted)
+  if [ -z "$w_" ]; then
+    [ "$PORTAL_STATE" = off ] && return 0
+    if portal_clear; then PORTAL_STATE=off; portal_say off; else portal_say "error: the rules could not be removed yet"; fi
+    return 0
+  fi
+  ok6_=1; portal_has_nat6 && ok6_=0
+  if portal_ok 4 "$w_" && { [ $ok6_ = 1 ] || portal_ok 6 "$w_"; }; then
+    PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
+  else
+    portal_clear
+    if portal_set 4 "$w_" && { [ $ok6_ = 1 ] || portal_set 6 "$w_"; } && portal_ok 4 "$w_" && { [ $ok6_ = 1 ] || portal_ok 6 "$w_"; }; then
+      PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
+    else
+      if portal_clear; then PORTAL_STATE=off; else PORTAL_STATE=""; fi
+      portal_say "error: iptables refused the rules"
+    fi
+  fi
+}
+portal_start() { # one check now (also removes an earlier run's rules), then the loop
+  portal_check
+  parent_=$$
+  ( while :; do
+      sleep "$PORTAL_EVERY"
+      if ! kill -0 "$parent_" 2>/dev/null; then
+        i_=0; until portal_clear || [ $i_ -ge 30 ]; do sleep "$PORTAL_EVERY"; i_=$((i_ + 1)); done
+        exit 0
+      fi
+      portal_check
+    done ) &
+  PORTAL_PID=$!
+}
+portal_stop() { alive "$PORTAL_PID" && kill "$PORTAL_PID"; PORTAL_PID=""; }
+
+# --- runtime resource overlays via Magisk module (hotspot-name + optional frame overlays) --------
+# Manages one Magisk module ($OV_MODS/$OV_MOD_ID) mounting preinstalled RRO APKs under $OV_PART_DIR
+# (default system/product/overlay). Each entry in $OV_ENTRIES is "<apk-file>:<OverlayName>":
+#   - hotspot-name.apk is wanted unless persist.glassworks.hotspot_name=android (the undo)
+#   - any other entry (e.g. boot-strings.apk) is wanted whenever its APK is available
+# Staged under $DIR (never in $OV_MODS, where Magisk loads every directory). When the existing module
+# already holds the same set of overlay directories, changed APKs are swapped in place by rename so the
+# module directory and its operator disable switch never move.
+OV_MODS=${GWA_MODULES:-/data/adb/modules}
+OV_MOD_ID=${OV_MOD_ID:-glassworks_overlays}
+OV_MOD_NAME=${OV_MOD_NAME:-"Glassworks overlays"}
+OV_MOD_DESC=${OV_MOD_DESC:-"Glassworks resource overlays (installed by the frame agent)"}
+OV_PART_DIR=${OV_PART_DIR:-system/product/overlay}
+OV_ENTRIES=${OV_ENTRIES:-"hotspot-name.apk:GlassworksHotspotName"}
+OV_ALLOW_BOOT=${OV_ALLOW_BOOT:-1}
+OV_MAGISK_BB=${GWA_MAGISK_BB:-/data/adb/magisk/busybox}
+HN_PROP=persist.glassworks.hotspot_name
+HN_STATUS=sys.glassworks.hotspot_name.status
+HN_PKG=${HN_PKG:-}
+HN_OVERLAY_NAME=${HN_OVERLAY_NAME:-GlassworksHotspotName}
+
+hn_say() { setp $HN_STATUS "$1"; say "hotspot name: $1"; }
+ov_src() { # overlay file name -> source path, or nothing
+  if [ -n "$DEV" ] && [ -f "$DIR/$1" ] && [ ! -L "$DIR/$1" ]; then echo "$DIR/$1"
+  elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/$1" ] && [ ! -L "$RBUNDLE/$1" ]; then echo "$RBUNDLE/$1"
+  elif [ "$OV_ALLOW_BOOT" = 1 ] && [ -n "$BOOT" ] && [ -f "$BOOT/$1" ] && [ ! -L "$BOOT/$1" ]; then echo "$BOOT/$1"; fi
+}
+ov_same_set() { # mod-dir wanted-names -> 0 when mod-dir holds exactly those overlay directories
+  [ -f "$1/module.prop" ] && [ -d "$1/$OV_PART_DIR" ] || return 1
+  oh_=$(ls -A "$1/$OV_PART_DIR" 2>/dev/null | sort | tr '\n' ' ')
+  ow_=$(printf '%s\n' $2 | sort | tr '\n' ' ')
+  [ "$oh_" = "$ow_" ] || return 1
+  for on_ in $2; do [ -d "$1/$OV_PART_DIR/$on_" ] || return 1; done
+  return 0
+}
+ov_apply() {
+  mod_=${OV_MOD:-$OV_MODS/$OV_MOD_ID}
+  stage_=${OV_STAGE:-$DIR/overlays-module.new}
+  newapk_=${OV_NEWAPK:-$DIR/overlay.apk.new}
+  live_dir_=${GWA_OV_LIVE:-/${OV_PART_DIR#system/}}
+  live_apk_=${GWA_HN_LIVE:-$live_dir_/$HN_OVERLAY_NAME/$HN_OVERLAY_NAME.apk}
+  rm -rf "$stage_" "$newapk_"
+  if [ -e "$stage_" ] || [ -e "$newapk_" ]; then hn_say "error: could not clear an earlier run's stage"; return 0; fi
+
+  hn_want=android
+  want_pairs=""
+  want_names=""
+  hn_prop_val=$(getprop $HN_PROP)
+  for e_ in $OV_ENTRIES; do
+    ef_=${e_%:*}; en_=${e_#*:}
+    es_=$(ov_src "$ef_")
+    if [ "$ef_" = hotspot-name.apk ]; then
+      if [ "$hn_prop_val" != android ] && [ -n "$es_" ]; then
+        hn_want=glassworks
+      else
+        es_=""
+      fi
+    fi
+    if [ -n "$es_" ]; then
+      want_pairs="$want_pairs $es_:$en_"
+      want_names="$want_names $en_"
+    fi
+  done
+  want_pairs=${want_pairs# }; want_names=${want_names# }
+
+  if [ -z "$want_pairs" ]; then
+    if [ -e "$mod_" ]; then
+      if ! rm -rf "$mod_" || [ -e "$mod_" ]; then hn_say "error: could not remove the module"; return 0; fi
+      say "overlays: module removed (Android's own names from the next restart)"
+    fi
+  elif ov_same_set "$mod_" "$want_names"; then
+    for pair_ in $want_pairs; do
+      es_=${pair_%:*}; en_=${pair_#*:}
+      dst_=$mod_/$OV_PART_DIR/$en_/$en_.apk
+      if ! cmp -s "$es_" "$dst_"; then
+        if ! { cp "$es_" "$newapk_" && chown root:root "$newapk_" && chmod 644 "$newapk_"; }; then
+          rm -f "$newapk_"; hn_say "error: could not write the module"; return 0
+        fi
+        chcon u:object_r:system_file:s0 "$newapk_" 2>/dev/null
+        if ! mv "$newapk_" "$dst_"; then rm -f "$newapk_"; hn_say "error: could not put the module in place"; return 0; fi
+        say "overlays: updated $en_ in the module (from the next restart)"
+      fi
+    done
+  else
+    [ -d "$OV_MODS" ] || { hn_say "error: no Magisk modules dir"; return 0; }
+    t_=$stage_
+    if ! { mkdir -p "$t_" &&
+        printf '%s\n' "id=$OV_MOD_ID" "name=$OV_MOD_NAME" "version=1" "versionCode=1" "author=Glassworks" \
+          "description=$OV_MOD_DESC" > "$t_/module.prop"; }; then
+      rm -rf "$t_"; hn_say "error: could not write the module"; return 0
+    fi
+    for pair_ in $want_pairs; do
+      es_=${pair_%:*}; en_=${pair_#*:}; p_=$t_/$OV_PART_DIR/$en_
+      if ! { mkdir -p "$p_" && cp "$es_" "$p_/$en_.apk"; }; then
+        rm -rf "$t_"; hn_say "error: could not write the module"; return 0
+      fi
+    done
+    if ! { { [ ! -e "$mod_/disable" ] || : > "$t_/disable"; } &&
+        chown -R root:root "$t_" && find "$t_" -type d -exec chmod 755 {} + && find "$t_" -type f -exec chmod 644 {} +; }; then
+      rm -rf "$t_"; hn_say "error: could not write the module"; return 0
+    fi
+    chcon -R u:object_r:system_file:s0 "$t_" 2>/dev/null
+    if { [ -e "$mod_" ] && ! rm -rf "$mod_"; } || [ -e "$mod_" ] || ! mv "$t_" "$mod_"; then
+      rm -rf "$t_"; hn_say "error: could not put the module in place"; return 0
+    fi
+    say "overlays: module in place (from the next restart)"
+  fi
+
+  [ -n "$HN_PKG" ] || return 0
+  off_=""; if [ "$hn_want" = glassworks ] && [ -e "$mod_/disable" ]; then hn_want=android; off_=1; fi
+  noenv_=""; if [ "$hn_want" = glassworks ] && [ ! -f "$OV_MAGISK_BB" ]; then hn_want=android; noenv_=1; fi
+  if ! o_=$(timeout ${GWA_HN_TIMEOUT:-${GWA_OV_TIMEOUT:-20}} cmd overlay list "$HN_PKG" 2>/dev/null); then
+    hn_say "error: Android didn't say whether the overlay is on"; return 0
+  fi
+  case "$o_" in *"[x] $HN_PKG"*) if [ -f "$live_apk_" ]; then live_=glassworks; else live_=android; fi ;; *) live_=android ;; esac
+  if [ "$hn_want" != "$live_" ]; then hn_say "$hn_want after a restart"
+  elif [ -n "$off_" ]; then hn_say "android: the module is disabled in Magisk"
+  elif [ -n "$noenv_" ]; then hn_say "android: Magisk loads no modules here (no $OV_MAGISK_BB)"
+  else hn_say "$hn_want"; fi
+}
+
+# --- Bluetooth adapter address (bluetooth-address) -----------------------------------------------
+# Android 10+ hides the adapter's MAC from apps; the Bluetooth proxy sends it to Home Assistant. Once
+# Android knows a real one, it goes to $PUB_DIR/bluetooth-address (root 0644). Tried at most once a
+# minute until then. Never logged.
+BT_DONE=""; BT_NEXT=0
+bt_valid() { # AA:BB:CC:DD:EE:FF, and not a placeholder Android hands out
+  h_='[0-9A-Fa-f][0-9A-Fa-f]'
+  case "$1" in $h_:$h_:$h_:$h_:$h_:$h_) ;; *) return 1 ;; esac
+  case "$(echo "$1" | tr a-f A-F)" in 00:00:00:00:00:00|02:00:00:00:00:00|FF:FF:FF:FF:FF:FF) return 1 ;; esac
+  return 0
+}
+bt_publish() {
+  [ -n "$BT_DONE" ] && return 0
+  now_=$(date +%s); [ "$now_" -lt "$BT_NEXT" ] && return 0
+  BT_NEXT=$((now_ + ${GWA_BT_EVERY:-60}))
+  a_=$(timeout ${GWA_BT_TIMEOUT:-10} settings get secure bluetooth_address 2>/dev/null) || a_=""
+  a_=$(printf '%s' "$a_" | tr -d '\r')
+  bt_valid "$a_" || return 0
+  a_=$(echo "$a_" | tr a-f A-F)
+  if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
+  mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR" || return 0
+  if [ -L "$PUB_DIR/bluetooth-address" ] || [ "$(cat "$PUB_DIR/bluetooth-address" 2>/dev/null)" != "$a_" ]; then
+    rm -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"
+    { echo "$a_" > "$PUB_DIR/.bluetooth-address.tmp" && chmod 644 "$PUB_DIR/.bluetooth-address.tmp" &&
+      mv -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"; } || return 0
+  fi
+  BT_DONE=1; say "bluetooth address published for the app"
+}
+
+# --- computers allowed over USB adb (Manage's Security page) & optional ADB hardening ------------
+# Manages /data/misc/adb/adb_keys for Manage's Security page: watches AdbDebuggingManager logcat lines
+# from system_server, publishes $PUB_DIR/adb-asking and $PUB_DIR/adb-keys, handles app allow/once/remove
+# requests via files/adb/request, turns off Android's 7-day adb key timeout, and restores boot-image
+# installer keys unless explicitly revoked. Frames with stock ro.adb.secure=0 or TCP ADB can also call
+# adb_harden to keep TCP ADB closed and ro.adb.secure=1 enforced via resetprop.
+ADB_KEYS=${GWA_ADB_KEYS:-/data/misc/adb/adb_keys}
+ADB_STATUS=sys.glassworks.adb.status
+ADB_AUTH=sys.glassworks.adb.auth
+ADB_AUTH_PROP=persist.glassworks.adb_auth
+APP_ADB_REQ=adb/request
+ADB_ASK=$DIR/adb-asking
+ADB_REVOKED=$DIR/adb-revoked
+ADB_ONCE=$DIR/adb-once
+ADB_DIALOG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity
+ADB_DLG=$DIR/adb-dialog
+ADB_TTL=${GWA_ADB_TTL:-600}
+ADB_PID=""; ADB_LISTED=""; ADB_WHY=""; ADB_AUTH_SHOWN=""
+
+adb_say() { [ "$1" = "$(getprop $ADB_STATUS)" ] && return 0; setp $ADB_STATUS "$1"; say "adb: $1"; }
+adb_auth_say() { [ "$1" = "$ADB_AUTH_SHOWN" ] && return 0; ADB_AUTH_SHOWN=$1; setp $ADB_AUTH "$1"; say "adb auth: $1"; }
+adb_resetprop() {
+  if [ -n "$GWA_RESETPROP" ]; then "$GWA_RESETPROP" "$@"
+  elif [ -x "$BOOT/resetprop" ]; then "$BOOT/resetprop" "$@"
+  elif [ -x "$BOOT/magisk" ]; then "$BOOT/magisk" resetprop "$@"
+  elif command -v resetprop >/dev/null 2>&1; then resetprop "$@"
+  else return 1; fi
+}
+adb_harden() { # closes TCP ADB and enforces ro.adb.secure=1 unless persist.glassworks.adb_auth=off
+  restart_=""
+  tp_=$(getprop service.adb.tcp.port)
+  case "$tp_" in ''|-1|0) ;; *) setprop service.adb.tcp.port -1; restart_=1; say "adb: closed network port $tp_" ;; esac
+  want_=$(getprop $ADB_AUTH_PROP); [ "$want_" = off ] || want_=on
+  live_=$(getprop ro.adb.secure)
+  if [ "$want_" = on ] && [ "$live_" != 1 ]; then
+    if adb_resetprop ro.adb.secure 1 2>/dev/null; then
+      live_=$(getprop ro.adb.secure); restart_=1
+    fi
+  fi
+  [ -n "$restart_" ] && setprop ctl.restart adbd
+  if [ "$want_" = off ]; then
+    if [ "$live_" = 1 ]; then adb_auth_say "off after a restart"; else adb_auth_say off; fi
+  else
+    if [ "$live_" = 1 ]; then adb_auth_say on; else adb_auth_say "on after a restart"; fi
+  fi
+}
+adb_fp() { # key line -> its fingerprint (AA:BB:..., 16 pairs), or 1 when it isn't a key adb makes (524 bytes)
+  b_=${1%% *}
+  case "$b_" in ''|*[!A-Za-z0-9+/=]*) return 1 ;; esac
+  [ ${#b_} = 700 ] || return 1
+  [ $(( $(printf '%s' "$b_" | base64 -d 2>/dev/null | wc -c) + 0 )) -eq 524 ] || return 1
+  h_=$(printf '%s' "$b_" | base64 -d 2>/dev/null | md5sum) || return 1
+  h_=${h_%% *}; [ ${#h_} = 32 ] || return 1
+  printf '%s\n' "$h_" | tr a-f A-F | sed 's/../&:/g; s/:$//'
+}
+adb_line_ok() { # a key line as adb writes it: the key, then an optional printable name of up to 64 bytes
+  case "$1" in *[!\ -~]*) return 1 ;; esac
+  ln_=${1#* }; [ "$ln_" = "$1" ] && return 0
+  [ ${#ln_} -le 64 ]
+}
+adb_has() { # fingerprint -> 0 when a key with it is in $ADB_KEYS
+  [ -n "$1" ] || return 1
+  [ -f "$ADB_KEYS" ] || return 1
+  while IFS= read -r hk_ || [ -n "$hk_" ]; do [ "$(adb_fp "$hk_")" = "$1" ] && return 0; done < "$ADB_KEYS"
+  return 1
+}
+adb_put() { # name: stdin to $PUB_DIR/<name>, root 0644, atomically (a planted symlink is replaced, not followed)
+  if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
+  { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; } || { cat > /dev/null; return 1; }
+  rm -f "$PUB_DIR/.$1.tmp"
+  cat > "$PUB_DIR/.$1.tmp" && chmod 644 "$PUB_DIR/.$1.tmp" && mv -f "$PUB_DIR/.$1.tmp" "$PUB_DIR/$1"
+}
+adb_installer() { # fingerprint -> 0 when it is the boot image's key
+  [ -n "$1" ] || return 1
+  [ -s "$BOOT/glassworks_adb_keys" ] || return 1
+  while IFS= read -r ik_ || [ -n "$ik_" ]; do [ "$(adb_fp "$ik_")" = "$1" ] && return 0; done < "$BOOT/glassworks_adb_keys"
+  return 1
+}
+adb_list() { # publishes $PUB_DIR/adb-keys when $ADB_KEYS changed (or [force])
+  s_=$(stat -c %Y:%s:%i "$ADB_KEYS" 2>/dev/null)
+  [ -z "$1" ] && [ "$s_" = "$ADB_LISTED" ] && [ -f "$PUB_DIR/adb-keys" ] && return 0
+  { [ -f "$ADB_KEYS" ] && sn_=" " && while IFS= read -r lk_ || [ -n "$lk_" ]; do
+      adb_line_ok "$lk_" || continue
+      f_=$(adb_fp "$lk_") || continue
+      case "$sn_" in *" $f_ "*) continue ;; esac; sn_="$sn_$f_ "
+      if adb_installer "$f_"; then echo "installer $f_ $lk_"; else echo "added $f_ $lk_"; fi
+    done < "$ADB_KEYS"; } | adb_put adb-keys && ADB_LISTED=$s_
+  read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && adb_has "$af_" && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+  return 0
+}
+adb_write() { # file: replaces $ADB_KEYS with it, keeping owner, mode and label
+  own_=$(stat -c %u:%g "$ADB_KEYS" 2>/dev/null); mode_=$(stat -c %a "$ADB_KEYS" 2>/dev/null)
+  chown "${own_:-1000:2000}" "$1" && chmod "${mode_:-640}" "$1" && mv -f "$1" "$ADB_KEYS" || { rm -f "$1"; return 1; }
+  restorecon "$ADB_KEYS" 2>/dev/null; return 0
+}
+adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
+  n_=0; b_=0
+  mkdir -p "${ADB_KEYS%/*}" || return 1
+  { if [ -f "$ADB_KEYS" ]; then
+      while IFS= read -r bk_ || [ -n "$bk_" ]; do
+        [ -n "$1" ] && [ "$(adb_fp "$bk_")" = "$1" ] && continue
+        printf '%s\n' "$bk_" || b_=1; n_=$((n_ + 1))
+      done < "$ADB_KEYS"
+    fi
+    if [ -n "$2" ]; then printf '%s\n' "$2" || b_=1; n_=$((n_ + $(printf '%s\n' "$2" | grep -c ''))); fi
+  } > "$ADB_KEYS.gw.tmp" && [ $b_ = 0 ] && [ "$(grep -c '' "$ADB_KEYS.gw.tmp")" = "$n_" ] ||
+    { rm -f "$ADB_KEYS.gw.tmp"; return 1; }
+}
+adb_revoked() { [ -n "$1" ] && grep -qxF "$1" "$ADB_REVOKED" 2>/dev/null; }
+adb_revoke() { # fingerprint add|drop: the record of installer keys removed on Manage
+  { grep -vxF "$1" "$ADB_REVOKED" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_REVOKED.tmp" &&
+    if [ "$2" = add ]; then grep -qxF "$1" "$ADB_REVOKED.tmp"; else ! grep -qxF "$1" "$ADB_REVOKED.tmp"; fi &&
+    chmod 600 "$ADB_REVOKED.tmp" && mv -f "$ADB_REVOKED.tmp" "$ADB_REVOKED" || { rm -f "$ADB_REVOKED.tmp"; return 1; }
+}
+adb_restore() { # once per start: boot image keys missing from $ADB_KEYS go back, unless removed on Manage
+  [ -s "$BOOT/glassworks_adb_keys" ] || return 0
+  rs_=""
+  while IFS= read -r bk_ || [ -n "$bk_" ]; do
+    adb_line_ok "$bk_" || continue
+    bf_=$(adb_fp "$bk_") || continue
+    adb_has "$bf_" || adb_revoked "$bf_" || rs_="$rs_$bk_
+"
+  done < "$BOOT/glassworks_adb_keys"
+  [ -n "$rs_" ] || return 0
+  adb_build "" "${rs_%?}" && adb_write "$ADB_KEYS.gw.tmp" && say "adb: the installer's key is back in the adb key list" || say "adb: couldn't put the installer's key back"
+}
+adb_heard() { # one line of logcat (-v epoch) from AdbDebuggingManager
+  case "$1" in *"Received public key: "*|*"Received connected key message: "*) ;; *) return 0 ;; esac
+  l_=${1#"${1%%[! ]*}"}; t_=${l_%%.*}; ms_=${l_%% *}; ms_=${ms_#*.}; l_=${l_#* }; l_=${l_#"${l_%%[! ]*}"}; p_=${l_%% *}
+  case "$t_" in ''|*[!0-9]*) return 0 ;; esac
+  case "$ms_" in [0-9][0-9][0-9]) ;; *) ms_=000 ;; esac
+  [ "$p_" = "$(pidof system_server 2>/dev/null)" ] || return 0
+  case "$1" in
+    *"Received connected key message: "*)
+      f_=$(adb_fp "$(printf '%s' "${1#*Received connected key message: }" | tr -d '\r')") || return 0
+      read -r a_ af_ rest_ < "$ADB_ASK" 2>/dev/null && [ "$af_" = "$f_" ] && { rm -f "$ADB_ASK"; : | adb_put adb-asking; }
+      return 0 ;;
+  esac
+  nk_=$(printf '%s' "${1#*Received public key: }" | tr -d '\r')
+  adb_line_ok "$nk_" || return 0
+  f_=$(adb_fp "$nk_") || return 0
+  [ $(( $(date +%s) - t_ )) -le "$ADB_TTL" ] || return 0
+  adb_has "$f_" && return 0
+  while read -r ot_ of_; do
+    [ "$of_" = "$f_" ] || continue
+    case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+    { [ "$t_" -lt "${ot_%.*}" ] || { [ "$t_" = "${ot_%.*}" ] && [ "1$ms_" -le "1${ot_#*.}" ]; }; } 2>/dev/null && return 0
+  done < "$ADB_ONCE" 2>/dev/null
+  ( umask 077; printf '%s %s %s\n' "$t_.$ms_" "$f_" "$nk_" > "$ADB_ASK.tmp" ) && mv -f "$ADB_ASK.tmp" "$ADB_ASK" || return 0
+  printf '%s %s %s\n' "$t_" "$f_" "$nk_" | adb_put adb-asking
+  say "adb: a computer is asking to connect over USB"
+}
+adb_timeout() { # turn off Android's 7-day adb authorization timeout
+  v_=$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r') || return 1
+  [ "$v_" = 0 ] && return 0
+  timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings put global adb_allowed_connection_time 0 >/dev/null 2>&1 || return 1
+  [ "$(timeout ${GWA_ADB_SETTINGS_TIMEOUT:-10} settings get global adb_allowed_connection_time 2>/dev/null | tr -d '\r')" = 0 ] || return 1
+  say "adb: Android's 7-day adb key timeout turned off (was ${v_:-unset})"
+}
+adb_start() { # background follower: disables 7-day timeout, watches AdbDebuggingManager log lines
+  adb_say starting
+  parent_=$$
+  ( adb_nap() { n_=$1; while [ $n_ -gt 0 ]; do kill -0 "$parent_" 2>/dev/null || exit 0; sleep 1; n_=$((n_ - 1)); done; }
+    i_=0
+    until adb_timeout; do
+      i_=$((i_ + 1)); [ $i_ -ge ${GWA_ADB_TRIES:-20} ] && { adb_say "error Android's adb key timeout couldn't be turned off"; break; }
+      adb_nap ${GWA_ADB_RETRY:-30}
+    done
+    [ $i_ -lt ${GWA_ADB_TRIES:-20} ] && adb_say ok
+    from_=time
+    while kill -0 "$parent_" 2>/dev/null; do
+      fs_=$(date +%s)
+      if [ $from_ = time ]; then ft_="$((fs_ - ADB_TTL)).000"; else ft_=1; fi
+      logcat -b system -v epoch -T "$ft_" -s AdbDebuggingManager:D 2>/dev/null |
+        while IFS= read -r l_; do kill -0 "$parent_" 2>/dev/null || exit 0; adb_heard "$l_"; done
+      [ $(( $(date +%s) - fs_ )) -lt 5 ] && from_=newest
+      adb_nap ${GWA_ADB_RETRY:-30}
+    done ) &
+  ADB_PID=$!
+}
+adb_stop() { alive "$ADB_PID" && { pkill -P "$ADB_PID" 2>/dev/null; kill "$ADB_PID"; }; ADB_PID=""; }
+adb_answer() { printf '%s %s %s\n' "$1" "$2" "$3" | adb_put adb-result; say "adb: $2: $3"; }
+adb_request() { # one request from the app, if present
+  take_app_file "$APP_ADB_REQ" max:128 "$DIR/adb-request" move; r_=$?
+  [ $r_ = 1 ] && return 0
+  [ $r_ = 2 ] && { [ "$WHY" = "$ADB_WHY" ] || say "adb: request refused: $WHY"; ADB_WHY=$WHY; return 0; }
+  ADB_WHY=""
+  read -r id_ op_ fp_ rest_ < "$DIR/adb-request"; rm -f "$DIR/adb-request"
+  case "$id_" in ''|*[!0-9a-z]*) say "adb: request refused: bad id"; return 0 ;; esac
+  [ ${#id_} -le 32 ] || { say "adb: request refused: bad id"; return 0; }
+  age_=$(( $(date +%s) - TAKE_MTIME ))
+  [ $age_ -le 120 ] || { adb_answer "$id_" error "too old (${age_} s), ignored"; return 0; }
+  case "$fp_" in [0-9A-F][0-9A-F]:*) ;; *) adb_answer "$id_" error "not a fingerprint"; return 0 ;; esac
+  [ ${#fp_} = 47 ] && [ -z "$(printf '%s' "$fp_" | tr -d '0-9A-F:')" ] || { adb_answer "$id_" error "not a fingerprint"; return 0; }
+  case "$op_" in
+    allow) adb_allow "$id_" "$fp_" ;;
+    once) adb_allow "$id_" "$fp_" once ;;
+    remove) adb_remove "$id_" "$fp_" ;;
+    *) adb_answer "$id_" error "unknown request" ;;
+  esac
+  adb_list force
+}
+adb_focus() {
+  fo_=$(timeout 5 dumpsys window displays 2>/dev/null | grep -m1 'mCurrentFocus=')
+  [ -n "$fo_" ] || fo_=$(timeout 5 dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus=')
+  printf '%s' "$fo_"
+}
+adb_dialog_want() { ( umask 077; printf '%s %s 0\n' "$(date +%s)" "$1" > "$ADB_DLG" ); }
+adb_dialog_close() {
+  read -r dt_ df_ dn_ < "$ADB_DLG" 2>/dev/null || return 0
+  case "$dt_$dn_" in ''|*[!0-9]*) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ $(( $(date +%s) - dt_ )) -le "$ADB_TTL" ] || { rm -f "$ADB_DLG"; return 0; }
+  [ -s "$ADB_ASK" ] && { rm -f "$ADB_DLG"; return 0; }
+  timeout 5 dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake' || return 0
+  case "$(adb_focus)" in *"$ADB_DIALOG}"*) ;; *) rm -f "$ADB_DLG"; return 0 ;; esac
+  [ "$dn_" -lt 3 ] || { rm -f "$ADB_DLG"; say "adb: Android's dialog is still open"; return 0; }
+  timeout 5 input keyevent 4 >/dev/null 2>&1
+  printf '%s %s %s\n' "$dt_" "$df_" $((dn_ + 1)) > "$ADB_DLG"
+}
+adb_allow() { # id fingerprint [once] (IAdbManager.TRANSACTION_allowDebugging = 1)
+  if ! read -r atm_ af_ ak_ < "$ADB_ASK" 2>/dev/null; then adb_answer "$1" error "none-asking"; return 0; fi
+  case "$atm_" in [0-9]*.[0-9][0-9][0-9]) ;; *) adb_answer "$1" error "none-asking"; return 0 ;; esac
+  at_=${atm_%.*}
+  case "$at_" in ''|*[!0-9]*) adb_answer "$1" error "none-asking"; return 0 ;; esac
+  [ $(( $(date +%s) - at_ )) -le "$ADB_TTL" ] || { adb_answer "$1" error "none-asking"; return 0; }
+  [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
+  if adb_has "$2"; then
+    adb_revoked "$2" && adb_revoke "$2" drop
+    rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0
+  fi
+  if [ "$3" = once ]; then
+    timeout 10 service call adb 1 i32 0 s16 "$ak_" >/dev/null 2>&1 || { adb_answer "$1" error "Android's allowDebugging call failed"; return 0; }
+    now_=$(date +%s)
+    ( umask 077; { while read -r ot_ of_; do
+        case "$ot_" in [0-9]*.[0-9][0-9][0-9]) ;; *) continue ;; esac
+        [ "$of_" != "$2" ] && [ $((now_ - ${ot_%.*})) -le "$ADB_TTL" ] && printf '%s %s\n' "$ot_" "$of_"
+      done < "$ADB_ONCE" 2>/dev/null; printf '%s %s\n' "$atm_" "$2"; } > "$ADB_ONCE.tmp" && mv -f "$ADB_ONCE.tmp" "$ADB_ONCE" )
+    rm -f "$ADB_ASK"; : | adb_put adb-asking
+    adb_answer "$1" ok "once"; adb_dialog_want "$2"; return 0
+  fi
+  timeout 10 service call adb 1 i32 1 s16 "$ak_" >/dev/null 2>&1 || say "adb: Android's allowDebugging call failed"
+  sleep ${GWA_ADB_SETTLE:-2}
+  if ! adb_has "$2"; then
+    adb_build "" "$ak_" && adb_write "$ADB_KEYS.gw.tmp" ||
+      { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
+  fi
+  if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
+  adb_revoked "$2" && { adb_revoke "$2" drop || say "adb: couldn't clear the installer key's removal"; }
+  rm -f "$ADB_ASK"; : | adb_put adb-asking
+  adb_answer "$1" ok "allowed"; adb_dialog_want "$2"
+}
+adb_remove() { # id fingerprint
+  adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }
+  if adb_installer "$2"; then adb_revoke "$2" add || { adb_answer "$1" error "couldn't record the removal"; return 0; }; fi
+  adb_build "$2" "" && adb_write "$ADB_KEYS.gw.tmp" || { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
+  if adb_has "$2"; then adb_answer "$1" error "the key is still in the adb key list"; return 0; fi
+  adb_answer "$1" ok "removed"
+}
+
+loops_stop() { tz_stop; portal_stop; adb_stop; }

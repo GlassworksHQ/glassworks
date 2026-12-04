@@ -1,9 +1,11 @@
 #!/system/bin/sh
-# glassworks_loader: the S1 frame's loader (frames/aqara-s1-plus/research/frame-loader.md). It ships in
-# the boot image (overlay.d/sbin, ${MAGISKTMP}) with glassworks_verify (Ed25519) and
-# glassworks_bundle.pub (the project's public key), and is the part of the boot image meant never to
-# change. Everything else the frame runs comes from a signed frame bundle in $BDIR/current, or from the
-# boot image's own copies (glassworks_<slot>.sh next to this script) when there is none or it is bad.
+# glassworks_loader: the shared Glassworks frame loader (frame-agent/README.md,
+# frames/aqara-s1-plus/research/frame-loader.md). It ships in the boot image (overlay.d/sbin, ${MAGISKTMP})
+# alongside the frame's config (glassworks_frame.sh), glassworks_verify, and the project's keys: glassworks_bundle.keys
+# (the hybrid keyring, #1430) or, on boot images without one, glassworks_bundle.pub (Ed25519 alone). It is the part of
+# the boot image meant never to change. Everything else the
+# frame runs comes from a signed frame bundle in $BDIR/current, or from the boot image's own copies
+# (glassworks_<slot>.sh next to this script) when there is none or it is bad.
 #
 # Modes. init passes them from glassworks.rc, and only root can run this script:
 #   boot          post-fs-data, once per boot (an `exec`, so init waits). Promotes a staged bundle
@@ -28,22 +30,25 @@
 #                                        [A-Za-z0-9._+-], none starting with "." ("manifest*" reserved)
 #   firmware <id> <path> <app> <label>   a radio firmware image among the files (glassworks_agent.sh)
 #   end
-# plus manifest.sig: the Ed25519 signature of manifest, 128 hex digits. Known paths: services/<slot>.sh,
-# bootanimation.zip, and the radio's files (otbr-agent, ot-ctl, sisdk/, firmware images).
+# plus manifest.sig: the Ed25519 signature of manifest, 128 hex digits, and, where the boot image has a keyring,
+# manifest.pqsig: its SLH-DSA-SHA2-128s signature. A keyring makes both required, from one of its key pairs
+# (glassworks_verify --hybrid), so an Ed25519-only bundle can't load there. Known paths: services/<slot>.sh,
+# services/frame.sh, services/agent_lib.sh, bootanimation.zip, and frame assets (radio binaries, overlays).
 #
 # Install (app side: stage files/frame/bundle-in/, setprop sys.glassworks.bundle.status requested,
 # setprop ctl.start glassworks_bundle). Status in sys.glassworks.bundle.status =
 # "<running|ok|error>: <detail>". App-readable state: $PUB_DIR/frame-bundle (root:root, dir 0755, file
 # 0644) = "<ok|bad|none> <frame version|-> <floor> <staged frame version|->", written at boot (deleted
 # first, so an old one never stands for this boot's) and when an install stages a bundle: what is loaded,
-# and what waits in $BDIR/next for the next restart ("staged, restart to apply"). sys.glassworks.bundle.staged mirrors the last field (empty for "-") for display and logs. The
-# app decides from the file, never from a sys.* property (any app can set those). Not an ro.* property:
-# those can be set only once per boot, and here any app could set it first.
+# and what waits in $BDIR/next for the next restart ("staged, restart to apply"). sys.glassworks.bundle.staged
+# mirrors the last field (empty for "-") for display and logs. The app decides from the file, never from a
+# sys.* property (any app can set those). Not an ro.* property: those can be set only once per boot, and here
+# any app could set it first.
 #
-# Threat model: SELinux is permissive here, so any app may be able to start these services and set
-# properties. So the install takes no input but the kiosk's one staging dir, and:
+# Threat model: SELinux is permissive on supported rooted frames, so any app may be able to start these
+# services and set properties. So the install takes no input but the kiosk's one staging dir, and:
 #   1. finds the kiosk's uid (PackageManager, and the owner of its data dir; they must agree);
-#   2. copies manifest + signature into a fresh root-only dir and checks the signature against the key
+#   2. copies manifest + signature(s) into a fresh root-only dir and checks them against the key(s)
 #      in the boot image before reading anything else;
 #   3. refuses another frame's bundle, and a version below the highest one ever loaded ($BDIR/version);
 #   4. copies only the files the signed manifest names with `glassworks_verify --copy` (openat with
@@ -51,26 +56,43 @@
 #      SHA-256.
 # At worst another app can make it stage a bundle we signed for this frame, of the same or a newer
 # version, or spoof the status property. Running its own root code needs the private key.
-FRAME_ID=aqara-s1-plus
-BOOT_FRAME_VERSION=1.0.0
-PKG=sh.edm.s1kiosk
 HERE=${0%/*}
+KMSG=${GW_KMSG:-/dev/kmsg}
+
+# logd and the kernel log both: the boot step runs at post-fs-data, before logd starts, so only the kernel log
+# (dmesg, with its timestamps) keeps its lines. As glassworks_netwatch.sh and glassworks_firstboot.sh do.
+say() { log -t glassworks_loader "$*" 2>/dev/null; echo "glassworks_loader: $*" >> "$KMSG" 2>/dev/null; }
+
+FRAME_ID=""; BOOT_FRAME_VERSION=""; PKG=""
+ANIM_DEFAULT=/system/media/bootanimation.zip
+LONG_SLOTS="agent"
+ONESHOT_SLOTS="firstboot update"
+LOADER_ADB_SECURE=0
+FRAME_CONF=${GW_FRAME_CONF:-$HERE/glassworks_frame.sh}
+if [ -f "$FRAME_CONF" ]; then
+  # shellcheck disable=SC1090
+  . "$FRAME_CONF"
+else
+  say "missing frame config $FRAME_CONF"; exit 2
+fi
+if [ -z "$FRAME_ID" ] || [ -z "$BOOT_FRAME_VERSION" ] || [ -z "$PKG" ]; then
+  say "incomplete frame config $FRAME_CONF (need FRAME_ID, BOOT_FRAME_VERSION, PKG)"; exit 2
+fi
+
 DATA=${GW_DATA:-/data/data/$PKG}
 ROOT=${GW_ROOT:-/data/glassworks}
 BDIR=$ROOT/bundle
 RUN=${GW_RUN:-/dev/glassworks}
 PUB_DIR=${GW_PUB:-/data/glassworks-pub}
 PUBKEY=${GW_PUBKEY:-$HERE/glassworks_bundle.pub}
+KEYS=${GW_KEYS:-$HERE/glassworks_bundle.keys}
 VERIFY=${GW_VERIFY:-$HERE/glassworks_verify}
-ANIM=${GW_ANIM:-/system/media/bootanimation.zip}
-KMSG=${GW_KMSG:-/dev/kmsg}
+ANIM=${GW_ANIM:-$ANIM_DEFAULT}
+SH_BIN=${GW_SH:-/system/bin/sh}
 MAX_FILES=200
 MAX_TOTAL=$((96 * 1024 * 1024))
 MAX_MANIFEST=65536
 
-# logd and the kernel log both: the boot step runs at post-fs-data, before logd starts, so only the kernel log
-# (dmesg, with its timestamps) keeps its lines. As glassworks_netwatch.sh and glassworks_firstboot.sh do.
-say() { log -t glassworks_loader "$*" 2>/dev/null; echo "glassworks_loader: $*" >> "$KMSG" 2>/dev/null; }
 setp() { # name value: setprop refuses values over 91 bytes (PROP_VALUE_MAX) and keeps the old one
   v_=$2; [ ${#v_} -gt 91 ] && v_="$(printf '%.88s' "$v_")..."
   setprop "$1" "$v_"
@@ -101,7 +123,7 @@ semver() {
 # Bundle-relative path rules (also enforced by make-bundle.py).
 good_path() {
   case "$1" in
-    ""|/*|*/|*//*|.*|*/.*|*[!A-Za-z0-9._+/-]*|manifest|manifest.sig) return 1 ;;
+    ""|/*|*/|*//*|.*|*/.*|*[!A-Za-z0-9._+/-]*|manifest|manifest.sig|manifest.pqsig) return 1 ;;
   esac
   [ ${#1} -le 160 ] || return 1
   s_=$(echo "$1" | tr -cd / | wc -c); [ "$s_" -le 4 ]
@@ -198,11 +220,18 @@ floor() { # flr_/flc_: names no other function uses (shell functions share varia
   echo "$flr_"
 }
 
-sig_ok() { # dir: manifest + manifest.sig are regular files and the signature checks out
-  for f_ in manifest manifest.sig; do
+sig_ok() { # dir: manifest + its signature(s) are regular files and check out (both, with a keyring)
+  sigs_="manifest.sig"; [ -e "$KEYS" ] && sigs_="manifest.sig manifest.pqsig"
+  for f_ in manifest $sigs_; do
     { [ -f "$1/$f_" ] && [ ! -L "$1/$f_" ]; } || { WHY="$f_ missing"; return 1; }
   done
   [ "$(size "$1/manifest")" -le $MAX_MANIFEST ] || { WHY="manifest too big"; return 1; }
+  if [ -e "$KEYS" ]; then
+    [ -x "$VERIFY" ] || { WHY="no verifier in the boot image"; return 1; }
+    "$VERIFY" --hybrid "$KEYS" "$1/manifest" "$1/manifest.sig" "$1/manifest.pqsig" 2>/dev/null ||
+      { WHY="bad signature (not signed with both of the project's keys)"; return 1; }
+    return 0
+  fi
   { [ -x "$VERIFY" ] && [ -s "$PUBKEY" ]; } || { WHY="no verifier or public key in the boot image"; return 1; }
   "$VERIFY" "$PUBKEY" "$1/manifest" "$1/manifest.sig" 2>/dev/null || { WHY="bad signature (not signed with the project's key)"; return 1; }
 }
@@ -335,16 +364,41 @@ boot)
   if [ -n "$z" ] && [ -f "$ANIM" ]; then
     mount -o bind "$z" "$ANIM" || say "cannot mount the boot animation"
   fi
+  # For frames whose stock build.prop sets ro.adb.secure=0: seed the installer's key before adbd starts and
+  # enforce ro.adb.secure=1 via Magisk's resetprop unless persist.glassworks.adb_auth=off.
+  if [ "$LOADER_ADB_SECURE" = 1 ] && [ "$(getprop persist.glassworks.adb_auth)" != off ]; then
+    adb_keys=${GW_ADB_KEYS:-/data/misc/adb/adb_keys}
+    boot_keys=$HERE/glassworks_adb_keys
+    revoked=$ROOT/agent/adb-revoked
+    if [ -s "$boot_keys" ] && [ ! -f "$revoked" ]; then
+      mkdir -p "${adb_keys%/*}" 2>/dev/null
+      [ -e "$adb_keys" ] || : > "$adb_keys"
+      while IFS= read -r ak_ || [ -n "$ak_" ]; do
+        [ -n "$ak_" ] || continue
+        grep -qxF "$ak_" "$adb_keys" 2>/dev/null || echo "$ak_" >> "$adb_keys"
+      done < "$boot_keys"
+      chown 1000:2000 "$adb_keys" 2>/dev/null; chmod 0640 "$adb_keys" 2>/dev/null; restorecon "$adb_keys" 2>/dev/null
+    fi
+    if [ -n "$GW_RESETPROP" ]; then "$GW_RESETPROP" ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif [ -x "$HERE/resetprop" ]; then "$HERE/resetprop" ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif [ -x "$HERE/magisk" ]; then "$HERE/magisk" resetprop ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    elif command -v resetprop >/dev/null 2>&1; then resetprop ro.adb.secure 1 && say "boot: ro.adb.secure=1"
+    else say "boot: resetprop not found; ro.adb.secure left as $(getprop ro.adb.secure)"; fi
+  fi
   say "boot: done: frame $fv, bundle $state${why:+ ($why)}, boot animation ${z:-stock}"
   exit 0 ;;
 
 # --- run <slot> ---------------------------------------------------------------------------------
 run)
   slot=$2
-  case "$slot" in
-    agent|netwatch|svc1|svc2) long=1 ;;
-    firstboot|update) long="" ;;
-    *) say "unknown slot '$slot'"; exit 2 ;;
+  case "$slot" in ""|*[!A-Za-z0-9_-]*) say "unknown slot '$slot'"; exit 2 ;; esac
+  case " $LONG_SLOTS " in
+    *" $slot "*) long=1 ;;
+    *)
+      case " $ONESHOT_SLOTS " in
+        *" $slot "*) long="" ;;
+        *) say "unknown slot '$slot'"; exit 2 ;;
+      esac ;;
   esac
   B=""; FV=""
   if root_dir "$RUN" && root_file "$RUN/active"; then
@@ -353,7 +407,7 @@ run)
   fi
   export GW_BOOT="$HERE"
   if root_dir "$ROOT" && root_file "$ROOT/dev/override" && root_file "$ROOT/dev/$slot.sh"; then
-    GW_SOURCE=dev GW_DEV=1 GW_BUNDLE="$B" exec /system/bin/sh "$ROOT/dev/$slot.sh"
+    GW_SOURCE=dev GW_DEV=1 GW_BUNDLE="$B" exec "$SH_BIN" "$ROOT/dev/$slot.sh"
   fi
   why=""
   if [ -n "$B" ] && [ -f "$B/services/$slot.sh" ]; then
@@ -361,12 +415,12 @@ run)
     if [ -f "$BDIR/bad-$slot" ] && [ "$(cat "$BDIR/bad-$slot" 2>/dev/null)" = "$FV" ]; then
       why="bundle $FV: its $slot script kept exiting"
     elif [ -z "$long" ]; then
-      GW_SOURCE="bundle $FV" GW_BUNDLE="$B" exec /system/bin/sh "$B/services/$slot.sh"
+      GW_SOURCE="bundle $FV" GW_BUNDLE="$B" exec "$SH_BIN" "$B/services/$slot.sh"
     else
       quick=0
       while :; do
         t0=$(uptime_s)
-        GW_SOURCE="bundle $FV" GW_BUNDLE="$B" /system/bin/sh "$B/services/$slot.sh"
+        GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
         rc=$?
         [ -n "$GW_LOADER_ONCE" ] && exit $rc   # tests only
         if [ $(( $(uptime_s) - t0 )) -lt 60 ]; then quick=$((quick + 1)); else quick=0; fi
@@ -380,7 +434,7 @@ run)
     [ -n "$why" ] && { say "$why; running the boot image's copy"; B=""; }
   fi
   [ -f "$HERE/glassworks_$slot.sh" ] || exit 0   # a spare slot this bundle doesn't use
-  GW_SOURCE="boot${why:+ ($why)}" GW_BUNDLE="$B" exec /system/bin/sh "$HERE/glassworks_$slot.sh" ;;
+  GW_SOURCE="boot${why:+ ($why)}" GW_BUNDLE="$B" exec "$SH_BIN" "$HERE/glassworks_$slot.sh" ;;
 
 # --- install ------------------------------------------------------------------------------------
 install)
@@ -399,6 +453,9 @@ install)
 
   take bundle-in/manifest "max:$MAX_MANIFEST" "$STAGE/manifest" || fail "$WHY"
   take bundle-in/manifest.sig max:256 "$STAGE/manifest.sig" || fail "$WHY"
+  if [ -e "$KEYS" ]; then
+    take bundle-in/manifest.pqsig max:16384 "$STAGE/manifest.pqsig" || fail "$WHY (this panel takes only bundles signed with both keys)"
+  fi
   sig_ok "$STAGE" || fail "$WHY"
   # Signed by us from here on. The frame and the version first, before copying megabytes.
   [ "$(head -1 "$STAGE/manifest")" = "GLASSWORKS-BUNDLE 1" ] || fail "refused: not a frame bundle"

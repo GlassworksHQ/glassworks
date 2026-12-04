@@ -200,7 +200,7 @@ export interface FrameRelease {
     abis?: 'every-frame'; latest?: boolean; task?: string; apk?: string; package?: string; minSdk?: number; writeSettings?: boolean;
   }>;
   app?: string[];
-  frame?: { bundle: 'signed' | 'notice'; title: string; changelog: string; script?: string; pubkey?: string; assets?: string[]; note?: string; versionFile?: string };
+  frame?: { bundle: 'signed' | 'notice'; title: string; changelog: string; script?: string; pubkey?: string; keyring?: string; needsApp?: string; assets?: string[]; note?: string; versionFile?: string };
 }
 
 /** One piece of outside work a frame relies on, and who made it. */
@@ -316,7 +316,7 @@ export function keyProblems(f: object): string[] {
   return Object.keys(f).filter((k) => !Object.hasOwn(FIELDS, k)).map((k) => `${k}: not a frame.json field (frames/README.md#designframejson)`);
 }
 
-/** The card's credit line, from the first credit marked `card`: "Built on Glass Panes by git-nimrod". */
+/** The card's credit line, from the first credit marked `card`: "Built on Lemon Glass Panes by git-nimrod". */
 export function cardCredit(f: Pick<FrameDesign, 'credits'>): string | undefined {
   const c = f.credits?.find((x) => x.card);
   return c && `Built on ${c.project.name} by ${c.who.name}`;

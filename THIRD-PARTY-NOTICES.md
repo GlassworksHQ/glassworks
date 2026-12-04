@@ -345,7 +345,9 @@ The OpenThread Border Router build described in section 2. Release `installer-fi
 
 ### `s1kiosk_verify`
 
-The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0dd83…9f80`.
+The bundle signature checker in the S1's boot image. It is the hybrid build below (release
+`blobs/verify/v2.0.0`, `glassworks_verify-pq-armhf`, sha256 `3f94b6aa…3ce1`). Earlier images carry the Ed25519-only
+build from release `installer-files-3` (sha256 `6aa0dd83…9f80`), which has the same notices minus slhdsa-c.
 
 - `frames/aqara-s1-plus/tools/root/verify/s1kiosk_verify.c`: this project, MIT.
 - **Monocypher 4.0.3**: BSD-2-Clause (dual-licensed with CC0-1.0; used under BSD-2-Clause).
@@ -355,6 +357,17 @@ The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
   https://musl.libc.org
 - Reproducible build: [`frames/aqara-s1-plus/tools/root/build-verify.sh`](frames/aqara-s1-plus/tools/root/build-verify.sh).
+
+### `glassworks_verify` hybrid build
+
+The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, published as release
+`blobs/verify/v2.0.0` (`glassworks_verify-pq-armhf`, `glassworks_verify-pq-aarch64`).
+
+- Everything listed for `s1kiosk_verify` above.
+- **slhdsa-c** (FIPS 205 SLH-DSA): Apache-2.0 OR ISC OR MIT, used under MIT. Copyright (c) The
+  slhdsa-c project authors. https://github.com/pq-code-package/slhdsa-c, commit
+  `dbfe42e6b0268ba31d568166550ee5bffa3be67d` (archive sha256
+  `94c4c971c3669ff931e14421c9841d1b6f753e77d492741ba94b1f59085d2115`).
 
 ### Magisk v31.1
 
@@ -372,16 +385,16 @@ The Ed25519 checker for radio bundles. Release `installer-files-3`, sha256 `6aa0
 - `rkr.simplekeyboard.inputmethod`, F-Droid build 149, unmodified. Apache-2.0. Copyright the Simple
   Keyboard authors. https://github.com/rkkr/simple-keyboard
 
-### Glass Panes system images (lululemon Studio Mirror)
+### Lemon Glass Panes system images (lululemon Studio Mirror)
 
 - By git-nimrod, https://github.com/git-nimrod/glass-panes. The project's own code is MIT. The Android and
   kernel sources in the images keep their own licences, and the vendor binaries in them (Qualcomm,
   Quectel) belong to their owners; the image's release grants no licence for those.
-- Kiln fetches the release files from Glass Panes' own GitHub release through Refract
+- Kiln fetches the release files from Lemon Glass Panes' own GitHub release through Refract
   ([`kiln/workers/refract`](kiln/workers/refract)), our pass-through proxy at `refract.glassworks.dev`. Refract
   streams the files with CORS headers, stores nothing, serves only the files in its allowlist (pinned by
   size and SHA-256 in [`kiln/workers/refract/allowlist.json`](kiln/workers/refract/allowlist.json)) and
-  credits Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
+  credits Lemon Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
   before writing it to the Mirror. Why, and the terms we read:
   [community-image-terms.md](frames/lululemon-mirror/research/community-image-terms.md).
 

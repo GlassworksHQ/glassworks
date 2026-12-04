@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
       "../{libs,kiln/packages,packages}/*/README.md",
       "../kiln/apps/kiln/README.md",
       "../{panes,pane-api}/**/README.md",
+      "../frame-agent/README.md",
       "../branding/glass-tile/preview.webp",
       "./blog/**",
       // which libraries have an API reference (scripts/api-docs.mjs, src/lib/apiDocs.ts)

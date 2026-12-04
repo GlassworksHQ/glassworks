@@ -51,6 +51,11 @@ What works today:
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
   you approve or revoke USB computers in Manage → Security.
+- **Over-the-air app and frame updates.** App updates install silently from Home Assistant, and signed frame bundles
+  (verified with both Ed25519 and SLH-DSA-SHA2-128s by `glassworks_verify` in the boot image) update the root-side
+  scripts, resource overlays, and boot animation from Home Assistant's **Frame update** card without re-running Kiln.
+  Panels installed before frame version `0.2.0` (or without a stamped frame version) need one fresh Kiln boot patch to
+  pick up the verifier before over-the-air frame updates become available.
 - **Glassworks app, hardware interfaces, and branding.** The XL app (`dev.glassworks.shelly_xl`, in
   [`android/`](android)), its [relay pane](#relay-pane), on-board CHT8305 temperature and humidity sensors, radar
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
@@ -139,6 +144,7 @@ Plus ([`tools/root/`](tools/root)):
 |---|---|
 | `glassworks.rc` | Starts the loader, the agent and the services at boot, and closes stock firmware's open TCP ADB port (`5555`). Shelly's own startup scripts run as before |
 | `glassworks_loader.sh` | Loads a signed frame bundle, sets the frame's version, seeds the installer's ADB key and enforces `ro.adb.secure=1` before `adbd` starts, and shows the Glassworks boot animation over Shelly's |
+| `glassworks_verify`, `glassworks_bundle.keys` | Static ARM64 hybrid verifier (Ed25519 + SLH-DSA-SHA2-128s) and public keyring in the boot image; checks every frame bundle signature and safely copies staged files without following symlinks |
 | `glassworks_agent.sh` | Keeps the time zone, publishes the Bluetooth address for the proxy, opens the setup page on phones that join the setup hotspot, manages authorized USB ADB computers for Settings → Security, and installs the overlays below |
 | `glassworks_update.sh` | Installs app updates without a tap, and only as an update of `dev.glassworks.shelly_xl` |
 | `overlays/` | Two resource overlays: the setup hotspot is called `Glassworks_NNNN`, and the boot screen says "Glassworks is starting…" and "Glassworks is updating…" |

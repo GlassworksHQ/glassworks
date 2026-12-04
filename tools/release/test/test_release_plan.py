@@ -5,6 +5,7 @@ nothing else. Run from the repo root: python3 -m unittest discover -s tools/rele
 """
 import importlib.util
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -24,6 +25,7 @@ CHANGELOGS = {
     'app': 'CHANGELOG.md',
     'generic': 'frames/generic-android/CHANGELOG.md',
     'shelly-xl': 'frames/shelly-wall-display-xl/CHANGELOG.md',
+    'shelly-xl-frame': 'frames/shelly-wall-display-xl/FRAME-CHANGELOG.md',
     's1-frame': 'frames/aqara-s1-plus/FRAME-CHANGELOG.md',
     'mirror-frame': 'frames/lululemon-mirror/FRAME-CHANGELOG.md',
 }
@@ -107,14 +109,72 @@ class TheRepoFrames(unittest.TestCase):
         self.assertEqual(['shelly-wall-display-xl'], self.users['shelly-wall-display-xl'])
 
     def test_the_frame_releases(self):
-        self.assertEqual({'aqara-s1-plus': 'signed', 'lululemon-mirror': 'notice'},
+        self.assertEqual({'aqara-s1-plus': 'signed', 'lululemon-mirror': 'notice', 'shelly-wall-display-xl': 'signed'},
                          {k: v['bundle'] for k, v in self.frame_rel.items()})
         self.assertEqual('frames/lululemon-mirror/FRAME-CHANGELOG.md', self.frame_rel['lululemon-mirror']['changelog'])
         self.assertTrue((ROOT / self.frame_rel['lululemon-mirror']['changelog']).is_file())
         s1 = self.frame_rel['aqara-s1-plus']
-        for k in ('script', 'pubkey', 'changelog'):
+        for k in ('script', 'pubkey', 'keyring', 'changelog'):
             self.assertTrue((ROOT / s1[k]).is_file(), s1[k])
         self.assertIn('Frame update', s1['note'])  # how panels install the zip: the summary says so
+        xl = self.frame_rel['shelly-wall-display-xl']
+        for k in ('script', 'keyring', 'changelog'):
+            self.assertTrue((ROOT / xl[k]).is_file(), xl[k])
+        self.assertEqual(s1['keyring'], xl['keyring'])
+        self.assertNotIn('pubkey', xl)
+        self.assertIn('Frame update', xl['note'])
+
+    def test_the_s1_keyring_pairs_the_release_key_first(self):
+        # #1430: line 1 is the CI pair, so its Ed25519 half is the key every boot image already trusts.
+        s1 = self.frame_rel['aqara-s1-plus']
+        lines = (ROOT / s1['keyring']).read_text().splitlines()
+        self.assertTrue(1 <= len(lines) <= 4, 'glassworks_verify --hybrid takes 1 to 4 pairs')
+        for l in lines:
+            self.assertRegex(l, r'^[0-9a-f]{64} [0-9a-f]{64}$')
+        self.assertEqual((ROOT / s1['pubkey']).read_text().strip(), lines[0].split()[0])
+        self.assertEqual(len(lines), len({l.split()[1] for l in lines}), 'each pair has its own SLH-DSA key')
+        p = plan_mod.plan(ROOT, '1.2.3', dry_run=True)
+        item = next(i for i in p['items'] if (i['kind'], i['name']) == ('frame', 'aqara-s1-plus'))
+        self.assertEqual(s1['keyring'], item['keyring'])
+
+    def test_a_signed_frame_may_name_only_a_keyring(self):
+        # #1432: the Shelly XL is hybrid from day one, with no Ed25519-only key of its own.
+        frames = {'x': {'agent': {'capabilities': ['frame-bundle']},
+                        'release': {'frame': {'bundle': 'signed', 'title': 't', 'changelog': 'c', 'script': 's',
+                                              'keyring': 'k', 'assets': ['a.zip']}}}}
+        self.assertEqual('k', plan_mod.lines_and_frames(frames)[2]['x']['keyring'])
+        frames['x']['release']['frame'].pop('keyring')
+        with self.assertRaises(plan_mod.PlanError):
+            plan_mod.lines_and_frames(frames)
+
+    def test_every_signed_frame_has_executable_script_valid_keys_and_root_loader_files(self):
+        # Repo-wide invariant: no frame can ship a signed release.frame without its script, keys and root loader files.
+        signed = [fid for fid, fr in self.frame_rel.items() if fr['bundle'] == 'signed']
+        self.assertTrue(len(signed) >= 2, signed)
+        for fid in signed:
+            fr = self.frame_rel[fid]
+            script = ROOT / fr['script']
+            self.assertTrue(script.is_file(), f'{fid}: missing {fr["script"]}')
+            self.assertTrue(os.access(script, os.X_OK), f'{fid}: {fr["script"]} is not executable')
+            self.assertTrue((ROOT / fr['changelog']).is_file(), f'{fid}: missing {fr["changelog"]}')
+            if fr.get('keyring'):
+                with (ROOT / fr['keyring']).open(encoding='utf-8', newline='') as f:
+                    raw = f.read()
+                self.assertNotIn('\r', raw, f'{fid}: CRLF in {fr["keyring"]}')
+                lines = raw.splitlines()
+                self.assertTrue(1 <= len(lines) <= 4, f'{fid}: {fr["keyring"]} must have 1 to 4 lines')
+                for line in lines:
+                    self.assertRegex(line, r'^[0-9a-f]{64} [0-9a-f]{64}$', f'{fid}: bad keyring line')
+                self.assertEqual(len(lines), len({line.split()[1] for line in lines}), f'{fid}: reused SLH-DSA key')
+            rc = ROOT / 'frames' / fid / 'tools/root/glassworks.rc'
+            self.assertTrue(rc.is_file(), f'{fid}: missing {rc}')
+            self.assertRegex(rc.read_text(), r'(?m)^\s*service\s+\S+.*glassworks_loader\.sh\s+install\b',
+                             f'{fid}: glassworks.rc lacks the bundle install service')
+            frame_sh = ROOT / 'frames' / fid / 'tools/root/glassworks_frame.sh'
+            self.assertTrue(frame_sh.is_file(), f'{fid}: missing {frame_sh}')
+            sh_text = frame_sh.read_text()
+            self.assertRegex(sh_text, rf'(?m)^FRAME_ID={re.escape(fid)}$')
+            self.assertRegex(sh_text, r'(?m)^BOOT_FRAME_VERSION=\d+\.\d+\.\d+$')
 
     def test_the_mirror_names_where_kiln_sets_its_frame_version(self):
         mirror = self.frame_rel['lululemon-mirror']
@@ -135,6 +195,7 @@ class TheRepoFrames(unittest.TestCase):
             ('line', 'shelly-wall-display-xl'): 'shelly-wall-display-xl-v1.2.3',
             ('frame', 'aqara-s1-plus'): 'frames/aqara-s1-plus/v1.2.3',
             ('frame', 'lululemon-mirror'): 'frames/lululemon-mirror/v1.2.3',
+            ('frame', 'shelly-wall-display-xl'): 'frames/shelly-wall-display-xl/v1.2.3',
         }, tags)
         # = Releases.kt: ApkAbi.apkName for the S1 app, ReleaseLine.apkName for the generic lines.
         self.assertEqual(['s1-kiosk-1.2.3.apk', 's1-kiosk-1.2.3.apk.sha256',
@@ -149,6 +210,8 @@ class TheRepoFrames(unittest.TestCase):
                          by(p, 'line', 'shelly-wall-display-xl')['assets'])
         self.assertEqual(['frame-bundle-aqara-s1-plus-1.2.3.zip', 'frame-bundle-aqara-s1-plus-1.2.3.zip.sha256'],
                          by(p, 'frame', 'aqara-s1-plus')['assets'])
+        self.assertEqual(['frame-bundle-shelly-wall-display-xl-1.2.3.zip', 'frame-bundle-shelly-wall-display-xl-1.2.3.zip.sha256'],
+                         by(p, 'frame', 'shelly-wall-display-xl')['assets'])
         self.assertEqual([], by(p, 'frame', 'lululemon-mirror')['assets'])
 
     def test_the_s1_apks_are_named_as_release_yml_names_them(self):
@@ -196,14 +259,15 @@ class Due(Fixture):
         self.assertTrue(any('nothing is due' in e for e in p['errors']))
 
     def test_one_point_oh_with_every_section(self):
-        self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_xl=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'])
+        self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_xl=['1.0.0'], shelly_xl_frame=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'])
+        self.edit('aqara-s1-plus', lambda d: d['release']['frame'].pop('needsApp'))  # NeedsApp covers it
         p = self.plan()
         self.assertEqual([], p['errors'])
         self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
                           ('line', 'shelly-wall-display-xl'),
-                          ('frame', 'aqara-s1-plus'), ('frame', 'lululemon-mirror')}, due(p))
+                          ('frame', 'aqara-s1-plus'), ('frame', 'lululemon-mirror'), ('frame', 'shelly-wall-display-xl')}, due(p))
         # One item per line, however many frames run it.
-        self.assertEqual(6, len(p['items']))
+        self.assertEqual(7, len(p['items']))
         s1 = by(p, 'line', 'aqara-s1-plus')
         self.assertEqual(s1_marked_latest(), s1['latest'])  # false while v0.4.4 holds releases/latest
         self.assertFalse(by(p, 'line', 'generic-android')['latest'])
@@ -211,6 +275,7 @@ class Due(Fixture):
         self.assertEqual('Glassworks for generic Android, legacy build 1.0.0', by(p, 'line', 'generic-android-legacy')['title'])
         self.assertEqual('lululemon Mirror frame 1.0.0', by(p, 'frame', 'lululemon-mirror')['title'])
         self.assertEqual('Aqara S1 Plus frame 1.0.0', by(p, 'frame', 'aqara-s1-plus')['title'])
+        self.assertEqual('Shelly Wall Display XL frame 1.0.0', by(p, 'frame', 'shelly-wall-display-xl')['title'])
         for i in p['items']:
             self.assertEqual('1.0.0', i['notes'])
 
@@ -235,6 +300,55 @@ class Due(Fixture):
         self.assertTrue(any('not an app version' in e for e in p['errors']))
         self.sections(s1_frame=['0.0.0'])
         self.assertTrue(self.plan('0.0.0', what='aqara-s1-plus:frame')['errors'])
+
+
+class NeedsApp(Fixture):
+    """The S1 frame bundle is signed both ways, which apps before 1.1.0 refuse: it waits for an app that takes it."""
+
+    def test_the_repo_s1_frame_needs_app_1_1(self):
+        data = json.loads((ROOT / 'frames/aqara-s1-plus/design/frame.json').read_text())
+        self.assertEqual('1.1.0', data['release']['frame']['needsApp'])
+
+    def test_released_with_the_app_passes(self):
+        self.sections(app=['1.1.0'], s1_frame=['1.1.0'])
+        p = self.plan('1.1.0', what='aqara-s1-plus')
+        self.assertEqual([], p['errors'])
+        self.assertEqual({('line', 'aqara-s1-plus'), ('frame', 'aqara-s1-plus')}, due(p))
+
+    def test_alone_before_any_such_app_fails(self):
+        self.sections(app=['1.1.0'], s1_frame=['1.1.0'])
+        for released in ([], ['aqara-s1-plus-v1.0.9']):
+            p = self.plan('1.1.0', what='aqara-s1-plus:frame', released=released, stable=released)
+            self.assertEqual(['frames/aqara-s1-plus/v1.1.0: its bundle needs the aqara-s1-plus app 1.1.0 or later, and '
+                              'no such app is released (stable) or due in this run: release the app first, or both together'],
+                             p['errors'], released)
+
+    def test_alone_after_the_app_is_released_passes(self):
+        self.sections(s1_frame=['1.1.1'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'], stable=['aqara-s1-plus-v1.1.0'])
+        self.assertEqual([], p['errors'])
+
+    def test_alone_after_only_a_beta_of_the_app_fails(self):
+        self.sections(s1_frame=['1.1.1'])
+        p = self.plan('1.1.1', what='aqara-s1-plus:frame', released=['aqara-s1-plus-v1.1.0'])
+        self.assertTrue(any('released (stable)' in e for e in p['errors']))
+        self.assertEqual({('frame', 'aqara-s1-plus')}, due(p))
+
+    def test_with_an_app_too_old_fails(self):
+        self.sections(app=['1.0.5'], s1_frame=['1.0.5'])
+        self.assertTrue(self.plan('1.0.5', what='aqara-s1-plus')['errors'])
+
+    def test_a_dry_run_only_warns(self):
+        self.sections(s1_frame=['1.1.0'])
+        p = self.plan('1.1.0', what='aqara-s1-plus:frame', dry_run=True)
+        self.assertEqual([], p['errors'])
+        self.assertTrue(any('a real run would fail' in w for w in p['warnings']))
+
+    def test_bad_data_fails(self):
+        for bad in ('1.1', 7, ''):
+            self.edit('aqara-s1-plus', lambda d: d['release']['frame'].__setitem__('needsApp', bad))
+            with self.assertRaises(PlanError):
+                self.plan('1.1.0')
 
 
 class What(Fixture):
@@ -378,9 +492,11 @@ class Channel(Fixture):
 class DryRun(Fixture):
     def test_a_dry_run_before_the_sections_builds_everything_with_unreleased(self):
         p = self.plan(dry_run=True)
-        self.assertEqual(6, len(due(p)))
+        self.assertEqual(7, len(due(p)))
         self.assertEqual({'Unreleased'}, {i['notes'] for i in p['items']})
-        self.assertEqual(6, len(p['warnings']))
+        # One per item, and the S1 frame's: at 1.0.0 the S1 app is older than the 1.1.0 its bundle needs.
+        self.assertEqual(8, len(p['warnings']))
+        self.assertTrue(any('needs the aqara-s1-plus app 1.1.0' in w for w in p['warnings']))
         self.assertIn('dry run', plan_mod.summary(p))
         self.assertIn('not published', plan_mod.summary(p))
 
@@ -443,6 +559,19 @@ class BadData(Fixture):
         self.edit('aqara-s1-plus', lambda d: d['release']['frame'].pop('script'))
         with self.assertRaises(PlanError):
             self.plan()
+
+    def test_frame_bundle_capability_and_signed_release_must_agree(self):
+        # #1432: declaring frame-bundle in agent.capabilities without a signed release.frame must fail loudly.
+        self.edit('shelly-wall-display-xl', lambda d: d['release'].pop('frame'))
+        with self.assertRaises(PlanError) as e:
+            self.plan()
+        self.assertIn('without a signed release.frame', str(e.exception))
+
+    def test_signed_release_requires_frame_bundle_capability(self):
+        self.edit('shelly-wall-display-xl', lambda d: d['agent']['capabilities'].remove('frame-bundle'))
+        with self.assertRaises(PlanError) as e:
+            self.plan()
+        self.assertIn('lacks frame-bundle', str(e.exception))
 
     def test_an_unknown_recipe(self):
         self.edit('generic-android', lambda d: d['release']['lines']['generic-android'].update(build='make'))

@@ -112,6 +112,9 @@ own `s1kiosk_verify` (the pinned build), and otbr-agent and ot-ctl come from the
   the app made is ignored) before the writer runs. The real write happens, its readback is treated as wrong, and the
   real restore runs. The switch is used up.
 
+The writer's second mode, which moves a loader image to hybrid signatures (#1430), is in
+[loader-keys-upgrade.md](../../frames/aqara-s1-plus/research/loader-keys-upgrade.md).
+
 ## Open questions
 
 - Whether `/acct/cgroup.procs` takes the writer out of reach of init's process-group kill on this firmware. Partly

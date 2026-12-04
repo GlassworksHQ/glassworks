@@ -9,12 +9,28 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+**Over-the-air frame updates with post-quantum hybrid signing, first-install overlays in Kiln, and factory-reset Undo.**
+
+### Added
+- **Over-the-air frame updates.** Kiln now installs the hybrid bundle verifier and keyring in the boot image, and the
+  app installs signed frame updates from Home Assistant's **Frame update** card without re-running Kiln. Panels
+  installed before this release need one fresh Kiln boot patch to pick up the verifier.
+- **System overlays staged in Kiln.** Fresh Kiln installs now bake the `hotspot-name` and `boot-strings` resource
+  overlays into the boot image so they activate automatically on the next restart without waiting for a frame bundle.
+- **Configurable screen rotation.** Manage now lets you choose the display orientation when mounting the panel in a
+  non-default orientation.
+
 ### Changed
 - **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
-  Shelly's launcher with your Wi-Fi and settings. **Reset to Shelly factory settings** first brings back Shelly's launcher and
-  removes Glassworks when Android is running, then restores the original software and has the panel erase itself on
-  its next start, so it comes back to Shelly's first-run setup with nothing to do on the screen. Before, it asked you to reset from Shelly's settings, which the install had turned off. Comes with Kiln; the
-  panel needs no update.
+  Shelly's launcher with your Wi-Fi and settings. **Reset to Shelly factory settings** first brings back Shelly's
+  launcher and removes Glassworks when Android is running, then restores the original software and has the panel erase
+  itself on its next start, so it comes back to Shelly's first-run setup with nothing to do on the screen. Before, it
+  asked you to reset from Shelly's settings, which the install had turned off. Comes with Kiln; the panel needs no
+  update.
+- **Device settings link moved to the Device tab.** Android's system settings shortcut now lives on the Device tab in
+  Manage alongside other device controls.
 
 ## [0.1.0] - 2026-12-01
 

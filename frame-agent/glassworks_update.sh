@@ -1,10 +1,12 @@
 #!/system/bin/sh
-# glassworks_update: root install service for app updates of S1 Kiosk (sh.edm.s1kiosk) (docs/research/root.md), contract v1.
-# Runs as a disabled one-shot init service (the glassworks_update slot in glassworks.rc: root, u:r:su:s0). The app downloads a
-# release, checks its SHA-256, package name and signing certificate, writes it to $SRC and starts
+# glassworks_update: shared root install service for app updates of a frame's Glassworks app (contract v1;
+# threat model in frames/aqara-s1-plus/research/root.md). It installs nothing but an update of the one package
+# declared in the frame's boot-baked or signed-bundle config (glassworks_frame.sh / services/frame.sh).
+# Runs as a disabled one-shot init service (the glassworks_update slot in glassworks.rc: root, u:r:su:s0). The
+# app downloads a release, checks its SHA-256, package name and signing certificate, writes it to $SRC and starts
 # this service with `setprop ctl.start glassworks_update`.
 #
-# Other apps may be able to start init services too (SELinux is permissive on this firmware), and to
+# Other apps may be able to start init services too (SELinux is permissive on supported rooted frames), and to
 # set properties. So this script takes no input at all except the one fixed file, and checks:
 #   1. the kiosk's uid, from PackageManager and from its data dir owner (they must agree);
 #   2. $SRC and its directories are not symlinks, are owned by that uid (only the kiosk can write
@@ -19,22 +21,43 @@
 #      If pm fails because the framework restarted mid-install (system_server's pid changed, #248),
 #      it waits for PackageManager and applies the same checks: the update counts only if they pass.
 # Status for the app: sys.glassworks.update.status = "<running|ok|error>: <detail>".
-PKG=sh.edm.s1kiosk
-ACTIVITY=$PKG/.MainActivity
-DATA=/data/data/$PKG
+BOOT=${GW_BOOT:-${0%/*}}
+say() { log -t glassworks_update "$*" 2>/dev/null; }
+# A property value holds at most 91 bytes (setprop refuses more), so the status is cut; the log has it all.
+status() { setprop sys.glassworks.update.status "$(printf %s "$1" | cut -c 1-91)"; say "$1"; }
+
+# The one package this service installs, from the root-only boot image or signed frame bundle. Fixed: nothing
+# an untrusted caller sets changes it (init starts the service with no environment; GW_FRAME_CONF, GWU_DATA,
+# GWU_STAGE and GWU_RESTART_WAIT are for off-device tests only).
+PKG=""; ACTIVITY=""
+if [ -n "${GW_FRAME_CONF:-}" ] && [ -f "$GW_FRAME_CONF" ]; then
+  # shellcheck disable=SC1090
+  . "$GW_FRAME_CONF"
+elif [ -n "${GW_DEV:-}" ] && [ -f "${0%/*}/glassworks_frame.sh" ]; then
+  # shellcheck disable=SC1090
+  . "${0%/*}/glassworks_frame.sh"
+elif [ -n "${GW_BUNDLE:-}" ] && [ -f "$GW_BUNDLE/services/frame.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$GW_BUNDLE/services/frame.sh"
+elif [ -f "$BOOT/glassworks_frame.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$BOOT/glassworks_frame.sh"
+else
+  status "error: missing frame config"; exit 1
+fi
+[ -n "$PKG" ] && [ -n "$ACTIVITY" ] || { status "error: incomplete frame config"; exit 1; }
+
+DATA=${GWU_DATA:-/data/data/$PKG}
 SRC_DIR=$DATA/files/update
 SRC=$SRC_DIR/pending.apk
-STAGE_DIR=/data/glassworks/update          # root 0700
+STAGE_DIR=${GWU_STAGE:-/data/glassworks/update}   # root 0700
 STAGE=$STAGE_DIR/pending.apk
 MAX_BYTES=268435456                      # 256 MiB, as the app's own limit
 # s to wait for PackageManager after a framework restart. The .rc sets no environment, so it is 300
 # on a panel; GWU_RESTART_WAIT is for the off-device tests, and anything else is logged below.
 RESTART_WAIT=${GWU_RESTART_WAIT:-300}
-VERIFY=${GW_BOOT:-${0%/*}}/glassworks_verify   # the boot image's, also when this script comes from a bundle
+VERIFY=$BOOT/glassworks_verify           # the boot image's, also when this script comes from a bundle
 
-say() { log -t glassworks_update "$*" 2>/dev/null; }
-# A property value holds at most 91 bytes (setprop refuses more), so the status is cut; the log has it all.
-status() { setprop sys.glassworks.update.status "$(printf %s "$1" | cut -c 1-91)"; say "$1"; }
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
 # through a path the app controls could be redirected.
 cleanup() { rm -f "$STAGE" "$STAGE_DIR/before.txt" "$STAGE_DIR/after.txt"; }
@@ -77,12 +100,12 @@ num "$size" && [ "$size" -gt 0 ] && [ "$size" -le "$MAX_BYTES" ] || fail "pendin
 
 # 3. install a root-only copy
 [ -d "$STAGE_DIR" ] || mkdir -p "$STAGE_DIR"
-chown root:root /data/glassworks "$STAGE_DIR" && chmod 700 /data/glassworks "$STAGE_DIR" || fail "cannot prepare $STAGE_DIR"
+chown root:root "${STAGE_DIR%/*}" "$STAGE_DIR" && chmod 700 "${STAGE_DIR%/*}" "$STAGE_DIR" || fail "cannot prepare $STAGE_DIR"
 rm -f "$STAGE"
 if [ -x "$VERIFY" ]; then
   out=$("$VERIFY" --copy "$DATA" files/update/pending.apk "$uid" "$size" "$STAGE" 2>&1 >/dev/null) ||
     fail "pending.apk: ${out#*_verify: }"
-else # a boot image from before glassworks_verify
+else # a boot image without glassworks_verify
   cp "$SRC" "$STAGE" && chmod 600 "$STAGE" || fail "cannot copy pending.apk"
 fi
 [ "$(stat -c %s "$STAGE")" = "$size" ] || fail "pending.apk changed while copying"

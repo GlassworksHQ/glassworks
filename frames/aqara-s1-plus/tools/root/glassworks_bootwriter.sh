@@ -1,17 +1,28 @@
 #!/system/bin/sh
-# glassworks_bootwriter: puts the frame loader into a 0.4.3 S1's own boot image, over the air (#139, route 2;
-# docs/research/s1-boot-writer.md). It ships in the signed radio bundle (bootwriter/), and the bundle's radio
-# helper (s1kiosk_radio.sh, root, u:r:su:s0) starts it when this boot runs no loader. An app update from the
-# update card and one from Kiln over USB both bring that bundle, so both end here: there is no other path.
+# glassworks_bootwriter: rewrites an S1's own boot image over the air, in one of two modes (GWB_MODE):
+#   loader  (#139, route 2; docs/research/s1-boot-writer.md) puts the frame loader into a 0.4.3 image. It ships in
+#           the signed radio bundle (bootwriter/), and the bundle's radio helper (s1kiosk_radio.sh, root,
+#           u:r:su:s0) starts it when this boot runs no loader. An app update from the update card and one from
+#           Kiln over USB both bring that bundle, so both end here: there is no other path. When the bundle carries
+#           the hybrid verifier and the keyring (bootwriter-files.sh), the loader it writes checks both signatures.
+#   keys    (#1430, frames/aqara-s1-plus/research/loader-keys-upgrade.md) moves a loader image to hybrid signatures:
+#           the hybrid verifier, the keyring and the loader that requires both, added to overlay.d with magiskboot
+#           and every other byte left as it was. It ships in the signed frame bundle (bootwriter/), and the frame
+#           agent (glassworks_agent.sh) starts it when this image has no keyring. First it checks the loaded
+#           bundle's SLH-DSA signature (the app keeps it, files/frame/manifest.pqsig; today's loader never copies it)
+#           with the new verifier, and puts it into that bundle before the write: without it, the new loader would
+#           refuse the loaded bundle and run the boot copies.
 #
 # What it does, in order. Every check comes before the write; a failed check writes nothing.
 #   1. Waits for the official Magisk APK (the app downloads it; rule 4: we never ship Magisk), takes it with
 #      s1kiosk_verify --copy and checks the pinned SHA-256. Needs $NEED_KB free on /data.
 #   2. Exports boot twice; the two must be byte-identical. The first is the backup, kept in $D for good.
 #   3. Refuses an image it doesn't know: it must be one Magisk patched (magiskboot cpio test = 1) with our
-#      0.4.3 services in it. One with the loader already is left alone.
-#   4. Patches that same image with patch-ramdisk.sh, the FEL install's patch, under Magisk's busybox.
+#      0.4.3 services in it (loader), or with the frame loader and no keyring (keys). One already done is left alone.
+#   4. loader: patches that same image with patch-ramdisk.sh, the FEL install's patch, under Magisk's busybox.
 #      Carried over from the old image: the adb keys, the boot animation and a dev image's su service.
+#      keys: adds the four files to its ramdisk (magiskboot cpio add) and repacks it. Refuses the result unless its
+#      ramdisk is the old one plus exactly those three. Then puts the checked manifest.pqsig into the loaded bundle.
 #   5. Refuses the result unless its kernel, dtb and header are the panel's own. Only overlay.d changes.
 #   6. Writes boot, reads it back. A mismatch writes the backup back, reads that back, and stops: no restart.
 #   7. Restarts once. glassworks_agent.sh, from the new image, checks the result after that restart.
@@ -23,9 +34,12 @@
 # For the app (Manage's Device page): $PUB/boot-writer, root 0644, one line "<state> <epoch> <detail>":
 #   need-magisk | checking | refused | restored | restarting | installed | ok | error   (also the writer's log)
 # Root only. Writes: $D, $PUB/boot-writer, and the boot partition (step 6 only).
+MODE=${GWB_MODE:-loader}
 D=${GWB_DIR:-/data/s1kiosk/radio/boot-writer}
 FILES=${GWB_FILES:-${0%/*}}                   # this script's dir: the loader's files, patch-ramdisk.sh
-BOOTFILES=${GWB_BOOTFILES:-/sbin}             # the running boot image's files (s1kiosk_verify)
+BOOTFILES=${GWB_BOOTFILES:-/sbin}             # the running boot image's files (its verifier)
+CUR=${GWB_CURRENT:-/data/glassworks/bundle/current}   # keys: the bundle the loader loaded this boot
+APP_PQSIG=frame/manifest.pqsig                # keys: app -> writer, the loaded bundle's SLH-DSA signature
 RADIOFILES=${GWB_RADIO:-${FILES%/*}}          # the radio bundle (otbr-agent, ot-ctl)
 DEV=${GWB_BOOTDEV:-/dev/block/by-name/boot}
 APP_DATA=${GWB_APP_DATA:-/data/data/sh.edm.s1kiosk}
@@ -65,17 +79,25 @@ readback() { # the partition's SHA-256 as read from the device, not the page cac
 write_boot() { # image: the whole partition, flushed
   dd if="$1" of="$DEV" bs=1048576 conv=fsync 2>/dev/null && sync
 }
-mode_now() { getprop persist.s1kiosk.radio_mode; }
+mode_now() { if [ "$MODE" = keys ]; then getprop persist.glassworks.radio_mode; else getprop persist.s1kiosk.radio_mode; fi; }
 restart() { # once: the state says so first, so a second start never restarts again
   set -- $(cat "$D/state")
   # Not recorded, no restart: the state stays "written", and the next start restarts from there
   state_set restarting "$2" "$3" "$4" "$5" || fail "cannot record the state before the restart: not restarting now"
-  pub restarting "the loader is written and checked; restarting once"
+  if [ "$MODE" = keys ]; then pub restarting "the hybrid verifier and keyring are written and checked; restarting once"
+  else pub restarting "the loader is written and checked; restarting once"; fi
   ${GWB_REBOOT:-setprop sys.powerctl reboot,glassworks-loader}
   exit 0
 }
 
-[ -n "$(getprop ro.glassworks.frame.id)" ] && exit 0   # this boot runs the loader: nothing to do here
+case "$MODE" in
+  loader) [ -n "$(getprop ro.glassworks.frame.id)" ] && exit 0      # this boot runs the loader: nothing to do here
+          TAKE=$BOOTFILES/s1kiosk_verify ;;
+  keys)   [ -n "$(getprop ro.glassworks.frame.id)" ] || exit 0      # only an image the loader runs from
+          [ -e "$BOOTFILES/glassworks_bundle.keys" ] && exit 0       # this image checks both signatures already
+          TAKE=$BOOTFILES/glassworks_verify ;;
+  *) exit 2 ;;
+esac
 { mkdir -p "$D" && chown root:root "$D" && chmod 700 "$D"; } || exit 1   # root only, whoever made it
 # One writer at a time: every helper start starts one. A lock is its writer's "<boot id> <pid> <start time>": one from
 # an earlier boot, or whose pid now belongs to another process (a reused pid), is stale and taken over.
@@ -97,8 +119,8 @@ case "$SIZE" in ''|*[!0-9]*) fail "cannot read the size of $DEV" ;; esac
 set -- $(cat "$D/state" 2>/dev/null)
 case "${1:-}" in
   restarting)
-    # We restarted, and this boot still runs no loader: never restart again; say what boot holds.
-    if [ "$(readback)" = "$3" ]; then fail "boot holds the loader, but this boot didn't run it"
+    # We restarted, and this boot still doesn't run what was written: never restart again; say what boot holds.
+    if [ "$(readback)" = "$3" ]; then fail "boot holds the image written, but this boot didn't run it"
     else fail "boot changed after the write: it no longer holds the image written"; fi ;;
   written)
     # Cut short around the write (power, a helper restart). Boot holds the new image: restart into it. Boot holds
@@ -119,11 +141,31 @@ case "$free_" in ''|*[!0-9]*) wait_ checking "cannot read the free space on /dat
 rm -rf "$W"; mkdir -p "$W/x" "$W/p" && chmod 700 "$W" || fail "cannot make $W"
 uid_=$(stat -c %u "$APP_DATA" 2>/dev/null)
 case "$uid_" in ''|*[!0-9]*) fail "the app isn't installed" ;; esac
+
+# keys: the loaded bundle must pass the new verifier with the keyring, or the new loader would refuse it. Its
+# SLH-DSA signature comes from the app (FrameInstaller keeps the one it staged), checked here before Magisk or boot.
+if [ "$MODE" = keys ]; then
+  for f in glassworks_loader.sh glassworks_frame.sh glassworks_bundle.keys glassworks_verify; do
+    [ -s "$FILES/$f" ] || fail "the bundle has no $f"
+  done
+  [ -e "${CUR%/*}/next" ] && wait_ waiting "a frame update is staged for the next restart: the upgrade waits for it to load"
+  { [ -d "$CUR" ] && [ ! -L "$CUR" ] && [ -f "$CUR/manifest" ] && [ -f "$CUR/manifest.sig" ]; } ||
+    refuse "no loaded frame bundle: the upgrade comes with one"
+  cp "$FILES/glassworks_verify" "$W/glassworks_verify" && chmod 700 "$W/glassworks_verify" || fail "no space for the work dir"
+  r_=0; "$TAKE" --copy "$APP_DATA" "files/$APP_PQSIG" "$uid_" max:16384 "$W/manifest.pqsig" >/dev/null 2>&1 || r_=$?
+  case $r_ in
+    0) ;;
+    3) refuse "the app kept no post-quantum signature for the loaded frame bundle: the next frame update tries again" ;;
+    *) refuse "the app's post-quantum signature can't be taken safely (verify --copy: $r_)" ;;
+  esac
+  "$W/glassworks_verify" --hybrid "$FILES/glassworks_bundle.keys" "$CUR/manifest" "$CUR/manifest.sig" "$W/manifest.pqsig" \
+    >/dev/null 2>&1 || refuse "the loaded frame bundle doesn't pass the new verifier with the keyring: nothing written"
+fi
 # The app downloads it when the record says need-magisk (MagiskFetch); this run waits for it, holding the lock
 # No deadline by default: a download that takes hours (a network outage) still lands in this run. A sleeping writer
 # costs nothing, and a helper restart (which ends it) starts the next one.
 end_=""; [ -n "$MAGISK_WAIT" ] && end_=$(( $(date +%s) + MAGISK_WAIT )); asked_=""
-until "$BOOTFILES/s1kiosk_verify" --copy "$APP_DATA" "files/$APP_MAGISK" "$uid_" "$MAGISK_SIZE" "$W/magisk.apk" >/dev/null 2>&1 &&
+until "$TAKE" --copy "$APP_DATA" "files/$APP_MAGISK" "$uid_" "$MAGISK_SIZE" "$W/magisk.apk" >/dev/null 2>&1 &&
     [ "$(sha "$W/magisk.apk")" = "$MAGISK_SHA256" ]; do
   rm -f "$W/magisk.apk"
   [ -z "$end_" ] || [ "$(date +%s)" -lt "$end_" ] || wait_ need-magisk "waiting for the app to download the official Magisk APK"
@@ -163,28 +205,62 @@ mkdir -p "$W/cur" && cp "$W/export1.img" "$W/cur/boot.img" || fail "no space for
 ( cd "$W/cur" && "$MB" unpack -h boot.img ) >/dev/null 2>&1 || refuse "boot is not an image Magisk's tools can read"
 st_=0; ( cd "$W/cur" && "$MB" cpio ramdisk.cpio test ) >/dev/null 2>&1 || st_=$?
 has() { ( cd "$W/cur" && "$MB" cpio ramdisk.cpio "exists $1" ) >/dev/null 2>&1; }
-if [ "$st_" = 1 ] && has overlay.d/glassworks.rc; then
+# keys: the four files, as patch-boot-magisk.sh adds them to a fresh image (modes and paths). The frame config too: the
+# shared loader reads it from the boot image and exits without it, and images made before the shared loader (every S1
+# in the field) carry their settings inside their old loader instead (verified on the dev S1, 2026-12-03).
+keys_add() { # <cpio file>, from the dir that holds the four files
+  "$MB" cpio "$1" "add 0700 overlay.d/sbin/glassworks_verify glassworks_verify" \
+    "add 0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh" \
+    "add 0644 overlay.d/sbin/glassworks_frame.sh glassworks_frame.sh" \
+    "add 0644 overlay.d/sbin/glassworks_bundle.keys glassworks_bundle.keys"
+}
+if [ "$MODE" = keys ]; then
+  [ "$st_" = 1 ] || refuse "boot is not an image Magisk patched (cpio test $st_)"
+  if has overlay.d/sbin/glassworks_bundle.keys; then
+    pub installed "boot already checks both signatures"; rm -rf "$W"; exit 0
+  fi
+  { has overlay.d/glassworks.rc && has overlay.d/sbin/glassworks_loader.sh && has overlay.d/sbin/glassworks_verify; } ||
+    refuse "boot has no frame loader: not an image this upgrade knows"
+  # --- 4 (keys). Three files in, nothing else ------------------------------------------------------------
+  mkdir -p "$W/k" && cp "$W/export1.img" "$W/k/boot.img" && cp "$W/glassworks_verify" "$W/k/" &&
+    cp "$FILES/glassworks_loader.sh" "$FILES/glassworks_frame.sh" "$FILES/glassworks_bundle.keys" "$W/k/" || fail "no space for the work dir"
+  pub checking "adding the hybrid verifier, the keyring and the loader to a copy of boot"
+  ( cd "$W/k" && "$MB" unpack boot.img && keys_add ramdisk.cpio && "$MB" repack boot.img s1-boot.img ) > "$W/patch.log" 2>&1 ||
+    { cp "$W/patch.log" "$D/patch.log"; refuse "the upgrade failed on this image (patch.log)"; }
+  cp "$W/patch.log" "$D/patch.log"
+  NEW=$W/k/s1-boot.img
+elif [ "$st_" = 1 ] && has overlay.d/glassworks.rc; then
   pub installed "boot already has the frame loader"; rm -rf "$W"; exit 0
-fi
+else
 [ "$st_" = 1 ] || refuse "boot is not an image Magisk patched (cpio test $st_)"
 has overlay.d/s1kiosk_radio.rc || refuse "boot is a Magisk image without the 0.4.3 services: not one this writer knows"
 
 # --- 4. the patch: the FEL install's, on this same image ---------------------------------------------------
 take() { ( cd "$W/cur" && "$MB" cpio ramdisk.cpio "extract $1 $W/p/$2" ) >/dev/null 2>&1; }
 cp "$W/export1.img" "$W/p/boot.img" || fail "no space for the work dir"
-for f in glassworks.rc glassworks_loader.sh glassworks_bundle.pub glassworks_agent.sh glassworks_firstboot.sh \
-    glassworks_netwatch.sh glassworks_update.sh patch-ramdisk.sh; do
+for f in glassworks.rc glassworks_frame.sh glassworks_loader.sh glassworks_bundle.pub glassworks_agent_lib.sh \
+    glassworks_agent.sh glassworks_firstboot.sh glassworks_netwatch.sh glassworks_update.sh patch-ramdisk.sh; do
   cp "$FILES/$f" "$W/p/" || fail "the bundle has no $f"
 done
-cp "$BOOTFILES/s1kiosk_verify" "$W/p/glassworks_verify" || fail "no s1kiosk_verify in this boot image"
+# The hybrid verifier and the keyring come together or not at all (bootwriter-files.sh): a keyring without the
+# verifier that reads it would make the loader refuse every bundle.
+HYBRID=""; [ -s "$FILES/glassworks_verify" ] && [ -s "$FILES/glassworks_bundle.keys" ] && HYBRID=1
+if [ -n "$HYBRID" ]; then
+  cp "$FILES/glassworks_verify" "$FILES/glassworks_bundle.keys" "$W/p/" || fail "no space for the work dir"
+else
+  cp "$BOOTFILES/s1kiosk_verify" "$W/p/glassworks_verify" || fail "no s1kiosk_verify in this boot image"
+fi
 for b in otbr-agent ot-ctl; do cp "$RADIOFILES/$b" "$W/p/" || fail "the bundle has no $b"; done
 take overlay.d/sbin/s1kiosk_adb_keys glassworks_adb_keys || : > "$W/p/glassworks_adb_keys"
 {
   echo "0644 overlay.d/glassworks.rc glassworks.rc"
+  echo "0644 overlay.d/sbin/glassworks_frame.sh glassworks_frame.sh"
   echo "0700 overlay.d/sbin/glassworks_loader.sh glassworks_loader.sh"
   echo "0700 overlay.d/sbin/glassworks_verify glassworks_verify"
   echo "0644 overlay.d/sbin/glassworks_bundle.pub glassworks_bundle.pub"
+  [ -n "$HYBRID" ] && echo "0644 overlay.d/sbin/glassworks_bundle.keys glassworks_bundle.keys"
   echo "0600 overlay.d/sbin/glassworks_adb_keys glassworks_adb_keys"
+  echo "0644 overlay.d/sbin/glassworks_agent_lib.sh glassworks_agent_lib.sh"
   echo "0700 overlay.d/sbin/glassworks_agent.sh glassworks_agent.sh"
   echo "0700 overlay.d/sbin/otbr-agent otbr-agent"
   echo "0700 overlay.d/sbin/ot-ctl ot-ctl"
@@ -203,6 +279,7 @@ pub checking "patching a copy of boot"
   > "$W/patch.log" 2>&1 || { cp "$W/patch.log" "$D/patch.log"; refuse "the patch failed on this image (patch.log)"; }
 cp "$W/patch.log" "$D/patch.log"
 NEW=$W/p/s1-boot.img
+fi
 [ "$(stat -c %s "$NEW" 2>/dev/null)" -le "$SIZE" ] 2>/dev/null || refuse "the patched image is larger than boot"
 # padded to the partition with zeros, so the readback hash covers all of what is there afterwards
 n_=$(( SIZE - $(stat -c %s "$NEW") ))
@@ -219,8 +296,19 @@ for part in kernel dtb second extra kernel_dtb; do
 done
 grep -v '^ramdisk' "$W/cur/header" > "$W/cur/header.cmp"; grep -v '^ramdisk' "$W/new/header" > "$W/new/header.cmp"
 cmp -s "$W/cur/header.cmp" "$W/new/header.cmp" || refuse "the patched image's header (command line, version) differs"
-( cd "$W/new" && "$MB" cpio ramdisk.cpio "exists overlay.d/glassworks.rc" && ! "$MB" cpio ramdisk.cpio "exists overlay.d/s1kiosk_radio.rc" ) \
-  >/dev/null 2>&1 || refuse "the patched image doesn't hold the loader in place of the 0.4.3 services"
+if [ "$MODE" = keys ]; then
+  # What repack wrote, unpacked again, must be the old ramdisk plus the four files, byte for byte
+  { cp "$W/cur/ramdisk.cpio" "$W/k/expect.cpio" && ( cd "$W/k" && keys_add expect.cpio ) >/dev/null 2>&1 &&
+    cmp -s "$W/k/expect.cpio" "$W/new/ramdisk.cpio"; } ||
+    refuse "the upgraded image's ramdisk isn't the old one plus the four files"
+  # The loaded bundle's SLH-DSA signature goes in first: once boot holds the new image, the new loader needs it
+  { cp "$W/manifest.pqsig" "$CUR/manifest.pqsig.tmp" && chmod 600 "$CUR/manifest.pqsig.tmp" &&
+    mv -f "$CUR/manifest.pqsig.tmp" "$CUR/manifest.pqsig" && sync; } ||
+    { rm -f "$CUR/manifest.pqsig.tmp"; wait_ waiting "cannot put the post-quantum signature in the loaded bundle: nothing written"; }
+else
+  ( cd "$W/new" && "$MB" cpio ramdisk.cpio "exists overlay.d/glassworks.rc" && ! "$MB" cpio ramdisk.cpio "exists overlay.d/s1kiosk_radio.rc" ) \
+    >/dev/null 2>&1 || refuse "the patched image doesn't hold the loader in place of the 0.4.3 services"
+fi
 NSHA=$(sha "$NEW")
 MODE0=$(mode_now)
 state_set prepared "$SHA" "$NSHA" "$BUNDLE_V" || wait_ waiting "cannot record the state on /data: nothing written"

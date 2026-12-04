@@ -153,7 +153,7 @@ it as ours. **A frame that uses someone else's image, exploit, tool or research 
 | `licence` | Optional. The licence as the project states it. Leave it out when it states none; don't guess one |
 | `uses` | One plain sentence: what Glassworks uses from it, and where (a step, a research note) |
 | `quote` | Optional. `{ text, href }`: their own words for the work, copied exactly, and the page they're from |
-| `card` | Optional. `true` names it on the frame's card ("Built on Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
+| `card` | Optional. `true` names it on the frame's card ("Built on Lemon Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
 
 Where it shows:
 
@@ -161,7 +161,7 @@ Where it shows:
 |---|---|
 | glassworks.dev, the frame's page | **Built on community work**, under the header: every credit, with its links, licence, use and quote |
 | The frame's card (site and Kiln's picker) | The `card` credit, as one line under the summary |
-| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
+| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Lemon Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
 | `frames/<id>/README.md` | A **Credits** section near the top, in words, with what the project itself credits in turn |
 
 **Checked.** `creditProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) fails a
@@ -174,7 +174,7 @@ GitLab or Codeberg (a release to download, say) without a credit that a recipe u
 Credits are not licence notices. Code we ship is listed in
 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md); a credit is for the work a frame stands on,
 shipped by us or not. The Mirror's image is credited even though it isn't our code: Kiln fetches it
-from Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
+from Lemon Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
 storing it.
 
 Each frame's credits are in its `frame.json`. The site shows them on the frame's page, and Kiln at the step that uses them.
@@ -197,7 +197,7 @@ it, and the plan comes out of it alone: adding a frame needs data here, not a ne
 |---|---|
 | `app` | The app lines its devices run, by name. Several frames can name one line; it is built once |
 | `lines` | Only in the frame whose app module builds the line: `{ "<line>": { title, tag, changelog, build, assets, … } }`. `tag` and `assets` use `{version}` and `{abi}`, and are the names panels and Kiln read, so they never change. `build` is `s1-kiosk` (the S1 app, with its radio bundle) or `gradle` (`task`, `apk`, `package`, `minSdk`, `writeSettings`). `abis: "every-frame"` builds every frame's ABIs; else the frame's own. `latest: true` on the one line whose stable release is `releases/latest` (the S1 app's) |
-| `frame` | Its own frame release, tagged `frames/<id>/v<version>`: `bundle` is `notice` (notes only, no files) or `signed` (a bundle signed with the frame bundle key: `script`, `pubkey`, `assets`), with `title`, `changelog` and an optional `note` for the run's summary. `versionFile`, when the frame's installer writes the frame version into the device: the file that declares it as `{ id: '<frame id>', version: '<version>' }` (the Mirror's `MIRROR_FRAME`). A frame release at another version fails the plan |
+| `frame` | Its own frame release, tagged `frames/<id>/v<version>`: `bundle` is `notice` (notes only, no files) or `signed` (a bundle signed with the frame bundle key: `script`, `pubkey`, `assets`), with `title`, `changelog` and an optional `note` for the run's summary. `versionFile`, when the frame's installer writes the frame version into the device: the file that declares it as `{ id: '<frame id>', version: '<version>' }` (the Mirror's `MIRROR_FRAME`). A frame release at another version fails the plan. `keyring`, for a bundle signed both ways: the Ed25519 + SLH-DSA keyring it is checked against. `needsApp`: the oldest app version, on each line in `app`, that installs the bundle. The plan fails the frame release until such an app is released, or due in the same run |
 
 Each frame's `release` is in its `frame.json`; `tools/release/plan.py --version <version> --dry-run` prints what each one would ship.
 

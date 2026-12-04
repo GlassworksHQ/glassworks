@@ -62,7 +62,7 @@ Glassworks Core handles everything else automatically: full-screen Home Assistan
 ### 2. One browser installer (Kiln), including community images
 [Kiln](https://kiln.glassworks.dev) is a single WebUSB engine driven by per-frame recipes: SHA-256 verification, animated recovery guides, automatic stock backups and guided restore, and FEL/fastboot/RockUSB/ADB orchestration right in Chrome or Edge.
 
-**If you maintain a community image for a smart display, mirror, or panel, I'd love to collaborate so your users can flash it through Kiln.** On the lululemon Studio Mirror, Kiln pulls [Glass Panes](https://github.com/git-nimrod/glass-panes) directly from its maintainer's GitHub release via pass-through proxy with full credit and rollback back to the plain image.
+**If you maintain a community image for a smart display, mirror, or panel, I'd love to collaborate so your users can flash it through Kiln.** On the lululemon Studio Mirror, Kiln pulls [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) directly from its maintainer's GitHub release via pass-through proxy with full credit and rollback back to the plain image.
 
 ### 3. Modular panes matched by hardware
 Features live behind the [Pane API](../../../pane-api/src/main/java/dev/glassworks/README.md). A pane declares what it `requires` and a frame declares what it `provides`:

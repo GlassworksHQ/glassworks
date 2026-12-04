@@ -21,7 +21,8 @@ import { provision, type ProvisionOptions } from './provision';
 
 /** The blobs the install takes (kiln/assets.lock.json once the frame's root side is staged). `xl-apk`: Glassworks. */
 export type AssetName =
-  | 'magisk' | 'xl-rc' | 'xl-loader-sh' | 'xl-agent-sh' | 'xl-update-sh' | 'xl-firstboot-sh'
+  | 'magisk' | 'xl-rc' | 'xl-frame-sh' | 'loader-sh' | 'agent-lib-sh' | 'xl-agent-sh' | 'update-sh' | 'firstboot-sh'
+  | 'xl-verify' | 'bundle-keys'
   | 'xl-bootanimation' | 'xl-splash'
   | 'xl-rro-hotspot-name' | 'xl-rro-boot-strings' | 'xl-apk';
 
@@ -63,7 +64,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       // unlock uses only the stock loader read from the device (Copy B), so undo needs no network downloads;
       // install assets and staged branding assets are prefetched and verified before the first write on install only
       loader: [],
-      installAssets: ['magisk', 'xl-rc', 'xl-loader-sh', 'xl-agent-sh', 'xl-update-sh', 'xl-firstboot-sh'],
+      installAssets: ['magisk', 'xl-rc', 'xl-frame-sh', 'loader-sh', 'agent-lib-sh', 'xl-agent-sh', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
       optionalInstallAssets: XL_RROS.map((n) => `xl-rro-${n}` as const),
       brandingAssets: ['xl-bootanimation', 'xl-splash'],
       boot: (dev, _loader, onProgress) => dev.unlock(layout, onProgress),
@@ -104,13 +105,13 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
     async patchBoot(ctx: PatchContext<AssetName>) {
       const { backup, asset, branding, log } = ctx;
       const has = async (n: AssetName) => (await ctx.hasAsset?.(n)) ?? false;
-      const [magiskApk, rc, loaderSh, agentSh, updateSh, firstbootSh] = await Promise.all([
-        asset('magisk'), asset('xl-rc'), asset('xl-loader-sh'), asset('xl-agent-sh'), asset('xl-update-sh'), asset('xl-firstboot-sh'),
+      const [magiskApk, rc, frameSh, loaderSh, agentLibSh, agentSh, updateSh, firstbootSh, verify, bundleKeys] = await Promise.all([
+        asset('magisk'), asset('xl-rc'), asset('xl-frame-sh'), asset('loader-sh'), asset('agent-lib-sh'), asset('xl-agent-sh'), asset('update-sh'), asset('firstboot-sh'), asset('xl-verify'), asset('bundle-keys'),
       ]);
       const rros: Partial<Record<(typeof XL_RROS)[number], Uint8Array>> = {};
       for (const name of XL_RROS) if (await has(`xl-rro-${name}`)) rros[name] = await asset(`xl-rro-${name}`);
       const overlay = xlOverlay({
-        rc, loaderSh, agentSh, updateSh, firstbootSh, rros,
+        rc, frameSh, loaderSh, agentLibSh, agentSh, updateSh, firstbootSh, verify, bundleKeys, rros,
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('xl-bootanimation')) ? await asset('xl-bootanimation') : undefined,

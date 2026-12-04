@@ -111,6 +111,8 @@ class DeviceFrameTest {
         assertEquals("Glass Panes image 1", device("Android", "MSM8916 for arm64", image1).frameRelease!!.image)
         val image3 = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys")
         assertEquals("Glass Panes image 3", device("Android", "MSM8916 for arm64", image3).frameRelease!!.image)
+        val image2ao = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys")
+        assertEquals("Lemon Glass Panes 2AO v1.0.1226", device("Android", "MSM8916 for arm64", image2ao).frameRelease!!.image)
         val other = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/1:userdebug/test-keys")
         assertNull("an image Kiln doesn't know isn't named", device("Android", "MSM8916 for arm64", other).frameRelease!!.image)
     }
@@ -118,7 +120,7 @@ class DeviceFrameTest {
     @Test fun theImageKilnFlashesIsNamed() {
         val ts = RepoFiles.file("frames/lululemon-mirror/installer/src/image.ts").readText()
         val fingerprint = Regex("""fingerprint: '([^']+)'""").find(ts)!!.groupValues[1]
-        assertEquals("Glass Panes image 3", DeviceFrame.GLASS_PANES[fingerprint])
+        assertEquals("Lemon Glass Panes 2AO v1.0.1226", DeviceFrame.GLASS_PANES[fingerprint])
     }
 
     @Test fun aDeviceWithoutAFrameHasNoFrameReleases() {
@@ -140,6 +142,24 @@ class DeviceFrameTest {
             if (frame.orientation == Orientation.PORTRAIT_FIXED) {
                 assertTrue("${frame.id}: a fixed portrait needs a portrait display", display.getInt("height") > display.getInt("width"))
             }
+            val hasFrameRelease = json.optJSONObject("release")?.optJSONObject("frame") != null
+            val release = frame.release { "" }
+            assertEquals("${frame.id}: DeviceFrame.release matches release.frame in frame.json", hasFrameRelease, release != null)
+            if (release != null) {
+                assertEquals("${frame.id}: DeviceFrame.release id", frame.id, release.id)
+            }
+        }
+    }
+
+    @Test fun everyDeviceFrameWithAReleaseIsRegistered() {
+        val registered = DeviceFrame.ALL.map { it.id }.toSet()
+        val framesDir = RepoFiles.file("frames")
+        for (dir in framesDir.listFiles { f -> java.io.File(f, "design/frame.json").isFile }.orEmpty()) {
+            val json = JSONObject(java.io.File(dir, "design/frame.json").readText())
+            if (json.optString("kind") != "device") continue
+            if (json.optJSONObject("release")?.optJSONObject("frame") == null) continue
+            val id = dir.name
+            assertTrue("$id declares release.frame in frame.json, so it must be registered in DeviceFrame.ALL", id in registered)
         }
     }
 }

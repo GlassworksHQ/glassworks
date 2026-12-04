@@ -41,7 +41,7 @@ android {
     namespace = "dev.glassworks.shelly_xl"
     defaultConfig {
         // Never another app's id: this one has its own package and data (signed with Glassworks' shared generic release
-        // key). The XL's update service installs only this id (frames/shelly-wall-display-xl/tools/root/glassworks_update.sh).
+        // key). The XL's update service installs only this id (frame-agent/glassworks_update.sh with frames/shelly-wall-display-xl/tools/root/glassworks_frame.sh).
         applicationId = "dev.glassworks.shelly_xl"
         // The XL runs Android 11 (API 30); 35 as the other apps, so Android 17 would update it without a tap (#277).
         targetSdk = 35

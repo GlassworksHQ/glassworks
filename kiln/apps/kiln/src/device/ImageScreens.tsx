@@ -10,7 +10,7 @@ import { BuiltOn, Credit, stepCredits } from '../components/Credit';
 import { Recovery } from '../recovery/Recovery';
 import type { RailMark, RailStep } from '../wizard/state';
 import type { ImageSession, ImageState, WorkStep } from './imageSession';
-import { Choose, ConfirmCommunity, DoneCommunity, Download, DownloadButton, FileRow, WayBack, Whose } from './choice/ChoiceScreens';
+import { Choose, ConfirmCommunity, DoneCommunity, Download, DownloadButton, FileRow, ImageRelease, WayBack, Whose } from './choice/ChoiceScreens';
 import { ReleaseApk, TestOnly } from './ReleaseApk';
 import type { AppSession, AppState } from './appSession';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -241,6 +241,7 @@ export function ImageImage({ f, s, m, ms }: P) {
       <p className="lede">{d.words['image.lede']}</p>
       {s.changed && <Note tone="info">{`An earlier try already changed ${d.the}. Going on puts it right.`}</Note>}
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
+      {f.recipe.release && <p className="small"><ImageRelease r={f.recipe} link /></p>}
       <ImageCredit f={d} />
       {ms.release && <ReleaseApk m={m} ms={ms} />}
       {/* Home Assistant and the Wi-Fi are set-up's, after the first start, as on every frame */}

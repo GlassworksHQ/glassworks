@@ -82,7 +82,7 @@ describe('the install', async () => {
     expect(run.r.patched).toEqual([{
       abi: 'arm64-v8a',
       preinitDevice: 'cache',
-      overlay: [XL_OVERLAY.rc, XL_OVERLAY.loaderSh, XL_OVERLAY.agentSh, XL_OVERLAY.updateSh, XL_OVERLAY.firstbootSh, XL_OVERLAY.magiskBusybox, XL_OVERLAY.adbKeys],
+      overlay: [XL_OVERLAY.rc, XL_OVERLAY.frameSh, XL_OVERLAY.loaderSh, XL_OVERLAY.agentLibSh, XL_OVERLAY.agentSh, XL_OVERLAY.updateSh, XL_OVERLAY.firstbootSh, XL_OVERLAY.magiskBusybox, XL_OVERLAY.verify, XL_OVERLAY.bundleKeys, XL_OVERLAY.adbKeys],
     }]);
     const boot = x.part('boot');
     expect(await isMagiskPatched(boot)).toBe(true);

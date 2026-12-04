@@ -26,10 +26,14 @@ const enc = new TextEncoder();
 const BLOBS: Record<string, Uint8Array> = {
   magisk: enc.encode('magisk'),
   'xl-rc': enc.encode('service glassworks_agent /system/bin/sh ${MAGISKTMP}/glassworks_loader.sh run agent\n'),
-  'xl-loader-sh': enc.encode('#!/system/bin/sh\n'),
+  'xl-frame-sh': enc.encode('FRAME_ID=shelly-wall-display-xl\nBOOT_FRAME_VERSION=0.1.0\nPKG=dev.glassworks.shelly_xl\n'),
+  'loader-sh': enc.encode('#!/system/bin/sh\n'),
+  'agent-lib-sh': enc.encode('# shared agent lib\n'),
   'xl-agent-sh': enc.encode('#!/system/bin/sh\n'),
-  'xl-update-sh': enc.encode('#!/system/bin/sh\n'),
-  'xl-firstboot-sh': enc.encode('#!/system/bin/sh\n'),
+  'update-sh': enc.encode('#!/system/bin/sh\n'),
+  'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
+  'xl-verify': enc.encode('verify --hybrid'),
+  'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
   'xl-apk': enc.encode('glassworks'),
 };
 const COPY_SECTORS = SIM_LAYOUT.loader.copyBytes / 512;

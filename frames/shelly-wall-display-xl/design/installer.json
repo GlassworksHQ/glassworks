@@ -9,7 +9,7 @@
   "flows": {
     "install": {
       "steps": [
-        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the top bezel button while plugging in USB-C starts the RockUSB Loader: no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "xl-rc", "xl-loader-sh", "xl-agent-sh", "xl-update-sh", "xl-firstboot-sh"] },
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Holding the top bezel button while plugging in USB-C starts the RockUSB Loader: no case to open (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "xl-rc", "xl-frame-sh", "loader-sh", "agent-lib-sh", "xl-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
         { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
         { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["xl-bootanimation", "xl-splash"] },
         { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, closes stock TCP ADB (port 5555), and enforces ro.adb.secure=1 before adbd starts." } },

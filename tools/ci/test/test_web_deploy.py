@@ -407,14 +407,15 @@ class KilnPatterns(unittest.TestCase):
         for f in ('kiln/apps/kiln/src/page.tsx', 'frames/aqara-s1-plus/installer/src/recipe.ts',
                   'frames/lululemon-mirror/design/frame.json', 'packages/frame-card/src/Card.tsx',
                   'branding/glass-tile/x.png', 'docs/img/fel-button.jpg', 'package-lock.json',
-                  'frames/aqara-s1-plus/tools/root/s1kiosk_root.sh', '.github/workflows/web-deploy.yml',
-                  'tools/ci/web_deploy.py'):
+                  'frames/aqara-s1-plus/tools/root/s1kiosk_root.sh', 'frame-agent/glassworks_loader.sh',
+                  '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py'):
             self.assertEqual(wd.wants('kiln', [f]), f, f)
 
     def test_not_kilns_inputs(self):
         for f in ('kiln/README.md', 'kiln/test/a.test.ts', 'kiln/packages/fel/test/a.test.ts', 'kiln/apps/kiln/test/a.tsx',
                   'kiln/mockup/a.html', 'kiln/workers/refract/src/a.ts', 'kiln/s1-redirect/vercel.json',
                   'frames/aqara-s1-plus/installer/test/a.test.ts', 'frames/aqara-s1-plus/tools/root/test/a.sh',
+                  'frame-agent/test/shell-tests.sh', 'frame-agent/README.md',
                   'site/src/app/page.tsx', 'docs/esphome.md', 'core/src/main/java/a/B.kt'):
             self.assertIsNone(wd.wants('kiln', [f]), f)
 

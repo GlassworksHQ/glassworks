@@ -152,6 +152,15 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
   signing waits for an approval.
 - Keep no repository-level `S1_RADIO_BUNDLE_KEY`: other jobs would then see it.
 
+- **The post-quantum half.** Frames whose release names a `keyring` in `frame.json`
+  (`frame-agent/glassworks_bundle.keys`) are also signed with an SLH-DSA-SHA2-128s key, the `radio-signing` secret
+  `GLASSWORKS_BUNDLE_PQ_KEY`, which is kept nowhere else. The job runs on `ubuntu-26.04` for OpenSSL 3.5. Keyring
+  line 1 is this key with `glassworks_bundle.pub`. Line 2 is an offline backup pair (Ed25519 + SLH-DSA) in the
+  maintainer's Bitwarden ("Glassworks bundle signing: offline backup keys"), for when the CI pair is lost or rotated.
+  A boot image without the keyring reads only `manifest.sig`. The loader requires both signatures from one line only
+  when its boot image holds the keyring, which it then checks with the verifier's `--hybrid` mode.
+  Apps before 1.1.0 refuse a bundle that holds `manifest.pqsig`, so the frame's `needsApp` (`1.1.0`) fails the plan
+  until an S1 app at that version or later is released, or due in the same run.
 - Back it up like the APK key. **Losing it** means no more radio bundle updates until panels get a boot
   image with a new public key (one FEL session each). **If it leaks**, someone who can also get a file
   into the kiosk's private storage could run root code: rotate it (new key, new
@@ -162,15 +171,16 @@ gh secret set S1_RADIO_BUNDLE_KEY --env radio-signing --repo GlassworksHQ/glassw
 ## 3c. Web installer files
 
 The installer's Vercel build downloads its binaries from pinned URLs ([`kiln/assets.lock.json`](../kiln/assets.lock.json)).
-The boot image's signature checker is one of them since the radio bundle loader:
+The boot image's signature checker is one of them. It is the hybrid (Ed25519 + SLH-DSA) build, published
+with the aarch64 one under `blobs/verify/v<version>` (a pre-release; one tag per version, never changed):
 
 ```sh
-frames/aqara-s1-plus/tools/root/build-verify.sh      # reproducible; must print sha256 6aa0dd83…9f80 (the lock's pin)
-gh release upload installer-files-3 frames/aqara-s1-plus/tools/root/out/s1kiosk_verify --repo GlassworksHQ/glassworks
+frames/aqara-s1-plus/tools/root/build-verify.sh      # reproducible; must print sha256 3f94b6aa…3ce1 (the lock's pin)
+frame-agent/verify/build.sh --pq --arch aarch64      # the Shelly XL's: ab497999…9c97
+# A new version only: gh release create blobs/verify/v<version> --prerelease, then upload both binaries and SHA256SUMS
 ```
 
-(Create the `installer-files-3` release first if it doesn't exist, e.g. as a copy of
-`installer-files-2` plus this file.) Until it is uploaded, the hosted installer's build fails at
+Until a new pin is uploaded, the hosted installer's build fails at
 `stage-assets.mjs --remote` with a download error; local builds use `frames/aqara-s1-plus/tools/root/out/` directly.
 
 ## Release
@@ -202,7 +212,9 @@ The frames' data says it, not the workflow: each frame's `release` block in `fra
 | The S1 app | `aqara-s1-plus-v1.2.3` | `s1-kiosk-<version>.apk`, `s1-kiosk-arm64-v8a-<version>.apk` | `CHANGELOG.md` | `aqara-s1-plus` |
 | Glassworks for generic Android | `generic-android-v1.2.3` | `glassworks-generic-android-<abi>-<version>.apk` | `frames/generic-android/CHANGELOG.md` | `generic-android`, `google-pixel-tablet` |
 | Its legacy build | `generic-android-legacy-v1.2.3` | `glassworks-generic-android-legacy-<abi>-<version>.apk` | `frames/generic-android/CHANGELOG.md` | `generic-android`, `lululemon-mirror` |
+| The Shelly XL app | `shelly-wall-display-xl-v1.2.3` | `glassworks-shelly-wall-display-xl-<abi>-<version>.apk` | `frames/shelly-wall-display-xl/CHANGELOG.md` | `shelly-wall-display-xl` |
 | The S1 frame | `frames/aqara-s1-plus/v1.2.3` | `frame-bundle-aqara-s1-plus-<version>.zip` | `frames/aqara-s1-plus/FRAME-CHANGELOG.md` | |
+| The Shelly XL frame | `frames/shelly-wall-display-xl/v1.2.3` | `frame-bundle-shelly-wall-display-xl-<version>.zip` | `frames/shelly-wall-display-xl/FRAME-CHANGELOG.md` | |
 | The Mirror frame | `frames/lululemon-mirror/v1.2.3` | none: a notice | `frames/lululemon-mirror/FRAME-CHANGELOG.md` | |
 
 Each file comes with its `.sha256`. The tags and file names are the ones the apps' update checks (`ReleaseLine`,
@@ -536,10 +548,10 @@ versioning from 1.0.0. The S1 frame 1.0.0 and the Mirror frame 1.0.0 come out wi
 carries its frame version in `ro.glassworks.frame.id` and `ro.glassworks.frame.version`, and the app's update check
 compares it with the frame's newest release ([esphome.md](esphome.md#frame-updates)).
 
-| Frame | Tag | Release | Who sets the version on the device |
+| Kind | Tag | Release | Who sets the version on the device |
 |---|---|---|---|
-| Aqara S1 Plus | `frames/aqara-s1-plus/v1.2.3` | The signed frame bundle ([above](#the-s1-frame-bundle)) | The loader in its boot image, at boot |
-| lululemon Mirror | `frames/lululemon-mirror/v1.2.3` | A notice: notes, no files | Kiln, in `build.prop`, when it flashes the Mirror (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
+| Signed bundle (`bundle: "signed"`) | `frames/<id>/v1.2.3` | Signed frame bundle (`frame-bundle-<id>-<version>.zip`; e.g. S1 [above](#the-s1-frame-bundle), Shelly XL via `frames/shelly-wall-display-xl/tools/root/frame-bundle.sh`) | The loader in the boot image, at boot |
+| Notice (`bundle: "notice"`) | `frames/<id>/v1.2.3` | A notice: notes, no files (e.g. lululemon Mirror) | Kiln, in `build.prop`, when it flashes the device (`MIRROR_FRAME` in `frames/lululemon-mirror/installer/src/image.ts`) |
 
 The tag is `frames/<frame id>/v<version>`, the frame's folder in this repo, like a library's `libs/<name>/v<version>`.
 Nothing else matches it: the S1 app's `v*` and `aqara-s1-plus-v*`, the generic app's `generic-android-*`, Refract's

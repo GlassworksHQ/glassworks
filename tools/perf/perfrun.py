@@ -18,7 +18,9 @@ What it touches on the device:
              the test page's tap target when --taps > 0.
   coldstart  `input keyevent KEYCODE_WAKEUP` (the app's own wake intent would start it), then
              `am force-stop` the app. A home-app kiosk is relaunched by the system; otherwise
-             `am start -W` starts it. Either way it comes back on the saved dashboard.
+             `am start -W` starts it. Either way it comes back on the saved dashboard. Where Android
+             ignores the force-stop (a Device Owner app from Android 11 on), `am start --ez restart true`:
+             the app's own restart, which ends its process and starts a new one; `ps` once to tell.
   refstart   As coldstart, with `input keyevent KEYCODE_WAKEUP` through the restart; once the kiosk's
              own page has finished, the test hold again before each view, and
              each reference dashboard in turn (opened by the fake Home Assistant; the saved URL is not changed),
@@ -811,6 +813,22 @@ STAGE_IDLE_S = float(os.environ.get("GW_PERF_STAGE_IDLE_S", "180"))
 # dashboard isn't usable within RECOVER_WAIT_S, the run fails.
 RECOVER_LAUNCH_S = float(os.environ.get("GW_PERF_RECOVER_LAUNCH_S", "10"))
 RECOVER_WAIT_S = float(os.environ.get("GW_PERF_RECOVER_WAIT_S", "180"))
+# A Device Owner app is a protected package from Android 11 on: `am force-stop` leaves it running and ActivityManager logs
+# this line instead of "Force stopping" (the Shelly Wall Display XL, 2026-12-03). The runner then restarts it with the
+# app's own restart (`--ez restart true`, MainActivity.restartProcess: it ends its process and an alarm starts a new one).
+FORCE_STOP_IGNORED = "Ignoring request to force stop protected package "
+# The same, for an Android that ignores the force-stop without that line: this long after the stop with neither line,
+# the app still running on a process no `Start proc` line announced since the stop (so the one from before it) is the
+# app Android didn't stop.
+FORCE_STOP_GRACE_S = float(os.environ.get("GW_PERF_FORCE_STOP_GRACE_S", "5"))
+# The app's own restart: ActivityTaskManager's line for that intent (Android 6: ActivityManager's) is the restart's stop
+# mark, the moment the old process is told to go, as "Force stopping" is the force-stop's. Only an intent with extras:
+# a plain `am start -W` sent before the runner knew (--settle) has none, and neither has the app's own relaunch.
+APP_RESTART_RE = r"START u\d+ \{{[^}}]*cmp={pkg}/[^}}]*\(has extras\)"
+# If no new app process has started this long after that intent, the app didn't restart (an activity that wasn't
+# running takes the extra as a plain start; the app defers it up to 60 s while a Wi-Fi join is in flight): the run
+# fails rather than time a start that wasn't cold.
+APP_RESTART_WAIT_S = float(os.environ.get("GW_PERF_APP_RESTART_WAIT_S", "90"))
 
 
 def watch_threads():
@@ -976,8 +994,9 @@ def cmd_coldstart(dev, a):
         threading.Thread(target=keep_awake, daemon=True).start()
         threading.Thread(target=cpu_clock, daemon=True).start()
     size = screen_size(dev) if ref else None
-    proc_re = re.compile(rf"Start proc \d+:{re.escape(dev.package)}/")
+    proc_re = re.compile(rf"Start proc (\d+):{re.escape(dev.package)}/")
     child_re = re.compile(CHILD_PROC_RE.format(pkg=re.escape(dev.package)))
+    app_restart_re = re.compile(APP_RESTART_RE.format(pkg=re.escape(dev.package)))
 
     def entry_of(slot):
         if slot == "warmup":
@@ -1078,9 +1097,30 @@ def cmd_coldstart(dev, a):
         """One logcat line. Returns True when the run is over (done or failed)."""
         msg = rec["msg"]
         if res["stop_mono"] is None:
-            if f"Force stopping {dev.package} " in msg:
+            if st.get("app_restart_at") is not None:
+                # Android ignored the force-stop and the app was asked to restart itself (app_restart): the stop mark
+                # is that intent's line. Without it (a logcat that dropped it), the new process is still timed from
+                # its own start, as every restart is; only the stop-to-dashboard detail is then missing.
+                if res["proc_mono"] is None and app_restart_re.search(msg):
+                    res["stop_mono"] = rec["mono"]
+                    return False
+            elif f"Force stopping {dev.package} " in msg:
                 res["stop_mono"] = rec["mono"]
-            return False
+                return False
+            elif f"{FORCE_STOP_IGNORED}{dev.package} " in msg:
+                st.setdefault("stop_ignored", "logcat")
+                return False
+            else:
+                if proc_re.search(msg):
+                    st["proc_since_stop"] = True    # a new process: the force-stop's line was lost, not ignored
+                return False
+        if st.get("app_restart_at") is not None and res["proc_mono"] is None:
+            m = proc_re.search(msg)
+            # The old process's last lines, between the restart intent and its exit: none of them is the restart's.
+            # Nor is the start of the process the pid check found running: a relaunch after a stop whose lines were
+            # lost, whose own line came late (CodeRabbit). The restart ends that process too; its successor is timed.
+            if not m or int(m.group(1)) == st.get("running_pid"):
+                return False
         if res["proc_mono"] is None and proc_re.search(msg):
             res["proc_mono"] = rec["mono"]
             res["launch"] = res["launch"] or "relaunched-by-system"
@@ -1312,6 +1352,19 @@ def cmd_coldstart(dev, a):
                 st["next_at"] = C.now()   # the main loop opens it once the screen is still
         return False
 
+    def app_restart(why):
+        """Android ignored the force-stop (why: "logcat", its line says the app is protected; "pid", the app kept the
+        process it had before the stop): restart it with the app's own restart instead. MainActivity.restartProcess
+        ends the app's process (exitProcess) and an alarm starts a new one 0.6 s later, so this is a cold start too,
+        and it is timed as every restart is, from the new process's start. The run's file says how it went
+        (stop_via, force_stop_ignored, launch)."""
+        res["stop_via"], res["force_stop_ignored"] = "app-restart", why
+        res["launch"], res["am_total_ms"] = "app-restart", None
+        print("  Android ignored the force-stop (" + ("its log says the app is protected" if why == "logcat" else
+              "the app kept its process") + "): restarting it with the app's own restart", file=sys.stderr)
+        st["app_restart_at"] = C.now()
+        dev.sh(f"am start -n {dev.component} --ez restart true", timeout=60)
+
     def drain():
         while True:
             try:
@@ -1339,6 +1392,28 @@ def cmd_coldstart(dev, a):
             break                         # e.g. a view couldn't be opened
         if st["break_after"] and C.now() > st["break_after"]:
             break
+        if res["stop_mono"] is None and st.get("app_restart_at") is None:
+            if not st.get("stop_ignored") and not st.get("pid_checked") and not st.get("proc_since_stop") \
+                    and C.now() - t0 > FORCE_STOP_GRACE_S:
+                # Neither line yet: if the app still runs on the process from before the stop, the stop was ignored.
+                st["pid_checked"] = True
+                if drain():
+                    break
+                if res["stop_mono"] is None and not st.get("stop_ignored") and not st.get("proc_since_stop"):
+                    pid = dev.pids(()).get(dev.package)
+                    if pid is not None:
+                        st["stop_ignored"], st["running_pid"] = "pid", int(pid)
+            if st.get("stop_ignored"):
+                app_restart(st["stop_ignored"])
+                continue
+        if st.get("app_restart_at") is not None and res["proc_mono"] is None \
+                and C.now() - st["app_restart_at"] > APP_RESTART_WAIT_S:
+            if drain():
+                break
+            if res["proc_mono"] is None:
+                res["error"] = (f"Android ignored the force-stop, and the app's own restart started no new process within "
+                                f"{APP_RESTART_WAIT_S:.0f} s: no cold start to time")
+                break
         late = None
         if ref and st["current"] and st.get("opened_at"):
             entry = entry_of(st["current"][0])
@@ -1376,7 +1451,12 @@ def cmd_coldstart(dev, a):
                 st["held"] = False            # the wake key again until the next view's hold
                 res.setdefault("recoveries", []).append({"after": view})
                 dev.nudge()
-                dev.sh(f"am force-stop {dev.package}")
+                if res.get("stop_via") == "app-restart":
+                    # This device ignores the force-stop (the run's own restart found that): the app's own restart.
+                    st["recovering"]["launch"] = "app-restart"
+                    dev.sh(f"am start -n {dev.component} --ez restart true", timeout=60)
+                else:
+                    dev.sh(f"am force-stop {dev.package}")
                 dev.nudge()
                 continue
         if st.get("recovering"):
@@ -1407,7 +1487,7 @@ def cmd_coldstart(dev, a):
         if res["launch"] is None and C.now() - t0 > a.settle:
             if drain():
                 break
-            if res["launch"] is None:   # still nothing relaunched it
+            if res["launch"] is None and not st.get("stop_ignored"):   # still nothing relaunched it
                 res["launch"] = "am-start"
                 am = dev.sh(f"am start -W -n {dev.component}", timeout=120)
                 res["am_total_ms"] = int((re.findall(r"TotalTime: (\d+)", am) or [0])[0]) or None
