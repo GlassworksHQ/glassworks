@@ -189,5 +189,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Perfetto and simpleperf can profile the release build over adb (Android 10+), with Vitro's trace
+             sections: no rebuild or re-signing to find what's slow on a panel. -->
+        <profileable android:shell="true" tools:targetApi="29" />
     </application>
 </manifest>
