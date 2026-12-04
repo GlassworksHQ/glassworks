@@ -88,7 +88,7 @@ internal object GeckoTextCut {
         val n = text.length
         if (n == 0) return IntArray(0)
         // The glyphs alone: the spacing is added as Gecko adds it, below.
-        val p = measuring(paint).apply { letterSpacing = 0f }
+        val p = measuring(paint, text).apply { letterSpacing = 0f }
         val w = FloatArray(n)
         p.getTextWidths(text, 0, n, w)
         val spacing = letterSpacing(paint, au)
@@ -111,7 +111,7 @@ internal object GeckoTextCut {
     fun markerWidth(paint: Paint, au: Int): Int {
         val key = MeasureKey.of(paint, au, ELLIPSIS)
         synchronized(markers) { markers[key] }?.let { return it }
-        val p = measuring(paint).apply { letterSpacing = 0f }
+        val p = measuring(paint, ELLIPSIS).apply { letterSpacing = 0f }
         val w = FloatArray(1)
         p.getTextWidths(ELLIPSIS, 0, 1, w)
         val width = floor(au * w[0].toDouble() / MEASURE_SCALE + 0.5).toInt()
@@ -196,14 +196,17 @@ internal object GeckoTextCut {
      * advance across half an app unit now and then (#1379: 222 of 280 strings exact on Android's widths), and an
      * unhinted advance scales with the size, so measuring larger and dividing gives the font's own advance.
      */
-    private fun measuring(paint: Paint): TextPaint = scratch.get()!!.apply {
+    private fun measuring(paint: Paint, text: CharSequence): TextPaint = scratch.get()!!.apply {
         // A copy of [paint] in a paint this thread keeps for it: a TextPaint copied for every text and every "…" made
         // and freed a native paint each time.
         set(paint)
         textSize = freetypeSize(paint.textSize) * MEASURE_SCALE
         // The ligatures stay as the text draws them: off under any letter spacing ([cssFontFeatures]), with or
-        // without the spacing on this copy. With none, the text's own settings as they are.
-        if (paint.letterSpacing != 0f) fontFeatureSettings = cssFontFeatures(paint.fontFeatureSettings, paint.letterSpacing)
+        // without the spacing on this copy, where they could join a pair of [text] ([optionalLigaturesMatter]: with
+        // none to join, the plain settings measure the same and keep minikin's cache). With none, the text's own.
+        if (paint.letterSpacing != 0f && optionalLigaturesMatter(text, paint.typeface)) {
+            fontFeatureSettings = cssFontFeatures(paint.fontFeatureSettings, paint.letterSpacing)
+        }
     }
 
     private const val MEASURE_SCALE = 32f

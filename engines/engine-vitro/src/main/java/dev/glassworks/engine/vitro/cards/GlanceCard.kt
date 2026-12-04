@@ -31,7 +31,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 
@@ -352,7 +352,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         // spacing: HA's "Office Blind" is 72.13 CSS px (its letters apart: 72.08; the ligature: 70.92), so a 50 px
         // column shows "Office…" where Vitro's narrower "Office " fit its space, and a 15 px one "Of" where Vitro's
         // "Off" fit (w324 and w150 m-glance-cover, #1310).
-        fontFeatureSettings = NO_OPTIONAL_LIGATURES
+        cssNoOptionalLigatures()
         maxLines = 1
         squeeze(false)
     }

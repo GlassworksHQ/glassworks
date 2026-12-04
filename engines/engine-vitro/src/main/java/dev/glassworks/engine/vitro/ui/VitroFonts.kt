@@ -156,7 +156,20 @@ object VitroFonts {
 
     private val builtInCache = HashMap<String, Typeface>()
 
-    private fun builtIn(context: Context, face: Face, weight: Int, sizeSp: Float, italic: Boolean): Typeface {
+    /**
+     * The faces whose only optional ligatures are "fi" and "fl" (OptionalLigaturesTest scans them): Roboto at every
+     * weight, serif, monospace (none at all) and Inter. Cursive and web fonts have others ("th", "ll", …), and keep
+     * the CSS rule on every text ([optionalLigaturesMatter]).
+     */
+    private val fiFlFaces: MutableSet<Typeface> = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(java.util.WeakHashMap()))
+
+    /** [face] joins no pair but "fi" and "fl" through `liga` or `clig` (the default face is Roboto). */
+    fun fiFlOnly(face: Typeface?): Boolean = face == null || face === Typeface.DEFAULT || face === Typeface.DEFAULT_BOLD || face in fiFlFaces
+
+    private fun builtIn(context: Context, face: Face, weight: Int, sizeSp: Float, italic: Boolean): Typeface =
+        builtInFace(context, face, weight, sizeSp, italic).also { if (face != Face.CURSIVE) fiFlFaces += it }
+
+    private fun builtInFace(context: Context, face: Face, weight: Int, sizeSp: Float, italic: Boolean): Typeface {
         val w = weight.coerceIn(100, 900)
         val inter = face == Face.INTER && Platform.hasFontBuilder
         if (!italic) {
@@ -216,7 +229,7 @@ object VitroFonts {
                 500 -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 900 -> Typeface.create("sans-serif-black", Typeface.NORMAL)
                 else -> Typeface.create("sans-serif", Typeface.BOLD)
-            }
+            }.also { fiFlFaces += it }
         }
     }
 
@@ -279,6 +292,8 @@ var TextView.cssTypeface: Typeface?
     set(value) {
         setCssText()
         typeface = value
+        // Whether the text's ligatures matter depends on the face ([optionalLigaturesMatter]).
+        (this as? GeckoCutText)?.pickLigatures()
     }
 
 /** [TextView.cssTypeface] for a paint that draws or measures text on a canvas. */
@@ -304,10 +319,56 @@ var Paint.cssTypeface: Typeface?
 fun TextView.setCssLetterSpacing(em: Float) {
     setCssText()
     letterSpacing = em
-    // TextView compares the settings by reference, and lays the text out again on any new string.
-    val features = cssFontFeatures(fontFeatureSettings, em)
-    if (features != fontFeatureSettings) fontFeatureSettings = features
+    val own = cssOwnFeatures(fontFeatureSettings)
+    cssLigatures(own, cssFontFeatures(own, em))
 }
+
+/**
+ * Optional ligatures off ([NO_OPTIONAL_LIGATURES]) where they could join a pair in this text, as a text that isn't
+ * spaced but is set like one that is (a glance card's lines): [cssFontFeatures] with no spacing to go by.
+ */
+fun TextView.cssNoOptionalLigatures() {
+    val own = cssOwnFeatures(fontFeatureSettings)
+    cssLigatures(own, if (own == null) NO_OPTIONAL_LIGATURES else "$NO_OPTIONAL_LIGATURES, $own")
+}
+
+/**
+ * The text's [own] font features, or [off] (its optional ligatures off too). A [GeckoCutText] (every cut label, a
+ * tile's, a glance line) takes [off] only while turning them off can change how its text looks
+ * ([optionalLigaturesMatter]), and picks again on every new text: Android 10's minikin keeps no shaped text in its cache
+ * for a paint with any feature settings, so a text measured and drawn under them is shaped again every time (S1 heavy,
+ * 2026-12-03: about 190 ms of the view's open, on HA's `letter-spacing: 0.1px` names). Any other text view takes [off]
+ * as it is. A TextWatcher can't do it for them: a text view with one keeps its text editable and lays it out
+ * dynamically, which doesn't ellipsize.
+ */
+private fun TextView.cssLigatures(own: String?, off: String?) {
+    if (this is GeckoCutText) {
+        ligatureRule(own, off)
+        return
+    }
+    // TextView compares the settings by reference, and lays the text out again on any new string.
+    if (off != fontFeatureSettings) fontFeatureSettings = off
+}
+
+/**
+ * Whether turning optional ligatures off can change how [text] looks in [face]: in a face whose only ones are "fi" and
+ * "fl" ([VitroFonts.fiFlOnly]), only a text that has one; in any other face (cursive, a web font), any text.
+ */
+fun optionalLigaturesMatter(text: CharSequence?, face: Typeface?): Boolean {
+    if (text.isNullOrEmpty()) return false
+    if (!VitroFonts.fiFlOnly(face)) return true
+    for (i in 0 until text.length - 1) {
+        if (text[i] == 'f') {
+            val next = text[i + 1]
+            if (next == 'i' || next == 'l') return true
+        }
+    }
+    return false
+}
+
+/** A text's own font features, without the optional ligatures [cssFontFeatures] or [cssNoOptionalLigatures] put ahead of them. */
+private fun cssOwnFeatures(settings: String?): String? =
+    settings?.removePrefix(NO_OPTIONAL_LIGATURES)?.removePrefix(",")?.trim()?.takeIf { it.isNotEmpty() }
 
 /** [TextView.setCssLetterSpacing] for text drawn straight on a canvas. */
 fun Paint.setCssLetterSpacing(em: Float) {
@@ -333,7 +394,7 @@ const val NO_OPTIONAL_LIGATURES = "'liga' 0, 'clig' 0"
  * both engines alike.
  */
 fun cssFontFeatures(settings: String?, em: Float): String? {
-    val own = settings?.removePrefix(NO_OPTIONAL_LIGATURES)?.removePrefix(",")?.trim()?.takeIf { it.isNotEmpty() }
+    val own = cssOwnFeatures(settings)
     return when {
         em == 0f -> own
         own == null -> NO_OPTIONAL_LIGATURES
