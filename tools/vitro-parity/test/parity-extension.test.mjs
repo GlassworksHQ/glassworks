@@ -348,3 +348,93 @@ test("HA's page holds no animation loop of its own: the capture's probe stills i
   const { injected } = boot({ held: AT });
   assert.ok(!injected.some((src) => /iterations === Infinity/.test(src)));
 });
+
+/**
+ * HA's `ha-marquee-text` (frontend 20261125.1, src/components/ha-marquee-text.ts) as it steps, over a stub `Element`
+ * whose `attachShadow` the hold may have wrapped: its constructor gives the element its own `_animate`, connecting
+ * attaches its shadow root (Lit's createRenderRoot), and its first update runs `_setupAnimation`. The span overflows
+ * its container by [overflow] px. Animation frames and the pause's timeouts run only when the test says (`frame()`,
+ * `pause()`).
+ */
+const MARQUEE = (overflow) => `
+  const frames = new Map(); const pauses = new Map(); let ids = 0;
+  globalThis.requestAnimationFrame = (fn) => { frames.set(++ids, fn); return ids; };
+  globalThis.cancelAnimationFrame = (id) => frames.delete(id);
+  globalThis.setTimeout = (fn) => { pauses.set(++ids, fn); return ids; };
+  globalThis.clearTimeout = (id) => pauses.delete(id);
+  const run = (m) => { const due = [...m.values()]; m.clear(); due.forEach((fn) => fn()); };
+  globalThis.frame = () => run(frames);
+  globalThis.pause = () => run(pauses);
+  globalThis.pending = () => frames.size + pauses.size;
+  class Marquee extends Element {
+    constructor() {
+      super();
+      this.localName = 'ha-marquee-text'; this.speed = 10; this.pauseDuration = 1500; this.pauseOnHover = true;
+      this._direction = 'left'; this._position = 0; this._maxOffset = 0;
+      this._animate = () => {
+        const t = this.speed * (1 / 60);
+        let e = false;
+        if (this._direction === 'left') { this._position -= t; if (this._position <= -this._maxOffset) { this._position = -this._maxOffset; this._direction = 'right'; e = true; } }
+        else { this._position += t; if (this._position >= 0) { this._position = 0; this._direction = 'left'; e = true; } }
+        this._textSpan.style.transform = 'translateX(' + this._position + 'px)';
+        if (e) this._pauseTimeout = setTimeout(() => { this._pauseTimeout = undefined; this._animationFrame = requestAnimationFrame(this._animate); }, this.pauseDuration);
+        else this._animationFrame = requestAnimationFrame(this._animate);
+      };
+    }
+    connect() {
+      this.attachShadow({ mode: 'open' });
+      this._textSpan = { offsetWidth: 256 + ${overflow}, style: {} }; this._container = { offsetWidth: 256 };
+      this._setupAnimation();
+    }
+    _setupAnimation() {
+      this._position = 0; this._direction = 'left';
+      this._maxOffset = Math.max(0, this._textSpan.offsetWidth - this._container.offsetWidth);
+      this._textSpan.style.transform = 'translateX(0px)';
+      if (this._animationFrame) cancelAnimationFrame(this._animationFrame);
+      if (this._pauseTimeout) { clearTimeout(this._pauseTimeout); this._pauseTimeout = undefined; }
+      this._animate();
+    }
+    _handleMouseLeave() { if (this.pauseOnHover && !this._animationFrame && !this._pauseTimeout) this._animate(); }
+  }
+  globalThis.Marquee = Marquee;`;
+
+/** A page with a stub `Element` (and [hold], the extension's script, run first, as before HA's code) and HA's marquee. */
+function marqueePage(hold, overflow) {
+  const page = createContext({ Math });
+  runInContext('globalThis.Element = class { attachShadow(o) { this.shadowRoot = { mode: o.mode }; return this.shadowRoot; } };', page);
+  if (hold) runInContext(hold, page);
+  runInContext(MARQUEE(overflow), page);
+  return page;
+}
+
+test("without the hold, HA's marquee steps a text that overflows by a px a sixth of a px each frame (the control)", () => {
+  // CI's failing captures: locale-fr-clock's date at 324 px, 2 and 3 such steps left of where the probe read it.
+  const page = marqueePage(null, 1);
+  runInContext('m = new Marquee(); m.connect(); frame(); frame();', page);
+  assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(-0.5px)');
+});
+
+test("HA's marquee stands at its start for good, on HA's page and in an island's: never a step, frame or pause", () => {
+  for (const pathname of ['/', '/0123456789abcdef0123456789abcdef/__vitro/island/abc123']) {
+    const { injected } = boot({ held: AT, pathname });
+    const hold = injected.find((src) => /ha-marquee-text/.test(src));
+    assert.ok(hold, `${pathname}: the hold is injected`);
+    const page = marqueePage(hold, 139);
+    runInContext('m = new Marquee(); m.connect();', page);
+    // HA's setup still measured the overflow and put the text at 0.
+    assert.equal(runInContext('m._maxOffset', page), 139, pathname);
+    assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(0px)', pathname);
+    runInContext('frame(); pause(); frame(); m._handleMouseLeave(); frame(); pause();', page);
+    assert.equal(runInContext('m._position', page), 0, pathname);
+    assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(0px)', pathname);
+    assert.equal(runInContext('pending()', page), 0, pathname);
+  }
+});
+
+test("the hold leaves every other element's shadow root as it was", () => {
+  const { injected } = boot({ held: AT });
+  const page = marqueePage(injected.find((src) => /ha-marquee-text/.test(src)), 0);
+  runInContext('o = new Element(); o.localName = "ha-card"; root = o.attachShadow({ mode: "open" });', page);
+  assert.equal(runInContext('root === o.shadowRoot && root.mode', page), 'open');
+  assert.equal(runInContext("'_animate' in o", page), false);
+});

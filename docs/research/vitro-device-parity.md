@@ -9710,3 +9710,63 @@ the viewport-length rewrite b0661b76a added, which the test says it mustn't. Thi
 - On every other screen with islands it flags nothing: 84 of them, across all twelve shards of `152e83266` and shards 5–7 of `6f69e1e70`.
 
 Why GeckoView leaves some surfaces partly composited on CI's busy emulator is still open (#1442).
+
+## The French clock's date line: a marquee captured where it had been (#1453, 2026-12-04)
+
+### Question
+
+`w324/locale-fr-clock` failed the ink gate at random (ink 25.0%, 7.5% with text) on runs whose code couldn't change it: batch 9's run on #1450, the two baseline runs for #1417, and shard 9 of run 47327904776 (#1480's branch). The issue guessed at a clock: the web and Vitro captures landing on different minutes.
+
+### How we got here
+
+The clock was the obvious suspect, so it came first. Every screen's clock is held (`holdsClock` is true unless a case says `"freeze_clock": false`, and this case doesn't): HA's page reads the fake's instant through the parity extension's `holdClock`, and Vitro reads it from `VitroClock`. The failing capture agrees with that. Both sides read "10:08" and "jeudi 12 novembre 2026", and the digits' crops differ by a mean of 0.02 (of 255) per pixel. The French format isn't the problem either: 24-hour time, ":" as the separator and no seconds, the same on both sides. So it isn't a minute boundary, a 12/24-hour mix-up, seconds or a narrow space (**verified** from the run's `b021/web.json`, `vitro.json` and the strip, 2026-12-04).
+
+The diff sits on the date line alone. The two sides' text boxes for it match exactly: x 760 CSS px (1140 device px), 255.98 CSS px (384 device px) wide. Their pixels don't. Vitro's ink centroid sits 0.43 device px right of the web's in the failing capture, against 0.06 in a passing one.
+
+The next question was which side moves. Six runs of the same screen (`b021`, shard 9 in each) give the answer: Vitro's capture of it is the same in every run, to the pixel, and the web's moves. Each run's web capture against run 47303335908's, as `debug/web_shift.py` finds the shift (the best fit over ±1.5 device px in 0.05 steps, by text box):
+
+| Run | w672 date | w324 date | w498 date | w150 date | Gate at w324 |
+|---|---:|---:|---:|---:|---|
+| 47297230976 (push) | 0 | 0 | 0 | 0 | match |
+| 47312667179 (push) | 0 | 0 | 0 | 0 | match |
+| 47324699729 (pull request) | 0 | 0 | 0 | 0 | (no report) |
+| 47327904776 (#1480) | 0 | **−0.50** | 0 | 0 | **ink 25.0%** |
+| 47334824023 (push) | 0 | **−0.80** | 0 | 0 | match (inside the 1 px shift tolerance) |
+
+The web's w324 date line moves left by about whole multiples of 0.25 device px (the fit is to a few hundredths: each position rasterizes the glyphs anew), and nothing else on the screen moves. HA's `ha-marquee-text` (frontend 20261125.1) steps its text by `speed / 60` px a frame, and the clock card sets `speed="10"`, so a step is 1/6 CSS px, 0.25 device px at 1.5. The failing capture is two steps left of 0 and the passing one about three. That's the marquee, caught 2 and 3 frames into a leftward sweep. Meanwhile the probe read the text at 0, and three screenshots a second apart agreed (`stable: true`, nothing `moving`).
+
+Two things have to be true for that:
+
+1. **The marquee scrolls at 324 px at all.** Its text fits there: desktop Firefox lays it out at 255.8 CSS px in a 290.67 px box, HA's setup measures no overflow (`_maxOffset` 0), and it never moves (**verified** with `debug/firefox-marquee.mjs`, 2026-12-04). HA measures that overflow once, at setup (`firstUpdated`). It never measures again, since its `updated` watches a `text` property the element doesn't have. So a marquee set up while its card was narrower than its text keeps a measure of a px or two and scrolls a text that fits. On a slow emulator GeckoView can lay the view out narrower first. That would also explain why only 324 px does it: 498 and 672 have room to spare, and 150 overflows by 139 px whatever the moment. **Untested** on the device. The web dump now records each marquee's `measured` and `overflow` (`lib/devicepage.mjs`), so the next runs will show it.
+2. **The capture shows it where it had been.** The probe's `freeze` cancels the marquee's frame and pause and puts its text back at 0 before every screenshot, and it reads the text at 0. Yet GeckoView's screenshot (`uiAutomation.takeScreenshot()`, the last composited frame) showed it 0.5 or about 0.75 device px left, three times in a row. The marquee's span is `will-change: transform`, its own layer. A layer moved by script under a device pixel, then put back by the probe, was evidently still shown where it last drew. **Read** from the captures; **untested** on the device which part of GeckoView keeps it.
+
+The probe only stops a marquee after it has moved, so neither stopping it sooner nor waiting longer after it removes the second condition. Holding it still from the start removes both: a marquee that never moves has nothing to show but 0.
+
+Dead end: hooking `customElements.define` to patch the class as HA defines it. HA installs the scoped custom element registry polyfill. It replaces `window.customElements` after the extension runs, and it hands the native `define` a stand-in class, not HA's (**verified** in Firefox: the hook never saw `ha-marquee-text`'s class).
+
+### The fix
+
+The parity extension holds every `ha-marquee-text` at 0 from the moment it connects (`holdMarquee` in `parity-extension/content.js`). It wraps `Element.prototype.attachShadow`, which Lit calls when the element connects: after the constructor gave the element its own `_animate`, before Lit's first update runs `_setupAnimation`. The polyfill's own `attachShadow` calls through to it. For a marquee, the wrapper replaces `_animate` with a function that does nothing. HA's setup still runs as HA wrote it: it measures the overflow, puts the text at 0 and cancels anything pending. Then the step it calls does nothing, so no frame or pause is ever scheduled, and a touch's end, which calls the step too, does nothing either. That's the place Vitro's `DateLine` holds and the probe's `freeze` puts it. It applies on HA's page and in Vitro's island pages alike. The gate is unchanged. In desktop Firefox all four widths' marquees now stand at 0 from the first paint, and the 150 px one still measures 139 px (**verified**, 2026-12-04). This is a capture artifact under the triage rule: on a wall the same marquee moves, and the run captures it at its start on both sides.
+
+### What it rules out
+
+- A minute or day boundary between the two captures, for this case: both read 10:08 on 12 November, and the digits match.
+- The French time format (24-hour, separator, narrow spaces) and the date's text: they're the same characters, in the same boxes.
+- Vitro: its capture is identical across runs.
+
+### How to reproduce
+
+```sh
+gh run download 47327904776 -R GlassworksHQ/glassworks -n vitro-parity-9 -D fail9      # failing, w324 −0.50
+gh run download 47303335908 -R GlassworksHQ/glassworks -n vitro-parity-9 -D pass9      # passing reference
+# web against web, per text box of b021/web.json: the best shift and what's left after it (--side vitro: Vitro's)
+python3 -I tools/vitro-parity/debug/web_shift.py pass9/build/vitro-parity-device/b021 fail9/build/vitro-parity-device/b021
+# HA's marquees in desktop Firefox with the extension, from the first paint, then after the run's freeze
+node tools/vitro-parity/debug/firefox-marquee.mjs --cases locale-fr-clock [--freeze-probe]
+```
+
+`web_shift.py` (numpy, Pillow) crops each text box of the second run's dump from both runs' captures, shifts the first run's crop across by −1.5 to 1.5 device px, and prints the shift with the least mean difference. The table above is its output, verified 2026-12-04.
+
+### Tests
+
+`node --test tools/vitro-parity/test/parity-extension.test.mjs` runs HA's marquee as it steps over a stub `Element`. Without the hold, a text that overflows by a px moves to −0.5 px within three steps (the control). With the hold, on HA's page and in an island's, it stays at 0 through frames, pauses and a touch's end, with nothing left pending. HA's setup still measures 139 px, and every other element's shadow root is left as it was. The hold test fails on the extension before this change.

@@ -29,6 +29,9 @@
   // synchronous one held every island page of a screen at its first line behind the card scripts it had already asked
   // the island server for (about 100 on CI's `b120`), for seconds.
   if (!location.pathname.includes("/__vitro/island/")) inject(holdClock());
+  // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
+  // in an island's alike (holdMarquee, below).
+  inject(holdMarquee());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -344,6 +347,41 @@
     HeldDate.UTC = RealDate.UTC;
     Object.defineProperty(HeldDate, 'name', { value: 'Date' });
     globalThis.Date = HeldDate;
+  })();`;
+  }
+
+  /**
+   * HA's marquee, `ha-marquee-text` (the clock card's date line, frontend 20261125.1), held at its start (0) on every
+   * element. Its setup still runs as HA's does: it measures how far the text overflows (`_maxOffset`), puts the text at
+   * 0 and cancels anything pending. Only its step does nothing: `_animate`, an arrow function each element holds, which
+   * the setup calls, and then each animation frame, the pause's timeout and a touch's end. So the text never moves, and
+   * stands where the capture's probe puts it (`freeze` in tools/vitro-parity/lib/devicepage.mjs) and where Vitro's
+   * `DateLine` holds it.
+   *
+   * The step is replaced when the element attaches its shadow root, as Lit does when it connects: after the
+   * constructor gave the element its own step, before Lit's first update runs the setup. Not through
+   * `customElements.define`: HA installs the scoped custom element registry polyfill, which replaces
+   * `window.customElements` and hands the native `define` a stand-in class, not HA's. Its own `attachShadow` calls
+   * this one.
+   *
+   * Stopped by the probe alone, a marquee that had moved was captured where it had been: `locale-fr-clock`'s date at
+   * 324 px sat 2 or 3 of the marquee's 1/6 px steps (0.5 or 0.75 device px) left of 0 in GeckoView's screenshots, while the
+   * probe read it at 0 and three screenshots a second apart agreed (CI runs 47327904776 and 47334824023; the ink gate
+   * failed on the first). The text fits that card, so the marquee should never have moved at all. Held from the start,
+   * it never moves, so GeckoView draws what the probe reads (docs/research/vitro-device-parity.md, "The French clock's
+   * date line").
+   */
+  function holdMarquee() {
+    return `(() => {
+    const E = globalThis.Element;
+    const attach = E && E.prototype && E.prototype.attachShadow;
+    if (typeof attach !== 'function') return;
+    const still = () => {};
+    E.prototype.attachShadow = function (...a) {
+      const root = attach.apply(this, a);
+      if (this.localName === 'ha-marquee-text') this._animate = still;
+      return root;
+    };
   })();`;
   }
 
