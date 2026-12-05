@@ -110,6 +110,12 @@ class WebIslandCardView(
         /** How far the card ran past the bottom of its fixed grid slot, CSS px, as the page last reported it (0: none). */
         internal val overflowBottomCss: Float = 0f,
     ) {
+        /**
+         * The island's slot while it's parked ([handOff] to the build that takes it): the page's one-shot reports that
+         * reach it then are kept for that build's card, not dropped ([ParkedSlot]).
+         */
+        internal val parked = ParkedSlot()
+
         fun close() {
             server.unregisterSlot(slotId)
             page.close()
@@ -132,6 +138,14 @@ class WebIslandCardView(
      */
     @Volatile private var stackKeep: JSONObject? = null
     private var slotId: String? = null
+
+    /**
+     * The island this card handed over ([handOff]), for the next build of the card: what the page reported about its
+     * card that this card hears after that (read on the bridge as the slot was parked, or posted before the hand-over
+     * ran) goes there instead of to this card, which no longer shows the page ([report]). The page's reports about
+     * the view (`cardBroken`, `needsFrontend`, `cardSize`) act on the view from any card.
+     */
+    @Volatile private var handedOff: Island? = null
 
     /** The island's slot on the island server (the last part of its page's address); null without a page. */
     internal val islandSlotId: String? get() = slotId
@@ -443,6 +457,9 @@ class WebIslandCardView(
                         ctx.watchAllEntities()
                     }
                     if (kept.registriesAsked) askRegistries()
+                    // What the page reported once while no card held it (its card error, its size): this card acts on
+                    // it now, as if the page had told it, and on any such report the card before it still gets.
+                    kept.parked.deliverTo { msg -> handleIslandMessage(msg) { reply -> synchronized(seedLock) { senders.forEach { it(reply) } } } }
                 }
 
                 // `send` only queues (the island server writes on the socket's own thread): this runs on HA's event
@@ -550,18 +567,19 @@ class WebIslandCardView(
                 val message = msg.optString("message").take(MAX_ERROR_CHARS).ifBlank { "Configuration error" }
                 // A script that hasn't defined the card yet may still: HA's error card shows meanwhile, and the page
                 // stays for it. Anything else (a setConfig that threw) is that error card for good.
-                if (msg.optBoolean("waiting", false)) ctx.main.post { showWaitingError(message) }
-                else ctx.main.post { fail("island", IslandCardError(message)) }
-                // HA's error card stands in its place, at the error card's size in a sections grid.
-                ctx.main.post { gridAnswered(HaGridSize.errorCardOptions()) }
+                report(msg) {
+                    if (msg.optBoolean("waiting", false)) showWaitingError(message) else fail("island", IslandCardError(message))
+                    // HA's error card stands in its place, at the error card's size in a sections grid.
+                    gridAnswered(HaGridSize.errorCardOptions())
+                }
             }
             // hui-card's getElementGridOptions, which HA's grid section sizes the card's slot by: as the card answered.
             "gridOptions" -> {
                 val options = gridOptionsOf(msg.optJSONObject("options")) ?: return
-                ctx.main.post { if (failure == null && waitingError == null) gridAnswered(options) }
+                report(msg) { if (failure == null && waitingError == null) gridAnswered(options) }
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
-            "cardDefined" -> ctx.main.post { scriptArrived() }
+            "cardDefined" -> report(msg) { scriptArrived() }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
             "visibility" -> {
@@ -592,7 +610,9 @@ class WebIslandCardView(
                 val end = msg.optDouble("overflowEnd", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
                 // How far it runs past the bottom of a fixed grid slot; a page that doesn't say has none.
                 val bottom = msg.optDouble("overflowBottom", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
-                ctx.main.post {
+                // Handed over since: the next card takes the report, and every pin is still answered here, with the
+                // reach this card has (none: it shows no page), as a card that let its page go always did.
+                report(msg, handedOff = { if (pinned) send(overflowMessage(overflowEndPx, ctx.dp)) }) {
                     // Only a fixed slot can be run past: a report from one whose rows turned `auto` since the page
                     // measured (its grid message still on the way) would grow an auto row's island by that much.
                     val bottom = if (gridNow?.heightCss != null) bottom else 0f
@@ -607,7 +627,7 @@ class WebIslandCardView(
                         overflowEndCss = end
                         overflowBottomCss = bottom
                         if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
-                        return@post
+                        return@report
                     }
                     if (pageHeight(v) != pxH) {
                         // The new height only: the view keeps reaching past the card as far as it did.
@@ -666,6 +686,12 @@ class WebIslandCardView(
      */
     override fun handOff(): Island? {
         if (islandGone) return null
+        // A card that failed (its error card's tile may still be on its way, [fail]) gives its page to no build: the
+        // page already reported the error, and won't to the next card. It closes, and the next build opens its own.
+        if (failure != null) {
+            release()
+            return null
+        }
         // A page still waiting for its card's script already told this card so, and won't tell the next build: it
         // closes, and the next build's page waits on its own (its own error card, its own time limit).
         if (waitingError != null) {
@@ -680,17 +706,37 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
-        server.replaceSlot(id, PARKED)
         val height = pageHeight(page.view)
+        // What the page asked for once, and won't ask again: the next card keeps it up.
+        val island = Island(
+            keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss,
+        )
+        // Parked in its own slot, which keeps what the page reports meanwhile for the card that takes it.
+        handedOff = island
+        server.replaceSlot(id, island.parked)
         removeView(page.view)
         senders.clear()
         islandPage = null
         slotId = null
-        // What the page asked for once, and won't ask again: the next card keeps it up.
-        return Island(
-            keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss,
-        )
+        return island
+    }
+
+    /**
+     * Runs [block], what this card does with the page's one-shot report [msg], on the main thread; or, when this card
+     * handed the page over before it ran (the [WebIslandCardView.handedOff] island), gives [msg] to that island for
+     * the card that takes it, and runs [handedOff], what this card still owes the page then.
+     */
+    private fun report(msg: JSONObject, handedOff: () -> Unit = {}, block: () -> Unit) {
+        ctx.main.post {
+            val to = this.handedOff
+            if (to != null) {
+                to.parked.deliver(msg)
+                handedOff()
+            } else {
+                block()
+            }
+        }
     }
 
     /** Closes the island for good: its slot goes and its page ([Page.close]) stops. Main thread; once. */
@@ -1076,6 +1122,68 @@ class WebIslandCardView(
 
     internal fun islandHeightPx(cssHeight: Int): Int = islandHeightPx(cssHeight.toDouble())
 
+
+    /**
+     * A handed-off island's slot ([Island.parked]) between [handOff] and the build that takes the page: it serves
+     * nothing, and keeps the page's one-shot reports ([ONE_SHOT]: its card error, its script arriving, its card failing
+     * or needing HA's frontend, its size and grid answer) instead of dropping them. The page sends each of those once
+     * (or once per change) and not again on its next bridge, so a report that reached no card left the next card a
+     * blank island at the default height for good (device parity, run 47477560744:
+     * `x-census-horizontal-stack-button-card-template-name-state`, whose cards' errors went to a parked slot).
+     *
+     * The card that takes the page gets what was kept ([deliverTo]) as if the page had told it, and any later one the
+     * card before it still hears. Threads: [deliver] runs on the island server's socket threads and on the main thread
+     * ([report]); [deliverTo] on the main thread.
+     */
+    internal class ParkedSlot : VitroIslandServer.SlotHandler {
+        private val lock = Any()
+
+        /** The reports kept, the latest of each type, in the order they came. */
+        private val kept = LinkedHashMap<String, JSONObject>()
+        private var target: ((JSONObject) -> Unit)? = null
+
+        override val html: String get() = "<!DOCTYPE html>"
+        override fun onConnected(send: (JSONObject) -> Unit) {}
+        override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
+            deliver(msg)
+        }
+        override fun onDisconnected(send: (JSONObject) -> Unit) {}
+
+        /** Keeps [msg] for the card that takes the page, or hands it to that card now: true when it's a one-shot report. */
+        fun deliver(msg: JSONObject): Boolean {
+            val type = msg.optString("type")
+            if (type !in ONE_SHOT) return false
+            val to = synchronized(lock) {
+                target ?: run {
+                    // A newer report of the same type replaces the older (a size, a script that came after its error).
+                    kept.remove(type)
+                    kept[type] = msg
+                    null
+                }
+            }
+            to?.invoke(msg)
+            return true
+        }
+
+        /** [to], the card that took the page, gets what was kept, then every later report. Main thread; once. */
+        fun deliverTo(to: (JSONObject) -> Unit) {
+            val pending = synchronized(lock) {
+                target = to
+                kept.values.toList().also { kept.clear() }
+            }
+            pending.forEach(to)
+        }
+
+        companion object {
+            /**
+             * What a page reports once, or once per change, and never again on its next bridge: a card that misses one
+             * keeps missing it. The rest (subscriptions, calls, actions, its cover and visibility) are asked again or
+             * said again on every bridge.
+             */
+            val ONE_SHOT = setOf("cardError", "cardDefined", "cardBroken", "needsFrontend", "resize", "gridOptions", "cardSize")
+        }
+    }
+
     companion object {
         /**
          * How long an island page waits for a card's late script once HA's error card shows ([showWaitingError]): a
@@ -1123,7 +1231,10 @@ class WebIslandCardView(
         fun stylesOwnCardMod(ctx: VitroCardContext, config: CardConfig): Boolean =
             IslandScripts.of(ctx.resources).cardMod || cardModFallback(ctx, config) != null
 
-        /** A handed-off island's slot until the next build takes it: it serves nothing and drops what the page sends. */
+        /**
+         * A handed-off iframe card's slot until the next build takes it ([IframeCardView]): it serves nothing and drops
+         * what the page sends. A custom card's island parks in its own [ParkedSlot], which keeps the page's reports.
+         */
         internal val PARKED = object : VitroIslandServer.SlotHandler {
             override val html: String get() = "<!DOCTYPE html>"
             override fun onConnected(send: (JSONObject) -> Unit) {}
