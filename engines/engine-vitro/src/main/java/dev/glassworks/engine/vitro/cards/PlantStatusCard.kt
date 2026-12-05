@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.max
@@ -53,6 +54,8 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     init {
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // The sensors are followed from the build: a view dropped without ever being attached ends them then.
+        endOnDrop(::dropSensors)
         observe(entityId, ::render)
     }
 
@@ -79,14 +82,22 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        if (failure != null) return
         // Back from a move: follow the plant's sensors again, and show what they read meanwhile.
         ctx.store[entityId]?.let { followSensors(it); fillValues(it) }
     }
 
     override fun onDetachedFromWindow() {
+        dropSensors()
+        super.onDetachedFromWindow()
+    }
+
+    /** HA's error card is in: the sensors are followed no more. */
+    override fun onCardFailed() = dropSensors()
+
+    private fun dropSensors() {
         sensorHandles.values.forEach { it() }
         sensorHandles.clear()
-        super.onDetachedFromWindow()
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
@@ -32,6 +33,11 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private val binders = ArrayList<() -> (() -> Unit)>()
 
     init {
+        // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
+        endOnDrop {
+            unsubs.forEach { runCatching { it() } }
+            unsubs.clear()
+        }
         orientation = VERTICAL
         val vars = ctx.theme.vars
         fun dp(name: String, default: Float) =

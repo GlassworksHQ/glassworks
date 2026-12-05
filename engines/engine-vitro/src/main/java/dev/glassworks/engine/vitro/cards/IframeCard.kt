@@ -252,7 +252,7 @@ class IframeCardView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ctx.main.removeCallbacks(releaseIfDetached)
-        dev.glassworks.engine.vitro.ui.VitroView.liftLayersAbove(this)
+        dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onDetachedFromWindow() {
