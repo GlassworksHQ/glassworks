@@ -1,0 +1,40 @@
+// The parity corpus as the device run plans it: its cases, their host references, and the height each case's row is
+// planned at. device.mjs plans its screens with these, and plan-screens.mjs prints the same plan without a device.
+//
+// Touches: nothing but reads of the corpus folder (engines/engine-vitro/src/test/parity).
+
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { GRID, rowsOf } from './batches.mjs';
+
+/** Every case of the corpus in [corpus] (its `corpus/*.json`), sorted by id, each with its `id`. */
+export function loadCases(corpus) {
+  const dir = join(corpus, 'corpus');
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
+    .map((f) => ({ id: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
+}
+
+/**
+ * A host reference of case [id] in [corpus], from any panel the host harness captures it at: only its card's height
+ * and slot count are read, to plan screens (the device run draws HA's frontend itself). Null when there's none.
+ */
+export function refOf(corpus, id) {
+  for (const frame of ['s1', 'tablet', 'mirror']) {
+    const f = join(corpus, 'refs', frame, `${id}.json`);
+    if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
+  }
+  return null;
+}
+
+/**
+ * A case's height on the screen (its share of rows, lib/batches.mjs's rowsOf), estimated from the host reference at
+ * another width: a card whose text wraps or whose picture keeps its aspect gets taller at another width, so a fifth
+ * more. A screen whose cards still run past its bottom is drawn again in halves (device.mjs), so a short estimate only
+ * costs time. [ref] is [refOf] by id.
+ */
+export function heightOf(c, ref) {
+  if (!ref) return 300;
+  if (c.view_config) return ref.docSize?.height ?? 2000;
+  const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
+  return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
+}
