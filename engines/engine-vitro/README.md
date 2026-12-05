@@ -52,8 +52,10 @@ nothing gets installed there.
 > it did before Vitro existed. Developers can also use `adb shell am start ... --ez vitro true` (or `false`), which
 > restarts the app.
 >
-> The one number measured so far: on an Aqara S1 Plus, the Vitro test app builds a view in about 1.6 to 1.8 seconds.
-> Memory and startup haven't been compared with GeckoView yet, so this page makes no other speed or memory claims.
+> What's been measured: in the newest Clarity runs of each engine on an Aqara S1 Plus, on the same reference dashboards,
+> the app sat idle at about 264 MB with Vitro against 956 MB with GeckoView, and restarted in about 2.6 seconds against
+> 15. Clarity's dashboards use only built-in cards, so no browser island ran. Each island is a browser page of its own (about 24 MB for a blank one on a tablet, more with
+> what its scripts load), and island-heavy dashboards haven't been measured on the S1 or the Mirror yet.
 
 ## When a card fails
 
@@ -106,7 +108,7 @@ Islands are kept to what the panel can run, and an island that can't draw says s
 
 | Situation | What happens |
 |---|---|
-| A view would open more island pages than the device runs at once: 4 below about 1.5 GB of RAM, 6 on a 2 GB panel such as the S1 or the Mirror, 12 from 2 GiB (a tablet). Cards inside stacks, grids, swipe and layout cards count, and so do iframe cards | The view opens in Home Assistant's frontend, which draws all of it with one browser session |
+| A view would open more island pages than the device runs at once: 4 below about 1.5 GB of RAM (the Mirror), 6 on a 2 GB panel such as the S1, 12 from 2 GiB (a tablet). These are rough limits, set with a blank island's size on a tablet in mind, and haven't been measured on the S1 or the Mirror yet. Cards inside stacks, grids, swipe and layout cards count, and so do iframe cards | The view opens in Home Assistant's frontend, which draws all of it with one browser session |
 | A card's script is slow to load | Home Assistant's error card shows while the page keeps waiting, as Home Assistant's own page does, and the card appears once its script defines it. After 2 minutes the page gives up |
 | The panel's entity states don't reach the island within 8 seconds | The card's place shows "Connection lost. Reconnecting…" in Home Assistant's own words, and the card draws once the states arrive. A card is never drawn with no states |
 | An island's page dies twice within 5 minutes | Vitro gives up on that card, and its views open in Home Assistant's frontend instead of reopening it again and again |
@@ -456,6 +458,7 @@ Islands load from a small web server inside the app, `VitroIslandServer`. It is 
 - **Islands need GeckoView.** The standalone `:vitro-test` app has no GeckoView, so it shows a placeholder for every island.
 - **A built-in card Vitro draws can't fall back to an island.** When its config has something Vitro doesn't draw, its whole view opens in Home Assistant's frontend, which costs a browser session for that view. Only card-mod parts are left out instead, and the compatibility checker lists each one as a note.
 - **Cards not yet compared with Home Assistant** (listed under [What works](#what-works)) may differ from Home Assistant's look.
+- **Big homes cost more.** A registry change (an entity, device, area or floor renamed or added) makes Vitro fetch that whole registry again, as Home Assistant's frontend does. On top of that, each island page starts with its own copy of every entity state the panel holds, which Home Assistant's single page doesn't pay. Both grow with the size of the home.
 - **Small differences remain on 1.5x screens,** such as the S1 and the Mirror: some text and chart labels sit a fraction of a pixel off.
 
 ## The `Engine` seam
