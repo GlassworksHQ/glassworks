@@ -14,6 +14,7 @@ import java.io.OutputStream
 import java.math.BigInteger
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketException
 import java.security.SecureRandom
 
 /**
@@ -99,8 +100,9 @@ class AirPlay2GroundworkTest {
             assertEquals(200, c.request("GET", "/info").code)
             c.raw.write(byteArrayOf(4, 0, 1, 2, 3, 4) + ByteArray(16))
             c.raw.flush()
-            // The receiver closes it: end of stream, or a reset, depending on timing.
-            assertEquals(-1, try { c.rawIn.read() } catch (_: IOException) { -1 })
+            // The receiver closes it: end of stream, or a reset, depending on timing. A read timeout means it left the
+            // connection open, so that fails: SocketTimeoutException isn't a SocketException, and isn't caught here.
+            assertEquals(-1, try { c.rawIn.read() } catch (_: SocketException) { -1 })
         }
     }
 

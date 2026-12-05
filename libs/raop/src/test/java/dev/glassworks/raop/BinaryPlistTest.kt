@@ -200,6 +200,23 @@ class BinaryPlistTest {
         assertEquals(BinaryPlist.MAX_VALUES - 1, (BinaryPlist.decode(BinaryPlist.encode(List(BinaryPlist.MAX_VALUES - 1) { 1L })) as List<*>).size)
     }
 
+    @Test fun refusesAFileThatCopiesOneObjectTooManyTimes() {
+        // One 64 KiB data object, and one 32 Ki-character string, each referenced by every element of an array: a file
+        // of about 64 KiB that would copy hundreds of MiB, well inside MAX_VALUES. The byte budget stops each one.
+        val data = ByteArray(64 * 1024) { it.toByte() }
+        val copies = BinaryPlist.MAX_BYTES / data.size + 1
+        for (big in listOf<Any>(data, "a".repeat(data.size), "☕".repeat(data.size / 2))) {
+            val file = BinaryPlist.encode(List(copies) { big })
+            assertTrue(file.size < data.size + copies * 2 + 100)
+            val e = try { BinaryPlist.decode(file); null } catch (e: PlistException) { e }
+            assertEquals("too many bytes", e?.message)
+        }
+        // Up to the budget, sharing still reads.
+        val fits = BinaryPlist.decode(BinaryPlist.encode(List(copies - 1) { data })) as List<*>
+        assertEquals(copies - 1, fits.size)
+        assertArrayEquals(data, fits.last() as ByteArray)
+    }
+
     @Test fun refusesToWriteACycle() {
         val list = ArrayList<Any>()
         list.add(list)

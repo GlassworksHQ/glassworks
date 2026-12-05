@@ -61,6 +61,12 @@ internal object BinaryPlist {
     /** The most values [decode] produces from one file, shared ones counted each time they're used. */
     const val MAX_VALUES = 100_000
 
+    /**
+     * The most data and string bytes [decode] copies out of one file, shared ones counted each time they're used:
+     * four times the largest RTSP body. A small file can reference one large data object thousands of times.
+     */
+    const val MAX_BYTES = 4 * Rtsp.MAX_BODY
+
     private val MAGIC = "bplist00".toByteArray(Charsets.US_ASCII)
     private const val TRAILER = 32
 
@@ -109,6 +115,7 @@ internal object BinaryPlist {
         /** The containers being read, to turn a cycle into an error instead of a stack overflow. */
         private val open = BooleanArray(offsets.size)
         private var values = 0
+        private var bytes = 0L
 
         fun read(ref: Int, depth: Int): Any {
             if (depth > MAX_DEPTH) throw PlistException("nested too deep")
@@ -129,10 +136,10 @@ internal object BinaryPlist {
                     else -> throw PlistException("bad real size")
                 }
                 0x3 -> if (low == 3) PlistDate(java.lang.Double.longBitsToDouble(fixed(p + 1, 8))) else throw PlistException("bad date")
-                0x4 -> { val (n, at) = count(p, low, 1); b.copyOfRange(at, at + n) }
+                0x4 -> { val (n, at) = count(p, low, 1); copy(n); b.copyOfRange(at, at + n) }
                 // Apple writes this form only for ASCII; Latin-1 reads anything else without failing.
-                0x5 -> { val (n, at) = count(p, low, 1); String(b, at, n, Charsets.ISO_8859_1) }
-                0x6 -> { val (n, at) = count(p, low, 2); String(b, at, n * 2, Charsets.UTF_16BE) }
+                0x5 -> { val (n, at) = count(p, low, 1); copy(n); String(b, at, n, Charsets.ISO_8859_1) }
+                0x6 -> { val (n, at) = count(p, low, 2); copy(n * 2); String(b, at, n * 2, Charsets.UTF_16BE) }
                 // NSKeyedArchiver's UIDs are 32-bit; one past Long.MAX_VALUE is refused (see the class KDoc).
                 0x8 -> {
                     if (low > 7) throw PlistException("UID too large")
@@ -163,6 +170,12 @@ internal object BinaryPlist {
          */
         private fun budget(n: Int) {
             if (n > MAX_VALUES - values) throw PlistException("too many values")
+        }
+
+        /** Charges [n] bytes of data or string to [MAX_BYTES] before they're copied. */
+        private fun copy(n: Int) {
+            bytes += n
+            if (bytes > MAX_BYTES) throw PlistException("too many bytes")
         }
 
         private inline fun <T> container(ref: Int, body: () -> T): T {

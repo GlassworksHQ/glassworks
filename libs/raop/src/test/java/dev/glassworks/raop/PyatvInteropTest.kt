@@ -65,13 +65,15 @@ class PyatvInteropTest {
         receiver.airPlay2Groundwork = true
         val port = receiver.start(0, InetAddress.getByName("127.0.0.1"))
         // pyatv's own transient pairing (PIN 3939), its check of our M4 proof, then GET /info encrypted.
-        val ok = transientClient(port)
+        // Each client's JSON line goes to the test's output, which is what docs/research/airplay2.md records.
+        val ok = transientClient(port).also(::println)
         assertTrue(ok, ok.contains("\"m4\": \"verified\""))
         assertTrue(ok, ok.contains("\"error\": null"))
         assertTrue(ok, ok.contains("\"name\": \"Interop\""))
         assertTrue(ok, ok.contains("\"deviceID\": \"02:11:22:33:44:55\""))
         // The wrong PIN: the receiver refuses M3 with an authentication error, and there's no channel to read /info on.
-        val wrong = transientClient(port, "1234")
+        // pyatv itself doesn't notice: the refusal is a 200 with an error TLV, so its pairing "succeeds" ("error": null).
+        val wrong = transientClient(port, "1234").also(::println)
         assertTrue(wrong, wrong.contains("\"m4\": \"error 2\""))
         assertTrue(wrong, wrong.contains("\"info\": null"))
     }

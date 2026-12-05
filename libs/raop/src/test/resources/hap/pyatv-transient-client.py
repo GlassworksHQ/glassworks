@@ -7,7 +7,8 @@ It touches only that address and port, over one TCP connection, and keeps nothin
 1. pyatv's own transient pairing: verify_connection() with TRANSIENT_CREDENTIALS, the procedure pyatv runs for any
    AirPlay 2 receiver (POST /pair-pin-start, then /pair-setup M1 to M4 with SRP-6a and PIN 3939), which then turns
    on its HAP session encryption on the connection.
-2. pyatv doesn't read M4, so this checks the receiver's proof in it with srptools, the SRP library pyatv uses.
+2. pyatv checks only M4's HTTP status and drops its body, so this checks the receiver's proof in it (or its error)
+   with srptools, the SRP library pyatv uses.
 3. GET /info over the encrypted connection, read with plistlib.
 
 It prints one JSON line: {"m4": "verified" | <what went wrong>, "info": {...} | null, "error": null | "..."}.
