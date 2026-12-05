@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
  * | `select` | `state-card-select`, `state-card-input_select` | the state badge, then the options' menu (its label hidden, its arrow shown) |
  * | `button` | `state-card-button`, `state-card-input_button` | `state-info`, then Press (`ha-control-button`) |
  * | `alert` | `state-card-alert` | `state-info`, then its toggle while active (on, or acknowledged), else its state |
+ * | `toggle` | `state-card-toggle` (an automation's) | `state-info`, then `ha-entity-toggle` |
  * | `event` | `state-card-event` | `state-info`, then the last event's time over its type |
  */
 @SuppressLint("ViewConstructor")
@@ -66,6 +67,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         "select" -> buildSelect()
         "button" -> buildButton()
         "alert" -> buildAlert()
+        "toggle" -> buildAlert(always = true)
         "event" -> buildEvent()
         else -> buildDisplay()
     }
@@ -144,7 +146,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     // ---- state-card-alert: ha-entity-toggle while active, else the state (`.state`, 16 px after state-info) ----
 
-    private fun buildAlert(): (EntityState?) -> Unit {
+    /** [always]: `state-card-toggle`, the toggle whatever the state (it's `display` once unavailable, [typeOf]). */
+    private fun buildAlert(always: Boolean = false): (EntityState?) -> Unit {
         val info = StateInfo()
         val end = object : FrameLayout(ctx.context) {
             // ha-entity-toggle's touch target, a little larger than it ([SwitchTouchTarget]).
@@ -169,13 +172,13 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // ha-entity-toggle: switched at once, the alert's turn_on or turn_off (turn_off acknowledges it), and
             // back to the state's own after 2 s if no new state came meanwhile.
             toggle.setOn(turnOn)
-            ctx.callService("alert", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
+            ctx.callService(entityId.substringBefore('.'), if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
             postDelayed({ if (shown === s) toggle.setOn(isOn(s)) }, TOGGLE_RESYNC_MS)
         }
         return { s ->
             shown = s
             info.bind(s)
-            val active = s != null && HaStateActive.of(s)
+            val active = s != null && (always || HaStateActive.of(s))
             toggle.visibility = if (active) VISIBLE else GONE
             value.visibility = if (active) GONE else VISIBLE
             if (active) {
@@ -414,7 +417,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
         /**
          * HA's `stateCardType` for [entityId] in state [s], among the rows this view draws: an unavailable (or missing)
-         * entity's row is `display`; select, input_select, button, input_button, alert and event have their own.
+         * entity's row is `display`; select, input_select, button, input_button, alert and event have their own, and an automation its toggle.
          */
         fun typeOf(entityId: String, s: EntityState?): String {
             if (s == null || s.state == "unavailable") return "display"
@@ -423,6 +426,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
                 "button", "input_button" -> "button"
                 "alert" -> "alert"
                 "event" -> "event"
+                "automation" -> "toggle"
                 else -> "display"
             }
         }

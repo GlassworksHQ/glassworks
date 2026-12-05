@@ -38,7 +38,7 @@ class MoreInfoRouteTest {
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
         listOf("weather.home", "person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
-            "calendar.home", "group.all", "automation.night", "humidifier.bedroom", "date.day", "time.at",
+            "calendar.home", "group.all", "humidifier.bedroom", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
             // HA 2026.12's timer list.
             "timer_list.kitchen",
@@ -60,6 +60,12 @@ class MoreInfoRouteTest {
         web("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         // A custom more-info element.
         web("sensor.temp", "custom_ui_more_info" to "my-more-info")
+    }
+
+    @Test
+    fun anAutomationsDialogIsTheSheets() {
+        for (state in listOf("on", "off", "unavailable")) assertNull(state, MoreInfoRoute.handOff("automation.porch", EntityState("automation.porch", state, emptyMap())))
+        web("automation.porch", "custom_ui_more_info" to "my-more-info")
     }
 
     @Test

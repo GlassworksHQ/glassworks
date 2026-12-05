@@ -616,11 +616,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         /**
-         * more-info-automation (last triggered, Run actions) and more-info-humidifier (the target humidity dial) are
-         * HA's, which the route always hands off; the toggle is what the sheet draws where nothing routes (no HA page
-         * to hand off to, or Clarity's run), without a History button.
+         * more-info-humidifier (the target humidity dial) is HA's, which the route always hands off; the toggle is what
+         * the sheet draws where nothing routes (no HA page to hand off to, or Clarity's run), without a History button.
+         * An automation's dialog is [MoreInfoAutomationPresenter]'s.
          */
-        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("automation", "humidifier"), hasHistoryTab = false,
+        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("humidifier"), hasHistoryTab = false,
             build = { id, domain, _ -> buildToggle(id, domain) }) {
             override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)

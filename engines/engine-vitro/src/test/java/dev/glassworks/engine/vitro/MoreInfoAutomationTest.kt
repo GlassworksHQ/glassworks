@@ -1,0 +1,81 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.MoreInfoAutomationView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** More Info of an automation (`more-info-automation` under its `state-card-toggle` row). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoAutomationTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val calls = ArrayList<Pair<String, JSONObject?>>()
+    private val store = EntityStore()
+    private val now = 1_800_000_000_000L
+
+    private fun sheet(state: String, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+        store.putLocal(EntityState(ID, state, mapOf("friendly_name" to "Porch lights") + attrs))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { now },
+        )
+        val sheet = MoreInfoSheet(ctx) {}
+        activity.setContentView(sheet)
+        sheet.show(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return sheet
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun MoreInfoSheet.view() = all(this).filterIsInstance<MoreInfoAutomationView>().single()
+
+    @Test
+    fun runActionsSkipsTheConditionsAndTheToggleTurnsItOff() {
+        val two = EntityStore.formatHaIso((now - 7_200_000L) / 1000.0)
+        val s = sheet("on", "last_triggered" to two)
+        assertEquals("2 hours ago", s.view().lastTriggered)
+        assertTrue(all(s).filterIsInstance<TextView>().any { it.text.toString() == "Last triggered:" })
+        s.view().runButton.performClick()
+        all(s).filterIsInstance<HaSwitchView>().single().performClick()
+        assertEquals(listOf("automation.trigger", "automation.turn_off"), calls.map { it.first })
+        assertEquals(true, calls[0].second!!.getBoolean("skip_condition"))
+    }
+
+    @Test
+    fun neverTriggeredAndUnavailable() {
+        assertEquals("Never", sheet("on", "last_triggered" to null).view().lastTriggered)
+        val s = sheet("unavailable")
+        assertFalse(s.view().runButton.isEnabled)
+        assertTrue("the row reads the state", all(s).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Unavailable" })
+    }
+
+    private companion object {
+        const val ID = "automation.porch"
+    }
+}

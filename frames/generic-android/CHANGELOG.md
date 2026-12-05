@@ -63,6 +63,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
+  instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
 - **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
   waiting for Home Assistant's: the time left counting down, the hours, minutes and seconds to start it for, Start,
   Pause, Set, Cancel and Finish as the timer allows, and your presets. Editing the presets still opens Home

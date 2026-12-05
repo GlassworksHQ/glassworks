@@ -46,8 +46,8 @@ internal object MoreInfoRoute {
     fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
 
     /**
-     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Automation's and humidifier's
-     * are decided by their presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
+     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Humidifier's is decided by its
+     * presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
      * features.
      */
     internal val HA_DIALOGS = setOf(
