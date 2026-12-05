@@ -41,7 +41,7 @@ internal object MoreInfoWeatherPresenter : MoreInfoPresenter {
     override val domains = setOf("weather")
     override val padding = MoreInfoPadding.CONTENT
 
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap("weather", state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
