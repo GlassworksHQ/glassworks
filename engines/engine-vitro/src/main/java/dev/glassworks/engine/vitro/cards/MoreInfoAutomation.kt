@@ -55,7 +55,6 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
             ctx.callService("automation", "trigger", JSONObject().put("entity_id", entityId).put("skip_condition", true), null)
         }
     }
-    private val tick = Runnable { bindTime(ctx.store[entityId]) }
 
     init {
         orientation = VERTICAL
@@ -91,18 +90,11 @@ internal class MoreInfoAutomationView(private val ctx: VitroCardContext, private
         bindTime(s)
     }
 
+    /** `ha-relative-time` updates itself every minute; the sheet binds every 30 s ([MoreInfoSheet.TIME_REFRESH_MS]). */
     private fun bindTime(s: EntityState?) {
-        removeCallbacks(tick)
         val at = (s?.attributes?.get("last_triggered") as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }
         lastValue.text = if (at == null) HaText.ui("ui.components.relative_time.never")
         else HaFormat.capitalize(HaFormat.relativeTime((at * 1000).toLong(), ctx.now()))
-        // ha-relative-time updates itself every minute.
-        if (at != null && isAttachedToWindow) postDelayed(tick, 60_000L)
-    }
-
-    override fun onDetachedFromWindow() {
-        removeCallbacks(tick)
-        super.onDetachedFromWindow()
     }
 
     internal val runButton: HaButton get() = run
