@@ -472,28 +472,32 @@ class CoreParityTest {
 
     @Test
     fun mediaPlaybackFeatureDrivesThePlayer() {
-        // HA's default controls for a player that isn't assumed-state: power, previous, play/pause, next, each only when
-        // the player supports it (PAUSE, PREVIOUS_TRACK, NEXT_TRACK, TURN_ON, TURN_OFF, PLAY).
+        // PAUSE, PREVIOUS_TRACK, NEXT_TRACK, TURN_ON, TURN_OFF and PLAY. Three controls: none dropped however narrow.
         val features = 1 or 16 or 32 or 128 or 256 or 16384
         val store = EntityStore()
         store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to features)))
         val calls = ArrayList<Call>()
-        val t = tile(store, calls, "media_player.den", """{"type": "media-player-playback"}""")
+        val three = """{"type": "media-player-playback", "controls": ["media_previous_track", "media_play_pause", "media_next_track"]}"""
+        val t = tile(store, calls, "media_player.den", three)
         t.byDescription("Previous track").performClick()
         t.byDescription("Pause").performClick() // playing, and it can pause
         t.byDescription("Next track").performClick()
-        t.byDescription("Turn off").performClick() // the power button of a player that's on
-        assertEquals(listOf("media_previous_track", "media_pause", "media_next_track", "turn_off"), calls.map { it.service })
+        assertEquals(listOf("media_previous_track", "media_pause", "media_next_track"), calls.map { it.service })
         assertTrue(calls.all { it.domain == "media_player" && it.data?.optString("entity_id") == "media_player.den" })
 
-        // Off: play and the track buttons are disabled and send nothing; the power button turns it on.
+        // Off: play and the track buttons are disabled and send nothing.
         store.putLocal(EntityState("media_player.den", "off", mapOf("supported_features" to features)))
         ShadowLooper.idleMainLooper()
         val before = calls.size
         t.byDescription("Play").performClick()
         t.byDescription("Next track").performClick()
         assertEquals(before, calls.size)
-        t.byDescription("Turn on").performClick()
+
+        // HA's defaults (power, previous, play/pause, next), on a feature built with its card: narrow, so the track
+        // buttons go (see playbackDecidesNarrowOnceAtItsFirstRender). The power button turns the player on.
+        val defaults = tile(store, calls, "media_player.den", """{"type": "media-player-playback"}""")
+        assertEquals(listOf("Turn on", "Play"), playbackLabels(defaults).map { it.first })
+        defaults.byDescription("Turn on").performClick()
         assertEquals("media_player.turn_on media_player.den", calls.last().toString())
 
         // The card's own controls, those the player supports, and none it can't use with hide_disabled_controls.
@@ -511,6 +515,61 @@ class CoreParityTest {
             .single { it.tag?.toString()?.endsWith("media-player-playback") == true } as ViewGroup
         assertEquals(View.VISIBLE, bare.visibility)
         assertEquals(0, bare.childCount)
+    }
+
+    /** The playback feature's buttons, in order: each one's name and whether it's enabled. */
+    private fun playbackLabels(t: ViewGroup): List<Pair<String, Boolean>> {
+        val group = t.all().single { it.tag?.toString()?.endsWith("media-player-playback") == true } as ViewGroup
+        return (0 until group.childCount).map { group.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+            .map { it.contentDescription.toString() to it.isEnabled }
+    }
+
+    private fun layOut(v: View, width: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    @Test
+    fun playbackDecidesNarrowOnceAtItsFirstRender() {
+        // hui-media-player-playback-card-feature's `_measureCard` reads its width once, on its first render. Built with
+        // the card (before any layout, 0 px on the panel's GeckoView) it stays narrow: more than three buttons lose
+        // previous and next, however wide the card is laid out later.
+        val features = 152511
+        val store = EntityStore()
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to features)))
+        val built = tile(store, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+        layOut(built, 498 * 2)
+        store.putLocal(EntityState("media_player.den", "paused", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off" to true, "Play" to true), playbackLabels(built))
+
+        // A player that appears in a card already laid out: the width it has then, wide enough for all four.
+        val later = tile(store, ArrayList(), "media_player.kitchen", """{"type": "media-player-playback"}""")
+        layOut(later, 498 * 2)
+        store.putLocal(EntityState("media_player.kitchen", "paused", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off", "Previous track", "Play", "Next track"), playbackLabels(later).map { it.first })
+    }
+
+    @Test
+    fun playbackTransitionsEndAsAFreshBuild() {
+        // The device run's three playback transitions: updated in place, the feature shows what a card built straight
+        // into the new state shows (the buttons, their order and which are enabled).
+        val features = 152511
+        val playing = EntityState("media_player.den", "playing", mapOf("supported_features" to features, "volume_level" to 0.31))
+        val paused = EntityState("media_player.den", "paused", mapOf("supported_features" to features, "volume_level" to 0.31))
+        val unavailable = EntityState("media_player.den", "unavailable", mapOf("supported_features" to features))
+        for ((from, to) in listOf(playing to unavailable, playing to paused, unavailable to playing)) {
+            val store = EntityStore().also { it.putLocal(from) }
+            val updated = tile(store, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+            layOut(updated, 498 * 2)
+            store.putLocal(to)
+            ShadowLooper.idleMainLooper()
+            val fresh = tile(EntityStore().also { it.putLocal(to) }, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+            layOut(fresh, 498 * 2)
+            assertEquals("${from.state} -> ${to.state}", playbackLabels(fresh), playbackLabels(updated))
+            assertEquals("${from.state} -> ${to.state}", 2, playbackLabels(updated).size)
+        }
     }
 
     @Test

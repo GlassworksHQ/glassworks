@@ -811,12 +811,14 @@ private fun TileCardView.addExtraFeatures(
                 val hideDisabled = cfg?.optBoolean("hide_disabled_controls") == true
                 val group = ButtonGroup(ctx)
                 rootCol.addView(group, lp())
-                var bound: EntityState? = null
-                // `_measureCard`: narrow (under 200 px) or not, decided once, by the width the feature has when it first
-                // draws; HA doesn't measure again. Until then (no width yet), not narrow.
+                // `_measureCard`: narrow (under 200 px) or not, decided once, on the feature's first render (HA renders it
+                // once the entity is a media player), from the width its host has then; HA doesn't measure again. A
+                // feature built with the card renders before the view's first layout on the panel's GeckoView, where
+                // that width is 0, so it stays narrow (device parity, 2026-12-05); one that appears in a card already
+                // laid out (its player added later) measures the width it has. The feature's width is the column's
+                // less its two 12 px insets.
                 var narrowOnce: Boolean? = null
-                val bind: (EntityState?) -> Unit = { s ->
-                    bound = s
+                featureBinders += { s ->
                     val supported = s != null && s.domain == "media_player"
                     group.visibility = if (supported) VISIBLE else GONE
                     if (s != null && supported) {
@@ -824,7 +826,7 @@ private fun TileCardView.addExtraFeatures(
                             .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
                             .map { mediaPlaybackButton(s, it) }
                         if (hideDisabled) buttons = buttons.filter { !it.disabled }
-                        if (narrowOnce == null && group.width > 0) narrowOnce = group.width / ctx.dp < MEDIA_NARROW_WIDTH
+                        if (narrowOnce == null) narrowOnce = (rootCol.width - ctx.px(24f)) / ctx.dp < MEDIA_NARROW_WIDTH
                         val narrow = narrowOnce == true
                         if (narrow && buttons.size > 3) buttons = buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
                         group.bind(buttons.map { b ->
@@ -842,11 +844,6 @@ private fun TileCardView.addExtraFeatures(
                             }
                         })
                     }
-                }
-                featureBinders += bind
-                // Measured when the feature first has a width: bind the same state again after that layout.
-                group.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
-                    if (narrowOnce == null && r > l) ctx.main.post { bind(bound) }
                 }
             }
             "light-color-favorites" -> {
@@ -1107,262 +1104,3 @@ internal class TileFeatureViews(
     val selectBox: TextView?,
     val selectArrow: MdiIconView?,
 )
-
-/** Whether [s] has [bit] in `supported_features` (HA's `supportsFeature`). */
-private fun supports(s: EntityState?, bit: Int): Boolean =
-    ((s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
-
-/** One `ha-control-button` of a [ButtonGroup]: [key] names it, [onTap] runs unless it's [disabled]. */
-private class GroupButton(val key: String, val icon: String, val label: String, val disabled: Boolean, val onTap: () -> Unit)
-
-/**
- * HA's `ha-control-button-group` of `ha-control-button`s as the card features style them (`card-feature-styles.ts`):
- * the buttons side by side, each as wide as the others, 12 px apart, each a 12 px rounded box on `--disabled-color` at
- * 20% with its 20 px icon at 95% in `--primary-text-color`; a disabled one keeps the fill, its icon in
- * `--disabled-text-color`, and sends nothing.
- */
-private class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
-    private var keys: List<String>? = null
-    private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
-    private var current: List<GroupButton> = emptyList()
-
-    init {
-        orientation = HORIZONTAL
-    }
-
-    fun bind(buttons: List<GroupButton>) {
-        current = buttons
-        val k = buttons.map { it.key }
-        if (k != keys) {
-            keys = k
-            removeAllViews()
-            views.clear()
-            buttons.forEachIndexed { i, _ ->
-                val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
-                val box = FrameLayout(ctx.context).apply {
-                    background = featureFill(ctx)
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-                    isFocusable = true
-                    // ha-control-button: a `<button>` named by its label.
-                    VitroAccess.role(this, A11yRole.BUTTON)
-                    addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-                    setOnClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
-                }
-                addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
-                views += box to icon
-            }
-        }
-        buttons.forEachIndexed { i, b ->
-            val (box, icon) = views[i]
-            box.contentDescription = b.label
-            box.isEnabled = !b.disabled
-            box.isClickable = !b.disabled
-            icon.setIcon(b.icon, if (b.disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
-        }
-    }
-}
-
-/** `CoverEntityFeature.SET_POSITION`, `ClimateEntityFeature` and `MediaPlayerEntityFeature` bits the features read. */
-private const val COVER_SET_POSITION = 4
-private const val CLIMATE_TARGET_TEMPERATURE = 1
-private const val CLIMATE_TARGET_TEMPERATURE_RANGE = 2
-private const val MEDIA_PAUSE = 1
-private const val MEDIA_VOLUME_SET = 4
-private const val MEDIA_VOLUME_MUTE = 8
-private const val MEDIA_PREVIOUS_TRACK = 16
-private const val MEDIA_NEXT_TRACK = 32
-private const val MEDIA_TURN_ON = 128
-private const val MEDIA_TURN_OFF = 256
-private const val MEDIA_VOLUME_STEP = 1024
-private const val MEDIA_STOP = 4096
-private const val MEDIA_PLAY = 16384
-private const val MEDIA_SHUFFLE_SET = 32768
-private const val MEDIA_REPEAT_SET = 262144
-
-/** The target-temperature feature's debounce (`debounce(…, 1000)`). */
-private const val TARGET_TEMPERATURE_DEBOUNCE_MS = 1000L
-
-/** The playback feature drops previous and next under this width (CSS px), with more than three buttons. */
-private const val MEDIA_NARROW_WIDTH = 200f
-
-/** HA's `MEDIA_PLAYER_PLAYBACK_CONTROLS_FEATURES` (`media-player-playback-controls.ts`): a control needs any of these. */
-private val MEDIA_CONTROL_FEATURES = linkedMapOf(
-    "turn_on" to listOf(MEDIA_TURN_ON),
-    "turn_off" to listOf(MEDIA_TURN_OFF),
-    "power" to listOf(MEDIA_TURN_ON, MEDIA_TURN_OFF),
-    "media_play" to listOf(MEDIA_PLAY),
-    "media_pause" to listOf(MEDIA_PAUSE),
-    "media_play_pause" to listOf(MEDIA_PLAY, MEDIA_PAUSE),
-    "media_stop" to listOf(MEDIA_STOP),
-    "media_previous_track" to listOf(MEDIA_PREVIOUS_TRACK),
-    "media_next_track" to listOf(MEDIA_NEXT_TRACK),
-    "volume_down" to listOf(MEDIA_VOLUME_STEP),
-    "volume_up" to listOf(MEDIA_VOLUME_STEP),
-    "volume_mute" to listOf(MEDIA_VOLUME_MUTE),
-    "shuffle" to listOf(MEDIA_SHUFFLE_SET),
-    "repeat" to listOf(MEDIA_REPEAT_SET),
-)
-
-/** HA's `getDefaultMediaPlayerControls`: an assumed-state player gets separate on, off, play and pause. */
-private fun defaultMediaControls(s: EntityState): List<String> =
-    if (s.attributes["assumed_state"] == true) {
-        listOf("turn_on", "turn_off", "media_previous_track", "media_play", "media_pause", "media_next_track")
-    } else {
-        listOf("power", "media_previous_track", "media_play_pause", "media_next_track")
-    }
-
-/** A playback button: [key] is the service it calls (HA's `action`), which also names it. */
-private class MediaButton(val key: String, val icon: String, val disabled: Boolean)
-
-/** HA's `MEDIA_PLAYER_PLAYBACK_CONTROLS_BUTTONS`: the button [control] is for [s] now. */
-private fun mediaPlaybackButton(s: EntityState, control: String): MediaButton {
-    val active = HaStateActive.of(s)
-    val assumed = s.attributes["assumed_state"] == true
-    val playing = s.state == "playing"
-    // `hasMediaContext`: track controls only while there's something to play.
-    val context = playing || s.state == "paused" || assumed
-    return when (control) {
-        "turn_on" -> MediaButton("turn_on", "mdi:power-on", s.state == "unavailable" || (active && !assumed))
-        "turn_off" -> MediaButton("turn_off", "mdi:power-off", !active && !assumed)
-        "power" -> MediaButton(if (active) "turn_off" else "turn_on", "mdi:power-standby",
-            s.state == "unavailable" || !supports(s, if (active) MEDIA_TURN_OFF else MEDIA_TURN_ON))
-        "media_play" -> MediaButton("media_play", "mdi:play", !assumed && (!active || playing))
-        "media_pause" -> MediaButton("media_pause", "mdi:pause", !playing && !assumed)
-        "media_play_pause" -> {
-            val canPause = supports(s, MEDIA_PAUSE)
-            when {
-                !playing -> MediaButton("media_play", "mdi:play", !active)
-                canPause -> MediaButton("media_pause", "mdi:pause", !active)
-                else -> MediaButton("media_stop", "mdi:stop", !active)
-            }
-        }
-        "media_stop" -> MediaButton("media_stop", "mdi:stop", !context)
-        "media_previous_track" -> MediaButton("media_previous_track", "mdi:skip-previous", !context)
-        "media_next_track" -> MediaButton("media_next_track", "mdi:skip-next", !context)
-        "volume_down" -> MediaButton("volume_down", "mdi:volume-minus", !active)
-        "volume_up" -> MediaButton("volume_up", "mdi:volume-plus", !active)
-        "volume_mute" -> MediaButton("volume_mute", if (s.attributes["is_volume_muted"] == true) "mdi:volume-off" else "mdi:volume-high", !active)
-        "shuffle" -> MediaButton("shuffle", if (s.attributes["shuffle"] == true) "mdi:shuffle" else "mdi:shuffle-disabled", !context)
-        else -> MediaButton("repeat", when (s.attributes["repeat"]) {
-            "all" -> "mdi:repeat"
-            "one" -> "mdi:repeat-once"
-            else -> "mdi:repeat-off"
-        }, !context)
-    }
-}
-
-/** `ui.card.media_player.<action>`, the name HA gives a playback button. */
-private fun mediaControlLabel(action: String): String = when (action) {
-    "turn_on" -> HaText.ui("ui.card.media_player.turn_on")
-    "turn_off" -> HaText.ui("ui.card.media_player.turn_off")
-    "media_play" -> HaText.ui("ui.card.media_player.media_play")
-    "media_pause" -> HaText.ui("ui.card.media_player.media_pause")
-    "media_stop" -> HaText.ui("ui.card.media_player.media_stop")
-    "media_previous_track" -> HaText.ui("ui.card.media_player.media_previous_track")
-    "media_next_track" -> HaText.ui("ui.card.media_player.media_next_track")
-    "volume_down" -> HaText.ui("ui.card.media_player.volume_down")
-    "volume_up" -> HaText.ui("ui.card.media_player.volume_up")
-    "volume_mute" -> HaText.ui("ui.card.media_player.volume_mute")
-    "shuffle" -> HaText.ui("ui.card.media_player.shuffle")
-    else -> HaText.ui("ui.card.media_player.repeat")
-}
-
-/** `VacuumEntityFeature` bits the commands read. */
-private const val VACUUM_PAUSE = 4
-private const val VACUUM_STOP = 8
-private const val VACUUM_RETURN_HOME = 16
-private const val VACUUM_LOCATE = 512
-private const val VACUUM_CLEAN_SPOT = 1024
-private const val VACUUM_STATE = 4096
-private const val VACUUM_START = 8192
-
-/** HA's `VACUUM_COMMANDS_FEATURES`: each command, in HA's order, and the features any of which it needs. */
-private val VACUUM_COMMAND_FEATURES = linkedMapOf(
-    "start_pause" to listOf(VACUUM_PAUSE, VACUUM_START),
-    "stop" to listOf(VACUUM_STOP),
-    "clean_spot" to listOf(VACUUM_CLEAN_SPOT),
-    "locate" to listOf(VACUUM_LOCATE),
-    "return_home" to listOf(VACUUM_RETURN_HOME),
-)
-
-/** HA's `VACUUM_DEFAULT_COMMANDS`. */
-private val VACUUM_DEFAULT_COMMANDS = listOf("start_pause", "stop", "return_home")
-
-private class VacuumButton(val icon: String, val label: String, val service: String, val disabled: Boolean)
-
-/** HA's `VACUUM_COMMANDS_BUTTONS`: what [command]'s button is for [s] now. */
-private fun vacuumButton(s: EntityState, command: String): VacuumButton {
-    val cleaning = s.state == "cleaning" || s.state == "on"
-    return when (command) {
-        "start_pause" -> when {
-            // `start_pause`, for an old vacuum with neither STATE nor START.
-            !supports(s, VACUUM_STATE) && !supports(s, VACUUM_START) && supports(s, VACUUM_PAUSE) ->
-                VacuumButton("mdi:play-pause", HaText.ui("ui.dialogs.more_info_control.vacuum.start_pause"), "start_pause", false)
-            cleaning && supports(s, VACUUM_PAUSE) ->
-                VacuumButton("mdi:pause", HaText.ui("ui.dialogs.more_info_control.vacuum.pause"), "pause", false)
-            // `canStart`.
-            else -> VacuumButton("mdi:play", HaText.ui("ui.dialogs.more_info_control.vacuum.start"), "start", s.state == "unavailable" || cleaning)
-        }
-        "stop" -> VacuumButton("mdi:stop", HaText.ui("ui.dialogs.more_info_control.vacuum.stop"), "stop", s.state in setOf("docked", "off", "idle"))
-        "clean_spot" -> VacuumButton("mdi:target-variant", HaText.ui("ui.dialogs.more_info_control.vacuum.clean_spot"), "clean_spot", false)
-        "locate" -> VacuumButton("mdi:map-marker", HaText.ui("ui.dialogs.more_info_control.vacuum.locate"), "locate", false)
-        // `canReturnHome`.
-        else -> VacuumButton("mdi:home-import-outline", HaText.ui("ui.dialogs.more_info_control.vacuum.return_home"), "return_to_base",
-            s.state == "unavailable" || s.state == "returning")
-    }
-}
-
-/** HA's `HVAC_MODES`, the order `compareClimateHvacModes` sorts by. */
-private val HVAC_MODE_ORDER = listOf("auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off")
-
-/**
- * The climate-hvac-modes feature's options: the climate's `hvac_modes` sorted by [HVAC_MODE_ORDER] then reversed, or
- * HA's `filterModes`: the card's [configured] modes the climate has, in the card's order.
- */
-private fun hvacModeOptions(s: EntityState, configured: List<String>?): List<String> {
-    val supported = (s.attributes["hvac_modes"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-    val ordered = supported.sortedBy { HVAC_MODE_ORDER.indexOf(it) }.reversed()
-    return configured?.filter { it in ordered } ?: ordered
-}
-
-/** HA's `climateHvacModeIcon` (`data/climate.ts`). */
-private fun hvacModeIcon(mode: String): String = when (mode) {
-    "cool" -> "mdi:snowflake"
-    "dry" -> "mdi:water-percent"
-    "fan_only" -> "mdi:fan"
-    "auto" -> "mdi:thermostat-auto"
-    "heat" -> "mdi:fire"
-    "off" -> "mdi:power"
-    "heat_cool" -> "mdi:sun-snowflake-variant"
-    else -> "mdi:thermostat"
-}
-
-/**
- * The cover-position feature's color without a card `color`: `stateColorCss(stateObj)` under
- * `--state-cover-inactive-color: stateColorCss(stateObj, "open")`, so a closed cover takes its open color unless the
- * theme colors the closed state itself.
- */
-private fun TileCardView.coverPositionColor(s: EntityState): Int {
-    val open = HaStateColor.of(cardContext, s, "open") ?: cardContext.theme.activeColor("cover")
-    if (s.state == "unavailable" || HaStateActive.of(s)) return HaStateColor.of(cardContext, s) ?: open
-    val key = s.state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
-    s.deviceClass?.let { dc -> HaStateColor.property(cardContext, "state-cover-$dc-$key-color")?.let { return it } }
-    return HaStateColor.property(cardContext, "state-cover-$key-color") ?: open
-}
-
-/**
- * hui-card-features' `color`, which some features use instead of `--feature-color`: the tile's `color`
- * (`computeCssColor`), or the template card's rendered one; null without one.
- */
-private fun TileCardView.featureCssColor(): Int? = when {
-    config.type == MUSHROOM_TEMPLATE -> templateTileColor
-    isTile -> config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
-    else -> null
-}
-
-/**
- * The value text of an `ha-control-number-buttons` as HA paints it: `.value::before`, the 20% `--disabled-color` fill,
- * is positioned, so it paints over the value's text (not over the − and +, which sit outside `.value`): [fg] with
- * that fill on top.
- */
-private fun underNumberFill(ctx: VitroCardContext, fg: Int): Int = HaMotion.lerpColor(fg, disabledColor(ctx), 0.2f)
