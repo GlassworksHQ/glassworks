@@ -4,15 +4,17 @@
 Usage: python3 tools/check-repo-rules.py
 Checks invariants converted from unstructured agent prose into executable CI gates:
   1. No vendor firmware or binary blobs tracked in git (outside the small open-source allowlist).
-  2. No bashisms ([[, declare, local -a, function foo, source) in on-device mksh root/agent scripts.
+  2. No bashisms ([[, declare, local -a, function foo, source) or POSIX bracket classes ([[:space:]]) in on-device mksh root/agent scripts.
   3. Brand SVGs in Markdown are paired (-on-dark.svg and -on-light.svg) and no shields.io status/license badges.
   4. Research notes under docs/research/ and frames/<id>/research/ are indexed in their README.
   5. User-facing docs stay free of bare PR numbers (#123) and dated lab timestamps (measured YYYY-MM-DD).
   6. Kotlin tests locate source-tree files via RepoFiles rather than hardcoded relative or S1 paths.
   7. Kiln's Next.js API routes do not stream large binary files (downloads go through Refract).
+  8. Agent instruction files stay within byte budgets and CLAUDE.md files stay symlinks to AGENTS.md.
 
 Exits 1 and lists each violation. Changes nothing.
 """
+import os
 import re
 import subprocess
 import sys
@@ -59,6 +61,9 @@ ALLOWED_HARDCODED_TEST_PATHS = {
 HOST_SCRIPT_MARKERS = ('test', 'build-', 'bundle', 'patch-', 'bootwriter-files')
 
 BASHISM_RE = re.compile(r'(^|[;&|\s])(\[\[|declare\s|local\s+-[aA]|function\s+[A-Za-z_]\w*\s*\(?|source\s+)')
+MKSH_BRACKET_CLASS_RE = re.compile(r'\[\[:[a-z]+:\]\]')
+ROOT_AGENTS_MAX_BYTES = 3500
+AREA_AGENTS_MAX_BYTES = 2500
 BRAND_DARK_RE = re.compile(r'brand/([A-Za-z0-9._-]+)-on-dark\.svg')
 BRAND_LIGHT_RE = re.compile(r'brand/([A-Za-z0-9._-]+)-on-light\.svg')
 SHIELDS_IMG_RE = re.compile(r'img\.shields\.io', re.I)
@@ -99,11 +104,13 @@ def check_mksh_scripts(root: Path, files: list[str]) -> list[str]:
         if not lines or 'bash' in lines[0]:
             continue
         for i, raw in enumerate(lines, 1):
-            code = raw.split('#', 1)[0].strip()
+            code = re.sub(r'(^|\s)#.*$', '', raw).strip()
             if not code:
                 continue
             if BASHISM_RE.search(code):
                 bad.append(f'mksh: {f}:{i}: bashism in on-device script: {code[:100]}')
+            if MKSH_BRACKET_CLASS_RE.search(code):
+                bad.append(f'mksh: {f}:{i}: POSIX bracket class (not portable across mksh builds): {code[:100]}')
     return bad
 
 
@@ -204,6 +211,29 @@ def check_kiln_api_no_binary_proxy(root: Path, files: list[str]) -> list[str]:
     return bad
 
 
+def check_agent_docs(root: Path, files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        name = Path(f).name
+        p = root / f
+        if name == 'AGENTS.md' and p.is_file():
+            size = p.stat().st_size
+            limit = ROOT_AGENTS_MAX_BYTES if f == 'AGENTS.md' else AREA_AGENTS_MAX_BYTES
+            if size > limit:
+                bad.append(
+                    f'agent-docs: {f} is {size} bytes (limit {limit}): enforce rules via tests/lints instead of adding prose'
+                )
+        elif name == 'CLAUDE.md' and (p.is_symlink() or p.is_file()):
+            if p.is_symlink():
+                if os.readlink(p) != 'AGENTS.md':
+                    bad.append(f'agent-docs: {f}: symlink must point to AGENTS.md, got {os.readlink(p)!r}')
+            else:
+                text = p.read_text(encoding='utf-8', errors='ignore').strip()
+                if os.name != 'nt' or text != 'AGENTS.md':
+                    bad.append(f'agent-docs: {f}: must be a symlink to AGENTS.md, not a separate file')
+    return bad
+
+
 def run_all(root: Path = ROOT) -> list[str]:
     files = tracked_files(root)
     violations: list[str] = []
@@ -214,6 +244,7 @@ def run_all(root: Path = ROOT) -> list[str]:
     violations.extend(check_user_docs_voice(root))
     violations.extend(check_kotlin_test_paths(root, files))
     violations.extend(check_kiln_api_no_binary_proxy(root, files))
+    violations.extend(check_agent_docs(root, files))
     return violations
 
 

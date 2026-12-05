@@ -29,9 +29,28 @@ class CheckRepoRulesTest(unittest.TestCase):
             root = Path(td)
             p = root / 'frame-agent/bad.sh'
             p.parent.mkdir(parents=True)
-            p.write_text('#!/system/bin/sh\n# [[ fine in comment ]]\nif [[ -n "$x" ]]; then\n  declare -a arr\nfi\n')
+            p.write_text(
+                '#!/system/bin/sh\n'
+                '# [[ fine in comment ]] [[:space:]]\n'
+                'if [[ -n "$x" ]]; then\n'
+                '  declare -a arr\n'
+                '  x=${x#[[:space:]]}\n'
+                'fi\n'
+            )
             hits = MOD.check_mksh_scripts(root, ['frame-agent/bad.sh'])
-            self.assertEqual(len(hits), 2)
+            self.assertEqual(len(hits), 3)
+            self.assertTrue(any('POSIX bracket class' in h for h in hits))
+
+    def test_catches_oversized_agent_docs_and_non_symlink_claude_md(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'AGENTS.md').write_text('x' * (MOD.ROOT_AGENTS_MAX_BYTES + 1))
+            area = root / 'kiln/AGENTS.md'
+            area.parent.mkdir(parents=True)
+            area.write_text('x' * (MOD.AREA_AGENTS_MAX_BYTES + 1))
+            (root / 'CLAUDE.md').write_text('# copy instead of symlink\n')
+            hits = MOD.check_agent_docs(root, ['AGENTS.md', 'kiln/AGENTS.md', 'CLAUDE.md'])
+            self.assertEqual(len(hits), 3)
 
     def test_catches_unpaired_brand_images_and_shields(self):
         with tempfile.TemporaryDirectory() as td:
