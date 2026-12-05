@@ -135,7 +135,6 @@ class HaReleaseTableTest {
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
             "dev/glassworks/engine/vitro/ui/VitroViewRouting.kt" to "the view cache's theme key (no gate: a new release resolves the theme again)",
             "dev/glassworks/engine/vitro/cards/MoreInfoUpdate.kt" to "RELEASE_NOTES_LANGUAGE, sent only to an HA known to have it",
-            "dev/glassworks/engine/vitro/ui/VitroView.kt" to "a cover's More Info route: the version goes to MoreInfoRoute (COVER_MORE_INFO)",
         )
     }
 }

@@ -20,8 +20,7 @@ import org.robolectric.annotation.Config
 class MoreInfoRouteTest {
     private fun s(id: String, vararg attrs: Pair<String, Any?>) = EntityState(id, "on", attrs.toMap())
 
-    // HA 2026.11: the release whose cover dialog the sheet draws (2026.12 redrew it).
-    private fun native(id: String, vararg attrs: Pair<String, Any?>) = assertNull(id, MoreInfoRoute.handOff(id, s(id, *attrs), "2026.11.3"))
+    private fun native(id: String, vararg attrs: Pair<String, Any?>) = assertNull(id, MoreInfoRoute.handOff(id, s(id, *attrs)))
     private fun web(id: String, vararg attrs: Pair<String, Any?>) = assertNotNull(id, MoreInfoRoute.handOff(id, s(id, *attrs)))
 
     @Test
@@ -64,14 +63,21 @@ class MoreInfoRouteTest {
     }
 
     @Test
-    fun theCoverDialogFollowsTheReleaseHaRuns() {
-        val blind = s("cover.blind", "supported_features" to 15)
-        // Before 2026.12: the sheet's cover dialog is HA's.
-        assertNull(MoreInfoRoute.handOff("cover.blind", blind, "2026.11.3"))
-        // HA 2026.12 (its betas too) redrew it, and an unknown release counts as the newest.
-        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, "2026.12.0b2"))
-        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, "2027.1.0"))
-        assertNotNull(MoreInfoRoute.handOff("cover.blind", blind, null))
+    fun aCoversDialogIsTheSheetsInEveryRelease() {
+        // HA 2026.12's redrawn cover dialog is the sheet's own (MoreInfoCoverView), and the one before it too: no
+        // feature, device class or state hands a cover to HA's frontend.
+        for (features in listOf(3, 11, 15, 240, 255, 4)) {
+            for (deviceClass in listOf(null, "shade", "blind", "curtain", "garage", "gate", "awning", "shutter", "door", "window")) {
+                for (state in listOf("open", "closed", "opening", "closing", "unavailable", "unknown")) {
+                    val cover = EntityState("cover.c", state, mapOf("supported_features" to features, "device_class" to deviceClass, "current_position" to 40))
+                    assertNull("$features $deviceClass $state", MoreInfoRoute.handOff("cover.c", cover))
+                }
+            }
+        }
+        assertNull(MoreInfoRoute.handOff("cover.c", null))
+        // What still goes to HA for every domain does for a cover too: its group members, a custom element.
+        web("cover.all", "entity_id" to listOf("cover.a", "cover.b"))
+        web("cover.c", "custom_ui_more_info" to "my-more-info")
     }
 
     @Test
@@ -79,8 +85,7 @@ class MoreInfoRouteTest {
         // HA 2026.12's secondary Stop is drawn by the sheet itself (MediaControlCardView.secondaryStop), so a playing
         // player with Stop never leaves for HA's web dialog. PAUSE 1, STOP 4096, PLAY 16384.
         val playing = EntityState("media_player.tv", "playing", mapOf("supported_features" to (1 or 4096 or 16384)))
-        assertNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.11.3"))
-        assertNull(MoreInfoRoute.handOff("media_player.tv", playing, "2026.12.0"))
+        assertNull(MoreInfoRoute.handOff("media_player.tv", playing))
     }
 
     @Test

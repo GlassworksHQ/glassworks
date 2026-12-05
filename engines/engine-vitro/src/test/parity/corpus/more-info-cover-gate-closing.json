@@ -1,0 +1,55 @@
+{
+ "title": "HA 2026.12: More Info of a sliding gate closing at 70%: the gate over the grass, the moving hint, Close disabled while it closes, and the favorite positions from its registry options",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.driveway_gate"
+ },
+ "more_info": "cover.driveway_gate",
+ "expect": {
+  "cover.driveway_gate": "closing"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.driveway_gate": {
+    "state": "closing",
+    "last_changed": -600,
+    "attributes": {
+     "device_class": "gate",
+     "current_position": 70,
+     "supported_features": 15,
+     "friendly_name": "Driveway Gate"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.driveway_gate",
+    "pl": "zha",
+    "di": "dev-driveway-gate",
+    "en": "Gate",
+    "np": "device",
+    "op": {
+     "cover": {
+      "favorite_positions": [
+       10,
+       50,
+       90
+      ]
+     }
+    }
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-driveway-gate",
+    "name": "Driveway"
+   }
+  ]
+ }
+}
