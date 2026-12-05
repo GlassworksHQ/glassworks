@@ -277,7 +277,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         }
 
         private fun drawScrims(c: Canvas, w: Float, h: Float, alpha: Float, top: Boolean) {
-            val g = look.ground
+            // Over a picture with black bars, the shade is dark in every theme, so the bars and the shade meet cleanly.
+            val g = look.shade
             fun shade(a: Float) = VideoLook.withAlpha(g, a * alpha)
             if (top) {
                 val th = dp(210f)
@@ -298,7 +299,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val rise = (1f - a) * -dp(8f)
             c.save(); c.translate(0f, rise)
             val gutter = dp(24f)
-            val chipBottom = drawChip(c, item.source, gutter, dp(20f), a, s.live)
+            val chipBottom = drawChip(c, item.source, gutter, dp(20f), a, live = false) // the dock says Live
             val closeR = dp(28f)
             val cx = w - gutter - closeR
             val cy = dp(20f) + closeR
@@ -308,14 +309,14 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val maxW = cx - closeR - dp(16f) - gutter
             var y = chipBottom + dp(12f)
             if (item.title.isNotEmpty()) {
-                text.set(textPaint(26f, 300, alpha(look.ink, a))); text.letterSpacing = -0.02f
+                text.set(textPaint(26f, 300, alpha(look.overInk, a))); text.letterSpacing = -0.02f
                 y += -text.ascent()
                 c.drawText(ellipsize(item.title, maxW), gutter, y, text)
                 y += text.descent()
                 text.letterSpacing = 0f
             }
             if (item.subtitle.isNotEmpty()) {
-                text.set(textPaint(14f, 400, alpha(look.mu2, a)))
+                text.set(textPaint(14f, 400, alpha(look.overMu, a)))
                 y += dp(5f) - text.ascent()
                 c.drawText(ellipsize(item.subtitle, maxW), gutter, y, text)
             }
@@ -486,24 +487,24 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             var y = if (tall) v.bottom + dp(30f) else h - dp(170f)
             drawChip(c, item.source, gutter, y, a, s.live); y += dp(32f) + dp(14f)
             if (item.title.isNotEmpty()) {
-                text.set(textPaint(28f, 300, alpha(look.ink, a))); text.letterSpacing = -0.02f
+                text.set(textPaint(28f, 300, alpha(look.overInk, a))); text.letterSpacing = -0.02f
                 y += -text.ascent(); c.drawText(ellipsize(item.title, w - gutter * 2), gutter, y, text); y += text.descent(); text.letterSpacing = 0f
             }
             if (item.subtitle.isNotEmpty()) {
-                text.set(textPaint(15f, 400, alpha(look.mu, a)))
+                text.set(textPaint(15f, 400, alpha(look.overMu, a)))
                 y += dp(4f) - text.ascent(); c.drawText(ellipsize(item.subtitle, w - gutter * 2), gutter, y, text); y += text.descent()
             }
             if (!s.live && s.durationMs > 0) {
                 y += dp(18f)
                 val pos = hub.controls?.positionMs() ?: 0
                 drawRail(c, s, gutter, w - gutter, y, pos, a, null, dp(4f), dp(4f), thumb = false)
-                text.set(textPaint(13f, 500, alpha(look.mu, a))); text.fontFeatureSettings = "tnum"
+                text.set(textPaint(13f, 500, alpha(look.overMu, a))); text.fontFeatureSettings = "tnum"
                 y += dp(10f) - text.ascent()
                 c.drawText(time(pos), gutter, y, text)
                 val rest = "−" + time(max(0, s.durationMs - pos))
                 c.drawText(rest, w - gutter - text.measureText(rest), y, text); text.fontFeatureSettings = null
             }
-            text.set(textPaint(13f, 400, alpha(look.fa, a)))
+            text.set(textPaint(13f, 400, alpha(look.overFa, a)))
             y += dp(16f) - text.ascent()
             c.drawText(STOP_ELSEWHERE, gutter, y, text)
         }

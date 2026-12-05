@@ -25,6 +25,15 @@ class VideoLook(val palette: Themes.Palette) {
     val mu2 = Themes.mix(ink, ground, 0.18f)
     val fa = Themes.mix(ink, ground, 0.58f)
 
+    /**
+     * The shade over the picture (the scrims) and the text on it. The bars beside the picture are black, so the shade is
+     * the theme's ground when that is dark and near-black when it is light, and the text on it is always light.
+     */
+    val shade = if (light) Themes.INK_DARK else ground
+    val overInk = if (light) Themes.INK_LIGHT else ink
+    val overMu = Themes.mix(overInk, shade, 0.18f)
+    val overFa = Themes.mix(overInk, shade, 0.5f)
+
     /** The glass the dock, chips, buttons, toast, popovers and the card are made of: solid, no blur. */
     private val glassSolid = if (light) Color.rgb(251, 251, 252) else Color.rgb(15, 16, 21)
     val glass = withAlpha(glassSolid, if (light) 0.86f else 0.80f)
