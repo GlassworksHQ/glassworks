@@ -1,6 +1,6 @@
 ---
 topic: panes
-evidence: verified
+evidence: read
 ---
 
 # AirPlay 2 audio: can Glassworks be a multi-room AirPlay 2 speaker without FairPlay code or GPL?
@@ -65,37 +65,37 @@ already do. The generic app keeps AirPlay 1.
 
 ## What an AirPlay 2 audio receiver implements
 
-Order as observed from iOS (read: emanuelecozzi.net's AirPlay 2 internals; verified against
+Order as observed from iOS (read: emanuelecozzi.net's AirPlay 2 internals, checked against
 shairport-sync's RTSP dispatch and goplay2's `handlers/`).
 
 | Step | What happens | Evidence |
 |---|---|---|
-| Discovery | Advertise `_airplay._tcp` (AirPlay 2) and `_raop._tcp`. TXT carries a made-up `deviceid`, a 64-bit `features` mask, `flags`, `srcvers` ≥ 366 (below that, iOS uses neither PTP nor buffered audio), `pi`/`pk` (pairing id and Ed25519 key), and the group fields `gid`, `gcgl`, `igl` | verified: shairport-sync `shairport.c:1993-2040`; read: owntone `airplay.c:455` |
-| `GET /info` | A bplist with features, device id, `pi`, `pk`, model, `audioLatencies`, status flags | verified: shairport-sync `rtsp.c` |
-| `POST /pair-setup` | Transient HAP pairing (feature bit 48): SRP-6a, 3072-bit RFC 5054 group, SHA-512, user `Pair-Setup`, PIN `3939`, M1–M4 only. Keys from HKDF-SHA-512 over the SRP key, salt `Control-Salt`, info `Control-Read/Write-Encryption-Key` | verified: pair_ap `pair_homekit.c:52,97-118`; pyatv `server_auth.py` |
+| Discovery | Advertise `_airplay._tcp` (AirPlay 2) and `_raop._tcp`. TXT carries a made-up `deviceid`, a 64-bit `features` mask, `flags`, `srcvers` ≥ 366 (below that, iOS uses neither PTP nor buffered audio), `pi`/`pk` (pairing id and Ed25519 key), and the group fields `gid`, `gcgl`, `igl` | read: shairport-sync `shairport.c:1993-2040`; read: owntone `airplay.c:455` |
+| `GET /info` | A bplist with features, device id, `pi`, `pk`, model, `audioLatencies`, status flags | read: shairport-sync `rtsp.c` |
+| `POST /pair-setup` | Transient HAP pairing (feature bit 48): SRP-6a, 3072-bit RFC 5054 group, SHA-512, user `Pair-Setup`, PIN `3939`, M1–M4 only. Keys from HKDF-SHA-512 over the SRP key, salt `Control-Salt`, info `Control-Read/Write-Encryption-Key` | read: pair_ap `pair_homekit.c:52,97-118`; pyatv `server_auth.py` |
 | Encrypted RTSP | From here on, frames of up to 1024 bytes: 2-byte little-endian length (the AAD), ChaCha20-Poly1305 ciphertext, 16-byte tag; nonce = 4 zero bytes + 64-bit little-endian counter | read: pyatv `hap_session.py`, pair_ap |
-| `POST /fp-setup` ×2 | Only when feature bit 14 is advertised. See [the fp-setup handshake](#the-fp-setup-handshake) | verified: shairport-sync `rtsp.c:1895-1998` |
-| SETUP, phase 1 | Request has `timingProtocol: PTP`, `timingPeerInfo`, `groupUUID`. We open a TCP event port and reply `{eventPort, timingPort: 0, timingPeerInfo}` | verified: shairport-sync `rtsp.c:2613`, goplay2 `setup.go` |
-| SETUP, phase 2 | `streams`: type 103 = buffered (TCP), type 96 = realtime (UDP). Carries `shk` (32-byte audio key), `ct` (2 = ALAC, 4 = AAC, …), `audioFormat`, `spf` | verified: shairport-sync `rtsp.c:2759` |
-| RECORD, `SETPEERS(X)` | The group's addresses: the PTP peers to listen to | verified: shairport-sync `rtsp.c` |
-| `SETRATEANCHORTIME` | "RTP frame `rtpTime` plays at PTP time T on clock `networkTimeTimelineID`"; `rate` 0/1 = pause/play | verified: shairport-sync `rtsp.c:1505-1522` |
-| While playing | `/feedback` every ~2 s, volume via `SET_PARAMETER`, metadata via `/command` (bit 50), `FLUSHBUFFERED` on seek, TEARDOWN with or without `streams` | verified: shairport-sync `rtsp.c` |
+| `POST /fp-setup` ×2 | Only when feature bit 14 is advertised. See [the fp-setup handshake](#the-fp-setup-handshake) | read: shairport-sync `rtsp.c:1895-1998` |
+| SETUP, phase 1 | Request has `timingProtocol: PTP`, `timingPeerInfo`, `groupUUID`. We open a TCP event port and reply `{eventPort, timingPort: 0, timingPeerInfo}` | read: shairport-sync `rtsp.c:2613`, goplay2 `setup.go` |
+| SETUP, phase 2 | `streams`: type 103 = buffered (TCP), type 96 = realtime (UDP). Carries `shk` (32-byte audio key), `ct` (2 = ALAC, 4 = AAC, …), `audioFormat`, `spf` | read: shairport-sync `rtsp.c:2759` |
+| RECORD, `SETPEERS(X)` | The group's addresses: the PTP peers to listen to | read: shairport-sync `rtsp.c` |
+| `SETRATEANCHORTIME` | "RTP frame `rtpTime` plays at PTP time T on clock `networkTimeTimelineID`"; `rate` 0/1 = pause/play | read: shairport-sync `rtsp.c:1505-1522` |
+| While playing | `/feedback` every ~2 s, volume via `SET_PARAMETER`, metadata via `/command` (bit 50), `FLUSHBUFFERED` on seek, TEARDOWN with or without `streams` | read: shairport-sync `rtsp.c` |
 
 **Feature bits.** shairport-sync advertises `0x1C340401C4A00`: bits 9 (audio), 11, 14 (FairPlay
 auth), 18–20 (PCM, ALAC, AAC-LC), 30, 38 (CoreUtils pairing), 40–41 (buffered audio, PTP: what makes
-iOS offer grouping), 46–48 (HomeKit pairing, peer management, transient pairing) (verified:
+iOS offer grouping), 46–48 (HomeKit pairing, peer management, transient pairing) (read:
 `shairport.c:1999-2004`). goplay2 sets the same minus 48. Bit 51 (MFi pair-setup) must stay off; iOS
 fails at pair-setup without a chip (read: airplay2-receiver `ap2/bitflags.py:149`).
 
 **Audio.** Buffered audio (type 103) is what iOS uses for music and multi-room. Each TCP packet is a
 2-byte big-endian length, a 12-byte RTP-like header, ciphertext, a 16-byte tag and an 8-byte nonce.
 It decrypts with ChaCha20-Poly1305 under `shk`, with AAD = header bytes 4–11. The payload is raw
-AAC-LC (1024 samples) or ALAC (verified: shairport-sync `ap2_buffered_audio_processor.c:247-336`).
-Realtime audio (type 96) is RTP ALAC over UDP with the same cipher (verified: `rtp.c:1629-1660`).
+AAC-LC (1024 samples) or ALAC (read: shairport-sync `ap2_buffered_audio_processor.c:247-336`).
+Realtime audio (type 96) is RTP ALAC over UDP with the same cipher (read: `rtp.c:1629-1660`).
 
 ## The fp-setup handshake
 
-What a receiver must answer (verified: shairport-sync `rtsp.c:1895-1998`, goplay2
+What a receiver must answer (read: shairport-sync `rtsp.c:1895-1998`, goplay2
 `handlers/fairplay.go`; both pinned above):
 
 | Message | Request | Reply |
@@ -127,8 +127,8 @@ users on iOS and iPadOS 26 report working AirPlay 2, and the open bugs there are
 shairport-sync issues #2077, #2238). We found no report of iOS rejecting the canned replies.
 
 **Where the published bytes come from.** The earliest copy we found is playfair's
-`mirror_http.c:153` (`reply_message[4][142]`, GPL-3.0, verified). It was copied into
-juhovh/shairplay (LGPL-2.1+, 2018-08-01, verified), and is now byte for byte in shairport-sync (MIT)
+`mirror_http.c:153` (`reply_message[4][142]`, GPL-3.0; read, and compared by hash on 2026-12-05). It was copied into
+juhovh/shairplay (LGPL-2.1+, 2018-08-01; read), and is now byte for byte in shairport-sync (MIT)
 and goplay2 (Apache-2.0). The bytes are almost certainly responses recorded from an Apple device:
 data with no creative choices, fixed by what a sender accepts. Whether that makes them free of
 playfair's licence is a legal question we don't answer here. The maintainer's choice (2026-12-05)
@@ -160,7 +160,7 @@ Only PTP needs a strict clean room, and only because its obvious reference, nqpt
 - iOS (or a HomePod or Apple TV in the group) is the PTP grandmaster. The receiver only follows:
   it listens for Announce, Sync and Follow_Up from the peers named in SETUP and `SETPEERS`, keeps a
   record per clock ID, and follows the clock named by the anchor's `networkTimeTimelineID`. The
-  grandmaster can change mid-session (read: nqptp's README; goplay2 `ptp/server.go:58-87`, verified).
+  grandmaster can change mid-session (read: nqptp's README; goplay2 `ptp/server.go:58-87`).
 - nqptp sends no Delay_Req; it only sends an "awakening" Announce to restart a silent clock (read
   for behavior, `nqptp.c:455-540`). goplay2 sends Delay_Req.
 - **iOS sends PTP only to UDP 319/320** (read: airplay2-receiver issue #49; every receiver binds
@@ -237,10 +237,10 @@ was paired or stored on any device.
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Does AirPlay 2 audio need FairPlay crypto? | **No.** The audio key `shk` arrives in the pairing-encrypted SETUP | verified: shairport-sync `rtsp.c:2759`, `rtp.c:1650`; goplay2 `setup.go` |
+| Does AirPlay 2 audio need FairPlay crypto? | **No.** The audio key `shk` arrives in the pairing-encrypted SETUP | read: shairport-sync `rtsp.c:2759`, `rtp.c:1650`; goplay2 `setup.go` |
 | Can `/fp-setup` be skipped? | Not as far as anyone has published | read: airplay2-receiver `bitflags.py` |
-| Does the handshake need FairPlay math? | **No.** Four fixed replies and a header-plus-echo | verified: shairport-sync, goplay2 |
-| Is any GPL code needed? | **No.** Only nqptp is GPL; we write our own PTP follower | verified: licence files |
+| Does the handshake need FairPlay math? | **No.** Four fixed replies and a header-plus-echo | read: shairport-sync, goplay2 |
+| Is any GPL code needed? | **No.** Only nqptp is GPL; we write our own PTP follower | read: licence files |
 | Can the generic app do AirPlay 2 multi-room? | **No.** It can't bind 319/320 | read |
 | Have we recorded our own fp-setup replies? | **Not yet.** The only Apple receiver here requires a one-time pairing; the Sonos speakers have no fp-setup; the TV requires pairing | attempts 3–6 |
 | Do Apple devices return the published bytes? | Unknown until we record | — |
