@@ -544,7 +544,15 @@ class RaopReceiverTest {
         /** The receiver closed the connection: end of stream or a reset within 5 s. Silence isn't closure. */
         fun closedSoon(): Boolean {
             s.soTimeout = 5000
-            return try { input.read() < 0 } catch (_: SocketTimeoutException) { false } catch (_: SocketException) { true }
+            return try {
+                input.read() < 0
+            } catch (_: SocketTimeoutException) {
+                false
+            } catch (e: SocketException) {
+                // Only the peer's reset counts; our own socket closing, or any other error, fails the test.
+                if (s.isClosed || e.message?.contains("reset", ignoreCase = true) != true) throw e
+                true
+            }
         }
 
         override fun close() = s.close()
