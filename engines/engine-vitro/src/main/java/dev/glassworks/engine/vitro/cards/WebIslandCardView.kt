@@ -724,7 +724,7 @@ class WebIslandCardView(
         endPageSubs()
         // The ids the page reads while it waits for the next build: that build follows them with the ones it read here.
         val watched: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
-        server.replaceSlot(id, parkedFor(watched))
+        server.replaceSlot(id, parkedFor(PARKED, watched))
         // After the swap: a watch this card's bridge still handled is in, and a later one reaches the parked slot.
         watched.addAll(watchedNow())
         val height = pageHeight(page.view)
@@ -1176,21 +1176,6 @@ class WebIslandCardView(
             override fun onConnected(send: (JSONObject) -> Unit) {}
             override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {}
             override fun onDisconnected(send: (JSONObject) -> Unit) {}
-        }
-
-        /** The most entity ids a parked page's reads add ([parkedFor]). */
-        private const val MAX_PARKED_WATCHES = 256
-
-        /**
-         * [PARKED], keeping the ids of the entities the page asks for (`watch`) into [watched]: the next build of the
-         * card seeds and follows them ([Island.watchedEntities]). Nothing else the page says reaches anything.
-         */
-        internal fun parkedFor(watched: MutableSet<String>) = object : VitroIslandServer.SlotHandler by PARKED {
-            override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
-                if (msg.optString("type") != "watch") return
-                val id = msg.optString("entity_id", "")
-                if (dev.glassworks.engine.vitro.model.CardRouter.isEntityId(id) && watched.size < MAX_PARKED_WATCHES) watched += id
-            }
         }
 
         private const val AXIS_NONE = 0

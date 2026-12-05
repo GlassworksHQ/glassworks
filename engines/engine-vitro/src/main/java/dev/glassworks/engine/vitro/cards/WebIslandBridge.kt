@@ -561,6 +561,23 @@ abstract class WebIslandBridge internal constructor(
         /** The most tags a `needsFrontend` report keeps: they only name the reason in the log. */
         const val MAX_FRONTEND_TAGS = 12
 
+        /** The most entity ids a parked page's reads add ([parkedFor]). */
+        private const val MAX_PARKED_WATCHES = 256
+
+        /**
+         * [parked] (a slot that answers to no card), keeping the ids of the entities the page asks for (`watch`) into
+         * [watched]: the next build of the card seeds and follows them ([WebIslandCardView.Island.watchedEntities]).
+         * Nothing else the page says reaches anything.
+         */
+        internal fun parkedFor(parked: VitroIslandServer.SlotHandler, watched: MutableSet<String>) =
+            object : VitroIslandServer.SlotHandler by parked {
+                override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
+                    if (msg.optString("type") != "watch") return
+                    val id = msg.optString("entity_id", "")
+                    if (CardRouter.isEntityId(id) && watched.size < MAX_PARKED_WATCHES) watched += id
+                }
+            }
+
         /** The bridge message with Home Assistant's config (`hass.config`). */
         internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
 
