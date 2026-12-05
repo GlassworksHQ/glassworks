@@ -64,7 +64,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         override fun setAirplay(on: Boolean) = this@SendspinPane.setAirplay(on)
     }
 
-    // The pane's on/off (`sendspin`) is the core's, from SendspinDefinition.switch. Each source's switch starts or
+    // The pane's on/off (`music`) is the core's, from SendspinDefinition.switch. Each source's switch starts or
     // stops a network service, as a pane switch does, so it takes an encrypted connection too (authOnly, #847).
     override fun entities(): List<ApiEntity> = listOf(
         SwitchEntity(
@@ -177,9 +177,12 @@ interface MusicView {
     fun setAirplay(on: Boolean)
 }
 
-/** The protocol switches' object ids. Home Assistant keys entities by them: never change them. */
-internal const val SENDSPIN_SWITCH = "music_sendspin"
-internal const val AIRPLAY_SWITCH = "music_airplay"
+/**
+ * The sources' switches' object ids. Home Assistant keys entities by them: never change them. Sendspin's is the one
+ * the panel has always had, so existing entities and automations carry on.
+ */
+internal const val SENDSPIN_SWITCH = "sendspin"
+internal const val AIRPLAY_SWITCH = "airplay"
 
 // `started` means "started since boot" and is never cleared, so the setting has to be checked first.
 internal fun pairingStatus(enabled: Boolean, started: Boolean, secretsReadable: Boolean = true): Int = when {

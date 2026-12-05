@@ -134,8 +134,8 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
-| Music (pane switch) | `sendspin` | Music | Config | No | Pane on/off |
-| Sendspin, AirPlay | `music_sendspin`, `music_airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
+| Music (pane switch) | `music` | Music | Config | No | Pane on/off |
+| Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
 | Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
@@ -194,9 +194,9 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `button` **Allow setup over the network** | `lan_setup` | Opens `/setup` network pairing for 30 minutes ([Manage guide](manage.md#set-up-over-the-network)). |
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
 | `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). Its volume and mute are the panel's master volume: they apply to everything the panel plays, including voice replies, timers, notifications, Music Assistant, and the dashboard's own sound, and they match the **Sound** page in the panel's settings. |
-| `switch` **Music** | `sendspin` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). It was named **Music Assistant player (Sendspin)** before AirPlay. Panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
-| `switch` **Sendspin** | `music_sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). |
-| `switch` **AirPlay** | `music_airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
+| `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
+| `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
+| `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, or `Playing` with the artist and title. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
@@ -250,7 +250,7 @@ Each modular pane exposes a configuration switch so you can enable or disable it
 | Switch entity | `object_id` | Pane | adb extra |
 |---|---|---|---|
 | **Voice** | `voice` | Assist voice assistant and timers | `voice_enabled` |
-| **Music** | `sendspin` | The Sendspin player and AirPlay | `sendspin_enabled` |
+| **Music** | `music` | The Sendspin player and AirPlay | `sendspin_enabled` |
 | **Wall base** | `wall_base` | Aqara S1 Plus wall base relay driver | `wall_base_enabled` |
 | **Keep time zone** | `keep_time_zone` | S1 Plus persistent time zone | `time_zone_enabled` |
 | **Diagnostics** | `diagnostics` | System and app health sensors | `diagnostics_enabled` |

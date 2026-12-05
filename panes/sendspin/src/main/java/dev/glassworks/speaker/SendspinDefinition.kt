@@ -27,11 +27,12 @@ class SendspinDefinition(
 
     private val prefs = SendspinPrefs(file)
 
-    // The Home Assistant switch the panel has always had: its key and object id stay. It was Sendspin's alone
-    // before AirPlay; now it is the pane's, and Sendspin and AirPlay have switches of their own inside it.
+    // The whole pane's switch, new with AirPlay (object id `music`). Its setting is the one the pane always had, so a
+    // pane that was off stays off. Home Assistant's `sendspin` switch, the panel's since the start, keeps meaning
+    // Sendspin: it is now the Sendspin source's switch inside the pane (SendspinPane).
     override val switch = PaneSwitch(
         file, SendspinPrefs.KEY_ENABLED, default = true, title = "Music", detail = "A Sendspin speaker",
-        objectId = "sendspin", entityName = "Music", icon = "mdi:speaker-wireless",
+        objectId = "music", entityName = "Music", icon = "mdi:music",
         inSetup = true,
         offNote = "Music is off. Music Assistant and AirPlay don't see this panel as a speaker until you turn it on.",
     )

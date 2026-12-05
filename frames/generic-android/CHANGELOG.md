@@ -33,10 +33,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   needs Android 10 or newer, so the legacy build doesn't have it.
 
 ### Changed
-- **The Music switch now covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
-  is now called **Music** and turns the whole pane on and off, and a new **Sendspin** switch turns the Music Assistant
-  player on and off on its own. The status sensor is now called **Sendspin status**. Both keep their entity IDs, so
-  automations and dashboards keep working.
+- **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
+  is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
+  whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
+  entity IDs, so automations and dashboards keep working.
 - **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
   settings page instead of **Screen**.
 
