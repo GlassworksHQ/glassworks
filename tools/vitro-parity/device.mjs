@@ -21,7 +21,8 @@
 //     127.0.0.1 only, and --out. No real HA, no credentials.
 //
 //   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--cases-file FILE] [--shard 0/4]
-//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12] [--timeout 90]
+//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12]
+//        [--max-island-area 1200000] [--timeout 90]
 //
 // --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
@@ -33,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, MAX_ISLAND_AREA, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { redrawNote, vitroStep } from './lib/redraw.mjs';
@@ -56,13 +57,13 @@ function fail(msg) {
 }
 
 function parse(argv) {
-  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', timeout: '90', shard: '0/1' };
+  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', 'max-island-area': String(MAX_ISLAND_AREA), timeout: '90', shard: '0/1' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -211,7 +212,7 @@ async function main() {
     const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
     return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
   };
-  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], prefix: 'b' });
+  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
   const mine = shardOf(all, si, sn);
   const byId = new Map(cases.map((c) => [c.id, c]));
   const out = resolve(args.out);

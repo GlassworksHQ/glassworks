@@ -18,7 +18,9 @@
 //   - One fixture per batch: the cases' fixtures merged. A case joins a batch only when everything it shares with the
 //     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
 //   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
-//     with more than its budget to HA's frontend.
+//     with more than its budget to HA's frontend. And at most [MAX_ISLAND_AREA] of them, by their size: the emulator
+//     composites every island's surface in software, so a screen of twelve tall charts never finished drawing where
+//     twelve small Mushroom cards drew in seconds.
 //   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
 //     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
 //     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
@@ -256,6 +258,29 @@ export function absentEntities(c, domains) {
 export const MAX_ISLANDS = 12;
 
 /**
+ * The most island surface a screen holds, in CSS px² ([islandArea] of its cases, summed). CI's emulator draws every
+ * GeckoView surface in software (`-gpu swangle_indirect`), and what an island screen costs it goes with those surfaces'
+ * pixels, not their count: twelve apexcharts islands (6 cases at 150 and 498 px, about 1.96 million CSS px² planned, 3.2
+ * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, while twelve
+ * Mushroom islands (about 0.6 million) drew in 1 to 25 s (docs/research/vitro-device-parity.md, "A screen of twelve
+ * chart islands"). 1.2 million keeps every screen that drew in time whole and splits the two chart screens, a few
+ * cases each, about two more screens over the corpus. No panel's screen shows this much island at once.
+ */
+export const MAX_ISLAND_AREA = 1_200_000;
+
+/**
+ * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its
+ * card at each width it's drawn at ([widthsOf]), [cardHeight] tall (the planned height of its card, the same at every
+ * width: an estimate, as the screen's height is); 0 for a native case. A whole view is a screen of its own whatever
+ * its size, so its islands are counted at the canvas's width.
+ */
+export function islandArea(c, cardHeight) {
+  if (!inIslands(c) || !(cardHeight > 0)) return 0;
+  if (c.view_config) return CANVAS.width * cardHeight;
+  return widthsOf(c).reduce((a, w) => a + w.css * cardHeight, 0);
+}
+
+/**
  * [cases] with each transition case's changed entities its own: the second and later transitions of an entity get it
  * under another id (`light.desk_tr2`), renamed wherever the case names it (its card, its fixture, its change). A screen
  * can hold one change of an entity, and most transitions change the same few (one light, in 134 of them): without
@@ -290,25 +315,32 @@ export const changedEntities = (c) => new Set(Object.keys(c.transition?.states |
  * this screen's clocks run, where every other screen's stand at the fake's instant, [holdsClock]). A transition batch's
  * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
  * the screen drew its states before. [heightOf](case) is the CSS height
- * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen and
- * [maxIslands] the most island pages ([islandCards]). A case taller than the budget gets a screen of its own.
+ * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen,
+ * [maxIslands] the most island pages ([islandCards]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
+ * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
+ * the budget, or with more island surface than its budget, gets a screen of its own.
  */
-export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, gap = 24, prefix = 'b' }) {
-  const open = []; // {key, cases, fixture, height, islands, absent, transition, changed}
+export function planBatches(cases, {
+  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
+  islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b',
+}) {
+  const open = []; // {key, cases, fixture, height, islands, area, absent, transition, changed}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
   const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   for (const c of sorted) {
     const key = batchKey(c);
     const h = heightOf(c) + gap;
+    const area = islandAreaOf(c);
     if (c.view_config || c.more_info) {
-      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), transition: c.transition ? { ...c.transition.states } : null });
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null });
       continue;
     }
     let placed = false;
     for (const b of open) {
       if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
       if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
+      if (area > 0 && b.area + area > maxIslandArea && b.cases.length) continue;
       // A case that leaves an entity out must not find it in another case's fixture, either way round.
       const absent = absentEntities(c, domains);
       if ([...absent].some((id) => id in (b.fixture.states || {})) || Object.keys(c.fixture?.states || {}).some((id) => b.absent.has(id))) continue;
@@ -325,12 +357,13 @@ export function planBatches(cases, { heightOf, budget = CANVAS.height, maxCards 
       b.cases.push(c);
       b.height += h;
       b.islands += islandCards(c);
+      b.area += area;
       for (const id of absentEntities(c, domains)) b.absent.add(id);
       placed = true;
       break;
     }
     if (!placed) {
-      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), absent: absentEntities(c, domains),
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
         transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
       open.push(b);
       out.push(b);

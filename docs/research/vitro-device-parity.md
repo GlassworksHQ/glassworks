@@ -10037,3 +10037,113 @@ Whether the redraw draws every island on CI is **untested** until the next devic
 fails the run, which is what #1442 asked for: a capture that isn't the card's look is reported, never judged. Why
 GeckoView leaves some surfaces uncomposited under CI's load is still open. The section above names one possible path, a
 page left inactive while on screen (**untested**).
+
+## A screen of twelve chart islands: its island surface, not its island count (2026-12-05)
+
+### Question
+
+Since #1489, a card whose island wasn't drawn at the capture is drawn once more and then fails the run as "couldn't be
+compared". Shard 8 kept failing on one screen, `b140`: six `x-census-apexcharts-card-*` cases at 150 and 498 px, twelve
+islands. The push run of `exp/vitro` at `510ec30ea` (run 47477087687) lost 8 of its cards: "1 of 12 drawn when the 57 s
+wait ended, out of time, on the screen's second draw too". PR #1491's first run lost 11 ("0 of 12 drawn"), and a plain
+rerun passed. A screen that fails this often makes the whole job unreliable. Was it GeckoView not compositing under
+load, Vitro's island budget, island pages queued behind each other, or the harness packing too much onto one screen?
+
+### How we got here
+
+**It never drew in time, even on green runs** (**verified** 2026-12-05, each shard's logcat and `vitro.json`, read
+with throwaway scripts). The island wait's line for `b140` on 15 runs of `exp/vitro` (2026-12-03 to 12-05, from
+`b8d1656da` to `510ec30ea`, plus this branch's first run) was "out of time" every time, 17 draws in all: 0 to 9 of 12
+islands drawn after 55 to 61 s, every page done (from 17 s to 61 s in). The runs that passed did so because the capture
+that follows the wait, half a minute later, happened to find the islands drawn. The screen beside it in shard 7, `b139`
+(then `b139b` after an overflow split), holds five apexcharts cases, ten islands, and drew all of them on every one of
+its draws, in 5.4 to 35.6 s. So this was never a regression that came and went. The screen sat on a cliff, and #1489
+only made falling off it fail the run.
+
+**What it isn't** (each **read** from the artifacts, unless marked):
+
+- *A held clock stopping apexcharts' animations.* The island pages' `Date` stops 999 ms past the screen's instant
+  (`island-held-clock.js`), and an animation timed by `Date` would never end. apexcharts-card 2.2.3 bundles svg.js 3,
+  whose timeline reads `(window.performance || window.Date).now()` (`apexcharts-card.js`, `const pn = {… timer: () =>
+  ei.window.performance || ei.window.Date …}`), and the run never holds `performance.now()`.
+- *Pages re-rendering on state pushes.* `b140` follows every entity (its native auto-entities case does), and
+  apexcharts-card fetches its history again whenever one of its entities' state objects changes. The island server
+  answered 16 `/api/` requests on each draw of `b140` and 16 on `b139b`: one fetch per series, none repeated.
+- *Vitro's island budget or a queue.* `IslandBudget.LARGE` is 12, so the view stays native. All twelve pages start
+  at once, and every page reported done, while seven or more islands still showed black below a line.
+- *Memory* (**verified**, this branch's diagnostic run 47486397404). Across all 196 Vitro draws of all twelve shards,
+  swap stayed at 13 MB at most, at least 938 MB stayed available, and memory stalls stayed at 0.2% or less. `b140` itself: 1,068 MB available at worst,
+  memory stalled 0.1% of the time.
+- *CPU alone* (**verified**, the same run). `b140`'s CPU stall share (some task waiting on the CPU) was 51%, which is
+  ordinary on this emulator: 14% to 66% on the screens with islands, and up to 75% on screens with none.
+- *Vitro's surface recovery* (`SurfaceRecovery`, #1318). It fires on `b140` in most runs, after HWUI's `dequeueBuffer`
+  times out ("The window drew nothing for 3 traversals in a row"), but run 47423945735 lost `b140` with no such event.
+  It's another sign of the same starved compositor, not the cause.
+
+**What sets `b140` apart: how much island it shows** (**verified**, `vitro.json` slots of run 47486397404, island width
+× height in device px):
+
+| Screen | Islands | Island surface | Wait |
+|---|---|---|---|
+| `b140`, 6 apexcharts cases | 12 | 3.21 Mpx | out of time, 5 of 12 drawn after 56.5 s |
+| `b139b`, 5 apexcharts cases | 10 | 2.73 Mpx | 11.0 s (5.4 to 35.6 s over 15 runs) |
+| `b151`, mini-media-player, mini-graph-card | 12 | 1.26 Mpx | 12.2 s |
+| `b102`, Mushroom number | 12 | 1.14 Mpx | 21.1 s |
+| Every other island screen | up to 12 | 1.05 Mpx or less | 1 to 25 s |
+
+CI's emulator draws with `-gpu swangle_indirect`: every GeckoView surface, every frame of the 1620 × 8100 window and
+every screenshot is drawn in software on the runner's CPU. The island wait's own screenshots show what that costs
+(the log line's new `passes` part): on `b140` its 15 screenshots took 27.0 s of the 56.5 s, the longest 2.4 s, against
+5.2 s of 11.0 s on `b139b` and 0.2 to 1.4 s each on small-island screens. Gecko ran every screen's pages in at most 3
+content processes (`tabsMax` 3 throughout), so twelve chart pages share three main threads too.
+
+Island count was the only island limit the harness had (`MAX_ISLANDS`, 12, Vitro's own budget so a screen stays native),
+and twelve small Mushroom islands cost a fraction of what twelve 545 px tall charts do. With the island pages all done
+at 20 s on the diagnostic run, seven of `b140`'s islands were still not composited 36 s later.
+
+Confidence: the outcomes, sizes, memory and stall numbers are **verified** from the artifacts named. That the island
+surface is what the emulator's software compositing pays for is **inferred**: the only two screens past 2 Mpx are the
+two apexcharts screens, so surface and "apexcharts pages" are confounded in this corpus, and the run can't tell them
+apart. The fix below covers both, since it splits exactly those screens.
+
+### The fix
+
+`lib/batches.mjs` packs a screen by its island surface as well as its island count. `islandArea` is a case's planned
+card height times each width it's drawn at (for a case Vitro draws in islands; 0 for a native one), and `planBatches`
+keeps each screen's sum under `MAX_ISLAND_AREA`, 1.2 million CSS px² (`--max-island-area` on `device.mjs`). The planned
+heights run about a third over what the device draws (they're the estimates the screen heights use), so 1.2 million
+planned is about 2 million device px drawn: under `b139b`'s 2.73, over every other island screen's. On the corpus as it
+stands (dry plan, 2026-12-05) it splits the two apexcharts screens into four, of 2 to 4 charts each, and otherwise only moves
+cases between neighboring screens: 163 screens where there were 162, none past 1.2 million.
+
+It doesn't raise a timeout, add a known check or change what counts as drawn. Every island still has to be drawn at
+the capture, and a card whose island isn't is still drawn once more and then fails the run. No real panel shows this
+much island at once: the canvas is 1620 × 8100 px with every card on screen, while a panel's screen is 1440 × 720 (the
+S1) to 2560 × 1600 (a tablet), with off-screen islands not drawing and a hardware compositor doing the work. Whether a
+tablet composites 3 Mpx of chart islands smoothly is **untested**. Nothing here says Vitro's budget of 12 is wrong there.
+
+The run also keeps the diagnosis that found this. `lib/load.mjs` reads the emulator's `/proc` every 2 s while Vitro draws
+a screen (memory, swap, the kernel's pressure stall totals, and the GeckoView content processes with their resident
+size, read-only as the run's root adbd). `batch.json` keeps it as `load`, one per draw, and the log prints it as
+`b140 vitro load over 84 s: stalled on CPU 51%, …`. The island wait's log line and `vitro.json`'s `islands` add how
+many passes the wait took and what its screenshots cost.
+
+### Tests
+
+- `batches.test.mjs`: six chart cases (twelve island pages, within `MAX_ISLANDS`) planned 360 px tall split 4 + 2 by
+  their surface, where six short ones share a screen; a native case adds no surface; a whole view counts at the
+  canvas's width; a case past the budget alone still gets its screen, and native cases still join it.
+- `load.test.mjs`: a sample's memory, swap, pressure totals and content processes; a kernel without PSI reads null;
+  a screen's stall shares come from the first and last totals; the sampler skips a failed read and samples once more
+  when it stops.
+- The pull request's own device run: the whole corpus in 12 shards, with the chart screens split.
+
+### How to reproduce
+
+```sh
+# The plan, no device: each screen's island count and planned island surface (lib/batches.mjs, islandArea)
+node -e "import('./tools/vitro-parity/lib/batches.mjs').then((B) => console.log(B.MAX_ISLAND_AREA))"
+# A shard's screens by island surface, and their wait and load: vitro.json's islands and dump.slots, batch.json's load
+gh run download <run> --repo GlassworksHQ/glassworks -n vitro-parity-8 -D /tmp/shard8
+grep 'vitro load\|islands: ' /tmp/shard8/build/vitro-parity-device/logcat-*.txt
+```
