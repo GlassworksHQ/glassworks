@@ -3,7 +3,7 @@
 // this panel's layout. Kiln reads it through the frames registry (packages/frames). The simulated device is sim.ts.
 import type { PanelShell } from '@glassworks/adb';
 import { wifiSsid } from '@glassworks/app-adb';
-import { frameWayBack, frameWords, webRockUsb, type AppPhase, type AppSettings, type KilnFrame, type RecoveryData } from '@glassworks/kiln-core';
+import { frameFromInstaller, webRockUsb, type AppPhase, type AppSettings, type KilnFrame, type RecoveryData } from '@glassworks/kiln-core';
 import photo from '../../../../docs/img/shelly-xl-recovery-button.webp';
 import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
@@ -35,13 +35,11 @@ export const code = {
 
 export const kilnFrame: KilnFrame = {
   id: design.id,
-  ...frameWords(installer.words, code.updateStates),
-  wayBack: frameWayBack(installer.wayBack),
+  ...frameFromInstaller(installer, code.updateStates),
   recovery: recovery as unknown as RecoveryData,
   // Next gives a static image as { src, width, height }; Vite (the tests) as its URL
   photo: photo as unknown as KilnFrame['photo'],
   credits,
-  apk: { line: installer.apk.line, asset: installer.apk.asset },
   ...code,
   usb: webRockUsb(XL_LAYOUT, temporaryLoader),
 };

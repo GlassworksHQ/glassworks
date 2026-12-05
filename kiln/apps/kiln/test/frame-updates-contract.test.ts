@@ -311,7 +311,13 @@ describe('cross-layer frame-update contract', () => {
   const locked = parseAssetsLock();
 
   it('every non-committed staged blob in stage-assets.mjs is pinned in assets.lock.json with a 64-hex sha256', () => {
-    const dynamicApks = new Set(['kiosk-apk', 'xl-apk']);
+    const dynamicApks = new Set(
+      FOLDERS.map((id) => join(FRAMES_DIR, id, 'design/installer.json'))
+        .filter((p) => existsSync(p))
+        .map((p) => (JSON.parse(readFileSync(p, 'utf8')) as { apk?: { asset?: string } }).apk?.asset)
+        .filter((a): a is string => typeof a === 'string' && a.length > 0),
+    );
+    expect(dynamicApks.size).toBeGreaterThan(0);
     for (const name of stagedNames) {
       if (dynamicApks.has(name)) continue;
       const repoPath = repoFiles.get(name);

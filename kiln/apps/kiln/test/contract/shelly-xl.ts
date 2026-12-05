@@ -18,7 +18,7 @@ import { simulatedPanel } from '../../src/wizard/demo';
 import { Session } from '../../src/wizard/session';
 import type { Step } from '../../src/wizard/routes';
 import {
-  Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
+  Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, stagedManifest, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
 
 const BASE = '/shelly-wall-display-xl';
@@ -43,7 +43,7 @@ const LOADER_LBA = SIM_LAYOUT.parts.uboot!.startLba;
 
 function world(k: Knobs): World {
   const writes: Write[] = [];
-  const fired = { refused: 0, dropped: false, stalled: false, reloaded: false };
+  const fired = { refused: 0, dropped: false, stalled: false, reloaded: false, releaseApk: false };
   const partial = new Set<string>();
   const w: World = { writes, partial, fired, reloadNow: false, load: () => load() };
   const reloadAt = <T>(step: string): Promise<T> | undefined => {
@@ -154,16 +154,15 @@ function world(k: Knobs): World {
 
   // ---- this browser: its backups (IndexedDB) and the staged files ----------------------------------
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
-  const manifest = Promise.all(Object.entries(BLOBS).map(async ([name, b]) => ({
-    name, path: `${name}.bin`, size: b.length, license: 'MIT', source: 'contract',
-    sha256: toHex(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>)),
-  })));
+  const manifest = stagedManifest('shelly-wall-display-xl', BLOBS);
   const apkSum = crypto.subtle.digest('SHA-256', APK as Uint8Array<ArrayBuffer>).then(toHex);
   const fetch = (async (url: string) => {
     if (url.endsWith('manifest.json')) return new Response(JSON.stringify({ generated: '', assets: await manifest }));
     if (url === `/api/release/${kilnFrame.apk!.line}/latest`) return Response.json({ release: { ...RELEASE, digests: { [RELEASE.assets[0]!]: await apkSum } } });
     if (url === releaseFileUrl(REFRACT, RELEASE.tag, `${RELEASE.assets[0]}.sha256`)) return new Response(`${await apkSum}  ${RELEASE.assets[0]}\n`);
-    const bytes = url === releaseFileUrl(REFRACT, RELEASE.tag, RELEASE.assets[0]!) ? APK : BLOBS[url.replace(/^.*\/(.*)\.bin$/, '$1')];
+    const isApk = url === releaseFileUrl(REFRACT, RELEASE.tag, RELEASE.assets[0]!);
+    if (isApk) fired.releaseApk = true;
+    const bytes = isApk ? APK : BLOBS[url.replace(/^.*\/(.*)\.bin$/, '$1')];
     if (!bytes) return new Response('not found', { status: 404 });
     if (k.stall && !fired.stalled) { fired.stalled = true; return body(bytes, true); }
     return body(bytes);

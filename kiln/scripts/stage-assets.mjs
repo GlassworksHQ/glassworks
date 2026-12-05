@@ -16,7 +16,7 @@
 // Kiln is redeployed only when one of its inputs changes on main. If you add a repo file here, add it
 // to KILN in tools/ci/web_deploy.py too.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,10 +80,18 @@ const assets = [
 ];
 
 // --remote (the Vercel build): the binaries come from pinned URLs (assets.lock.json) instead of this computer, and
-// no kiosk APK is staged: Kiln's S1 page takes it from the newest S1 release when someone installs
-// (frames/aqara-s1-plus/design/installer.json `apk`; kiln/apps/kiln/src/wizard/assets.ts), through Refract, so a
-// release reaches Kiln with no deploy. Locally the app's debug build is staged, and the page installs that instead.
+// no release-backed app APK (installer.json `apk.asset`) is staged: Kiln's wizard takes it from the newest release of
+// the frame's line when someone installs (kiln/apps/kiln/src/wizard/assets.ts), through Refract, so a release reaches
+// Kiln with no deploy. Locally a frame's debug build is staged, and the page installs that instead.
 const REMOTE = process.argv.includes('--remote');
+const DYNAMIC_APKS = new Set(
+  readdirSync(join(REPO, 'frames'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => join(REPO, 'frames', d.name, 'design/installer.json'))
+    .filter((p) => existsSync(p))
+    .map((p) => JSON.parse(readFileSync(p, 'utf8')).apk?.asset)
+    .filter((name) => typeof name === 'string' && name.length > 0),
+);
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 async function download(url) {
@@ -99,7 +107,7 @@ let missing = 0;
 const lock = REMOTE ? JSON.parse(readFileSync(join(WEB, 'assets.lock.json'), 'utf8')).assets : [];
 for (const a of assets) {
   const pinned = lock.find((l) => l.name === a.name);
-  if (REMOTE && (a.name === 'kiosk-apk' || a.name === 'xl-apk')) continue;
+  if (REMOTE && DYNAMIC_APKS.has(a.name)) continue;
   let data;
   if (pinned) {
     data = await download(pinned.url);

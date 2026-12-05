@@ -384,6 +384,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("(needs.refract.result == 'success' || needs.refract.result == 'skipped')", cond)
         self.assertIn('secrets.CLOUDFLARE_REFRACT_TOKEN', jobs['refract'])
         self.assertIn('kiln/workers/refract/deploy.sh', jobs['refract'])
+        self.assertIn('tools/ci/kiln_smoke.py', jobs['kiln'])
 
     def test_the_workflow_picks_with_the_script_and_retries_on_a_schedule(self):
         self.assertTrue('tools/ci/web_deploy.py pick' in WORKFLOW)
@@ -408,7 +409,7 @@ class KilnPatterns(unittest.TestCase):
                   'frames/lululemon-mirror/design/frame.json', 'packages/frame-card/src/Card.tsx',
                   'branding/glass-tile/x.png', 'docs/img/fel-button.jpg', 'package-lock.json',
                   'frames/aqara-s1-plus/tools/root/s1kiosk_root.sh', 'frame-agent/glassworks_loader.sh',
-                  '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py'):
+                  '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py', 'tools/ci/kiln_smoke.py'):
             self.assertEqual(wd.wants('kiln', [f]), f, f)
 
     def test_not_kilns_inputs(self):

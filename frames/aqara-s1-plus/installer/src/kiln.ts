@@ -2,7 +2,7 @@
 // (../../design), the steps only code can say are below, and its recipe is recipe.ts. Kiln reads it through the frames
 // registry (packages/frames). The simulated device for ?demo=… and tests is separate: sim.ts.
 import type { PanelShell } from '@glassworks/adb';
-import { frameWayBack, frameWords, type KilnFrame, type RecoveryData } from '@glassworks/kiln-core';
+import { frameFromInstaller, type KilnFrame, type RecoveryData } from '@glassworks/kiln-core';
 import photo from '../../../../docs/img/fel-button.jpg';
 import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
@@ -38,12 +38,10 @@ const code = {
 
 export const kilnFrame: KilnFrame = {
   id: design.id,
-  ...frameWords(installer.words, code.updateStates),
-  wayBack: frameWayBack(installer.wayBack),
+  ...frameFromInstaller(installer, code.updateStates),
   recovery: recovery as RecoveryData,
   // Next gives a static image as { src, width, height }; Vite (the tests) as its URL
   photo: photo as unknown as KilnFrame['photo'],
   credits,
-  apk: { line: installer.apk.line, asset: installer.apk.asset },
   ...code,
 };

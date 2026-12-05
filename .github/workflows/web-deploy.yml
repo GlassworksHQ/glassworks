@@ -403,6 +403,7 @@ jobs:
           done
           url=$(npx -y "$VERCEL_CLI" deploy --prod --archive=tgz --token "$VERCEL_TOKEN")
           echo "Deployed: $url, from main at $COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/ci/kiln_smoke.py --retries 3 --delay 5
 
       # Success makes this commit the next run's base. Without it (a failed upload, or a job cancelled or timed out
       # before here) the record stays unsettled, and the next push or schedule deploys again.
