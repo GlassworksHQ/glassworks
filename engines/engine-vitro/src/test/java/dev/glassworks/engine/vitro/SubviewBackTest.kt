@@ -18,10 +18,12 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.headerBorder
+import dev.glassworks.engine.vitro.ui.sameOriginPath
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -76,12 +78,13 @@ class SubviewBackTest {
     /** A page that opened on [url] (a deep link: nothing behind it), its header [hidden] or not. */
     private inner class Panel(url: String, hidden: Boolean) {
         val host = RecordingHost()
+        val fallback = RecordingEngine()
         val page: Page
         val view: VitroView
 
         init {
             val engine = VitroEngine(
-                fallback = RecordingEngine(),
+                fallback = fallback,
                 settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = at("home")) },
                 enabled = { true },
                 tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
@@ -210,8 +213,81 @@ class SubviewBackTest {
             assertEquals(view, listOf(root), p.back())
             assertEquals(view, "Home", p.title)
         }
-        // A full URL on the panel's Home Assistant is one.
+        // A full URL on the panel's Home Assistant is one, its scheme in any case, as a browser reads it.
         assertEquals(listOf(at("other")), Panel(at("full"), hidden).back())
+        assertEquals(listOf(at("other")), Panel(at("upper"), hidden).back())
+        // A control character in it is percent-encoded, as HA's browser does: Back still goes (HA then shows the
+        // dashboard's first view for a path no view has), instead of ending with nothing loaded.
+        assertEquals(listOf(at("ho%01me")), Panel(at("control"), hidden).back())
+    }
+
+    @Test
+    fun aBackPathIsResolvedAsHomeAssistantsBrowserResolvesIt() {
+        // HA keeps a back_path when `new URL(path, origin).origin` is its own, and the browser resolves it the same way.
+        val ha = "http://192.0.2.10:8123"
+        assertEquals("/wall-test/home", sameOriginPath("/wall-test/home", ha))
+        assertEquals("/wall-test/home", sameOriginPath("wall-test/home", ha))
+        assertEquals("/wall-test/other?a=1#b", sameOriginPath("HTTP://192.0.2.10:8123/wall-test/other?a=1#b", ha))
+        assertEquals("/wall-test/other", sameOriginPath("HtTp://192.0.2.10:8123/wall-test/other", ha))
+        assertEquals("/", sameOriginPath("http://192.0.2.10:8123", ha))
+        assertEquals("/wall-test/home", sameOriginPath("//192.0.2.10:8123/wall-test/home", ha))
+        assertEquals("/wall-test/home", sameOriginPath("\\wall-test/home", ha))
+        assertEquals("/wall-test/home", sameOriginPath(" \t/wall-test/ho\nme\u0000 ", ha))
+        assertEquals("/wall-test/ho%01me%20x", sameOriginPath("/wall-test/ho\u0001me x", ha))
+        // HA's own scheme with no host is a path on HA (the URL parser's special-scheme rule).
+        assertEquals("/wall-test/home", sameOriginPath("http:wall-test/home", ha))
+        // Not on HA's origin: no back_path at all.
+        for (off in listOf("javascript:alert(1)", "https://example.com/x", "//example.com/x", "\\\\example.com/x", "https:example", "https://192.0.2.10:8123/x", "data:text/html,x", "", " ")) {
+            assertEquals(off, null, sameOriginPath(off, ha))
+        }
+        assertEquals(null, sameOriginPath(null, ha))
+    }
+
+    @Test
+    fun backOnASubviewThatIsTheDashboardsFirstViewGoesToHomeAssistantsRoot() = bothHeaders { hidden ->
+        // HA's _goBack: with the first view a subview, not route.prefix (that subview again) but navigate("/"), where
+        // HA opens its Home panel (DEFAULT_PANEL). Vitro reads `/` as Overview, the dashboard on screen here: Back
+        // would open the same subview again and never leave it (Greptile and HeyDeer on #1567).
+        server.dashboardConfig = JSONObject(FIRST_IS_SUBVIEW)
+        try {
+            val p = Panel("$base/lovelace/entry", hidden)
+            assertEquals("Entry", p.title)
+            assertTrue(p.page.canGoBack)
+            p.back()
+            assertEquals("HA's root, its Home panel, in HA's frontend", listOf("$base/home"), p.fallback.pages.flatMap { it.loads })
+        } finally {
+            server.dashboardConfig = JSONObject(DASHBOARD)
+        }
+    }
+
+    @Test
+    fun turningFullScreenOnOrOffKeepsTheSubviewAndItsToolbar() {
+        // The toolbar shows header hidden or not, so Full screen no longer rebuilds a subview (HeyDeer on #1567).
+        val p = Panel(at("list"), hidden = true)
+        val arrow = p.arrows().single()
+        p.view.hideHeader = false
+        idle()
+        assertSame("the subview isn't built again", arrow, p.arrows().single())
+        p.view.hideHeader = true
+        idle()
+        assertSame(arrow, p.arrows().single())
+    }
+
+    @Test
+    fun aTabTapFromTheDashboardsBareUrlIsAStepBack() {
+        // The page opened on the dashboard's own URL (no view in it) and nothing behind it: a tab tap is still a step
+        // Back returns through. Each view change reports its own URL (onViewSelected), so the entry the tab tap
+        // recorded is never the page on screen, which backInHistory drops (a Sourcery finding on #1567).
+        val p = Panel(root, hidden = false)
+        assertEquals("Home", p.title)
+        val otherTab = p.view.all().first { it.tag == 1 && it.isClickable }
+        assertTrue(otherTab.performClick())
+        idle()
+        assertEquals("Other", p.title)
+        assertTrue(p.page.canGoBack)
+        p.back()
+        assertEquals("Home", p.title)
+        assertFalse(p.page.canGoBack)
     }
 
     @Test
@@ -269,7 +345,15 @@ class SubviewBackTest {
           {"title": "Detail", "path": "detail", "subview": true, "back_path": "/wall-test/room", "cards": [{"type": "markdown", "content": "detail"}]},
           {"title": "Script", "path": "script", "subview": true, "back_path": "javascript:alert(1)", "cards": [{"type": "markdown", "content": "s"}]},
           {"title": "Away", "path": "away", "subview": true, "back_path": "https://example.com/elsewhere", "cards": [{"type": "markdown", "content": "a"}]},
-          {"title": "Full", "path": "full", "subview": true, "back_path": "http://192.0.2.10:8123/wall-test/other", "cards": [{"type": "markdown", "content": "f"}]}
+          {"title": "Full", "path": "full", "subview": true, "back_path": "http://192.0.2.10:8123/wall-test/other", "cards": [{"type": "markdown", "content": "f"}]},
+          {"title": "Upper", "path": "upper", "subview": true, "back_path": "HTTP://192.0.2.10:8123/wall-test/other", "cards": [{"type": "markdown", "content": "u"}]},
+          {"title": "Control", "path": "control", "subview": true, "back_path": "/wall-test/ho\u0001me", "cards": [{"type": "markdown", "content": "c"}]}
+        ]}"""
+
+        /** A dashboard whose first view is a subview with no back_path. */
+        const val FIRST_IS_SUBVIEW = """{"title": "Entry Test", "views": [
+          {"title": "Entry", "path": "entry", "subview": true, "cards": [{"type": "markdown", "content": "entry"}]},
+          {"title": "Home", "path": "home", "cards": [{"type": "markdown", "content": "home"}]}
         ]}"""
     }
 }

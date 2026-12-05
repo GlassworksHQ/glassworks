@@ -167,13 +167,8 @@ class VitroView(
         set(v) {
             if (field == v) return
             field = v
+            // Only the tabs follow it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
             updateTabVisibility()
-            // Subviews draw their back row only while the header shows: drop the cached ones, rebuild the current.
-            val views = dashboard?.views ?: return
-            viewCache.keys.filter { views.getOrNull(it)?.subview == true && it != currentViewIndex }.forEach { idx ->
-                dropView(idx, keepIslands = false)
-            }
-            if (views.getOrNull(currentViewIndex)?.subview == true) renderView(currentViewIndex, forceRebuild = true)
         }
     /**
      * The dashboard's Lovelace resources. Islands load them into their page, and a card-mod-only fallback routes on

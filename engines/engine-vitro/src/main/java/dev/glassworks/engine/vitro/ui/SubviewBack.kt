@@ -36,23 +36,63 @@ internal fun VitroView.subviewBack(navigateReplace: (String) -> Unit): Boolean {
 /** The view on screen is a subview: Back always has somewhere to go ([subviewBack]). */
 internal val VitroView.onSubview: Boolean get() = dashboard?.views?.getOrNull(currentViewIndex)?.subview == true
 
-/** HA's fallback: the dashboard's root only when its first view is a real one (`route.prefix`), else `/`. */
+/**
+ * HA's fallback: the dashboard's root only when its first view is a real one (`route.prefix`), else Home Assistant's
+ * root, `navigate("/", {replace})`. HA's frontend opens its default panel there, the Home panel (2026.11
+ * `src/data/panel.ts` DEFAULT_PANEL, `/home`) unless the user picked another. Vitro reads `/` as Overview, so on
+ * Overview, whose first view is the subview on screen, `/` would open that subview again and Back would never leave it:
+ * the Home panel's own path goes to HA's frontend, as HA's root does.
+ */
 private fun VitroView.subviewRoot(views: List<ViewConfig>): String =
-    if (views.firstOrNull()?.subview == true) "/" else dashboardRoot() ?: "/"
+    if (views.firstOrNull()?.subview == true) HA_ROOT else dashboardRoot() ?: HA_ROOT
+
+private const val HA_ROOT = "/home"
 
 /**
- * HA's `sanitizeNavigationPath`: [path] when it stays on Home Assistant's origin, else null (a `javascript:` or another
- * site's URL), and then the arrow goes back as if there were no `back_path`.
+ * HA's `sanitizeNavigationPath` and the navigation after it, as a browser resolves the path: the path on Home
+ * Assistant's origin that [path] names, else null (a `javascript:` or another site's URL), and then the arrow goes back
+ * as if there were no `back_path`. HA keeps a path when `new URL(path, origin).origin` is HA's, then `navigate` puts it
+ * in the history, which the browser resolves the same way. So, as WHATWG's URL parser: tabs and newlines go, and
+ * leading and trailing controls and spaces; `\` is `/`; a scheme is any case (`HTTP://`); and the controls left are
+ * percent-encoded, never refused. The result is always a path (`/…`), which Vitro navigates to on HA's origin
+ * ([dev.glassworks.web.FrontendUrls.pathOn] refuses a control character, so one left in would end Back with nothing
+ * loaded).
  */
 internal fun sameOriginPath(path: String?, origin: String?): String? {
-    val p = path?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return when {
-        p.startsWith("http://", ignoreCase = true) || p.startsWith("https://", ignoreCase = true) ->
-            p.takeIf { VitroCardContext.sameOrigin(it, origin) }
-        p.startsWith("//") || p.startsWith("\\") -> null
-        SCHEME.containsMatchIn(p) -> null
-        else -> p
+    val p = path?.filterNot { it == '\t' || it == '\n' || it == '\r' }?.trim { it <= ' ' }?.replace('\\', '/')
+        ?.takeIf { it.isNotEmpty() } ?: return null
+    val haScheme = origin?.substringBefore(':')?.lowercase()
+    val scheme = SCHEME.find(p)?.value?.dropLast(1)?.lowercase()
+    val afterScheme = scheme?.let { p.substring(it.length + 1) }
+    val absolute = when {
+        // HA's own scheme with no host (`http:view`): relative to HA's origin, as the URL parser reads it.
+        scheme == haScheme && afterScheme?.startsWith("//") == false -> return percentEncoded(rooted(afterScheme))
+        scheme == "http" || scheme == "https" -> "$scheme:$afterScheme"
+        scheme != null -> return null
+        // Scheme-relative: HA's scheme, with the host the path names.
+        p.startsWith("//") -> "${haScheme ?: return null}:$p"
+        else -> return percentEncoded(rooted(p))
+    }
+    if (!absolute.substringAfter(':').startsWith("//") || !VitroCardContext.sameOrigin(absolute, origin)) return null
+    val afterHost = absolute.substringAfter("://")
+    val at = afterHost.indexOfFirst { it == '/' || it == '?' || it == '#' }
+    return percentEncoded(rooted(if (at < 0) "/" else afterHost.substring(at)))
+}
+
+/** [path] from HA's root: a `?` or `#` alone, or a path without a leading `/`, goes under `/`. */
+private fun rooted(path: String): String = if (path.startsWith("/")) path else "/$path"
+
+/**
+ * WHATWG's path percent-encode set, but for `?` and `#`, which end the path: controls, space, `"`, `<`, `>`, `` ` ``,
+ * `{` and `}`.
+ */
+private fun percentEncoded(path: String): String = buildString {
+    for (c in path) {
+        if (c.code < 0x20 || c.code == 0x7f || c in " \"<>`{}") append('%').append(HEX[c.code shr 4]).append(HEX[c.code and 15])
+        else append(c)
     }
 }
+
+private const val HEX = "0123456789ABCDEF"
 
 private val SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*:""")
