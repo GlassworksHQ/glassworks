@@ -652,6 +652,17 @@ when it actually went out, and a late send (smoke10: one, 92 ms, on the Mac that
 count against the panel. The report is provisional only if a send was more than one update
 interval (200 ms) late, when the stream's own rhythm wasn't the protocol's.
 
+A change's lateness is stamped when the fake writes it to a frontend's websocket (`dashboards.Slot`),
+from its fixed time, so whatever held it in the fake counts. Nothing slow sits on the stream's way:
+each frontend's connection sends from a queue on a thread of its own, as HA queues each connection's
+messages (a frontend that stops reading holds back only its own changes, and one 4,096 messages
+behind is given up, as HA does), and the log is written by a thread of its own (`LogWriter`), so a
+stalled disk holds back no change. Before, the stream wrote the log itself, under the lock every
+change takes: on METIS (2026-12-05, Windows) disk stalls of 100–600 ms sent 1–2 changes in about
+5,000 out 219–416 ms late, and both engines' grades were provisional.
+`tools/perf/debug/fakeha_load.py` loads the fake the way a run can (a stalled log, a slow frontend,
+HTTP and history requests) and prints how late it sent each change.
+
 **The order.** Each graded run starts with a restart: the kiosk comes back to the start view, which
 is the restart's measurement and also takes the cold caches, the first JIT and every card type's
 code. So protocol 4 has no separate warm-up page (protocols 1 to 3 opened one; `--warmup-tier` can
@@ -1260,7 +1271,8 @@ stopped receiving video for tens of seconds ([the research note](../frames/aqara
 To find where it waits:
 - `fakeha.jsonl`: each relay connection's `seconds` (each second: seconds since it opened, kB down
   and up, datagrams down and up so far, and kB queued on this computer toward the panel), and
-  `ws_second` (the frontend websockets' kB and messages each way, and the longest blocked send).
+  `ws_second` (the frontend websockets' kB and messages each way, the longest blocked send, and
+  `wait_ms_max`, the longest a message waited in its connection's queue before its send began).
 - `tools/perf/transportwatch.py --out DIR [--logcat]`, beside run.sh, read-only: the panel's TCP
   sockets on the fake's ports each second (`rx_queue` on the kiosk's socket is data not yet read),
   each thread's CPU in the kiosk and adbd every few seconds, and logcat if asked. Its sampling costs

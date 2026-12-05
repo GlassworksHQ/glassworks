@@ -25,7 +25,9 @@ import hashlib
 import json
 import mimetypes
 import os
+import queue
 import re
+import signal
 import socket
 import struct
 import sys
@@ -95,6 +97,49 @@ def ws_frame(payload, op=1):
     return head + payload
 
 
+# ---- the log
+
+class LogWriter:
+    """Writes the fake's log (--log, JSON lines) on a thread of its own. Whoever logs (the live stream, a
+    websocket, the WebRTC peer) only queues the line, and never waits on the disk. Before, each caller wrote and
+    flushed it under the hub's lock, which every state change takes: on METIS (2026-12-05) the host's disk stalled
+    100-600 ms, the live stream waited behind it, and 1-2 changes in about 5,000 went out 219-416 ms late. The
+    lines keep the order they were logged in, and each is written within milliseconds."""
+
+    def __init__(self, f):
+        self.log, self.q = f, queue.SimpleQueue()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="fakeha-log")
+        self.thread.start()
+
+    def put(self, line):
+        self.q.put(line)
+
+    def flush(self, timeout=5):
+        """Waits until every line queued before this call is written. False if that took longer than `timeout`."""
+        done = threading.Event()
+        self.q.put(done)
+        return done.wait(timeout)
+
+    def _run(self):
+        while True:
+            items = [self.q.get()]
+            try:
+                while len(items) < 1000:
+                    items.append(self.q.get_nowait())
+            except queue.Empty:
+                pass
+            lines = [i for i in items if isinstance(i, str)]
+            if lines:
+                try:
+                    self.log.write("".join(lines))
+                    self.log.flush()
+                except (OSError, ValueError):
+                    pass                    # a log that can't be written loses lines; the fake still serves
+            for i in items:
+                if isinstance(i, threading.Event):
+                    i.set()
+
+
 # ---- Home Assistant's websocket API
 
 class Hub:
@@ -105,6 +150,7 @@ class Hub:
         self.lock = threading.Lock()
         self.conns = set()
         self.log = log
+        self.log_writer = LogWriter(log) if log else None
         self.unknown = set()
         self._stream = None
         self.gen = 0
@@ -188,13 +234,15 @@ class Hub:
                     except OSError:
                         break           # a frontend that went (its run loop drops it): the others still get it
 
-    def ws_note(self, down=0, up=0, send_ms=0.0):
+    def ws_note(self, down=0, up=0, send_ms=0.0, wait_ms=0.0):
         with self.ws_lock:
-            io = self.ws_io = self.ws_io or {"down_kb": 0.0, "down_msgs": 0, "up_kb": 0.0, "up_msgs": 0, "send_ms_max": 0.0}
+            io = self.ws_io = self.ws_io or {"down_kb": 0.0, "down_msgs": 0, "up_kb": 0.0, "up_msgs": 0, "send_ms_max": 0.0,
+                                             "wait_ms_max": 0.0}
             if down:
                 io["down_kb"] += down / 1024
                 io["down_msgs"] += 1
                 io["send_ms_max"] = max(io["send_ms_max"], send_ms)
+                io["wait_ms_max"] = max(io["wait_ms_max"], wait_ms)
             if up:
                 io["up_kb"] += up / 1024
                 io["up_msgs"] += 1
@@ -237,6 +285,11 @@ class Hub:
         for e in back:
             self.set_state(e, first[e]["state"])
         self.record({"t": time.time(), "reset": len(back)})
+        # Between views, the view's log is on disk before the runner moves on, as when every line was written at
+        # once: a fake the runner ends with a kill (on Windows, TerminateProcess: no handler runs) loses nothing.
+        w = getattr(self, "log_writer", None)
+        if w:
+            w.flush(2)
         return len(back)
 
     def open_view(self, cmd):
@@ -274,7 +327,10 @@ class Hub:
             if old:
                 old.stop.set()
         if old and old.thread:
+            end = time.monotonic() + 5
             old.thread.join(timeout=5)
+            # And its last changes have gone out to every frontend (and are logged), as when the worker sent them itself.
+            getattr(old, "settle", lambda t: True)(max(0.0, end - time.monotonic()))
         with self.lock:
             if on:
                 self.gen += 1
@@ -287,13 +343,16 @@ class Hub:
             return {"gen": self.gen}
 
     def record(self, entry):
-        if self.log:
-            with self.lock:
-                self.log.write(json.dumps(entry) + "\n")
-                self.log.flush()
+        """One line in the log (--log): queued for its writer (LogWriter), never written by the caller."""
+        w = getattr(self, "log_writer", None)
+        if w:
+            w.put(json.dumps(entry) + "\n")
 
     def set_state(self, entity_id, state, attributes=None, context=None):
-        """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff)."""
+        """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff). Each
+        connection gets the change in the order the states changed, and sends it on its own thread (Conn).
+        A live change's context (dashboards.Slot) is stamped when the first connection writes it, or now if
+        no connection takes it."""
         now = time.time()
         with self.lock:
             s = self.states[entity_id]
@@ -307,8 +366,10 @@ class Hub:
             conns = list(self.conns)
             hook = getattr(D, "states_changed", None)
             after = {e: dict(v) for e, v in self.states.items()} if hook else None
-        for c in conns:
-            c.entities_changed({entity_id: diff})
+            # Queued under the lock, so two changes to one entity reach every frontend in the order they were made.
+            taken = sum(c.entities_changed({entity_id: diff}) or 0 for c in conns)
+        if not taken and hasattr(context, "stamp"):
+            context.stamp()
         if hook:        # a home that answers more of HA on a change (the parity harness's subscribe_condition)
             hook(conns, after)
 
@@ -319,21 +380,91 @@ def compressed(state):
             "lc": state["last_changed"], "lu": state["last_updated"]}
 
 
+# Messages queued for one frontend when the fake gives the connection up, as HA's websocket API does
+# (homeassistant/components/websocket_api/const.py MAX_PENDING_MSG, 4096 at 2026.11.0): a frontend that stopped reading.
+PENDING_MAX = 4096
+
+
 class Conn:
-    """One frontend connection."""
+    """One frontend connection. What it sends goes through a queue that a writer thread of its own empties,
+    as HA queues each connection's messages: whoever sends (the live stream, the WebRTC peer, another
+    request's thread) never waits on this frontend's socket. Before, the live stream wrote to every socket
+    itself, and a backed-up one held every later change."""
 
     def __init__(self, hub, sock):
-        self.hub, self.sock, self.send_lock = hub, sock, threading.Lock()
+        self.hub, self.sock = hub, sock
         self.entity_subs = []
         self.event_subs = {}        # subscribe_events id -> its event type (None: every event)
         self.webrtc = {}            # camera/webrtc/offer subscription id -> its session
+        # Each item: (a frame's bytes, or a function that makes the message when it's written; the live
+        # changes' Slots in it; when it was queued). None ends the writer.
+        self.out, self.out_lock, self.closed = queue.SimpleQueue(), threading.Lock(), False
+        self.pending = 0
+        self.writer = threading.Thread(target=self._write, daemon=True, name="fakeha-ws-out")
+        self.writer.start()
+
+    def _queue(self, data, slots=()):
+        """Queues a frame (bytes) or a message maker; False if the connection is closed (its live changes are
+        then stamped now: nobody will send them)."""
+        with self.out_lock:
+            if not self.closed:
+                self.pending += 1
+                if self.pending < PENDING_MAX:
+                    self.out.put((data, slots, time.monotonic()))
+                    return True
+        for s in slots:
+            s.stamp()
+        if not self.closed:
+            self.hub.record({"t": time.time(), "ws_closed": "backlog", "pending": self.pending})
+            self.close()
+        return False
+
+    def close(self):
+        """Ends the writer (what it hasn't sent is dropped) and the socket, which ends the reader too."""
+        with self.out_lock:
+            if self.closed:
+                return
+            self.closed = True
+            self.out.put(None)
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def _write(self):
+        while True:
+            item = self.out.get()
+            if item is None:
+                break
+            data, slots, queued = item
+            with self.out_lock:
+                self.pending -= 1
+            if self.closed:
+                for s in slots:
+                    s.stamp()
+                continue
+            if callable(data):              # a live change: its context is stamped now, as it goes out
+                try:
+                    data = ws_frame(json.dumps(data(), separators=(",", ":")).encode())
+                except Exception as e:      # never end the writer: the connection would hang
+                    self.hub.record({"t": time.time(), "failed": "ws_send", "error": repr(e)})
+                    continue
+            try:
+                t0 = time.monotonic()
+                self.sock.sendall(data)
+                self.hub.ws_note(down=len(data), send_ms=(time.monotonic() - t0) * 1000, wait_ms=(t0 - queued) * 1000)
+            except OSError:
+                self.close()
+        while True:                         # stamp what was left, so the stream's log has every change
+            try:
+                item = self.out.get_nowait()
+            except queue.Empty:
+                return
+            for s in (item or (None, ()))[1]:
+                s.stamp()
 
     def send(self, msg):
-        data = ws_frame(json.dumps(msg, separators=(",", ":")).encode())
-        with self.send_lock:
-            t0 = time.monotonic()
-            self.sock.sendall(data)
-            self.hub.ws_note(down=len(data), send_ms=(time.monotonic() - t0) * 1000)
+        self._queue(ws_frame(json.dumps(msg, separators=(",", ":")).encode()))
 
     def result(self, mid, result=None, success=True, error=None):
         msg = {"id": mid, "type": "result", "success": success}
@@ -344,11 +475,19 @@ class Conn:
         self.send({"id": mid, "type": "event", "event": ev})
 
     def entities_changed(self, changes):
-        for mid in list(self.entity_subs):
-            try:
+        """Queues a subscribe_entities diff for each subscription. A live change's context (a Slot) is
+        stamped when the frame is made, right before it's written. Returns how many frames carry a Slot."""
+        slots = tuple(d["+"]["c"] for d in changes.values() if hasattr(d["+"].get("c"), "stamp"))
+        if not slots:
+            for mid in list(self.entity_subs):
                 self.event(mid, {"c": changes})
-            except OSError:
-                pass
+            return 0
+
+        def made(mid):
+            return lambda: {"id": mid, "type": "event", "event": {"c": {
+                e: dict(d, **{"+": dict(d["+"], c=d["+"]["c"].stamp() if hasattr(d["+"]["c"], "stamp") else d["+"]["c"])})
+                for e, d in changes.items()}}}
+        return sum(self._queue(made(mid), slots) for mid in list(self.entity_subs))
 
     def run(self):
         # A home module that pins its own frontend says which HA serves it (the parity harness's).
@@ -367,8 +506,7 @@ class Conn:
                 if op == 8:
                     return
                 if op == 9:
-                    with self.send_lock:
-                        self.sock.sendall(ws_frame(data, 10))
+                    self._queue(ws_frame(data, 10))
                     continue
                 if op != 1:
                     continue
@@ -377,6 +515,7 @@ class Conn:
                     self.handle(m)
         finally:
             self.hub.conns.discard(self)
+            self.close()
             for sid in self.webrtc.values():
                 self.hub.webrtc and self.hub.webrtc.close(sid)
 
@@ -900,10 +1039,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         sock = self.connection
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        conn = Conn(Handler.hub, sock)
         try:
-            Conn(Handler.hub, sock).run()
+            conn.run()
         except (ConnectionError, OSError, ValueError):
             pass
+        finally:
+            conn.close()
         self.close_connection = True
 
 
@@ -984,7 +1126,13 @@ def main():
     # What it serves: Clarity's pin, or the stub GW_PERF_FRONTEND points at instead (never labelled as the pin).
     frontend = f"unpinned ({os.environ['GW_PERF_FRONTEND']})" if os.environ.get("GW_PERF_FRONTEND") else hafrontend.VERSION
     print(f"fake Home Assistant {HA_VERSION}, frontend {frontend}, on {where}; {turn}", flush=True)
-    srv.serve_forever()
+    # run.sh ends the fake with a kill (SIGTERM): the log's queued lines are written before it exits.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        srv.serve_forever()
+    finally:
+        if Handler.hub.log_writer:
+            Handler.hub.log_writer.flush(2)
 
 
 if __name__ == "__main__":
