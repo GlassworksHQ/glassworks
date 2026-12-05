@@ -8,11 +8,9 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -31,6 +29,7 @@ import android.widget.FrameLayout
 import dev.glassworks.KioskPrefs
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.NowPlayingCard
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -209,6 +208,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         // Where each control is, from the last draw.
         private val hits = HashMap<Hit, RectF>()
+        private val card = NowPlayingCard(context)
 
         private fun face(weight: Int, sizeSp: Float): Typeface = runCatching { dev.glassworks.ui.Inter.typeface(context, weight, sizeSp) }.getOrDefault(Typeface.DEFAULT)
 
@@ -735,83 +735,32 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             return errorAt
         }
 
-        /** The Now playing card: a link with no picture plays here, and the dashboard stays usable around it. */
+        /** The Now playing card (the core's, shared with the music pane): a link with no picture plays here, and the dashboard stays usable around it. */
         private fun drawCard(c: Canvas, s: VideoState) {
             val item = s.item ?: return
-            val w = width.toFloat()
-            val h = height.toFloat()
-            val gutter = if (touch) dp(24f) else dp(32f)
-            val cw = if (touch) min(dp(448f), w - gutter * 2) else w - gutter * 2
-            val ch = dp(104f)
-            val card = RectF(w - gutter - cw, h - gutter - ch, w - gutter, h - gutter)
-            glassRound(c, card, dp(22f), 1f)
-            hits[Hit.CARD] = RectF(card)
-            // The cover, or the theme's lights with a note.
-            val art = RectF(card.left + dp(16f), card.centerY() - dp(36f), card.left + dp(16f) + dp(72f), card.centerY() + dp(36f))
-            val bmp = cover
-            if (bmp != null) {
-                val sh = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                val scale = max(art.width() / bmp.width, art.height() / bmp.height)
-                sh.setLocalMatrix(Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(art.centerX() - bmp.width * scale / 2, art.centerY() - bmp.height * scale / 2)
-                })
-                fill.shader = sh
-            } else {
-                fill.shader = LinearGradient(art.left, art.top, art.right, art.bottom, look.a, look.b, Shader.TileMode.CLAMP)
-            }
-            c.drawRoundRect(art, dp(14f), dp(14f), fill); fill.shader = null
-            if (bmp == null) VideoGlyphs.note(c, art.centerX(), art.centerY(), dp(32f), look.onLit, glyph)
-            // Buttons from the right: Close, Play/Pause.
-            var right = card.right - dp(12f)
-            if (touch) {
-                val closeC = right - dp(22f)
-                VideoGlyphs.close(c, closeC, card.centerY(), dp(20f), look.glassMu, glyph)
-                hits[Hit.CLOSE] = RectF(closeC - dp(22f), card.centerY() - dp(22f), closeC + dp(22f), card.centerY() + dp(22f))
-                right -= dp(44f) + dp(6f)
-                val pc = right - dp(28f)
-                if (s.phase == Phase.ERROR) {
-                    // A link that failed plays again from here, as Try again does on the full-screen error.
-                    fill.color = look.glassInk; c.drawCircle(pc, card.centerY(), dp(28f), fill)
-                    VideoGlyphs.play(c, pc + dp(1f), card.centerY(), dp(24f), if (look.light) Color.WHITE else Themes.INK_DARK, glyph)
-                    hits[Hit.RETRY] = RectF(pc - dp(28f), card.centerY() - dp(28f), pc + dp(28f), card.centerY() + dp(28f))
-                } else {
-                    // Loading or buffering keeps its Pause: the spinner turns around the button instead of taking its place.
-                    drawPlay(c, s, pc, card.centerY(), dp(28f), 1f)
-                    if (s.phase == Phase.LOADING || s.stalled) drawSmallSpinner(c, pc, card.centerY(), dp(33f))
-                }
-                right -= dp(56f) + dp(8f)
-            }
-            // The words.
-            val tl = art.right + dp(16f)
-            val tw = right - tl
-            val title = if (s.phase == Phase.ERROR) ERROR_TITLE else item.title.ifEmpty { item.source.label }
-            val sub = if (s.phase == Phase.ERROR) s.error.orEmpty() else item.subtitle.ifEmpty { item.source.label.takeIf { item.title.isNotEmpty() }.orEmpty() }
-            val tp = textPaint(16f, 600, look.glassInk)
-            val sp2 = textPaint(13f, 400, look.glassMu)
-            val lines = (tp.descent() - tp.ascent()) + (if (sub.isNotEmpty()) dp(3f) + sp2.descent() - sp2.ascent() else 0f)
-            var y = card.centerY() - lines / 2 - dp(4f)
-            y += -tp.ascent(); c.drawText(TextUtils.ellipsize(title, tp, tw, TextUtils.TruncateAt.END).toString(), tl, y, tp); y += tp.descent()
-            if (sub.isNotEmpty()) { y += dp(3f) - sp2.ascent(); c.drawText(TextUtils.ellipsize(sub, sp2, tw, TextUtils.TruncateAt.END).toString(), tl, y, sp2) }
-            // Progress along the bottom of the words, or Live.
-            if (s.phase != Phase.ERROR) {
-                val py = card.bottom - dp(16f)
-                if (s.live) {
-                    fill.color = look.acc; c.drawCircle(tl + dp(3.5f), py, dp(3.5f), fill)
-                    val lp = textPaint(11f, 600, look.glassMu).apply { letterSpacing = 0.2f }
-                    c.drawText(LIVE.uppercase(Locale.ROOT), tl + dp(12f), py - (lp.ascent() + lp.descent()) / 2, lp)
-                } else if (s.durationMs > 0) {
-                    drawRail(c, s, tl, card.right - dp(16f), py, hub.controls?.positionMs() ?: 0, 1f, null, dp(3f), dp(3f), thumb = false)
-                }
-            }
-        }
-
-        private fun drawSmallSpinner(c: Canvas, cx: Float, cy: Float, radius: Float = dp(14f)) {
-            val ring = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-            stroke.strokeWidth = dp(3f); stroke.strokeCap = Paint.Cap.ROUND
-            stroke.color = look.track; c.drawOval(ring, stroke)
-            val turn = if (animate) (now() % 1600L) / 1600f * 360f else 0f
-            stroke.color = look.acc; c.drawArc(ring, turn - 90f, 108f, false, stroke); stroke.strokeCap = Paint.Cap.BUTT
+            val error = s.phase == Phase.ERROR
+            val pos = hub.controls?.positionMs() ?: 0
+            val dur = s.durationMs
+            card.touch = touch
+            card.animate = animate
+            card.now = now
+            card.draw(c, width.toFloat(), height.toFloat(), look, NowPlayingCard.Content(
+                title = if (error) ERROR_TITLE else item.title.ifEmpty { item.source.label },
+                subtitle = if (error) s.error.orEmpty() else item.subtitle.ifEmpty { item.source.label.takeIf { item.title.isNotEmpty() }.orEmpty() },
+                cover = cover,
+                button = when {
+                    error -> NowPlayingCard.Button.RETRY // the failed link plays again from here, as Try again does
+                    s.phase == Phase.LOADING || s.stalled -> NowPlayingCard.Button.LOADING
+                    s.phase == Phase.PLAYING -> NowPlayingCard.Button.PAUSE
+                    else -> NowPlayingCard.Button.PLAY
+                },
+                live = !error && s.live,
+                progress = if (error || s.live || dur <= 0) null else (pos.toFloat() / dur).coerceIn(0f, 1f),
+                buffered = if (dur > 0) ((hub.controls?.bufferedMs() ?: 0).toFloat() / dur).coerceIn(0f, 1f) else 0f,
+            ))
+            card.rect(NowPlayingCard.Part.CARD)?.let { hits[Hit.CARD] = it }
+            card.rect(NowPlayingCard.Part.CLOSE)?.let { hits[Hit.CLOSE] = it }
+            card.rect(NowPlayingCard.Part.PLAY)?.let { hits[if (error) Hit.RETRY else Hit.PLAY] = it }
         }
 
         /** The toast when something starts: who sent it. It slides down, holds, and leaves after 3.6 s. */
