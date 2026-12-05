@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.IslandCardError
 import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -59,6 +60,7 @@ class IslandHandOffReportsTest {
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        IslandCardSizes.clear()
     }
 
     @After fun tearDown() {
@@ -274,10 +276,11 @@ class IslandHandOffReportsTest {
     }
 
     @Test
-    fun aPinThePageMadeWhileParkedIsAnsweredOnTheAdoptedPagesFirstBridge() {
-        // The page pins its card's width until it hears how far its view reaches: its content stopped running past its
-        // end (or a full-screen island resized) while parked, so no card heard the pin, and the size it says again on
-        // its next bridge pins nothing. The adopted page's first bridge hears its reach.
+    fun aPinThePageStillHoldsIsAnsweredWhenItAsksAgainOnItsNewBridge() {
+        // The page pinned its card's width while parked (its content stopped running past its end), and no card heard
+        // the pin. Still held at that width, the page asks again on its next bridge (island-bridge.js
+        // vitroMountPinned), and the card that took it answers there. A full-screen island's page never pins (its card
+        // runs past nothing), but its card answers any pin it hears all the same: none goes unanswered.
         for (fill in listOf(false, true)) {
             pages.clear()
             val first = shownCard(fill = fill)
@@ -288,13 +291,62 @@ class IslandHandOffReportsTest {
             val next = card(adopted = island, fill = fill)
             activity.setContentView(next)
             idle()
-            val sent = reconnect(id, JSONObject().put("type", "resize").put("height", 200).put("overflowEnd", 0))
-            val overflow = sent.filter { it.optString("type") == "overflow" }
-            assertEquals("fill=$fill: the page's first bridge to the adopting card answers its pin: ${sent.map { it.optString("type") }}", 1, overflow.size)
+            val answers = ArrayList<JSONObject>()
+            val handler = slotHandler(id)
+            handler.onConnected { answers += it }
+            handler.onMessage(JSONObject().put("type", "resize").put("height", 200).put("overflowEnd", 0).put("overflowPinned", true)) { answers += it }
+            idle()
+            val overflow = answers.filter { it.optString("type") == "overflow" }
+            assertEquals("fill=$fill: the pin is answered on the new bridge: ${answers.map { it.optString("type") }}", 1, overflow.size)
             assertEquals(0.0, overflow.single().getDouble("end"), 0.0)
-            // Answered once: a later bridge of the page hears the reach only when there is one.
-            val again = reconnect(id)
-            assertTrue("fill=$fill: ${again.map { it.optString("type") }}", again.none { it.optString("type") == "overflow" })
         }
+    }
+
+    @Test
+    fun whatTheOldBridgeReadAfterTheHandOffChangesNothingOnTheCardThatTookThePage() {
+        // A line the old bridge read just before the slot was handed over is handled after the hand-over, by the card that
+        // let the page go: an error it would fail for, a grid answer and a size it would record by config, which the
+        // card that took the page (the same config) would take as its own.
+        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+        val first = shownCard(grid = slot)
+        val id = first.islandSlotId!!
+        val oldBridge = slotHandler(id)
+        val island = first.handOff()
+        assertNotNull(island)
+        oldBridge.onMessage(cardError(), noReply)
+        oldBridge.onMessage(JSONObject().put("type", "gridOptions").put("options", JSONObject().put("columns", 3).put("rows", 1)), noReply)
+        oldBridge.onMessage(JSONObject().put("type", "cardSize").put("size", 9), noReply)
+        oldBridge.onMessage(JSONObject().put("type", "cardBroken").put("member", "someNewMember"), noReply)
+        val next = card(adopted = island, grid = slot)
+        val answers = ArrayList<JSONObject>()
+        next.onGridOptions = { answers += it }
+        activity.setContentView(next)
+        idle()
+        assertNull("the card that let the page go doesn't fail", first.failure)
+        assertNull("nor does the card that took it", next.failure)
+        assertFalse(ErrorCardView.TITLE in texts(next))
+        assertTrue("no grid answer reached the card that took the page: $answers", answers.isEmpty())
+        assertNull("no grid answer recorded for the config", IslandCardSizes.gridOptions(config.raw))
+        assertNull("no size recorded for the config", IslandCardSizes.size(config.raw))
+        assertFalse(pages.single().closed)
+    }
+
+    @Test
+    fun aWaitingErrorCardsSizeIsntRecordedAsTheCards() {
+        // HA's error card while the script may still come is 6 x 1 in a sections grid, but that's not the card's size:
+        // recorded by config, the card's next build would start in that slot.
+        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+        val c = shownCard(grid = slot)
+        val answers = ArrayList<JSONObject>()
+        c.onGridOptions = { answers += it }
+        c.handleIslandMessage(waitingError(), noReply)
+        idle()
+        assertEquals("the slot takes the error card's size", 1, answers.size)
+        assertNull("but it isn't recorded for the config", IslandCardSizes.gridOptions(config.raw))
+        // A permanent error is the card's size from now on, as before.
+        val d = shownCard(grid = slot)
+        d.handleIslandMessage(cardError(), noReply)
+        idle()
+        assertNotNull(IslandCardSizes.gridOptions(config.raw))
     }
 }

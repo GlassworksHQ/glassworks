@@ -1396,10 +1396,10 @@ class VitroEngineTest {
         // Each hass keeps the registries it was made with: a card comparing old and new sees a change.
         assertTrue(html.contains("const snapshot = Object.assign({}, registries);"))
         assertTrue(html.contains("return snapshot[key];"))
-        assertTrue(html.contains("sendBridge({ type: 'registries' });"))
+        assertTrue(html.contains("sendIfOpen({ type: 'registries' });"))
         assertTrue(html.contains("m.type === 'registries' && m.registries"))
         assertTrue(html.contains("ownKeys(target) {"))
-        assertTrue(html.contains("sendBridge({ type: 'watchAll' });"))
+        assertTrue(html.contains("sendIfOpen({ type: 'watchAll' });"))
         assertTrue("no lookup watch once it follows all", html.contains("if (!walksAll && typeof prop === 'string' && prop.includes('.'))"))
         assertTrue(html.contains("data: { get access_token() { return accessToken; }, hassUrl: location.origin },"))
         // Navigation and actions go back over the bridge.

@@ -1199,3 +1199,94 @@ test('calls are never said again on a later bridge', async () => {
   await reconnect(page);
   assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'callWs' && m.msg.type === 'acme/ping'), [], 'HA may have run it');
 });
+
+test('what the page said while its bridge was down reaches the next bridge once, as it holds now', async () => {
+  // A script that comes while the bridge is down: the next bridge hears only that it came, once. Queued, the page sent
+  // the waiting error and its arrival, then said the arrival again: waiting, defined, defined (an error card's flash).
+  const page = await openPage({ card: plainCard, defineLater: true });
+  await tick(4200);
+  page.ws().drop();
+  page.define();
+  await settle();
+  await tick(80);
+  await settle();
+  assert.equal(page.sockets.length, 2);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'cardError' || m.type === 'cardDefined'), [{ type: 'cardDefined' }]);
+});
+
+test('an error after its script came: a later bridge hears the error, and not that the script came', async () => {
+  // waiting, defined, then setConfig throws: one state holds, the error.
+  const card = (el) => { el.setConfig = () => { throw new Error('Template census_name_state_row is missing!'); }; };
+  const page = await openPage({ card, defineLater: true });
+  await tick(4200);
+  page.define();
+  await settle();
+  assert.deepEqual(page.sockets[0].sent.filter((m) => m.type === 'cardError' || m.type === 'cardDefined').map((m) => m.type),
+    ['cardError', 'cardDefined', 'cardError']);
+  await reconnect(page);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'cardError' || m.type === 'cardDefined'),
+    [{ type: 'cardError', message: 'Template census_name_state_row is missing!' }]);
+});
+
+test('a card still pinned at its width when its bridge comes back asks for its reach again', async () => {
+  // Its content ran 40 px past its end and fit again while the panel wasn't reading (a bridge that stopped reading, a
+  // failed ping): both pins went unanswered. Measured again on the next bridge, its reach (none) is what the page last
+  // sent, but the card is still held at a fixed width until the panel answers: the report asks for that answer.
+  let over = 0;
+  const page = await openPage({ card: plainCard, overflow: () => over });
+  await tick(100);
+  const mount = page.sandbox.document.getElementById('mount');
+  const update = (state) => page.ws().push({ type: 'patch', states: { 'light.lounge': { entity_id: 'light.lounge', state, attributes: {} } } });
+  over = 40;
+  update('off');
+  await tick(100);
+  assert.equal(page.sent('resize').at(-1).overflowPinned, true);
+  over = 0;
+  update('on');
+  await tick(100);
+  assert.equal(mount.style.width, '150px', 'held at its width, no answer came');
+  await reconnect(page);
+  await tick(100);
+  const again = page.sockets[1].sent.filter((m) => m.type === 'resize');
+  assert.equal(again.length, 1);
+  assert.equal(again[0].overflowEnd, 0);
+  assert.equal(again[0].overflowPinned, true, 'the panel answers a pin: the card follows the view again');
+  page.ws().push({ type: 'overflow', end: 0 });
+  assert.equal(mount.style.width, '');
+});
+
+test('what the card asked for once (every entity, the registries) is asked again on a later bridge, once', async () => {
+  // A card that first walks hass.states, or reads a registry, while its bridge is closed unread (a hand-over, a bridge
+  // that stopped reading): the card that holds the page after it would never follow every entity, nor get registries.
+  const card = (el) => {
+    el.setConfig = () => {};
+    Object.defineProperty(el, 'hass', { set(h) { Object.keys(h.states); void h.entities; el.drawn = true; el.textContent = 'All'; } });
+  };
+  const page = await openPage({ card });
+  await settle();
+  assert.equal(page.sockets[0].sent.filter((m) => m.type === 'watchAll').length, 1);
+  assert.equal(page.sockets[0].sent.filter((m) => m.type === 'registries').length, 1);
+  await reconnect(page);
+  assert.equal(page.sockets[1].sent.filter((m) => m.type === 'watchAll').length, 1, 'every entity, asked again once');
+  assert.equal(page.sockets[1].sent.filter((m) => m.type === 'registries').length, 1, 'the registries, asked again once');
+});
+
+test('what the card asked for while its bridge was down reaches the next bridge once', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    let n = 0;
+    Object.defineProperty(el, 'hass', { set(h) { if (n++ > 0) { Object.keys(h.states); void h.entities; } el.drawn = true; el.textContent = 'All'; } });
+  };
+  const page = await openPage({ card });
+  await settle();
+  assert.equal(page.sent('watchAll').length, 0);
+  // The bridge closes; a state lands that the page still has (its own copy), and the card walks the states meanwhile.
+  page.ws().drop();
+  page.sockets[0].onmessage({ data: JSON.stringify({ type: 'patch', states: { 'light.lounge': { entity_id: 'light.lounge', state: 'off', attributes: {} } } }) + '\n' });
+  await settle();
+  await tick(80);
+  await settle();
+  assert.equal(page.sockets.length, 2);
+  assert.equal(page.sockets[1].sent.filter((m) => m.type === 'watchAll').length, 1);
+  assert.equal(page.sockets[1].sent.filter((m) => m.type === 'registries').length, 1);
+});

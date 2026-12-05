@@ -141,8 +141,23 @@ class WebIslandCardView(
     private var islandUrl = ""
     @Volatile private var documentRan = false
 
-    /** True once the island left this card for good ([release]) or for its next build ([handOff]). */
+    /**
+     * True once the island left this card for good ([release]) or for its next build ([handOff]). Main thread. From
+     * then on, what the page says about its card (a line its old bridge read as the slot was handed over) is no longer
+     * this card's: [report] drops it. The page says it again to the card that took it, on that card's own bridge.
+     */
     private var islandGone = false
+
+    override val pageLeft: Boolean get() = islandGone
+
+    /**
+     * Runs [block], what this card does with what the page said about its card, on the main thread, unless the island
+     * left the card meanwhile ([islandGone]): a late `cardError` would fail a card that no longer shows the page, and
+     * its grid answer is recorded by config ([IslandCardSizes.recordGrid]), so the card that took the page would take it.
+     */
+    private fun report(block: () -> Unit) {
+        ctx.main.post { if (!islandGone) block() }
+    }
 
     /** Whether the island's page is active ([setShown]); a new page starts active. */
     private var pageActive = true
@@ -260,15 +275,6 @@ class WebIslandCardView(
     @Volatile private var trimTold = adopted != null
 
     /**
-     * The first bridge of a page handed over from an earlier card ([adopted]) hears how far its view reaches
-     * ([overflowMessage]), even none: the page may have pinned its card's width while parked (its content stopped
-     * running past its end, or a full-screen island's resize), and no card heard the pin to answer it. The page's new
-     * bridge says its size again without one (island-bridge.js `vitroReannounce`), so unanswered, the page kept its card
-     * at a fixed px width until its reach changed again.
-     */
-    @Volatile private var overflowOwed = adopted != null
-
-    /**
      * How far the card's content runs past the bottom of its slot in its page, CSS px, as the page last reported it (0:
      * none). Only a slot of a fixed height can be run past (a sections grid's `grid_options.rows`): HA's grid gives the
      * card that height and doesn't clip it, so a card taller than its rows draws over the next row, which it doesn't
@@ -364,8 +370,7 @@ class WebIslandCardView(
                         // How far the page's view reaches past the card, before the card is made: a page that loads
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
-                        val reachSent = overflowEndPx > 0 || overflowEndCss > 0f
-                        if (reachSent) send(overflowMessage(overflowEndPx, ctx.dp))
+                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
                         send(themeMessage())
                         // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
                         // HA's width. None too, to a page that may hold another ([trimTold]).
@@ -389,10 +394,6 @@ class WebIslandCardView(
                         if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
-                        // A page handed over from an earlier card hears its reach once, none included, if it didn't
-                        // above: a pin it made while parked is answered ([overflowOwed]).
-                        if (overflowOwed && !reachSent) send(overflowMessage(overflowEndPx, ctx.dp))
-                        overflowOwed = false
                         senders += send
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
@@ -564,23 +565,26 @@ class WebIslandCardView(
                 val message = msg.optString("message").take(MAX_ERROR_CHARS).ifBlank { "Configuration error" }
                 // A script that hasn't defined the card yet may still: HA's error card shows meanwhile, and the page
                 // stays for it. Anything else (a setConfig that threw) is that error card for good.
-                if (msg.optBoolean("waiting", false)) ctx.main.post { showWaitingError(message) }
-                else ctx.main.post { fail("island", IslandCardError(message)) }
-                // HA's error card stands in its place, at the error card's size in a sections grid.
-                ctx.main.post { gridAnswered(HaGridSize.errorCardOptions()) }
+                // HA's error card stands in its place, at the error card's size in a sections grid: one task, so nothing
+                // runs between the two. A waiting one's size isn't the card's: it isn't recorded for its config.
+                val waiting = msg.optBoolean("waiting", false)
+                report {
+                    if (waiting) showWaitingError(message) else fail("island", IslandCardError(message))
+                    gridAnswered(HaGridSize.errorCardOptions(), persist = !waiting)
+                }
             }
             // hui-card's getElementGridOptions, which HA's grid section sizes the card's slot by: as the card answered.
             "gridOptions" -> {
                 val options = gridOptionsOf(msg.optJSONObject("options")) ?: return
-                ctx.main.post { if (failure == null && waitingError == null) gridAnswered(options) }
+                report { if (failure == null && waitingError == null) gridAnswered(options) }
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
-            "cardDefined" -> ctx.main.post { scriptArrived() }
+            "cardDefined" -> report { scriptArrived() }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
             "visibility" -> {
                 val hidden = msg.optBoolean("hidden", false)
-                ctx.main.post {
+                report {
                     pageHidden = hidden
                     if (!hidden) {
                         showRetries = 0
@@ -607,6 +611,12 @@ class WebIslandCardView(
                 // How far it runs past the bottom of a fixed grid slot; a page that doesn't say has none.
                 val bottom = msg.optDouble("overflowBottom", 0.0).takeIf { it.isFinite() && it > 0 }?.coerceAtMost(MAX_OVERFLOW_CSS)?.toFloat() ?: 0f
                 ctx.main.post {
+                    // The island left this card (or the card failed): its pin is answered with the reach this card has,
+                    // and nothing else changes. A card headed for HA's error card takes no new size.
+                    if (islandGone || failure != null) {
+                        if (pinned) send(overflowMessage(overflowEndPx, ctx.dp))
+                        return@post
+                    }
                     // Only a fixed slot can be run past: a report from one whose rows turned `auto` since the page
                     // measured (its grid message still on the way) would grow an auto row's island by that much.
                     val bottom = if (gridNow?.heightCss != null) bottom else 0f
@@ -642,17 +652,18 @@ class WebIslandCardView(
             // rounded corners. No box: the card lets the spill through, or the page can't tell.
             "cover" -> {
                 val box = coverOf(msg)
-                ctx.main.post {
-                    if (box == null) spill.setCover(0f, 0f, 0f, 0f, null, ctx.dp)
+                report {
+                    val changed = if (box == null) spill.setCover(0f, 0f, 0f, 0f, null, ctx.dp)
                     else spill.setCover(box[0], box[1], box[2], box[3], box.copyOfRange(4, 8), ctx.dp)
-                    // What the spill draws changed with it: rendered again now, not on the island's next frame.
-                    spill.check()
+                    // What the spill draws changed with it: rendered again now, not on the island's next frame. The same
+                    // cover said again (every new bridge says it) changes nothing.
+                    if (changed) spill.check()
                 }
             }
             "cardSize" -> {
                 // The card's getCardSize, which HA's masonry view weighs it by ([IslandCardSizes]).
                 val size = msg.optDouble("size", 1.0).takeIf { it.isFinite() && it >= 0 } ?: 1.0
-                ctx.main.post { ctx.islandCardSize(config, size) }
+                report { ctx.islandCardSize(config, size) }
             }
         }
     }
@@ -771,10 +782,11 @@ class WebIslandCardView(
     }
 
     /** Records the card's grid answer [options] ([gridOptions]) and passes it on, when it changed. Main thread. */
-    private fun gridAnswered(options: JSONObject) {
+    private fun gridAnswered(options: JSONObject, persist: Boolean = true) {
         if (grid == null || gridOptions?.toString() == options.toString()) return
         gridOptions = options
-        IslandCardSizes.recordGrid(config.raw, options)
+        // [persist] false: a size that isn't the card's own (HA's error card while its script may still come).
+        if (persist) IslandCardSizes.recordGrid(config.raw, options)
         onGridOptions?.invoke(options)
     }
 
