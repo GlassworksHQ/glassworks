@@ -176,7 +176,7 @@ class HaDashboardClient(
     )
 
     /** Held while an entity event is applied to [store] and by [close]: no write lands after close() returns. */
-    private val storeWriteLock = Any()
+    private val storeWriteLock = OrderedLock(OrderedLock.CLIENT, "storeWriteLock")
 
     /**
      * How many display reads (icons, translations, registries for [HaDisplay]) are still out on this connection.
@@ -259,7 +259,7 @@ class HaDashboardClient(
 
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
-        synchronized(storeWriteLock) { closed.set(true) }
+        storeWriteLock.locked { closed.set(true) }
         // The connection, the writer, the reader's backoff and the timer.
         transport.close()
         metadata.close()
@@ -493,6 +493,8 @@ class HaDashboardClient(
         val onEvent: (JSONObject, Boolean) -> Unit,
         val onError: (JSONObject?) -> Unit,
     ) {
+        /** Its monitor: one of the client's locks ([OrderedLock.CLIENT]), taken before the transport's queue lock. */
+        val lock = OrderedLock(OrderedLock.CLIENT, "held subscription")
         var wireId = -1
         var gen = -1
         var ended = false
@@ -515,7 +517,7 @@ class HaDashboardClient(
 
     /** Sends [h] on the connection there is now, unless it is already on it; without one it waits for the next. */
     private fun sendHeld(h: Held) {
-        synchronized(h) {
+        h.lock.locked {
             if (h.ended || closed.get() || !transport.isAuthenticated) return
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
@@ -536,7 +538,7 @@ class HaDashboardClient(
     /** Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. */
     private fun heldFailed(h: Held, error: JSONObject?) {
         if (error?.optString("code") in setOf(DISCONNECTED, SEND_FAILED)) return
-        synchronized(h) {
+        h.lock.locked {
             if (h.ended) return
             h.ended = true
         }
@@ -545,7 +547,7 @@ class HaDashboardClient(
     }
 
     private fun endHeld(h: Held) {
-        val wire = synchronized(h) {
+        val wire = h.lock.locked {
             h.ended = true
             h.wireId.takeIf { it > 0 && h.gen == transport.generation }
         }
@@ -602,7 +604,7 @@ class HaDashboardClient(
      */
     private fun generationEnded(gen: Int) {
         if (gen != transport.generation - 1) return
-        synchronized(metadata.registryLock) { entities.connectionLost() }
+        metadata.registryLock.locked { entities.connectionLost() }
     }
 
     /**

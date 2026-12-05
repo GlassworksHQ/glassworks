@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -47,6 +48,9 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class HeavyViewGuardrailsTest {
+    /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
+    @get:Rule val mainThread = MainThreadChecks()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     // The clock card reads VitroClock, the system's time, and draws again as its minute turns: frozen at the
