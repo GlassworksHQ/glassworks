@@ -122,9 +122,10 @@ class AirPlaySpeakerTest {
         )
         val pane = SendspinPane(ctx, haBase = { null })
         val switches = pane.entities().filterIsInstance<SwitchEntity>().map { it.objectId }
-        assertEquals("Home Assistant's switches (what they call)", listOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH), switches)
+        assertEquals("Home Assistant's switches (what they call)", listOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH, CARD_SWITCH), switches)
         assertEquals("Sendspin is on by default", true, pane.view.sendspinOn)
         assertEquals("AirPlay is off by default", false, pane.view.airplayOn)
+        assertEquals("the card is off by default", false, pane.view.cardOn)
         pane.setSendspin(false) // keep the test off the network
         try {
             pane.start()

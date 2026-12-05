@@ -41,7 +41,8 @@ internal interface SsPlayerHooks {
     fun onMute(muted: Boolean)
     fun onOutputDelay(ms: Int)
     fun playerState(): SsPlayerState
-    fun onMetadata(title: String?, artist: String?) {}
+    /** The metadata role's state: [track] takes effect at [atNanos] (`System.nanoTime`), now or later (a scheduled update). */
+    fun onMetadata(track: SendspinPlayer.Track, atNanos: Long) {}
     fun onStatus(status: SendspinPlayer.Status) {}
 }
 
@@ -339,7 +340,7 @@ internal class SendspinSession(
                 SsLog.d("group/update ${p.optString("playback_state")} '${p.optString("group_name")}'")
             }
             "server/state" -> if (activeRoles.any { it.startsWith("metadata@") }) {
-                p.optJSONObject("metadata")?.let { md -> hooks.onMetadata(md.optStringOrNull("title"), md.optStringOrNull("artist")) }
+                p.optJSONObject("metadata")?.let { md -> onMetadataState(md, receivedNanos) }
             }
             "server/unpair" -> if (matched == PskCategory.LONG_TERM) {
                 serverId?.let { store.removeRecord(it) }
@@ -355,6 +356,17 @@ internal class SendspinSession(
             "pair/abort" -> { pendingFinalize = null; SsLog.i("Pairing aborted by the server: ${p.optString("reason")}") }
             else -> SsLog.d("ignoring ${msg.type}")
         }
+    }
+
+    /**
+     * `server/state`'s metadata object (spec "Metadata"): each message carries the whole state. Its `timestamp` is when
+     * it takes effect, on the server's clock; through the clock sync it lands on this device's, or on the message's
+     * arrival before the sync converged. A future one is a scheduled update, as at a gapless track change.
+     */
+    private fun onMetadataState(md: JSONObject, receivedNanos: Long) {
+        val f = timeFilter.snapshot
+        val at = if (md.has("timestamp") && !md.isNull("timestamp") && f.converged) f.clientTime(md.optLong("timestamp")) * 1000 else receivedNanos
+        hooks.onMetadata(SsMessages.track(md, at), at)
     }
 
     private fun targets(p: JSONObject, role: String): Boolean {
@@ -586,5 +598,4 @@ internal class SendspinSession(
 
     private inline fun safe(block: () -> Unit) = try { block() } catch (t: Throwable) { SsLog.w("hook failed", t) }
 
-    private fun JSONObject.optStringOrNull(k: String): String? = if (isNull(k)) null else optString(k).takeIf { it.isNotEmpty() }
 }

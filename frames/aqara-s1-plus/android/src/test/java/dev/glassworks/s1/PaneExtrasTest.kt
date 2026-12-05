@@ -29,7 +29,7 @@ class PaneExtrasTest {
         assertEquals(
             listOf(
                 "voice_enabled", "wake_model", "wake_threshold", "mic_gain", "mic_muted",
-                "sendspin_enabled", "sendspin_server", "sendspin_unpaired_access", "sendspin_flac", "music_sendspin", "music_airplay",
+                "sendspin_enabled", "sendspin_server", "sendspin_unpaired_access", "sendspin_flac", "music_sendspin", "music_airplay", "music_card",
                 "notifications_enabled",
                 "video_enabled",
                 "bluetooth_proxy_enabled",
@@ -47,7 +47,7 @@ class PaneExtrasTest {
             Intent()
                 .putExtra("wake_model", "alexa_v0.1.tflite").putExtra("wake_threshold", 0.7f).putExtra("mic_gain", 2f).putExtra("mic_muted", true)
                 .putExtra("sendspin_enabled", false).putExtra("sendspin_server", "ws://192.0.2.30:8927").putExtra("sendspin_unpaired_access", true)
-                .putExtra("sendspin_flac", false).putExtra("base_backend", "uart").putExtra("base_transport", "tcp:127.0.0.1:9999"),
+                .putExtra("sendspin_flac", false).putExtra("music_card", true).putExtra("base_backend", "uart").putExtra("base_transport", "tcp:127.0.0.1:9999"),
         )
         assertFalse("applied live: no restart", restart)
         val p = PanePrefs(app)
@@ -59,6 +59,7 @@ class PaneExtrasTest {
         assertEquals("ws://192.0.2.30:8927", p.sendspin.server)
         assertTrue(p.sendspin.unpairedAccess)
         assertFalse(p.sendspin.flac)
+        assertTrue("Show what's playing", p.sendspin.card)
         assertEquals("uart", p.wallBase.backend)
         assertEquals("tcp:127.0.0.1:9999", p.wallBase.transport)
     }

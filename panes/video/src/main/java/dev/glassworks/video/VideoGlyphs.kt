@@ -8,42 +8,25 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import dev.glassworks.ui.PlayerGlyphs
 
 /**
  * The player's glyphs, drawn on a 24-unit grid centered on (cx, cy) at [size] px: drawn for Glassworks, nothing
- * taken from another player. Strokes are 1.8 units, as the panel's other icons.
+ * taken from another player. Strokes are 1.8 units, as the panel's other icons. Play, Pause, Close and the card's note
+ * are the core's ([PlayerGlyphs]), shared with the music pane.
  */
 internal object VideoGlyphs {
     private val path = Path()
     private val rect = RectF()
 
-    private inline fun grid(c: Canvas, cx: Float, cy: Float, size: Float, block: () -> Unit) {
-        c.save()
-        c.translate(cx - size / 2, cy - size / 2)
-        c.scale(size / 24f, size / 24f)
-        block()
-        c.restore()
-    }
+    private inline fun grid(c: Canvas, cx: Float, cy: Float, size: Float, block: () -> Unit) = PlayerGlyphs.grid(c, cx, cy, size, block)
+    private fun stroke(p: Paint, color: Int) = PlayerGlyphs.stroke(p, color)
+    private fun fill(p: Paint, color: Int) = PlayerGlyphs.fill(p, color)
 
-    private fun stroke(p: Paint, color: Int) = p.apply {
-        reset(); isAntiAlias = true; style = Paint.Style.STROKE; strokeWidth = 1.8f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color
-    }
-
-    private fun fill(p: Paint, color: Int) = p.apply { reset(); isAntiAlias = true; style = Paint.Style.FILL; this.color = color }
-
-    fun play(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        path.reset(); path.moveTo(7.5f, 4.8f); path.lineTo(19.5f, 12f); path.lineTo(7.5f, 19.2f); path.close()
-        fill(p, color); p.pathEffect = android.graphics.CornerPathEffect(1.6f)
-        c.drawPath(path, p)
-        p.pathEffect = null
-    }
-
-    fun pause(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        fill(p, color)
-        rect.set(6f, 5f, 10f, 19f); c.drawRoundRect(rect, 1.4f, 1.4f, p)
-        rect.set(14f, 5f, 18f, 19f); c.drawRoundRect(rect, 1.4f, 1.4f, p)
-    }
+    // The ones the Now playing card shares with the music pane.
+    fun play(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = PlayerGlyphs.play(c, cx, cy, size, color, p)
+    fun pause(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = PlayerGlyphs.pause(c, cx, cy, size, color, p)
+    fun close(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = PlayerGlyphs.close(c, cx, cy, size, color, p)
 
     /** A round arrow with 10 in it: back ([forward] false) or forward. */
     fun skip(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, forward: Boolean, p: Paint, text: Paint) = grid(c, cx, cy, size) {
@@ -73,11 +56,6 @@ internal object VideoGlyphs {
         if (level > 0.5f) { rect.set(9f, 5f, 21f, 19f); c.drawArc(rect, -50f, 100f, false, p) }
     }
 
-    fun close(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        stroke(p, color); p.strokeWidth = 2f
-        c.drawLine(6.5f, 6.5f, 17.5f, 17.5f, p); c.drawLine(17.5f, 6.5f, 6.5f, 17.5f, p)
-    }
-
     /** Home Assistant as a source: a house. */
     fun home(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
         stroke(p, color)
@@ -102,13 +80,5 @@ internal object VideoGlyphs {
         stroke(p, color); p.strokeWidth = 2.2f
         c.drawLine(12f, 6.5f, 12f, 13.5f, p)
         fill(p, color); c.drawCircle(12f, 17.5f, 1.4f, p)
-    }
-
-    /** The card's picture when the item has none: a note. */
-    fun note(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        stroke(p, color)
-        c.drawLine(9f, 17f, 9f, 5.5f, p); path.reset(); path.moveTo(9f, 5.5f); path.lineTo(19f, 4f); path.lineTo(19f, 15.5f)
-        c.drawPath(path, p)
-        fill(p, color); c.drawCircle(6.6f, 17.2f, 2.6f, p); c.drawCircle(16.6f, 15.7f, 2.6f, p)
     }
 }

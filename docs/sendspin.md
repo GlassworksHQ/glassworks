@@ -22,6 +22,26 @@ You can control Sendspin from the panel's settings menu (**Settings → Panes �
 
 *(Advanced overrides—such as setting a custom server address, disabling FLAC, or enabling guest mode—are also available via `adb` extras in the [Technical reference](#protocol-what-is-implemented-with-sources) below.)*
 
+### Now playing card
+
+The Music pane can show what's playing in a small card in the corner of the dashboard, the same card the [Video](video.md) pane uses for audio. It's off by default, so music playing through the whole house doesn't cover a panel's dashboard unless you ask for it. Turn on **Show what's playing** in either place:
+
+- **On the panel or the Manage page:** **Settings → Panes → Music**, under **On the screen**.
+- **In Home Assistant:** `switch.<device>_show_what_s_playing`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.
+
+While Music Assistant or [AirPlay](airplay.md) plays, the card shows:
+
+| | Music Assistant | AirPlay |
+|---|---|---|
+| Title, artist and album | Yes | Yes, when the sender sends them |
+| Cover | Yes, from Music Assistant | Yes, when the sender sends one |
+| How far along the track is | Yes, except for streams with no set length | Yes |
+| Play and Pause | No | No |
+
+The dashboard stays usable around the card. **Close** hides it until the next track or the next time music starts, and it leaves a few seconds after the music stops or pauses. While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything, and the timers, notifications and the voice assistant show over it. A panel with no touchscreen, such as the lululemon Mirror, shows the card across the bottom with no buttons.
+
+The card can't pause or skip yet: the panel's Music Assistant player doesn't control the group, and AirPlay doesn't let a speaker control the sender. Use Music Assistant or the device that's playing.
+
 ### If pairing needs you
 
 Automatic pairing requires an encrypted ESPHome connection in Home Assistant and Music Assistant's Home Assistant provider running (the default when Music Assistant runs as a Home Assistant app/add-on). If the status sensor stays on `waiting for pairing or approval by …` and Music Assistant lists the panel as unpaired, you have two options:
@@ -45,6 +65,7 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 | `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
 | `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
 | `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
+| `--ez music_card <true\|false>` | Show the Now playing card over the dashboard while music plays | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |
