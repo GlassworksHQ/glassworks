@@ -8,6 +8,7 @@ import dev.glassworks.edge.EdgeLights
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.halo.AudioHalo
+import kotlin.math.roundToInt
 
 /**
  * The music pane's layer over the dashboard: the audio halo (the core's [AudioHalo]) while Sendspin or AirPlay plays and
@@ -39,8 +40,11 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
     /** `System.nanoTime` in ms: the clock the sources' positions are on. */
     var clock: () -> Long = { System.nanoTime() / 1_000_000 }
 
-    /** The halo; [AudioHalo.lights] and [AudioHalo.volume] come from the app. */
+    /** The halo; [AudioHalo.lights] comes from the app. */
     val halo = AudioHalo(context, OWNER)
+
+    /** The panel's volume, from the app: the slider moves it unless the source has its own ([MusicHub.volume]). */
+    var panelVolume: AudioHalo.Volume? = null
 
     private val model = MusicCard()
     private var covered = false
@@ -56,6 +60,15 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
         halo.onRaised = ::layer
         halo.theme = theme
         halo.level = { model.shown?.source?.let { hub.level(it) } }
+        // While Music Assistant plays, the slider is its volume for this player, so it shows what Music Assistant shows
+        // (maintainer, 2026-12-05); with any other source, the panel's.
+        halo.volume = object : AudioHalo.Volume {
+            private fun own() = model.shown?.source?.let { hub.volume(it) }
+            override val level: Float get() = own()?.let { it.level / 100f } ?: panelVolume?.level ?: 0f
+            override val muted: Boolean get() = own()?.muted ?: panelVolume?.muted ?: false
+            override fun set(level: Float) { own()?.set((level * 100).roundToInt()) ?: panelVolume?.set(level) }
+            override fun mute(on: Boolean) { own()?.mute(on) ?: panelVolume?.mute(on) }
+        }
         halo.controls = object : AudioHalo.Controls {
             override fun close() { model.close(); refresh() }
             override fun playPause() = send(if (model.shown?.playing == true) MusicNow.Command.PAUSE else MusicNow.Command.PLAY)

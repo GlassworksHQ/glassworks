@@ -15,6 +15,7 @@ import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.raop.DacpRemote
 import dev.glassworks.sendspin.SendspinPlayer
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The music pane (docs/sendspin.md): a Sendspin player for Music Assistant and an AirPlay receiver, each with
@@ -69,8 +70,29 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         newSink = { MeteredSink(AudioTrackSink(), airplayLoudness) },
     )
 
+    /**
+     * Music Assistant's volume for this player, which the halo's slider moves while Music Assistant plays. A drag sends
+     * only the latest level: each send writes the server's socket, on [work].
+     */
+    private val sendspinVolume = object : MusicHub.SourceVolume {
+        private val pending = AtomicInteger(-1)
+        @Volatile private var wantMuted: Boolean? = null
+        override val level: Int get() = pending.get().takeIf { it >= 0 } ?: player.volume
+        override val muted: Boolean get() = wantMuted ?: player.muted
+        override fun set(level: Int) {
+            if (pending.getAndSet(level.coerceIn(0, 100)) >= 0) return // a send is queued: it takes this level
+            runCatching { work.execute { pending.getAndSet(-1).takeIf { it >= 0 }?.let(player::setVolume) } }
+                .onFailure { pending.set(-1) } // the pane has stopped
+        }
+        override fun mute(on: Boolean) {
+            wantMuted = on
+            runCatching { work.execute { player.setMuted(on); wantMuted = null } }.onFailure { wantMuted = null }
+        }
+    }
+
     init {
         player.outputTap = sendspinLoudness::feed
+        hub.volume = { source -> if (source == MusicNow.Source.SENDSPIN) sendspinVolume else null }
         hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else sendspinLoudness.take() }
         // The halo's buttons, off the main thread: a send writes Music Assistant's socket, or asks the AirPlay sender.
         hub.command = { source, c ->
