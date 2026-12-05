@@ -15,6 +15,8 @@
 //     ports at the end. Use an emulator only.
 //   - adb as ADB names it, through the server its environment names (ANDROID_ADB_SERVER_PORT): device.sh
 //     starts one of its own with USB and mDNS off. Never a bare adb.
+//   - While Vitro draws each screen, it reads the emulator's /proc every 2 s (memory, swap, the kernel's pressure
+//     stall counters and each process's resident size: lib/load.mjs), read-only, for the screen's `load`.
 //   - On this computer: the fake HA (tools/perf/fakeha.py + fakehome.py) and this run's control server, both on
 //     127.0.0.1 only, and --out. No real HA, no credentials.
 //
@@ -35,6 +37,7 @@ import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, ba
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { redrawNote, vitroStep } from './lib/redraw.mjs';
+import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -347,6 +350,14 @@ async function main() {
   // slot id: POST /island/state), for the test to wait on (GET /island/states, DeviceParityRun.waitForIslands). Each
   // engine's screen starts with none (POST /begin).
   let islandStates = new Map();
+  // How loaded the emulator is while Vitro draws the current screen (lib/load.mjs): started at Vitro's /begin, read at
+  // its /result. Its summary goes into the screen's batch.json (`load`, one per draw) and the log.
+  let sampler = null;
+  const stopSampler = async () => {
+    const s = sampler;
+    sampler = null;
+    return s ? s.stop().catch(() => null) : null;
+  };
   const server = createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://x');
@@ -431,6 +442,8 @@ async function main() {
         const b = JSON.parse(await body(req));
         stage = b.engine;
         islandStates = new Map();
+        await stopSampler();
+        if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
         const batch = views.get(b.batch);
         // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
         // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
@@ -494,6 +507,9 @@ async function main() {
         }
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
+          const load = await stopSampler();
+          console.log(`  ${loadNote(r.batch, load)}`);
+          (batch.loads ||= []).push(load);
           // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
           // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
           // not drawn, once the screen isn't split for another reason; else kept.
@@ -565,6 +581,8 @@ async function main() {
             ...(batch.resources ? { resources: batch.resources } : {}),
             // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
             ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
+            // How loaded the emulator was while Vitro drew it, each draw (lib/load.mjs): a diagnosis, judged by nothing.
+            load: batch.loads,
           }, null, 1));
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
           if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
