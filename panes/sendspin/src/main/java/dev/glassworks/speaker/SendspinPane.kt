@@ -259,13 +259,17 @@ internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
     )
 }
 
-/** What an AirPlay sender plays, as the card shows it. Its position moves only while it plays. */
+/**
+ * What an AirPlay sender plays, as the card shows it. The sender says where the track is when it starts or seeks, and
+ * nothing when it pauses: the position moves on from there, and the card stops it where the music stopped
+ * ([MusicCard.positionTime]).
+ */
 internal fun airplayNow(s: AirPlaySpeaker.Status, playing: Boolean): MusicNow {
     val t = s.track
     val p = s.progress
     return MusicNow(
         MusicNow.Source.AIRPLAY, playing, t?.title, t?.artist, t?.album, s.cover,
-        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = if (playing) 1f else 0f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
     )
 }
 

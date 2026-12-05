@@ -112,7 +112,12 @@ class MusicCardTest {
         assertEquals("Low Tide", ap.title)
         assertEquals("airplay:3", ap.cover?.id)
         assertEquals(31_000, ap.positionAt(3_000))
-        assertEquals("paused: the position stands", 30_000, airplayNow(status, playing = false).positionAt(3_000))
+        // Paused: the card holds the line where the music stopped.
+        val card = MusicCard()
+        card.update(ap, 2_500, enabled = true, covered = false)
+        val paused = airplayNow(status, playing = false)
+        card.update(paused, 3_000, enabled = true, covered = false)
+        assertEquals(31_000, paused.positionAt(card.positionTime(6_000)))
     }
 
     @Test fun theSwitchIsOffByDefaultAndTheHubHearsIt() {
