@@ -497,8 +497,10 @@ class Published(unittest.TestCase):
                       f"(docs/perf.md, Published results)\n{''.join(diff)}")
 
     def test_each_published_summary_is_generated_from_its_report(self):
-        # The top-level folder (the web engine's copy) and each engine's folder (docs/perf.md "Published results").
-        folders = sorted(glob.glob(os.path.join(REPO, "frames", "*", "clarity")) +
+        # The top-level folder (the web engine's copy, when the frame has a web result) and each engine's folder
+        # (docs/perf.md "Published results").
+        folders = sorted([d for d in glob.glob(os.path.join(REPO, "frames", "*", "clarity"))
+                          if os.path.exists(os.path.join(d, "clarity.json"))] +
                          glob.glob(os.path.join(REPO, "frames", "*", "clarity", "*", "")))
         self.assertTrue(folders, "no frames/*/clarity to check")
         for folder in folders:
@@ -530,12 +532,16 @@ class Published(unittest.TestCase):
 
     def test_the_top_level_result_is_the_web_engines_copy(self):
         """Until glassworks.dev reads the engine folders, the site and the README's Clarity badge read the top-level
-        frames/<id>/clarity/clarity.json: it is web/'s, byte for byte, with its report, and never another engine's."""
+        frames/<id>/clarity/clarity.json: it is web/'s, byte for byte, with its report, and never another engine's. A frame
+        with no web result yet (only vitro/) has no top-level copy, so the site shows it no grade, as before."""
         folders = sorted(glob.glob(os.path.join(REPO, "frames", "*", "clarity")))
         for folder in folders:
             with self.subTest(frame=os.path.basename(os.path.dirname(folder))):
                 web = os.path.join(folder, "web")
-                self.assertTrue(os.path.isdir(web), f"{os.path.relpath(folder, REPO)} has no web/ folder")
+                top = [n for n in ("clarity.json", "report.json", "report.md") if os.path.exists(os.path.join(folder, n))]
+                if not os.path.isdir(web):
+                    self.assertEqual(top, [], f"{os.path.relpath(folder, REPO)} has a top-level result but no web/ folder")
+                    continue
                 for name in ("clarity.json", "report.json", "report.md"):
                     with open(os.path.join(folder, name), "rb") as a, open(os.path.join(web, name), "rb") as b:
                         self.assertEqual(a.read(), b.read(), f"{name} isn't web/{name}: copy web/ over it")

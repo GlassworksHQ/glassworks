@@ -286,13 +286,18 @@ def check_publishable(summary, path):
 
 
 def out_path(summary, out):
-    """Where the summary is written: `out`, or, when `out` is a folder, its engine's clarity.json in it (a frame's
-    clarity folder: <out>/<engine>/clarity.json; an engine's own folder: <out>/clarity.json)."""
+    """Where the summary is written: `out`, or, when `out` is a published folder, its engine's clarity.json in it (a
+    frame's clarity folder: <out>/<engine>/clarity.json; an engine's own folder: <out>/clarity.json). Any other folder
+    is refused: give the file to write."""
     if not os.path.isdir(out):
         return out
-    if os.path.basename(os.path.normpath(out)) in ENGINES:
+    name = os.path.basename(os.path.normpath(os.path.abspath(out)))
+    if name in ENGINES:
         return os.path.join(out, PUBLISHED)
-    return os.path.join(out, engine_of(summary), PUBLISHED)
+    if name == "clarity":
+        return os.path.join(out, engine_of(summary), PUBLISHED)
+    raise Refused(f"{out} is a folder, not a frame's clarity folder (frames/<id>/clarity) or an engine's "
+                  f"({', '.join(ENGINES)}): give the file to write, e.g. {os.path.join(out, 'summary.json')}")
 
 
 def main():

@@ -43,6 +43,7 @@ const nextConfig: NextConfig = {
       "../kiln/{src,apps,packages}/**/!(README.md)",
       "../frames/*/{installer,android,panes}/**",
       "../frames/*/clarity/report.*",
+      "../frames/*/clarity/*/report.*",
     ],
   },
   // Hosts allowed to load dev-server resources (HMR, dev chunks) when you open
