@@ -36,6 +36,8 @@ class VideoController(
     // Generations keep counting across a pane restart, so the overlay never mistakes a new item for the last one.
     private var state = VideoState(generation = hub.state.generation)
     private var readyOnce = false
+    /** The screen went off while it loaded: pause it once it turns out to have a picture, never if it's sound alone. */
+    private var pauseIfPicture = false
     private var claimed = false
     private var holding = false
     private var cancelErrorClose: (() -> Unit)? = null
@@ -53,6 +55,7 @@ class VideoController(
         if (closed) return@main
         cancelError()
         readyOnce = false
+        pauseIfPicture = false
         set(VideoState(item = item, phase = Phase.LOADING, generation = state.generation + 1, hasVideo = !item.looksLikeAudio))
         outputs.wake()
         engine.load(item.url, item.startMs, item.headers)
@@ -69,8 +72,11 @@ class VideoController(
         if (engine.listener === listener) engine.listener = null
     }
 
-    /** Voice, an announcement or a sound holds the speaker (true) or let it go: the picture's sound ducks meanwhile. */
-    fun othersClaim(on: Boolean) = main { engine.setDucked(on) }
+    /**
+     * Voice, an announcement or a sound holds the speaker or let it go: the picture's sound ducks meanwhile. [held] is read
+     * when the posted update runs, so updates that land out of order still leave the latest answer.
+     */
+    fun othersClaim(held: () -> Boolean) = main { engine.setDucked(held()) }
 
     val phase: Phase get() = hub.state.phase
 
@@ -85,7 +91,11 @@ class VideoController(
     }
 
     override fun pausePicture() {
-        if (state.hasVideo && (state.phase == Phase.PLAYING || state.phase == Phase.LOADING)) engine.pause()
+        when {
+            // Still loading: whether it has a picture is a guess until the stream says, so pause once it does.
+            state.phase == Phase.LOADING -> pauseIfPicture = true
+            state.phase == Phase.PLAYING && state.hasVideo -> engine.pause()
+        }
     }
 
     override fun seekBy(deltaMs: Long) {
@@ -118,7 +128,13 @@ class VideoController(
     private fun onEngine(s: VideoEngine.Snapshot) {
         if (state.item == null || state.phase == Phase.ERROR) return
         if (s.ended) { closeNow(); return }
-        if (s.ready) readyOnce = true
+        if (s.ready) {
+            readyOnce = true
+            if (pauseIfPicture) {
+                pauseIfPicture = false
+                if (s.hasVideo == true && s.playWhenReady) { engine.pause(); return }
+            }
+        }
         val phase = when {
             !s.playWhenReady -> Phase.PAUSED // also while loading: Pause during the spinner holds, and Play resumes
             !readyOnce -> Phase.LOADING

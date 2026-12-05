@@ -50,7 +50,10 @@ data:
   data: '{"subtitle": "Recorded 2 minutes ago"}'
 ```
 
-The panel sends no Home Assistant token with the request, so it plays only what Home Assistant serves without a sign-in. Files in the media folder (`/media/local/…`) need a signed link that scripts can't create yet, so copy clips you want to play into the `www` folder instead. Anything in `www` can be opened by anyone on your network who knows the path.
+The panel sends no Home Assistant token with the request, so it plays only what Home Assistant serves without a sign-in. Files in the media folder (`/media/local/…`) need a signed link that scripts can't create yet, so copy clips you want to play into the `www` folder in your configuration folder instead. If you create `www` for the first time, restart Home Assistant once so it starts serving it.
+
+> [!WARNING]
+> Anything in `www` can be opened without signing in by anyone who can reach your Home Assistant and knows the path, and that includes the internet if your Home Assistant is reachable from outside. Don't put private recordings there.
 
 ### The `data` fields
 
@@ -91,7 +94,7 @@ While something plays, the Music pane goes quiet, and it comes back when playbac
 | **Video** switch | Switch | Turns the pane on or off |
 | **Video** sensor | Text sensor | What the player is doing: `idle`, `loading`, `playing`, `paused` or `error` |
 
-Use the sensor to react when someone closes the player on the panel. Copy the sensor's entity ID from its page in Home Assistant, since it follows the device's name there; the one below is only an example:
+Use the sensor to react when the player closes. It goes back to `idle` whenever playback ends: someone pressed Close, the item finished, an error closed it, `stop_media` ran or the pane turned off. Copy the sensor's entity ID from its page in Home Assistant, since it follows the device's name there; the one below is only an example:
 
 ```yaml
 triggers:

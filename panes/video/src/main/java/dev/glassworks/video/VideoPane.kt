@@ -69,12 +69,14 @@ class VideoPane(
         override fun phaseChanged() = ctx.publishStates()
     }
 
+    private fun othersHold() = synchronized(others) { others.isNotEmpty() }
+
     override fun start() {
         val c = VideoController(engine, hub, outputs, main, schedule)
         controller = c
         hub.attach(c)
         // Someone may hold the speaker already (it changed while the pane was off): start at the level that matches.
-        c.othersClaim(synchronized(others) { others.isNotEmpty() })
+        c.othersClaim(::othersHold)
         val a: (SurfaceView?) -> Unit = engine::attach
         attach = a
         // On the main thread, in order with stop()'s: `main` always posts, so a stop can't run before this.
@@ -102,11 +104,8 @@ class VideoPane(
     override fun onEvent(event: PanelEvent) {
         when (event) {
             is PanelEvent.SpeakerClaimed -> if (event.owner != OWNER) {
-                val any = synchronized(others) {
-                    if (event.claimed) others += event.owner else others -= event.owner
-                    others.isNotEmpty()
-                }
-                controller?.othersClaim(any)
+                synchronized(others) { if (event.claimed) others += event.owner else others -= event.owner }
+                controller?.othersClaim(::othersHold)
             }
             is PanelEvent.VolumeGain -> main { engine.setMasterGain(event.gain) }
         }

@@ -117,9 +117,9 @@ class VideoControllerTest {
 
     @Test fun ducksWhileSomeoneElseHoldsTheSpeaker() {
         c.play(clip); engine.report(ready)
-        c.othersClaim(true)
+        c.othersClaim { true }
         assertEquals("ducked true", engine.calls.last())
-        c.othersClaim(false)
+        c.othersClaim { false }
         assertEquals("ducked false", engine.calls.last())
     }
 
@@ -135,6 +135,20 @@ class VideoControllerTest {
         engine.calls.clear()
         c.pausePicture() // sound alone plays on in the dark
         assertTrue(engine.calls.isEmpty())
+    }
+
+    @Test fun theScreenGoingOffWhileItLoadsPausesOnlyAPicture() {
+        c.play(VideoItem("https://cdn.example.com/live.m3u8", "Radio")) // could be either until it's ready
+        c.pausePicture()
+        engine.calls.clear()
+        engine.report(ready.copy(hasVideo = false, width = 0, height = 0)) // sound alone
+        assertFalse("pause" in engine.calls)
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        c.play(clip)
+        c.pausePicture()
+        engine.calls.clear()
+        engine.report(ready) // a picture
+        assertEquals("pause", engine.calls.last())
     }
 
     @Test fun pauseWhileLoadingHolds() {
