@@ -114,10 +114,7 @@ class VitroEngine(
     /** The waits between a page's retries of a dashboard config HA failed to give ([HaDashboardClient]); tests shorten them. */
     internal var configRetryMs: LongArray = HaDashboardClient.CONFIG_RETRY_MS
 
-    /**
-     * Whether a page starts from what the last start kept on disk ([WarmDashboardCache]): the themes, resources and
-     * dashboard config, before Home Assistant answers. Tests and measurements turn it off.
-     */
+    /** Whether a page starts from what the last start kept on disk ([WarmStart]); tests and measurements turn it off. */
     internal var warmStart: Boolean = true
 
     /** The app, once Vitro has seen it: where the island server keeps its port ([islandPort]). */
@@ -228,11 +225,6 @@ class VitroEngine(
         private val vitroView = VitroView(activity, store, backgroundColor)
         private var fallbackPage: Page? = null
         private var client: HaDashboardClient? = null
-
-        /** Where this page keeps and finds its warm start, or null with [warmStart] off. */
-        private val warmCache: WarmDashboardCache? by lazy {
-            if (warmStart) WarmDashboardCache.of(java.io.File(activity.applicationContext.cacheDir, HaPageData.WARM_CACHE)) else null
-        }
 
         /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
@@ -1142,7 +1134,6 @@ class VitroEngine(
                             val stillAllowed = configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, origin) }
                             if (!stillAllowed) {
                                 Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
-                                if (generation == clientGeneration) listener.signedOut()
                                 done(null)
                                 return@tokenProvider
                             }
@@ -1156,11 +1147,8 @@ class VitroEngine(
                                 // on a live connection: the client asks for it every 30 s) get it now. The same token
                                 // again (the provider's cached one) tells nobody.
                                 if (changed) tokenWatchers.forEach { runCatching { it() } }
-                                // Who signs in decides which warm start is this page's, and where its answers go.
-                                listener.signedIn(tok)
                             }
-                            // No token (signed out, or HA moved): nothing more is kept under the last one's sign-in.
-                            if (tok == null && generation == clientGeneration) listener.signedOut()
+                            if (generation == clientGeneration) listener.warm.token(tok)
                             done(tok)
                         }
                     }
@@ -1564,12 +1552,7 @@ class VitroEngine(
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
-        private inner class WsListener(
-            private val generation: Int,
-            private val origin: String,
-            /** The dashboard this client was made for: the one its warm start draws. */
-            private val firstPath: String?,
-        ) : HaDashboardClient.Listener {
+        private inner class WsListener(private val generation: Int, private val origin: String, firstPath: String?) : HaDashboardClient.Listener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1600,97 +1583,15 @@ class VitroEngine(
                 }
             }
 
-            // ---- The warm start ([WarmDashboardCache]) ----
+            /** This client's warm start ([firstPath]: the dashboard it was made for, the one the kept config is of). */
+            val warm = WarmStart(
+                cache = if (warmStart) WarmDashboardCache.of(activity) else null, origin = origin, firstPath = firstPath,
+                view = vitroView, current = { generation == clientGeneration && !disposed }, client = { ownClient }, post = ::post,
+                viewPath = { pendingViewPath }, follow = { config -> ownClient?.let { followFirstView(it, firstPath, config) } },
+                show = { path, config -> showConfig(path, config, kept = true) },
+            )
 
-            /** The sign-in this client's answers are kept under, once its token came; null keeps nothing. */
-            @Volatile private var warmKey: WarmDashboardCache.Key? = null
-
-            /** The warm start is read once per client, at its first token. */
-            private val warmAsked = java.util.concurrent.atomic.AtomicBoolean(false)
-
-            /** The kept config of [firstPath], read and parsed, until HA has said whether this user may open it. */
-            private val warmConfig = java.util.concurrent.atomic.AtomicReference<Pair<String?, DashboardConfig>?>(null)
-
-            /** Home Assistant answered for [firstPath]'s config (with it, a refusal or an error): the kept one is late. */
-            @Volatile private var liveConfigIn = false
-
-            // Which live answers came (main thread): a kept one read after them doesn't replace them.
-            private var liveThemes = false
-            private var liveUserTheme = false
-            private var liveResources = false
-
-            /**
-             * The token [token] is this client's: its sign-in names the warm start (another account on the same Home
-             * Assistant never reads this one's), which is read now, off the main thread, once per client. Any thread.
-             */
-            fun signedIn(token: String) {
-                val cache = warmCache ?: return
-                val key = WarmDashboardCache.Key.of(origin, VitroCardContext.tokenSignIn(token))
-                warmKey = key
-                if (key == null || !warmAsked.compareAndSet(false, true)) return
-                cache.load(key, firstPath) { bundle -> warmLoaded(bundle) }
-            }
-
-            /** The token provider has none: this client's answers are kept under no sign-in from now on. Any thread. */
-            fun signedOut() {
-                warmKey = null
-            }
-
-            /**
-             * The cache's thread. The kept look (themes, the user's choice, resources) goes on screen at once; the
-             * kept config routes its cards and picks the entities to follow now, and goes on screen once HA has said
-             * this user may open it ([takeWarmConfig]): never before. The view still waits for its live states.
-             */
-            private fun warmLoaded(bundle: WarmDashboardCache.Bundle) {
-                if (bundle.isEmpty || generation != clientGeneration || disposed) return
-                post { applyWarmLook(bundle) }
-                val config = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
-                if (liveConfigIn) return
-                CompatWarmup.start(config, pendingViewPath)
-                ownClient?.let { followFirstView(it, firstPath, config) }
-                warmConfig.set(firstPath to config)
-                // Access may have been known before the disk answered: then nothing else would take it.
-                if (ownClient?.accessKnown() == true) takeWarmConfig()
-            }
-
-            /** Main thread: the kept themes, theme choice and resources, unless the live ones came first. */
-            private fun applyWarmLook(bundle: WarmDashboardCache.Bundle) {
-                if (disposed || currentOrigin != origin) return
-                if (!liveThemes) bundle.themes?.let { vitroView.setThemes(it) }
-                if (!liveUserTheme) bundle.userTheme?.let { vitroView.setUserTheme(it.name, it.dark) }
-                if (!liveResources && !vitroView.resourcesKnown) bundle.resources?.let { vitroView.resourcesList = it }
-                vitroView.showThemeBackdrop()
-            }
-
-            /**
-             * The kept config, once HA has said whether this user may open it: on screen only if they may, and only if
-             * the dashboard is still one of HA's panels (an administrator may open any path, but one deleted or renamed
-             * since the last start isn't drawn from disk before HA says it has no config).
-             */
-            private fun takeWarmConfig() {
-                val (path, config) = warmConfig.getAndSet(null) ?: return
-                val c = ownClient ?: return
-                if (liveConfigIn || generation != clientGeneration || !c.mayOpen(path) || !c.isPanel(path)) return
-                post { showWarmConfig(path, config) }
-            }
-
-            override fun onAccessKnown() = takeWarmConfig()
-
-            /** Main thread: [config] from disk, while nothing is on screen and HA's own answer hasn't come. */
-            private fun showWarmConfig(path: String?, config: DashboardConfig) {
-                if (disposed || !nativeActive || liveConfigIn || currentOrigin != origin || path != currentDashboardPath ||
-                    displayedDashboard != null
-                ) return
-                Log.i(logTag, "Warm start: the dashboard as kept, until Home Assistant's answer")
-                showConfig(path, config, warm = true)
-            }
-
-            /** Runs [block] on the cache's thread with the key this client's answers go under, if any. */
-            private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
-                val key = warmKey ?: return
-                if (generation != clientGeneration) return
-                warmCache?.block(key)
-            }
+            override fun onAccessKnown() = warm.onAccessKnown()
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
             private fun post(block: () -> Unit) {
@@ -1749,19 +1650,13 @@ class VitroEngine(
             }
 
             override fun onResources(resources: List<LovelaceResource>) {
-                keep { putResources(it, resources) }
-                post {
-                    liveResources = true
-                    vitroView.resourcesList = resources
-                }
+                warm.resources(resources)
+                post { vitroView.resourcesList = resources }
             }
 
             override fun onThemes(catalog: ThemeCatalog) {
-                keep { putThemes(it, catalog) }
-                post {
-                    liveThemes = true
-                    vitroView.setThemes(catalog)
-                }
+                warm.themes(catalog)
+                post { vitroView.setThemes(catalog) }
             }
 
             // The islands' hass.user follows it as it arrives, which may be after the token (and after their connect).
@@ -1777,11 +1672,8 @@ class VitroEngine(
             }
 
             override fun onUserTheme(themeName: String?, dark: Boolean?) {
-                keep { putUserTheme(it, themeName, dark) }
-                post {
-                    liveUserTheme = true
-                    vitroView.setUserTheme(themeName, dark)
-                }
+                warm.userTheme(themeName, dark)
+                post { vitroView.setUserTheme(themeName, dark) }
             }
 
             override fun onLocaleChanged() {
@@ -1789,7 +1681,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
-                if (urlPath == firstPath) liveConfigIn = true
+                warm.liveConfig(urlPath)
                 // Route the cards off the UI thread while the config waits for it to build the view.
                 CompatWarmup.start(config, pendingViewPath)
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
@@ -1801,7 +1693,7 @@ class VitroEngine(
                     // dashboard with no saved config.
                     WebFallback.dashboardReason(config)?.let { reason ->
                         Log.i(logTag, "Vitro doesn't draw $reason; Home Assistant's frontend shows it")
-                        keep { removeDashboard(it, urlPath) }
+                        warm.forgetDashboard(urlPath)
                         val url = currentUrl
                         // Like a dashboard with no config: HA's frontend draws it, so it's no way back to Vitro.
                         webDashboards += currentOrigin to urlPath
@@ -1811,21 +1703,18 @@ class VitroEngine(
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
                         return@post
                     }
-                    // Write-through: the next start draws this config before Home Assistant answers.
-                    config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
-                    showConfig(urlPath, config, warm = false)
+                    warm.keepDashboard(urlPath, config)
+                    showConfig(urlPath, config, kept = false)
                 }
             }
 
-            /**
-             * Puts [config] (of [urlPath], the page's dashboard) on screen: Home Assistant's answer, or with [warm] the
-             * one the last start kept ([showWarmConfig]). The same config as the one on screen (a reconnect, a
-             * lovelace_updated for another dashboard, an edit undone, or HA's answer to a warm start that had it right)
-             * leaves the views, their islands and where the user was as they are: nothing is built again.
-             */
-            private fun showConfig(urlPath: String?, config: DashboardConfig, warm: Boolean) {
-                val forced = !warm && rebuildNextConfig
-                if (!warm) rebuildNextConfig = false
+            // [config] of [urlPath] on screen: HA's answer, or with [kept] the last start's ([WarmStart]) while nothing is. The
+            // config on screen again (a reconnect, an edit undone, a kept one HA confirms) builds nothing.
+            private fun showConfig(urlPath: String?, config: DashboardConfig, kept: Boolean) {
+                if (kept && (!nativeActive || urlPath != currentDashboardPath || displayedDashboard != null)) return
+                if (kept) Log.i(logTag, "Warm start: the dashboard as kept, until Home Assistant's answer")
+                val forced = !kept && rebuildNextConfig
+                if (!kept) rebuildNextConfig = false
                 val shown = vitroView.dashboard
                 if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
                     config.source != null && config.source == shown.source
@@ -1858,7 +1747,7 @@ class VitroEngine(
                 vitroView.setDashboard(config, pendingViewPath)
                 publishDrawing()
                 // A kept config isn't HA's answer: a refetch skipped meanwhile is still owed.
-                if (!warm) client?.dashboardShown()
+                if (!kept) client?.dashboardShown()
                 // The view it opens may have gone to the fallback ([VitroView.onWebView]), which signals ready; then
                 // it's no return target, and the native view before it stays the way back.
                 if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
@@ -1866,9 +1755,7 @@ class VitroEngine(
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${urlPath ?: "(default)"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
-                if (urlPath == firstPath) liveConfigIn = true
-                // Not this user's to see: no start draws it from disk again.
-                keep { removeDashboard(it, urlPath) }
+                warm.forgetDashboard(urlPath)
                 post {
                     if (urlPath != currentDashboardPath) return@post
                     // HA's frontend has no panel for it for this user, and routes the URL to the user's default panel
@@ -1885,11 +1772,7 @@ class VitroEngine(
 
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
                 Log.w(logTag, "Home Assistant didn't give the dashboard config for ${urlPath ?: "the default dashboard"}: $code")
-                // Home Assistant's own answer (not a dropped connection): what was kept for it is no longer its config.
-                if (code != HaDashboardClient.DISCONNECTED && code != HaDashboardClient.SEND_FAILED) {
-                    if (urlPath == firstPath) liveConfigIn = true
-                    keep { removeDashboard(it, urlPath) }
-                }
+                warm.configFailed(urlPath, code)
                 post {
                     if (urlPath != currentDashboardPath) return@post
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.

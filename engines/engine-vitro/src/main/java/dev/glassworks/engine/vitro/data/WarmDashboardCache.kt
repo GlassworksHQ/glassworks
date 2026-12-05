@@ -347,6 +347,10 @@ internal class WarmDashboardCache(
             shared.getOrPut(dir.absolutePath) { WarmDashboardCache(dir) }
         }
 
+        /** The process's one cache in the app's cache folder ([HaPageData.WARM_CACHE]). */
+        fun of(context: android.content.Context): WarmDashboardCache =
+            of(File(context.applicationContext.cacheDir, HaPageData.WARM_CACHE))
+
         /** Drops the process's caches: the next [of] starts with nothing in memory, as a new process does. Tests. */
         internal fun forgetShared() = synchronized(shared) { shared.clear() }
 

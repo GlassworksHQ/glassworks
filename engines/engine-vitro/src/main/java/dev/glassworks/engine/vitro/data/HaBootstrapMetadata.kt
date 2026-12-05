@@ -155,7 +155,7 @@ internal class HaBootstrapMetadata(
     private fun accessKnown(): Boolean = userKnown && panelsAnswered
 
     /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
-    fun accessKnownNow(): Boolean = synchronized(accessLock) { accessKnown() }
+    fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
 
     /**
      * Runs [block] once Home Assistant has said who the user is and which panels they have, now if it has: a dashboard
