@@ -193,9 +193,13 @@ class RaopReceiverTest {
         ctl.close()
     }
 
-    @Test fun playsEncryptedPcm() {
-        // L16 is big-endian, encrypted like ALAC (whole 16-byte blocks only): two packets of 352 stereo frames.
-        val frames = 352
+    @Test fun playsEncryptedPcm() = playsEncryptedPcm(frames = 352)
+
+    // A sender may send longer packets than AirPlay's usual 352 frames: none of it is cut off.
+    @Test fun playsLongPcmPacketsWhole() = playsEncryptedPcm(frames = 5000)
+
+    private fun playsEncryptedPcm(frames: Int) {
+        // L16 is big-endian, encrypted like ALAC (whole 16-byte blocks only): two packets of stereo frames.
         val source = ShortArray(2 * frames * 2) { i -> ((i * 7919) % 65536 - 32768).toShort() }
         val key = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -240,6 +244,34 @@ class RaopReceiverTest {
             assertArrayEquals(source, out.chunks.sortedBy { it.second }.flatMap { it.first.asList() }.toShortArray())
         }
         control.close(); timing.close(); audioOut.close()
+    }
+
+    @Test fun theListenerMayCallTheReceiverWhenASessionEnds() {
+        // The listener hears onSessionEnded from TEARDOWN's thread and stops the receiver from another thread,
+        // waiting for it. That only finishes if the receiver doesn't hold its lock while it calls the listener.
+        val stopped = CountDownLatch(1)
+        lateinit var r: RaopReceiver
+        r = RaopReceiver("Test panel", hw, out, object : RaopReceiver.Listener {
+            override fun onSessionEnded() {
+                val t = Thread { r.stop() }.apply { start() }
+                t.join(2_000)
+                if (!t.isAlive) stopped.countDown()
+            }
+        })
+        val port = r.start(0, loopback)
+        val sdp = "v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 L16/44100/2\r\n".toByteArray()
+        val ctl = DatagramSocket(0, loopback)
+        try {
+            Rtsp(port).use { rtsp ->
+                rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"), sdp)
+                rtsp.request("SETUP", "rtsp://x/1", mapOf("Transport" to "RTP/AVP/UDP;control_port=${ctl.localPort};timing_port=${ctl.localPort}"))
+                assertEquals(200, rtsp.request("RECORD", "rtsp://x/1").code)
+                runCatching { rtsp.request("TEARDOWN", "rtsp://x/1") } // the stop may close the connection first
+            }
+            assertTrue("stop() ran while the listener waited", stopped.await(5, TimeUnit.SECONDS))
+        } finally {
+            r.stop(); ctl.close()
+        }
     }
 
     @Test fun stopClosesEveryConnection() {

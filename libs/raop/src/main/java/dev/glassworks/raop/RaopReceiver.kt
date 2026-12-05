@@ -125,10 +125,10 @@ public class RaopReceiver(
     public fun stop() {
         server?.close()
         server = null
-        val open = synchronized(lock) {
-            session?.end(); session = null
-            connections.toList().also { connections.clear() }
+        val (ending, open) = synchronized(lock) {
+            (session.also { session = null }) to connections.toList().also { connections.clear() }
         }
+        ending?.end()
         for (c in open) try { c.close() } catch (_: IOException) {}
         timer?.shutdownNow()
         timer = null
@@ -161,10 +161,8 @@ public class RaopReceiver(
             }
         } catch (_: IOException) {
         } finally {
-            synchronized(lock) {
-                if (session?.conn === conn) { session?.end(); session = null }
-                connections -= socket
-            }
+            val ending = synchronized(lock) { connections -= socket; takeSession(conn) }
+            ending?.end()
             try { socket.close() } catch (_: IOException) {}
         }
     }
@@ -213,7 +211,7 @@ public class RaopReceiver(
                 }
             }
             "TEARDOWN" -> {
-                synchronized(lock) { if (session?.conn === conn) { session?.end(); session = null } }
+                takeSession(conn)?.end()
                 resp["Connection"] = "close"
                 return true
             }
@@ -224,6 +222,14 @@ public class RaopReceiver(
     }
 
     private fun sessionOf(conn: Connection): Session? = synchronized(lock) { session?.takeIf { it.conn === conn } }
+
+    /**
+     * Removes [conn]'s session, if it's the current one, for the caller to [Session.end] outside the lock: ending it
+     * calls the output and the listener, which may block or call back into the receiver.
+     */
+    private fun takeSession(conn: Connection): Session? = synchronized(lock) {
+        session?.takeIf { it.conn === conn }?.also { session = null }
+    }
 
     private fun reject(resp: RtspResponse, code: Int = 455, reason: String = "Method Not Valid in This State"): Boolean {
         resp.code = code; resp.reason = reason
@@ -236,7 +242,7 @@ public class RaopReceiver(
     private inner class Session(val conn: Connection, val sdp: SdpAudio) {
         private val decryptor = sdp.aesKey?.let { AudioDecryptor(it, sdp.aesIv!!) }
         private val decoder = sdp.alac?.let { AlacDecoder(it) }
-        private val frameCapacity = (sdp.alac?.frameLength ?: 4096) * sdp.channels
+        private val frameCapacity = (sdp.alac?.frameLength ?: 0) * sdp.channels // ALAC's decode buffer
         private val clock = ClockSync()
         private val decodeLock = Any()
         @Volatile var volumeDb = 0f; private set
@@ -247,7 +253,8 @@ public class RaopReceiver(
         private var sender: InetAddress? = null
         private var senderControl = 0
         private var senderTiming = 0
-        @Volatile private var ended = false
+        private val endOnce = java.util.concurrent.atomic.AtomicBoolean()
+        private val ended get() = endOnce.get()
         @Volatile private var started = false
         private var timingTask: java.util.concurrent.ScheduledFuture<*>? = null
 
@@ -313,9 +320,9 @@ public class RaopReceiver(
             try { conn.socket.close() } catch (_: IOException) {}
         }
 
+        /** Ends the session once, from whichever thread gets here first. Never called holding the receiver's lock. */
         fun end() {
-            if (ended) return
-            ended = true
+            if (!endOnce.compareAndSet(false, true)) return
             timingTask?.cancel(false)
             audio?.close(); control?.close(); timing?.close()
             if (started) { output.stop(); listener.onSessionEnded() }
@@ -352,7 +359,9 @@ public class RaopReceiver(
                 } else highestSeq = seq
             }
             val payload = b.copyOfRange(payloadOff, payloadOff + len)
-            val pcm = ShortArray(frameCapacity)
+            // ALAC decodes to at most its frame length; L16 is as long as the packet, whole frames only.
+            val pcm = ShortArray(if (sdp.codec == SdpAudio.Codec.PCM) len / 2 / sdp.channels * sdp.channels else frameCapacity)
+            if (pcm.isEmpty()) return
             // Audio comes on the audio thread and resent audio on the control thread; the cipher and the
             // decoder keep state, so one packet at a time.
             val frames = synchronized(decodeLock) {
@@ -361,7 +370,7 @@ public class RaopReceiver(
                 SdpAudio.Codec.ALAC -> decoder!!.decode(payload, 0, len, pcm)
                 SdpAudio.Codec.PCM -> {
                     // L16 is big-endian.
-                    val samples = minOf(len / 2, pcm.size)
+                    val samples = pcm.size
                     for (i in 0 until samples) pcm[i] = ((payload[2 * i].toInt() shl 8) or (payload[2 * i + 1].toInt() and 0xFF)).toShort()
                     samples / sdp.channels
                 }
