@@ -253,17 +253,17 @@ internal class HaGridLayout(
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
                 // Its own height, as it last measured without one (its measured height, unless it's stretched now).
                 val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
+                val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
                 if (natural < area) {
                     // At the area it had last time, it isn't measured again (View.measure: same specs, no layout asked).
+                    guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(area, MeasureSpec.EXACTLY)) }
+                } else if (child.measuredHeight != natural) {
+                    // Stretched before, its own height now: back to it, measured for real. Without a height, View.measure
+                    // would take its size from its measure cache and leave what's inside it at the stretched height.
                     guard(child, "measure") {
-                        child.measure(
-                            MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(area, MeasureSpec.EXACTLY),
-                        )
+                        child.forceLayout()
+                        child.measure(ws, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     }
-                } else if (child.measuredHeight != natural && lp != null) {
-                    // Stretched before, its own height now: back to it.
-                    guard(child, "measure") { child.measure(lp.naturalWidthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
                 }
             }
         }

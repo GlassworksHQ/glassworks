@@ -288,10 +288,17 @@ internal class SectionSlices(val later: BooleanArray, val joinsNext: BooleanArra
  * the masonry cut uses), and a section's title a line. Only the cut rides on the estimates: what is built is the same.
  *
  * The cut never splits a grid row, nor rows a card spans together (a band): a card made later in a row would change
- * its height, and stretch the cards made before it again. Every card of a band with a live camera is made at once, so
- * its stream starts with the view, as in [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band
- * before it; a section hidden now has no place, so its cards wait (but a live camera's). A pinned card is never left
- * for later ([pinIfFixed]): it's built for the overlay, and its empty slot is in the grid from the first pass.
+ * its height, and stretch the cards made before it again. A band that runs on more than a screen past the cut (a
+ * section of staggered multi-row cards shares a row from one card to the next, all the way down) is cut at each card's
+ * own row instead, and its chunks split it too ([BuildScheduler.JOINED_OVERRUN]): a row stretched once more beats a
+ * section made in one frame. Bands are consecutive cards in config order because HA's grid places them sparsely
+ * ([HaCssGrid.place]: the cursor never goes back), so a card's first row is never above the one before it; a grid
+ * that packed densely (`grid-auto-flow: dense`) would need its row intervals merged instead.
+ *
+ * Every card of a band with a live camera is made at once, so its stream starts with the view, as in
+ * [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band before it; a section hidden now has no
+ * place, so its cards wait (but a live camera's). A pinned card is never left for later ([pinIfFixed]): it's built for
+ * the overlay, and its empty slot is in the grid from the first pass.
  */
 internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, columnsFor: (Int) -> Int, viewRowGapDp: Float): List<SectionSlices> {
     val vars = ctx.theme.vars
@@ -390,21 +397,31 @@ internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, co
             var current = -1
             var bandEnd = -1
             val bandTops = ArrayList<Int>()
+            val bandBottoms = ArrayList<Int>()
             for (k in 0 until n) {
                 val first = plan.firstRow[k]
                 if (first >= 0 && (current < 0 || first > bandEnd)) {
                     current++
                     bandTops += sectionTop[i] + plan.rowTops[first]
+                    bandBottoms += sectionTop[i] + plan.rowTops[first]
                 } else if (current < 0) {
                     current = 0
                     bandTops += sectionTop[i]
+                    bandBottoms += sectionTop[i]
                 }
+                if (plan.lastRow[k] >= 0) bandBottoms[current] = maxOf(bandBottoms[current], sectionTop[i] + plan.rowTops[plan.lastRow[k]])
                 bandEnd = maxOf(bandEnd, plan.lastRow[k])
                 band[k] = current
             }
             val live = BooleanArray(bandTops.size)
             for (k in 0 until n) if (playsLiveVideo(sec.cards[k])) live[band[k]] = true
-            for (k in 0 until n) later[k] = bandTops[band[k]] >= cut && !live[band[k]]
+            for (k in 0 until n) {
+                val b = band[k]
+                // A band running on past a screen below the cut: each card by its own row.
+                val ownTop = plan.firstRow[k].takeIf { it >= 0 }?.let { sectionTop[i] + plan.rowTops[it] }
+                val cutInside = bandBottoms[b] > cut + viewportPx && ownTop != null && ownTop >= cut
+                later[k] = (bandTops[b] >= cut || cutInside) && !live[b]
+            }
         }
         // The next card the build leaves for later, past the pinned ones (no step of their own).
         val joinsNext = BooleanArray(n)

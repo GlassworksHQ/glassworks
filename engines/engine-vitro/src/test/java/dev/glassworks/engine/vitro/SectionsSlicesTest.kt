@@ -427,4 +427,54 @@ class SectionsSlicesTest {
         assertEquals(40, short.height)
         assertEquals(48, below.top)
     }
+
+    // A card stretched to its row (beside a taller one) goes back to its own height when the taller one goes, and so
+    // does what fills it: measured for real, not taken from its measure cache with its insides left stretched.
+    @Test
+    fun aCardBackToItsOwnHeightMeasuresWhatFillsIt() {
+        val grid = HaGridLayout(activity, 12, 8, 8, stretch = true)
+        val fill = Counted(activity, 40)
+        val short = android.widget.FrameLayout(activity).apply {
+            addView(fill, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        val tall = Counted(activity, 100)
+        grid.addView(short, HaGridLayout.LayoutParams(6))
+        grid.addView(tall, HaGridLayout.LayoutParams(6))
+        val width = View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)
+        val unbounded = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        grid.measure(width, unbounded)
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertEquals("stretched to its row", 100, short.height)
+        assertEquals("and what fills it", 100, fill.height)
+        // The tall card goes: the short one is as tall as it is again, and so is what fills it, as measured.
+        tall.visibility = View.GONE
+        grid.measure(width, unbounded)
+        assertEquals(40, short.measuredHeight)
+        assertEquals("what fills it, measured again", 40, fill.measuredHeight)
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertEquals(40, short.height)
+        assertEquals(40, fill.height)
+    }
+
+    // A section of staggered multi-row cards shares a grid row from one card to the next, all the way down: one long
+    // chain. It's still left for later past the first screen, and split into chunks of a bounded size, and it ends as
+    // a build of every card lays it out.
+    @Test
+    fun aSectionOfStaggeredCardsIsStillSliced() {
+        fun sized(name: String, rows: Int) = tile("light.l${name.length % 6}").put("name", name)
+            .put("grid_options", JSONObject().put("columns", 6).put("rows", rows))
+        val cards = JSONArray().put(sized("b card 0", 2)).put(sized("b card 1", 1))
+        for (i in 2 until 60) cards.put(sized("b card $i", 2))
+        val config = dashboard(sectionsView("home", JSONArray().put(JSONObject().put("type", "grid").put("cards", cards))))
+        val once = layoutDump(vitroView(config, sliced = false))
+
+        val vv = vitroView(config, sliced = true)
+        val sizes = ArrayList<Int>()
+        vv.scheduler.onChunk = { sizes += it.size }
+        assertTrue("the first pass leaves the rest for later", vv.buildInProgress && placeholders(vv) > 30)
+        while (vv.buildInProgress) chunk()
+        assertTrue("several chunks: $sizes", sizes.size >= 3)
+        assertTrue("each chunk bounded (two budgets): $sizes", sizes.all { it <= 12 })
+        assertEquals(once, layoutDump(vv))
+    }
 }

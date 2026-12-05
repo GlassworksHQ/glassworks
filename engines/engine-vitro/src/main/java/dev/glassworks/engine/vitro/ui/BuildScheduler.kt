@@ -22,7 +22,8 @@ import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
  * column or grid section in place of the slot that held its place there. A card is placed in the chunk that makes it,
  * so it's never out of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the
  * view. [joinsNext]: the next step's card shares a grid row with this one ([buildSectionsLayout]), so the same chunk
- * makes it: a row whose height a card placed later changed would stretch the cards placed before it in it again.
+ * makes it, up to [BuildScheduler.JOINED_OVERRUN] budgets: a row whose height a card placed later changed would stretch
+ * the cards placed before it in it again.
  */
 internal class CardStep(val card: CardConfig, val make: () -> View, val place: (card: View) -> Unit, val joinsNext: Boolean = false)
 
@@ -419,11 +420,17 @@ internal class BuildScheduler(private val view: VitroView) {
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
             while (building === b && b.steps.isNotEmpty()) {
-                // A card that shares a grid row with the one before it comes with it, whatever the budget says.
+                val counted = made.isNotEmpty() || from != began
                 if (made.lastOrNull()?.first?.joinsNext != true) {
-                    if ((made.isNotEmpty() || from != began) && sliceClock() - from > budgetMs) break
+                    if (counted && sliceClock() - from > budgetMs) break
                     // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
                     if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
+                    // A card that shares a grid row with the one before it comes with it, past the budget, up to
+                    // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
+                    // which would otherwise make the whole section in one frame. Past that, the chain is split, and the
+                    // next chunk stretches the cards of the row it splits once more.
+                    break
                 }
                 val step = b.steps.removeFirst()
                 made += step to step.make()
@@ -487,6 +494,12 @@ internal class BuildScheduler(private val view: VitroView) {
 
         /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
         const val FRAME_TARGET_MS = 44L
+
+        /**
+         * How many budgets a chunk may run to while the cards it makes share grid rows ([CardStep.joinsNext]): a row of a
+         * few cards always comes whole, a chain of staggered multi-row cards is split ([runSlice]).
+         */
+        const val JOINED_OVERRUN = 2
 
         /** The least a chunk gets however long its frame was ([restBudget]): one card or a few, not a frame each. */
         const val MIN_REST_SLICE_MS = 8L
