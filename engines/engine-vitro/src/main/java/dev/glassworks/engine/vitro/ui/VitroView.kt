@@ -111,14 +111,12 @@ class VitroView(
 
     /**
      * Viewport-pinned cards (`card_mod` `position: fixed`), above the scrolling content and below the More-Info sheet
-     * and the connection banner. Holds one frame per built view, shown and hidden with it like [contentHost].
+     * and the connection banner. Holds one frame per built view ([ViewCache.overlayFrames]), shown and hidden with it like [contentHost].
      */
     val overlayLayer: FrameLayout = FrameLayout(context).apply {
         clipChildren = false
         clipToPadding = false
     }
-    /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
-    internal val overlayFrames = HashMap<Int, FrameLayout>()
     private val statusLabel = TextView(context).apply {
         textSize = 14f
         setTextColor(0xFFA1A1AA.toInt())
@@ -134,29 +132,8 @@ class VitroView(
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
     private var moreInfoEntityId: String? = null
-    /**
-     * The built views, in the order they were last shown, the one shown last at the end ([trimViewCache]). Internal
-     * so VitroViewRouting.kt, BuildScheduler.kt and VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val viewCache = LinkedHashMap<Int, View>()
-
-    /**
-     * Cached views that hold a dead island ([islandPagesGone]): built again, not shown from the cache, next time.
-     * Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val staleViews = HashSet<Int>()
-
-    /**
-     * For each cached view, the scripts its islands could load when it was built ([IslandScripts]).
-     * Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val builtScripts = HashMap<Int, IslandScripts>()
-
-    /**
-     * For each cached view, what [finishBuild] reports about its config and scripts, worked out at its build, not
-     * again each time its tab is shown. Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it.
-     */
-    internal val builtReports = HashMap<Int, BuiltViewReport>()
+    /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
+    internal val viewCache = ViewCache()
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
@@ -390,7 +367,7 @@ class VitroView(
             val after = HaMasonry.place(v.cards, width, ::peekState).let { (p, n) -> p.toList() to n }
             if (after == before[i]) continue
             Log.i(TAG, "View '${v.path ?: i}': ${card.type} weighs $size (its getCardSize): its masonry columns are placed again")
-            if (i == currentViewIndex && webViewIndex == null) renderView(i, forceRebuild = true, pushHistory = false) else staleViews += i
+            if (i == currentViewIndex && webViewIndex == null) renderView(i, forceRebuild = true, pushHistory = false) else viewCache.staleViews += i
         }
     }
 
@@ -984,12 +961,6 @@ class VitroView(
             updateIslandsShown()
         }
 
-    /**
-     * Each cached tree's hidden state as its cards last heard it ([updateCardsHidden]); a new tree's are shown.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val cardsHidden = java.util.WeakHashMap<View, Boolean>()
-
     /** The page is gone: every island closes, and nothing is built again. */
     fun closeIslands() {
         cancelPendingBuilds()
@@ -1271,8 +1242,6 @@ class VitroView(
         const val HOME_GREEN = 0xFF4CAF50.toInt()
         const val UNLOCKED_RED = 0xFFF44336.toInt()
         const val SENSOR_BLUE = 0xFF03A9F4.toInt()
-        /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
-        internal const val MAX_CACHED_VIEWS = 3
         /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
         internal const val MAX_BACK_STACK = 16
 

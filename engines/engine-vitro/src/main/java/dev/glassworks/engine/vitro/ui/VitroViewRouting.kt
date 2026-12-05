@@ -36,7 +36,6 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_CACHED_VIEWS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
 import kotlin.math.hypot
@@ -162,7 +161,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // A view still adding its cards stops unless it's the one shown again as it is: no card is added to a view
     // that's left. Another view's half-built tree goes; a rebuild of the same view takes its islands back below.
     scheduler.building?.let { b ->
-        if (b.index != index || forceRebuild || index in staleViews) scheduler.cancelBuild(dropPartial = b.index != index)
+        if (b.index != index || forceRebuild || index in viewCache.staleViews) scheduler.cancelBuild(dropPartial = b.index != index)
     }
     // Whether the view goes to HA's frontend, and which of its cards go to islands, is decided once the resources
     // are known: the decision made then is the one that stands. The connecting screen stays meanwhile.
@@ -205,7 +204,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 
-    val cached = if (!forceRebuild && index !in staleViews) viewCache[index] else null
+    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
@@ -221,8 +220,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val clockAtStart = scheduler.sliceClock()
     val viewRoot = if (cached != null) {
         // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.
-        viewCache.remove(index)
-        viewCache[index] = cached
+        viewCache.shownAgain(index, cached)
         cached
     } else {
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
@@ -239,7 +237,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         guessedStates.clear()
         // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
         dropView(index, keepIslands = true)
-        staleViews -= index
+        viewCache.staleViews -= index
         scheduler.buildingIndex = index
         val layers = CardLayerBudget(layerPool.budgetBytes())
         layerPool.buildingLayers = layers
@@ -261,7 +259,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         steps = deferred
         stepLayers = layers
         viewCache[index] = built
-        builtScripts[index] = IslandScripts.of(cardCtx.resources)
+        viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
         contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (pinned.isNotEmpty()) {
             val frame = FrameLayout(context).apply {
@@ -270,7 +268,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
             }
             pinned.forEach { (v, lp) -> frame.addView(v, lp) }
             layers.roots += frame
-            overlayFrames[index] = frame
+            viewCache.overlayFrames[index] = frame
             overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         trimViewCache(keep = index)
@@ -282,7 +280,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         val child = contentHost.getChildAt(i)
         child.visibility = if (child === viewRoot) VISIBLE else GONE
     }
-    val activeOverlay = overlayFrames[index]
+    val activeOverlay = viewCache.overlayFrames[index]
     for (i in 0 until overlayLayer.childCount) {
         val child = overlayLayer.getChildAt(i)
         child.visibility = if (child === activeOverlay) VISIBLE else GONE
@@ -320,9 +318,9 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     val elapsed = SystemClock.elapsedRealtime() - t0
     // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and
     // scripts are the ones it was built with, so a tab shown again from the cache reports what its build worked out.
-    val scripts = builtScripts[index] ?: IslandScripts.of(resourcesList)
-    val report = builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
-        ?: BuiltViewReport(viewCfg, scripts).also { if (viewCache[index] != null) builtReports[index] = it }
+    val scripts = viewCache.builtScripts[index] ?: IslandScripts.of(resourcesList)
+    val report = viewCache.builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
+        ?: BuiltViewReport(viewCfg, scripts).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
     val metrics = VitroMetrics(
         viewTitle = viewCfg.title,
         viewType = viewCfg.type,
@@ -367,18 +365,18 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts)
 }
 
 /**
- * Keeps at most [MAX_CACHED_VIEWS] built views alive, evicting the one shown longest ago that is not [keep]:
+ * Keeps at most [ViewCache.MAX_CACHED_VIEWS] built views alive, evicting the one shown longest ago that is not [keep]:
  * [viewCache] is in the order the views were last shown ([renderView] moves a view shown from it to the end).
  */
 internal fun VitroView.trimViewCache(keep: Int) {
-    while (viewCache.size > MAX_CACHED_VIEWS) {
-        val oldest = viewCache.keys.firstOrNull { it != keep } ?: return
+    while (true) {
+        val oldest = viewCache.nextToEvict(keep) ?: return
         dropView(oldest, keepIslands = false)
     }
 }
 
 internal fun VitroView.clearOverlay() {
-    overlayFrames.clear()
+    viewCache.overlayFrames.clear()
     overlayLayer.removeAllViews()
 }
 

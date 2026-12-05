@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewCache
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerBudgetBytes
 import dev.glassworks.engine.vitro.ui.wrapVisibility
@@ -561,7 +562,7 @@ class VitroPerfLeversTest {
         val vv = vitroView(store, """{"views": [${listOf("home", "a", "b", "c").joinToString(",", transform = ::view)}]}""")
         activity.setContentView(vv)
         idle()
-        assertEquals(3, VitroView.MAX_CACHED_VIEWS)
+        assertEquals(3, ViewCache.MAX_CACHED_VIEWS)
         // Home, A, B, back to Home (from the cache), then C: a fourth view, so one goes. A was shown longest ago.
         for (path in listOf("a", "b", "home", "c")) {
             assertTrue(vv.navigateToView(path))

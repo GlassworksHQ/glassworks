@@ -155,26 +155,26 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
-    staleViews -= index
+    viewCache.staleViews -= index
     // A tree built while the page was out of the window was never attached: what it listens to ends here.
     viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
-    overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
-    builtScripts.remove(index)
-    builtReports.remove(index)
+    viewCache.overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
+    viewCache.builtScripts.remove(index)
+    viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
 }
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     scheduler.cancelBuild(dropPartial = false)
-    staleViews.clear()
+    viewCache.staleViews.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
-    overlayFrames.values.forEach { retireIslands(it, keepIslands) }
-    val dropped = viewCache.values + overlayFrames.values
+    viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
+    val dropped = viewCache.values + viewCache.overlayFrames.values
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
-    builtScripts.clear()
-    builtReports.clear()
+    viewCache.builtScripts.clear()
+    viewCache.builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()
     dropped.forEach(::releaseBuildListeners)
@@ -206,7 +206,7 @@ internal fun VitroView.updateIslandsShown() {
         // A card its visibility conditions hide (GONE inside the view) pauses too.
         islandsIn(root).forEach { it.setShown(shown && visibleWithin(it as View, root)) }
     }
-    for ((index, frame) in overlayFrames) {
+    for ((index, frame) in viewCache.overlayFrames) {
         val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
         islandsIn(frame).forEach { it.setShown(shown) }
     }
@@ -220,12 +220,12 @@ internal fun VitroView.updateIslandsShown() {
 internal fun VitroView.updateCardsHidden() {
     fun follow(root: View) {
         val hidden = root.visibility != VISIBLE
-        if ((cardsHidden[root] ?: false) == hidden) return
-        cardsHidden[root] = hidden
+        if ((viewCache.cardsHidden[root] ?: false) == hidden) return
+        viewCache.cardsHidden[root] = hidden
         forEachCard(root) { it.setViewHidden(hidden) }
     }
     viewCache.values.forEach(::follow)
-    overlayFrames.values.forEach(::follow)
+    viewCache.overlayFrames.values.forEach(::follow)
 }
 
 /**
@@ -256,7 +256,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     // Each dead card once, with the views it was in.
     val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
     for ((index, root) in viewCache) {
-        val dead = islandsIn(root) + (overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
+        val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
         for (card in dead.filter { it.holds(pages) }.map { it.islandConfig }) {
             lost.getOrPut(card.raw.toString()) { card to HashSet() }.second += index
         }
@@ -275,7 +275,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
     val hit = HashSet<Int>()
     for ((index, root) in viewCache) {
         val dead = islandsIn(root).filter { it.holds(pages) }
-        val pinned = overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
+        val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
         (dead + pinned).forEach { it.release() }
         if (dead.isNotEmpty() || pinned.isNotEmpty()) hit += index
     }
@@ -291,7 +291,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false)
         // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
         // over then, and only the dead card opens a new page.
-        else staleViews += index
+        else viewCache.staleViews += index
     }
 }
 
