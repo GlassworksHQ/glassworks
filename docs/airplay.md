@@ -9,7 +9,7 @@ play to it like any other AirPlay speaker. It sits in the **Music** pane next to
 Turn on **AirPlay** in either place:
 
 - **On the panel or the Manage page:** **Settings → Panes → Music**.
-- **In Home Assistant:** `switch.<device>_airplay`, in the panel's device under **Configuration**.
+- **In Home Assistant:** `switch.<device>_airplay`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.
 
 The panel appears in the AirPlay menu within a few seconds. The **Music** pane itself has to be on, as it is by default.
 
@@ -21,7 +21,7 @@ The panel appears in the AirPlay menu within a few seconds. The **Music** pane i
 | Volume | The sender's volume slider sets the panel's AirPlay level, under the panel's master volume on the **Sound** page |
 | Now playing | The title and artist show on the Music page and in `sensor.<device>_airplay_status` (disabled by default) |
 | Voice and announcements | AirPlay goes quiet while the assistant listens or talks, and comes back when it's done |
-| Music Assistant | While AirPlay plays, the panel's Sendspin player goes quiet and stays in sync with its group, so the newest source has the speaker |
+| Music Assistant | The newest source has the speaker. While AirPlay plays, the panel's Sendspin player goes quiet and stays in sync with its group. If Music Assistant starts playing later, AirPlay goes quiet instead. Pausing on your phone hands the speaker back after a few seconds |
 
 One sender plays at a time. A second sender takes over from the first, as AirPlay speakers do.
 

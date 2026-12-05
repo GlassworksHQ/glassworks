@@ -1,4 +1,4 @@
-airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|options=
+airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|options=|disabledByDefault
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|disabledByDefault
@@ -51,7 +51,7 @@ restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authO
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=
 screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|disabledByDefault
-sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=
+sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|options=|disabledByDefault
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|disabledByDefault

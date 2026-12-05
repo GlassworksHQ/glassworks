@@ -42,7 +42,9 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 
 | Extra | Purpose | Default |
 |---|---|---|
-| `--ez sendspin_enabled <true\|false>` | Enable or disable the Sendspin player | `true` |
+| `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
+| `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
+| `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |

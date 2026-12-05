@@ -18,8 +18,8 @@ import java.util.concurrent.Executors
  * its own switch, while the pane's switch is on. Its id stays `sendspin` (#1493). [haBase] is the Home Assistant
  * the panel talks to, for the `auto` server address.
  *
- * The newest source has the speaker: while an AirPlay sender plays, Sendspin goes quiet locally and keeps its
- * timeline, as it does for voice.
+ * The newest source has the speaker: while both play, the one that started last is heard, and the other goes quiet
+ * locally and keeps its timeline, as both do for voice ([arbitrate]).
  */
 class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     override val id = "sendspin"
@@ -30,23 +30,26 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     /** Starts and stops the two players in the order they were asked for, off the caller's thread. */
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "music-pane").apply { isDaemon = true } }
     @Volatile private var running = false
-    @Volatile private var claimed = false
-    @Volatile private var airplayPlaying = false
+
+    // Guarded by speaker: who has the speaker. Only arbitrate() sets the sources' ducking.
+    private val speaker = Any()
+    private var claimed = false
+    private val arbiter = SpeakerArbiter()
 
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
-    val player = SendspinPlayer(
+    val player: SendspinPlayer = SendspinPlayer(
         ctx.context, PrefsSsStore(ctx.context),
         SendspinPlayer.Identity(
             name = ctx.device.friendlyName, productName = ctx.device.model, manufacturer = ctx.device.manufacturer,
             softwareVersion = "${ctx.build.product} ${ctx.build.versionName}", macAddress = ctx.device.macAddress,
         ),
-        prefs, haBase, ctx.publishStates,
+        prefs, haBase, { ctx.publishStates(); arbitrate() },
     )
 
     /** The AirPlay receiver (libs/raop), under the panel's name in the AirPlay menu. Public for tests. */
-    val airplay = AirPlaySpeaker(
+    val airplay: AirPlaySpeaker = AirPlaySpeaker(
         ctx.context, { ctx.device.friendlyName }, prefs::airplayId,
-        onPlaying = { playing -> airplayPlaying = playing; player.setDucked(claimed || playing) },
+        onPlaying = { arbitrate() },
         onChanged = ctx.publishStates,
     )
 
@@ -69,10 +72,12 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     override fun entities(): List<ApiEntity> = listOf(
         SwitchEntity(
             SENDSPIN_SWITCH, "Sendspin", "mdi:speaker-wireless", EntityCategory.CONFIG,
+            disabledByDefault = true,
             get = { prefs.sendspin }, set = { setSendspin(it) },
         ).apply { authOnly = true },
         SwitchEntity(
             AIRPLAY_SWITCH, "AirPlay", "mdi:cast-audio", EntityCategory.CONFIG,
+            disabledByDefault = true,
             get = { prefs.airplay }, set = { setAirplay(it) },
         ).apply { authOnly = true },
         TextSensorEntity(
@@ -132,6 +137,17 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         airplay.stop()
     }
 
+    /**
+     * Works out who has the speaker from the latest state, whoever calls it: voice's claim quiets both, and while both
+     * sources play, the one that started last is heard. Every change reaches here after it's made, and the last call
+     * reads the last state, so overlapping changes can't leave a stale answer.
+     */
+    private fun arbitrate(): Unit = synchronized(speaker) {
+        val quiet = arbiter.decide(claimed, airplay = airplay.playing, sendspin = player.status.phase == SendspinPlayer.Phase.PLAYING)
+        player.setDucked(quiet.sendspin)
+        airplay.setDucked(quiet.airplay)
+    }
+
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
     private fun onWork(block: () -> Unit) {
         work.submit(block).get()
@@ -147,9 +163,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
             }
             // Sendspin keeps its timeline (the group plays on); the panel just goes quiet locally. So does AirPlay.
             is PanelEvent.SpeakerClaimed -> {
-                claimed = event.claimed
-                player.setDucked(claimed || airplayPlaying)
-                airplay.setDucked(claimed)
+                synchronized(speaker) { claimed = event.claimed }
+                arbitrate()
             }
             // The master volume, where the device's own volume is fixed: each source's level stays its own.
             is PanelEvent.VolumeGain -> {
@@ -157,6 +172,28 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
                 airplay.setOutputGain(event.gain)
             }
         }
+    }
+}
+
+/**
+ * Who has the speaker, from the latest state: voice's claim quiets both sources, and while both play, the one that
+ * started last is heard. Not thread-safe: the pane calls it under its lock.
+ */
+internal class SpeakerArbiter {
+    data class Quiet(val sendspin: Boolean, val airplay: Boolean)
+
+    private var airplayWas = false
+    private var sendspinWas = false
+    private var airplayNewest = false
+
+    fun decide(claimed: Boolean, airplay: Boolean, sendspin: Boolean): Quiet {
+        if (sendspin && !sendspinWas) airplayNewest = false
+        if (airplay && !airplayWas) airplayNewest = true // both at once: AirPlay, someone just chose it on their phone
+        airplayWas = airplay
+        sendspinWas = sendspin
+        // Only a source that plays has anything to quiet; one that starts later becomes the newest anyway.
+        val both = airplay && sendspin
+        return Quiet(sendspin = claimed || (both && airplayNewest), airplay = claimed || (both && !airplayNewest))
     }
 }
 

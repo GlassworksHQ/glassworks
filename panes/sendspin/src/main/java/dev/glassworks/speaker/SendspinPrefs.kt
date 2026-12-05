@@ -26,7 +26,8 @@ class SendspinPrefs(private val sp: SharedPreferences) : SendspinPlayer.Settings
     /** AirPlay's hardware id: made once ([AirPlaySpeaker.newHardwareId]) and kept, so senders know the panel again. */
     fun airplayId(): ByteArray = synchronized(this) {
         sp.getString(KEY_AIRPLAY_ID, null)?.let(::hexBytes)?.takeIf { it.size == 6 }
-            ?: AirPlaySpeaker.newHardwareId().also { id -> sp.edit().putString(KEY_AIRPLAY_ID, id.joinToString("") { "%02x".format(it) }).apply() }
+            // commit, not apply: a new id lost to a crash would show senders a different speaker next time.
+            ?: AirPlaySpeaker.newHardwareId().also { id -> sp.edit().putString(KEY_AIRPLAY_ID, id.joinToString("") { "%02x".format(it) }).commit() }
     }
 
     /** `auto` (mDNS `_sendspin-server._tcp`, else `ws://<HA host>:8927/sendspin`) or a host[:port][/path] / ws:// URL. */

@@ -34,10 +34,9 @@ class AirPlaySpeakerTest {
         override fun setGain(gain: Float) { synchronized(gains) { gains += gain } }
         override fun close() {}
     }
-    private val playing = mutableListOf<Boolean>()
     private val speaker = AirPlaySpeaker(
         app, { "Kitchen panel" }, { byteArrayOf(0x02, 0x11, 0x22, 0x33, 0x44, 0x55) },
-        onPlaying = { playing += it }, onChanged = {}, newSink = { sink }, announce = false,
+        onPlaying = {}, onChanged = {}, newSink = { sink }, announce = false,
     )
 
     @After fun stop() = speaker.stop()
@@ -88,6 +87,30 @@ class AirPlaySpeakerTest {
         val track = RaopReceiver.Metadata("Clair de lune", "Claude Debussy", null)
         assertEquals("Playing: Claude Debussy – Clair de lune", AirPlaySpeaker.statusText(AirPlaySpeaker.Status(true, "192.0.2.40", track)))
         assertEquals("Playing", AirPlaySpeaker.statusText(AirPlaySpeaker.Status(true, "192.0.2.40")))
+        assertEquals("Paused: Claude Debussy – Clair de lune", AirPlaySpeaker.statusText(AirPlaySpeaker.Status(true, "192.0.2.40", track, paused = true)))
+        assertEquals("Stopped: the audio output failed", AirPlaySpeaker.statusText(AirPlaySpeaker.Status(false, problem = "the audio output failed")))
+        assertTrue(AirPlaySpeaker.statusText(AirPlaySpeaker.Status(true, announced = false)).startsWith("Ready, but not announced"))
+        // Home Assistant refuses a state over 255 characters.
+        val long = RaopReceiver.Metadata("x".repeat(300), "y".repeat(300), null)
+        assertEquals(255, AirPlaySpeaker.statusText(AirPlaySpeaker.Status(true, "192.0.2.40", long)).length)
+    }
+
+    @Test fun theNewestSourceHasTheSpeaker() {
+        val a = SpeakerArbiter()
+        fun d(claimed: Boolean = false, airplay: Boolean, sendspin: Boolean) = a.decide(claimed, airplay, sendspin)
+        assertEquals("Sendspin alone", SpeakerArbiter.Quiet(sendspin = false, airplay = false), d(airplay = false, sendspin = true))
+        assertEquals("AirPlay starts: Sendspin goes quiet", SpeakerArbiter.Quiet(sendspin = true, airplay = false), d(airplay = true, sendspin = true))
+        assertEquals("asked again, nothing changes", SpeakerArbiter.Quiet(sendspin = true, airplay = false), d(airplay = true, sendspin = true))
+        assertEquals("AirPlay pauses: Sendspin is back", SpeakerArbiter.Quiet(sendspin = false, airplay = false), d(airplay = false, sendspin = true))
+        assertEquals("AirPlay resumes: it has the speaker again", SpeakerArbiter.Quiet(sendspin = true, airplay = false), d(airplay = true, sendspin = true))
+        assertEquals("Sendspin stops", SpeakerArbiter.Quiet(sendspin = false, airplay = false), d(airplay = true, sendspin = false))
+        assertEquals("Sendspin starts later: AirPlay goes quiet", SpeakerArbiter.Quiet(sendspin = false, airplay = true), d(airplay = true, sendspin = true))
+        assertEquals("voice quiets both", SpeakerArbiter.Quiet(sendspin = true, airplay = true), d(claimed = true, airplay = true, sendspin = true))
+        assertEquals("and gives the speaker back", SpeakerArbiter.Quiet(sendspin = false, airplay = true), d(airplay = true, sendspin = true))
+        assertEquals("AirPlay ends", SpeakerArbiter.Quiet(sendspin = false, airplay = false), d(airplay = false, sendspin = true))
+
+        val b = SpeakerArbiter()
+        assertEquals("both start at once: AirPlay", SpeakerArbiter.Quiet(sendspin = true, airplay = false), b.decide(false, airplay = true, sendspin = true))
     }
 
     @Test fun thePaneRunsEachSourceByItsOwnSwitch() {
@@ -111,6 +134,7 @@ class AirPlaySpeakerTest {
             waitFor { pane.airplay.started }
             assertTrue(pane.view.airplayOn)
             pane.onEvent(PanelEvent.SpeakerClaimed(true)) // reaches AirPlay without a sender playing
+            pane.onEvent(PanelEvent.SpeakerClaimed(false))
             pane.setAirplay(false)
             waitFor { !pane.airplay.started }
             pane.setAirplay(true)

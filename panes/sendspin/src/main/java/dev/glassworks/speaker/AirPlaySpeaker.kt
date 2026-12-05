@@ -20,22 +20,37 @@ import java.net.BindException
  * the volume and claims from any thread.
  *
  * Each run has its own sink, scheduler and audio thread, as Sendspin's runs do: an audio thread
- * still stuck in a write after [stop] can only reach its own output.
+ * still stuck in a write after [stop] can only reach its own output. Every change to [status] checks
+ * its run is the current one under [lock], so a stopped run can't change it.
  */
 class AirPlaySpeaker(
     private val context: Context,
     private val name: () -> String,
     private val hardwareId: () -> ByteArray,
-    /** A sender started (true) or stopped (false) playing: the pane quiets Sendspin meanwhile. */
-    private val onPlaying: (Boolean) -> Unit,
+    /** [playing] may have changed: the pane works out again which source has the speaker. */
+    private val onPlaying: () -> Unit,
     private val onChanged: () -> Unit,
     private val newSink: () -> AudioSink = { AudioTrackSink() },
     private val announce: Boolean = true,
+    private val clock: () -> Long = System::nanoTime,
 ) {
-    /** What the settings page and Home Assistant show. */
-    data class Status(val running: Boolean, val sender: String? = null, val track: RaopReceiver.Metadata? = null)
+    /**
+     * What the settings page and Home Assistant show. [paused]: a sender is connected but sends no audio. [announced]:
+     * false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it stopped by itself.
+     */
+    data class Status(
+        val running: Boolean,
+        val sender: String? = null,
+        val track: RaopReceiver.Metadata? = null,
+        val paused: Boolean = false,
+        val announced: Boolean = true,
+        val problem: String? = null,
+    )
 
     @Volatile var status = Status(false); private set
+
+    /** A sender is playing, not paused: Sendspin goes quiet unless it started later. */
+    val playing: Boolean get() = status.let { it.sender != null && !it.paused }
 
     private val lock = Any()
     private var run: Run? = null
@@ -49,8 +64,9 @@ class AirPlaySpeaker(
         val scheduler = PlaybackScheduler(sink, { StreamClock.LOCAL }) // the receiver times each packet on nanoTime
         @Volatile var running = true
         @Volatile var rate = 44_100
-        var receiver: RaopReceiver? = null
-        var registration: NsdManager.RegistrationListener? = null
+        @Volatile var lastWrite = 0L
+        @Volatile var receiver: RaopReceiver? = null
+        @Volatile var registration: NsdManager.RegistrationListener? = null
         val audioThread = Thread({ audioLoop(this) }, "airplay-audio").apply { isDaemon = true }
     }
 
@@ -59,33 +75,45 @@ class AirPlaySpeaker(
     fun start() {
         val r = synchronized(lock) {
             if (run != null) return
+            senderGain = 1f
             Run().also { run = it; applyGain(it) }
         }
         r.audioThread.start()
         val receiver = RaopReceiver(name(), hardwareId(), output(r), listener(r))
         val port = try {
-            receiver.start(PORT)
-        } catch (_: BindException) {
-            receiver.start(0) // 5000 is taken: any port works, mDNS says which
+            try {
+                receiver.start(PORT)
+            } catch (_: BindException) {
+                receiver.start(0) // 5000 is taken: any port works, mDNS says which
+            }
+        } catch (e: Exception) { // IOException, or a SecurityException without the network permission
+            Log.w(TAG, "AirPlay: the receiver didn't start", e)
+            receiver.stop()
+            fail(r, "couldn't open a network port")
+            return
         }
         r.receiver = receiver
+        // A sender may already be connected; a failed run's problem goes. Not the current run: the audio thread failed.
+        if (!update(r) { if (it.running) it else Status(true) }) return receiver.stop()
         // Without mDNS, senders can't find it, but one that knows the address still can play.
-        if (announce) r.registration = try { register(receiver, port) } catch (e: RuntimeException) { Log.w(TAG, "AirPlay: no mDNS announcement", e); null }
-        status = Status(true)
+        if (announce) {
+            r.registration = try {
+                register(r, receiver, port)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "AirPlay: no mDNS announcement", e)
+                update(r) { it.copy(announced = false) }
+                null
+            }
+            if (!r.running) r.registration?.let { reg -> runCatching { nsd().unregisterService(reg) } }
+        }
         Log.i(TAG, "AirPlay ready on port $port as ${receiver.serviceName.substringAfter('@')}")
         onChanged()
     }
 
     fun stop() {
-        val r = synchronized(lock) { run.also { run = null } } ?: return
-        r.running = false
-        r.registration?.let { reg -> runCatching { nsd().unregisterService(reg) } }
-        r.receiver?.stop()
-        r.scheduler.end()
-        try { r.audioThread.join(1_000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
-        val wasPlaying = status.sender != null
-        status = Status(false)
-        if (wasPlaying) onPlaying(false)
+        val r = synchronized(lock) { run?.also { run = null; status = Status(false) } } ?: return
+        release(r)
+        onPlaying()
         onChanged()
     }
 
@@ -97,57 +125,101 @@ class AirPlaySpeaker(
 
     private fun applyGain(r: Run) = r.sink.setGain(if (ducked) 0f else senderGain * outputGain)
 
+    /** Changes [status] if [r] is still the current run, and says whether it was. */
+    private inline fun update(r: Run, change: (Status) -> Status): Boolean = synchronized(lock) {
+        if (run !== r) return false
+        status = change(status)
+        true
+    }
+
+    /** [r] stopped by itself: it goes, and the status says why until the switch or the pane starts it again. */
+    private fun fail(r: Run, problem: String) {
+        if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = problem); true } }) {
+            release(r)
+            onPlaying()
+            onChanged()
+        }
+    }
+
+    private fun release(r: Run) {
+        r.running = false
+        r.registration?.let { reg -> runCatching { nsd().unregisterService(reg) } }
+        r.receiver?.stop()
+        r.scheduler.end()
+        if (Thread.currentThread() !== r.audioThread) {
+            try { r.audioThread.join(1_000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+    }
+
     private fun output(r: Run) = object : RaopReceiver.Output {
         override fun start(sampleRate: Int, channels: Int) {
             r.rate = sampleRate
             r.scheduler.start(PcmFormat(sampleRate, channels))
         }
         override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) {
+            r.lastWrite = clock()
+            if (status.paused && update(r) { it.copy(paused = false) }) changed(playing = true)
             r.scheduler.push(PcmChunk(presentAtNanos / 1000, pcm, frames, r.rate, pcm.size / frames))
         }
         override fun flush() = r.scheduler.clear()
         override fun stop() = r.scheduler.end()
     }
 
-    private fun listener(r: Run) = object : RaopReceiver.Listener {
-        fun current() = synchronized(lock) { run === r }
+    private fun changed(playing: Boolean) {
+        if (playing) Log.i(TAG, "AirPlay: playing") else Log.i(TAG, "AirPlay: paused or stopped")
+        onPlaying()
+        onChanged()
+    }
 
+    private fun listener(r: Run) = object : RaopReceiver.Listener {
         override fun onSessionStarted(sender: String) {
-            if (!current()) return
-            status = Status(true, sender)
-            Log.i(TAG, "AirPlay: playing from a sender")
-            onPlaying(true)
-            onChanged()
+            r.lastWrite = clock()
+            if (update(r) { Status(true, sender, announced = it.announced) }) changed(playing = true)
         }
 
         override fun onSessionEnded() {
-            if (!current()) return
-            status = Status(true)
-            Log.i(TAG, "AirPlay: the sender stopped")
-            onPlaying(false)
-            onChanged()
+            // The next sender starts at full volume until it says otherwise, not at this one's.
+            synchronized(lock) {
+                if (run !== r) return
+                senderGain = 1f
+                applyGain(r)
+                status = Status(true, announced = status.announced)
+            }
+            changed(playing = false)
         }
 
         override fun onVolume(db: Float) = synchronized(lock) {
+            if (run !== r) return@synchronized
             senderGain = RaopReceiver.gainOf(db)
-            if (run === r) applyGain(r)
+            applyGain(r)
         }
 
         override fun onMetadata(metadata: RaopReceiver.Metadata) {
-            if (!current()) return
-            status = status.copy(track = metadata)
-            onChanged()
+            if (update(r) { it.copy(track = metadata) }) onChanged()
         }
     }
 
+    /**
+     * Plays [r]'s audio until it stops. A sender that pauses sends no audio, and AirPlay 1 has no message for it: after
+     * [PAUSED_AFTER_NANOS] without any, the status says paused and Sendspin may play again.
+     */
     private fun audioLoop(r: Run) {
         try { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) } catch (_: RuntimeException) {} // not in JVM tests
         val owns = { r.running }
         try {
-            while (owns()) if (!r.scheduler.step(owns)) r.scheduler.awaitWork(200)
+            while (owns()) {
+                if (!r.scheduler.step(owns)) r.scheduler.awaitWork(200)
+                val s = status
+                if (s.sender != null && !s.paused && clock() - r.lastWrite > PAUSED_AFTER_NANOS &&
+                    update(r) { if (it.sender != null) it.copy(paused = true) else it }
+                ) changed(playing = false)
+            }
         } catch (_: InterruptedException) {
         } catch (t: Throwable) {
-            Log.w(TAG, "AirPlay audio thread failed", t)
+            if (r.running) {
+                Log.w(TAG, "AirPlay audio thread failed", t)
+                fail(r, "the audio output failed")
+            }
         } finally {
             r.sink.close()
         }
@@ -155,7 +227,7 @@ class AirPlaySpeaker(
 
     private fun nsd() = context.getSystemService(Context.NSD_SERVICE) as NsdManager
 
-    private fun register(receiver: RaopReceiver, port: Int): NsdManager.RegistrationListener {
+    private fun register(r: Run, receiver: RaopReceiver, port: Int): NsdManager.RegistrationListener {
         val info = NsdServiceInfo().apply {
             serviceName = receiver.serviceName
             serviceType = "_raop._tcp"
@@ -164,7 +236,10 @@ class AirPlaySpeaker(
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) { Log.i(TAG, "AirPlay announced over mDNS") }
-            override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) { Log.w(TAG, "AirPlay: mDNS announcement failed ($code)") }
+            override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) {
+                Log.w(TAG, "AirPlay: mDNS announcement failed ($code)")
+                if (update(r) { it.copy(announced = false) }) onChanged()
+            }
             override fun onServiceUnregistered(info: NsdServiceInfo) {}
             override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
         }
@@ -177,12 +252,16 @@ class AirPlaySpeaker(
         /** AirPlay 1's usual RTSP port. */
         const val PORT = 5000
 
-        /** The status in one line, for Home Assistant's sensor and the settings page. */
+        /** How long a sender sends no audio before it counts as paused. Audio arrives about 2 s ahead, so this is past it. */
+        const val PAUSED_AFTER_NANOS = 3_000_000_000L
+
+        /** The status in one line of at most 255 characters (Home Assistant's limit), for its sensor and the settings page. */
         fun statusText(s: Status): String = when {
-            !s.running -> "Off"
-            s.sender == null -> "Ready"
-            else -> "Playing" + (s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").takeIf { it.isNotEmpty() }?.let { ": $it" } } ?: "")
-        }
+            !s.running -> s.problem?.let { "Stopped: $it" } ?: "Off"
+            s.sender == null -> if (s.announced) "Ready" else "Ready, but not announced: it's missing from the AirPlay menu"
+            else -> (if (s.paused) "Paused" else "Playing") +
+                (s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").takeIf { it.isNotEmpty() }?.let { ": $it" } } ?: "")
+        }.take(255)
 
         /**
          * A new hardware id for AirPlay: 6 random bytes, locally administered and unicast like a made-up MAC,
