@@ -105,6 +105,7 @@ public class RaopReceiver(
     private val outputLock = Any()
     private var outputOwner: Session? = null // guarded by outputLock
 
+    // Lock order: outputLock, then lock, then a run's queue of updates; never the other way round.
     private val lock = Any()
     private var run: Run? = null // guarded by lock: the run that's listening, null once stopped
     private var session: Session? = null // guarded by lock
@@ -443,7 +444,10 @@ public class RaopReceiver(
         }
 
         private fun emit(event: Listener.() -> Unit) = conn.run.emit(event)
-        private fun emitLatest(kind: String, event: Listener.() -> Unit) = conn.run.emitLatest(kind, event)
+        /** A track update, only while this is still the receiver's session: a replaced sender's go nowhere. */
+        private fun emitLatest(kind: String, event: Listener.() -> Unit) = synchronized(lock) {
+            if (session === this) conn.run.emitLatest(kind, event)
+        }
 
         private fun thread(name: String, body: () -> Unit) = Thread(body, name).apply { isDaemon = true }.start()
 

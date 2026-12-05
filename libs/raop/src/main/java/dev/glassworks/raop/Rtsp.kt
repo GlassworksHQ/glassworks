@@ -28,6 +28,8 @@ internal object Rtsp {
     fun read(input: InputStream): RtspRequest? {
         val head = readHead(input) ?: return null
         val lines = head.split("\r\n")
+        // A lone CR or LF inside a line would reach the response, where CSeq is copied back.
+        if (lines.any { l -> l.any { it == '\r' || it == '\n' } }) throw java.io.IOException("bare CR or LF")
         val parts = lines[0].split(' ')
         if (parts.size < 3 || !parts[2].startsWith("RTSP/")) throw java.io.IOException("bad request line")
         val headers = TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)

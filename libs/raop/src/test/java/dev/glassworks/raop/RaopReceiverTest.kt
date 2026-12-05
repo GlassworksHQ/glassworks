@@ -355,6 +355,11 @@ class RaopReceiverTest {
             rtsp.raw("OPTIONS * RTSP/1.0\r\nCSeq: 1\r\nContent-Length: x\r\n\r\nOPTIONS * RTSP/1.0\r\nCSeq: 2\r\n\r\n")
             assertTrue(rtsp.closedSoon())
         }
+        Rtsp(port).use { rtsp ->
+            // A bare LF in a header value: refused, never copied into a response.
+            rtsp.raw("OPTIONS * RTSP/1.0\r\nCSeq: 1\nX-Injected: yes\r\n\r\n")
+            assertTrue(rtsp.closedSoon())
+        }
     }
 
     @Test fun audioFromBeforeAFlushIsDropped() {
