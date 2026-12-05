@@ -45,9 +45,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /**
      * Today's parameter list: a [VitroSession] and a [CardScope] made from it. The per-view hooks given here are
      * already bound to their view, so the session's ignore the [ViewBuildTag]. Each parameter is documented on
-     * [VitroSession] (or [CardScope]).
+     * [VitroSession] (or [CardScope]). Superseded by `VitroCardContext(session, scope)`: the engine moves to one
+     * session per page in the next step, and this constructor is deprecated once its callers have moved.
      */
-    @Deprecated("Build a VitroSession once per page and a CardScope per card: VitroCardContext(session, scope)")
     constructor(
         context: Context,
         haBase: String,
