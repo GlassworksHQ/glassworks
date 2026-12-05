@@ -106,7 +106,8 @@ internal data class SdpAudio(
             }
             val map = attrs["rtpmap"]?.trim() ?: return null
             val pt = map.substringBefore(' ').toIntOrNull()?.takeIf { it in 0..127 } ?: return null
-            if (formats != null && pt !in formats) return null // the media line offers another payload type
+            // A broken media line (a format outside RTP's 0-127), or one that offers another payload type.
+            if (formats != null && (formats.any { it !in 0..127 } || pt !in formats)) return null
             val rtpmap = map.substringAfter(' ', "").trim()
             val rsaKey = attrs["rsaaeskey"]?.let { Base64.decodeOrNull(it) ?: return null }
             val iv = attrs["aesiv"]?.let { Base64.decodeOrNull(it) ?: return null }
