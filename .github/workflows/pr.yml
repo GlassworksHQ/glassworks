@@ -334,6 +334,19 @@ jobs:
             :raop:testDebugUnitTest --tests dev.glassworks.raop.PyatvInteropTest --rerun || { cat "$report"; exit 1; }
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
+      # The FCast receiver (libs/urlcast) against a sender built on FUTO's FCast sender SDK, the library FCast's apps
+      # cast with: load, controls, and the receiver's playback and volume heard back. The runner's Rust builds it from
+      # the pinned Cargo.lock (--locked: crates.io's checksums). FcastSenderInteropTest skips without URLCAST_SENDER,
+      # so this step fails if it skipped.
+      - name: FCast receiver against a real sender (FUTO's sender SDK)
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        run: |
+          cargo build --quiet --release --locked --manifest-path libs/urlcast/interop/Cargo.toml
+          report=libs/urlcast/build/test-results/testDebugUnitTest/TEST-dev.glassworks.urlcast.FcastSenderInteropTest.xml
+          URLCAST_SENDER="$PWD/libs/urlcast/interop/target/release/urlcast-interop-sender" ./gradlew --no-daemon \
+            :urlcast:testDebugUnitTest --tests dev.glassworks.urlcast.FcastSenderInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -379,7 +392,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
