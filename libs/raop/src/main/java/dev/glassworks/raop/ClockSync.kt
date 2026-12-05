@@ -50,8 +50,8 @@ internal class ClockSync(private val window: Int = 8) {
 
         /** Nanoseconds to NTP's 32.32 form. Negative times (nanoTime may be) wrap, but stay in order and distinct. */
         fun nanosToNtp(ns: Long): Long {
-            val sec = Math.floorDiv(ns, 1_000_000_000L)
-            val rem = Math.floorMod(ns, 1_000_000_000L)
+            val sec = ns.floorDiv(1_000_000_000L)
+            val rem = ns.mod(1_000_000_000L)
             return (sec shl 32) or ((rem shl 32) / 1_000_000_000L)
         }
     }
