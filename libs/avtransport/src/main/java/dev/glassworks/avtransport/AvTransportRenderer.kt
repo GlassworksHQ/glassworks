@@ -96,7 +96,7 @@ public class AvTransportRenderer(
     private var http: HttpServer? = null
     private var ssdp: Ssdp? = null
     private var timer: ScheduledExecutorService? = null
-    private var notifier: ExecutorService? = null
+    private var notifier: ThreadPoolExecutor? = null
     private var callbacks: ExecutorService? = null
     private var boundSsdpPort = -1
     private var currentLocation: String? = null
@@ -116,17 +116,23 @@ public class AvTransportRenderer(
     private var currentVolume = 50
     private var currentMuted = false
     private var loadGeneration = 0L // counts URIs loaded: a play that follows one checks it's still the one loaded
+    private val loadInCallback = ThreadLocal<Long>() // the load whose onSetUri runs on this thread, if any
 
     // Eventing, guarded by lock.
     private val subscriptions = LinkedHashMap<String, Subscription>() // by SID, oldest first
     private val sent = HashMap<Service, Map<String, String>>()
     private var flushPending = false
+    private val starved = LinkedHashSet<Subscription>() // live, but the notify queue was full when their turn came
 
     /** Where SSDP announcements go. Tests point it at a socket of their own. */
     internal var notifyTarget: InetSocketAddress = InetSocketAddress(Ssdp.GROUP, Ssdp.PORT)
 
     /** Whether [start] joins the SSDP multicast group. Tests on loopback search by unicast instead. */
     internal var joinGroup: Boolean = true
+
+    /** How many threads deliver events, and how many delivery tasks may wait for one (null: twice maxSubscriptions). */
+    internal var notifyThreads: Int = NOTIFY_THREADS
+    internal var notifyQueue: Int? = null
 
     /** How long a client has to send its whole HTTP request. */
     internal var requestDeadlineMs: Long = HttpServer.REQUEST_DEADLINE_MS
@@ -163,7 +169,10 @@ public class AvTransportRenderer(
         val t = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "avtransport-timer").apply { isDaemon = true } }
         // Each subscriber has at most one delivery task at a time, so a few threads keep a slow one from holding up
         // the rest, and the queue holds at most one task per subscription.
-        val n = ThreadPoolExecutor(NOTIFY_THREADS, NOTIFY_THREADS, 30, TimeUnit.SECONDS, LinkedBlockingQueue(maxSubscriptions.coerceAtLeast(1) * 2)) { r ->
+        // A removed subscription's queued task is taken out of the queue (forget), so it holds at most one task per
+        // live subscription; a task the queue refuses anyway is retried when a delivery ends (starved).
+        val queue = notifyQueue ?: (maxSubscriptions.coerceAtLeast(1) * 2)
+        val n = ThreadPoolExecutor(notifyThreads, notifyThreads, 30, TimeUnit.SECONDS, LinkedBlockingQueue(queue)) { r ->
             Thread(r, "avtransport-notify").apply { isDaemon = true }
         }.apply { allowCoreThreadTimeOut(true) }
         val c = Executors.newSingleThreadExecutor { r -> Thread(r, "avtransport-listener").apply { isDaemon = true } }
@@ -200,6 +209,7 @@ public class AvTransportRenderer(
             ssdp = null; http = null; timer = null; notifier = null; callbacks = null
             currentLocation = null; boundSsdpPort = -1; flushPending = false
             subscriptions.clear()
+            starved.clear()
         }
         s?.stop()
         h?.stop()
@@ -235,8 +245,13 @@ public class AvTransportRenderer(
     /**
      * Tells control points the media couldn't be played: the transport stops and its status says an error occurred
      * until something plays again. UPnP has no way to say why.
+     *
+     * Called from [Listener.onSetUri], it refuses that URI, and once a newer URI has replaced it, it's ignored: a slow
+     * refusal never cancels the load that came after it. Called from anywhere else, it's about what's loaded now.
      */
     public fun error(): Unit = synchronized(lock) {
+        val load = loadInCallback.get()
+        if (load != null && load != loadGeneration) return // a URI that has been replaced since
         errorOccurred = true
         if (state != TransportState.NO_MEDIA) state = TransportState.STOPPED
         positionMs = 0
@@ -337,7 +352,7 @@ public class AvTransportRenderer(
                     positionMs = 0; positionAtNanos = System.nanoTime(); errorOccurred = false
                     state = if (wasPlaying) TransportState.TRANSITIONING else TransportState.STOPPED
                     val gen = ++loadGeneration
-                    post { listener.onSetUri(newUri, md); if (wasPlaying && stillWanted(gen)) listener.onPlay() }
+                    post { load(gen, newUri, md, play = wasPlaying) }
                 }
                 changed()
                 emptyList()
@@ -521,7 +536,17 @@ public class AvTransportRenderer(
         positionMs = 0; positionAtNanos = System.nanoTime(); errorOccurred = false
         state = if (play) TransportState.TRANSITIONING else TransportState.STOPPED
         val gen = ++loadGeneration
-        post { listener.onSetUri(u, md); if (play && stillWanted(gen)) listener.onPlay() }
+        post { load(gen, u, md, play) }
+    }
+
+    /**
+     * On the listener thread: hands load [gen] to [Listener.onSetUri], then plays it if [play] and it's still the load
+     * that counts. An [error] from inside onSetUri belongs to this load.
+     */
+    private fun load(gen: Long, uri: String, metadata: MediaMetadata?, play: Boolean) {
+        loadInCallback.set(gen)
+        try { listener.onSetUri(uri, metadata) } finally { loadInCallback.remove() }
+        if (play && stillWanted(gen)) listener.onPlay()
     }
 
     /** Whether the URI load [gen] is still the current one, and the app didn't refuse it with [error]. */
@@ -628,8 +653,26 @@ public class AvTransportRenderer(
     private fun kick(sub: Subscription) {
         if (sub.busy) return
         val n = notifier ?: return
+        val task = Runnable { drain(sub) }
         sub.busy = true
-        try { n.execute { drain(sub) } } catch (_: RejectedExecutionException) { sub.busy = false }
+        sub.task = task
+        try {
+            n.execute(task)
+        } catch (_: RejectedExecutionException) {
+            // Every thread is waiting on a subscriber and the queue is full: try again as soon as a delivery ends.
+            sub.busy = false
+            sub.task = null
+            starved += sub
+        }
+    }
+
+    /** Lock held. Drops [sub], and its delivery task if that is still waiting in the queue. */
+    private fun forget(sub: Subscription) {
+        if (subscriptions[sub.sid] === sub) subscriptions.remove(sub.sid)
+        sub.task?.let { notifier?.remove(it) }
+        sub.task = null
+        sub.busy = false
+        starved -= sub
     }
 
     /**
@@ -637,37 +680,44 @@ public class AvTransportRenderer(
      * made while one is on its way merge into the next, so a slow subscriber falls behind by one event at most.
      */
     private fun drain(sub: Subscription) {
-        while (true) {
-            val body = synchronized(lock) {
-                val live = subscriptions[sub.sid] === sub && sub.expiresAtNanos - System.nanoTime() > 0
-                val next = when {
-                    !live -> null
-                    sub.initialPending -> initialEvent(sub.service).also { sub.initialPending = false; sub.pending.clear() }
-                    sub.pending.isNotEmpty() ->
-                        Gena.propertySet(listOf("LastChange" to Gena.lastChange(sub.service, LinkedHashMap(sub.pending)))).also { sub.pending.clear() }
-                    else -> null
+        try {
+            synchronized(lock) { if (sub.task != null) sub.task = null } // out of the queue now
+            while (true) {
+                val body = synchronized(lock) {
+                    val live = subscriptions[sub.sid] === sub && sub.expiresAtNanos - System.nanoTime() > 0
+                    val next = when {
+                        !live -> null
+                        sub.initialPending -> initialEvent(sub.service).also { sub.initialPending = false; sub.pending.clear() }
+                        sub.pending.isNotEmpty() ->
+                            Gena.propertySet(listOf("LastChange" to Gena.lastChange(sub.service, LinkedHashMap(sub.pending)))).also { sub.pending.clear() }
+                        else -> null
+                    }
+                    if (next == null && subscriptions[sub.sid] === sub) sub.busy = false
+                    next
+                } ?: return
+                val seq = sub.seq
+                sub.seq = Gena.nextSeq(seq)
+                var result = Gena.Delivery.FAILED
+                for (cb in sub.callbacks) {
+                    result = Gena.notify(cb, sub.sid, seq, body, server)
+                    if (result != Gena.Delivery.FAILED) break
                 }
-                if (next == null) sub.busy = false
-                next
-            } ?: return
-            val seq = sub.seq
-            sub.seq = Gena.nextSeq(seq)
-            var result = Gena.Delivery.FAILED
-            for (cb in sub.callbacks) {
-                result = Gena.notify(cb, sub.sid, seq, body, server)
-                if (result != Gena.Delivery.FAILED) break
-            }
-            val drop = when (result) {
-                Gena.Delivery.OK -> { sub.failures = 0; false }
-                Gena.Delivery.GONE -> true
-                Gena.Delivery.FAILED -> ++sub.failures >= MAX_FAILURES
-            }
-            if (drop) {
-                synchronized(lock) {
-                    if (subscriptions[sub.sid] === sub) subscriptions.remove(sub.sid)
-                    sub.busy = false
+                val drop = when (result) {
+                    Gena.Delivery.OK -> { sub.failures = 0; false }
+                    Gena.Delivery.GONE -> true
+                    Gena.Delivery.FAILED -> ++sub.failures >= MAX_FAILURES
                 }
-                return
+                if (drop) {
+                    synchronized(lock) { forget(sub) }
+                    return
+                }
+            }
+        } finally {
+            // A thread is free: give it to the subscribers the full queue turned away.
+            synchronized(lock) {
+                val waiting = starved.toList()
+                starved.clear()
+                for (w in waiting) if (subscriptions[w.sid] === w) kick(w)
             }
         }
     }
@@ -696,7 +746,7 @@ public class AvTransportRenderer(
         return HttpResponse(200, subscribeHeaders(newSid, timeout), after = {
             synchronized(lock) {
                 if (http != null) {
-                    while (subscriptions.size >= maxSubscriptions.coerceAtLeast(1)) subscriptions.remove(subscriptions.keys.first())
+                    while (subscriptions.size >= maxSubscriptions.coerceAtLeast(1)) forget(subscriptions.values.first())
                     subscriptions[newSid] = sub
                     kick(sub)
                 }
@@ -708,8 +758,8 @@ public class AvTransportRenderer(
         val sid = r.header("sid") ?: return HttpResponse.empty(412)
         if (r.header("callback") != null || r.header("nt") != null) return HttpResponse.empty(400)
         synchronized(lock) {
-            if (subscriptions[sid]?.service != service) return HttpResponse.empty(412)
-            subscriptions.remove(sid)
+            val sub = subscriptions[sid]?.takeIf { it.service == service } ?: return HttpResponse.empty(412)
+            forget(sub)
         }
         return HttpResponse.empty(200)
     }
@@ -718,7 +768,7 @@ public class AvTransportRenderer(
 
     private fun expire(): Unit = synchronized(lock) {
         val now = System.nanoTime()
-        subscriptions.values.removeAll { it.expiresAtNanos - now <= 0 }
+        subscriptions.values.filter { it.expiresAtNanos - now <= 0 }.forEach(::forget)
     }
 
     /** Subscriptions alive now, for tests. */
