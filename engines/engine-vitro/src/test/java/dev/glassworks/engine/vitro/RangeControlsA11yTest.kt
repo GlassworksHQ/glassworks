@@ -151,7 +151,7 @@ class RangeControlsA11yTest {
         val kelvin = ColorTempSliderView(activity, 2000, 6500).apply { setKelvin(2700) }
         attach(kelvin, 100, 300)
         assertEquals("2700 K", kelvin.node().stateDescription?.toString())
-        val bar = HaColorTempBarView(context()) {}.apply { bind(2000, 6500, 2700, on = true) }
+        val bar = HaColorTempBarView(context()) {}.apply { bind(2000, 6500, 2700, active = true, disabled = false) }
         attach(bar, 300, 42)
         assertEquals("2700 K", bar.node().stateDescription?.toString())
     }
@@ -216,7 +216,7 @@ class RangeControlsA11yTest {
     @Test
     fun aTileColorTempBarSendsAKeyEditWhenItsKeyComesUp() {
         val sent = ArrayList<Int>()
-        val bar = HaColorTempBarView(context()) { sent += it }.apply { bind(2000, 6500, 2700, on = true) }
+        val bar = HaColorTempBarView(context()) { sent += it }.apply { bind(2000, 6500, 2700, active = true, disabled = false) }
         attach(bar, 300, 42)
         assertTrue(down(bar, KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(sent.isEmpty())
@@ -228,11 +228,11 @@ class RangeControlsA11yTest {
     @Test
     fun aKelvinKeyEditTakesTheLimitsHaReportsMeanwhile() {
         val sent = ArrayList<Int>()
-        val bar = HaColorTempBarView(context()) { sent += it }.apply { bind(2000, 6500, 6000, on = true) }
+        val bar = HaColorTempBarView(context()) { sent += it }.apply { bind(2000, 6500, 6000, active = true, disabled = false) }
         attach(bar, 300, 42)
         assertTrue(down(bar, KeyEvent.KEYCODE_DPAD_RIGHT))
         // HA narrows the range while the key is held: the release sends a value inside the new one.
-        bar.bind(2000, 5000, 4800, on = true)
+        bar.bind(2000, 5000, 4800, active = true, disabled = false)
         assertTrue(up(bar, KeyEvent.KEYCODE_DPAD_RIGHT))
         assertEquals(listOf(5000), sent)
         assertEquals(5000f, bar.node().rangeInfo.max, 0f)

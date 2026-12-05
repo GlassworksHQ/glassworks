@@ -480,11 +480,25 @@ class ClimateRangeTest {
         ))
         ShadowLooper.idleMainLooper()
         assertTrue(tile.all().any { it.visible() && it.contentDescription == "Lower target temperature, 20.0 °C" })
+        val before = calls.size
         tile.byDescription("Decrease upper target temperature").performClick()
-        assertRange(calls.last(), 20.0, 23.5)
-        // Through the shared optimistic write: the store shows it at once, and a second press steps from it.
-        assertEquals(23.5, st["climate.hall"]!!.attributes["target_temp_high"])
+        // HA's debounce: the buttons show the new end at once, and nothing is sent until a second after the last press.
+        assertEquals(before, calls.size)
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "Upper target temperature, 23.5 °C" })
         tile.byDescription("Decrease upper target temperature").performClick()
+        ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(before, calls.size)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // One call for both presses, through the shared optimistic write: the store shows it at once.
+        assertEquals(before + 1, calls.size)
         assertRange(calls.last(), 20.0, 23.0)
+        assertEquals(23.0, st["climate.hall"]!!.attributes["target_temp_high"])
+        // The low end stops at the high one: its + is disabled there and sends nothing.
+        st.putLocal(heatCool("target_temp_low" to 23.0, "target_temp_high" to 23.0))
+        ShadowLooper.idleMainLooper()
+        assertFalse(tile.byDescription("Increase lower target temperature").isEnabled)
+        tile.byDescription("Increase lower target temperature").performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(before + 1, calls.size)
     }
 }

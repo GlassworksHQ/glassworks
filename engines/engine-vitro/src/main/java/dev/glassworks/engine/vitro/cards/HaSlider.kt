@@ -46,6 +46,11 @@ internal class HaHorizontalSliderView(
      * sliders keep the plain fill.
      */
     private val haGeometry: Boolean = false,
+    /**
+     * `ha-control-slider`'s `inverted`: the bar shows `1 - value` (HA's cover position, whose bar is the part the cover
+     * still covers). [setValue], [value] and [onCommit] keep the value itself; only the drawing and the drag flip.
+     */
+    private val inverted: Boolean = false,
     private val onCommit: (Float) -> Unit,
 ) : View(ctx.context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -94,6 +99,12 @@ internal class HaHorizontalSliderView(
     var showHandle: Boolean = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /**
+     * The bar stays drawn at any value, a drag to the start included: HA draws `.slider-track-bar` whenever the slider has
+     * a value (the cover position and the volume), where the brightness feature hides it while the light is off.
+     */
+    var keepBar: Boolean = false
+
     /** The track's color while off: `--state-inactive-color`, or the unavailable color. */
     var inactiveColor: Int = ctx.theme.stateInactiveColor
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -106,7 +117,10 @@ internal class HaHorizontalSliderView(
     private var colorAnimator: ValueAnimator? = null
 
     /** The level (0..1) the slider shows, or is animating to. */
-    val value: Float get() = targetFraction
+    val value: Float get() = shown(targetFraction)
+
+    /** A value as the bar draws it ([inverted] flips it), and back: the same flip both ways. */
+    private fun shown(v: Float): Float = if (inverted) 1f - v else v
 
     /** Re-tints the fill, e.g. when a light's RGB color or color temperature changes; cross-fades over 180 ms. */
     fun setAccentColor(color: Int) {
@@ -130,7 +144,7 @@ internal class HaHorizontalSliderView(
         boundActive = active
         // A drag or a key edit keeps what it shows until it ends.
         if (dragging || access.editing) return
-        val clamped = value.coerceIn(0f, 1f)
+        val clamped = shown(value.coerceIn(0f, 1f))
         if (clamped == targetFraction && active == this.active) return
         this.active = active
         if (clamped == targetFraction) {
@@ -153,7 +167,7 @@ internal class HaHorizontalSliderView(
         fractionAnimator = null
         fraction = (x / w).coerceIn(0f, 1f)
         targetFraction = fraction
-        active = fraction > 0f
+        active = fraction > 0f || keepBar
         invalidate()
     }
 
@@ -177,13 +191,13 @@ internal class HaHorizontalSliderView(
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { 0 }, max = { 100 }, step = { 1 },
-        value = { Math.round(targetFraction * 100f) },
+        value = { Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            fraction = v / 100f
+            fraction = shown(v / 100f)
             targetFraction = fraction
-            active = v > 0
+            active = fraction > 0f || keepBar
             invalidate()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
@@ -250,7 +264,7 @@ internal class HaHorizontalSliderView(
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 invalidate()
-                onCommit(fraction)
+                onCommit(shown(fraction))
                 // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).
                 dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
                 return true
@@ -382,42 +396,56 @@ internal class HaHorizontalSliderView(
 }
 
 /**
- * HA 2026's inline `light-color-temp` tile feature: a 10 dp rounded warm-to-cool Kelvin gradient
- * (#FF9329 → #FFFDF7 → #A6C8FF) with a white vertical handle; releasing calls back with the picked Kelvin.
+ * HA's `light-color-temp` tile feature (frontend 20261125.1, `hui-light-color-temp-card-feature.ts`): an
+ * `ha-control-slider` in `cursor` mode. The track is `generateColorTemperatureGradient(min, max)` at full strength,
+ * 12 px rounded with an `inset 0 1px 3px rgba(0,0,0,.08)` shadow; a light that's off (and not unavailable) draws it
+ * through `saturate(0.5)` at 40%. With a value, the cursor: a white box a quarter of the height wide at
+ * `value · (W − cursor)`, 4 px corners, a `0 2px 5px rgba(0,0,0,.2)` shadow, and a 4 px `--secondary-text-color` bar
+ * half its height in the middle. Releasing calls back with the Kelvin there (the slider's step is 1). Disabled while
+ * the light is unavailable: no drag and nothing sent.
  */
 internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.WHITE
     }
-    private val handleShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val insetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x33000000
+        color = Color.BLACK
     }
+    private val clipPath = Path()
+    private val insetPath = Path()
     private val bounds = RectF()
-    private val handleRect = RectF()
-    private var shaderWidth = -1f
+    private val cursorRect = RectF()
+    private var shaderKey: String? = null
     private var minK = DEFAULT_MIN_K
     private var maxK = DEFAULT_MAX_K
     private var fraction = 0.5f
     private var hasValue = false
+    private var inactive = false
     private var dragging = false
 
     /** What HA last reported (kept during a drag, which ignores it): a cancelled drag goes back to it. */
     private var reported: (() -> Unit)? = null
 
-    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, on: Boolean) {
+    /**
+     * [kelvin] (null: no cursor) between the light's [minKelvin] and [maxKelvin]; [active] is HA's `stateActive`,
+     * [disabled] the light being unavailable.
+     */
+    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean) {
+        isEnabled = !disabled
         val apply = {
             val before = if (hasValue) kelvinAt(fraction) else null
             minK = minKelvin
             maxK = maxKelvin.coerceAtLeast(minKelvin + 1)
-            hasValue = on && kelvin != null
+            hasValue = kelvin != null
             if (kelvin != null) fraction = ((kelvin - minK).toFloat() / (maxK - minK)).coerceIn(0f, 1f)
-            alpha = if (on) 1f else 0.5f
+            inactive = !active && !disabled
             invalidate()
             // A new value from HA: TalkBack reads it, as it would a SeekBar's.
             if (hasValue && kelvinAt(fraction) != before) dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
@@ -455,7 +483,7 @@ internal class HaColorTempBarView(
             invalidate()
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
-        commit = { k -> onCommit(k) },
+        commit = { k -> if (isEnabled) onCommit(k) },
         // A cancelled key or focus gone mid-edit: back to what HA reported, nothing sent.
         restore = { reported?.invoke() ?: invalidate() },
         valueText = { k -> "$k K" },
@@ -480,19 +508,36 @@ internal class HaColorTempBarView(
         if (!gainFocus) access.cancel()
     }
 
+    /** Disabled mid-drag (the light went unavailable): the drag ends as a cancel does, sending nothing. */
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (!enabled && dragging) {
+            dragging = false
+            parent?.requestDisallowInterceptTouchEvent(false)
+            reported?.invoke() ?: invalidate()
+        }
+    }
+
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         val w = width.toFloat().coerceAtLeast(1f)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = true
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    dragging = true
+                } else if (!dragging) {
+                    return false
+                }
                 hasValue = true
+                // ha-control-slider's `_getPercentageFromEvent`: where the finger is across the whole width.
                 fraction = (event.x / w).coerceIn(0f, 1f)
                 invalidate()
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                if (!dragging) return false
                 fraction = (event.x / w).coerceIn(0f, 1f)
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
@@ -505,7 +550,7 @@ internal class HaColorTempBarView(
             MotionEvent.ACTION_CANCEL -> {
                 dragging = false
                 parent?.requestDisallowInterceptTouchEvent(false)
-                // Nothing was sent: back to the value (and handle) HA reported, as HaHorizontalSliderView does.
+                // Nothing was sent: back to the value (and cursor) HA reported, as HaHorizontalSliderView does.
                 reported?.invoke() ?: invalidate()
                 return true
             }
@@ -517,34 +562,95 @@ internal class HaColorTempBarView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (w != shaderWidth) {
-            shaderWidth = w
-            gradientPaint.shader = android.graphics.LinearGradient(
-                0f, 0f, w, 0f,
-                intArrayOf(WARM, MID, COOL), floatArrayOf(0f, 0.5f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
+        val key = "$w/$minK/$maxK/$inactive"
+        if (key != shaderKey) {
+            shaderKey = key
+            val stops = gradientStops(minK, maxK)
+            val colors = IntArray(stops.size) { i -> if (inactive) saturate(stops[i], INACTIVE_SATURATION) else stops[i] }
+            gradientPaint.shader = LinearGradient(0f, 0f, w, 0f, colors, FloatArray(stops.size) { it / (stops.size - 1f) }, Shader.TileMode.CLAMP)
         }
-        val r = 10f * ctx.dp
+        // `.inactive`: --control-slider-background-opacity 0.4.
+        gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
+        val r = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
-        canvas.drawRoundRect(bounds, r, r, gradientPaint)
-        if (!hasValue) return
-        val barW = 4f * ctx.dp
-        val barH = (h * 0.56f).coerceAtLeast(12f * ctx.dp)
-        // At most half the width: on a tile narrower than two insets the range would run backwards (and throw).
-        val inset = minOf(8f * ctx.dp, w / 2f)
-        val cx = (inset + fraction * (w - 2f * inset)).coerceIn(inset, w - inset)
-        handleRect.set(cx - barW / 2f - 1f * ctx.dp, (h - barH) / 2f - 1f * ctx.dp, cx + barW / 2f + 1f * ctx.dp, (h + barH) / 2f + 1f * ctx.dp)
-        canvas.drawRoundRect(handleRect, barW, barW, handleShadow)
-        handleRect.set(cx - barW / 2f, (h - barH) / 2f, cx + barW / 2f, (h + barH) / 2f)
-        canvas.drawRoundRect(handleRect, barW / 2f, barW / 2f, handlePaint)
+        clipPath.reset()
+        clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clipPath)
+        canvas.drawRect(bounds, gradientPaint)
+        // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px. Where
+        // the canvas can't draw a blurred shadow layer, it is left out (8% black, at the very edge).
+        val shadows = dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
+        if (shadows) {
+            val pad = 8f * ctx.dp
+            insetPath.reset()
+            insetPath.fillType = Path.FillType.EVEN_ODD
+            insetPath.addRect(-pad, -pad, w + pad, h + pad, Path.Direction.CW)
+            insetPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+            insetPaint.setShadowLayer(1.73f * ctx.dp, 0f, 1f * ctx.dp, INSET_SHADOW)
+            canvas.drawPath(insetPath, insetPaint)
+        }
+        if (hasValue) {
+            // `.slider-track-cursor`: --cursor-size = thickness / 4, left = value · (100% − cursor).
+            val cs = h / 4f
+            val left = fraction.coerceIn(0f, 1f) * (w - cs)
+            cursorRect.set(left, 0f, left + cs, h)
+            val cr = minOf(4f * ctx.dp, r)
+            if (shadows) cursorPaint.setShadowLayer(2.89f * ctx.dp, 0f, 2f * ctx.dp, CURSOR_SHADOW) else cursorPaint.clearShadowLayer()
+            canvas.drawRoundRect(cursorRect, cr, cr, cursorPaint)
+            // `:after`: 4 px wide, half the height, centered, in --secondary-text-color.
+            val hs = 4f * ctx.dp
+            barPaint.color = ctx.theme.secondaryTextColor
+            val cx = cursorRect.centerX()
+            canvas.drawRoundRect(cx - hs / 2f, h / 4f, cx + hs / 2f, h * 3f / 4f, hs, hs, barPaint)
+        }
+        canvas.restore()
     }
 
     companion object {
-        const val DEFAULT_MIN_K = 2000
+        /** HA's `DEFAULT_MIN_KELVIN` and `DEFAULT_MAX_KELVIN` (`common/color/convert-light-color.ts`). */
+        const val DEFAULT_MIN_K = 2700
         const val DEFAULT_MAX_K = 6500
-        private const val WARM = 0xFFFF9329.toInt()
-        private const val MID = 0xFFFFFDF7.toInt()
-        private const val COOL = 0xFFA6C8FF.toInt()
+        private const val INACTIVE_SATURATION = 0.5f
+        /** `rgba(0, 0, 0, 0.08)` and `rgba(0, 0, 0, 0.2)`. */
+        private const val INSET_SHADOW = 0x14000000
+        private const val CURSOR_SHADOW = 0x33000000
+
+        /**
+         * `generateColorTemperatureGradient(min, max)` (`light-color-temp-picker.ts`): eleven evenly spaced stops, each
+         * `rgb2hex(temperature2rgb(min + i · (max − min) / 10))`.
+         */
+        fun gradientStops(min: Int, max: Int): IntArray {
+            val step = (max - min) / 10.0
+            return IntArray(11) { i ->
+                val (r, g, b) = temperatureToRgb(min + step * i)
+                Color.rgb(r, g, b)
+            }
+        }
+
+        /** HA's `temperature2rgb` (`common/color/convert-light-color.ts`), each channel rounded as JavaScript does. */
+        fun temperatureToRgb(kelvin: Double): Triple<Int, Int, Int> {
+            val t = kelvin / 100.0
+            val red = if (t <= 66) 255.0 else (329.698727446 * Math.pow(t - 60, -0.1332047592)).coerceIn(0.0, 255.0)
+            val green = (if (t <= 66) 99.4708025861 * Math.log(t) - 161.1195681661 else 288.1221695283 * Math.pow(t - 60, -0.0755148492))
+                .coerceIn(0.0, 255.0)
+            val blue = when {
+                t >= 66 -> 255.0
+                t <= 19 -> 0.0
+                else -> (138.5177312231 * Math.log(t - 10) - 305.0447927307).coerceIn(0.0, 255.0)
+            }
+            fun round(v: Double) = Math.floor(v + 0.5).toInt()
+            return Triple(round(red), round(green), round(blue))
+        }
+
+        /** CSS `saturate(s)` on [c]: Filter Effects' matrix, the same luminance weights as Android's ColorMatrix. */
+        fun saturate(c: Int, s: Float): Int {
+            val m = android.graphics.ColorMatrix().apply { setSaturation(s) }.array
+            val r = Color.red(c).toFloat()
+            val g = Color.green(c).toFloat()
+            val b = Color.blue(c).toFloat()
+            fun ch(row: Int) = (m[row * 5] * r + m[row * 5 + 1] * g + m[row * 5 + 2] * b + m[row * 5 + 4]).roundToInt().coerceIn(0, 255)
+            return Color.argb(Color.alpha(c), ch(0), ch(1), ch(2))
+        }
     }
 }
