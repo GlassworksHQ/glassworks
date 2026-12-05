@@ -244,12 +244,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         this.entityId = entityId
         showingHistory = false
         dismissed = false
+        routed = ctx.store[entityId] != null
         val domain = entityId.substringBefore('.')
         // `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either).
         val tab = historyLoaded() || HaLogbook.shows(entityId, ctx.store[entityId], ctx.haConfig())
         historyButton.visibility = if (MoreInfoPresenters.forDomain(domain).hasHistoryTab && tab) VISIBLE else GONE
         buildBody()
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) updater?.invoke(s) } }
+        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) onState(entityId, s) } }
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
@@ -265,6 +266,32 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         playEnter()
         // A keyboard lands in the sheet, as in HA's dialog, and TalkBack announces it by the entity's name.
         closeButton?.requestFocus()
+    }
+
+    /**
+     * Whether the dialog was chosen with the entity's state. VitroView decides between the sheet and HA's dialog
+     * ([MoreInfoRoute.handOff]) when More Info opens; an entity outside the dashboard's has no state yet then.
+     */
+    private var routed = false
+
+    /**
+     * A state for the entity showing: the first one of a sheet opened without one decides the route again, and goes
+     * to HA's dialog for what only HA draws (a custom more-info element, a group's members), as HA's dialog renders
+     * what the state asks for. A sheet opened with a state keeps its dialog. Clarity's harness ([trace]) times the
+     * sheet whatever the route.
+     */
+    private fun onState(id: String, s: EntityState?) {
+        if (!routed && s != null) {
+            routed = true
+            val handOff = inFrontend
+            if (trace == null && handOff != null) {
+                MoreInfoRoute.handOff(id, s)?.let { reason ->
+                    handOff(id, "info", "More Info: $reason")
+                    return
+                }
+            }
+        }
+        updater?.invoke(s)
     }
 
     /** Back and Escape close the sheet, as Escape closes HA's dialog. */
