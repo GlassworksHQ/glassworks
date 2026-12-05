@@ -30,7 +30,7 @@ At that point, you really only have two choices: tell everyone to go buy a $500 
 
 **So we deleted the browser.**
 
-In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under **Settings → Labs**. Vitro is a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in somebody else's editor.
+In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under **Settings → Labs**. Vitro is a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in somebody else's editor. And you don't need an Aqara S1 Plus or a USB cable to run it: Vitro works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
 
 We ran Clarity again on the exact same Aqara S1 Plus and the exact same 120-card, four-camera heavy dashboard. Instead of 35.7 seconds, it opened in **0.36 seconds**. Instead of 5.7 fps, it scrolled at **57.8 fps** with all four live WebRTC cameras running. It didn't just move up a letter grade. It hit **A+ premium** and maxed out our own grading scale.
 
@@ -148,10 +148,11 @@ Here is where we're taking it from here:
 
 ## Give it a spin
 
-You don't even have to touch a wall panel to see how your setup looks on Vitro:
+You don't need a special wall switch, root access, or even a panel on your desk to try Vitro today:
 
 1. **Check your dashboard in the browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)**. It runs 100% locally in your browser (nothing gets uploaded) and shows you card by card what draws natively and what opens in an island.
-2. **Flip the switch in Labs.** On any Glassworks 1.1 panel (or from its Manage page), open **Settings → Labs** and turn on **Vitro renderer**. It's off by default, comes with an automatic crash guard that drops you safely back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching a single thing in Home Assistant.
+2. **Install on any Android 6+ tablet (no root), or update your panel.** Grab [Glassworks for Generic Android](../../../frames/generic-android/README.md) on any Android tablet or wall screen you already have (zero root required), or update an existing Glassworks 1.0 panel straight from **Settings → Updates** in Home Assistant.
+3. **Flip the switch in Labs.** On any Glassworks 1.1 panel (or from its Manage page), open **Settings → Labs** and turn on **Vitro renderer**. It's off by default, comes with an automatic crash guard that drops you safely back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching a single thing in Home Assistant.
 
 Throw your weirdest dashboard at it, tell us when a card looks even a pixel off, and come share what you find in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) or [Discord](https://discord.gg/hHpf77fBMj). Thank you to everyone who has been running test builds, filing bug reports, and pushing us to make wall panels feel the way they always should have.
 
