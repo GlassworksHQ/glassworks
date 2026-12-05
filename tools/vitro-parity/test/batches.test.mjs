@@ -95,6 +95,11 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   const native = { id: 'tile-x', card: { type: 'tile', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } };
   const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0) });
   assert.deepEqual(b.map((x) => x.cases), [['big', 'tile-x']]);
+  // A limit that isn't a number (`--max-island-area abc`) is refused, not taken as no limit.
+  for (const bad of [NaN, 0, -1, 'abc']) {
+    assert.throws(() => planBatches(charts, { heightOf: () => 100, maxIslandArea: bad }), /maxIslandArea/);
+    assert.throws(() => planBatches(charts, { heightOf: () => 100, maxIslands: bad }), /maxIslands/);
+  }
 });
 
 test('every case is a section a width, three cases filling whole rows of six columns, its card filling the section', () => {

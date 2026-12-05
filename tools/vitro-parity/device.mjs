@@ -34,11 +34,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { startFakeServer } from './lib/fake.mjs';
-import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, MAX_ISLAND_AREA, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
 import { redrawNote, vitroStep } from './lib/redraw.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
+import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -69,6 +70,10 @@ function parse(argv) {
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
   }
+  // A number that isn't one would plan with NaN, and every limit compared with NaN lets the screen through.
+  for (const k of ['max-cards', 'max-islands', 'max-island-area', 'timeout']) {
+    if (!(Number(o[k]) > 0)) fail(`--${k} ${o[k]}: a number above 0`);
+  }
   return o;
 }
 
@@ -76,9 +81,12 @@ const args = parse(process.argv.slice(2));
 const ADB = process.env.ADB || 'adb';
 const SERIAL = process.env.ANDROID_SERIAL;
 const adbArgs = (a) => (SERIAL ? ['-s', SERIAL, ...a] : a);
-async function adb(...a) {
-  const { stdout } = await run(ADB, adbArgs(a), { maxBuffer: 64 * 1024 * 1024 });
-  return stdout.replace(/\r/g, '');
+/** adb's output; the promise carries the adb process (`child`), which [withTimeout] stops if it never answers. */
+function adb(...a) {
+  const p = run(ADB, adbArgs(a), { maxBuffer: 64 * 1024 * 1024 });
+  const out = p.then(({ stdout }) => stdout.replace(/\r/g, ''));
+  out.child = p.child;
+  return out;
 }
 const shell = (cmd) => adb('shell', cmd);
 
@@ -119,7 +127,20 @@ async function waitOrReboot() {
 
 /** Redraws a shard spends finding the cards of screens with no frame after their layout (see [unframedSplits]). */
 const UNFRAMED_SPLITS = 6;
-const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms))]);
+/**
+ * [p], or an error after [ms]. A promise of an adb call ([adb], [shell]) carries its process, which is stopped then:
+ * left alone, an adb that never answers stays behind, as does every later one of a sampler that keeps asking.
+ */
+const withTimeout = (p, ms) => {
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => {
+      try { p.child?.kill('SIGKILL'); } catch { /* gone already */ }
+      no(new Error(`no answer in ${ms / 1000} s`));
+    }, ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+};
 
 /**
  * The last way back from an emulator whose GPU emulation wedged (its screen grabber stuck, `adb reboot` unanswered):
@@ -142,23 +163,10 @@ async function restartEmulator() {
 /** A case id glob (`m-tile-*`) as a RegExp. */
 const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
 
-function loadCases() {
-  const dir = join(CORPUS, 'corpus');
-  return readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
-    .map((f) => ({ id: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(dir, f), 'utf8')) }));
-}
+const loadCases = () => loadCorpusCases(CORPUS);
 
-/**
- * A host reference of case [id], from any panel the host harness captures it at: only its card's height and slot count
- * are read, to plan screens (the device run draws HA's frontend itself).
- */
-function refOf(id) {
-  for (const frame of ['s1', 'tablet', 'mirror']) {
-    const f = join(CORPUS, 'refs', frame, `${id}.json`);
-    if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
-  }
-  return null;
-}
+/** A host reference of case [id] (lib/corpus.mjs): its card's height and slot count plan the screens. */
+const refOf = (id) => corpusRefOf(CORPUS, id);
 
 /**
  * How many slots a transition case's card shows before its change, read from the reference of the transition the other
@@ -201,17 +209,9 @@ async function main() {
   const skipped = {};
   for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
   const runnable = cases.filter((c) => !skipped[c.id]);
-  // A case's height on the screen (its share of rows, lib/batches.mjs's rowsOf), estimated from the host reference at
-  // another width: a card whose text wraps or whose picture keeps its aspect gets taller at another width, so a fifth
-  // more. A screen whose cards still run past its bottom is drawn again in halves (below), so a short estimate only
-  // costs time.
-  const heightOf = (c) => {
-    const ref = refOf(c.id);
-    if (!ref) return 300;
-    if (c.view_config) return ref.docSize?.height ?? 2000;
-    const h = ref.slots?.length ? Math.max(...ref.slots.map((x) => x.h)) : (ref.clip?.height ?? 300);
-    return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
-  };
+  // A case's height on the screen, estimated from its host reference (lib/corpus.mjs). A screen whose cards still run
+  // past its bottom is drawn again in halves (below), so a short estimate only costs time.
+  const heightOf = (c) => planHeightOf(c, refOf(c.id));
   const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
   const mine = shardOf(all, si, sn);
   const byId = new Map(cases.map((c) => [c.id, c]));

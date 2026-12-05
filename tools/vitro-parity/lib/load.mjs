@@ -67,7 +67,8 @@ export function parseSample(text) {
 /**
  * What [samples] ([{at: epoch ms, ...parseSample}], in order, the first taken as the screen began) say of the screen:
  * how long it ran (`ms`), the share of that time some task stalled on the CPU, on memory and on I/O (`cpuSome`,
- * `memSome`, `memFull`, `ioSome`: 0 to 1, from the first and last counters), the least memory available and the most
+ * `memSome`, `memFull`, `ioSome`: 0 to 1, from the first and last counters; null when a counter went down, as it does
+ * when the emulator restarts), the least memory available and the most
  * swap in use (MB), and the most content processes alive with the most resident memory they held together (MB). Null
  * with fewer than two samples.
  */
@@ -77,7 +78,8 @@ export function summarize(samples) {
   const first = s[0];
   const last = s[s.length - 1];
   const ms = last.at - first.at;
-  const share = (k) => (first[k] == null || last[k] == null || ms <= 0 ? null : round((last[k] - first[k]) / 1000 / ms, 3));
+  // A total that went down started again (the emulator restarted mid-screen): no share, rather than a negative one.
+  const share = (k) => (first[k] == null || last[k] == null || ms <= 0 || last[k] < first[k] ? null : round((last[k] - first[k]) / 1000 / ms, 3));
   const mb = (kb) => (kb == null ? null : Math.round(kb / 1024));
   const pick = (k, f) => { const v = s.map((x) => x[k]).filter((x) => x != null); return v.length ? f(...v) : null; };
   return {

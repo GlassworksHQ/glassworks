@@ -57,6 +57,11 @@ test("a screen's load: stall shares from the first and last totals, the worst me
     'b140 vitro load over 10 s: stalled on CPU 50%, on memory 10% (all tasks 5%), on I/O 0%; memory available down to 586 MB, ' +
     'swap up to 145 MB; up to 12 content processes holding 1406 MB');
   assert.equal(summarize([at(0, sample(1, 1, 0, 0))]), null);
+  // The emulator restarted mid-screen: its totals start again from 0, which gives no share rather than a negative one.
+  const restarted = summarize([at(0, sample(2000000, 1048576, 9000000, 4000000)), at(5000, sample(2000000, 1048576, 1000, 0))]);
+  assert.equal(restarted.cpuSome, null);
+  assert.equal(restarted.memSome, null);
+  assert.equal(restarted.ioSome, 0);
   assert.equal(loadNote('b140', null), 'b140 vitro load: not sampled');
 });
 

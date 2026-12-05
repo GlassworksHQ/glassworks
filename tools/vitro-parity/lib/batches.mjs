@@ -265,7 +265,10 @@ export const MAX_ISLANDS = 12;
  * (1.9 million px drawn) took 55 s, while every island screen of 1.26 million px drawn or less drew within 25 s
  * (docs/research/vitro-device-parity.md, "A screen of twelve chart islands"). Planned heights run about a third over
  * what the device draws, so 600,000 is about a million px drawn: two charts a screen, and eight more screens over the
- * corpus. No panel's screen shows this much island at once.
+ * corpus. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
+ * show three million of chart islands): the canvas shows every card of a tall view at once and composites it in
+ * software, where a panel composites with its GPU and stops drawing islands scrolled off screen. A tablet's case is
+ * untested.
  */
 export const MAX_ISLAND_AREA = 600_000;
 
@@ -325,6 +328,10 @@ export function planBatches(cases, {
   heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
   islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b',
 }) {
+  // A limit that isn't a number would compare false with everything and let every case through.
+  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandArea })) {
+    if (!(v > 0)) throw new Error(`planBatches: ${k} ${v} isn't a number above 0`);
+  }
   const open = []; // {key, cases, fixture, height, islands, area, absent, transition, changed}
   const out = [];
   const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
