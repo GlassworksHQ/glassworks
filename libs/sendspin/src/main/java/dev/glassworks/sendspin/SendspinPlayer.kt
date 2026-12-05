@@ -135,6 +135,44 @@ public class SendspinPlayer internal constructor(
         public val codec: String? = null,
     )
 
+    /**
+     * What the server says plays (Sendspin's metadata role), as [track] gives it. A field the server didn't send is
+     * null.
+     */
+    public data class Track(
+        /** The track's title. */
+        public val title: String? = null,
+        /** Its artist. */
+        public val artist: String? = null,
+        /** Its album. */
+        public val album: String? = null,
+        /** A link to its cover image (http or https), as the server gives it. */
+        public val artworkUrl: String? = null,
+        /** Where playback is in it, or null when the server didn't say. */
+        public val progress: Progress? = null,
+    )
+
+    /**
+     * Where playback is in a [Track]: [positionMs] at [atNanos] (`System.nanoTime`), moving at [speed] (1 at normal
+     * speed, 0 while paused). [durationMs] is 0 when the length is unknown or endless, as for live radio.
+     */
+    public data class Progress(
+        /** The position in milliseconds at [atNanos]. */
+        public val positionMs: Long,
+        /** The track's length in milliseconds, or 0. */
+        public val durationMs: Long,
+        /** How fast the position moves: 1 at normal speed, 0 while paused. */
+        public val speed: Float,
+        /** When [positionMs] was the position, on `System.nanoTime`'s clock. */
+        public val atNanos: Long,
+    ) {
+        /** The position at [nanos] (`System.nanoTime`), within the track. */
+        public fun positionAt(nanos: Long): Long {
+            val p = positionMs + ((nanos - atNanos) / 1_000_000.0 * speed).toLong()
+            return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+        }
+    }
+
     private val ctx = context.applicationContext
     @Volatile private var session: SsConnection? = null
     /** The run since the last [start], or null when stopped. Written only under this player's lock. */
@@ -155,6 +193,10 @@ public class SendspinPlayer internal constructor(
     /** The server of the session that runs now, or null. */
     @Volatile private var activeUrl: String? = null
     @Volatile private var nowPlaying: String? = null
+    // Under trackLock: the metadata role's state now, and one scheduled update at most (spec "Metadata").
+    private val trackLock = Any()
+    @Volatile private var trackNow: Track? = null
+    private var trackNext: Pair<Long, Track>? = null
     /** Why FLAC is no longer offered this run (decoder failures), or null. */
     @Volatile private var flacFailure: String? = null
     /** The platform's FLAC decoder, or null if there is none (then only PCM is offered). */
@@ -276,6 +318,7 @@ public class SendspinPlayer internal constructor(
         val r = current ?: return
         synchronized(outputLock) { current = null }
         nowPlaying = null // the stopped run's stream/end can come too late to clear it
+        clearTrack()
         r.netCallback?.let { cb -> runCatching { ctx.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         var interrupted = session?.let { closeOffThisThread(it, reason) } ?: false
         session = null
@@ -389,6 +432,7 @@ public class SendspinPlayer internal constructor(
             val stillCurrent = ifCurrent(r) {
                 session = null
                 activeUrl = null
+                clearTrack() // the metadata was the session's
                 status = s.status()
                 if (res.established) lastUrl = url else if (url == lastUrl) lastUrl = null
             }
@@ -550,11 +594,20 @@ public class SendspinPlayer internal constructor(
             minBufferMs = MIN_BUFFER_MS,
         )
 
-        override fun onMetadata(title: String?, artist: String?) {
-            val np = listOfNotNull(artist, title).joinToString(" – ").takeIf { it.isNotEmpty() }
+        override fun onMetadata(track: Track, atNanos: Long) {
+            val np = listOfNotNull(track.artist, track.title).joinToString(" – ").takeIf { it.isNotEmpty() }
             var changed = false
-            ifCurrent(r) { if (np != nowPlaying) { nowPlaying = np; changed = true } }
-            if (changed) { SsLog.i("Now playing: ${np ?: "-"}"); onStatusChanged() }
+            val current = ifCurrent(r) {
+                if (np != nowPlaying) { nowPlaying = np; changed = true }
+                synchronized(trackLock) {
+                    // A future time is a scheduled update: it replaces any held one. A past or present one applies now
+                    // and drops the held one.
+                    if (atNanos - System.nanoTime() > 0) trackNext = atNanos to track
+                    else { trackNow = track; trackNext = null }
+                }
+            }
+            if (changed) SsLog.i("Now playing: ${np ?: "-"}")
+            if (current) onStatusChanged()
         }
 
         override fun onStatus(status: Status) {
@@ -573,6 +626,18 @@ public class SendspinPlayer internal constructor(
 
     /** What plays now (`artist – title`), or null. */
     public val nowPlayingText: String? get() = nowPlaying
+
+    /**
+     * What the server says plays now, with its album, cover link and position, or null while it hasn't said (or the
+     * server gave the player no metadata role). A scheduled update shows here once its time comes; [onStatusChanged]
+     * runs when the server sends one, not when it takes effect. Safe from any thread, and never blocks on the network.
+     */
+    public val track: Track? get() = synchronized(trackLock) {
+        trackNext?.let { (at, t) -> if (System.nanoTime() - at >= 0) { trackNow = t; trackNext = null } }
+        trackNow
+    }
+
+    private fun clearTrack() = synchronized(trackLock) { trackNow = null; trackNext = null }
 
     /** The server of the session that runs now, or null between sessions. */
     public val serverUrl: String? get() = activeUrl
