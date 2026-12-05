@@ -39,7 +39,8 @@ import java.util.concurrent.TimeUnit
  * ```
  *
  * It prints, per profile, the median of [RUNS] starts with the warm start off (cold) and on (warm, from what an earlier
- * start kept), from `load()` to:
+ * start kept), from `load()` to the frames below. Each start gets a new [WarmDashboardCache] with nothing in memory, as a
+ * new process does, so a warm start reads and parses its files from disk.
  * - **first themed frame**: the page's backdrop is the theme's, not the page's neutral color;
  * - **first build**: the first view is built ([VitroView.onMetrics]), which waits for its live states either way.
  *
@@ -70,6 +71,8 @@ class WarmStartMeasureTest {
 
     /** One start of the app, warm or cold: the times to its first themed frame and its first build. */
     private fun start(warm: Boolean): Result {
+        // A new process: nothing of the last start's cache in memory.
+        WarmDashboardCache.forgetShared()
         val engine = VitroEngine(
             fallback = RecordingEngine(),
             settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl) },

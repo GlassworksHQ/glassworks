@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import android.util.Log
+import dev.glassworks.web.HaPageData
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -43,8 +44,11 @@ internal class WarmDashboardCache(
     /** The time files are stamped with, for which dashboards were used last; tests move it themselves. */
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    /** A Home Assistant and a sign-in to it, as the digest the cache's files are named by. */
-    class Key private constructor(val digest: String) {
+    /**
+     * A Home Assistant and a sign-in to it, as the digest the cache's files are named by, made in removal [epoch]
+     * ([HaPageData.warmStartEpoch]): once a sign-out or reset removes the warm start, nothing more is written for it.
+     */
+    class Key private constructor(val digest: String, internal val epoch: Int) {
         override fun equals(other: Any?) = other is Key && other.digest == digest
         override fun hashCode() = digest.hashCode()
         override fun toString() = "Key(${digest.take(8)}…)"
@@ -53,7 +57,7 @@ internal class WarmDashboardCache(
             /** The key for [origin] signed in as [signIn] (the token's issuer); null without a sign-in: nothing cached. */
             fun of(origin: String, signIn: String?): Key? {
                 if (signIn.isNullOrEmpty()) return null
-                return Key(sha256("vitro-warm\u0000${origin.trimEnd('/')}\u0000$signIn").take(KEY_HEX))
+                return Key(sha256("vitro-warm\u0000${origin.trimEnd('/')}\u0000$signIn").take(KEY_HEX), HaPageData.warmStartEpoch)
             }
         }
     }
@@ -99,7 +103,12 @@ internal class WarmDashboardCache(
             LovelaceResourceList(items, r.optBoolean("bubble_modules", false))
         }
         val config = readDashboard(key, path)?.let { text ->
+            // Whole, but not a config Vitro reads (written by an older Vitro, or HA's text it can't parse): it goes.
             runCatching { LovelaceParser.parseDashboard(JSONObject(text)) }.getOrNull()
+                ?: run {
+                    remove(dashboardFile(key, path))
+                    null
+                }
         }
         done(Bundle(themes, userTheme, resources, config))
     }
@@ -125,17 +134,17 @@ internal class WarmDashboardCache(
      * Write-through of [path]'s config, as Home Assistant sent it ([text]). The same config again only marks the
      * dashboard as used; one past [MAX_DASHBOARD_BYTES] on its own isn't kept.
      */
-    fun putDashboard(key: Key, path: String?, text: String) = onIo {
+    fun putDashboard(key: Key, path: String?, text: String) = writing(key) {
         val file = dashboardFile(key, path)
         val bytes = text.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_DASHBOARD_BYTES) {
             remove(file)
-            return@onIo
+            return@writing
         }
         val digest = sha256(bytes)
         if (dashboardDigests[file.name] == digest && file.exists()) {
             file.setLastModified(clock())
-            return@onIo
+            return@writing
         }
         val header = JSONObject().put("v", VERSION).put("key", key.digest).put("path", path ?: "").put("digest", digest)
         if (writeAtomically(file, header.toString().toByteArray(Charsets.UTF_8) + NEWLINE + bytes)) {
@@ -149,6 +158,17 @@ internal class WarmDashboardCache(
 
     /** Runs [block] once every write asked for before it is done ([io]'s order). Tests. */
     fun flush(block: () -> Unit) = onIo { block() }
+
+    /**
+     * Runs a write for [key] on [io], under [HaPageData.warmStartLock], unless the warm start was removed since [key]
+     * was made: then the write is dropped (it was for the sign-in that went).
+     */
+    private fun writing(key: Key, block: () -> Unit) = onIo {
+        synchronized(HaPageData.warmStartLock) {
+            if (key.epoch != HaPageData.warmStartEpoch) return@synchronized
+            block()
+        }
+    }
 
     // ---- io thread ----
 
@@ -187,7 +207,8 @@ internal class WarmDashboardCache(
             return null
         }
         servers[file.name]?.let { return it }
-        val record = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull()
+        val record = file.takeIf { it.length() <= MAX_SERVER_BYTES }
+            ?.let { runCatching { JSONObject(it.readText(Charsets.UTF_8)) }.getOrNull() }
             ?.takeIf { it.optInt("v") == VERSION && it.optString("key") == key.digest }
         if (record == null) {
             remove(file)
@@ -197,14 +218,20 @@ internal class WarmDashboardCache(
         return record
     }
 
-    private fun updateServer(key: Key, change: JSONObject.() -> Unit) = onIo {
+    private fun updateServer(key: Key, change: JSONObject.() -> Unit) = writing(key) {
         val file = serverFile(key)
         val before = readServer(key)
         val next = JSONObject(before?.toString() ?: JSONObject().put("v", VERSION).put("key", key.digest).toString())
         next.change()
         // The same answer again (every reconnect sends them all): nothing to write.
-        if (before != null && before.toString() == next.toString()) return@onIo
-        if (writeAtomically(file, next.toString().toByteArray(Charsets.UTF_8))) {
+        if (before != null && before.toString() == next.toString()) return@writing
+        val bytes = next.toString().toByteArray(Charsets.UTF_8)
+        // Themes past the cap (hundreds of them): this server starts cold rather than read that much first.
+        if (bytes.size > MAX_SERVER_BYTES) {
+            remove(file)
+            return@writing
+        }
+        if (writeAtomically(file, bytes)) {
             servers[file.name] = next
             evictServers()
         }
@@ -239,21 +266,21 @@ internal class WarmDashboardCache(
     private fun writeAtomically(file: File, bytes: ByteArray): Boolean {
         if (!dir.isDirectory && !dir.mkdirs()) return false
         val tmp = File(dir, file.name + TMP)
-        java.io.FileOutputStream(tmp).use { out ->
-            out.write(bytes)
-            out.flush()
-            runCatching { out.fd.sync() }
-        }
-        // POSIX renames over the old file at once; elsewhere (a desktop test) the old one goes first.
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.delete()
-                return false
+        var renamed = false
+        try {
+            java.io.FileOutputStream(tmp).use { out ->
+                out.write(bytes)
+                out.flush()
+                runCatching { out.fd.sync() }
             }
+            // POSIX renames over the old file at once; elsewhere (a desktop test) the old one goes first.
+            renamed = tmp.renameTo(file) || (file.delete() && tmp.renameTo(file))
+        } finally {
+            // A full disk mid-write or a failed rename leaves no `.tmp` behind.
+            if (!renamed) tmp.delete()
         }
-        file.setLastModified(clock())
-        return true
+        if (renamed) file.setLastModified(clock())
+        return renamed
     }
 
     private fun remove(file: File) {
@@ -268,10 +295,20 @@ internal class WarmDashboardCache(
             .sortedByDescending { it.lastModified() }
         var bytes = 0L
         files.forEachIndexed { i, f ->
-            bytes += f.length()
+            // The config alone counts: a 2 MB config with its header line fits as it did when it was put.
+            bytes += f.length() - headerLength(f)
             if (i >= MAX_DASHBOARDS || bytes > MAX_DASHBOARD_BYTES) remove(f)
         }
     }
+
+    /** The length of [f]'s header line, its newline included (0 when it has none). */
+    private fun headerLength(f: File): Long = runCatching {
+        f.inputStream().use { input ->
+            val buf = ByteArray(HEADER_MAX)
+            val n = input.read(buf)
+            (0 until maxOf(n, 0)).firstOrNull { buf[it] == NEWLINE_BYTE }?.let { it + 1L } ?: 0L
+        }
+    }.getOrDefault(0L)
 
     /** Keeps the [MAX_SERVERS] Home Assistants and sign-ins used last. */
     private fun evictServers() {
@@ -297,12 +334,21 @@ internal class WarmDashboardCache(
         /** The Home Assistants and sign-ins whose themes and resources are kept. */
         const val MAX_SERVERS = 4
 
+        /** The most one server's record (themes, theme choice, resources) takes. */
+        const val MAX_SERVER_BYTES = 512L * 1024
+
+        /** A dashboard file's header line is shorter than this. */
+        private const val HEADER_MAX = 1024
+
         private val shared = HashMap<String, WarmDashboardCache>()
 
         /** The process's one cache in [dir]: one thread writes its files, in order. */
         fun of(dir: File): WarmDashboardCache = synchronized(shared) {
             shared.getOrPut(dir.absolutePath) { WarmDashboardCache(dir) }
         }
+
+        /** Drops the process's caches: the next [of] starts with nothing in memory, as a new process does. Tests. */
+        internal fun forgetShared() = synchronized(shared) { shared.clear() }
 
         /** `frontend/get_themes`'s shape for [catalog]: parsing it gives an equal catalog. */
         internal fun catalogJson(catalog: ThemeCatalog): JSONObject {

@@ -494,7 +494,7 @@ class VitroView(
     private var themeBackdropOnly = false
 
     /**
-     * Paints the user's theme's backdrop while no dashboard is on screen yet, as a warm start's first frame does from
+     * Paints the user's theme's backdrop while no dashboard is on screen yet, as a warm start's early frames do from
      * the themes it kept: a theme or a choice that arrives before the dashboard paints it again. The dashboard's views
      * paint their own once one is set. Main thread.
      */

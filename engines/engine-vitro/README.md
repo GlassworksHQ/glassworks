@@ -417,14 +417,14 @@ The report covers the cards in the dashboard config, auto-entities' own `card:` 
 - **O(changed) selective reactivity:** `EntityStore` updates only the cards bound to each changed entity instead of cloning `hass.states` across the whole tree.
 - **Keep-alive view cache:** Switching views toggles the visibility of pre-built native trees instead of tearing down and recreating cards. The cards of a hidden view stop drawing live changes and catch up from the store when the view shows again.
 - **Startup warm-up:** As soon as the dashboard is parsed, a background thread decides each card's route (`CompatWarmup`), starting with the view that opens first, so the view being built finds the answers ready.
-- **Warm start:** After a restart, Vitro doesn't wait for Home Assistant to send the dashboard's config, its Lovelace resources and its themes one after another. `WarmDashboardCache` keeps the last answers to those (with the user's theme choice) for each Home Assistant and sign-in, and writes every live answer through. When the app starts again, a background thread reads them as soon as the token is there: the user's theme paints the first frame, the kept resources mean the first build doesn't wait for Home Assistant's (up to 6 seconds while Bubble Card's modules are checked), and the kept config picks the entities to follow, so their states are asked for as soon as the connection is up. The config goes on screen once Home Assistant has said who the user is and which dashboards they may open, and the view still waits for its live states, so no card is ever drawn with old ones. Home Assistant's own answers then go through the usual comparisons: the same config, resources and themes build nothing again, and a changed dashboard builds once, as an edit does.
+- **Warm start:** After a restart, Vitro doesn't wait for Home Assistant to send the dashboard's config, its Lovelace resources and its themes one after another. `WarmDashboardCache` keeps the last answers to those (with the user's theme choice) for each Home Assistant and sign-in, and writes every live answer through. When the app starts again, a background thread reads them as soon as the token is there: the user's theme paints an early frame, before Home Assistant has answered anything, the kept resources mean the first build doesn't wait for Home Assistant's (up to 6 seconds while Bubble Card's modules are checked), and the kept config picks the entities to follow, so their states are asked for as soon as the connection is up. The config goes on screen once Home Assistant has said who the user is and which dashboards they may open, and the view still waits for its live states, so no card is ever drawn with old ones. Home Assistant's own answers then go through the usual comparisons: the same config, resources and themes build nothing again, and a changed dashboard builds once, as an edit does.
 
-  | Start, against the test suite's made-up Home Assistant (`WarmStartMeasureTest`) | First frame in the user's theme | First view built |
+  | Start, against the test suite's made-up Home Assistant (`WarmStartMeasureTest`) | First themed frame | First view built |
   |---|---|---|
-  | A local network, a large dashboard | 282 ms without, 3 ms with | 378 ms without, 122 ms with |
-  | The same, with the resources late (a Bubble Card modules check) | 2,033 ms without, 2 ms with | 2,033 ms without, 116 ms with |
+  | A local network, a large dashboard | 279 ms without, 3 ms with | 376 ms without, 122 ms with |
+  | The same, with the resources late (a Bubble Card modules check) | 2,037 ms without, 2 ms with | 2,037 ms without, 113 ms with |
 
-  These are JVM times over a simulated network, so they show how the steps line up rather than how long a panel takes. What the warm start keeps on the panel is under [Security: what Vitro keeps on the panel](#security-what-vitro-keeps-on-the-panel).
+  These are JVM times over a simulated network, each start reading the kept files from disk, so they show how the steps line up rather than how long a panel takes. What the warm start keeps on the panel is under [Security: what Vitro keeps on the panel](#security-what-vitro-keeps-on-the-panel).
 
 ## Android's fast paths
 
@@ -478,9 +478,13 @@ Assistant answers:
   and the names give away neither. Without a token from Home Assistant, nothing is kept.
 - **A file is used only whole.** Each one is written beside the old one and then renamed over it, and a dashboard's
   config carries a digest of itself: a file cut short or changed is ignored and removed.
-- **It goes with the factory reset and sign-out,** like the rest of what Vitro keeps outside the browser
-  (`HaPageData`). A dashboard Home Assistant refuses the user, has no config for, or draws from a strategy is removed
-  when Home Assistant says so.
+- **It goes with the factory reset, a sign-out, and a sign-in that replaces another,** so no other account's dashboards
+  stay on the panel. A write a page still had queued for that sign-in is dropped rather than putting the files back. A
+  dashboard Home Assistant refuses the user, has no config for, or draws from a strategy is removed when Home Assistant
+  says so.
+- **A kept dashboard is drawn only if it's still there.** Besides the user being allowed to open it, it has to be one
+  of the dashboards Home Assistant lists for them right now, so one deleted or renamed since isn't drawn, even for an
+  administrator.
 
 ## Known limits
 

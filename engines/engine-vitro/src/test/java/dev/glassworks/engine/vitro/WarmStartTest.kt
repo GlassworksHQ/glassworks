@@ -94,12 +94,12 @@ class WarmStartTest {
         assertTrue(done.await(5, TimeUnit.SECONDS))
     }
 
-    private fun engine(warm: Boolean = true, token: String = TOKEN) = VitroEngine(
+    private fun engine(warm: Boolean = true, token: String = TOKEN, tokenNow: () -> String? = { token }) = VitroEngine(
         fallback = RecordingEngine(),
         settings = {
             EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
         },
-        tokenProvider = { _, done -> done(token) },
+        tokenProvider = { _, done -> done(tokenNow()) },
         socketFactory = server::connect,
         testDashboard = { null },
     ).also {
@@ -203,9 +203,9 @@ class WarmStartTest {
     }
 
     @Test
-    fun theKeptLookIsOnTheFirstFrameBeforeAnyAnswer() {
+    fun theKeptLookIsPaintedBeforeAnyAnswer() {
         firstStart()
-        // Nothing of what the first frame needs comes from HA this time, not even who the user is.
+        // Nothing of what an early frame needs comes from HA this time, not even who the user is.
         server.holdTypes += listOf("lovelace/config", "frontend/get_themes", "lovelace/resources", "auth/current_user", "get_panels")
         val page = open(engine())
         val vv = vitroView(page)
@@ -239,33 +239,48 @@ class WarmStartTest {
         WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "admin-only") { kept = it }
         assertNotNull("an administrator's start kept it", kept!!.config)
 
-        // The same sign-in is no longer an administrator, and HA takes its time to say so.
+        // The same sign-in is no longer an administrator. HA takes its time to say so, and longer to send the config:
+        // between the two, only the access check stands between the kept config and the screen.
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
-        server.holdTypes += "auth/current_user"
+        server.holdTypes += listOf("auth/current_user", "lovelace/config")
         val builds = CopyOnWriteArrayList<VitroMetrics>()
         val engine = engine()
         val page = open(engine, builds)
         val vv = vitroView(page)
         var painted = false
+        fun watch(ms: Long = 300) {
+            val until = System.nanoTime() + ms * 1_000_000
+            while (System.nanoTime() < until) {
+                idle()
+                if (vv.dashboard != null) painted = true
+                Thread.sleep(10)
+            }
+        }
+        val answeredBefore = server.answered.size
         page.load(dashboardUrl)
         awaitMain("the kept look applied") {
             if (vv.dashboard != null) painted = true
             vv.themeCatalog == liveThemes()
         }
-        repeat(30) {
-            idle()
-            if (vv.dashboard != null) painted = true
-            Thread.sleep(10)
-        }
+        watch()
         assertFalse("the kept dashboard waits for HA to say who the user is", painted)
 
         server.release("auth/current_user")
+        awaitMain("HA said who the user is and which panels they have") {
+            if (vv.dashboard != null) painted = true
+            server.answered.drop(answeredBefore).let { "auth/current_user" in it && "get_panels" in it }
+        }
+        watch(500)
+        assertTrue("HA's config is still on its way", "lovelace/config" !in server.answered.drop(answeredBefore))
+        assertFalse("access is known and this user may not open it: the kept config stays off screen", painted)
+
+        server.release("lovelace/config")
         val fallback = engine.fallback as RecordingEngine
         awaitMain("HA's frontend takes the refused dashboard") {
             if (vv.dashboard != null) painted = true
             fallback.pages.any { p -> p.loads.isNotEmpty() }
         }
-        settle()
+        watch()
         assertFalse("never drawn, before or after the check", painted || vv.dashboard != null)
         assertTrue(builds.isEmpty())
 
@@ -274,6 +289,85 @@ class WarmStartTest {
         kept = null
         WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "admin-only") { kept = it }
         assertNull(kept!!.config)
+    }
+
+    /** Watches [vv] for [ms]: true if a dashboard was on it at any point. */
+    private fun paintedWithin(vv: VitroView, ms: Long): Boolean {
+        var painted = false
+        val until = System.nanoTime() + ms * 1_000_000
+        while (System.nanoTime() < until) {
+            idle()
+            if (vv.dashboard != null) painted = true
+            Thread.sleep(10)
+        }
+        return painted
+    }
+
+    @Test
+    fun aDashboardDeletedSinceIsNotDrawnFromDiskEvenForAnAdmin() {
+        firstStart()
+        // An administrator deleted the dashboard since: HA lists it no more, and has no config for it.
+        server.dashboards = org.json.JSONArray("""[{"url_path": "admin-only", "require_admin": true}]""")
+        server.configError = "config_not_found"
+        server.holdTypes += "lovelace/config"
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val engine = engine()
+        val page = open(engine, builds)
+        val vv = vitroView(page)
+        var painted = false
+        val answeredBefore = server.answered.size
+        page.load(dashboardUrl)
+        awaitMain("HA said who the user is and which panels they have") {
+            if (vv.dashboard != null) painted = true
+            server.answered.drop(answeredBefore).let { "auth/current_user" in it && "get_panels" in it }
+        }
+        painted = painted || paintedWithin(vv, 500)
+        assertFalse("an administrator may open any path, but this one is no panel now: not drawn from disk", painted)
+
+        server.release("lovelace/config")
+        val fallback = engine.fallback as RecordingEngine
+        awaitMain("HA's frontend takes the dashboard with no config") {
+            if (vv.dashboard != null) painted = true
+            fallback.pages.any { p -> p.loads.isNotEmpty() }
+        }
+        assertFalse(painted || paintedWithin(vv, 200))
+        assertTrue(builds.isEmpty())
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull("HA has no config for it: it's gone from disk too", kept!!.config)
+    }
+
+    @Test
+    fun afterASignOutNoQueuedAnswerPutsTheFilesBack() {
+        var token: String? = TOKEN
+        val engine = engine(tokenNow = { token }).apply { keepAliveMs = 100 }
+        val page = open(engine)
+        page.load(dashboardUrl)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        flushCache()
+        val server1 = warmDir.listFiles().orEmpty().single { it.name.startsWith("s-") }
+
+        fun themesChange(primary: String) {
+            server.themes = JSONObject(server.themes.toString()).apply {
+                getJSONObject("themes").getJSONObject("glass_night").put("primary-color", primary)
+            }
+            val asked = server.answered.count { it == "frontend/get_themes" }
+            server.pushEvent(server.eventSubscriptionId("themes_updated")!!, JSONObject().put("event_type", "themes_updated"))
+            awaitMain("the themes asked for again") { server.answered.count { it == "frontend/get_themes" } > asked }
+            settle(200)
+            flushCache()
+        }
+        // While signed in, a theme change is written through.
+        themesChange("#00ff00")
+        assertTrue("written through while signed in", server1.readText().contains("#00ff00"))
+
+        // Signed out: the token goes, the warm start goes, and the page is still connected with its old answers due.
+        token = null
+        assertTrue(HaPageData.forgetWarmStart(activity.applicationContext.cacheDir))
+        settle(300)
+        themesChange("#0000ff")
+        assertFalse("nothing of the old sign-in comes back", warmDir.exists() && warmDir.walkTopDown().any { it.isFile })
     }
 
     @Test

@@ -1119,6 +1119,7 @@ class VitroEngine(
                             val stillAllowed = configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, origin) }
                             if (!stillAllowed) {
                                 Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
+                                if (generation == clientGeneration) listener.signedOut()
                                 done(null)
                                 return@tokenProvider
                             }
@@ -1135,6 +1136,8 @@ class VitroEngine(
                                 // Who signs in decides which warm start is this page's, and where its answers go.
                                 listener.signedIn(tok)
                             }
+                            // No token (signed out, or HA moved): nothing more is kept under the last one's sign-in.
+                            if (tok == null && generation == clientGeneration) listener.signedOut()
                             done(tok)
                         }
                     }
@@ -1604,6 +1607,11 @@ class VitroEngine(
                 cache.load(key, firstPath) { bundle -> warmLoaded(bundle) }
             }
 
+            /** The token provider has none: this client's answers are kept under no sign-in from now on. Any thread. */
+            fun signedOut() {
+                warmKey = null
+            }
+
             /**
              * The cache's thread. The kept look (themes, the user's choice, resources) goes on screen at once; the
              * kept config routes its cards and picks the entities to follow now, and goes on screen once HA has said
@@ -1630,11 +1638,15 @@ class VitroEngine(
                 vitroView.showThemeBackdrop()
             }
 
-            /** The kept config, once HA has said whether this user may open it: on screen only if they may. */
+            /**
+             * The kept config, once HA has said whether this user may open it: on screen only if they may, and only if
+             * the dashboard is still one of HA's panels (an administrator may open any path, but one deleted or renamed
+             * since the last start isn't drawn from disk before HA says it has no config).
+             */
             private fun takeWarmConfig() {
                 val (path, config) = warmConfig.getAndSet(null) ?: return
                 val c = ownClient ?: return
-                if (liveConfigIn || generation != clientGeneration || !c.mayOpen(path)) return
+                if (liveConfigIn || generation != clientGeneration || !c.mayOpen(path) || !c.isPanel(path)) return
                 post { showWarmConfig(path, config) }
             }
 

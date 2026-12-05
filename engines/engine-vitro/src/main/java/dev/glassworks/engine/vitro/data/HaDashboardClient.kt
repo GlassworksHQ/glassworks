@@ -244,6 +244,9 @@ class HaDashboardClient(
      */
     fun mayOpen(urlPath: String?): Boolean = metadata.mayOpen(urlPath)
 
+    /** Whether [urlPath]'s dashboard is one of the panels HA listed for this user ([HaBootstrapMetadata.isPanel]). */
+    fun isPanel(urlPath: String?): Boolean = metadata.isPanel(urlPath)
+
     /** Whether [mayOpen] answers from what Home Assistant said on this connection ([Listener.onAccessKnown]). */
     fun accessKnown(): Boolean = metadata.accessKnownNow()
 

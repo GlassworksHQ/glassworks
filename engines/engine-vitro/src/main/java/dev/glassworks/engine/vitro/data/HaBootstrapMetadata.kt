@@ -194,6 +194,17 @@ internal class HaBootstrapMetadata(
     }
 
     /**
+     * Whether [urlPath]'s dashboard (the default one, `lovelace`, for none) is among the panels HA listed for this user
+     * on this connection (`get_panels`): for an administrator every dashboard there is, so a dashboard deleted or
+     * renamed since isn't. False until HA has answered, or when it refused. What a kept config ([WarmDashboardCache])
+     * needs besides [mayOpen] before it is drawn, since [mayOpen] is true for an administrator on any path.
+     */
+    fun isPanel(urlPath: String?): Boolean {
+        val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
+        return panels?.contains(panel) == true
+    }
+
+    /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).
      * Until the answer, configs wait ([afterAccessKnown]); then the dashboard already handed on is checked again.
      */

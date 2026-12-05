@@ -36,18 +36,44 @@ object HaPageData {
     const val WARM_CACHE = "vitro-warm"
 
     /**
-     * Removes Vitro's warm start alone, from the app's cache folder [cacheDir]: a sign-out does, so the next sign-in's
-     * first frame comes from Home Assistant. False when a file stayed.
+     * Held while the warm start's files are written ([WARM_CACHE], WarmDashboardCache) or removed here: a removal never
+     * lands in the middle of a write.
      */
-    fun forgetWarmStart(cacheDir: File): Boolean = File(cacheDir, WARM_CACHE).let { !it.exists() || it.deleteRecursively() }
+    val warmStartLock = Any()
+
+    /**
+     * Bumped by every removal of the warm start ([forgetWarmStart], [forget]). WarmDashboardCache stamps each key with
+     * it when the key is made, and writes nothing for a key from before the last removal: a write a page queued for the
+     * sign-in that just went can't put its files back.
+     */
+    @Volatile var warmStartEpoch: Int = 0
+        private set
+
+    /**
+     * Removes Vitro's warm start alone, from the app's cache folder [cacheDir]: a sign-out does, and a sign-in that
+     * replaces another, so no other account's dashboards stay on the panel. False when a file stayed.
+     */
+    fun forgetWarmStart(cacheDir: File): Boolean = synchronized(warmStartLock) {
+        warmStartEpoch++
+        File(cacheDir, WARM_CACHE).let { !it.exists() || it.deleteRecursively() }
+    }
+
+    /**
+     * A sign-in was stored over [before] (the refresh token the panel had, or null when unknown or none): the warm
+     * start goes unless it's the same sign-in ([after]'s refresh token is [before]), as an installer's handover of the
+     * panel's own sign-in is. False when a file stayed.
+     */
+    fun signInReplaced(cacheDir: File, before: String?, after: String?): Boolean =
+        if (before != null && before == after) true else forgetWarmStart(cacheDir)
 
     /** Removes all of it. False when a file stayed. */
     fun forget(context: Context): Boolean {
         val app = context.applicationContext
         val storage = HaPageStorage.of(app).clear()
         val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE, WARM_CACHE).map { File(app.cacheDir, it) }
+        val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
-        return storage && island && cache
+        val warm = forgetWarmStart(app.cacheDir)
+        return storage && island && cache && warm
     }
 }

@@ -220,4 +220,63 @@ class WarmDashboardCacheTest {
         assertNotNull(load(c, key, "wall-test").config)
         assertNotNull(load(c, key, "wall-test").themes)
     }
+
+    @Test
+    fun aKeyFromBeforeASignOutWritesNothingMore() {
+        val c = cache()
+        c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
+        assertTrue(HaPageData.forgetWarmStart(app.cacheDir))
+        // A page of the sign-in that went still had these queued.
+        c.putThemes(key, themes)
+        c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
+        c.putResources(key, resources)
+        assertTrue("nothing written back for the old key", files().isEmpty())
+        // The next sign-in's key (made after the removal) writes as before.
+        val next = WarmDashboardCache.Key.of(origin, "signin-c")!!
+        c.putDashboard(next, "wall-test", FakeHaServer.DASHBOARD_JSON)
+        assertNotNull(load(c, next).config)
+    }
+
+    @Test
+    fun aFailedWriteLeavesNoTmpBehind() {
+        val c = cache()
+        c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
+        val target = files().single { it.name.startsWith("d-") }
+        // Something the rename can't replace sits where the file goes.
+        target.delete()
+        target.mkdirs()
+        File(target, "in-the-way").writeText("x")
+        c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON.replace("Living", "Lounge"))
+        assertTrue("no .tmp: ${dir.list().orEmpty().toList()}", dir.list().orEmpty().none { it.endsWith(".tmp") })
+    }
+
+    @Test
+    fun aConfigThatDoesNotParseIsRemovedAndAServerRecordPastItsCapIsNotKept() {
+        val c = cache()
+        c.putDashboard(key, "wall-test", "not a config")
+        assertEquals(1, files().count { it.name.startsWith("d-") })
+        assertNull(load(cache()).config)
+        assertTrue("whole, but not a config: it goes", files().none { it.name.startsWith("d-") })
+
+        val many = JSONObject().put("default_theme", "default").put("themes", JSONObject().apply {
+            for (i in 0 until 4000) put("theme-$i", JSONObject().put("primary-color", "#123456").put("note", "x".repeat(100)))
+        })
+        c.putThemes(key, ThemeCatalog.parse(many, "2026.12.1"))
+        assertTrue("themes past the cap aren't kept", files().none { it.name.startsWith("s-") })
+        // A file past the cap on disk (an older Vitro's) isn't read either.
+        c.putUserTheme(key, "glass", null)
+        val server = files().single { it.name.startsWith("s-") }
+        server.writeText("{\"v\": 1, \"key\": \"${key.digest}\", \"pad\": \"${"x".repeat(WarmDashboardCache.MAX_SERVER_BYTES.toInt())}\"}")
+        assertNull(load(cache()).userTheme)
+        assertFalse(server.exists())
+    }
+
+    @Test
+    fun aConfigJustUnderTwoMegabytesIsKeptWithItsHeader() {
+        val c = cache()
+        val body = JSONObject().put("title", "x".repeat(WarmDashboardCache.MAX_DASHBOARD_BYTES.toInt() - 40)).toString()
+        assertTrue(body.toByteArray().size <= WarmDashboardCache.MAX_DASHBOARD_BYTES)
+        c.putDashboard(key, "big", body)
+        assertNotNull("the header doesn't count toward the cap", load(c, key, "big").config)
+    }
 }
