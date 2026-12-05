@@ -32,6 +32,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -126,8 +127,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     /** The screen went off while a picture played: pause it, as a TV does. Sound alone plays on in the dark. */
     fun screenOff() {
-        val s = state
-        if (s.phase == Phase.PLAYING && s.hasVideo) hub.controls?.toggle()
+        // The player decides from its own state, not this layer's copy, which can be a post behind.
+        hub.controls?.pausePicture()
     }
 
     /** Back closes a popover, then the full-screen player. */
@@ -200,6 +201,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private var lastTap = 0L
         private var lastTapSide = 0
         private var tapToggled = false
+        private var downX = 0f
+        private var downY = 0f
+        private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
         private var cover: Bitmap? = null
         private var coverUrl: String? = null
 
@@ -212,9 +216,12 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         fun changed(before: VideoState, s: VideoState) {
             val t = now()
-            if (s.generation != before.generation && s.phase.shown) {
+            // A new item: a new generation, or another item (a restarted pane can start its count where the last one was).
+            if (s.phase.shown && (s.generation != before.generation || s.item !== before.item)) {
                 startedAt = t
                 popover = Popover.NONE
+                // A drag on the last item's timeline or volume ends here: its fraction means nothing on this one.
+                scrubbing = false; volumeDrag = false
                 show(true, instant = true)
                 lastTouch = t
             }
@@ -424,14 +431,21 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             glassRound(c, r, dp(28f), a)
             var x = left + pad
             val playR = dp(32f)
+            // A narrow screen (a phone held upright) keeps what fits: the skips (a double tap still skips) and the speed go
+            // below 600 dp, the times below 440 dp, so the timeline always has room.
+            val compact = w < dp(600f)
+            val tiny = w < dp(440f)
             drawPlay(c, s, x + playR, cy, playR, a); x += playR * 2 + gap
-            drawRoundButton(c, Hit.BACK, x + dp(28f), cy, a) { VideoGlyphs.skip(c, x + dp(28f), cy, dp(28f), alpha(look.glassInk, a), false, glyph, glyphText) }
-            x += dp(56f) + gap
-            drawRoundButton(c, Hit.FORWARD, x + dp(28f), cy, a) { VideoGlyphs.skip(c, x + dp(28f), cy, dp(28f), alpha(look.glassInk, a), true, glyph, glyphText) }
-            x += dp(56f) + gap
+            if (!compact) {
+                drawRoundButton(c, Hit.BACK, x + dp(28f), cy, a) { VideoGlyphs.skip(c, x + dp(28f), cy, dp(28f), alpha(look.glassInk, a), false, glyph, glyphText) }
+                x += dp(56f) + gap
+                drawRoundButton(c, Hit.FORWARD, x + dp(28f), cy, a) { VideoGlyphs.skip(c, x + dp(28f), cy, dp(28f), alpha(look.glassInk, a), true, glyph, glyphText) }
+                x += dp(56f) + gap
+            }
             // From the right: Volume, Speed, the separator.
             var xr = w - gutter - pad
             drawVolumeButton(c, xr - dp(28f), cy, a); xr -= dp(56f) + gap
+            if (!compact) {
             text.set(textPaint(15f, 600, alpha(look.glassInk, a)))
             val speedLabel = speedText(s.speed)
             val sw = max(dp(64f), text.measureText(speedLabel) + dp(28f))
@@ -442,15 +456,18 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             hits[Hit.SPEED] = RectF(r)
             xr -= sw + gap
             fill.color = alpha(look.edge, a); c.drawRect(xr - dp(1f), cy - dp(20f), xr, cy + dp(20f), fill); xr -= dp(1f) + gap
+            }
             // The times and the rail between them.
             val pos = if (scrubbing) (scrubFrac * s.durationMs).toLong() else hub.controls?.positionMs() ?: 0
             val dur = s.durationMs
             text.set(textPaint(15f, 500, alpha(look.glassMu, a))); text.fontFeatureSettings = "tnum"
             val tLeft = time(pos)
             val tRight = if (dur > 0) "−" + time(max(0, dur - pos)) else ""
-            val tw = max(dp(50f), max(text.measureText(tLeft), text.measureText(tRight)))
-            c.drawText(tLeft, x + dp(6f), cy - (text.ascent() + text.descent()) / 2, text)
-            c.drawText(tRight, xr - dp(6f) - text.measureText(tRight), cy - (text.ascent() + text.descent()) / 2, text)
+            val tw = if (tiny) -dp(14f) else max(dp(50f), max(text.measureText(tLeft), text.measureText(tRight)))
+            if (!tiny) {
+                c.drawText(tLeft, x + dp(6f), cy - (text.ascent() + text.descent()) / 2, text)
+                c.drawText(tRight, xr - dp(6f) - text.measureText(tRight), cy - (text.ascent() + text.descent()) / 2, text)
+            }
             text.fontFeatureSettings = null
             val railL = x + dp(6f) + tw + dp(14f)
             val railR = xr - dp(6f) - tw - dp(14f)
@@ -832,6 +849,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val c = hub.controls
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    downX = e.x; downY = e.y
                     lastTouch = now()
                     if (shown > 0.5f && m == Mode.FULL && s.phase != Phase.ERROR) {
                         hits[Hit.RAIL]?.takeIf { it.contains(e.x, e.y) && popover == Popover.NONE }?.let {
@@ -853,7 +871,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                     lastTouch = now()
                     if (scrubbing) { scrubbing = false; c?.seekTo((scrubFrac * s.durationMs).toLong()); invalidate(); return true }
                     if (volumeDrag) { volumeDrag = false; invalidate(); return true }
-                    tap(e.x, e.y, s, m, c)
+                    // A swipe that ends over a button doesn't press it: only a tap that stayed put counts.
+                    if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) tap(e.x, e.y, s, m, c)
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> { scrubbing = false; volumeDrag = false; invalidate(); return true }

@@ -21,6 +21,7 @@ import org.robolectric.annotation.Config
 class VideoOverlayTest {
     private class Controls : VideoControls {
         var closed = 0; var toggled = 0
+        override fun pausePicture() {}
         override fun toggle() { toggled++ }
         override fun seekBy(deltaMs: Long) {}
         override fun seekTo(ms: Long) {}
@@ -60,6 +61,32 @@ class VideoOverlayTest {
             draw(o)
         }
         assertEquals(View.GONE, o.visibility)
+    }
+
+    @Test fun aPhoneHeldUprightGetsADockThatFits() {
+        val hub = VideoHub()
+        hub.attach(Controls())
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        o.update(playing)
+        val d = o.resources.displayMetrics.density
+        Mockup.layout(o, (360 * d).toInt(), (740 * d).toInt())
+        draw(o) // no overlap math to go negative, and the timeline still draws
+    }
+
+    @Test fun aSwipeThatEndsOnCloseDoesntClose() {
+        val hub = VideoHub()
+        val c = Controls()
+        hub.attach(c)
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        o.update(playing)
+        Mockup.layout(o)
+        val controls = o.getChildAt(1)
+        draw(controls)
+        val d = o.resources.displayMetrics.density
+        val t = SystemClock.uptimeMillis()
+        controls.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width / 2f, o.height / 2f, 0))
+        controls.dispatchTouchEvent(MotionEvent.obtain(t, t + 200, MotionEvent.ACTION_UP, o.width - 52 * d, 48 * d, 0))
+        assertEquals(0, c.closed)
     }
 
     @Test fun theCardLetsTouchesOutsideItThrough() {

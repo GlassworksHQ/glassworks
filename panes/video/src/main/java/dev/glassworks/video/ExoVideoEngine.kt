@@ -92,7 +92,13 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         p.volume = volume()
         p.setPlaybackSpeed(1f)
         // No start: the media's own default position, which for a live stream is its live edge (0 would be its oldest part).
-        if (startMs > 0) p.setMediaItem(MediaItem.fromUri(url), startMs) else p.setMediaItem(MediaItem.fromUri(url))
+        // A type no module here plays (DASH, RTSP) throws while the source is made: report it, never crash the looper.
+        try {
+            if (startMs > 0) p.setMediaItem(MediaItem.fromUri(url), startMs) else p.setMediaItem(MediaItem.fromUri(url))
+        } catch (e: RuntimeException) {
+            listener?.failed(UNSUPPORTED, e.javaClass.simpleName)
+            return
+        }
         p.playWhenReady = true
         p.prepare()
     }
@@ -156,6 +162,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         const val CONNECT_MS = 10_000
         const val READ_MS = 15_000
         const val MAX_RECOVERIES = 3
+        const val UNSUPPORTED = "This panel plays video and audio files and HLS streams, not this kind of link yet."
         /** The level the picture's sound drops to while voice, an announcement or a sound holds the speaker. */
         const val DUCKED = 0.15f
 

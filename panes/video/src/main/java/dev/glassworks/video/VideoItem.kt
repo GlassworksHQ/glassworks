@@ -97,7 +97,8 @@ object VideoRequest {
         val u = base?.trim()?.let(::parse) ?: return null
         val scheme = u.scheme?.lowercase() ?: return null
         if (scheme != "http" && scheme != "https") return null
-        if (u.host == null || u.rawUserInfo != null) return null
+        // An underscore LAN name (my_nas.local) has no host to java.net.URI but an authority, as absolute links do.
+        if ((u.host == null && u.rawAuthority.isNullOrEmpty()) || u.rawUserInfo != null) return null
         return "$scheme://${u.rawAuthority}"
     }
 

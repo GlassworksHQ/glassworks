@@ -55,6 +55,7 @@ class VideoMockups {
     }
 
     private class Controls(val pos: Long) : VideoControls {
+        override fun pausePicture() {}
         override fun toggle() {}
         override fun seekBy(deltaMs: Long) {}
         override fun seekTo(ms: Long) {}

@@ -123,6 +123,20 @@ class VideoControllerTest {
         assertEquals("ducked false", engine.calls.last())
     }
 
+    @Test fun theScreenGoingOffPausesOnlyAPictureThatPlays() {
+        c.play(clip); engine.report(ready)
+        c.pausePicture()
+        assertEquals("pause", engine.calls.last())
+        engine.report(ready.copy(playWhenReady = false))
+        engine.calls.clear()
+        c.pausePicture() // already paused: nothing, and certainly no play
+        assertTrue(engine.calls.isEmpty())
+        c.play(VideoItem("https://cdn.example.com/ep.mp3", "Episode")); engine.report(ready.copy(hasVideo = false))
+        engine.calls.clear()
+        c.pausePicture() // sound alone plays on in the dark
+        assertTrue(engine.calls.isEmpty())
+    }
+
     @Test fun pauseWhileLoadingHolds() {
         c.play(clip)
         engine.report(VideoEngine.Snapshot(playWhenReady = false, buffering = true))

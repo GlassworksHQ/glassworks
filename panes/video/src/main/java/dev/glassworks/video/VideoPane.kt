@@ -73,6 +73,8 @@ class VideoPane(
         val c = VideoController(engine, hub, outputs, main, schedule)
         controller = c
         hub.attach(c)
+        // Someone may hold the speaker already (it changed while the pane was off): start at the level that matches.
+        c.othersClaim(synchronized(others) { others.isNotEmpty() })
         val a: (SurfaceView?) -> Unit = engine::attach
         attach = a
         // On the main thread, in order with stop()'s: `main` always posts, so a stop can't run before this.

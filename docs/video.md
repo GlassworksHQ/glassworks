@@ -40,17 +40,17 @@ data:
   data: "{}"
 ```
 
-The `url` can be any `http://` or `https://` link the panel can reach. A link that starts with `/` points at your Home Assistant, which is handy for files in your media folder:
+The `url` can be any `http://` or `https://` link the panel can reach. A link that starts with `/` points at your Home Assistant, which is handy for files in its `www` folder, served at `/local/`:
 
 ```yaml
 action: esphome.aqara_s1_plus_a1b2c3_play_media
 data:
-  url: /media/local/doorbell-clip.mp4
+  url: /local/doorbell-clip.mp4
   title: Front door
   data: '{"subtitle": "Recorded 2 minutes ago"}'
 ```
 
-The panel sends no Home Assistant token with the request, so a file in your media folder needs a signed link. Resolve a media source in a script first, or use a folder Home Assistant serves without a sign-in, such as `/local/`.
+The panel sends no Home Assistant token with the request, so it plays only what Home Assistant serves without a sign-in. Files in the media folder (`/media/local/…`) need a signed link that scripts can't create yet, so copy clips you want to play into the `www` folder instead. Anything in `www` can be opened by anyone on your network who knows the path.
 
 ### The `data` fields
 
@@ -91,12 +91,12 @@ While something plays, the Music pane goes quiet, and it comes back when playbac
 | **Video** switch | Switch | Turns the pane on or off |
 | **Video** sensor | Text sensor | What the player is doing: `idle`, `loading`, `playing`, `paused` or `error` |
 
-Use the sensor to react when someone closes the player on the panel:
+Use the sensor to react when someone closes the player on the panel. Copy the sensor's entity ID from its page in Home Assistant, since it follows the device's name there; the one below is only an example:
 
 ```yaml
 triggers:
   - trigger: state
-    entity_id: sensor.aqara_s1_plus_a1b2c3_video
+    entity_id: sensor.living_room_panel_video
     to: idle
 ```
 
@@ -106,7 +106,7 @@ The panel plays with Media3, the same player its announcements use, and decodes 
 
 | Works | Doesn't work yet |
 |---|---|
-| MP4, WebM, MKV, MP3, AAC, FLAC, Ogg, Opus and WAV over http or https | DASH and RTSP streams |
+| MP4, WebM, MKV, MP3, AAC, FLAC, Ogg, Opus and WAV over http or https | DASH and RTSP streams (the panel says it can't play them) |
 | HLS streams (`.m3u8`), live or not | Links that need a Home Assistant token |
 | Links that redirect, including from http to https | DRM-protected video |
 

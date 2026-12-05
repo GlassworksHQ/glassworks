@@ -84,6 +84,10 @@ class VideoController(
         }
     }
 
+    override fun pausePicture() {
+        if (state.hasVideo && (state.phase == Phase.PLAYING || state.phase == Phase.LOADING)) engine.pause()
+    }
+
     override fun seekBy(deltaMs: Long) {
         if (!state.seekable) return
         val end = if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE

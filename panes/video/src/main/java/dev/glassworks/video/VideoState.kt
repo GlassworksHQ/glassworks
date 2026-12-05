@@ -44,6 +44,8 @@ data class VideoState(
  */
 interface VideoControls {
     fun toggle()
+    /** Pauses a picture that plays or loads, from the player's own state; does nothing otherwise (audio plays on). */
+    fun pausePicture()
     fun seekBy(deltaMs: Long)
     fun seekTo(ms: Long)
     fun setSpeed(speed: Float)

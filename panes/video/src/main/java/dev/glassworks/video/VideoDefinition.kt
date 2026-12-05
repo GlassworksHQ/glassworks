@@ -34,7 +34,8 @@ class VideoDefinition(
 
     override fun settings(): List<SettingsSection> = listOf(
         SettingsSection(id, "Video", listOf(
-            SettingsItem.Note { status(hub.state) },
+            // A Status row, not a Note: the panel's page reads it again while it's open, so it follows playback.
+            SettingsItem.Status({ status(hub.state) }, { hub.state.phase == Phase.PLAYING }, { hub.state.phase == Phase.ERROR }),
             SettingsItem.Group("Picture", listOf(
                 SettingsItem.Choice(
                     "Shape",

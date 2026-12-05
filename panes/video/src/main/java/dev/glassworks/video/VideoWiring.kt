@@ -118,7 +118,8 @@ object VideoWiring {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
-                    while (bounds.outWidth / (sample * 2) >= ARTWORK_MAX_PX && bounds.outHeight / (sample * 2) >= ARTWORK_MAX_PX) sample *= 2
+                    // Both sides bounded: a 32768×256 strip must not decode at full width for a 72 dp cover.
+                    while (bounds.outWidth / sample > ARTWORK_MAX_PX * 2 || bounds.outHeight / sample > ARTWORK_MAX_PX * 2) sample *= 2
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 } finally { c.disconnect() }
             }.getOrNull()

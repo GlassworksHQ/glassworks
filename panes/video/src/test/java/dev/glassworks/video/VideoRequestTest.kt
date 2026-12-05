@@ -44,6 +44,10 @@ class VideoRequestTest {
         assertEquals(0L, i.startMs)
     }
 
+    @Test fun aPathGoesOnAnUnderscoreHomeAssistantToo() {
+        assertEquals("http://my_nas.local:8123/local/a.mp4", VideoRequest.parse("/local/a.mp4", "", "", "http://my_nas.local:8123").url)
+    }
+
     @Test fun aLanNameWithAnUnderscorePlays() {
         assertEquals("http://my_nas.local/a.mp4", VideoRequest.parse("http://my_nas.local/a.mp4", "", "", ha).url)
     }
