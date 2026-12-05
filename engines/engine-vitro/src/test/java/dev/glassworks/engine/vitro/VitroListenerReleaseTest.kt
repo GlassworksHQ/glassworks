@@ -53,18 +53,14 @@ class VitroListenerReleaseTest {
     private fun vitroView(store: EntityStore, dashboard: String): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> },
-                subscribeTemplate = { _, _ ->
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            subscribeTemplate = { _, _ ->
                     val token = Any()
                     liveTemplates += token
                     ({ liveTemplates -= token; Unit })
                 },
-            )
-        }
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
         return vv
     }

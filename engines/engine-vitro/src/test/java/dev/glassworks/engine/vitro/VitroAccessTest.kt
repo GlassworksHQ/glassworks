@@ -139,13 +139,7 @@ class VitroAccessTest {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk lamp", "supported_color_modes" to listOf("onoff"))))
         val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, android.graphics.Color.BLACK)
-        view.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        view.useTestSession()
         activity.setContentView(view)
         view.openMoreInfo("light.desk")
         ShadowLooper.idleMainLooper()
@@ -163,13 +157,7 @@ class VitroAccessTest {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk lamp", "supported_color_modes" to listOf("onoff"))))
         val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, android.graphics.Color.BLACK)
-        view.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        view.useTestSession()
         activity.setContentView(view)
         view.openMoreInfo("light.desk")
         ShadowLooper.idleMainLooper()

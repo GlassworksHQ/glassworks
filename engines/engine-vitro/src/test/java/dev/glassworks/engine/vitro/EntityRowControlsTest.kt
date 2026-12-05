@@ -368,7 +368,7 @@ class EntityRowControlsTest {
     /** A dashboard on a VitroView with this test's context, and HA's More Info dialog handed off to [inFrontend]. */
     private fun dashboardView(inFrontend: ((String) -> Unit)?): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { ctx() }
+        vv.useTestSession(ctx().session)
         if (inFrontend != null) vv.onMoreInfoInFrontend = { _, id, _, _ -> inFrontend(id) }
         val card = JSONObject("""{"type": "entities", "entities": ["script.greet", "script.goodnight"]}""")
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("title", "Home").put("cards", org.json.JSONArray().put(card))))), null)

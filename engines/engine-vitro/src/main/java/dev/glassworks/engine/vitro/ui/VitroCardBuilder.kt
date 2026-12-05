@@ -152,7 +152,7 @@ internal fun VitroView.makeCard(
     }
     // Custom properties set on a card (`ha-card { --vertical-stack-card-gap: 8px }`) inherit into the cards
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
-    val outerVars = inheritedCardVars
+    val outerVars = parentCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
     val stackMod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
@@ -165,25 +165,14 @@ internal fun VitroView.makeCard(
     } else {
         VitroCardContext(fontCtx.session, fontCtx.scope.forChild(scope, layout))
     }
-    // Children built later (a refresh, a filter that changes) re-enter this card's scope.
-    val childBuilder: CardBuilder = { child ->
-        val savedVars = inheritedCardVars
-        inheritedCardVars = scope
-        try {
-            wrapVisibility(child, buildCard(child, ctx, false), ctx)
-        } finally {
-            inheritedCardVars = savedVars
-        }
-    }
-    inheritedCardVars = scope
-    try {
-        return buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
+    // Children built later (a refresh, a filter that changes) are built in this card's scope.
+    val childBuilder: CardBuilder = { child -> wrapVisibility(child, buildCard(child, ctx, false), ctx) }
+    return try {
+        buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
     } catch (e: Exception) {
         // One card that can't be built is HA's error card in its slot: the rest of the view builds as before.
         VitroFailures.report("build", card.type, e)
-        return errorCard(card, parentCtx)
-    } finally {
-        inheritedCardVars = outerVars
+        errorCard(card, parentCtx)
     }
 }
 
@@ -208,7 +197,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
  * `--ha-card-header-color` (the primary text color), aligned by `--ha-stack-title-text-align` (start). It wraps.
  */
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
-    val vars = ctx.theme.vars + inheritedCardVars
+    val vars = ctx.theme.vars + ctx.cardVars
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
     val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
     val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
@@ -252,7 +241,7 @@ internal fun VitroView.errorCard(card: CardConfig, ctx: VitroCardContext): View 
 /** A gap from HA's stack and grid variables (`--grid-card-gap`, `--vertical-stack-card-gap`, ...), 8 px by default. */
 internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int {
     for (n in names) {
-        val v = inheritedCardVars[n] ?: ctx.theme.vars[n] ?: continue
+        val v = ctx.cardVars[n] ?: ctx.theme.vars[n] ?: continue
         return px(ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f))
     }
     return px(8f)

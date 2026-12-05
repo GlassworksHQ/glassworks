@@ -79,13 +79,9 @@ class IslandParityTest {
         vv.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/local/test-cards.js", "module")), bubbleModules = false)
         var builds = 0
         vv.onMetrics = { builds++ }
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = vv.resourcesList,
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         activity.setContentView(vv)
         val view = JSONObject().put("cards", org.json.JSONArray(islandsView.map { it.raw }))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(view))), null)
@@ -222,13 +218,9 @@ class IslandParityTest {
         vv.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/local/test-cards.js", "module")), bubbleModules = false)
         var builds = 0
         vv.onMetrics = { builds++ }
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = vv.resourcesList,
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         activity.setContentView(vv)
         val view = JSONObject().put("cards", org.json.JSONArray(islandsView.map { it.raw }))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(view))), null)
@@ -257,13 +249,9 @@ class IslandParityTest {
             vv.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/local/test-cards.js", "module")), bubbleModules = false)
             var builds = 0
             vv.onMetrics = { builds++ }
-            vv.contextFactory = { theme ->
-                VitroCardContext(
-                    context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = vv.resourcesList,
-                    accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                    fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                )
-            }
+            vv.useTestSession(
+                accessToken = { FakeHaServer.TOKEN },
+            )
             activity.setContentView(vv)
             val view = JSONObject().put("cards", org.json.JSONArray(islandsView.map { it.raw }))
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(view))), null)

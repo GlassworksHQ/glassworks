@@ -346,13 +346,10 @@ class ScrollPathTest {
     private fun open(dash: JSONObject, cull: Boolean, host: ViewGroup?): dev.glassworks.engine.vitro.ui.VitroView {
         ScrollPath.cull = cull
         val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF111111.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            now = { NOW },
+        )
         if (host != null) {
             host.addView(vv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             activity.setContentView(host)
