@@ -88,7 +88,7 @@ administrator changes the dashboards, so a dashboard made admin only leaves a no
 
 ## How it works
 
-Vitro moves the Home Assistant data plane out of the browser into Kotlin (`HaDashboardClient` over `WsHaSocket`) and splits every card across three automatic tiers:
+Vitro moves the Home Assistant data plane out of the browser into Kotlin (`HaDashboardClient`, on its WebSocket transport `HaWsTransport` over `WsHaSocket`) and splits every card across three automatic tiers:
 
 | Tier | What it handles | How it renders |
 |---|---|---|

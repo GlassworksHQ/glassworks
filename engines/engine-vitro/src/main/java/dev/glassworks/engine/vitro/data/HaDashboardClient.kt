@@ -5,11 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.auth.HaSocket
-import dev.glassworks.auth.HaThreadClient
 import dev.glassworks.engine.vitro.VitroClock
-import dev.glassworks.net.HappyEyeballs
-import dev.glassworks.sendspin.WsClient
-import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -18,7 +14,6 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -69,18 +64,18 @@ data class ForecastDay(
  */
 class HaDashboardClient(
     private val haBase: String,
-    private val tokenProvider: (force: Boolean, done: (String?) -> Unit) -> Unit,
+    tokenProvider: (force: Boolean, done: (String?) -> Unit) -> Unit,
     private val store: EntityStore,
-    private val connect: (url: String) -> HaSocket = ::connectLongLived,
+    connect: (url: String) -> HaSocket = ::connectLongLived,
     private val listener: Listener,
     /** How long the greeting and the auth exchange may take before the connection is dropped and retried. */
-    private val authTimeoutMs: Long = AUTH_TIMEOUT_MS,
+    authTimeoutMs: Long = AUTH_TIMEOUT_MS,
     /**
-     * How often a live connection is checked ([keepAlive]): a `ping` that must be answered within [pongTimeoutMs], and
+     * How often a live connection is checked (the transport's keep-alive): a `ping` that must be answered within [pongTimeoutMs], and
      * the token asked for again so its consumers get a fresh one before it expires.
      */
-    private val keepAliveMs: Long = KEEP_ALIVE_MS,
-    private val pongTimeoutMs: Long = PONG_TIMEOUT_MS,
+    keepAliveMs: Long = KEEP_ALIVE_MS,
+    pongTimeoutMs: Long = PONG_TIMEOUT_MS,
     /**
      * How long each retry of a `lovelace/config` that failed with an error that may pass waits ([fetchDashboard]);
      * once they are spent, the error goes to the listener.
@@ -89,11 +84,11 @@ class HaDashboardClient(
     /** A GET's answer (null when unreadable), off the socket's threads: [BubbleModules]' legacy file. */
     private val fileProbe: (url: String) -> BubbleModules.FileProbe? = BubbleModules::probe,
     /**
-     * Where the client's timed work runs ([schedule]: keep-alive pings and their checks, registry refetches, config
+     * Where the client's timed work runs ([HaWsTransport.schedule]: keep-alive pings and their checks, registry refetches, config
      * retries): runs the block after the delay and says whether it took it. Null, as on a panel: the client's own timer
      * thread. A test passes a clock it moves itself.
      */
-    private val scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -148,13 +143,36 @@ class HaDashboardClient(
     }
 
     private val closed = AtomicBoolean(false)
-    private val nextId = AtomicInteger(1)
-    private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
-    private val subscriptions = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
-    private val sendLock = Any()
 
-    /** Held while an id is taken and its message queued, so ids reach the wire in order (HA rejects a lower id later). */
-    private val queueLock = Any()
+    /**
+     * The WebSocket itself ([HaWsTransport]): the connection, its reconnects and keep-alive, ids, requests and
+     * subscriptions on the wire. This client is what the messages mean. Its lock order is in [HaWsTransport]'s KDoc.
+     */
+    private val transport = HaWsTransport(
+        haBase = haBase,
+        tokenProvider = tokenProvider,
+        connect = connect,
+        closed = closed,
+        authTimeoutMs = authTimeoutMs,
+        keepAliveMs = keepAliveMs,
+        pongTimeoutMs = pongTimeoutMs,
+        scheduler = scheduler,
+        events = object : HaWsTransport.Events {
+            override fun onAuthenticated(authOk: JSONObject) {
+                haVersion = authOk.optString("ha_version", "")
+                listener.onConnected(haVersion)
+                this@HaDashboardClient.onAuthenticated()
+            }
+
+            override fun onAuthRequired() = listener.onAuthRequired()
+
+            override fun onDisconnected(reason: String) = listener.onDisconnected(reason)
+
+            override fun onGenerationEnded(gen: Int) = generationEnded(gen)
+
+            override fun onConnectionEnded(gen: Int) = connectionEnded(gen)
+        },
+    )
 
     /** Held while an entity event is applied to [store] and by [close]: no write lands after close() returns. */
     private val storeWriteLock = Any()
@@ -174,17 +192,6 @@ class HaDashboardClient(
      */
     private class EntitySubs(val gen: Int, val ids: List<Int>, val cover: Set<String>)
 
-    /**
-     * Every post-auth write goes through this one daemon thread: cards call [callService], [fetchHistory] and the
-     * rest from the UI thread, where a socket write throws `NetworkOnMainThreadException`. One thread also keeps
-     * strict FIFO order between the reader thread's startup requests and the UI thread's.
-     */
-    private val sendExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-ha-send").apply { isDaemon = true } }
-
-    @Volatile private var socket: HaSocket? = null
-
-    /** True between `auth_ok` and the end of the connection; nothing but `auth` may be written before it. */
-    @Volatile private var authenticated = false
     @Volatile private var entitySubs: EntitySubs? = null
 
     /** The entities the page follows (empty: every entity), asked for again on every connection. */
@@ -205,7 +212,6 @@ class HaDashboardClient(
      * outgrow the socket's message limit before the dashboard's scoped one is asked for. Kept across reconnects.
      */
     @Volatile private var scopeSelected = false
-    @Volatile private var readerThread: Thread? = null
     @Volatile private var requestedDashboardPath: String? = null
     @Volatile var haConfig: JSONObject = JSONObject()
         private set
@@ -312,7 +318,7 @@ class HaDashboardClient(
             panelsAnswered = false
             panelsGeneration.incrementAndGet()
         }
-        request(JSONObject().put("type", "get_panels")) { res ->
+        transport.request(JSONObject().put("type", "get_panels")) { res ->
             // A dropped connection asks again on the reconnect.
             if (isTransportError(res)) return@request
             val result = res.optJSONObject("result")
@@ -346,7 +352,7 @@ class HaDashboardClient(
 
     /** `lovelace/dashboards/list`, for the panel's Dashboard select: the user's dashboards, once their panels are known. */
     private fun fetchDashboardList() {
-        request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
+        transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
             if (!res.optBoolean("success", false)) return@request
             val arr = res.optJSONArray("result") ?: JSONArray()
             val out = ArrayList<DashboardSummary>(arr.length())
@@ -369,7 +375,7 @@ class HaDashboardClient(
     /** Sends an arbitrary HA WebSocket command (used by Tier 3 custom card `hass.callWS` bridge). */
     fun callWs(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {
         val copy = JSONObject(msg.toString())
-        val sent = request(copy) { res ->
+        val sent = transport.request(copy) { res ->
             if (res.optBoolean("success", false)) {
                 done(true, res.opt("result"), null)
             } else {
@@ -389,21 +395,15 @@ class HaDashboardClient(
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
         origin?.let { HaFrontend.claim(this, it) }
         origin?.let { o -> HaFrontend.ensureCached(this, o, HaLocale.current.language) { if (!closed.get()) listener.onLocaleChanged() } }
-        val thread = Thread({ loop() }, "vitro-ha-ws").apply { isDaemon = true }
-        readerThread = thread
-        thread.start()
+        transport.start()
     }
 
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
         synchronized(storeWriteLock) { closed.set(true) }
-        // A reader waiting out its backoff ends now rather than when the wait runs out.
-        synchronized(backoffLock) { backoffLock.notifyAll() }
-        runCatching { socket?.close() }
-        socket = null
-        sendExecutor.shutdownNow()
+        // The connection, the writer, the reader's backoff and the timer.
+        transport.close()
         bubbleProbeExecutor.shutdownNow()
-        synchronized(registryLock) { timer?.shutdownNow() }
         held.clear()
     }
 
@@ -433,8 +433,8 @@ class HaDashboardClient(
             priorityEntities = first.filterTo(LinkedHashSet(), ::isValidEntityId)
             invalidEntities = invalid.toSet()
             scopeSelected = true
-            if (socket == null) return
-            val live = entitySubs?.takeIf { it.gen == connectionGen.get() }
+            if (!transport.hasSocket) return
+            val live = entitySubs?.takeIf { it.gen == transport.generation }
             if (live == null) return replaceEntitySubs()
             val cover = live.cover
             markInvalidMissing(entityOwner)
@@ -482,8 +482,8 @@ class HaDashboardClient(
 
     /**
      * Held while the requested path is read and a request for it is sent, or the path is changed: a refetch that read
-     * path A can't land after a navigation to B and make A the requested one again. Taken before [queueLock], never
-     * inside it (no result callback runs under queueLock).
+     * path A can't land after a navigation to B and make A the requested one again. Taken before the transport's
+     * queue lock, never inside it (no result callback runs under it).
      */
     private val pathLock = Any()
 
@@ -540,7 +540,7 @@ class HaDashboardClient(
     private fun requestDashboard(urlPath: String?, fetch: Int, attempt: Int) {
         val msg = JSONObject().put("type", "lovelace/config")
         if (!urlPath.isNullOrEmpty()) msg.put("url_path", urlPath)
-        request(msg) { res ->
+        transport.request(msg) { res ->
             // The connection, not Home Assistant, failed: the reconnect asks again (onAuthenticated). Reporting it
             // would send a dashboard that exists to the fallback as "not found".
             if (isTransportError(res)) return@request
@@ -549,7 +549,7 @@ class HaDashboardClient(
             // config again too, when its connection is back. Only `config_not_found` means HA has none.
             val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
             if (!res.optBoolean("success", false) && code != CONFIG_NOT_FOUND && attempt < configRetryMs.size) {
-                val due = schedule(configRetryMs[attempt]) {
+                val due = transport.schedule(configRetryMs[attempt]) {
                     synchronized(pathLock) {
                         // Only while it is still the fetch the page waits for: a newer one (a reconnect, another
                         // dashboard, lovelace_updated) or a page gone to the fallback ends the retries.
@@ -622,7 +622,7 @@ class HaDashboardClient(
             if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
         }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
-        if (request(msg) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
+        if (transport.request(msg) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
     }
 
     /**
@@ -634,7 +634,7 @@ class HaDashboardClient(
         fun tell(translated: String?) {
             if (closed.get()) return
             val text = ServiceCallFailure.message(domain, service, error, translated)
-            contained("service failure") { listener.onServiceCallFailed(text) }
+            HaWsTransport.contained("service failure") { listener.onServiceCallFailed(text) }
         }
         val integration = error?.optString("translation_domain").orEmpty()
         val key = error?.optString("translation_key").orEmpty()
@@ -644,7 +644,7 @@ class HaDashboardClient(
         }
         val ask = JSONObject().put("type", "frontend/get_translations").put("category", "exceptions")
             .put("integration", JSONArray().put(integration)).put("language", HaLocale.current.language)
-        val sent = request(ask) { res ->
+        val sent = transport.request(ask) { res ->
             val resources = res.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.optJSONObject("resources")
             tell(resources?.optString(ServiceCallFailure.exceptionKey(integration, key))?.takeIf { it.isNotEmpty() })
         }
@@ -669,7 +669,7 @@ class HaDashboardClient(
             .put("minimal_response", true)
             .put("no_attributes", true)
             .put("significant_changes_only", false)
-        request(msg) { res ->
+        transport.request(msg) { res ->
             if (!res.optBoolean("success", false)) return@request
             val statesObj = res.optJSONObject("result") ?: return@request
             val out = LinkedHashMap<String, List<HistoryPoint>>()
@@ -742,9 +742,9 @@ class HaDashboardClient(
         onStarted: () -> Unit = {},
     ): () -> Unit {
         if (resubscribe) return hold({ JSONObject(msg.toString()) }, { ev, _ -> onEvent(ev) }, onError)
-        val subId = subscribeWithId(JSONObject(msg.toString()), onError, onStarted) { _, ev -> onEvent(ev) }
+        val subId = transport.subscribeWithId(JSONObject(msg.toString()), onError, onStarted) { _, ev -> onEvent(ev) }
         if (subId <= 0) onError(null)
-        return { if (subId > 0) unsubscribe(subId) }
+        return { if (subId > 0) transport.unsubscribe(subId) }
     }
 
     /**
@@ -763,7 +763,7 @@ class HaDashboardClient(
     /**
      * A subscription a card holds for as long as it shows, whatever happens to the connection: HA's frontend
      * (home-assistant-js-websocket, `resubscribe`) sends every live subscription again on a new connection, and so does
-     * this client ([onAuthenticated]). [wireId] and [gen] are its id on the connection ([connectionGen]) it was last
+     * this client ([onAuthenticated]). [wireId] and [gen] are its id on the connection ([HaWsTransport.generation]) it was last
      * sent on; -1 while it waits for one. Guarded by the object's own lock.
      */
     private class Held(
@@ -794,19 +794,19 @@ class HaDashboardClient(
     /** Sends [h] on the connection there is now, unless it is already on it; without one it waits for the next. */
     private fun sendHeld(h: Held) {
         synchronized(h) {
-            if (h.ended || closed.get() || !authenticated) return
-            // The connection and the send as one, under the lock a dropped connection takes to end: [h] is on the
-            // connection it names, or on none.
-            synchronized(queueLock) {
-                val gen = connectionGen.get()
-                if (h.wireId > 0 && h.gen == gen) return
-                val msg = runCatching { h.message() }.getOrElse { return }
-                val first = AtomicBoolean(true)
-                val id = subscribeWithId(msg, { err -> heldFailed(h, err) }) { _, ev -> h.onEvent(ev, first.getAndSet(false)) }
-                if (id > 0) {
-                    h.wireId = id
-                    h.gen = gen
-                }
+            if (h.ended || closed.get() || !transport.isAuthenticated) return
+            val gen = transport.generation
+            if (h.wireId > 0 && h.gen == gen) return
+            val msg = runCatching { h.message() }.getOrElse { return }
+            val first = AtomicBoolean(true)
+            // Sent only on connection [gen], checked under the lock a dropped connection takes to end (expectedGen):
+            // [h] is on the connection it names, or on none.
+            val id = transport.subscribeWithId(msg, onError = { err -> heldFailed(h, err) }, expectedGen = gen) { _, ev ->
+                h.onEvent(ev, first.getAndSet(false))
+            }
+            if (id > 0) {
+                h.wireId = id
+                h.gen = gen
             }
         }
     }
@@ -825,10 +825,10 @@ class HaDashboardClient(
     private fun endHeld(h: Held) {
         val wire = synchronized(h) {
             h.ended = true
-            h.wireId.takeIf { it > 0 && h.gen == connectionGen.get() }
+            h.wireId.takeIf { it > 0 && h.gen == transport.generation }
         }
         held -= h
-        wire?.let(::unsubscribe)
+        wire?.let(transport::unsubscribe)
     }
 
     /** A new connection: every held subscription goes out on it. */
@@ -842,15 +842,19 @@ class HaDashboardClient(
     internal fun heldCount(): Int = held.size
 
     /** How many requests wait for their result (tests). */
-    internal fun pendingCount(): Int = pending.size
+    internal fun pendingCount(): Int = transport.pendingCount()
 
     // ---- Registries for web islands ----
 
-    /** Guards the registry feed's state below. Taken before [queueLock] (start and stop send), never inside it. */
+    /**
+     * Guards the registry feed's state below. Taken before the transport's queue lock (start and stop send), never
+     * inside it; the transport never takes it. The end of a connection takes it on its own, after the generation is
+     * bumped ([connectionEnded]).
+     */
     private val registryLock = Any()
     private val registryWatchers = ArrayList<(JSONObject) -> Unit>()
 
-    /** The connection ([connectionGen]) the feed runs on, -1 when it doesn't run. */
+    /** The connection ([HaWsTransport.generation]) the feed runs on, -1 when it doesn't run. */
     private var registryGen = -1
 
     /**
@@ -869,9 +873,6 @@ class HaDashboardClient(
      * for a connection that dropped doesn't swallow the next connection's.
      */
     private val registryDue = Collections.newSetFromMap(ConcurrentHashMap<Pair<HassRegistries.Kind, Int>, Boolean>())
-
-    /** The client's timer ([schedule]): registry refetches and [keepAlive]. Made on first use, stopped by close(). */
-    @Volatile private var timer: java.util.concurrent.ScheduledExecutorService? = null
 
     /**
      * HA's registries as its frontend hands them to cards ([HassRegistries]: `{entities, devices, areas, floors}`), for
@@ -896,15 +897,17 @@ class HaDashboardClient(
 
     /** Starts the feed on this connection when someone watches and it doesn't run yet. Under [registryLock]. */
     private fun startRegistries() {
-        val gen = connectionGen.get()
-        if (registryWatchers.isEmpty() || !authenticated || registryGen == gen) return
+        val gen = transport.generation
+        if (registryWatchers.isEmpty() || !transport.isAuthenticated || registryGen == gen) return
         registryGen = gen
         val epoch = ++registryEpoch
         registryParts.clear()
         // The registries native cards draw with have their events on every connection ([watchDisplayRegistries]), and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
         registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
-            subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { refetchRegistry(kind, gen) }
+            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event), expectedGen = gen) {
+                refetchRegistry(kind, gen)
+            }
         }.filter { it > 0 }
         for (kind in HassRegistries.Kind.values()) fetchRegistry(kind, gen, epoch, display = false)
     }
@@ -915,9 +918,9 @@ class HaDashboardClient(
      * (`subscribeEntityRegistryDisplay`, the device and area collections). Each change reads that registry again.
      */
     private fun watchDisplayRegistries() {
-        val gen = connectionGen.get()
+        val gen = transport.generation
         for (kind in DISPLAY_REGISTRIES) {
-            subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { refetchRegistry(kind, gen) }
+            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { refetchRegistry(kind, gen) }
         }
     }
 
@@ -932,9 +935,9 @@ class HaDashboardClient(
     private fun followFloorsIfNeeded(gen: Int) {
         if (HaDisplay.areas.values.none { it.floorId != null }) return
         synchronized(registryLock) {
-            if (gen != connectionGen.get() || floorsFollowedGen == gen) return
+            if (gen != transport.generation || floorsFollowedGen == gen) return
             floorsFollowedGen = gen
-            subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event)) {
+            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
                 refetchRegistry(HassRegistries.Kind.FLOORS, gen)
             }
             fetchRegistry(HassRegistries.Kind.FLOORS, gen, -1, display = true)
@@ -943,7 +946,7 @@ class HaDashboardClient(
 
     /** Stops the feed and forgets the registries: nobody watches. Under [registryLock]. */
     private fun stopRegistries() {
-        if (registryGen == connectionGen.get()) registrySubs.forEach(::unsubscribe)
+        if (registryGen == transport.generation) registrySubs.forEach(transport::unsubscribe)
         registrySubs = emptyList()
         registryGen = -1
         registryParts.clear()
@@ -956,9 +959,10 @@ class HaDashboardClient(
      */
     private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean) {
         if (display) displayPending.incrementAndGet()
-        val sent = request(JSONObject().put("type", kind.command)) { res ->
+        // Sent only on connection [gen] (expectedGen): one that ended since sends nothing, and the count is taken back.
+        val sent = transport.request(JSONObject().put("type", kind.command), expectedGen = gen) { res ->
             // A read cut off by a dropped connection: the next one reads every registry afresh.
-            if (gen != connectionGen.get()) return@request
+            if (gen != transport.generation) return@request
             if (display) {
                 if (res.optBoolean("success", false)) applyDisplay {
                     when (kind) {
@@ -976,7 +980,7 @@ class HaDashboardClient(
             }
             if (epoch < 0) return@request
             val (set, watchers) = synchronized(registryLock) {
-                if (gen != connectionGen.get() || registryGen != gen || registryEpoch != epoch) return@request
+                if (gen != transport.generation || registryGen != gen || registryEpoch != epoch) return@request
                 // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
                 // last answer.
                 if (res.optBoolean("success", false)) registryParts[kind] = res.opt("result")
@@ -996,13 +1000,13 @@ class HaDashboardClient(
     private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
         val due = kind to gen
         if (!registryDue.add(due)) return
-        val scheduled = schedule(REGISTRY_DEBOUNCE_MS) {
+        val scheduled = transport.schedule(REGISTRY_DEBOUNCE_MS) {
             registryDue.remove(due)
             // For the connection still up: native cards' registries always, the islands' feed only while it still
             // runs (the last watcher may have gone meanwhile). Checked and sent under one lock, which stopRegistries()
             // takes too: a stop can't slip in between.
             synchronized(registryLock) {
-                if (gen != connectionGen.get()) return@synchronized
+                if (gen != transport.generation) return@synchronized
                 val epoch = if (registryGen == gen) registryEpoch else -1
                 val display = kind in DISPLAY_REGISTRIES || (kind == HassRegistries.Kind.FLOORS && floorsFollowedGen == gen)
                 if (epoch >= 0 || display) fetchRegistry(kind, gen, epoch, display)
@@ -1023,160 +1027,36 @@ class HaDashboardClient(
         }, {})
     }
 
-    private fun loop() {
-        var backoffMs = 1_000L
-        // A token a forced refresh returned after `auth_invalid`: the next handshake uses it, once.
-        var refreshed: String? = null
-        while (!closed.get()) {
-            val wsUrl = HaThreadClient.websocketUrl(haBase)
-            if (wsUrl == null) {
-                listener.onDisconnected("Invalid Home Assistant URL: $haBase")
-                return
-            }
-            val usingRefreshed = refreshed != null
-            val token = refreshed ?: awaitToken(force = false)
-            refreshed = null
-            if (closed.get()) return
-            var ws: HaSocket? = null
-            var watchdog: Thread? = null
-            try {
-                ws = connect(wsUrl)
-                socket = ws
-                // close() may have run while connect() was in flight and found no socket to close: close this one.
-                if (closed.get()) return
-                watchdog = authWatchdog(ws)
-                val hello = ws.receive()?.let(::JSONObject) ?: throw IOException("Closed before greeting")
-                if (hello.optString("type") != "auth_required") throw IOException("Unexpected greeting: ${hello.optString("type")}")
-
-                // Auth is written inline, before the first receive: nothing else may be on the wire until auth_ok.
-                ws.send(JSONObject().put("type", "auth").put("access_token", token.orEmpty()).toString())
-                val auth = ws.receive()?.let(::JSONObject) ?: throw IOException("Closed during auth")
-                when (auth.optString("type")) {
-                    "auth_ok" -> {
-                        watchdog.interrupt()
-                        backoffMs = 1_000L
-                        // A network that came up before this connection is no reason to skip the next one's backoff.
-                        synchronized(backoffLock) {
-                            networkBack = false
-                            authenticated = true
-                        }
-                        lastHeard = System.nanoTime()
-                        haVersion = auth.optString("ha_version", "")
-                        listener.onConnected(haVersion)
-                        onAuthenticated()
-                        keepAlive(ws, connectionGen.get())
-                    }
-                    "auth_invalid" -> {
-                        // Try once with a forced refresh token before reporting auth required. The refreshed token
-                        // itself goes into the next handshake: the plain provider may still hand out the old one.
-                        if (!usingRefreshed) {
-                            val fresh = awaitToken(force = true)
-                            if (fresh != null && fresh != token) {
-                                refreshed = fresh
-                                runCatching { ws.close() }
-                                continue
-                            }
-                        }
-                        if (!closed.get()) listener.onAuthRequired()
-                        return
-                    }
-                    else -> throw IOException("Unexpected auth reply: ${auth.optString("type")}")
-                }
-
-                while (!closed.get()) {
-                    // A clean close by HA (or its proxy) is still a lost connection: the panel shows it and retries.
-                    val raw = ws.receive() ?: throw IOException(if (silent === ws) NO_ANSWER else "Closed by Home Assistant")
-                    lastHeard = System.nanoTime()
-                    handleIncoming(JSONObject(raw))
-                }
-            } catch (e: Exception) {
-                if (!closed.get()) contained("disconnect") { listener.onDisconnected(e.message ?: e.javaClass.simpleName) }
-            } finally {
-                watchdog?.interrupt()
-                runCatching { ws?.close() }
-                // A throw while a connection ends is reported, never the reader's end: a reader that dies here never
-                // reconnects, and the panel stays offline until the app restarts (#1132).
-                contained("connection end") { failOutstanding() }
-            }
-            if (closed.get()) break
-            val woken = try {
-                backoffWait(backoffMs)
-            } catch (_: InterruptedException) {
-                break
-            }
-            // Woken by a network that came back: the next wait starts over at a second, as on a fresh start.
-            backoffMs = if (woken) 1_000L else (backoffMs * 2).coerceAtMost(10_000L)
-        }
-    }
-
-    /** Guards [networkBack]; [networkAvailable] and [close] notify it to cut [backoffWait] short. */
-    private val backoffLock = Object()
-
-    /** A network came up since the last connection was made ([networkAvailable]). Under [backoffLock]. */
-    private var networkBack = false
-
-    /**
-     * Waits [ms] before the next connection attempt, or less: true when [networkAvailable] cut it short (a network
-     * that came up while the connection was down, or during the wait). [close] ends it too.
-     */
-    private fun backoffWait(ms: Long): Boolean = synchronized(backoffLock) {
-        val end = System.nanoTime() + ms * 1_000_000L
-        while (!networkBack && !closed.get()) {
-            val leftMs = (end - System.nanoTime()) / 1_000_000L
-            if (leftMs <= 0) break
-            backoffLock.wait(leftMs)
-        }
-        networkBack.also { networkBack = false }
-    }
-
     /**
      * A network came up (Android's network callback, any thread): a reconnect waiting out its backoff tries again
      * now, rather than up to 10 s later. Invisible but for the time it saves. One that comes while a connection is up
      * is noted too (the socket may not know yet that the network under it went), and forgotten once a connection is
      * made again.
      */
-    fun networkAvailable() {
-        synchronized(backoffLock) {
-            networkBack = true
-            backoffLock.notifyAll()
-        }
+    fun networkAvailable() = transport.networkAvailable()
+
+    /**
+     * Connection [gen] just ended ([HaWsTransport.Events.onGenerationEnded]: on the reader thread, the generation
+     * bumped, before the requests it left waiting fail): its entity subscriptions go, under [registryLock] as when this
+     * was one step with the bump. An entity subscription's failure callback, which runs after, finds none, as before.
+     * Ignored for any generation but the one that just ended (only the reader calls it, so it always is).
+     */
+    private fun generationEnded(gen: Int) {
+        if (gen != transport.generation - 1) return
+        synchronized(registryLock) { entitySubs = null }
     }
 
     /**
-     * Ends the connection's state. Every request still waiting for its result fails once, with `disconnected`, so a
-     * caller (an island's `callWS` promise) settles. Nothing is replayed: HA may have run it already.
+     * The end of connection [gen] (on the reader thread, after its requests failed with `disconnected`, no transport
+     * lock held, before the next connection can authenticate): what this client counted for it goes. The generation
+     * is already bumped, so the display requests of the old connection settle no more, and the next connection asks
+     * for its display data afresh. Under [registryLock], which a registry refetch holds from its generation check
+     * through its count and send: a refetch that saw the old generation is done before the reset, and one after sees
+     * the new one, so none can raise [displayPending] after it. Ignored for any generation but the one that just
+     * ended, as [generationEnded].
      */
-    private fun failOutstanding() {
-        val orphaned: List<Int>
-        // Under registryLock too (registry, then queue, as a registry refetch takes them): a refetch that checked the
-        // generation has counted and sent its request before this ends the generation, and one after sees the new one.
-        synchronized(registryLock) {
-            synchronized(queueLock) {
-                // The display requests of this connection settle no more: their callbacks (below, or a late
-                // send_failed) see an older generation than the next connection's.
-                connectionGen.incrementAndGet()
-                authenticated = false
-                socket = null
-                entitySubs = null
-                // Copied through toArray: the writer (a failed send) and the pong check remove from `pending` without
-                // this lock, and toList() of a one-entry key set reads its size, then next(), which throws when that
-                // entry went in between (#1132).
-                orphaned = ArrayList(pending.keys)
-                subscriptions.clear()
-            }
-        }
-        for (id in orphaned) {
-            // Claimed with remove: the writer's send_failed path may have taken it already, and only one may call it.
-            val cb = pending.remove(id) ?: continue
-            runCatching {
-                cb(
-                    JSONObject().put("id", id).put("type", "result").put("success", false)
-                        .put("error", JSONObject().put("code", DISCONNECTED).put("message", "Connection to Home Assistant lost")),
-                )
-            }
-        }
-        // After the callbacks (display requests among them decrement the counter): the next connection asks for its
-        // display data afresh. Under registryLock, so no refetch counts a request in between.
+    private fun connectionEnded(gen: Int) {
+        if (gen != transport.generation - 1) return
         synchronized(registryLock) {
             displayRequested.clear()
             displayPending.set(0)
@@ -1184,91 +1064,16 @@ class HaDashboardClient(
         }
     }
 
-    /** When the reader last got a message from Home Assistant ([System.nanoTime]). */
-    @Volatile private var lastHeard = 0L
-
-    /** The socket [keepAlive] gave up on: its reader reports the drop as [NO_ANSWER]. */
-    @Volatile private var silent: HaSocket? = null
-
-    /**
-     * Every [keepAliveMs] while connection [gen] lasts on [ws]: the token is asked for again, so its consumers (images,
-     * the island proxy, an island's `hass.auth`) get a fresh one before HA's 30-minute token expires (the provider
-     * hands out its cached one until then); and a `ping` goes out. When neither its `pong` nor anything else comes back
-     * within [pongTimeoutMs], the connection is dead without having said so (HA's host lost power, a router dropped
-     * it): the socket is closed and the reader reconnects. HA's frontend pings in the same way.
-     */
-    private fun keepAlive(ws: HaSocket, gen: Int) {
-        fun live() = !closed.get() && gen == connectionGen.get() && socket === ws
-        schedule(keepAliveMs) {
-            if (!live()) return@schedule
-            // The next check is due whatever this one finds; a dead connection ends the chain (live() fails).
-            keepAlive(ws, gen)
-            refreshToken(force = false) {}
-            val sentAt = System.nanoTime()
-            val answered = AtomicBoolean(false)
-            val pingId = request(JSONObject().put("type", "ping")) { res -> if (!isTransportError(res)) answered.set(true) }
-            if (pingId <= 0) return@schedule
-            schedule(pongTimeoutMs) {
-                // The check is the ping's end: a pong that never came (the connection lived on other traffic) leaves no
-                // callback behind in [pending], one per check for as long as the connection lasts.
-                pending.remove(pingId)
-                // A pong held up behind a big message still counts: anything heard since the ping means it lives.
-                if (!live() || answered.get() || lastHeard - sentAt > 0) return@schedule
-                silent = ws
-                runCatching { ws.close() }
-            }
-        }
-    }
-
     /**
      * Asks the token provider for the token now ([force]: a refreshed one), for the consumers its provider tells
      * (the engine's images, island proxy and islands). [done] gets it, or null. Any thread; doesn't block.
      */
-    fun refreshToken(force: Boolean, done: (String?) -> Unit) {
-        if (closed.get()) { done(null); return }
-        tokenProvider(force, done)
-    }
-
-    /**
-     * Runs [block] after [delayMs] on the client's timer (or its [scheduler]); false (and nothing runs) once the client
-     * is closed.
-     */
-    private fun schedule(delayMs: Long, block: () -> Unit): Boolean {
-        scheduler?.let { s -> return !closed.get() && s(delayMs) { if (!closed.get()) runCatching(block) } }
-        val t = synchronized(registryLock) {
-            // Checked under the lock close() takes to stop the timer: a closed client starts no new one.
-            if (closed.get()) return false
-            timer ?: Executors.newSingleThreadScheduledExecutor { r ->
-                Thread(r, "vitro-ha-timer").apply { isDaemon = true }
-            }.also { timer = it }
-        }
-        return try {
-            t.schedule({ runCatching(block) }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
-            true
-        } catch (_: RejectedExecutionException) {
-            false
-        }
-    }
-
-    /** Closes [ws] if Home Assistant hasn't greeted and accepted the token within [authTimeoutMs]. */
-    private fun authWatchdog(ws: HaSocket): Thread = Thread({
-        try {
-            Thread.sleep(authTimeoutMs)
-            if (!authenticated || socket !== ws) runCatching { ws.close() }
-        } catch (_: InterruptedException) {
-        }
-    }, "vitro-ha-auth-timeout").apply {
-        isDaemon = true
-        start()
-    }
+    fun refreshToken(force: Boolean, done: (String?) -> Unit) = transport.refreshToken(force, done)
 
     /** Domains and platforms whose display data (icons, state labels) has been asked for on this connection. */
     // A set over a ConcurrentHashMap through Collections: the map's own key-set view is API 24, the Mirror runs 23.
     private val displayRequested: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val displayPending = java.util.concurrent.atomic.AtomicInteger(0)
-
-    /** Bumped when a connection ends: display callbacks of an earlier one leave the counters alone. */
-    private val connectionGen = AtomicInteger(0)
 
     /** Some display data arrived since the last re-render; without it (all refused) there is nothing to redraw. */
     private val displayChanged = AtomicBoolean(false)
@@ -1302,12 +1107,12 @@ class HaDashboardClient(
      * count: its batch leaves it alone.
      */
     private inline fun displayBatch(send: () -> Unit) {
-        val gen = connectionGen.get()
+        val gen = transport.generation
         displayPending.incrementAndGet()
         try {
             send()
         } finally {
-            if (gen == connectionGen.get()) settleDisplay()
+            if (gen == transport.generation) settleDisplay()
         }
     }
 
@@ -1321,9 +1126,9 @@ class HaDashboardClient(
             val language = HaLocale.current.language
             if (type == "frontend/get_translations") msg.put("language", language)
             displayPending.incrementAndGet()
-            val gen = connectionGen.get()
-            request(msg) { res ->
-                if (gen != connectionGen.get()) return@request
+            val gen = transport.generation
+            transport.request(msg) { res ->
+                if (gen != transport.generation) return@request
                 // Words in a language the user has left since: the request in the new one is on its way.
                 if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(); return@request }
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
@@ -1404,7 +1209,7 @@ class HaDashboardClient(
         HaDisplay.connectionTo(origin)
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
-        subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language")) { ev ->
+        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language")) { ev ->
             applyLocale { HaLocale.applyUserData(ev.optJSONObject("value")) }
         }
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
@@ -1412,7 +1217,7 @@ class HaDashboardClient(
         ensureStrings(revalidate = true)
         // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
         // `time_zone: server`)
-        request(JSONObject().put("type", "get_config")) { res ->
+        transport.request(JSONObject().put("type", "get_config")) { res ->
             if (res.optBoolean("success", false)) {
                 res.optJSONObject("result")?.let {
                     haConfig = it
@@ -1422,14 +1227,14 @@ class HaDashboardClient(
             }
         }
         // 1. Themes
-        request(JSONObject().put("type", "frontend/get_themes")) { res ->
+        transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
             if (res.optBoolean("success", false)) {
                 listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
             }
         }
         // Subscribe to live theme updates
-        subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "themes_updated")) {
-            request(JSONObject().put("type", "frontend/get_themes")) { res ->
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "themes_updated")) {
+            transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
                 if (res.optBoolean("success", false)) {
                     listener.onThemes(ThemeCatalog.parse(res.optJSONObject("result"), haVersion))
                 }
@@ -1438,7 +1243,7 @@ class HaDashboardClient(
         // 2. Dashboard list (for ESPHome Dashboard select)
         fetchDashboardList()
         // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
-        request(JSONObject().put("type", "lovelace/resources")) { res ->
+        transport.request(JSONObject().put("type", "lovelace/resources")) { res ->
             if (res.optBoolean("success", false)) {
                 val arr = res.optJSONArray("result") ?: JSONArray()
                 val out = ArrayList<LovelaceResource>(arr.length())
@@ -1456,13 +1261,13 @@ class HaDashboardClient(
         }
         // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
-        subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) {
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) {
             refetchDashboard()
         }
         // 5. The entity subscription, once a view has picked its entities (on a reconnect, the last view's).
         if (scopeSelected) resubscribeEntities()
         // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
-        request(JSONObject().put("type", "auth/current_user")) { res ->
+        transport.request(JSONObject().put("type", "auth/current_user")) { res ->
             // A dropped connection asks again on the reconnect.
             if (isTransportError(res)) return@request
             // A refusal leaves no user, not the last one: no administrator.
@@ -1476,18 +1281,18 @@ class HaDashboardClient(
             userKnown = true
             releaseHeldForAccess()
         }
-        request(JSONObject().put("type", "frontend/get_user_data").put("key", "core")) { res ->
+        transport.request(JSONObject().put("type", "frontend/get_user_data").put("key", "core")) { res ->
             if (res.optBoolean("success", false)) {
                 dispatchUserTheme(res.optJSONObject("result")?.optJSONObject("value"))
             }
         }
-        subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "core")) { ev ->
+        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "core")) { ev ->
             dispatchUserTheme(ev.optJSONObject("value"))
         }
         // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
         // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
         fetchPanels()
-        subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
             fetchPanels()
             fetchDashboardList()
         }
@@ -1495,26 +1300,26 @@ class HaDashboardClient(
         // translations for the view's entities.
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
-        val gen = connectionGen.get()
+        val gen = transport.generation
         displayBatch {
             displayPending.incrementAndGet()
-            request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
-                if (gen != connectionGen.get()) return@request
+            transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
+                if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { HaDisplay.applyRegistry(r) } }
                 loadDisplayFor(displayIds())
                 settleDisplay()
             }
             // Device names, for HA's default tile names ("<device> <entity>").
             displayPending.incrementAndGet()
-            request(JSONObject().put("type", "config/device_registry/list")) { res ->
-                if (gen != connectionGen.get()) return@request
+            transport.request(JSONObject().put("type", "config/device_registry/list")) { res ->
+                if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyDevices(r) } }
                 settleDisplay()
             }
             // Areas, for the area card (its name, icon, picture and sensors).
             displayPending.incrementAndGet()
-            request(JSONObject().put("type", "config/area_registry/list")) { res ->
-                if (gen != connectionGen.get()) return@request
+            transport.request(JSONObject().put("type", "config/area_registry/list")) { res ->
+                if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyAreas(r) } }
                 followFloorsIfNeeded(gen)
                 settleDisplay()
@@ -1560,8 +1365,8 @@ class HaDashboardClient(
      * ([priorityEntities]) first when they are fewer than the whole, then the rest. Under [entitySubLock].
      */
     private fun replaceEntitySubs() {
-        val gen = connectionGen.get()
-        entitySubs?.takeIf { it.gen == gen }?.ids?.forEach { unsubscribe(it) }
+        val gen = transport.generation
+        entitySubs?.takeIf { it.gen == gen }?.ids?.forEach { transport.unsubscribe(it) }
         entitySubs = null
         val filter = activeEntityFilter
         // These subscriptions own the store's entity writes from now on; a retired one's events (one the reader
@@ -1607,7 +1412,7 @@ class HaDashboardClient(
                 }
             }
         }
-        return subscribeWithId(msg, onError = onError) { _, ev -> synchronized(storeWriteLock) {
+        return transport.subscribeWithId(msg, onError = onError) { _, ev -> synchronized(storeWriteLock) {
             // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
             if (closed.get() || entityOwner !== owner) return@subscribeWithId
             val isFirst = first.getAndSet(false)
@@ -1617,87 +1422,6 @@ class HaDashboardClient(
                 loadDisplayFor(filter.ifEmpty { store.all().keys })
             }
         } }
-    }
-
-    private fun handleIncoming(msg: JSONObject) {
-        val id = msg.optInt("id", -1)
-        when (msg.optString("type")) {
-            "result" -> pending.remove(id)?.let { cb -> contained("result") { cb(msg) } }
-            // The answer to a `ping` (an island's callWS can send one): settle it as a result, or its promise hangs.
-            "pong" -> pending.remove(id)?.let { cb ->
-                contained("result") { cb(JSONObject().put("id", id).put("type", "result").put("success", true).put("result", JSONObject.NULL)) }
-            }
-            "event" -> msg.optJSONObject("event")?.let { ev -> subscriptions[id]?.let { cb -> contained("event") { cb(ev) } } }
-        }
-    }
-
-    /**
-     * Runs one result or event callback on the reader thread. A throw in it (a parser edge case, a card's callback) is
-     * that callback's alone: it is reported ([VitroFailures]) and the connection carries on. Left to the reader's loop,
-     * it would drop the connection, and a config that throws every time would reconnect forever.
-     */
-    private inline fun contained(where: String, block: () -> Unit) {
-        try {
-            block()
-        } catch (e: Exception) {
-            VitroFailures.report("socket $where", null, e)
-        } catch (e: StackOverflowError) {
-            VitroFailures.report("socket $where", null, e)
-        }
-    }
-
-    private fun request(msg: JSONObject, onResult: (JSONObject) -> Unit): Int = synchronized(queueLock) {
-        val id = nextId.getAndIncrement()
-        msg.put("id", id)
-        pending[id] = onResult
-        if (!send(msg)) {
-            pending.remove(id)
-            return -1
-        }
-        id
-    }
-
-    private fun subscribe(msg: JSONObject, onEvent: (JSONObject) -> Unit): Int =
-        subscribeWithId(msg) { _, ev -> onEvent(ev) }
-
-    /** [subscribe] whose callback also gets its own subscription id, valid even for an event that beats the return. */
-    private fun subscribeWithId(
-        msg: JSONObject,
-        onError: ((JSONObject?) -> Unit)? = null,
-        onStarted: (() -> Unit)? = null,
-        onEvent: (id: Int, event: JSONObject) -> Unit,
-    ): Int = synchronized(queueLock) {
-        val id = nextId.getAndIncrement()
-        msg.put("id", id)
-        subscriptions[id] = { ev -> onEvent(id, ev) }
-        val state = SubscriptionState()
-        subscriptionStates[id] = state
-        pending[id] = { res ->
-            // The result and a cancel decide under the subscription's own lock, so neither can slip past the other.
-            var started = false
-            val report = synchronized(state) {
-                state.settled = true
-                subscriptionStates.remove(id)
-                if (res.optBoolean("success", false)) {
-                    started = !state.cancelled
-                    false
-                } else {
-                    subscriptions.remove(id)
-                    // Only an explicit cancel keeps it quiet: a rejection or a lost connection (which clears the
-                    // subscriptions before it answers this) is reported once.
-                    !state.cancelled
-                }
-            }
-            if (report) onError?.invoke(res.optJSONObject("error"))
-            if (started) onStarted?.invoke()
-        }
-        if (!send(msg)) {
-            subscriptions.remove(id)
-            subscriptionStates.remove(id)
-            pending.remove(id)
-            return -1
-        }
-        id
     }
 
     /**
@@ -1713,9 +1437,9 @@ class HaDashboardClient(
         val answered = AtomicBoolean(false)
         // An answer that lands after its connection was replaced (a reconnect asked again) is stale: the newer
         // connection's own delivery stands.
-        val gen = connectionGen.get()
+        val gen = transport.generation
         fun answer(modules: Boolean) {
-            if (!closed.get() && gen == connectionGen.get() && answered.compareAndSet(false, true)) {
+            if (!closed.get() && gen == transport.generation && answered.compareAndSet(false, true)) {
                 listener.onResources(LovelaceResourceList(resources, modules))
             }
         }
@@ -1730,82 +1454,23 @@ class HaDashboardClient(
         fun sensor() {
             var subId = -1
             val gotFirst = AtomicBoolean(false)
-            subId = subscribeWithId(
+            subId = transport.subscribeWithId(
                 JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().put(BubbleModules.SENSOR)),
                 onError = { answer(true) },
             ) { id, ev ->
                 if (!gotFirst.compareAndSet(false, true)) return@subscribeWithId
-                unsubscribe(id)
+                transport.unsubscribe(id)
                 if (BubbleModules.sensorAnswer(ev)) answer(true) else legacyFile()
             }
             if (subId < 0) answer(true)
         }
-        val sent = request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND)) { res ->
+        val sent = transport.request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND)) { res ->
             if (BubbleModules.toolsAnswer(res)) answer(true) else sensor()
         }
         if (sent < 0) answer(true)
     }
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
-
-    /** Subscriptions cancelled before their result came: their failure is the cancel's, not an error to report. */
-    /** One subscription until its result: whether it was cancelled first, and whether the result has settled it. */
-    private class SubscriptionState {
-        var cancelled = false
-        var settled = false
-    }
-
-    /** Subscriptions waiting for their result; each leaves the map when it settles, so nothing outlives a subscription. */
-    private val subscriptionStates = java.util.concurrent.ConcurrentHashMap<Int, SubscriptionState>()
-
-    private fun unsubscribe(subscriptionId: Int) {
-        subscriptionStates[subscriptionId]?.let { st -> synchronized(st) { if (!st.settled) st.cancelled = true } }
-        subscriptions.remove(subscriptionId)
-        val msg = JSONObject().put("type", "unsubscribe_events").put("subscription", subscriptionId)
-        request(msg) {}
-    }
-
-    /**
-     * Queues [msg] for the writer thread. True means it was accepted, not that it is on the wire: a write that
-     * fails there answers the request with a `send_failed` error and drops the connection, so the caller's
-     * callback still fires.
-     */
-    private fun send(msg: JSONObject): Boolean {
-        if (closed.get() || !authenticated) return false
-        val ws = socket ?: return false
-        val payload = msg.toString()
-        val id = msg.optInt("id", -1)
-        return try {
-            sendExecutor.execute {
-                try {
-                    synchronized(sendLock) { ws.send(payload) }
-                } catch (e: Exception) {
-                    if (!closed.get()) {
-                        pending.remove(id)?.invoke(
-                            JSONObject().put("id", id).put("type", "result").put("success", false)
-                                .put("error", JSONObject().put("code", SEND_FAILED).put("message", e.message ?: "Send failed")),
-                        )
-                        subscriptions.remove(id)
-                        runCatching { ws.close() } // a dead write ends the connection; the reader loop reconnects
-                    }
-                }
-            }
-            true
-        } catch (_: RejectedExecutionException) {
-            false
-        }
-    }
-
-    private fun awaitToken(force: Boolean): String? {
-        val latch = java.util.concurrent.CountDownLatch(1)
-        var token: String? = null
-        tokenProvider(force) { t ->
-            token = t
-            latch.countDown()
-        }
-        latch.await(15, java.util.concurrent.TimeUnit.SECONDS)
-        return token
-    }
 
     companion object {
         /** Error codes this client makes up when the connection fails (HA never sent them). */
@@ -1843,7 +1508,7 @@ class HaDashboardClient(
         /** The registries native cards draw with ([HaDisplay]), followed on every connection. */
         private val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
 
-        /** Default bound on the greeting and auth exchange; after `auth_ok`, [keepAlive] checks the connection. */
+        /** Default bound on the greeting and auth exchange; after `auth_ok`, the transport's keep-alive checks the connection. */
         const val AUTH_TIMEOUT_MS = 20_000L
 
         /** How often a live connection is pinged and the token asked for again (well inside the provider's last minute). */
@@ -1852,7 +1517,7 @@ class HaDashboardClient(
         /** How long a ping may go unanswered, with nothing else heard either, before the connection counts as dead. */
         const val PONG_TIMEOUT_MS = 10_000L
 
-        /** Why a connection [keepAlive] gave up on was dropped. */
+        /** Why a connection the transport's keep-alive gave up on was dropped. */
         const val NO_ANSWER = "No answer from Home Assistant"
 
         /** Bound on the HTTP upgrade (the `101 Switching Protocols` answer), before the auth watchdog runs. */
@@ -1866,56 +1531,8 @@ class HaDashboardClient(
          * the greeting and auth are bounded by the client's watchdog. [HaSocket.close] aborts: it drops TCP without
          * waiting on a write that holds the socket's write lock (the page disposes on the main thread).
          */
-        fun connectLongLived(url: String, upgradeTimeoutMs: Int = UPGRADE_TIMEOUT_MS): HaSocket {
-            val connector = HappyEyeballs()
-            val lock = Any()
-            var tcp: java.net.Socket? = null
-            var expired = false
-            var finished = false
-            val timer = Thread({
-                try {
-                    Thread.sleep(upgradeTimeoutMs.toLong())
-                    synchronized(lock) {
-                        if (!finished) {
-                            expired = true
-                            runCatching { tcp?.close() }
-                        }
-                    }
-                } catch (_: InterruptedException) {
-                }
-            }, "vitro-ha-upgrade-timeout").apply { isDaemon = true; start() }
-            val ws = try {
-                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0) { host, port, timeoutMs ->
-                    val s = connector.connect(host, port, timeoutMs)
-                    synchronized(lock) {
-                        tcp = s
-                        if (expired) { runCatching { s.close() }; throw java.net.SocketTimeoutException("upgrade took too long") }
-                    }
-                    s
-                }
-            } catch (e: IOException) {
-                // The timer closing the socket mid-upgrade surfaces as a closed-socket error: report it as the timeout.
-                if (synchronized(lock) { expired }) throw java.net.SocketTimeoutException("upgrade took too long")
-                throw e
-            } finally {
-                synchronized(lock) { finished = true }
-                timer.interrupt()
-            }
-            if (synchronized(lock) { expired }) {
-                ws.abort()
-                throw java.net.SocketTimeoutException("upgrade took too long")
-            }
-            return object : HaSocket {
-                override fun send(text: String) = ws.sendText(text)
-                override fun receive(): String? {
-                    while (true) {
-                        val m = ws.receive() ?: return null
-                        if (m.text) return m.data.toString(Charsets.UTF_8)
-                    }
-                }
-                override fun close() = ws.abort()
-            }
-        }
+        fun connectLongLived(url: String, upgradeTimeoutMs: Int = UPGRADE_TIMEOUT_MS): HaSocket =
+            HaWsTransport.connectLongLived(url, upgradeTimeoutMs)
 
         private fun formatIsoUtc(epochMs: Long): String {
             val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
