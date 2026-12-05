@@ -82,7 +82,11 @@ class ContainedCard(
         swapped = true
         val old = content
         removeAllViews()
-        old?.let { releaseIslands(it) }
+        old?.let {
+            releaseIslands(it)
+            // A card never attached is never detached: what it listens to from its build ends here.
+            releaseBuildListeners(it)
+        }
         val error = try {
             errorCard()
         } catch (e: Exception) {
