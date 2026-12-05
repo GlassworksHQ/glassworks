@@ -71,7 +71,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config), IslandCard, CssMinContent {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent {
 
     override val islandConfig: CardConfig get() = config
 
@@ -109,6 +109,11 @@ class WebIslandCardView(
         internal val overflowEndCss: Float = 0f,
         /** How far the card ran past the bottom of its fixed grid slot, CSS px, as the page last reported it (0: none). */
         internal val overflowBottomCss: Float = 0f,
+        /**
+         * The entities the page holds and hears of: its card's and those it read at runtime (a `watch`), which it asks
+         * for once per bridge. The next card seeds and follows them from the start, so the page keeps every state it had.
+         */
+        internal val watchedEntities: Set<String> = emptySet(),
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -422,7 +427,7 @@ class WebIslandCardView(
                         pageSubs.remove(send)?.values?.toList().orEmpty()
                     }
                     ended.forEach { it.cancel() }
-                    synchronized(seedLock) { incompleteSeeds -= send }
+                    synchronized(seedLock) { forgetSeed(send) }
                 }
             }
             // The earlier build's page, if its slot is still there: the slot now answers to this card.
@@ -724,7 +729,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss,
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watchedNow(),
         )
     }
 

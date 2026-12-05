@@ -15,6 +15,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -27,8 +29,17 @@ abstract class WebIslandBridge internal constructor(
     ctx: VitroCardContext,
     /** The card the island draws: its config, card_mod included, is what the island page receives. */
     internal val config: CardConfig,
+    /**
+     * The entities the page read at runtime under the card before this one, which handed it its page
+     * ([WebIslandCardView.Island.watchedEntities]): seeded and followed from the start, so the page keeps them.
+     */
+    carriedEntities: Set<String> = emptySet(),
 ) : CardSurface(ctx) {
-    private val watchedEntities = CopyOnWriteArraySet<String>()
+    /**
+     * The entities the page holds and hears of: the card's own ([initialEntities]) and those it read at runtime
+     * (`watch`). Read per changed entity on HA's event thread ([patchFor]): a hash set, never a scan.
+     */
+    private val watchedEntities: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** The senders of the bridge sockets open for this island (a replacement can connect before the old one closes). */
     protected val senders = CopyOnWriteArraySet<(JSONObject) -> Unit>()
@@ -64,8 +75,9 @@ abstract class WebIslandBridge internal constructor(
     protected var configSent = false
 
     /**
-     * Whether the card picks its entities at runtime (`auto-entities` filters, `button-card` JS templates, a card
-     * that names none up front): such a card follows every entity in the store, not only the ones it read.
+     * Whether the card picks its entities at runtime (`auto-entities` filters, a card that names none up front): such
+     * a card is seeded with and follows every entity in the store, not only the ones it read. A template that names
+     * entities inside its text is seeded with those ([initialEntities]).
      */
     internal val followsAllEntities: Boolean by lazy {
         config.raw.has("filter") || referencedEntities().isEmpty()
@@ -109,25 +121,68 @@ abstract class WebIslandBridge internal constructor(
     private fun referencedEntities(): Set<String> = configEntities
 
     /**
-     * The `snapshot` an island gets when its socket connects, empty too: every entity in the store, as HA's own
-     * frontend hands every card the whole `hass.states`, so filter and template cards find what they look for. It
-     * replaces the island's states, so an entity removed while the bridge was down doesn't linger.
+     * Entity ids written inside the config's strings beyond [configEntities]: a button-card JS template's
+     * `states['sensor.x']`, an apexcharts `data_generator`, a Jinja `states('sensor.x')`. Candidates only: what the
+     * store doesn't have is no entity ([initialEntities]).
+     */
+    private val templateEntities: Set<String> by lazy { entityTokens(config.raw) - configEntities }
+
+    init {
+        watchedEntities.addAll(carriedEntities)
+        // The card before this one asked for these at runtime: this build's view follows them too.
+        if (!followsAllEntities) carriedEntities.forEach { if (it !in configEntities) ctx.watchEntity(it) }
+    }
+
+    /**
+     * The entities the page is seeded with up front: those the card's config names, and those its templates name that
+     * the store has (a token that isn't an entity costs nothing: no state, no subscription).
+     */
+    internal fun initialEntities(): Set<String> {
+        val out = LinkedHashSet(configEntities)
+        for (id in templateEntities) if (ctx.store[id] != null) out += id
+        return out
+    }
+
+    /**
+     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
+     * them changes nothing. Under [seedLock].
+     */
+    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
+
+    /**
+     * The `snapshot` an island gets when its socket connects, empty too: the states of the card's entities
+     * ([initialEntities]) and of those its page read since (`watch`); every entity in the store, in HA's order, for a
+     * card that follows or walks them all ([followsAllEntities], [walksAllStates]), as HA's own frontend hands every
+     * card the whole `hass.states`. A lookup of any other entity is the page's `watch`, answered with a patch. It
+     * replaces the island's states, so an entity removed while the bridge was down doesn't linger. Under [seedLock].
      */
     internal fun seedInitialStates(send: (JSONObject) -> Unit) {
-        watchedEntities.addAll(referencedEntities())
+        watchedEntities.addAll(initialEntities())
+        val all = followsAllEntities || walksAllStates
         val seed = JSONObject()
         val icons = JSONObject()
         // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
         for (state in ctx.store.ordered()) {
+            if (!all && state.entityId !in watchedEntities) continue
             seed.put(state.entityId, state.toHassJson())
             islandIcon(state)?.let { icons.put(state.entityId, it) }
         }
+        if (all) fullSeeds += send else fullSeeds -= send
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
-        // socket gets the whole store again once it is ([completeSeeds]).
+        // socket is seeded again once it is ([completeSeeds]).
         if (!complete) incompleteSeeds += send
         send(JSONObject().put("type", "snapshot").put("states", seed).put("icons", icons).put("complete", complete))
     }
+
+    /** Under [seedLock]: a socket that closed is no longer seeded. */
+    protected fun forgetSeed(send: (JSONObject) -> Unit) {
+        incompleteSeeds -= send
+        fullSeeds -= send
+    }
+
+    /** The entities the page holds and hears of now: handed with the page to the card that takes it ([carriedEntities]). */
+    protected fun watchedNow(): Set<String> = HashSet(watchedEntities)
 
     /**
      * True when HA has answered for every entity the card names (a state, or HA's word that it has none); for a card
@@ -184,8 +239,12 @@ abstract class WebIslandBridge internal constructor(
             }
             "watchAll" -> {
                 // Every change reaches the card now, and its view follows every entity while it shows, so the
-                // states it walks are all of HA's, as in HA's frontend.
-                walksAllStates = true
+                // states it walks are all of HA's, as in HA's frontend. A page seeded with its card's entities only
+                // gets the whole store now, in HA's order (under the lock: before any newer patch).
+                synchronized(seedLock) {
+                    walksAllStates = true
+                    if (send in senders && send !in fullSeeds) seedInitialStates(send)
+                }
                 ctx.watchAllEntities()
             }
             "registries" -> askRegistries()
@@ -474,6 +533,43 @@ abstract class WebIslandBridge internal constructor(
 
         /** The most tags a `needsFrontend` report keeps: they only name the reason in the log. */
         const val MAX_FRONTEND_TAGS = 12
+
+        /**
+         * Every `<domain>.<object_id>` written inside [raw]'s strings, whole or within a longer text (a JS template's
+         * `states['sensor.x'].state`, Jinja's `states.sensor.x`): each dot's runs of `[a-z0-9_]` on either side, kept
+         * when they make an entity id ([CardRouter.isEntityId]). Candidates: `this._config` is one too, which no store
+         * has.
+         */
+        internal fun entityTokens(raw: Any?): Set<String> {
+            val out = LinkedHashSet<String>()
+            fun word(c: Char) = c in 'a'..'z' || c in '0'..'9' || c == '_'
+            fun scan(s: String) {
+                var dot = s.indexOf('.')
+                while (dot >= 0) {
+                    var start = dot
+                    while (start > 0 && word(s[start - 1])) start--
+                    var end = dot + 1
+                    while (end < s.length && word(s[end])) end++
+                    // Not the tail of a longer name (`Foo.bar`, `$x.y`): the run before the dot is the whole word.
+                    val before = if (start > 0) s[start - 1] else ' '
+                    val after = if (end < s.length) s[end] else ' '
+                    if (end - start > 2 && !before.isLetterOrDigit() && before != '$' && !after.isLetter()) {
+                        val id = s.substring(start, end)
+                        if (CardRouter.isEntityId(id)) out += id
+                    }
+                    dot = s.indexOf('.', dot + 1)
+                }
+            }
+            fun walk(v: Any?) {
+                when (v) {
+                    is String -> if (v.indexOf('.') >= 0) scan(v)
+                    is JSONObject -> v.keys().forEach { walk(v.opt(it)) }
+                    is org.json.JSONArray -> for (i in 0 until v.length()) walk(v.opt(i))
+                }
+            }
+            walk(raw)
+            return out
+        }
 
         /** The bridge message with Home Assistant's config (`hass.config`). */
         internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
