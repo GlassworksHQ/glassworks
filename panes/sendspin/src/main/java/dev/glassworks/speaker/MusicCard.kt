@@ -25,6 +25,7 @@ class MusicCard(private val lingerMs: Long = LINGER_MS) {
     private var wasPlaying = false
     private var stoppedAt = -1L
     private var lingerFrom = -1L
+    private var wasHeld = false
 
     /**
      * Works out the card for [n] at [t]. [enabled]: the setting. [covered]: the video pane shows something. [held]: its
@@ -39,8 +40,10 @@ class MusicCard(private val lingerMs: Long = LINGER_MS) {
         } else if (wasPlaying) {
             stoppedAt = t
         }
-        if (n.playing || wasPlaying || held) lingerFrom = t // the wait starts when the music stops, or the sheet closes
+        // The wait starts when the music stops, or when the sheet closes: the first update after it closed.
+        if (n.playing || wasPlaying || held || wasHeld) lingerFrom = t
         wasPlaying = n.playing
+        wasHeld = held
         val lingering = !n.playing && stoppedAt >= 0 && t - lingerFrom < lingerMs
         live = enabled && k != null && (n.playing || lingering)
         shown = n.takeIf { live && !covered && closedKey != k }

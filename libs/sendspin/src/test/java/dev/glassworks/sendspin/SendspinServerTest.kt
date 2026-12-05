@@ -255,6 +255,7 @@ class SendspinServerTest {
             val roles = py.expect("roles").getJSONArray("roles").let { a -> (0 until a.length()).map { a.getString(it) } }
             assertEquals(listOf("controller@v1", "metadata@v1", "player@v1"), roles)
             assertFalse("not before the group offers it", s.command(SendspinPlayer.Command.PLAY))
+            py.proc.outputStream.apply { write("go\n".toByteArray()); flush() } // now the fixture offers them
             py.expect("controller_ready")
             val all = setOf(SendspinPlayer.Command.PLAY, SendspinPlayer.Command.PAUSE, SendspinPlayer.Command.STOP, SendspinPlayer.Command.NEXT, SendspinPlayer.Command.PREVIOUS)
             awaitTrue("the controller state arrives") { hooks.commands == all }

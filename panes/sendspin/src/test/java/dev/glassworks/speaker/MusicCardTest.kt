@@ -51,7 +51,10 @@ class MusicCardTest {
         val paused = track.copy(playing = false)
         c.update(paused, 1_000, enabled = true, covered = false, held = true) // Pause, pressed on the sheet
         assertNotNull("someone may press Play", c.update(paused, 30_000, enabled = true, covered = false, held = true))
-        assertNotNull("the sheet closed: it lingers from here", c.update(paused, 30_000 + MusicCard.LINGER_MS - 1, enabled = true, covered = false))
+        // The sheet closes 900 ms after the last held update: the full wait runs from the first update after that.
+        assertNotNull("the sheet closed: it lingers from here", c.update(paused, 30_900, enabled = true, covered = false))
+        assertNotNull("a whole wait after it closed", c.update(paused, 30_900 + MusicCard.LINGER_MS - 1, enabled = true, covered = false))
+        assertNull("then it goes", c.update(paused, 30_900 + MusicCard.LINGER_MS, enabled = true, covered = false))
         assertNull(c.update(paused, 31_000 + MusicCard.LINGER_MS, enabled = true, covered = false))
         assertEquals("the position stands where the music stopped", 1_000, c.positionTime(40_000))
         assertNull("a paused track at the start doesn't show, held or not", MusicCard().update(paused, 0, enabled = true, covered = false, held = true))

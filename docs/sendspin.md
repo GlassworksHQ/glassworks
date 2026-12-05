@@ -89,7 +89,7 @@ Glassworks implements the [Sendspin wire protocol](https://github.com/Sendspin/s
 
 ### Hello, activation, pairing
 
-- `client/hello` advertises the panel's friendly name, manufacturer/model/version/MAC, `supported_roles: ["player@v1", "metadata@v1"]`, `supported_pair_methods: {"pairing_psk": {}}`, `unpaired_access`, and `player@v1_support` (`buffer_capacity: 1500000`, preferring 48 kHz 16-bit stereo FLAC with PCM fallback).
+- `client/hello` advertises the panel's friendly name, manufacturer/model/version/MAC, `supported_roles: ["player@v1", "metadata@v1", "controller@v1"]`, `supported_pair_methods: {"pairing_psk": {}}`, `unpaired_access`, and `player@v1_support` (`buffer_capacity: 1500000`, preferring 48 kHz 16-bit stereo FLAC with PCM fallback).
 - `server/activate` enforces spec admission rules per PSK category, rejecting unauthorized roles with `client/goodbye`.
 - **Pairing PSK flow:** Sends `client/pair-init` followed by `client/pair-finalize` with a fresh 32-byte random `long_term_psk`, persisting the record only after `server/pair-finalize` arrives (up to 8 LRU pairing records). `server/unpair` removes the record and disconnects cleanly.
 - **Pairing token (v0):** Encoded as `"SP:0" + base32(client_key || pairing_psk)` without `=` padding (`2` mapped to `9`).

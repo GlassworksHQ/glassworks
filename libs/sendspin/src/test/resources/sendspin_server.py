@@ -130,6 +130,9 @@ async def control(server: SendspinServer, client_id: str) -> None:
             out(event="command", command=name)
 
     unsub = client.group.add_event_listener(on_event)
+    # The test checks the client sends nothing before the group offers commands, then says "go" on stdin: offering
+    # them first could let the controller state reach the client before that check.
+    await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline)
     # What Music Assistant 2.10.9 offers a Sendspin player's group (providers/sendspin/player.py), less repeat and seek.
     group_role.set_supported_commands(
         [MediaCommand.PLAY, MediaCommand.PAUSE, MediaCommand.STOP, MediaCommand.NEXT, MediaCommand.PREVIOUS]
