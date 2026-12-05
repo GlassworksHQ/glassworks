@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
@@ -55,22 +57,91 @@ internal fun VitroView.pinIfFixed(
     return true
 }
 
-/** A subview's back arrow and title: the way back HA's arrow takes ([subviewBack]). */
-internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext, pad: Int): View {
-    val backRow = LinearLayout(context).apply {
+/**
+ * A subview's toolbar, as HA's `hui-root` draws it (frontend 20261125.1): its back arrow, which goes the way HA's does
+ * ([subviewBack]), and the view's title. It shows with the kiosk's header hidden too (#1001): the kiosk's CSS keeps
+ * HA's subview toolbar for the same reason (engine-gecko's content.js, `HUI_CSS`), so a panel that opens a subview can
+ * always leave it. HA's search, Assist and menu buttons aren't drawn: the kiosk hides them.
+ *
+ * HA's geometry: `.toolbar` is `--header-height` (56 px) tall with 12 px padding (4 px when narrow, a viewport up to
+ * 870 px wide), on `--app-header-background-color` in `--app-header-text-color`, with its `--app-header-border-bottom`
+ * (HA's theme: `1px solid var(--divider-color)`) inside those 56 px (`box-sizing: border-box`); the arrow is a 48 px
+ * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
+ * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
+ */
+internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
+    val theme = ctx.theme
+    val narrow = resources.displayMetrics.widthPixels / dp <= 870f
+    val color = listOf("app-header-text-color", "sidebar-text-color")
+        .firstNotNullOfOrNull { ThemeResolver.parseColor(theme.vars[it]) } ?: theme.primaryTextColor
+    val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
+    val side = px(if (narrow) 4f else 12f)
+    val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
+    val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
+    val toolbar = SubviewToolbar(context, border, borderColor).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(pad, pad, pad, px(4f))
+        setPadding(side, 0, side, border)
+        setBackgroundColor(headerBackground(theme))
+        minimumHeight = px(height)
+    }
+    toolbar.addView(MdiIconView(context).apply {
+        setIcon("mdi:arrow-left", color)
+        setPadding(px(12f), px(12f), px(12f), px(12f))
+        contentDescription = HaText.ui("ui.common.back").ifEmpty { "Back" }
         isClickable = true
         setOnClickListener { subviewBack(ctx.navigateReplace) }
+    }, LinearLayout.LayoutParams(px(48f), px(48f)))
+    val family = VitroFonts.familyFor(theme)
+    toolbar.addView(TextView(context).apply {
+        text = view.title.orEmpty()
+        textSize = 20f
+        setTextColor(color)
+        cssTypeface = VitroFonts.typeface(context, 400, 20f, fontFamily = family)
+        maxLines = 1
+        isSingleLine = true
+        ellipsize = TextUtils.TruncateAt.END
+        includeFontPadding = false
+    }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(if (narrow) 8f else 24f) })
+    return toolbar
+}
+
+/**
+ * `--app-header-border-bottom` as a width in CSS px and a color: `<width>px solid <color>`, else none (0). HA's theme
+ * sets it to `1px solid var(--divider-color)`, which a theme that doesn't name it gets ([divider]: `--divider-color`).
+ */
+internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
+    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
+    val m = HEADER_BORDER.find(value) ?: return 0f to 0
+    val colorText = m.groupValues[2].trim()
+    val color = ThemeResolver.parseColor(if (colorText.startsWith("var(--divider-color")) divider else colorText)
+    return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
+}
+
+private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
+
+/** HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height. */
+internal class SubviewToolbar(context: android.content.Context, private val border: Int, borderColor: Int) : LinearLayout(context) {
+    private val paint = android.graphics.Paint().apply { color = borderColor }
+
+    init { setWillNotDraw(border <= 0) }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        super.onDraw(canvas)
+        if (border > 0) canvas.drawRect(0f, (height - border).toFloat(), width.toFloat(), height.toFloat(), paint)
     }
-    backRow.addView(TextView(context).apply {
-        text = "←  ${view.title}"
-        textSize = 18f
-        setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 18f)
-    })
-    return backRow
+}
+
+/**
+ * A subview's tree: its toolbar ([subviewBackRow]) over the view's scroller. HA's header is `position: fixed`, so the
+ * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside.
+ */
+internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: android.widget.ScrollView) : LinearLayout(context) {
+    init {
+        orientation = VERTICAL
+        addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+    }
 }
 
 /** HA's view `badges`: a centered, scrollable row of live entity pills above the cards. */
