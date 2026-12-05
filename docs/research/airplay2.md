@@ -303,6 +303,32 @@ synthetic bodies. The checks before anything is committed:
 - Whether a smaller `audioBufferSize` than shairport-sync's 8 MB keeps iOS happy within the Music
   pane's RAM budget.
 
+## What the groundwork found
+
+Building steps 2 and 3 (2026-12-05, verified on loopback with pyatv 0.18.0 and srptools 1.0.1 as the client, and
+in unit tests):
+
+- **pyatv's transient client doesn't follow RTSP.** `AirPlayHapTransientPairVerifyProcedure` posts
+  `/pair-pin-start` first, then sends both `/pair-setup` messages as `HTTP/1.1` request lines with no `CSeq`, on the
+  same TCP connection as the RTSP session (read: pyatv `protocols/airplay/auth/hap_transient.py`, `support/http.py`).
+  A receiver that takes only `RTSP/1.0` drops it as malformed, so ours takes `HTTP/1.1` too and answers in the
+  request's protocol. `/pair-pin-start` gets a plain 200: a transient pairing's PIN is fixed, so there's nothing to
+  show.
+- **pyatv never reads M4.** It derives the keys and turns on encryption without checking the receiver's proof (its
+  `step2` calls `verify_proof` on its own value). A wrong M2 would still fail, because the keys wouldn't match, but a
+  wrong M4 proof wouldn't. Our interop client checks M4 itself with srptools, the SRP library pyatv uses.
+- **The SRP conventions agree.** srptools hashes the salt as sent, pads `k` and `u` to the length of N, and puts `A`,
+  `B`, `S`, `H(I)` and `H(N) xor H(g)` into the proofs without padding (read: srptools 1.0.1 `context.py`). It
+  turns `H(I)` and `H(N) xor H(g)` into numbers first, which would drop a leading zero byte, but for `Pair-Setup` and
+  the 3072-bit group both start with a non-zero byte (`cd3f…` and `b3d6…`), so a writer that hashes the full digests
+  gives the same bytes. Two srptools vectors, one with a salt that starts with zero bytes, pin it.
+- **srptools 2.0 breaks pyatv 0.18.** 2.0 makes `SRPClientSession`'s private key keyword-only, and pyatv passes it
+  positionally: `TypeError` at the first M3. `libs/raop/test-requirements.txt` pins 1.0.1.
+- **Transient pairing needs no pair-verify.** pyatv runs M1 to M4 and then encrypts with keys from the SRP session
+  key; `/pair-verify` is only for paired controllers with stored keys (step 4).
+- **Android has no ChaCha20-Poly1305 or X25519 at API 23**, so `libs/raop` now depends on Bouncy Castle 1.80, the
+  artifact `libs/esphome-api` already ships. SRP stays on `BigInteger` and SHA-512 on `MessageDigest`.
+
 ## The plan
 
 Each step is its own PR, in this order:
@@ -312,6 +338,8 @@ Each step is its own PR, in this order:
 3. HAP transient pairing: TLV8, an SRP-6a 3072/SHA-512 server on `BigInteger` (Bouncy Castle's
    `SRP6Server` computes M1 differently), HKDF-SHA-512 and the encrypted RTSP framing. Interop
    tests with pyatv as the client.
+
+   Steps 2 and 3 landed together, switched off ([what the groundwork found](#what-the-groundwork-found)).
 4. Full HomeKit pairing (M5/M6, pair-verify, stored controllers), for the Home app and Macs.
 5. A PTP follower written from IEEE 1588-2008 / 802.1AS, without opening nqptp, with configurable
    ports and a `StreamClock` for `synced-audio`.

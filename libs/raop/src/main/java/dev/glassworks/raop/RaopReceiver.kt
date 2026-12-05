@@ -112,6 +112,13 @@ public class RaopReceiver(
     private val connections = HashSet<Socket>() // guarded by lock: open RTSP connections, closed by stop()
 
     /**
+     * AirPlay 2 groundwork, off by default and not advertised: when true, the RTSP server also takes HTTP/1.1 request
+     * lines and answers `POST /pair-pin-start`, `POST /pair-setup` (HomeKit transient pairing) and `GET /info`, and
+     * encrypts a connection once its pairing completes. Tests turn it on; nothing else does yet.
+     */
+    @Volatile internal var airPlay2Groundwork: Boolean = false
+
+    /**
      * One [start] to [stop]: its server socket and threads. [stop] closes only the run it took, so a [start] that
      * comes in while an old stop still waits on the output keeps its own server, timer and event thread.
      */
@@ -202,14 +209,21 @@ public class RaopReceiver(
         socket.soTimeout = IDLE_MS
         val conn = Connection(socket, run)
         try {
-            val input = BufferedInputStream(socket.getInputStream())
-            val out = BufferedOutputStream(socket.getOutputStream())
+            var input: java.io.InputStream = BufferedInputStream(socket.getInputStream())
+            var out: java.io.OutputStream = BufferedOutputStream(socket.getOutputStream())
             while (!socket.isClosed) {
-                val req = Rtsp.read(input) ?: break
+                val req = Rtsp.read(input, allowHttp = airPlay2Groundwork) ?: break
                 val resp = RtspResponse()
                 val close = handle(conn, req, resp)
-                Rtsp.write(out, req.cseq, resp)
+                Rtsp.write(out, req.cseq, resp, req.protocol)
                 if (close) break
+                // A pairing finished with that response, which went out in the clear: everything after it is encrypted.
+                conn.pairing?.keys?.takeIf { !conn.encrypted }?.let { keys ->
+                    conn.encrypted = true
+                    conn.pairing = null
+                    input = BufferedInputStream(HapInputStream(input, keys.decryptKey))
+                    out = HapOutputStream(out, keys.encryptKey)
+                }
             }
         } catch (_: IOException) {
         } finally {
@@ -274,10 +288,40 @@ public class RaopReceiver(
                 resp["Connection"] = "close"
                 return true
             }
+            "POST", "GET" -> if (airPlay2Groundwork) airPlay2(conn, req, resp) else { resp.code = 501; resp.reason = "Not Implemented" }
             else -> { resp.code = 501; resp.reason = "Not Implemented" }
         }
         return false
     }
+
+    /** The AirPlay 2 requests the groundwork answers: transient pairing and `/info`. */
+    private fun airPlay2(conn: Connection, req: RtspRequest, resp: RtspResponse) {
+        when ("${req.method} ${req.uri.substringBefore('?')}") {
+            // Asks a receiver to show a PIN. A transient pairing's PIN is fixed, so there's nothing to show.
+            "POST /pair-pin-start" -> {}
+            "POST /pair-setup" -> {
+                if (conn.encrypted) { reject(resp); return }
+                if (req.body.size > MAX_PAIRING_BODY) { reject(resp, 400, "Bad Request"); return }
+                val pairing = conn.pairing ?: TransientPairing().also { conn.pairing = it }
+                resp.body = try { pairing.handle(req.body) } catch (_: IOException) { reject(resp, 400, "Bad Request"); return }
+                resp["Content-Type"] = "application/octet-stream"
+            }
+            "GET /info" -> {
+                resp.body = BinaryPlist.encode(info())
+                resp["Content-Type"] = "application/x-apple-binary-plist"
+            }
+            else -> { resp.code = 404; resp.reason = "Not Found" }
+        }
+    }
+
+    /** What `GET /info` answers so far: who this receiver is. No feature bits until AirPlay 2 is advertised. */
+    private fun info(): Map<String, Any> = linkedMapOf(
+        "name" to name,
+        "deviceID" to hardwareId.joinToString(":") { "%02X".format(it.toInt() and 0xFF) },
+        "model" to "Glassworks",
+        "manufacturer" to "Glassworks",
+        "protocolVersion" to "1.1",
+    )
 
     private fun sessionOf(conn: Connection): Session? = synchronized(lock) { session?.takeIf { it.conn === conn } }
 
@@ -294,7 +338,12 @@ public class RaopReceiver(
         return false
     }
 
-    private class Connection(val socket: Socket, val run: Run)
+    private class Connection(val socket: Socket, val run: Run) {
+        /** The connection's transient pairing, from its first `/pair-setup` until it completes. RTSP thread only. */
+        var pairing: TransientPairing? = null
+        /** True once the connection is encrypted. RTSP thread only. */
+        var encrypted = false
+    }
 
     /** One sender's stream: its keys and format, the three UDP sockets and the mapping to our clock. */
     private inner class Session(val conn: Connection, val sdp: SdpAudio) {
@@ -628,6 +677,8 @@ public class RaopReceiver(
         private const val MAX_CONNECTIONS = 8
         /** How long a connection without a session may wait between requests. */
         private const val IDLE_MS = 10_000
+        /** The longest `/pair-setup` body taken: M3, the largest, is about 460 bytes. */
+        private const val MAX_PAIRING_BODY = 4096
 
         private const val SEEN = 1024
         private const val MAX_RESEND = 256

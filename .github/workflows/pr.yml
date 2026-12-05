@@ -322,7 +322,8 @@ jobs:
           done
 
       # The AirPlay receiver (libs/raop) against pyatv, a sender we didn't write: it streams a WAV and every sample
-      # must come out as sent. Same rule and Python as the step above. PyatvInteropTest skips without
+      # must come out as sent, then pairs with the AirPlay 2 groundwork (transient pair-setup, pyatv's own client) and
+      # reads /info encrypted. Same rule and Python as the step above. PyatvInteropTest skips without
       # RAOP_ATVREMOTE, so this step fails if it skipped.
       - name: AirPlay receiver against a real sender (pyatv)
         if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'

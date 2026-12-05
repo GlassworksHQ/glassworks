@@ -17,9 +17,11 @@ import java.util.concurrent.TimeUnit
 /**
  * pyatv (MIT, a Python AirPlay sender) streams a WAV to the receiver, and every sample must come out as
  * sent. It's the receiver's check against a sender we didn't write, the way `sendspin` runs against
- * aiosendspin. Skipped unless `RAOP_ATVREMOTE` points at pyatv's `atvremote`:
+ * aiosendspin. Then pyatv pairs with the receiver's AirPlay 2 groundwork the way it pairs with an Apple TV
+ * (transient pair-setup) and reads `/info` over the encrypted channel. Skipped unless `RAOP_ATVREMOTE` points
+ * at pyatv's `atvremote`, in a virtualenv whose `python` has pyatv too:
  *
- *     uv venv /tmp/pyatv && VIRTUAL_ENV=/tmp/pyatv uv pip install pyatv==0.18.0
+ *     uv venv /tmp/pyatv && VIRTUAL_ENV=/tmp/pyatv uv pip install pyatv==0.18.0 srptools==1.0.1
  *     RAOP_ATVREMOTE=/tmp/pyatv/bin/atvremote ./gradlew :raop:testDebugUnitTest --tests '*PyatvInteropTest*'
  */
 class PyatvInteropTest {
@@ -56,6 +58,37 @@ class PyatvInteropTest {
         assertTrue("got ${got.size} samples, sent ${want.size}", got.size >= want.size)
         assertArrayEquals(want, got.copyOf(want.size))
         assertTrue(got.drop(want.size).all { it == 0.toShort() })
+    }
+
+    @Test fun pyatvPairsTransientlyAndReadsInfoEncrypted() {
+        assumeTrue("RAOP_ATVREMOTE not set", atvremote != null)
+        receiver.airPlay2Groundwork = true
+        val port = receiver.start(0, InetAddress.getByName("127.0.0.1"))
+        // pyatv's own transient pairing (PIN 3939), its check of our M4 proof, then GET /info encrypted.
+        val ok = transientClient(port)
+        assertTrue(ok, ok.contains("\"m4\": \"verified\""))
+        assertTrue(ok, ok.contains("\"error\": null"))
+        assertTrue(ok, ok.contains("\"name\": \"Interop\""))
+        assertTrue(ok, ok.contains("\"deviceID\": \"02:11:22:33:44:55\""))
+        // The wrong PIN: the receiver refuses M3 with an authentication error, and there's no channel to read /info on.
+        val wrong = transientClient(port, "1234")
+        assertTrue(wrong, wrong.contains("\"m4\": \"error 2\""))
+        assertTrue(wrong, wrong.contains("\"info\": null"))
+    }
+
+    /** Runs `hap/pyatv-transient-client.py` with the virtualenv's Python against [port]; its one line of JSON. */
+    private fun transientClient(port: Int, pin: String? = null): String {
+        val python = File(atvremote!!).resolveSibling("python")
+        val script = File.createTempFile("pyatv-transient", ".py").apply {
+            deleteOnExit()
+            writeBytes(PyatvInteropTest::class.java.classLoader!!.getResourceAsStream("hap/pyatv-transient-client.py")!!.readBytes())
+        }
+        val p = ProcessBuilder(listOfNotNull(python.path, "-I", script.path, "127.0.0.1", port.toString(), pin))
+            .redirectErrorStream(true).start()
+        val log = p.inputStream.bufferedReader().readText()
+        assertTrue("the client timed out", p.waitFor(60, TimeUnit.SECONDS))
+        assertEquals("the client failed:\n$log", 0, p.exitValue())
+        return log.lines().last { it.startsWith("{") }
     }
 
     private fun wavOf(pcm: ByteArray): ByteArray {

@@ -4,8 +4,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.TreeMap
 
-/** One RTSP request from the sender. Header names are case-insensitive. */
-internal class RtspRequest(val method: String, val uri: String, val headers: Map<String, String>, val body: ByteArray) {
+/** One RTSP request from the sender. Header names are case-insensitive. [protocol] is `RTSP/1.0` or `HTTP/1.1`. */
+internal class RtspRequest(
+    val method: String,
+    val uri: String,
+    val headers: Map<String, String>,
+    val body: ByteArray,
+    val protocol: String = "RTSP/1.0",
+) {
     fun header(name: String): String? = headers[name]
     val cseq: String? get() = headers["CSeq"]
     val contentType: String? get() = headers["Content-Type"]?.substringBefore(';')?.trim()
@@ -24,14 +30,18 @@ internal object Rtsp {
     const val MAX_HEADER = 16 * 1024
     const val MAX_BODY = 4 * 1024 * 1024
 
-    /** Reads one request; null at end of stream. Throws [java.io.IOException] for a malformed one. */
-    fun read(input: InputStream): RtspRequest? {
+    /**
+     * Reads one request; null at end of stream. Throws [java.io.IOException] for a malformed one. With [allowHttp],
+     * an `HTTP/1.x` request line is taken too: AirPlay 2 senders pair over HTTP/1.1 on the RTSP connection.
+     */
+    fun read(input: InputStream, allowHttp: Boolean = false): RtspRequest? {
         val head = readHead(input) ?: return null
         val lines = head.split("\r\n")
         // A lone CR or LF inside a line would reach the response, where CSeq is copied back.
         if (lines.any { l -> l.any { it == '\r' || it == '\n' } }) throw java.io.IOException("bare CR or LF")
         val parts = lines[0].split(' ')
-        if (parts.size < 3 || !parts[2].startsWith("RTSP/")) throw java.io.IOException("bad request line")
+        val http = allowHttp && parts.size >= 3 && (parts[2] == "HTTP/1.1" || parts[2] == "HTTP/1.0")
+        if (parts.size < 3 || !(parts[2].startsWith("RTSP/") || http)) throw java.io.IOException("bad request line")
         val headers = TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
         for (l in lines.drop(1)) {
             if (l.isEmpty()) continue
@@ -49,7 +59,7 @@ internal object Rtsp {
             if (n < 0) throw java.io.EOFException()
             o += n
         }
-        return RtspRequest(parts[0], parts[1], headers, body)
+        return RtspRequest(parts[0], parts[1], headers, body, if (http) parts[2] else "RTSP/1.0")
     }
 
     private fun readHead(input: InputStream): String? {
@@ -65,8 +75,9 @@ internal object Rtsp {
         }
     }
 
-    fun write(out: OutputStream, cseq: String?, r: RtspResponse) {
-        val sb = StringBuilder("RTSP/1.0 ${r.code} ${r.reason}\r\n")
+    /** Writes [r], with [cseq] when the request had one, in the request's [protocol]. */
+    fun write(out: OutputStream, cseq: String?, r: RtspResponse, protocol: String = "RTSP/1.0") {
+        val sb = StringBuilder("$protocol ${r.code} ${r.reason}\r\n")
         if (cseq != null) sb.append("CSeq: ").append(cseq).append("\r\n")
         sb.append("Server: AirTunes/105.1\r\n")
         for ((k, v) in r.headers) sb.append(k).append(": ").append(v).append("\r\n")
