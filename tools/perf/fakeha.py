@@ -20,12 +20,15 @@ the run only: never on every address.
   tools/perf/fakeha.py --port 8089 [--log traffic.jsonl] [--turn-port 8090] [--bind 127.0.0.1]
 """
 import argparse
+import atexit
 import base64
 import hashlib
 import json
 import mimetypes
 import os
+import queue
 import re
+import signal
 import socket
 import struct
 import sys
@@ -104,7 +107,17 @@ class Hub:
         self.states = D.states()
         self.lock = threading.Lock()
         self.conns = set()
+        # The log (fakeha.jsonl) is written by one thread of its own, never under self.lock: every
+        # live change needs that lock, and a disk write that stalled for 0.4-0.6 s held them back
+        # 219-416 ms and made a run provisional (2026-12-05, a nearly full disk). record() only builds
+        # the line and queues it, in the order it is called; close_log() writes what is left and closes
+        # the file (on exit, a signal or an error: main()).
         self.log = log
+        self._lines, self._writer, self._close_lock = queue.SimpleQueue(), None, threading.Lock()
+        if log:
+            self._writer = threading.Thread(target=self._write_lines, name="fakeha-log", daemon=True)
+            self._writer.start()
+            atexit.register(self.close_log)
         self.unknown = set()
         self._stream = None
         self.gen = 0
@@ -287,10 +300,51 @@ class Hub:
             return {"gen": self.gen}
 
     def record(self, entry):
-        if self.log:
-            with self.lock:
-                self.log.write(json.dumps(entry) + "\n")
-                self.log.flush()
+        """One line of the log, queued for the writer: never waits on the disk or on self.lock. A line
+        recorded after close_log() is dropped (the process is ending)."""
+        if self._writer:
+            self._lines.put(json.dumps(entry) + "\n")
+
+    def _write_lines(self):
+        """The writer: every queued line in order, flushed whenever the queue is empty (each line,
+        unless the disk is behind; then the lines that queued meanwhile go in one flush). A failed write
+        (a full disk) is said once on stderr (server.log), and the writer goes on with the next line."""
+        failed = False
+        while True:
+            line = self._lines.get()
+            if line is None:
+                break
+            try:
+                self.log.write(line)
+                if self._lines.empty():
+                    self.log.flush()
+            except (OSError, ValueError) as e:
+                if not failed:
+                    print(f"fakeha: writing the log failed: {e!r}", file=sys.stderr, flush=True)
+                failed = True
+        try:
+            self.log.flush()
+        except (OSError, ValueError):
+            pass
+
+    def close_log(self, timeout=120):
+        """Write every line queued so far, then close the log. Safe to call more than once and from
+        any exit path. `timeout` (s) bounds a disk that never comes back: then what is left is said on
+        stderr and lost, and the process still ends."""
+        with self._close_lock:
+            w, self._writer = self._writer, None
+            if w is None:
+                return
+            self._lines.put(None)
+            w.join(timeout)
+            if w.is_alive():
+                print(f"fakeha: the log's writer didn't finish in {timeout} s; lines may be missing",
+                      file=sys.stderr, flush=True)
+                return
+            try:
+                self.log.close()
+            except OSError:
+                pass
 
     def set_state(self, entity_id, state, attributes=None, context=None):
         """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff)."""
@@ -984,7 +1038,20 @@ def main():
     # What it serves: Clarity's pin, or the stub GW_PERF_FRONTEND points at instead (never labelled as the pin).
     frontend = f"unpinned ({os.environ['GW_PERF_FRONTEND']})" if os.environ.get("GW_PERF_FRONTEND") else hafrontend.VERSION
     print(f"fake Home Assistant {HA_VERSION}, frontend {frontend}, on {where}; {turn}", flush=True)
-    srv.serve_forever()
+    hub = Handler.hub
+
+    # run.sh and profile.sh stop it with SIGTERM: write the queued log first, then end at once, as the
+    # signal's default would (no waiting on the WebRTC peer's threads).
+    def stop(signum, _frame):
+        hub.close_log()
+        os._exit(128 + signum)
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+    try:
+        srv.serve_forever()
+    finally:            # Ctrl-C or an error: the log is still written whole
+        hub.close_log()
 
 
 if __name__ == "__main__":

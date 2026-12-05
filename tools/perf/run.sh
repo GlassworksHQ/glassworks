@@ -317,7 +317,7 @@ cleanup() {
       sh_dev am start -n "$PACKAGE/$ACTIVITY" >/dev/null || true
     fi
   fi
-  [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
+  stop_fake
   # Over the LAN no reverse was made, and none is removed (another tool's on this device stays).
   if [ "$HA_TRANSPORT" != lan ]; then
     "$ADB" reverse --remove "tcp:$PORT" 2>/dev/null || true
@@ -330,6 +330,15 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
+
+# The fake writes fakeha.jsonl from a queue (fakeha.py Hub.record) and writes what is left when it is
+# stopped: wait for it to end, so the log is whole before report.py reads it.
+stop_fake() {
+  [ -n "$SERVER_PID" ] || return 0
+  kill "$SERVER_PID" 2>/dev/null || true
+  wait "$SERVER_PID" 2>/dev/null || true
+  SERVER_PID=""
+}
 
 if [ -n "$PANE_RAM" ]; then
   # "<id>=on|off,…" for every pane the frame can switch (frames/<id>/budgets.json or its base
@@ -615,5 +624,6 @@ if [ "$REAL" = 1 ]; then
 fi
 
 thermal end
+stop_fake
 python3 "$HERE/report.py" "$OUT" ${APKS[@]+"${APKS[@]}"}
 log "report: $OUT/report.json and $OUT/report.md"

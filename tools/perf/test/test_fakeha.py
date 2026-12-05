@@ -8,6 +8,7 @@ import re
 import http.client
 import json
 import os
+import signal
 import socket
 import struct
 import sys
@@ -40,6 +41,7 @@ os.environ["GW_PERF_CAMERA"] = STUB_CAMERA
 sys.path.insert(0, os.path.dirname(HERE))
 import dashboards as D  # noqa: E402
 import fakeha  # noqa: E402
+import report  # noqa: E402
 
 
 class WS:
@@ -586,6 +588,193 @@ class FakeHA(unittest.TestCase):
     def test_paths_never_leave_the_frontend(self):
         for path in ("/static/../../etc/passwd", "/frontend_latest/%2e%2e/%2e%2e/x", "/clarity/page/../fakeha.py"):
             self.assertEqual(self.http("GET", path)[0], 404, path)
+
+
+class SlowLog:
+    """A log file on a disk that stalls: each write takes `delay` s. Says which threads wrote."""
+
+    def __init__(self, delay=0.5, fail_on=None):
+        self.delay, self.fail_on = delay, fail_on
+        self.lines, self.threads, self.closed, self.flushes = [], set(), False, 0
+
+    def write(self, line):
+        self.threads.add(threading.current_thread().name)
+        time.sleep(self.delay)
+        if self.fail_on and self.fail_on in line:
+            raise OSError(28, "No space left on device")
+        self.lines.append(line)
+
+    def flush(self):
+        self.flushes += 1
+
+    def close(self):
+        self.closed = True
+
+
+class Listener:
+    """A frontend connection that only notes when each change reached it (fake's monotonic clock)."""
+
+    def __init__(self):
+        self.got = []
+
+    def entities_changed(self, changes):
+        for e, d in changes.items():
+            self.got.append((time.monotonic(), e, d["+"]["c"]))
+
+
+class LogWriter(unittest.TestCase):
+    """fakeha.jsonl is written off the lock every change needs (2026-12-05: disk writes that stalled
+    0.4-0.6 s on a nearly full disk held the queued live changes back 219-416 ms, and four graded runs
+    were provisional with the panel and network fine)."""
+
+    def test_a_stalled_disk_never_delays_a_change_or_its_lateness(self):
+        log = SlowLog(0.5)
+        hub = fakeha.Hub(log)
+        ear = Listener()
+        hub.conns.add(ear)
+        for n in range(4):                                  # 2 s of disk behind before anything is sent
+            hub.record({"t": time.time(), "busy": n})
+        t0 = time.monotonic()
+        hub.set_state(next(e for e in hub.states if e.startswith("switch.")), "on")
+        self.assertLess(time.monotonic() - t0, 0.05)        # set_state never waits on the file...
+        self.assertEqual(len(ear.got), 1)
+        start = hub.stream(True)["start_ms"] / 1000
+        time.sleep(1.3)
+        hub.stream(False)
+        every = 1 / fakeha.D.TIERS["LIVE"]["updatesPerS"]
+        sensor = [(t, int(c[16:22])) for t, _, c in ear.got if c.startswith("01JC1ARITYS")]
+        self.assertGreaterEqual(len(sensor), 4)
+        for t, k in sensor:                                 # ...and the stream's sends go out on time
+            self.assertLess(t - (start + k * every), 0.1, (k, sensor))
+        hub.close_log()
+        self.assertEqual(log.threads, {"fakeha-log"})       # only the writer touched the file
+        lates = [json.loads(line)["late_ms"] for line in log.lines if '"stream"' in line]
+        self.assertGreaterEqual(len(lates), len(sensor))
+        self.assertLess(max(lates), 100, lates)             # the lateness it measured is the send's own
+        self.assertTrue(log.closed)
+
+    def test_closing_writes_every_queued_line_in_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fakeha.jsonl")
+            hub = fakeha.Hub(open(path, "a"))
+            slow, real = hub.log, hub.log.write
+
+            def write(line):
+                time.sleep(0.005)
+                return real(line)
+            slow.write = write
+            hub.record({"t": 1.0, "open": {"view": "light", "nonce": "aa11"}})
+            for k in range(1, 200):
+                hub.record({"stream": "S", "k": k, "late_ms": float(k % 50), "t": 1.0 + k, "gen": 1})
+            hub.record({"t": 300.0, "open": {"view": "nope-not-graded", "nonce": "bb22"}})
+            hub.record({"stream": "S", "k": 200, "late_ms": 250.0, "t": 301.0, "gen": 1})
+            hub.close_log()
+            hub.close_log()                                 # a second close (atexit after a signal) is harmless
+            self.assertTrue(slow.closed)
+            with open(path) as f:
+                lines = [json.loads(line) for line in f]
+            self.assertEqual([e.get("k") for e in lines], [None] + list(range(1, 200)) + [None, 200])
+            # report.py reads it as before: the changes after each `open` belong to that view.
+            fake = report.fake_ha_log(path)
+            self.assertEqual((fake["stream_sent"], fake["stream_late_max_ms"], fake["stream_late_detail_max_ms"]),
+                             (200, 49.0, 250.0))
+            hub.record({"t": 302.0, "late": True})          # after the close: dropped, never raised
+
+    def test_a_failed_write_is_said_and_the_rest_still_written(self):
+        log = SlowLog(0, fail_on="bad")
+        hub = fakeha.Hub(log)
+        with mock.patch("sys.stderr") as err:
+            for e in ({"n": 1}, {"n": 2, "bad": 1}, {"n": 3}, {"n": 4, "bad": 2}, {"n": 5}):
+                hub.record(e)
+            hub.close_log()
+        self.assertEqual([json.loads(line)["n"] for line in log.lines], [1, 3, 5])
+        self.assertEqual(sum("writing the log failed" in str(c) for c in err.write.call_args_list), 1)
+        self.assertTrue(log.closed)
+
+    def _main_with(self, serve_forever):
+        """fakeha.main() on a stub server whose serve_forever is given, with a slow log; the log back."""
+        log = SlowLog(0.05)
+        hub = fakeha.Hub(log)
+
+        class Srv:
+            pass
+        srv = Srv()
+        srv.serve_forever = lambda: serve_forever(hub)
+        saved = {n: signal.getsignal(getattr(signal, n)) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)}
+        try:
+            with mock.patch.object(fakeha, "serve", return_value=srv), \
+                    mock.patch.object(fakeha.Handler, "hub", hub, create=True), \
+                    mock.patch.object(sys, "argv", ["fakeha.py", "--port", "0"]), \
+                    mock.patch("builtins.print"):
+                fakeha.main()
+        finally:
+            for n, h in saved.items():
+                signal.signal(getattr(signal, n), h)
+        return log
+
+    def test_an_error_in_the_server_still_writes_the_whole_log(self):
+        logs = []
+
+        def crash(hub):
+            logs.append(hub.log)
+            for n in range(10):
+                hub.record({"n": n})
+            raise RuntimeError("the server broke")
+        with self.assertRaises(RuntimeError):
+            self._main_with(crash)
+        self.assertEqual([json.loads(line)["n"] for line in logs[0].lines], list(range(10)))
+        self.assertTrue(logs[0].closed)
+
+    @unittest.skipUnless(hasattr(signal, "SIGTERM") and os.name == "posix", "POSIX signals")
+    def test_sigterm_writes_the_queued_log_then_ends(self):
+        logs = []
+
+        class Ended(Exception):
+            pass
+
+        def end(code):
+            raise Ended(code)
+
+        def signalled(hub):
+            logs.append(hub.log)
+            for n in range(10):
+                hub.record({"n": n})
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(5)                                   # the handler runs here and ends it
+            self.fail("SIGTERM didn't stop it")
+        with mock.patch.object(fakeha.os, "_exit", end), self.assertRaises(Ended) as ended:
+            self._main_with(signalled)
+        self.assertEqual(ended.exception.args[0], 128 + signal.SIGTERM)
+        self.assertEqual([json.loads(line)["n"] for line in logs[0].lines], list(range(10)))
+        self.assertTrue(logs[0].closed)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX signals")
+    def test_the_real_process_writes_its_log_before_sigterm_ends_it(self):
+        """As run.sh stops it: kill, then wait, then report.py reads the log."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fakeha.jsonl")
+            with socket.socket() as s1, socket.socket() as s2:
+                s1.bind(("127.0.0.1", 0))
+                s2.bind(("127.0.0.1", 0))
+                port, turn = s1.getsockname()[1], s2.getsockname()[1]
+            p = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(HERE), "fakeha.py"), "--port", str(port),
+                                  "--turn-port", str(turn), "--log", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                self.assertIn(b"fake Home Assistant", p.stdout.readline())
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                conn.request("GET", "/clarity/open?view=light&nonce=aa11")
+                self.assertEqual(conn.getresponse().status, 204)
+                conn.close()
+                p.terminate()
+                self.assertEqual(p.wait(30), 128 + signal.SIGTERM)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+                p.stdout.close()
+            with open(path) as f:
+                opened = [json.loads(line) for line in f if '"open"' in line]
+            self.assertEqual([e["open"]["nonce"] for e in opened], ["aa11"])
 
 
 if __name__ == "__main__":
