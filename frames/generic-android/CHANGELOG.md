@@ -78,6 +78,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   waiting for Home Assistant's: the time left counting down, the hours, minutes and seconds to start it for, Start,
   Pause, Set, Cancel and Finish as the timer allows, and your presets. Editing the presets still opens Home
   Assistant's dialog.
+- **Vitro's centered details dialogs cast Home Assistant's shadow.** On a wide screen, every details dialog Vitro
+  draws itself (lights, covers, timers, updates and the rest) now has the soft shadow Home Assistant gives its
+  dialogs, and it fades in and out with the dialog.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their

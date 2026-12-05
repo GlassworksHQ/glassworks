@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -38,16 +40,21 @@ class MoreInfoTimerTest {
     private val calls = ArrayList<Pair<String, JSONObject?>>()
     private val frontend = ArrayList<String>()
     private val store = EntityStore()
-    private val now = 1_800_000_000_000L
+    private var now = 1_800_000_000_000L
+    private var nowReads = 0
+    private val looper get() = shadowOf(android.os.Looper.getMainLooper())
 
-    private fun ctx(entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()), admin: Boolean = false) =
+    /** [answerWs] false: HA never answers (the registry entry never comes). */
+    private fun ctx(entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()), admin: Boolean = false, answerWs: Boolean = true) =
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> calls += "$d.$s" to data },
-            callWs = { _, done -> if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found")) },
+            callWs = { _, done ->
+                if (!answerWs) Unit else if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
+            },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haUser = { JSONObject().put("is_admin", admin) }, now = { now },
+            haUser = { JSONObject().put("is_admin", admin) }, now = { nowReads++; now },
         )
 
     private fun timer(state: String, vararg attrs: Pair<String, Any?>) =
@@ -83,11 +90,17 @@ class MoreInfoTimerTest {
         assertNull(v.presetLabels())
     }
 
+    private fun active(leftMs: Long) =
+        timer("active", "duration" to "0:30:00", "finishes_at" to EntityStore.formatHaIso((now + leftMs) / 1000.0))
+
     @Test
     fun aRunningTimerCountsDownAndOffersItsActions() {
-        val finishes = dev.glassworks.engine.vitro.data.EntityStore.formatHaIso((now + 754_000L) / 1000.0)
-        val s = sheet(timer("active", "duration" to "0:30:00", "finishes_at" to finishes))
+        val s = sheet(active(754_000L))
         assertTrue("12:34" in s.texts())
+        // A second later the header says so.
+        now += 1_000L
+        looper.idleFor(java.time.Duration.ofSeconds(1))
+        assertTrue("12:33" in s.texts())
         assertEquals(listOf("Set", "Pause", "Cancel", "Finish"), s.view().actionLabels())
         // The field keeps the configured duration, not the time left.
         assertEquals(listOf("0", "30", "00"), s.view().durationField.values())
@@ -157,6 +170,93 @@ class MoreInfoTimerTest {
         // Finished: it ran out or was finished, not cancelled.
         assertTrue(MoreInfoTimerView.justFinished(timer("active"), timer("idle", "last_transition" to "finished")))
         assertFalse(MoreInfoTimerView.justFinished(timer("active"), timer("idle", "last_transition" to "cancelled")))
+    }
+
+    // ---- the review of #1509 (each fails on the code before its fix, or on the mutation it names)
+
+    @Test
+    fun startSendsWhatTheFieldShowsWhileItStillHasFocus() {
+        // A tap on Start in touch mode takes no focus, so the minutes field never blurs: Start reads it.
+        val s = sheet(timer("idle"))
+        val minutes = all(s.view().durationField).filterIsInstance<EditText>()[1]
+        minutes.requestFocus()
+        minutes.setText("10")
+        val start = s.button("Start")
+        assertFalse(start.isFocusableInTouchMode)
+        start.performClick()
+        assertEquals(10, calls.single().second!!.getJSONObject("duration").getInt("minutes"))
+    }
+
+    @Test
+    fun aDigitTypedIntoAFocusedFieldReplacesItsValue() {
+        // HA selects a field's value on focus: "05", then 1, is "1" (not refused, nor "051").
+        val s = sheet(timer("idle"))
+        val minutes = all(s.view().durationField).filterIsInstance<EditText>()[1]
+        assertEquals("05", minutes.text.toString())
+        minutes.requestFocus()
+        looper.idle()
+        minutes.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        minutes.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1))
+        assertEquals("1", minutes.text.toString())
+        // No two-digit limit: 120 minutes is two hours.
+        minutes.setText("120")
+        s.button("Start").performClick()
+        val d = calls.single().second!!.getJSONObject("duration")
+        assertEquals(listOf(2, 0, 0), listOf(d.getInt("hours"), d.getInt("minutes"), d.getInt("seconds")))
+    }
+
+    @Test
+    fun theCountdownTicksWhenTheSheetIsShownBeforeItIsOnScreen() {
+        // VitroView's order: show(), then the sheet is added. HA never answers the registry call.
+        store.putLocal(active(754_000L))
+        val sheet = MoreInfoSheet(ctx(answerWs = false)) {}
+        sheet.show(ID)
+        activity.setContentView(sheet)
+        looper.idle()
+        assertTrue("12:34" in sheet.texts())
+        now += 1_000L
+        looper.idleFor(java.time.Duration.ofSeconds(1))
+        assertTrue("12:33" in sheet.texts())
+    }
+
+    @Test
+    fun closingTheSheetStopsTheCountdown() {
+        val s = sheet(active(754_000L))
+        looper.idleFor(java.time.Duration.ofSeconds(2))
+        s.dismiss()
+        looper.idleFor(java.time.Duration.ofSeconds(1))
+        val reads = nowReads
+        looper.idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("nothing ticks after the close", reads, nowReads)
+    }
+
+    @Test
+    fun theFieldKeepsWhatWasTypedThroughTheTimersStates() {
+        val s = sheet(timer("idle"))
+        val field = s.view().durationField
+        field.type(1, "10")
+        for (st in listOf(active(600_000L), timer("paused", "remaining" to "0:04:00"), timer("idle", "last_transition" to "finished"))) {
+            store.putLocal(st)
+            looper.idle()
+            assertEquals(st.state, listOf("0", "10", "00"), field.values())
+        }
+        s.button("Start").performClick()
+        assertEquals(10, calls.single().second!!.getJSONObject("duration").getInt("minutes"))
+    }
+
+    @Test
+    fun presetsAreWholeSecondsOverZeroAsHasNumberReadsThem() {
+        assertEquals(listOf(1, 2), MoreInfoTimerView.presetsOf(JSONArray(listOf(0.5, 1.9, 2, 1))))
+        // Number(true) is 1; "" and false are 0, so neither.
+        assertEquals(listOf(1, 5), MoreInfoTimerView.presetsOf(JSONArray(listOf(true, 5, false, ""))))
+    }
+
+    @Test
+    fun aDurationThatIsntANumberSeedsNothing() {
+        assertNull(MoreInfoTimerView.durationData("abc"))
+        assertNull(MoreInfoTimerView.durationData("Infinity"))
+        val d = MoreInfoTimerView.durationData("x:5:Infinity")!!
+        assertEquals(listOf(0L, 5L, 0L), listOf(d.getLong("hours"), d.getLong("minutes"), d.getLong("seconds")))
     }
 
     private companion object {
