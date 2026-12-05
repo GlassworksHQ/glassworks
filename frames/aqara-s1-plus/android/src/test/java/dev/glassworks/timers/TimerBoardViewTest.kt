@@ -59,22 +59,42 @@ class TimerBoardViewTest {
     }
 
     private fun board(t: TimerOverlay) = find(t, BoardView::class.java).single()
+    private fun shownPills(t: TimerOverlay) = find(t, EdgePillView::class.java).filter { it.visibility == View.VISIBLE }
     private fun shownRings(t: TimerOverlay) = find(t, RingView::class.java).filter { it.visibility == View.VISIBLE }
 
     private fun timers(n: Int) = (1..n).map { Entry("t$it", "Timer $it", 600 * it, 500 * it, true) }
 
-    @Test fun twoTimersAreRingsThreeAreABoardAndBack() {
+    @Test fun twoTimersArePillsThreeAreABoardAndBack() {
         val t = overlay()
+        TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
+        assertEquals(View.GONE, board(t).visibility)
+        assertEquals(2, shownPills(t).size)
+        assertEquals(0, shownRings(t).size)
+
+        TimerBoard.update(timers(3)); t.refresh(); layout(t.rootView); idle()
+        assertEquals(View.VISIBLE, board(t).visibility)
+        assertTrue(board(t).edgeStyle)
+        assertEquals(0, shownPills(t).size)
+        assertEquals(3, board(t).timers.size)
+        val dp = t.resources.displayMetrics.density
+        assertEquals((BoardView.heightDp(3) * dp).toInt(), board(t).height)
+
+        TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
+        assertEquals(View.GONE, board(t).visibility)
+        assertEquals(2, shownPills(t).size)
+    }
+
+    @Test fun inOrbModeTwoTimersAreRingsThreeAreABoardAndBack() {
+        val t = overlay().apply { assistLook = { dev.glassworks.KioskPrefs.ASSIST_ORB }; applyTheme() }
         TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.GONE, board(t).visibility)
         assertEquals(2, shownRings(t).size)
 
         TimerBoard.update(timers(3)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.VISIBLE, board(t).visibility)
+        assertFalse(board(t).edgeStyle)
         assertEquals(0, shownRings(t).size)
         assertEquals(3, board(t).timers.size)
-        val dp = t.resources.displayMetrics.density
-        assertEquals((BoardView.heightDp(3) * dp).toInt(), board(t).height)
 
         TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.GONE, board(t).visibility)
