@@ -37,7 +37,8 @@ internal object Rtsp {
             if (c <= 0) throw java.io.IOException("bad header")
             headers[l.substring(0, c).trim()] = l.substring(c + 1).trim()
         }
-        val len = headers["Content-Length"]?.toIntOrNull() ?: 0
+        // Absent means no body. A present one that isn't a number would leave the body to be read as a request.
+        val len = headers["Content-Length"]?.let { it.toIntOrNull() ?: throw java.io.IOException("bad Content-Length") } ?: 0
         if (len < 0 || len > MAX_BODY) throw java.io.IOException("bad Content-Length $len")
         val body = ByteArray(len)
         var o = 0
@@ -127,7 +128,7 @@ internal data class SdpAudio(
                 rtpmap.startsWith("L16/", ignoreCase = true) -> {
                     val p = rtpmap.split('/')
                     val rate = p.getOrNull(1)?.toIntOrNull() ?: return null
-                    val ch = p.getOrNull(2)?.toIntOrNull() ?: 1
+                    val ch = p.getOrNull(2)?.let { it.toIntOrNull() ?: return null } ?: 1 // mono when it's left out
                     if (ch !in 1..2 || rate !in RATES) return null
                     SdpAudio(Codec.PCM, null, rate, ch, aesKey, iv, pt)
                 }

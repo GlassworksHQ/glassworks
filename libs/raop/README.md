@@ -53,6 +53,7 @@ The receiver hands you PCM and the time to play it. [`synced-audio`](../synced-a
 plays it at that time:
 
 ```kotlin
+val playing = AtomicBoolean(true) // the audio thread runs until stop() clears it
 val sink = AudioTrackSink()
 val scheduler = PlaybackScheduler(sink, { StreamClock.LOCAL }) // presentAtNanos is on this device's clock
 var rate = 44_100
@@ -74,7 +75,7 @@ val receiver = RaopReceiver(
 )
 thread(name = "audio", isDaemon = true) {
     try {
-        while (playing) if (!scheduler.step()) scheduler.awaitWork(200)
+        while (playing.get()) if (!scheduler.step()) scheduler.awaitWork(200)
     } finally {
         scheduler.end()
         sink.close() // the audio thread owns the output: it releases the AudioTrack when it stops
@@ -95,8 +96,16 @@ val info = NsdServiceInfo().apply {
 nsdManager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registrationListener)
 ```
 
-Call `receiver.stop()` when you're done. One sender plays at a time; a new sender takes over from
-the one playing, as AirPlay speakers do.
+When you're done, undo all three: take it out of the AirPlay menu, stop the receiver, and let the
+audio thread end, which closes the `AudioTrack`:
+
+```kotlin
+nsdManager.unregisterService(registrationListener) // the same listener it was registered with
+receiver.stop()                                    // closes its sockets and ends the sender's session
+playing.set(false)                                 // the audio thread leaves its loop and closes the sink
+```
+
+One sender plays at a time; a new sender takes over from the one playing, as AirPlay speakers do.
 
 `write` gets packets in arrival order, and a packet the network lost arrives late, when it's resent.
 The scheduler puts them back in order by `presentAtNanos`. With an output of your own, order them
@@ -106,7 +115,7 @@ yourself and start each one when `System.nanoTime()` reaches it, less the output
 
 | | |
 |---|---|
-| `RaopReceiver` | The receiver: RTSP (`OPTIONS`, `ANNOUNCE`, `SETUP`, `RECORD`, `FLUSH`, `SET_PARAMETER`, `GET_PARAMETER`, `TEARDOWN`), the `Apple-Challenge`, the audio, control and timing sockets, resend requests, and the track's volume, metadata, cover and progress. |
+| `RaopReceiver` | The receiver: RTSP (`OPTIONS`, `ANNOUNCE`, `SETUP`, `RECORD`, `FLUSH`, `PAUSE`, `SET_PARAMETER`, `GET_PARAMETER`, `TEARDOWN`), the `Apple-Challenge`, the audio, control and timing sockets, resend requests, and the track's volume, metadata, cover and progress. |
 | `RaopReceiver.Output`, `RaopReceiver.Listener` | Where the audio and the track details go. Output calls come one at a time; listener calls come in order on their own thread, so a listener may call `stop()`. |
 | `RaopReceiver.gainOf` | AirPlay's volume (-30 to 0 dB, -144 for mute) as a gain from 0 to 1. |
 | internal | The ALAC decoder (a port of Apple's), RSA and AES, the SDP and DMAP parsers, and the clock sync with the sender. |

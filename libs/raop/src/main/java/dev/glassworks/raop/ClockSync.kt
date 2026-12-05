@@ -33,9 +33,6 @@ internal class ClockSync(private val window: Int = 8) {
 
     @Synchronized fun reset() { count = 0; next = 0; ready = false; offsetNs = 0 }
 
-    /** Our time for the sender's time [senderNs]. */
-    fun toLocal(senderNs: Long) = senderNs - offsetNs
-
     companion object {
         private const val MAX_RTT_NS = 500_000_000L
         /** Beyond this the clocks really moved (a sender's clock was set): jump instead of easing. */

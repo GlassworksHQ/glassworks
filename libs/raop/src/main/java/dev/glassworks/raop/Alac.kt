@@ -27,11 +27,16 @@ internal data class AlacConfig(
          * average bit rate, sample rate). Null when it isn't one.
          */
         fun fromFmtp(fmtp: String): AlacConfig? {
-            val n = fmtp.trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
-            if (n.size < 12) return null
+            // Each field in its place, checked against what the cookie can hold before it's narrowed.
+            val t = fmtp.trim().split(Regex("\\s+"))
+            if (t.size < 12 || t.take(12).any { it.toLongOrNull() == null }) return null
+            fun field(i: Int, max: Long): Int? = t[i].toLongOrNull()?.takeIf { it in 0..max }?.toInt()
             return AlacConfig(
-                frameLength = n[1].toInt(), bitDepth = n[3].toInt(), pb = n[4].toInt(), mb = n[5].toInt(),
-                kb = n[6].toInt(), channels = n[7].toInt(), maxRun = n[8].toInt(), sampleRate = n[11].toInt(),
+                frameLength = field(1, 0xFFFFFFFFL / 2) ?: return null,
+                bitDepth = field(3, 0xFF) ?: return null, pb = field(4, 0xFF) ?: return null,
+                mb = field(5, 0xFF) ?: return null, kb = field(6, 0xFF) ?: return null,
+                channels = field(7, 0xFF) ?: return null, maxRun = field(8, 0xFFFF) ?: return null,
+                sampleRate = field(11, Int.MAX_VALUE.toLong()) ?: return null,
             )
         }
 
