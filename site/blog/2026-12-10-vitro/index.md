@@ -136,18 +136,18 @@ Both engines ran the same version of Clarity on the same four dashboards and the
 | Metric (Aqara S1 Plus) | Web engine (GeckoView) | Vitro (Labs) | Improvement |
 |---|---|---|---|
 | **Clarity grade** | **D** *(light dashboards)* | **A+ premium** *(all four tiers)* | **Top possible grade** |
-| **Heavy: view drawn** | 1.42 s | **0.28 s** | **80% less time** |
-| **Heavy: blocked frames after it's drawn** *(each frame's time past 50 ms, added up)* | 36.3 s | **0.23 s** | **99% less time** |
-| **Heavy: usable** | 42.3 s | **2.3 s** | **95% less time** |
-| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **+1,574% fps** |
-| **Heavy: tap latency** *(timed differently, see below)* | 440 ms | **56 ms** | **87% less time** |
-| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **97% less time** |
-| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **78% less time** |
+| **Heavy: view drawn** | 1.42 s | **0.28 s** | **5.1× faster** |
+| **Heavy: blocked frames after it's drawn** *(each frame's time past 50 ms, added up)* | 36.3 s | **0.23 s** | **158× less** |
+| **Heavy: usable** | 42.3 s | **2.3 s** | **18× faster** |
+| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **17× higher fps** |
+| **Heavy: tap latency** *(timed differently, see below)* | 440 ms | **56 ms** | **7.9× faster** |
+| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **40× faster** |
+| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **4.5× faster** |
 | **Heavy: camera frames shown** *(counted differently, see below)* | 100% | **98.2%** | **Not directly comparable** |
-| **Typical: view drawn** | 1.34 s | **0.19 s** | **86% less time** |
-| **Typical: usable** | 6.8 s | **0.53 s** | **92% less time** |
-| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **+152% fps** |
-| **Restart** | 15.2 s | **2.6 s** | **83% less time** |
+| **Typical: view drawn** | 1.34 s | **0.19 s** | **7.1× faster** |
+| **Typical: usable** | 6.8 s | **0.53 s** | **13× faster** |
+| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **2.5× higher fps** |
+| **Restart** | 15.2 s | **2.6 s** | **5.8× faster** |
 
 Two rows don't measure exactly the same thing on both engines. Tap latency on the web engine is the browser's Event Timing up to the next paint; on Vitro it ends with the first frame drawn after the tap's handlers run. Camera frames shown counts decoded frames on the web engine and drawn pictures on Vitro.
 

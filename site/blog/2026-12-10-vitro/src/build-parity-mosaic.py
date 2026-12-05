@@ -162,7 +162,7 @@ def resolve_ref(requested: str | None) -> str:
         return requested
     for ref in ("HEAD", "origin/exp/vitro"):
         out = subprocess.check_output(
-            ["git", "ls-tree", "-r", "--name-only", ref, PARITY_REFS_DIR],
+            ["git", "ls-tree", "-r", "--full-tree", "--name-only", ref, PARITY_REFS_DIR],
             text=True,
         ).strip()
         if out:
@@ -184,7 +184,7 @@ def main() -> None:
     all_s1 = {
         p.split("/")[-1]
         for p in subprocess.check_output(
-            ["git", "ls-tree", "-r", "--name-only", ref, PARITY_REFS_DIR],
+            ["git", "ls-tree", "-r", "--full-tree", "--name-only", ref, PARITY_REFS_DIR],
             text=True,
         ).splitlines()
         if p.endswith(".png")
@@ -216,6 +216,11 @@ def main() -> None:
         cards.append((name, rounded))
 
     print(f"Kept {len(cards)} well-proportioned cards (col_w={COL_W})")
+    if not cards:
+        raise SystemExit(
+            f"No parity cards survived filtering on {ref} "
+            f"(matched {len(selected)}/{len(PREFERRED)} curated names in {PARITY_REFS_DIR})."
+        )
 
     col_items: list[list[tuple[str, Image.Image]]] = [[] for _ in range(COLS)]
     col_heights = [0] * COLS
@@ -235,6 +240,11 @@ def main() -> None:
         trimmed.append(items)
 
     final_loop_h = max(sum(im.size[1] for im in items) + len(items) * GAP for items in trimmed)
+    if final_loop_h < H or any(not items for items in trimmed):
+        raise SystemExit(
+            f"Ref {ref} produced strips shorter than the {H}px viewport "
+            f"(final_loop_h={final_loop_h}, counts={[len(x) for x in trimmed]})."
+        )
     print(
         f"FINAL_LOOP_H = {final_loop_h}, counts per col = {[len(x) for x in trimmed]}, "
         f"total cards = {sum(len(x) for x in trimmed)}"
