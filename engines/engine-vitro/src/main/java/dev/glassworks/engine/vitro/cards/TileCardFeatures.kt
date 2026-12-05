@@ -815,12 +815,12 @@ private fun TileCardView.addExtraFeatures(
                 // once the entity is a media player), from the width its host has then; HA doesn't measure again. A
                 // feature built with the card renders before the view's first layout on the panel's GeckoView, where
                 // that width is 0, so it stays narrow (device parity, 2026-12-05); one that appears in a card already
-                // laid out (its player added later) measures the width it has. The feature's width is the column's
-                // less its two 12 px insets. A player that appears where HA's not-found warning stood finds the column
-                // never laid out (GONE under the warning, and the bind comes before the next pass), so it takes the
-                // card's content box: the card has its width (device parity, t-…-playback-removed-to-added, 2026-12-05).
+                // laid out (its player added later) measures the width it has: its own box, the column's less its insets
+                // or the inline slot's ([featureBoxWidth]), from the card's width, as the column may not be laid out
+                // yet (device parity, t-…-playback-removed-to-added, 2026-12-05). The warning drops the feature, so
+                // the one HA renders after it measures again ([featureResets]).
                 var narrowOnce: Boolean? = null
-                fun columnWidth() = rootCol.width.takeIf { it > 0 } ?: (rootCol.parent as? View)?.let { it.width - it.paddingLeft - it.paddingRight } ?: 0
+                featureResets += { narrowOnce = null }
                 featureBinders += { s ->
                     val supported = s != null && s.domain == "media_player"
                     group.visibility = if (supported) VISIBLE else GONE
@@ -829,7 +829,7 @@ private fun TileCardView.addExtraFeatures(
                             .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
                             .map { mediaPlaybackButton(s, it) }
                         if (hideDisabled) buttons = buttons.filter { !it.disabled }
-                        if (narrowOnce == null) narrowOnce = (columnWidth() - ctx.px(24f)) / ctx.dp < MEDIA_NARROW_WIDTH
+                        if (narrowOnce == null) narrowOnce = featureBoxWidth(this, group) / ctx.dp < MEDIA_NARROW_WIDTH
                         val narrow = narrowOnce == true
                         if (narrow && buttons.size > 3) buttons = buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
                         group.bind(buttons.map { b ->

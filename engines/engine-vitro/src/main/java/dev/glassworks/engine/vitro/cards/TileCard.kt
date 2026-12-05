@@ -76,6 +76,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Live state binders for the inline features added by [addExtraFeatures]. */
     // Internal for TileCardFeatures.kt.
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
+    /**
+     * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
+     * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
+     * feature it renders when the entity comes back is a new one, which measures again. Internal for TileCardFeatures.kt.
+     */
+    internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
     private val mushroomDisabled = mushroomDisabledColor(ctx)
     /** Mushroom's warning color, for its unavailable badge (read while built: the card scope is the build's). */
@@ -544,8 +550,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             observe(entityId) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
                 if (isTile) {
-                    // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist.
-                    if (showEntityNotFound(missing)) return@observe
+                    // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its
+                    // features anew once it does ([featureResets]).
+                    if (showEntityNotFound(missing)) {
+                        featureResets.forEach { it() }
+                        return@observe
+                    }
                 } else {
                     // renderNotFound's `mushroom-state-item disabled` has no action handler: no tap, hold or icon action
                     // while the entity is missing, and they're back once it appears.

@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -97,6 +99,32 @@ internal const val TARGET_TEMPERATURE_DEBOUNCE_MS = 1000L
 
 /** The playback feature drops previous and next under this width (CSS px), with more than three buttons. */
 internal const val MEDIA_NARROW_WIDTH = 200f
+
+/**
+ * The width (px) [v]'s box has inside [card] at the card's present width, worked out down from the card through the
+ * boxes it sits in, not read from [v]: a feature, or the column it sits in, may not have been laid out since it came
+ * back from under HA's not-found warning (GONE there, laid out at a width the card may no longer have), or ever. A
+ * box at a set width (the inline slot, which the card sizes on each measure) has that width; one that fills its parent
+ * has the parent's content box less its margins; one that shares a row by weight (the two columns under an inline
+ * feature) has its share of what the row's margins leave. 0 or less while the card hasn't been laid out.
+ */
+internal fun featureBoxWidth(card: View, v: View): Int {
+    if (v === card) return card.width
+    val parent = v.parent as? ViewGroup ?: return v.width
+    val lp = v.layoutParams
+    fun margins(c: View) = (c.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
+    val weight = (lp as? LinearLayout.LayoutParams)?.weight ?: 0f
+    val shares = parent is LinearLayout && parent.orientation == LinearLayout.HORIZONTAL && weight > 0f && lp.width == 0
+    if (lp.width > 0 && !shares) return lp.width
+    if (lp.width != MATCH_PARENT && !shares) return v.width
+    val inner = featureBoxWidth(card, parent) - parent.paddingLeft - parent.paddingRight
+    if (!shares) return inner - margins(v)
+    val shown = (0 until parent.childCount).map { parent.getChildAt(it) }.filter { it.visibility != View.GONE }
+    // LinearLayout shares out only what the others leave: every one there by weight alone, else read v's own.
+    if (shown.any { (it.layoutParams as? LinearLayout.LayoutParams)?.let { p -> p.weight > 0f && p.width == 0 } != true }) return v.width
+    val total = shown.sumOf { (it.layoutParams as LinearLayout.LayoutParams).weight.toDouble() }
+    return ((inner - shown.sumOf { margins(it) }) * weight / total).toInt()
+}
 
 /** HA's `MEDIA_PLAYER_PLAYBACK_CONTROLS_FEATURES` (`media-player-playback-controls.ts`): a control needs any of these. */
 internal val MEDIA_CONTROL_FEATURES = linkedMapOf(

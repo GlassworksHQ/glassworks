@@ -577,6 +577,66 @@ class CoreParityTest {
     }
 
     @Test
+    fun playbackMeasuresAgainAfterTheNotFoundWarning() {
+        // hui-tile-card renders hui-warning alone while its player is gone and drops the feature: the one it renders when
+        // the player comes back is new, and its `_measureCard` reads the card's width again.
+        val features = 152511
+        val playing = EntityState("media_player.den", "playing", mapOf("supported_features" to features))
+        val removed = JSONObject().put("r", org.json.JSONArray(listOf("media_player.den")))
+        val all = listOf("Turn off", "Previous track", "Pause", "Next track")
+        val store = EntityStore().also { it.markSnapshot(emptySet()) }
+        store.putLocal(playing)
+        // Built with the player: narrow (0 px before the first layout), however wide the card is laid out.
+        val built = tile(store, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+        layOut(built, 498 * 2)
+        assertEquals(listOf("Turn off", "Pause"), playbackLabels(built).map { it.first })
+        store.applyCompressedEvent(removed)
+        ShadowLooper.idleMainLooper()
+        assertNotNull("the warning stands in for the tile", built.missingWarning)
+        layOut(built, 498 * 2)
+        store.putLocal(playing)
+        ShadowLooper.idleMainLooper()
+        assertNull(built.missingWarning)
+        assertEquals(all, playbackLabels(built).map { it.first })
+
+        // The other way: added wide, then gone and back in a card now under 224 px, where HA's new feature is narrow.
+        val other = EntityStore().also { it.markSnapshot(emptySet()) }
+        val card = tile(other, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+        layOut(card, 498 * 2)
+        other.putLocal(playing)
+        ShadowLooper.idleMainLooper()
+        assertEquals(all, playbackLabels(card).map { it.first })
+        other.applyCompressedEvent(removed)
+        ShadowLooper.idleMainLooper()
+        assertNotNull(card.missingWarning)
+        layOut(card, (200 * card.resources.displayMetrics.density).toInt())
+        other.putLocal(playing)
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off", "Pause"), playbackLabels(card).map { it.first })
+    }
+
+    @Test
+    fun inlinePlaybackMeasuresItsSlot() {
+        // `features_position: inline` (native on Mushroom's template card; a tile with it falls back to HA's frontend):
+        // the feature sits beside the content, in calc(50% - 16px) less its 12 px end padding, and `_measureCard`
+        // measures that. A player that appears in a 400 px card: a 172 px feature, narrow, where the card's content
+        // box (376) would be wide.
+        val features = 152511
+        fun template(store: EntityStore, position: String) = TileCardView(context(store), card(
+            """{"type": "custom:mushroom-template-card", "entity": "media_player.den", "primary": "Den",
+                "features_position": "$position", "features": [{"type": "media-player-playback"}]}"""))
+        for ((position, expected) in listOf("inline" to listOf("Turn off", "Pause"),
+            "bottom" to listOf("Turn off", "Previous track", "Pause", "Next track"))) {
+            val store = EntityStore()
+            val t = template(store, position)
+            layOut(t, (400 * t.resources.displayMetrics.density).toInt())
+            store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to features)))
+            ShadowLooper.idleMainLooper()
+            assertEquals(position, expected, playbackLabels(t).map { it.first })
+        }
+    }
+
+    @Test
     fun playbackTransitionsEndAsAFreshBuild() {
         // The device run's three playback transitions: updated in place, the feature shows what a card built straight
         // into the new state shows (the buttons, their order and which are enabled).
