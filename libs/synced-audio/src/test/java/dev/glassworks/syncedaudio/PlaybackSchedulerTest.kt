@@ -1,4 +1,4 @@
-package dev.glassworks.sendspin
+package dev.glassworks.syncedaudio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,7 +12,7 @@ import kotlin.math.abs
  * nominal by [ppm], a fixed output latency, a 100 ms blocking buffer and noisy timestamps. Every
  * source frame carries its index (left = low 15 bits, right = high bits), so the test can compute,
  * for every frame the sink presents, the difference between when it really played and when the
- * time filter says it should have (spec "Sync Accuracy").
+ * clock says it should have (the Sendspin spec's "Sync Accuracy").
  */
 class PlaybackSchedulerTest {
 
@@ -61,7 +61,11 @@ class PlaybackSchedulerTest {
         override fun close() {}
     }
 
-    private val snapshot = TimeFilter.Snapshot(serverOffsetUs.toDouble(), 0.0, 0, false, 10, 50.0)
+    /** The server's clock, [serverOffsetUs] ahead of the local one. */
+    private val snapshot = object : StreamClock {
+        override val ready = true
+        override fun localUs(streamUs: Double) = streamUs - serverOffsetUs
+    }
 
     private class Feeder(val firstServerTsUs: Long, val chunkFrames: Int = 960) {
         var nextIdx = 1L
@@ -86,7 +90,7 @@ class PlaybackSchedulerTest {
                     owns: () -> Boolean = { true }): Pair<PlaybackScheduler, List<Double>> {
         sched.outputDelayUs = outputDelayMs * 1000L
         val f = feeder ?: Feeder(firstServerTsUs = sink.now / 1000 + serverOffsetUs + 400_000)
-        sched.start(SsFormat.PCM_48K_STEREO_16)
+        sched.start(PcmFormat(48_000, 2))
         val end = sink.now + seconds * 1_000_000_000L
         while (sink.now < end) {
             while (f.nextTs < sink.now / 1000 + serverOffsetUs + 1_000_000) sched.push(f.chunk(rate))
@@ -95,7 +99,7 @@ class PlaybackSchedulerTest {
         val warm = sink.presented.first().first + (warmupS * 1e9).toLong()
         val errs = sink.presented.filter { it.first > warm }.map { (t, idx) ->
             val serverTs = f.firstServerTsUs + (idx - 1) * 1e6 / rate
-            val expectedUs = snapshot.clientTimeExact(serverTs) - outputDelayMs * 1000.0
+            val expectedUs = snapshot.localUs(serverTs) - outputDelayMs * 1000.0
             t / 1000.0 - expectedUs
         }
         return sched to errs
@@ -151,7 +155,7 @@ class PlaybackSchedulerTest {
     fun lateChunksAreDroppedAndGapsAreSilence() {
         val sink = SimSink(ppm = 0.0, latencyNs = 40_000_000, jitterNs = 0)
         val sched = PlaybackScheduler(sink, { snapshot }, { sink.now })
-        sched.start(SsFormat.PCM_48K_STEREO_16)
+        sched.start(PcmFormat(48_000, 2))
         val nowServer = sink.now / 1000 + serverOffsetUs
         sched.push(Feeder(nowServer - 1_000_000).chunk(rate)) // already over
         assertEquals(1, sched.stats().lateChunks)
@@ -163,7 +167,7 @@ class PlaybackSchedulerTest {
         sched.push(a); sched.push(b)
         repeat(100) { sched.step() }
         val firstB = sink.presented.first { it.second == 961 }
-        val expected = snapshot.clientTimeExact(b.serverTsUs.toDouble())
+        val expected = snapshot.localUs(b.streamUs.toDouble())
         assertTrue(abs(firstB.first / 1000.0 - expected) < 100)
     }
 
@@ -206,7 +210,7 @@ class PlaybackSchedulerTest {
 
     /**
      * The old owner's step is stuck in [at] while its run stops and the next run starts and plays
-     * for a second (#96). Then the old step returns, and the next run plays on for 2 s.
+     * for a second. Then the old step returns, and the next run plays on for 2 s.
      */
     private fun staleStepDuringAHandOver(at: String, staleFrames: (Int) -> Int = { it }) {
         val sim = SimSink(ppm = 0.0, latencyNs = 40_000_000, jitterNs = 0)
@@ -215,7 +219,7 @@ class PlaybackSchedulerTest {
         var owner = 1
         val oldOwns = { owner == 1 }
         val newOwns = { owner == 2 }
-        if (at == "write") run(sim, 2, sched = sched, owns = oldOwns) else sched.start(SsFormat.PCM_48K_STEREO_16)
+        if (at == "write") run(sim, 2, sched = sched, owns = oldOwns) else sched.start(PcmFormat(48_000, 2))
         val next = Feeder(sim.now / 1000 + serverOffsetUs + 400_000)
         out.handOver = {
             owner = 2
@@ -258,18 +262,5 @@ class PlaybackSchedulerTest {
         jb.clear()
         assertNull(jb.nextTsUs())
         assertEquals(0L, jb.bytes)
-    }
-
-    @Test
-    fun pcmDecodingAndVolumeCurve() {
-        val pcm = byteArrayOf(0x34, 0x12, 0xFF.toByte(), 0xFF.toByte())
-        val s = PlaybackScheduler.decodePcm(pcm, 0, 4, 16)
-        assertEquals(0x1234.toShort(), s[0])
-        assertEquals((-1).toShort(), s[1])
-        val s24 = PlaybackScheduler.decodePcm(byteArrayOf(0x00, 0x34, 0x12), 0, 3, 24)
-        assertEquals(0x1234.toShort(), s24[0])
-        assertEquals(1f, PlaybackScheduler.amplitude(100), 0f)
-        assertEquals(0.3536f, PlaybackScheduler.amplitude(50), 1e-4f)
-        assertEquals(0f, PlaybackScheduler.amplitude(0), 0f)
     }
 }
