@@ -40,6 +40,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -57,6 +58,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroEngineTest {
+    /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
+    @get:Rule val mainThread = MainThreadChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 

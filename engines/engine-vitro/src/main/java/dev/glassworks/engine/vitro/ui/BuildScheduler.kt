@@ -83,7 +83,8 @@ internal class SlicedBuild(
  * ([pendingSteps]) and the pinned cards ([pendingPinned]). [VitroView] owns one, for as long as it lives.
  *
  * Threading: main thread only. The state listeners of [holdForStates] and [rebuildWhenStatesLand] hear the entity
- * store on its own thread and post to the main thread ([VitroView.mainHandler]) before they touch anything here.
+ * store on its own thread and post to the main thread ([VitroView.mainHandler]) before they touch anything here. Every
+ * entry point checks it ([VitroThreads], in tests).
  */
 internal class BuildScheduler(private val view: VitroView) {
     // ---- Holding a first build ----
@@ -131,6 +132,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * isn't built. Past [holdFirstBuildForResourcesMs] it builds without them.
      */
     fun holdForResources(index: Int, cfg: DashboardConfig): Boolean {
+        VitroThreads.assertMain("BuildScheduler.holdForResources")
         if (view.resourcesKnown || holdFirstBuildForResourcesMs <= 0 || view.viewCache[index] != null) return false
         resourceHold?.let { h ->
             if (h.index == index && h.config === cfg) return true
@@ -152,6 +154,7 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** The resources' answer came: the first build waiting for it, if one did, waits no longer, and is returned. */
     fun takeResourceHold(): ResourceHold? {
+        VitroThreads.assertMain("BuildScheduler.takeResourceHold")
         val held = resourceHold
         resourceHold = null
         if (held != null) view.mainHandler.removeCallbacks(held.timeout)
@@ -160,6 +163,7 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** No first build waits for the resources any more ([resourceHold]). */
     fun dropResourceHold() {
+        VitroThreads.assertMain("BuildScheduler.dropResourceHold")
         resourceHold?.let { view.mainHandler.removeCallbacks(it.timeout) }
         resourceHold = null
     }
@@ -172,6 +176,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * [holdFirstBuildForStatesMs].
      */
     fun holdForStates(index: Int, viewCfg: ViewConfig): Boolean {
+        VitroThreads.assertMain("BuildScheduler.holdForStates")
         if (holdFirstBuildForStatesMs <= 0 || index in waited) return false
         holding?.let { if (it.index == index) return true }
         holding?.cancel?.invoke()
@@ -226,6 +231,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * view [index] is built again, once: now if it's on screen, else its cached tree is dropped for the next visit.
      */
     fun rebuildWhenStatesLand(index: Int, ids: Set<String>) {
+        VitroThreads.assertMain("BuildScheduler.rebuildWhenStatesLand")
         stateRebuilds.remove(index)?.invoke()
         if (ids.isEmpty()) return
         val store = view.store
@@ -258,6 +264,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * no view is built again for the states it guessed.
      */
     fun forgetWaits() {
+        VitroThreads.assertMain("BuildScheduler.forgetWaits")
         holding?.cancel?.invoke()
         holding = null
         waited.clear()
@@ -270,6 +277,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * states or the resources isn't built later, and no guessed view is built again.
      */
     fun cancelPending() {
+        VitroThreads.assertMain("BuildScheduler.cancelPending")
         cancelBuild(dropPartial = false)
         holding?.cancel?.invoke()
         holding = null
@@ -362,6 +370,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * chunks, the first now, while what's left of HA's [SLICE_BUDGET_MS] since [firstSliceFrom] (on [sliceClock]) lasts.
      */
     fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, steps: List<CardStep>, layers: CardLayerBudget, firstSliceFrom: Long) {
+        VitroThreads.assertMain("BuildScheduler.startSliced")
         val b = SlicedBuild(this, index, viewCfg, startedAt, steps, layers)
         building = b
         runSlice(b, start = firstSliceFrom, budgetMs = SLICE_BUDGET_MS)
@@ -386,6 +395,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * its islands closed (another view is shown, so none is handed over); else the caller drops or rebuilds it.
      */
     fun cancelBuild(dropPartial: Boolean) {
+        VitroThreads.assertMain("BuildScheduler.cancelBuild")
         val b = building ?: return
         building = null
         b.unschedule()
@@ -400,6 +410,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * a first screen that took longer than that is drawn before any card below it is made.
      */
     fun runSlice(b: SlicedBuild, start: Long? = null, budgetMs: Long = REST_SLICE_BUDGET_MS) {
+        VitroThreads.assertMain("BuildScheduler.runSlice")
         if (building !== b) return
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
         if (b.slices > 0 && !b.firstScreenTold) {
