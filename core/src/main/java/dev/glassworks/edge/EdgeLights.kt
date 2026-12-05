@@ -97,8 +97,18 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done holds the edge now: the halo hides its tab and closes its sheet. */
-    val timerDone: Boolean get() = claims.values.any { it.claim.rank == Rank.TIMER_DONE }
+    /** Whether a timer's Done shows, whatever lights the edge (in Orb mode nothing does): set by the timers. */
+    private var doneShowing = false
+
+    /** A timer's Done showed or went: the timers say so here even when their light claims nothing (Orb mode). */
+    fun done(showing: Boolean) {
+        if (showing == doneShowing) return
+        doneShowing = showing
+        changed()
+    }
+
+    /** Whether a timer's Done shows now: the halo hides its tab and closes its sheet. */
+    val timerDone: Boolean get() = doneShowing || claims.values.any { it.claim.rank == Rank.TIMER_DONE }
 
     /** Whether [owner]'s light yields now. */
     fun yields(owner: String): Boolean = owner in lights && (sparkShowing || owner in EdgeClaims.yielding(claims.values, false))

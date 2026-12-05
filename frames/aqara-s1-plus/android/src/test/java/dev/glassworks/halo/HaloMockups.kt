@@ -53,9 +53,9 @@ import java.time.Duration
 
 /**
  * The audio halo, rendered from the real views (the music and video panes' layers, [EdgeLights], [TimerOverlay]) over a
- * stand-in dashboard at the S1's 1440x720 and the Mirror's 1080x1920: at rest, the peek, the sheet, paused, a light
- * theme, and with the timers' beam, their last 10 s and Timer done. Titles, names and covers are made up. Skipped
- * unless asked:
+ * stand-in dashboard at the S1's 1440x720, the Mirror's 1080x1920 and a phone's 822x1782 (the compact sheet): at
+ * rest, the peek, the sheet, paused, a light theme, and with the timers' beam, their last 10 s and Timer done. Titles,
+ * names and covers are made up. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*HaloMockups*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
@@ -257,6 +257,14 @@ class HaloMockups {
             timers(it, Entry("p", "Pasta", 600, 444, true))
             save("halo-m4-mirror-timer-beam", it.root, it.w, it.h)
         }
+    }
+
+    /** A phone (the generic app): the compact sheet, whose timeline runs under the cover and the text. */
+    @Config(qualifiers = "w411dp-h891dp-port-xhdpi")
+    @Test fun phone() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        scene(w = 822, h = 1782, music = null, video = podcast).also { openSheet(it); save("halo-p1-phone-sheet", it.root, it.w, it.h) }
+        scene(w = 822, h = 1782).also { openSheet(it); save("halo-p2-phone-sheet-music", it.root, it.w, it.h) }
     }
 
     /** A made-up cover: a dusk sea in two lights, or a plain podcast tile. */

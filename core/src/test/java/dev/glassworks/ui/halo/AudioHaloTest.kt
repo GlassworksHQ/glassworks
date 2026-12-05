@@ -6,10 +6,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.graphics.Rect
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import dev.glassworks.edge.EdgeClaim
 import dev.glassworks.edge.EdgeLights
@@ -20,6 +22,7 @@ import dev.glassworks.frame.Input
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -40,9 +43,14 @@ import java.time.Duration
 class AudioHaloTest {
     private class Source : AudioHalo.Controls {
         var played = 0; var back = 0L; var closed = 0; var retried = 0
+        val seeks = ArrayList<Long>()
         override fun playPause() { played++ }
         override fun retry() { retried++ }
         override fun seekBy(deltaMs: Long) { back += deltaMs }
+        override fun seekTo(ms: Long) { seeks += ms }
+        var tracks = 0
+        override fun previous() { tracks-- }
+        override fun next() { tracks++ }
         override fun close() { closed++ }
         override fun positionMs() = 30_000L
     }
@@ -54,7 +62,7 @@ class AudioHaloTest {
         override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_DOWN) downs++; return true }
     }
 
-    private val w = 1440
+    private var w = 1440
     private val h = 720
     private var clock = 10_000L
     private val src = Source()
@@ -270,4 +278,191 @@ class AudioHaloTest {
     }
 
     private fun tabView(): View = (0 until halo.childCount).map(halo::getChildAt).first()
+
+    private fun open() { tap(halo.tabCenterX(), tabY); assertTrue(halo.isOpen) }
+
+    /** The open sheet's TalkBack nodes, by what they say. */
+    private fun nodes(): Map<String, Pair<Int, AccessibilityNodeInfo>> {
+        val p = halo.accessibilityNodeProvider ?: return emptyMap()
+        return AudioHalo.Part.values().indices.mapNotNull { id -> p.createAccessibilityNodeInfo(id)?.let { it.contentDescription.toString() to (id to it) } }.toMap()
+    }
+
+    @Test fun talkBackReachesTheSheetsControls() {
+        assertNull("closed, only the tab is there for TalkBack", halo.accessibilityNodeProvider)
+        val vol = object : AudioHalo.Volume {
+            override var level = 0.5f
+            override var muted = false
+            override fun set(level: Float) { this.level = level }
+            override fun mute(on: Boolean) { muted = on }
+        }
+        halo.volume = vol
+        open()
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, tabView().importantForAccessibility)
+        val n = nodes()
+        assertEquals(setOf("Close the controls", "Close", "Position, 0:30 of 3:20", "Back 10 seconds", "Pause", "Forward 10 seconds", "Mute", "Volume"), n.keys)
+        val host = halo.accessibilityNodeProvider!!.createAccessibilityNodeInfo(View.NO_ID)!!
+        assertEquals(n.size, host.childCount)
+
+        // Each sits where it's drawn.
+        val (pauseId, pause) = n.getValue("Pause")
+        val drawn = Rect().also { halo.rect(AudioHalo.Part.PLAY)!!.roundOut(it) }
+        @Suppress("DEPRECATION") val inParent = Rect().also { pause.getBoundsInParent(it) }
+        assertEquals(drawn, inParent)
+        assertTrue(pause.isClickable)
+        assertTrue(halo.accessibilityNodeProvider!!.performAction(pauseId, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(1, src.played)
+        val (backId, _) = n.getValue("Back 10 seconds")
+        halo.accessibilityNodeProvider!!.performAction(backId, AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals(-AudioHalo.SKIP_MS, src.back)
+
+        // The timeline and the volume are sliders.
+        val (railId, rail) = n.getValue("Position, 0:30 of 3:20")
+        assertEquals(30f, rail.rangeInfo.current, 0.01f)
+        assertEquals(200f, rail.rangeInfo.max, 0.01f)
+        assertTrue(rail.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD))
+        assertTrue(halo.accessibilityNodeProvider!!.performAction(railId, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertEquals("forward 10 s from the back 10 s", 0L, src.back)
+        val (volId, volNode) = n.getValue("Volume")
+        assertEquals(50f, volNode.rangeInfo.current, 0.01f)
+        halo.accessibilityNodeProvider!!.performAction(volId, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null)
+        assertEquals(0.4f, vol.level, 0.001f)
+        val (muteId, _) = n.getValue("Mute")
+        halo.accessibilityNodeProvider!!.performAction(muteId, AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertTrue(vol.muted)
+
+        // Close the controls closes the sheet; the tab is TalkBack's again.
+        val (grabId, _) = n.getValue("Close the controls")
+        halo.accessibilityNodeProvider!!.performAction(grabId, AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertFalse(halo.isOpen)
+        assertNull(halo.accessibilityNodeProvider)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, tabView().importantForAccessibility)
+    }
+
+    @Test fun talkBackHearsOnlyTheControlsThisSourceOffers() {
+        halo.update(playing.copy(key = "2", playing = false, controls = setOf(AudioHalo.Control.PLAY_PAUSE)))
+        open()
+        assertEquals(setOf("Close the controls", "Play"), nodes().keys)
+    }
+
+    @Test fun talkBackReachesPreviousAndNext() {
+        halo.update(playing.copy(key = "2", controls = setOf(AudioHalo.Control.PLAY_PAUSE, AudioHalo.Control.PREVIOUS_NEXT)))
+        open()
+        val n = nodes()
+        assertEquals(setOf("Close the controls", "Previous track", "Pause", "Next track"), n.keys)
+        halo.accessibilityNodeProvider!!.performAction(n.getValue("Next track").first, AccessibilityNodeInfo.ACTION_CLICK, null)
+        halo.accessibilityNodeProvider!!.performAction(n.getValue("Next track").first, AccessibilityNodeInfo.ACTION_CLICK, null)
+        halo.accessibilityNodeProvider!!.performAction(n.getValue("Previous track").first, AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals(1, src.tracks)
+    }
+
+    @Test fun talkBackOnAControlKeepsTheSheetUp() {
+        open()
+        val (id, _) = nodes().getValue("Pause")
+        halo.accessibilityNodeProvider!!.performAction(id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        clock += AudioHalo.IDLE_MS * 3; halo.update(playing)
+        assertTrue(halo.isOpen)
+        halo.accessibilityNodeProvider!!.performAction(id, AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS, null)
+        clock += AudioHalo.IDLE_MS + 1; halo.update(playing)
+        assertFalse(halo.isOpen)
+    }
+
+    @Test fun aTrackChangeMidScrubDoesntSeekTheNewTrack() {
+        open()
+        val rail = halo.rect(AudioHalo.Part.RAIL)!!
+        down(rail.centerX(), rail.centerY())
+        root.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, rail.centerX() + 40 * d, rail.centerY(), 30))
+        halo.update(playing.copy(key = "2", title = "Low Tide"))
+        root.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, rail.centerX() + 40 * d, rail.centerY(), 60))
+        assertEquals(emptyList<Long>(), src.seeks)
+        // The same track still seeks.
+        layout()
+        tap(halo.rect(AudioHalo.Part.RAIL))
+        assertEquals(1, src.seeks.size)
+    }
+
+    @Test fun aTouchAtTheRailsVisibleStartSeeksToZero() {
+        open()
+        val rail = halo.rect(AudioHalo.Part.RAIL)!!
+        tap(rail.left + 8 * d, rail.centerY())
+        assertEquals(listOf(0L), src.seeks)
+        tap(rail.right - 8 * d, rail.centerY())
+        assertEquals(200_000L, src.seeks.last())
+    }
+
+    @Test fun aHeldPressDoesntLetTheSheetFallUnderTheFinger() {
+        open()
+        val rail = halo.rect(AudioHalo.Part.RAIL)!!
+        down(rail.centerX(), rail.centerY())
+        clock += AudioHalo.IDLE_MS + 1_000; halo.update(playing)
+        assertTrue("held still on the timeline", halo.isOpen)
+        root.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, rail.centerX(), rail.centerY(), 9_000))
+        clock += AudioHalo.IDLE_MS - 100; halo.update(playing)
+        assertTrue("the wait starts again when it lets go", halo.isOpen)
+        clock += 200; halo.update(playing)
+        assertFalse(halo.isOpen)
+    }
+
+    @Test fun aReleasedHaloStopsItsClock() {
+        open()
+        var reads = 0
+        halo.now = { reads++; clock }
+        halo.release()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        assertTrue("no ticks after release: $reads reads", reads <= 1)
+    }
+
+    @Test fun aPausedMirrorPeekDoesntFadeOutAtTheEnd() {
+        halo.input = Input.NONE
+        halo.motion = { true }
+        halo.update(playing.copy(key = "2", playing = false))
+        assertEquals(1f, halo.peekAlpha(clock + AudioHalo.PEEK_MIRROR_MS - 100), 0.001f)
+        assertEquals("it still fades in", 0.5f, halo.peekAlpha(clock + AudioHalo.PEEK_IN_MS / 2), 0.01f)
+        halo.update(playing.copy(key = "3"))
+        assertTrue("playing, it fades out", halo.peekAlpha(clock + AudioHalo.PEEK_MIRROR_MS - 100) < 1f)
+    }
+
+    @Test fun theCompactSheetsTimelineRunsUnderTheText() {
+        w = (400 * d).toInt()
+        layout()
+        open()
+        val sheet = halo.rect(AudioHalo.Part.SHEET)!!
+        val rail = halo.rect(AudioHalo.Part.RAIL)!!
+        val play = halo.rect(AudioHalo.Part.PLAY)!!
+        assertTrue("under the 80 dp cover (and the text beside it): ${rail.top - sheet.top}", rail.top >= sheet.top + 110 * d)
+        assertTrue("the buttons under it", play.top >= rail.bottom)
+        assertTrue("inside the sheet", play.bottom <= sheet.bottom)
+    }
+
+    @Test fun timersWithNoRoomBesideThemHideTheTab() {
+        lights.dockBounds = RectF(40 * d, h - 70 * d, w - 40 * d, h - 18 * d)
+        layout()
+        assertEquals(View.GONE, tabView().visibility)
+        lights.dockBounds = null
+        layout()
+        assertEquals(View.VISIBLE, tabView().visibility)
+    }
+
+    @Test fun timerDoneInOrbModeStillClosesTheSheet() {
+        open()
+        lights.done(true) // Orb mode: Done shows, nothing claims the edge
+        assertFalse(halo.isOpen)
+        assertEquals(View.GONE, tabView().visibility)
+        lights.done(false)
+        assertEquals(View.VISIBLE, tabView().visibility)
+    }
+
+    @Test fun aLightRestartedAfterAYieldShowsWhenItShould() {
+        val light = HaloLight(activity).apply { motion = { true } }
+        light.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        light.layout(0, 0, w, h)
+        root.addView(light)
+        light.show(HaloLight.State.PLAYING)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        light.yielded = true // its fade out starts, and is still running when…
+        light.show(HaloLight.State.OFF) // …the light goes out,
+        light.yielded = false // stops yielding while it's out,
+        light.show(HaloLight.State.PLAYING) // and comes back
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        assertEquals("not yielded: it shows", 1f, light.alpha, 0.001f)
+    }
 }

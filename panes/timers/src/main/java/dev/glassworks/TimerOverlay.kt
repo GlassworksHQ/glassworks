@@ -99,6 +99,7 @@ class TimerOverlay(
     var edgeLights: EdgeLights? = null
         set(v) {
             if (v === field) return
+            field?.done(false)
             field?.remove(EDGE_OWNER)
             field = v
             if (v != null) {
@@ -248,9 +249,13 @@ class TimerOverlay(
         claimEdge()
     }
 
-    /** Tells the edge layer what the timers' light claims now ([TimerEdgeGlow.mode]); Orb mode claims nothing. */
+    /**
+     * Tells the edge layer what the timers' light claims now ([TimerEdgeGlow.mode]); Orb mode claims nothing. Whether
+     * Done shows goes there either way: the halo keeps off it in both looks.
+     */
     private fun claimEdge() {
         val l = edgeLights ?: return
+        l.done(done.showing)
         l.claim(EDGE_OWNER, when (edgeGlowView.mode) {
             TimerEdgeGlow.Mode.OFF -> null
             TimerEdgeGlow.Mode.DONE -> EdgeClaim(Rank.TIMER_DONE, Stretch.PERIMETER)

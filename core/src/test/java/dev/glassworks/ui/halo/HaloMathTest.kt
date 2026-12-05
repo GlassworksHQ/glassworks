@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.RectF
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +51,19 @@ class HaloMathTest {
         // More room to the left: it goes there.
         val left = HaloMath.tabCenter(960f, 480f, RectF(560f, 410f, 700f, 462f))
         assertTrue(left < 480f)
+    }
+
+    @Test fun withNoFullRoomEitherSideTheTabNarrowsAndKeepsClear() {
+        val dock = RectF(180f, 420f, 300f, 480f)
+        val place = HaloMath.tabPlace(480f, 480f, dock)!!
+        assertTrue("narrower than the full 200 dp: ${place.width}", place.width < HaloMath.TOUCH_W_DP)
+        assertTrue(place.width >= HaloMath.TAB_W_DP)
+        val area = RectF(place.center - place.width / 2f, 480f - 56f, place.center + place.width / 2f, 480f)
+        val keep = RectF(dock.left - 16f, dock.top - 16f, dock.right + 16f, dock.bottom + 16f)
+        assertFalse(RectF.intersects(area, keep))
+        assertTrue("on the screen", area.left >= 0f && area.right <= 480f)
+        assertNull("no room even for the tab: no tab", HaloMath.tabPlace(300f, 480f, RectF(60f, 420f, 240f, 480f)))
+        assertEquals("room to spare: the full area", HaloMath.TOUCH_W_DP, HaloMath.tabPlace(960f, 480f, RectF(400f, 410f, 560f, 462f))!!.width, 0.01f)
     }
 
     @Test fun theMirrorsPeekRisesAboveTimersDockedAtTheBottom() {

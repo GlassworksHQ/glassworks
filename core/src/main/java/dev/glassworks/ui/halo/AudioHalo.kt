@@ -16,9 +16,11 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
@@ -26,13 +28,20 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.animation.PathInterpolator
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.SeekBar
 import dev.glassworks.edge.EdgeClaim
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.edge.Rank
 import dev.glassworks.edge.Stretch
 import dev.glassworks.frame.Input
+import dev.glassworks.platform.Platform
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.PlayerGlyphs
@@ -55,8 +64,11 @@ import kotlin.math.min
  * - **Mirror** (no touch): no tab and no sheet. A larger peek rises by itself on a start and a track change, for 6 s,
  *   and stays while it's paused.
  * - **Around it.** The tab's touch area keeps 16 dp clear of the timers ([EdgeLights.dockBounds]) and slides aside when
- *   they sit at the bottom middle. A wake word or a Timer done closes the sheet; Timer done also hides the tab and the
- *   peek while it shows. Touches outside the tab, and outside the sheet while it's closed, reach the dashboard.
+ *   they sit at the bottom middle; where neither side has room for it, it narrows to what's left, and hides while not
+ *   even the tab fits. A wake word or a Timer done closes the sheet; Timer done also hides the tab and the peek while it
+ *   shows. Touches outside the tab, and outside the sheet while it's closed, reach the dashboard.
+ * - **TalkBack.** The tab is a button that opens the sheet; on the open sheet, each control it draws is a node of its
+ *   own (a virtual view): the buttons click, and the timeline and the volume are sliders that scroll.
  *
  * The pane hands it what plays ([update]) and what its buttons do ([controls]); the halo never knows the source. The
  * host layer raises itself while the sheet is open ([onRaised]: 13 dp, else 11.5 dp). Main thread.
@@ -168,7 +180,13 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             light.gathered = v
             tab.alpha = (1f - v).coerceIn(0f, 1f)
             val raised = v > 0f
-            if (raised != wasRaised) { wasRaised = raised; onRaised(raised); isClickable = raised }
+            if (raised != wasRaised) {
+                wasRaised = raised; onRaised(raised); isClickable = raised
+                // Open, the sheet's controls are the halo's own nodes (and the tab, under it, isn't one); closed, the tab is.
+                importantForAccessibility = if (raised) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
+                tab.importantForAccessibility = if (raised) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_YES
+                if (!raised) { a11yFocus = NO_NODE; hovered = NO_NODE; nodesSeen = "" }
+            }
             invalidate()
         }
     private var wasRaised = false
@@ -176,6 +194,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private var lastTouch = 0L
     private var peekAt = -1L
     private var peekHint = false
+    /** [release] ran: the clock stays stopped until the halo is attached again. */
+    private var released = false
 
     private val tab = Tab(context)
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -235,6 +255,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             close(animated = false)
             peekAt = -1
         } else if (before == null || before.key != c.key) {
+            // A new track mid-gesture: the scrub or press belonged to the old one, so its release does nothing.
+            if (pressing && !dragging) { scrubbing = false; volumeDrag = false; voided = true }
             peek()
         }
         light.show(when {
@@ -261,12 +283,18 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     val isOpen: Boolean get() = sheet > 0f
 
     /** The tab's center along the bottom, px (what the tests and the mockups aim at). */
-    fun tabCenterX(): Float = dp(HaloMath.tabCenter(width / d, height / d, lights?.dockBounds?.let { scaled(it, 1f / d) }))
+    fun tabCenterX(): Float = tabPlace()?.let { dp(it.center) } ?: (width / 2f)
 
+    private fun tabPlace(): HaloMath.TabPlace? = HaloMath.tabPlace(width / d, height / d, lights?.dockBounds?.let { scaled(it, 1f / d) })
+
+    /** The pane is done with it: no clock, no animation, no listening to the edge layer. */
     fun release() {
-        removeCallbacks(ticker)
-        sheetAnim?.cancel()
+        released = true
+        val anim = sheetAnim
+        sheetAnim = null
+        anim?.cancel()
         lights = null
+        removeCallbacks(ticker)
     }
 
     private fun claim() {
@@ -285,7 +313,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private fun sync() {
         val c = content
         visibility = if (c == null) GONE else VISIBLE
-        val showTab = c != null && touch && !done
+        val showTab = c != null && touch && !done && tabPlace() != null
         tab.visibility = if (showTab) VISIBLE else GONE
         if (showTab) {
             placeTab()
@@ -301,16 +329,18 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
 
     private fun tick() {
         removeCallbacks(ticker)
+        if (released) return
         val c = content ?: return
         val t = now()
-        if (sheet >= 1f && sheetAnim == null && !dragging && touch) {
+        // Not while a finger holds the sheet (a press, a scrub, the volume, a drag) or TalkBack is on one of its controls.
+        if (sheet >= 1f && sheetAnim == null && !pressing && a11yFocus == NO_NODE && touch) {
             val wait = if (c.playing) IDLE_MS else IDLE_PAUSED_MS
             if (t - lastTouch >= wait) close(animated = true)
         }
         invalidate()
         val age = t - peekAt
         val peekFor = peekMs()
-        val moving = motion() && peekAt >= 0 && (age < PEEK_IN_MS || (age in (peekFor - PEEK_OUT_MS) until peekFor))
+        val moving = motion() && peekAt >= 0 && (age < PEEK_IN_MS || (!peekHeld(c) && age in (peekFor - PEEK_OUT_MS) until peekFor))
         when {
             moving || (motion() && sheet > 0f && c.loading) -> postDelayed(ticker, FRAME_MS)
             // The timeline moves under the sheet and the peek; a paused peek on the Mirror holds still: no ticks.
@@ -320,11 +350,28 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
 
     private fun peekMs() = if (touch) PEEK_MS else PEEK_MIRROR_MS
 
+    /** The Mirror's peek stays while it's paused or failed: it doesn't fade out. */
+    private fun peekHeld(c: Content) = !touch && (!c.playing || c.error)
+
     private fun peekShown(t: Long): Boolean {
         val c = content ?: return false
         if (sheet > 0f || done || spark) return false
-        if (!touch && (!c.playing || c.error)) return true // the Mirror's peek stays while it's paused
+        if (peekHeld(c)) return true
         return peekAt >= 0 && t - peekAt < peekMs()
+    }
+
+    /** The peek's opacity at [t]: it fades in, and out at the end unless it's held. */
+    internal fun peekAlpha(t: Long): Float {
+        val n = content ?: return 0f
+        if (!motion()) return 1f
+        val age = if (peekAt >= 0) t - peekAt else Long.MAX_VALUE
+        val pf = peekMs()
+        return when {
+            age < PEEK_IN_MS -> age / PEEK_IN_MS.toFloat()
+            peekHeld(n) -> 1f
+            age > pf - PEEK_OUT_MS -> (pf - age) / PEEK_OUT_MS.toFloat()
+            else -> 1f
+        }.coerceIn(0f, 1f)
     }
 
     // --- the sheet
@@ -362,6 +409,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private var scrubbing = false
     private var scrubFrac = 0f
     private var volumeDrag = false
+    /** The track changed under this gesture: its release does nothing. */
+    private var voided = false
     private var downX = 0f
     private var downY = 0f
     private var dragStart = 0f
@@ -378,13 +427,13 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                 lastTouch = now()
                 downX = e.x; downY = e.y
                 dragStart = sheet.coerceAtMost(1f)
-                dragging = false; scrubbing = false; volumeDrag = false
+                dragging = false; scrubbing = false; volumeDrag = false; voided = false
                 velocity?.recycle(); velocity = VelocityTracker.obtain().also { it.addMovement(e) }
                 outside = !fromTab && parts[Part.SHEET]?.contains(e.x, e.y) != true
                 pressing = true
                 if (!fromTab && !outside) {
                     parts[Part.RAIL]?.takeIf { it.contains(e.x, e.y) && Control.SEEK in c.controls && c.durationMs > 0 && !c.live }?.let {
-                        scrubbing = true; scrubFrac = ((e.x - it.left) / it.width()).coerceIn(0f, 1f); invalidate()
+                        scrubbing = true; scrubFrac = railFrac(e.x); invalidate()
                     }
                     parts[Part.VOLUME]?.takeIf { it.contains(e.x, e.y) && !scrubbing }?.let { volumeDrag = true; setVolume(e.x, it) }
                 }
@@ -394,7 +443,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                 velocity?.addMovement(e)
                 lastTouch = now()
                 when {
-                    scrubbing -> { parts[Part.RAIL]?.let { scrubFrac = ((e.x - it.left) / it.width()).coerceIn(0f, 1f) }; invalidate() }
+                    scrubbing -> { scrubFrac = railFrac(e.x); invalidate() }
                     volumeDrag -> parts[Part.VOLUME]?.let { setVolume(e.x, it) }
                     dragging -> sheet = HaloMath.follow(dragStart, (downY - e.y) / d)
                     !outside && abs(e.y - downY) > slop && abs(e.y - downY) > abs(e.x - downX) -> {
@@ -411,16 +460,17 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                 val vy = velocity?.let { it.computeCurrentVelocity(1000); -it.yVelocity / d } ?: 0f
                 velocity?.recycle(); velocity = null
                 when {
+                    dragging -> {
+                        dragging = false
+                        slide(if (HaloMath.settlesOpen(dragStart, sheet, vy)) 1f else 0f, animated = true)
+                    }
+                    voided -> { voided = false; invalidate() }
                     scrubbing -> {
                         scrubbing = false
                         controls?.seekTo((scrubFrac * c.durationMs).toLong())
                         invalidate()
                     }
                     volumeDrag -> { volumeDrag = false; invalidate() }
-                    dragging -> {
-                        dragging = false
-                        slide(if (HaloMath.settlesOpen(dragStart, sheet, vy)) 1f else 0f, animated = true)
-                    }
                     abs(e.x - downX) <= slop && abs(e.y - downY) <= slop -> tap(e.x, e.y, fromTab, c)
                     outside -> close(animated = true)
                 }
@@ -429,20 +479,30 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             }
             MotionEvent.ACTION_CANCEL -> {
                 velocity?.recycle(); velocity = null
+                lastTouch = now()
                 if (dragging) slide(if (dragStart >= 1f) 1f else 0f, animated = true)
-                dragging = false; scrubbing = false; volumeDrag = false; pressing = false
+                dragging = false; scrubbing = false; volumeDrag = false; pressing = false; voided = false
                 return true
             }
         }
         return true
     }
 
+    /** Where [x] falls along the visible rail, 0 to 1: the touch area's padding at the ends counts as the ends. */
+    private fun railFrac(x: Float): Float = if (railLine.width() > 0f) ((x - railLine.left) / railLine.width()).coerceIn(0f, 1f) else 0f
+
     private fun tap(x: Float, y: Float, fromTab: Boolean, c: Content) {
         if (fromTab) { open(); return }
         // A tap outside only closes: it doesn't press anything on the dashboard.
         if (outside) { close(animated = true); return }
+        listOf(Part.CLOSE, Part.PLAY, Part.BACK, Part.FORWARD, Part.PREVIOUS, Part.NEXT, Part.MUTE, Part.GRAB)
+            .firstOrNull { parts[it]?.contains(x, y) == true }?.let { press(it, c) }
+    }
+
+    /** A button on the sheet, from a tap or from TalkBack. */
+    private fun press(p: Part, c: Content) {
         val ctl = controls
-        when (listOf(Part.CLOSE, Part.PLAY, Part.BACK, Part.FORWARD, Part.PREVIOUS, Part.NEXT, Part.MUTE, Part.GRAB).firstOrNull { parts[it]?.contains(x, y) == true }) {
+        when (p) {
             Part.PLAY -> if (c.error) ctl?.retry() else ctl?.playPause()
             Part.BACK -> ctl?.seekBy(-SKIP_MS)
             Part.FORWARD -> ctl?.seekBy(SKIP_MS)
@@ -457,11 +517,14 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     }
 
     private fun setVolume(x: Float, rail: RectF) {
-        val v = volume ?: return
         val inset = dp(8f)
-        val level = ((x - rail.left - inset) / (rail.width() - inset * 2)).coerceIn(0f, 1f)
+        setLevel(((x - rail.left - inset) / (rail.width() - inset * 2)).coerceIn(0f, 1f))
+    }
+
+    private fun setLevel(level: Float) {
+        val v = volume ?: return
         if (v.muted && level > 0f) v.mute(false)
-        v.set(level)
+        v.set(level.coerceIn(0f, 1f))
         invalidate()
     }
 
@@ -488,16 +551,11 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         }
         val t = now()
         if (peekShown(t)) {
-            val age = if (peekAt >= 0) t - peekAt else Long.MAX_VALUE
-            val pf = peekMs()
-            val a = if (!motion() || (!touch && (!n.playing || n.error) && age >= pf)) 1f else when {
-                age < PEEK_IN_MS -> age / PEEK_IN_MS.toFloat()
-                age > pf - PEEK_OUT_MS -> (pf - age) / PEEK_OUT_MS.toFloat()
-                else -> 1f
-            }.coerceIn(0f, 1f)
+            val a = peekAlpha(t)
             val rise = if (motion()) (1f - PEEK_EASE.getInterpolation(a)) * dp(12f) else 0f
             if (touch) drawPeek(c, n, w, h, a, rise) else drawMirror(c, n, w, h, a, rise)
         }
+        nodesChanged(n)
     }
 
     private fun drawScrim(c: Canvas, w: Float, h: Float, s: Float) {
@@ -561,15 +619,22 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         var y = art.top + dp(32f) + dp(14f) - title.ascent()
         c.drawText(ellipsize(n.title, title, tr - tl), tl, y, title)
         y += title.descent()
+        var textBottom = y
         if (n.subtitle.isNotEmpty()) {
             val sub = textPaint(14f, 400, alpha(look.glassMu, ca))
             y += dp(2f) - sub.ascent()
             c.drawText(ellipsize(n.subtitle, sub, tr - tl), tl, y, sub)
+            textBottom = y + sub.descent()
         }
-        drawTimeline(c, n, tl, tr, art.bottom - dp(30f), art.bottom - dp(4f), ca, seekable = Control.SEEK in n.controls)
+        // The timeline: beside the cover, under the text. A compact sheet's short cover leaves no room under the text, so
+        // there it runs the sheet's width under both, and the controls row moves down for it.
+        val compact = compactSheet
+        val railY = max(art.bottom, textBottom) + dp(14f)
+        if (compact) drawTimeline(c, n, sheetR.left + pad, tr, railY, railY + dp(22f), ca, seekable = Control.SEEK in n.controls)
+        else drawTimeline(c, n, tl, tr, art.bottom - dp(30f), art.bottom - dp(4f), ca, seekable = Control.SEEK in n.controls)
 
-        // The controls row, under the cover.
-        val rowTop = art.bottom + dp(10f)
+        // The controls row, under the cover (and the compact timeline).
+        val rowTop = if (compact) railY + dp(30f) else art.bottom + dp(10f)
         val cy = rowTop + dp(32f)
         val volRight = sheetR.right - pad
         val volLeft = drawVolume(c, volRight, cy, ca, room = sw - pad * 2)
@@ -668,7 +733,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         if (pos < 0) return
         val frac = if (scrubbing) scrubFrac else (pos.toFloat() / n.durationMs).coerceIn(0f, 1f)
         val hh = dp(2f)
-        r.set(l, railY - hh, rgt, railY + hh)
+        railLine.set(l, railY - hh, rgt, railY + hh)
+        r.set(railLine)
         fill.color = alpha(look.track, a); c.drawRoundRect(r, hh, hh, fill)
         val x = l + (rgt - l) * frac
         if (frac > 0f) {
@@ -835,7 +901,16 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private fun ellipsize(s: String, p: TextPaint, w: Float) = TextUtils.ellipsize(s, p, max(0f, w), TextUtils.TruncateAt.END).toString()
 
     private fun placeTab() {
-        tab.translationX = tabCenterX() - dp(HaloMath.TOUCH_W_DP) / 2f
+        val place = tabPlace() ?: return
+        val tw = dp(place.width).toInt()
+        val lp = tab.layoutParams
+        if (lp != null && lp.width != tw) {
+            // Narrowed beside wide timers (or back to full): measured and placed here, since this may run inside a layout.
+            lp.width = tw
+            tab.measure(MeasureSpec.makeMeasureSpec(tw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY))
+            if (height > 0) tab.layout(0, height - lp.height, tw, height)
+        }
+        tab.translationX = dp(place.center) - tw / 2f
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -843,9 +918,213 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         placeTab() // the tab's place depends on the width
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (released) { released = false; tick() }
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(ticker)
         super.onDetachedFromWindow()
+    }
+
+    // --- TalkBack: the open sheet's controls as virtual views
+
+    private val railLine = RectF()
+    private var a11yFocus = NO_NODE
+    private var hovered = NO_NODE
+    private var nodesSeen = ""
+    private val nodes = SheetNodes()
+    private val a11yManager get() = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? =
+        if (sheet > 0f && touch && content != null) nodes else null
+
+    /** The parts TalkBack reaches, in reading order: what the last draw drew, which is what this source offers. */
+    private fun nodeParts(): List<Part> = NODE_ORDER.filter { it in parts }
+
+    private fun label(p: Part, c: Content): String = when (p) {
+        Part.GRAB -> CLOSE_CONTROLS
+        Part.CLOSE -> CLOSE
+        Part.PLAY -> when {
+            c.error -> TRY_AGAIN
+            c.playing || c.loading -> PAUSE
+            else -> PLAY
+        }
+        Part.BACK -> "$BACK ${SKIP_MS / 1000} $SECONDS"
+        Part.FORWARD -> "$FORWARD ${SKIP_MS / 1000} $SECONDS"
+        Part.PREVIOUS -> PREVIOUS_TRACK
+        Part.NEXT -> NEXT_TRACK
+        Part.RAIL -> controls?.positionMs()?.takeIf { it >= 0 }?.let { "$POSITION, ${time(it)} $OF ${time(c.durationMs)}" } ?: POSITION
+        Part.MUTE -> if (volume?.muted == true) UNMUTE else MUTE
+        Part.VOLUME -> VOLUME
+        Part.SHEET -> ""
+    }
+
+    /** After a draw: tells TalkBack when the sheet's controls changed (a button came or went, Play became Pause). */
+    private fun nodesChanged(c: Content) {
+        if (getAccessibilityNodeProvider() == null || a11yManager?.isEnabled != true) return
+        val seen = nodeParts().joinToString(",") { if (it == Part.RAIL) it.name else label(it, c) }
+        if (seen == nodesSeen) return
+        nodesSeen = seen
+        post { sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) }
+    }
+
+    private fun sendNodeEvent(id: Int, type: Int) {
+        if (a11yManager?.isEnabled != true) return
+        val p = Part.values().getOrNull(id) ?: return
+        val c = content ?: return
+        val host = parent ?: return
+        @Suppress("DEPRECATION")
+        val e = AccessibilityEvent.obtain(type)
+        e.packageName = context.packageName
+        e.className = nodeClass(p)
+        e.contentDescription = label(p, c)
+        e.setSource(this, id)
+        host.requestSendAccessibilityEvent(this, e)
+    }
+
+    private fun nodeClass(p: Part): String = if (p == Part.RAIL || p == Part.VOLUME) SeekBar::class.java.name else Button::class.java.name
+
+    private fun nodeAt(x: Float, y: Float): Part? = nodeParts().firstOrNull { parts[it]?.contains(x, y) == true }
+
+    /** Explore by touch: a finger over a control speaks it. */
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean {
+        val am = a11yManager
+        if (getAccessibilityNodeProvider() != null && am != null && am.isEnabled && am.isTouchExplorationEnabled) {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+                    val p = nodeAt(e.x, e.y)
+                    hover(p?.ordinal ?: NO_NODE)
+                    if (p != null) return true
+                }
+                MotionEvent.ACTION_HOVER_EXIT -> hover(NO_NODE)
+            }
+        }
+        return super.dispatchHoverEvent(e)
+    }
+
+    private fun hover(id: Int) {
+        if (id == hovered) return
+        val before = hovered
+        hovered = id
+        if (id != NO_NODE) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        if (before != NO_NODE) sendNodeEvent(before, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+    }
+
+    private inner class SheetNodes : AccessibilityNodeProvider() {
+        private val host = this@AudioHalo
+        private val bounds = Rect()
+        private val loc = IntArray(2)
+
+        override fun createAccessibilityNodeInfo(id: Int): AccessibilityNodeInfo? {
+            if (id == HOST_VIEW_ID) {
+                @Suppress("DEPRECATION")
+                val info = AccessibilityNodeInfo.obtain(host)
+                host.onInitializeAccessibilityNodeInfo(info)
+                for (p in nodeParts()) info.addChild(host, p.ordinal)
+                return info
+            }
+            val p = Part.values().getOrNull(id)?.takeIf { it in nodeParts() } ?: return null
+            val c = content ?: return null
+            val rc = parts[p] ?: return null
+            @Suppress("DEPRECATION")
+            val info = AccessibilityNodeInfo.obtain(host, id)
+            info.packageName = context.packageName
+            info.className = nodeClass(p)
+            info.setParent(host)
+            info.contentDescription = label(p, c)
+            info.isEnabled = true
+            info.isVisibleToUser = true
+            rc.roundOut(bounds)
+            @Suppress("DEPRECATION")
+            info.setBoundsInParent(bounds)
+            host.getLocationOnScreen(loc)
+            bounds.offset(loc[0], loc[1])
+            info.setBoundsInScreen(bounds)
+            if (a11yFocus == id) {
+                info.isAccessibilityFocused = true
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+            } else {
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
+            }
+            when (p) {
+                Part.RAIL -> {
+                    val pos = (controls?.positionMs() ?: 0L).coerceAtLeast(0L)
+                    val max = c.durationMs / 1000f
+                    val now = (pos / 1000f).coerceIn(0f, max)
+                    info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, max, now)
+                    slider(info, now > 0f, now < max)
+                }
+                Part.VOLUME -> {
+                    val v = volume
+                    val lvl = if (v == null || v.muted) 0f else v.level.coerceIn(0f, 1f) * 100f
+                    info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_PERCENT, 0f, 100f, lvl)
+                    slider(info, lvl > 0f, lvl < 100f)
+                }
+                else -> {
+                    info.isClickable = true
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+                }
+            }
+            return info
+        }
+
+        private fun slider(info: AccessibilityNodeInfo, back: Boolean, forward: Boolean) {
+            info.isScrollable = true
+            if (back) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+            if (forward) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+            if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+        }
+
+        override fun performAction(id: Int, action: Int, arguments: Bundle?): Boolean {
+            if (id == HOST_VIEW_ID) return host.performAccessibilityAction(action, arguments)
+            val p = Part.values().getOrNull(id)?.takeIf { it in nodeParts() } ?: return false
+            val c = content ?: return false
+            lastTouch = now() // TalkBack at work keeps the sheet up, as a touch does
+            val ok = when (action) {
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocus == id) return false
+                    val before = a11yFocus
+                    a11yFocus = id
+                    if (before != NO_NODE) sendNodeEvent(before, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocus != id) return false
+                    a11yFocus = NO_NODE
+                    sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    tick() // the idle wait starts again
+                    return true
+                }
+                AccessibilityNodeInfo.ACTION_CLICK -> p != Part.RAIL && p != Part.VOLUME && run { press(p, c); true }
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {
+                    val sign = if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) 1 else -1
+                    when (p) {
+                        Part.RAIL -> { controls?.seekBy(sign * SKIP_MS); true }
+                        Part.VOLUME -> volume?.let { setLevel((if (it.muted) 0f else it.level) + sign * VOLUME_STEP); true } ?: false
+                        else -> false
+                    }
+                }
+                android.R.id.accessibilityActionSetProgress -> {
+                    val v = arguments?.takeIf { it.containsKey(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE) }
+                        ?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)
+                    when {
+                        v == null -> false
+                        p == Part.RAIL -> { controls?.seekTo((v * 1000f).toLong().coerceIn(0L, c.durationMs)); true }
+                        p == Part.VOLUME -> { setLevel(v / 100f); true }
+                        else -> false
+                    }
+                }
+                else -> false
+            }
+            if (ok) {
+                sendNodeEvent(id, if (action == AccessibilityNodeInfo.ACTION_CLICK) AccessibilityEvent.TYPE_VIEW_CLICKED else AccessibilityEvent.TYPE_VIEW_SCROLLED)
+                invalidate()
+            }
+            return ok
+        }
     }
 
     /**
@@ -916,6 +1195,11 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         const val IDLE_MS = 8_000L
         const val IDLE_PAUSED_MS = 20_000L
         const val SKIP_MS = 10_000L
+        /** How far TalkBack's scroll moves the volume. */
+        const val VOLUME_STEP = 0.1f
+        private const val NO_NODE = Int.MIN_VALUE
+        /** TalkBack's reading order on the sheet. */
+        private val NODE_ORDER = listOf(Part.GRAB, Part.CLOSE, Part.RAIL, Part.PREVIOUS, Part.BACK, Part.PLAY, Part.FORWARD, Part.NEXT, Part.MUTE, Part.VOLUME)
         const val TICK_MS = 250L
         const val FRAME_MS = 16L
 
@@ -929,6 +1213,22 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         const val TO_PAUSE = "To pause it, use"
         const val TO_PLAY = "To play it, use"
         const val LIVE = "Live"
+        // What TalkBack says for the sheet's controls (the video player's words where it has the same control).
+        const val CLOSE_CONTROLS = "Close the controls"
+        const val CLOSE = "Close"
+        const val PLAY = "Play"
+        const val PAUSE = "Pause"
+        const val TRY_AGAIN = "Try again"
+        const val BACK = "Back"
+        const val FORWARD = "Forward"
+        const val SECONDS = "seconds"
+        const val PREVIOUS_TRACK = "Previous track"
+        const val NEXT_TRACK = "Next track"
+        const val POSITION = "Position"
+        const val OF = "of"
+        const val MUTE = "Mute"
+        const val UNMUTE = "Unmute"
+        const val VOLUME = "Volume"
 
         /** "0:42", "12:05", "1:02:09". */
         fun time(ms: Long): String {

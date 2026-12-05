@@ -86,9 +86,10 @@ class HaloLight(context: Context) : FrameLayout(context), EdgeLights.Light {
         set(v) {
             if (v == field) return
             field = v
-            if (state == State.OFF) return
+            // A fade still running from before the light went out would carry on over this one: it stops either way.
             animate().cancel()
             val target = if (v) 0f else 1f
+            if (state == State.OFF) { alpha = target; return }
             if (motion()) animate().alpha(target).setDuration(if (v) YIELD_OUT_MS else YIELD_IN_MS).setInterpolator(dec).start()
             else alpha = target
             schedule()
@@ -151,6 +152,7 @@ class HaloLight(context: Context) : FrameLayout(context), EdgeLights.Light {
 
     private fun ignite(anim: Boolean) {
         visibility = VISIBLE
+        animate().cancel() // a yield's fade from before it went out would overwrite this
         alpha = if (yielded) 0f else 1f
         envelope = 0f
         lastTick = now()

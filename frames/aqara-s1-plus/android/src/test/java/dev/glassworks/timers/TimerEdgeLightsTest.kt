@@ -119,6 +119,16 @@ class TimerEdgeLightsTest {
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
         t.refresh(); idle()
         assertNull(lights.claimOf("timers"))
+
+        // Done still reaches the halo, which keeps off it, though nothing lights the edge.
+        TimerBoard.finished("Pasta")
+        TimerBoard.update(emptyList())
+        t.refresh(); idle()
+        assertNull(lights.claimOf("timers"))
+        assertTrue(lights.timerDone)
+        TimerBoard.dismissFinished()
+        t.refresh(); idle()
+        assertFalse(lights.timerDone)
     }
 
     @Test fun withoutAnEdgeLayerTheLightStaysInTheTimersLayer() {

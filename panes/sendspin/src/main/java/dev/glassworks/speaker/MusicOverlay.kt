@@ -12,9 +12,9 @@ import dev.glassworks.ui.halo.AudioHalo
 /**
  * The music pane's layer over the dashboard: the audio halo (the core's [AudioHalo]) while Sendspin or AirPlay plays and
  * "Show what's playing" is on ([MusicCard] decides when). The bottom edge glows, a peek says what plays on a start or a
- * track change, and the tab pulls up a sheet with what's playing and Close. Touches outside the tab, and outside the
- * open sheet, pass through to the dashboard. On a frame with no touch (the Mirror) there's no tab or sheet: the peek
- * rises by itself.
+ * track change, and the tab pulls up a sheet with what's playing and Close. While the sheet is closed, touches outside
+ * the tab pass through to the dashboard; while it's open, a tap outside it only closes it and doesn't reach the
+ * dashboard. On a frame with no touch (the Mirror) there's no tab or sheet: the peek rises by itself.
  *
  * There's no Play/Pause and no previous or next: neither source can be controlled from the panel yet. The Sendspin
  * player has no controller role, and the AirPlay receiver doesn't speak DACP back to the sender. The sheet says where to
