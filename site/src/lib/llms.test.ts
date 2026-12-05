@@ -22,5 +22,5 @@ it("links a library only to a docs page that exists, and still lists it", () => 
     expect(pages.has(`/docs/libraries/${name}`), name).toBe(true);
   }
   for (const lib of libraries) expect(txt).toContain(`${lib.name}`);
-  expect(txt).toContain("- urlcast (MIT): ");
+  expect(txt).toContain("https://www.glassworks.dev/docs/libraries/urlcast"); // its README is here now
 });
