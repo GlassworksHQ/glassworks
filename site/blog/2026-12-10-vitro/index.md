@@ -146,6 +146,19 @@ Here is where we're taking it from here:
 - **Third-party Vitro cards in Glassworks 1.2.** We're designing a way for HACS card authors to ship native Vitro support right inside their own cards, without needing Android Studio or native tooling ([follow the design](https://github.com/GlassworksHQ/glassworks/issues/940)).
 - **Lighter islands for truly web-only cards.** Because Vitro sits behind Glassworks' [`Engine` contract](https://github.com/GlassworksHQ/glassworks/blob/main/docs/engine-contract.md), we can swap in a lighter island engine down the road for things like `map`, `iframe`, and `energy-*` without touching any native cards.
 
+## Also in Glassworks 1.1
+
+<!-- Confirm the AirPlay audio and Video pane bullets below land on main before publishing 1.1. -->
+
+Vitro is the headline of 1.1, and quite a few other upgrades are shipping alongside it:
+
+- **AirPlay audio in the Music pane:** Stream straight to your wall panel over AirPlay alongside Sendspin, backed by our new standalone MIT `raop` and `synced-audio` libraries.
+- **New Video pane:** Cast video directly to your panel via **DLNA**, **FCast**, **AirPlay 2** (on supported frames), and native **ESPHome** play actions.
+- **Post-quantum hybrid frame updates:** Over-the-air frame bundles are now dual-signed with **Ed25519 + SLH-DSA** so new Kiln installs verify both signatures automatically.
+- **Screen rotation, manual brightness, and thermal status:** Rotate the display live from **Screen → Rotation**, the Manage page, or Home Assistant (no restart needed), dial in fixed brightness right on the panel when auto brightness is off, and track Android thermal throttling from a new **Thermal status** entity.
+- **Radio modes graduated on the S1 Plus:** Zigbee/Thread repeater modes and Zigbee2MQTT (`EZSP 18`) leave experimental status.
+- **Kiln upgrades:** A redesigned 3D device picker with Clarity grades and search, plus a factory-reset option right inside Undo.
+
 ## Give it a spin
 
 You don't need a special wall switch, root access, or even a panel on your desk to try Vitro today:
