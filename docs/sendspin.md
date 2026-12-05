@@ -16,8 +16,8 @@ Your Music Assistant player is completely separate from the ESPHome speaker enti
 
 You can control Sendspin from the panel's settings menu (**Settings → Panes → Sendspin**), from the [Manage page](manage.md), or through Home Assistant:
 
-- **Enable or disable:** Toggle the switch in settings or use `switch.<device>_music_assistant_player_sendspin` in Home Assistant (on by default).
-- **Live status:** Check `sensor.<device>_music_assistant_player_status` in Home Assistant or the Sendspin settings page to see whether the player is paired, playing FLAC or PCM, or waiting for approval.
+- **Enable or disable:** Toggle **Sendspin** on the Music page or use `switch.<device>_sendspin` in Home Assistant (`switch.<device>_music_assistant_player_sendspin` on panels added before AirPlay; on by default). The **Music** switch (`switch.<device>_music`) turns off the whole pane, [AirPlay](airplay.md) included.
+- **Live status:** Check `sensor.<device>_sendspin_status` (`sensor.<device>_music_assistant_player_status` on panels added before AirPlay) in Home Assistant or the Sendspin settings page to see whether the player is paired, playing FLAC or PCM, or waiting for approval.
 - **Volume and group sync:** Sendspin keeps its own volume, mute, and output delay. That volume is Music Assistant's level for this player, shown as **Music volume** on the Sendspin settings page, and it sits under the panel's master volume on the **Sound** page. If your panel sounds slightly ahead of or behind another speaker in a group, adjust **Static delay** on the player's settings page in Music Assistant.
 
 *(Advanced overrides—such as setting a custom server address, disabling FLAC, or enabling guest mode—are also available via `adb` extras in the [Technical reference](#protocol-what-is-implemented-with-sources) below.)*
@@ -42,7 +42,9 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 
 | Extra | Purpose | Default |
 |---|---|---|
-| `--ez sendspin_enabled <true\|false>` | Enable or disable the Sendspin player | `true` |
+| `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
+| `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
+| `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |
@@ -90,12 +92,12 @@ On every ESPHome connection, Home Assistant reads `DeviceCapabilitiesResponse.se
 - **Negotiation & headers:** Lists 48 kHz 16-bit stereo FLAC ahead of PCM so Music Assistant selects FLAC automatically. Accepts the standard 42-byte Base64 `codec_header` (`fLaC` + 34-byte STREAMINFO) or bare STREAMINFO and validates parameters against `stream/start`.
 - **Decoding:** Uses Android's MediaCodec `audio/flac` decoder (`c2.android.flac.decoder` on the S1 Plus) in synchronous mode, splitting incoming chunks into individual validated FLAC frames (`FlacFrames.split`) so every input buffer decodes 1:1 with exact server timestamps preserved into the PCM jitter buffer.
 - **Format transitions & clearing:** Mid-stream `stream/start` format switches drain queued decoder frames smoothly without restarting `AudioTrack`. `stream/clear` drops in-flight frames by tag without flushing C2's STREAMINFO state; `stream/end` releases the codec cleanly.
-- **Automatic PCM fallback:** Corrupt frames or decoder stalls (> 1.5 s) recycle the decoder cleanly. Three errors within 60 seconds—or a missing/unopenable FLAC decoder—disable FLAC for the current run, reconnect with PCM-only capabilities, and report the reason on `sensor.<device>_music_assistant_player_status`.
+- **Automatic PCM fallback:** Corrupt frames or decoder stalls (> 1.5 s) recycle the decoder cleanly. Three errors within 60 seconds—or a missing/unopenable FLAC decoder—disable FLAC for the current run, reconnect with PCM-only capabilities, and report the reason on the Sendspin status sensor.
 
 ### Audio and scheduling
 
 - **Output pipeline:** Decodes incoming chunks (`[4][timestamp i64][send_ahead u32][audio]`) on a dedicated `ss-decode` thread into a timestamp-ordered jitter buffer, dropping chunks that arrive past their playback deadline.
-- **Drift & sync correction:** `PlaybackScheduler` writes 10 ms blocks to `AudioTrack` (`USAGE_MEDIA`, 100 ms buffer, `URGENT_AUDIO` priority), comparing target presentation time (`compute_client_time(ts) - output_delay_ms`) against `AudioTrack.getTimestamp()`. Offsets > 3 ms perform a one-shot snap; smaller errors apply soft correction (±1 frame per 10 ms block, ≤ 0.21% speed, ±150 µs dead band).
+- **Drift & sync correction:** `PlaybackScheduler` (from the [`synced-audio`](../libs/synced-audio/README.md) library) writes 10 ms blocks to `AudioTrack` (`USAGE_MEDIA`, 100 ms buffer, `URGENT_AUDIO` priority), comparing target presentation time (`compute_client_time(ts) - output_delay_ms`) against `AudioTrack.getTimestamp()`. Offsets > 3 ms perform a one-shot snap; smaller errors apply soft correction (±1 frame per 10 ms block, ≤ 0.21% speed, ±150 µs dead band).
 - **Commands & delay:** Supports `volume` (perceptual `(volume/100)^1.5` curve), `mute`, and `set_output_delay` (0–5000 ms, matching Music Assistant's per-player *static delay*).
 - **Voice coexistence:** During Assist wake/listening/speaking and `media_player.<device>_speaker` announcements, Sendspin mutes locally while keeping the clock and stream running so it rejoins your speaker group in exact sync afterward.
 
@@ -123,7 +125,7 @@ python3.12 -m venv /tmp/sendspin-venv && /tmp/sendspin-venv/bin/pip install 'aio
 SENDSPIN_PYTHON=/tmp/sendspin-venv/bin/python ./gradlew :sendspin:testDebugUnitTest :pane-sendspin:testDebugUnitTest
 ```
 
-The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsMessagesTest`), Kalman clock filtering (`TimeFilterTest`), virtual-clock audio scheduling (`PlaybackSchedulerTest`), FLAC frame splitting and decoding (`FlacTest`, `AudioPipelineTest`), end-to-end strict compliance against a real `aiosendspin` server (`SendspinServerTest`), and ESPHome pairing token hand-off (`EspHomeApiTest`).
+The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsMessagesTest`), Kalman clock filtering (`TimeFilterTest`), virtual-clock audio scheduling (`PlaybackSchedulerTest`, in `synced-audio`), FLAC frame splitting and decoding (`FlacTest`, `AudioPipelineTest`), end-to-end strict compliance against a real `aiosendspin` server (`SendspinServerTest`), and ESPHome pairing token hand-off (`EspHomeApiTest`).
 
 ## Security
 

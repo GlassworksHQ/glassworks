@@ -139,14 +139,14 @@ internal fun VitroView.makeCard(
     layout: String?,
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
 ): View {
+    // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
+    // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
     val themedCtx = if (card.theme != null && card.theme != parentCtx.theme.name) {
         val overrideTheme = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
-        contextFactory?.invoke(overrideTheme)?.let { themed ->
-            // The card's theme sets the body font for the text inside it only if it sets one; a theme of colors
-            // only keeps the font in force outside the card.
-            themed.withFontFamily(VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context))
-                .also { it.viewType = parentCtx.viewType }
-        } ?: parentCtx
+        // The card's theme sets the body font for the text inside it only if it sets one; a theme of colors only keeps
+        // the font in force outside the card.
+        val family = VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context)
+        VitroCardContext(parentCtx.session, parentCtx.scope.withTheme(overrideTheme).withFontFamily(family))
     } else {
         parentCtx
     }
@@ -156,26 +156,26 @@ internal fun VitroView.makeCard(
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
     val stackMod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), if (outerVars.isEmpty()) themedCtx.theme.vars else themedCtx.theme.vars + outerVars)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
-    val ctx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
-    val outerCtxVars = ctx.cardVars
+    val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     val scope = if (stackMod.customProperties.isEmpty()) outerVars else outerVars + stackMod.customProperties
+    // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
+    // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
+    val ctx = if (fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+        fontCtx
+    } else {
+        VitroCardContext(fontCtx.session, fontCtx.scope.forChild(scope, layout))
+    }
     // Children built later (a refresh, a filter that changes) re-enter this card's scope.
     val childBuilder: CardBuilder = { child ->
         val savedVars = inheritedCardVars
-        val savedCtxVars = ctx.cardVars
         inheritedCardVars = scope
-        ctx.cardVars = scope
         try {
             wrapVisibility(child, buildCard(child, ctx, false), ctx)
         } finally {
             inheritedCardVars = savedVars
-            ctx.cardVars = savedCtxVars
         }
     }
-    val outerLayout = ctx.cardLayout
     inheritedCardVars = scope
-    ctx.cardVars = scope
-    ctx.cardLayout = layout
     try {
         return buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
     } catch (e: Exception) {
@@ -184,8 +184,6 @@ internal fun VitroView.makeCard(
         return errorCard(card, parentCtx)
     } finally {
         inheritedCardVars = outerVars
-        ctx.cardVars = outerCtxVars
-        ctx.cardLayout = outerLayout
     }
 }
 

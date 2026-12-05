@@ -11,6 +11,12 @@ is the release notes, and its first line is what Home Assistant's Frame update c
 
 ## [Unreleased]
 
+### Changed
+- **Kiln installs Lemon Glass Panes' newest Mirror image.** Glass Panes is now called Lemon Glass Panes, and Kiln uses
+  the new name. Both Mirror options in Kiln now use its lemon glass panes 2AO v1.0.1226 release in place of image 3,
+  and Kiln names that release on each option and on its download screen, so you can see which image goes on. As before, Kiln lets in only your browser over USB and leaves out the image's own
+  app when it installs Glassworks. Takes a fresh flash with Kiln.
+
 ## [1.0.0] - 2026-12-01
 
 **The first lululemon Mirror frame release: Glassworks built into Glass Panes image 3 for silent updates, with true-black screen sleep.**

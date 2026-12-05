@@ -118,6 +118,8 @@ export interface FrameDesign {
   boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
   abis?: Abi[];
+  /** the engines its app carries, one `default` (frames/README.md#engines); Clarity grades each in its own folder */
+  engines?: FrameEngine[];
   /** the device can sit on a dock (the Pixel Tablet): the app gives Home Assistant its Docked sensor from the start (docs/esphome.md#docked) */
   dock?: boolean;
   /**
@@ -187,6 +189,62 @@ export function testedProblems(f: Pick<FrameDesign, 'kind' | 'tested'>): string[
   if (o.by !== 'glassworks' && o.by !== 'community') out.push('tested.by: should be glassworks or community');
   if (!isText(o.os)) out.push('tested.os: should be stock, or the custom OS it ran by name, e.g. LineageOS');
   if (o.report !== undefined && !isHttps(o.report)) out.push('tested.report: should be an https link to the report');
+  return out;
+}
+
+/**
+ * The engines a Glassworks app draws a dashboard with (frames/README.md#engines): `web`, Home Assistant's own frontend
+ * in GeckoView, and `vitro`, the native renderer. Clarity measures each on its own (docs/perf.md "Published results":
+ * frames/<id>/clarity/<engine>/), so a frame says which it has.
+ */
+export const ENGINE_IDS = ['web', 'vitro'] as const;
+export type EngineId = (typeof ENGINE_IDS)[number];
+/** How far along an engine is on the frame: `stable` (left out), or `labs`, behind Settings → Labs. */
+export const ENGINE_MATURITIES = ['stable', 'labs'] as const;
+export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
+
+/**
+ * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
+ * `maturity`: `labs` for one behind Settings → Labs; left out, stable. `published: false` keeps its Clarity grade off
+ * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
+ */
+export interface FrameEngine {
+  id: EngineId;
+  default?: true;
+  maturity?: EngineMaturity;
+  published?: boolean;
+}
+
+/** Whether glassworks.dev may show this engine's Clarity grade for the frame: only when its entry doesn't say `published: false`. */
+export const enginePublished = (f: Pick<FrameDesign, 'engines'>, id: EngineId) => {
+  const e = f.engines?.find((x) => x.id === id);
+  return e !== undefined && e.published !== false;
+};
+
+/**
+ * What's wrong with a frame's `engines`, one line per problem; empty when it's fine. Every frame lists the engines its
+ * app carries, each once, exactly one of them its `default`, which is stable and published (it is the frame's grade).
+ */
+export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
+  const list = f.engines as unknown;
+  if (!Array.isArray(list) || list.length === 0) return ['engines: list the engines its app carries, e.g. [{ "id": "web", "default": true }]'];
+  const out: string[] = [];
+  const seen = new Set<unknown>();
+  list.forEach((e: unknown, i) => {
+    const at = `engines[${i}]`;
+    if (e === null || typeof e !== 'object' || Array.isArray(e)) { out.push(`${at}: should be { "id", "default"?, "maturity"?, "published"? }`); return; }
+    const o = e as Record<string, unknown>;
+    for (const k of Object.keys(o)) if (!['id', 'default', 'maturity', 'published'].includes(k)) out.push(`${at}.${k}: not an engine field`);
+    if (!(ENGINE_IDS as readonly unknown[]).includes(o.id)) out.push(`${at}.id: should be one of ${ENGINE_IDS.join(', ')}`);
+    else if (seen.has(o.id)) out.push(`${at}.id: ${String(o.id)} is listed twice`);
+    seen.add(o.id);
+    if (o.default !== undefined && o.default !== true) out.push(`${at}.default: true, or left out`);
+    if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be labs, or left out for stable`);
+    if (o.published !== undefined && typeof o.published !== 'boolean') out.push(`${at}.published: should be false, or left out`);
+    if (o.default === true && (o.maturity === 'labs' || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
+  });
+  const defaults = list.filter((e) => (e as { default?: unknown } | null)?.default === true).length;
+  if (defaults !== 1) out.push(`engines: exactly one is the default, not ${defaults}`);
   return out;
 }
 
@@ -304,7 +362,7 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 /** Every field a frame.json may have. A `Record` over FrameDesign's keys, so the compiler fails when the two differ. */
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
-  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, app: true, specs: true, panes: true,
+  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
   provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, facts: true, run: true, tested: true, release: true,
 };
 
@@ -316,7 +374,7 @@ export function keyProblems(f: object): string[] {
   return Object.keys(f).filter((k) => !Object.hasOwn(FIELDS, k)).map((k) => `${k}: not a frame.json field (frames/README.md#designframejson)`);
 }
 
-/** The card's credit line, from the first credit marked `card`: "Built on Glass Panes by git-nimrod". */
+/** The card's credit line, from the first credit marked `card`: "Built on Lemon Glass Panes by git-nimrod". */
 export function cardCredit(f: Pick<FrameDesign, 'credits'>): string | undefined {
   const c = f.credits?.find((x) => x.card);
   return c && `Built on ${c.project.name} by ${c.who.name}`;

@@ -7,9 +7,14 @@ function vitroOverflowEnd(mount, direction) {
   const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
   return over > 0 ? Math.ceil(over) : 0;
 }
+// The card is held at a fixed width (vitroPinMount) until the panel says how far its view reaches (vitroOverflowGiven).
+let vitroMountPinned = false;
 function vitroPinMount(mount) {
   const w = mount.getBoundingClientRect().width || 0;
-  if (w > 0) mount.style.width = w + 'px';
+  if (w > 0) {
+    mount.style.width = w + 'px';
+    vitroMountPinned = true;
+  }
 }
 let vitroMountEnd = 0;
 let vitroMountTrim = 0;
@@ -18,6 +23,7 @@ function vitroMountWidth(mount) {
   mount.style.width = less > 0 ? 'calc(100% - ' + less + 'px)' : '';
 }
 function vitroOverflowGiven(mount, end) {
+  vitroMountPinned = false;
   const e = Number(end);
   vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
   vitroMountWidth(mount);

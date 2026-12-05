@@ -487,7 +487,7 @@ internal object EntityRowControls {
             runCatching {
                 PopupMenu(ctx.context, field).apply {
                     opts.forEachIndexed { i, o -> menu.add(0, i, i, label(s, o)) }
-                    setOnMenuItemClickListener { item -> choose(ctx, row.entity, opts[item.itemId]); true }
+                    setOnMenuItemClickListener { item -> choose(ctx, row.entity, opts[item.itemId], showAtOnce = s.domain == "select"); true }
                 }.show()
             }
         }
@@ -506,12 +506,20 @@ internal object EntityRowControls {
         })
     }
 
-    /** HA's `_selectedChanged`: an option other than the current one, and among the options, is sent. */
-    internal fun choose(ctx: VitroCardContext, entityId: String, option: String) {
+    /**
+     * HA's `_selectedChanged`: an option other than the current one, and among the options, is sent. [showAtOnce]: the
+     * field shows the picked option before HA's state brings it, as hui-select-entity-row.ts does (its
+     * `_selectedEntityRow`, dropped two seconds after a call that changed nothing; Vitro goes back as soon as HA turns
+     * the call down). Elsewhere HA's field shows the entity's state, and 2026.12's `ha-select` and
+     * `ha-control-select-menu` don't keep a pick of their own, so the field waits: hui-input-select-entity-row.ts,
+     * state-card-select.ts and state-card-input_select.ts (More Info's rows).
+     */
+    internal fun choose(ctx: VitroCardContext, entityId: String, option: String, showAtOnce: Boolean = false) {
         val s = ctx.store[entityId] ?: return
         val opts = (s.attributes["options"] as? List<*>)?.map { it?.toString() }.orEmpty()
         if (option == s.state || option !in opts) return
-        ctx.callService(entityId.substringBefore('.'), "select_option", JSONObject().put("entity_id", entityId).put("option", option), null)
+        ctx.callOptimistic(s.copy(state = option).takeIf { showAtOnce }, entityId.substringBefore('.'), "select_option",
+            JSONObject().put("entity_id", entityId).put("option", option))
     }
 
     @SuppressLint("ViewConstructor")

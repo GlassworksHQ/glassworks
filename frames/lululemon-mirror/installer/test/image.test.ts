@@ -1,4 +1,4 @@
-// The image patcher on make_ext4fs-style images (as the Glass Panes system.img is), judged by
+// The image patcher on make_ext4fs-style images (as the Lemon Glass Panes system.img is), judged by
 // e2fsprogs. With GW_MIRROR_SYSTEM_IMG=<path to the real system.img> it also patches the real image
 // (sparse in, sparse out, then "flashed" onto junk) and checks it the same way, with a fake APK, or with
 // GW_MIRROR_APK=<a real legacy arm64 APK> that one, so the image's room for the real app is checked too. That file is the
@@ -233,7 +233,7 @@ describe.skipIf(!haveTools)('the Mirror\'s images, judged by e2fsprogs', () => {
     expect(debugfs(img, 'ls /app')).not.toContain('Stk');
     expect(debugfs(img, 'ls /priv-app')).not.toContain('Dialer');
     expect(debugfs(img, 'ls /priv-app')).toContain('TeleService');
-    // the image lets in this key without asking, not the Glass Panes project key; the jar keeps its owner, mode and label
+    // the image lets in this key without asking, not the Lemon Glass Panes project key; the jar keeps its owner, mode and label
     const services = debugfsCat(img, '/framework/services.jar');
     const dex = Buffer.from((await zipEntry(new Uint8Array(services), 'classes.dex'))!).toString('latin1');
     expect(dex).toContain(adbFingerprint(KEY));
@@ -284,7 +284,7 @@ describe.skipIf(!haveTools)('the Mirror\'s images, judged by e2fsprogs', () => {
     mke2fs(img, 32, MAKE_EXT4FS, systemTree('Android/other/other:6.0.1/X/1:user/release-keys'));
     const disk = await load(img);
     const before = hex(new Sha256().update(await disk.read(0, disk.blocks)).digest());
-    await expect(patchSystem(await Ext4.open(disk), { adbKey: KEY, apk: APK })).rejects.toThrow(/isn't the Glass Panes Mirror image.*Nothing was changed/);
+    await expect(patchSystem(await Ext4.open(disk), { adbKey: KEY, apk: APK })).rejects.toThrow(/isn't the Lemon Glass Panes Mirror image.*Nothing was changed/);
     const img2 = join(dir, 'right.img');
     mke2fs(img2, 32, MAKE_EXT4FS, systemTree());
     const disk2 = await load(img2);
@@ -459,7 +459,7 @@ const fileStore = (fd: number): Store => ({
   async write(o, d) { writeSync(fd, d, 0, d.length, o); },
 });
 
-describe.skipIf(!REAL || !haveTools || !existsSync(REAL ?? ''))('the real Glass Panes system.img (GW_MIRROR_SYSTEM_IMG, GW_MIRROR_APK)', () => {
+describe.skipIf(!REAL || !haveTools || !existsSync(REAL ?? ''))('the real Lemon Glass Panes system.img (GW_MIRROR_SYSTEM_IMG, GW_MIRROR_APK)', () => {
   it('checks its hash, patches it, and the flashed result has no e2fsck finding the original hasn\'t', async () => {
     const dir = scratch();
     try {

@@ -20,8 +20,8 @@ import org.json.JSONObject
 /**
  * What every card on a page shares, whatever view, theme or font it is built in: the Home Assistant it talks to
  * ([haBase], [store], the sign-in), the calls and subscriptions on its connection, the page's navigation, and the
- * island host. Meant to be one per page and Home Assistant origin (today the engine still makes one per context it
- * builds, until it holds a session per page); a card reaches it through [VitroCardContext.session].
+ * island host. The engine holds one per page and Home Assistant origin ([VitroView.session]), made when the page's
+ * origin changes and dropped with the page; a card reaches it through [VitroCardContext.session].
  *
  * The hooks a view build closes over ([watchAllEntities], [needsFrontend], [islandCardSize], [islandFailed]) take the
  * [ViewBuildTag] of the view the card was built for, so one session serves every view.
