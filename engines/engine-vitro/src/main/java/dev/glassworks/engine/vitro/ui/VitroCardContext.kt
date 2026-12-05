@@ -45,8 +45,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /**
      * Today's parameter list: a [VitroSession] and a [CardScope] made from it. The per-view hooks given here are
      * already bound to their view, so the session's ignore the [ViewBuildTag]. Each parameter is documented on
-     * [VitroSession] (or [CardScope]). Superseded by `VitroCardContext(session, scope)`: the engine moves to one
-     * session per page in the next step, and this constructor is deprecated once its callers have moved.
+     * [VitroSession] (or [CardScope]). Superseded by `VitroCardContext(session, scope)`, which the engine uses (one
+     * session per page); this constructor is deprecated once the tests that still call it have moved.
      */
     constructor(
         context: Context,
@@ -155,15 +155,15 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val dp: Float get() = scope.dp
     /** The dashboard's resources when the card's view was built ([ViewBuildTag.resources]). */
     val resources: List<LovelaceResource> get() = scope.build.resources
-    /** [CardScope.cardVars]: set in place around each card's construction. */
+    /** [CardScope.cardVars]: the custom properties in force for this card. Settable for tests only. */
     var cardVars: Map<String, String>
         get() = scope.cardVars
         set(value) { scope.cardVars = value }
-    /** [CardScope.cardLayout]: set in place around each card's construction. */
+    /** [CardScope.cardLayout]: HA's `layout` for this card. Settable for tests only. */
     var cardLayout: String?
         get() = scope.cardLayout
         set(value) { scope.cardLayout = value }
-    /** [CardScope.viewType]: set once per view build. */
+    /** [CardScope.viewType]: the type of the card's view. Settable for tests only. */
     var viewType: String?
         get() = scope.viewType
         set(value) { scope.viewType = value }
