@@ -230,8 +230,30 @@ Only PTP needs a strict clean room, and only because its obvious reference, nqpt
    Its `flags` (`0x244`) also set bit 9, OneTimePairingRequired. We didn't try pairing: on a TV
    that may put a code on screen.
 
-That was four `/fp-setup` requests, two `/pair-setup` M1s and one `GET /info` in all. Nothing
-was paired or stored on any device.
+7. **This Mac again, open to anyone on the network** (2026-12-05, verified). The maintainer set
+   AirPlay Receiver's "Allow AirPlay for" to "Anyone on the Same Network" with no password, and
+   set it back afterwards. The status flags dropped bit 9 (`flags=0x4`), and `features` still sets
+   bit 14 (`0x4A7FCFD5,0x38174FDE`, macOS 27.2, `srcvers` 1005.13.1). Two fixes in our recorder came
+   first: message 1 now ends in `0xBB`, as the protocol write-ups give it (we had `0x0B`), and
+   pyatv 0.18's SRP needs `srptools` 1.0.1 (2.0 breaks `SRPClientSession`).
+   ```
+   loopback, no pairing:        msg1 mode 0: RTSP/1.0 403 Forbidden len=0
+   loopback, transient pairing: pair-setup M1: 200 OK, M3: 200 OK (M4 keys 4, 6)
+                                msg1 mode 0: RTSP/1.0 403 Forbidden len=0
+   LAN address, both ways:      the same
+   ```
+   So **transient pairing (PIN 3939, M1–M4) works against a real Apple receiver** with pyatv's
+   client, and macOS still refuses `/fp-setup`, paired or not, although it advertises bit 14. We
+   stopped there, after six attempts.
+
+That was ten `/fp-setup` requests, four transient pair-setups, two `/pair-setup` M1s and one
+`GET /info` in all. Nothing was stored on any device: transient pairing keeps no keys.
+
+**What this leaves.** No Apple receiver on this network answers `/fp-setup`, so we can't record our
+own replies here. The proof of concept's side build without bit 14 now matters most: if iPhones
+accept a receiver that does transient pairing and doesn't advertise FairPlay, no replies are
+needed at all. If they don't, the choice is between an Apple TV or HomePod to record from, or the
+published bytes as protocol data (option a).
 
 ## Result
 
