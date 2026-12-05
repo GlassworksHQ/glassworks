@@ -3,10 +3,10 @@ package dev.glassworks.speaker
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * What the music pane plays now, for its Now playing card ([MusicOverlay]): which source, the track, its cover and
+ * What the music pane plays now, for its audio halo ([MusicOverlay]): which source, the track, its cover and
  * where it is. Each field the source didn't send is null.
  *
- * @property playing The source sends audio now. A paused or stopped one keeps its track for a few seconds of card.
+ * @property playing The source sends audio now. A paused or stopped one keeps its track for a few seconds of halo.
  * @property positionMs Where the track was at [atMs] (`System.nanoTime` in ms), moving at [speed]; -1 when unknown.
  * @property durationMs The track's length, or 0 when unknown or endless.
  */
@@ -22,10 +22,10 @@ data class MusicNow(
     val speed: Float = 1f,
     val atMs: Long = 0,
 ) {
-    /** Where the music comes from; [label] is what the card says when the track has no name. */
+    /** Where the music comes from; [label] is what the halo says when the track has no name. */
     enum class Source(val label: String) { SENDSPIN("Music Assistant"), AIRPLAY("AirPlay") }
 
-    /** Which track this is: Close hides the card until it changes. Null while nothing has the speaker. */
+    /** Which track this is: a new one peeks, and Close hides the halo until it changes. Null while nothing has the speaker. */
     val key: String? get() = source?.let { "$it|$title|$artist|$album" }
 
     /** The position at [t] (`System.nanoTime` in ms), within the track; -1 when unknown. */
@@ -53,14 +53,17 @@ sealed class Cover {
 }
 
 /**
- * Where the music pane and its card over the dashboard meet, one per process. The running pane [attach]es what it
- * plays; the card asks for it with [now] when told something [changed], and on its own while something plays (the
+ * Where the music pane and its halo over the dashboard meet, one per process. The running pane [attach]es what it
+ * plays; the halo asks for it with [now] when told something [changed], and on its own while something plays (the
  * position moves, and Music Assistant's next track takes effect at its time). Thread-safe; listeners run on the
  * thread that calls [changed].
  */
 class MusicHub {
     @Volatile private var source: (() -> MusicNow)? = null
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** How loud [MusicNow.Source] plays now, 0 to 1, or null when it doesn't say: the halo breathes with it. */
+    @Volatile var level: (MusicNow.Source) -> Float? = { null }
 
     fun attach(s: () -> MusicNow) { source = s; changed() }
 
@@ -75,6 +78,6 @@ class MusicHub {
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
-    /** Something the card shows may have changed: the sources, the track, the card's setting. */
+    /** Something the halo shows may have changed: the sources, the track, the setting. */
     fun changed() { for (l in listeners) runCatching { l() } }
 }

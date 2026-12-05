@@ -29,6 +29,11 @@ import dev.glassworks.timers.EdgePillView
 import dev.glassworks.timers.RingView
 import dev.glassworks.timers.TimerDoneView
 import dev.glassworks.timers.TimerEdgeGlow
+import dev.glassworks.edge.EdgeClaim
+import dev.glassworks.edge.EdgeLights
+import dev.glassworks.edge.Rank
+import dev.glassworks.edge.Side
+import dev.glassworks.edge.Stretch
 import dev.glassworks.timers.TimerLook
 import dev.glassworks.timers.TimerTexts
 import dev.glassworks.ui.Inter
@@ -85,6 +90,27 @@ class TimerOverlay(
      */
     var onDockBounds: ((RectF?) -> Unit)? = null
 
+    /**
+     * The shared edge layer (the edge-light rules, rule 3). Once set, the timers' light moves into it, at 11 dp under the
+     * pills, and says what it claims there: the docked edge for the countdown, the whole perimeter for the last 10 s
+     * and for Done. The layer then says when the light yields (to Spark), and the dock bounds go to it too, for the
+     * audio halo. Without one (a test), the light stays in this layer and yields to Spark through [voiceShowing].
+     */
+    var edgeLights: EdgeLights? = null
+        set(v) {
+            if (v === field) return
+            field?.done(false)
+            field?.remove(EDGE_OWNER)
+            field = v
+            if (v != null) {
+                v.add(EDGE_OWNER, edgeGlowView)
+                v.dockBounds = lastPublishedBounds
+                claimEdge()
+            } else if (edgeGlowView.parent == null) {
+                addView(edgeGlowView, LayoutParams(-1, -1))
+            }
+        }
+
     private var pick: Themes.Pick? = null
     private var edgeGlow: Boolean = true
     private var look = TimerLook.DEFAULT
@@ -122,9 +148,10 @@ class TimerOverlay(
         done.onDismissed = { refresh() }
     }
 
-    /** Draws [edgeGlowView] (last child) underneath [guide], [dock], [chip], [peek], and [done]. */
-    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int = when (drawingPosition) {
-        0 -> childCount - 1
+    /** Draws [edgeGlowView] (last child) underneath [guide], [dock], [chip], [peek], and [done], while it's here. */
+    override fun getChildDrawingOrder(childCount: Int, drawingPosition: Int): Int = when {
+        edgeGlowView.parent !== this -> drawingPosition
+        drawingPosition == 0 -> childCount - 1
         else -> drawingPosition - 1
     }
 
@@ -182,7 +209,7 @@ class TimerOverlay(
     fun voiceShowing(showing: Boolean) {
         if (showing == voice) return
         voice = showing
-        edgeGlowView.yielded = showing
+        if (edgeLights == null) edgeGlowView.yielded = showing // else the edge layer says, from the same signal
         if (!showing && waiting.isNotEmpty()) {
             val ids = waiting.toSet()
             waiting.clear()
@@ -218,6 +245,26 @@ class TimerOverlay(
     // ---------------------------------------------------------------- edge light
 
     private fun syncEdgeGlow(timers: List<TimerBoard.Shown>, now: Long) {
+        syncEdgeLight(timers, now)
+        claimEdge()
+    }
+
+    /**
+     * Tells the edge layer what the timers' light claims now ([TimerEdgeGlow.mode]); Orb mode claims nothing. Whether
+     * Done shows goes there either way: the halo keeps off it in both looks.
+     */
+    private fun claimEdge() {
+        val l = edgeLights ?: return
+        l.done(done.showing)
+        l.claim(EDGE_OWNER, when (edgeGlowView.mode) {
+            TimerEdgeGlow.Mode.OFF -> null
+            TimerEdgeGlow.Mode.DONE -> EdgeClaim(Rank.TIMER_DONE, Stretch.PERIMETER)
+            TimerEdgeGlow.Mode.HOT -> EdgeClaim(Rank.TIMER_HOT, Stretch.PERIMETER)
+            TimerEdgeGlow.Mode.BEAM -> EdgeClaim(Rank.TIMER, Stretch(beamSide(anchor)))
+        })
+    }
+
+    private fun syncEdgeLight(timers: List<TimerBoard.Shown>, now: Long) {
         if (!edgeGlow) {
             edgeGlowView.update(TimerEdgeGlow.Mode.OFF, anchor, 0f, paused = false)
             return
@@ -447,7 +494,8 @@ class TimerOverlay(
     }
 
     private fun publishDockBounds() {
-        val cb = onDockBounds ?: return
+        val cb = onDockBounds
+        if (cb == null && edgeLights == null) return
         val next: RectF? = when {
             done.showing -> null
             mode == DockState.Mode.EXPANDED && dock.bodyW > 0f && dock.bodyH > 0f ->
@@ -458,7 +506,8 @@ class TimerOverlay(
         }
         if (next != lastPublishedBounds) {
             lastPublishedBounds = next?.let { RectF(it) }
-            cb(next)
+            edgeLights?.dockBounds = next
+            cb?.invoke(next)
         }
     }
 
@@ -968,5 +1017,15 @@ class TimerOverlay(
         const val ORB_Y_DP = 162f
         const val ARRIVE_MS = 700L
         const val CHIP_MS = 4_000L
+        /** The timers' light in the shared edge layer. */
+        const val EDGE_OWNER = "timers"
+
+        /** The edge the beam lights at [a] (edge-light rules, rule 4), as the edge layer names it. */
+        fun beamSide(a: Anchor): Side = when (a.beamEdge) {
+            Edge.TOP -> Side.TOP
+            Edge.BOTTOM -> Side.BOTTOM
+            Edge.LEFT -> Side.LEFT
+            Edge.RIGHT -> Side.RIGHT
+        }
     }
 }

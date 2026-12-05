@@ -1,5 +1,7 @@
 package dev.glassworks.speaker
 
+import dev.glassworks.audio.Loudness
+import dev.glassworks.syncedaudio.AudioTrackSink
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -21,7 +23,8 @@ import java.util.concurrent.Executors
  * The newest source has the speaker: while both play, the one that started last is heard, and the other goes quiet
  * locally and keeps its timeline, as both do for voice ([arbitrate]).
  *
- * While it runs, [hub] has what plays, for the Now playing card ([MusicOverlay]) when its setting is on.
+ * While it runs, [hub] has what plays, for the audio halo ([MusicOverlay]) when "Show what's playing" is on, and how
+ * loud AirPlay plays, for the halo's breathing.
  */
 class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: MusicHub = MusicHub()) : Pane {
     override val id = "sendspin"
@@ -39,7 +42,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     /** Who holds the speaker now ([PanelEvent.SpeakerClaimed.owner]); [claimed] while any does. Under `speaker`. */
     private val claims = HashSet<String>()
     private val arbiter = SpeakerArbiter()
-    /** What the card showed last while something played, so it can linger after both stop. Under `speaker`. */
+    /** What the halo showed last while something played, so it can linger after both stop. Under `speaker`. */
     private val lastPlayed = LastPlayed()
 
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
@@ -52,13 +55,23 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         prefs, haBase, { ctx.publishStates(); arbitrate() },
     )
 
+    /** How loud AirPlay plays: its output feeds it, the halo reads it. */
+    private val airplayLoudness = Loudness()
+
     /** The AirPlay receiver (libs/raop), under the panel's name in the AirPlay menu. Public for tests. */
     val airplay: AirPlaySpeaker = AirPlaySpeaker(
         ctx.context, { ctx.device.friendlyName }, prefs::airplayId,
         onPlaying = { arbitrate() },
         onChanged = ctx.publishStates,
         onNowPlaying = hub::changed,
+        newSink = { MeteredSink(AudioTrackSink(), airplayLoudness) },
     )
+
+    init {
+        // Sendspin's output is inside the library, which doesn't say how loud it plays yet: its halo breathes on the
+        // slow cycle meanwhile.
+        hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else null }
+    }
 
     /** What the settings page ([SendspinDefinition]) shows and sets: the player's, or a still one in the mock-ups. */
     var view: MusicView = object : MusicView {
@@ -117,7 +130,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         reconcile()
     }
 
-    /** The Now playing card's switch: saved, and the card follows at once. */
+    /** "Show what's playing": saved, and the halo follows at once. */
     fun setCard(on: Boolean) {
         prefs.card = on
         hub.changed()
@@ -175,8 +188,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     }
 
     /**
-     * What plays now, for the card: the source that has the speaker (the newer while both play), else what played last,
-     * so the card can linger a few seconds after it stops. Any thread; reads only what the sources hold.
+     * What plays now, for the halo: the source that has the speaker (the newer while both play), else what played last,
+     * so the halo can linger a few seconds after it stops. Any thread; reads only what the sources hold.
      */
     private val nowPlaying: () -> MusicNow = {
         val sendspin = prefs.sendspin && player.status.phase == SendspinPlayer.Phase.PLAYING
@@ -252,7 +265,7 @@ internal class SpeakerArbiter {
     }
 }
 
-/** What Music Assistant plays, as the card shows it. */
+/** What Music Assistant plays, as the halo shows it. */
 internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
     val p = t?.progress
     return MusicNow(
@@ -262,14 +275,14 @@ internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
 }
 
 /**
- * What played last, for the card's few seconds after the music stops: the track as it was, not playing. A stopped
+ * What played last, for the halo's few seconds after the music stops: the track as it was, not playing. A stopped
  * source has often let go of it already (an AirPlay sender's teardown clears the title and cover), and a different
- * track would also reopen a card someone closed. Not thread-safe: the pane calls it under its lock.
+ * track would also bring back a halo someone closed. Not thread-safe: the pane calls it under its lock.
  */
 internal class LastPlayed {
     private var last: MusicNow? = null
 
-    /** What the card shows: [playing] while something plays, else the last track it played, stopped. */
+    /** What the halo shows: [playing] while something plays, else the last track it played, stopped. */
     fun next(playing: MusicNow?): MusicNow {
         if (playing != null) { last = playing; return playing }
         return last?.copy(playing = false) ?: MusicNow()
@@ -279,7 +292,7 @@ internal class LastPlayed {
 }
 
 /**
- * What an AirPlay sender plays, as the card shows it. The sender says where the track is when it starts or seeks, and
+ * What an AirPlay sender plays, as the halo shows it. The sender says where the track is when it starts or seeks, and
  * nothing when it pauses: the speaker stops the position while no audio comes and moves it on from there when it
  * does ([AirPlaySpeaker.Progress]).
  */
@@ -308,7 +321,7 @@ interface MusicView {
     fun setSendspin(on: Boolean)
     fun setAirplay(on: Boolean)
 
-    /** The Now playing card's setting ([SendspinPrefs.card]). */
+    /** "Show what's playing" ([SendspinPrefs.card]). */
     val cardOn: Boolean
     fun setCard(on: Boolean)
 }
@@ -319,7 +332,7 @@ interface MusicView {
  */
 internal const val SENDSPIN_SWITCH = "sendspin"
 internal const val AIRPLAY_SWITCH = "airplay"
-/** The Now playing card's switch: the same as its setting's key. */
+/** "Show what's playing": the switch's key is the same as its setting's key. */
 internal const val CARD_SWITCH = "music_card"
 
 // `started` means "started since boot" and is never cleared, so the setting has to be checked first.

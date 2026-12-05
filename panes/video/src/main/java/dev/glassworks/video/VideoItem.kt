@@ -34,7 +34,7 @@ data class VideoItem(
 ) {
     /**
      * The link looks like audio (its MIME type is audio, or its path ends in an audio file's extension): the player
-     * starts as the Now playing card, instead of full screen until the stream shows it has no picture.
+     * starts as the audio halo, instead of full screen until the stream shows it has no picture.
      */
     val looksLikeAudio: Boolean get() {
         if (mimeType?.trim()?.startsWith("audio/", ignoreCase = true) == true) return true

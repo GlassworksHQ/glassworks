@@ -12,8 +12,8 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Covers for the Now playing card ([NowPlayingCard]), fetched or decoded off the main thread on one thread of their own
- * and scaled down to about the card's size. The video pane fetches a link's artwork; the music pane fetches Music
+ * Covers for the audio halo ([dev.glassworks.ui.halo.AudioHalo]), fetched or decoded off the main thread on one
+ * thread of their own and scaled down to about the size of the sheet's cover. The video pane fetches a link's artwork; the music pane fetches Music
  * Assistant's and decodes the image AirPlay sends. [done] may run on any thread, with null if the image can't be read.
  */
 object Artwork {

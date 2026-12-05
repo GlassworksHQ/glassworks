@@ -22,14 +22,14 @@ You can control Sendspin from the panel's settings menu (**Settings → Panes �
 
 *(Advanced overrides—such as setting a custom server address, disabling FLAC, or enabling guest mode—are also available via `adb` extras in the [Technical reference](#protocol-what-is-implemented-with-sources) below.)*
 
-### Now playing card
+### Show what's playing
 
-The Music pane can show what's playing in a small card in the corner of the dashboard, the same card the [Video](video.md) pane uses for audio. It's off by default, so music playing through the whole house doesn't cover a panel's dashboard unless you ask for it. Turn on **Show what's playing** in either place:
+The Music pane can show what's playing as the audio halo, the same one the [Video](video.md#audio-with-no-picture) pane uses for audio: the bottom edge of the screen glows softly in your theme's colors while music plays, and a small tab in the middle of the glow pulls up a sheet with the track. It's off by default, so music playing through the whole house doesn't change a panel's dashboard unless you ask for it. Turn on **Show what's playing** in either place:
 
 - **On the panel or the Manage page:** **Settings → Panes → Music**, under **On the screen**.
 - **In Home Assistant:** `switch.<device>_show_what_s_playing`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.
 
-While Music Assistant or [AirPlay](airplay.md) plays, the card shows:
+While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
 
 | | Music Assistant | AirPlay |
 |---|---|---|
@@ -38,9 +38,11 @@ While Music Assistant or [AirPlay](airplay.md) plays, the card shows:
 | How far along the track is | Yes, except for streams with no set length | Yes |
 | Play and Pause | No | No |
 
-The dashboard stays usable around the card. **Close** hides it until the next track or the next time music starts, and it leaves a few seconds after the music stops or pauses. While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything, and the timers, notifications and the voice assistant show over it. A panel with no touchscreen, such as the lululemon Mirror, shows the card across the bottom with no buttons.
+When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the panel's volume; the sheet goes back down by itself after 8 seconds, when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with AirPlay's loudness; for Music Assistant it breathes on a slow, steady rhythm.
 
-The card can't pause or skip yet: the panel's Music Assistant player doesn't control the group, and AirPlay doesn't let a speaker control the sender. Use Music Assistant or the device that's playing.
+The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses. While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
+
+The halo can't pause or skip yet: the panel's Music Assistant player doesn't control the group, and AirPlay doesn't let a speaker control the sender. The sheet says where to do it instead: in Music Assistant, or on the device that's playing.
 
 ### If pairing needs you
 
@@ -65,7 +67,7 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 | `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
 | `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
 | `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
-| `--ez music_card <true\|false>` | Show the Now playing card over the dashboard while music plays | `false` |
+| `--ez music_card <true\|false>` | Show what's playing (the audio halo) while music plays | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |

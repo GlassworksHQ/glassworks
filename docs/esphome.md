@@ -136,7 +136,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
 | Music (pane switch) | `music` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
-| Show what's playing | `music_card` | Music | Config | No | The Now playing card over the dashboard on/off (off by default) |
+| Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
 | Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
@@ -198,7 +198,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
 | `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
 | `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
-| `switch` **Show what's playing** | `music_card` | Shows a Now playing card over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#now-playing-card)). |
+| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
@@ -346,7 +346,7 @@ Available on devices with a speaker. The pane starts turned off until you enable
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
-| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or in the Now playing card. Encrypted connections only |
+| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or as the audio halo. Encrypted connections only |
 | Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
 | `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
 | `switch` **Video** | `video` | Config / Off | Pane on/off switch |

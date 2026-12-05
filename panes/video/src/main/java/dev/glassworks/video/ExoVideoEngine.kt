@@ -13,9 +13,16 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import dev.glassworks.audio.Loudness
+import java.nio.ByteBuffer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
 /**
@@ -42,6 +49,9 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
 
     override var listener: VideoEngine.Listener? = null
 
+    /** How loud the item plays, for the audio halo's breathing: the player's 16-bit output feeds it. */
+    val loudness = Loudness()
+
     private val events = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = report(player)
 
@@ -65,7 +75,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             .setAllowCrossProtocolRedirects(true) // a plain-http link that moved to https still plays
             .setConnectTimeoutMs(CONNECT_MS)
             .setReadTimeoutMs(READ_MS)
-        ExoPlayer.Builder(app)
+        ExoPlayer.Builder(app, meteredRenderers())
             .setLooper(Looper.getMainLooper())
             // HTTP only, never DefaultDataSource: a playlist from a sender on the network could name file:// or
             // content:// segments, and nothing here may read the panel's own files.
@@ -81,6 +91,21 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
                 surface?.let(p::setVideoSurfaceView)
                 player = p
             }
+    }
+
+    /** The default renderers, with the audio output passing a copy of what it plays to [loudness]. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun meteredRenderers() = object : DefaultRenderersFactory(app) {
+        override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+            DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(TeeAudioProcessor(object : TeeAudioProcessor.AudioBufferSink {
+                    private var pcm16 = false
+                    override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) { pcm16 = encoding == C.ENCODING_PCM_16BIT }
+                    override fun handleBuffer(buffer: ByteBuffer) { if (pcm16) loudness.feed(buffer) }
+                })))
+                .build()
     }
 
     override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {

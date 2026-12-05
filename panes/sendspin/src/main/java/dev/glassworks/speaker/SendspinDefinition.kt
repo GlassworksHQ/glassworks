@@ -90,7 +90,7 @@ class SendspinDefinition(
 
         /** The Now playing card's switch. */
         const val SHOW_PLAYING = "Show what's playing"
-        const val SHOW_PLAYING_DETAIL = "A card in the corner while music plays. Close hides it until the next track"
+        const val SHOW_PLAYING_DETAIL = "A soft glow along the bottom edge while music plays. Pull it up to see the track"
 
         private fun connected(phase: SendspinPlayer.Phase) = phase == SendspinPlayer.Phase.READY || phase == SendspinPlayer.Phase.PLAYING
 

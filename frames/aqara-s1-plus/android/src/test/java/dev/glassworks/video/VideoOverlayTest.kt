@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.halo.AudioHalo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,38 +90,59 @@ class VideoOverlayTest {
         assertEquals(0, c.closed)
     }
 
-    @Test fun theCardRetriesAFailedLinkAndPausesWhileItLoads() {
+    /** Opens the halo's sheet with a tap on its tab, and draws it, so its buttons have their places. */
+    private fun openSheet(o: VideoOverlay) {
+        val d = o.resources.displayMetrics.density
+        o.halo.motion = { false }
+        Mockup.layout(o); draw(o)
+        tap(o, o.halo.tabCenterX(), o.height - 12 * d)
+        draw(o)
+    }
+
+    @Test fun theHaloRetriesAFailedLinkAndPausesWhileItLoads() {
         val hub = VideoHub()
         val c = Controls()
         hub.attach(c)
         val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
-        val d = o.resources.displayMetrics.density
-        Mockup.layout(o)
-        val controls = o.getChildAt(1)
-        // The card's main button sits left of Close: 24 dp gutter, 12 dp inset, 44 dp Close, 6 dp gap, then a 56 dp button.
-        val x = o.width - (24 + 12 + 44 + 6 + 28) * d
-        val y = o.height - (24 + 52) * d
         o.update(playing.copy(hasVideo = false, phase = Phase.ERROR, error = "x"))
-        Mockup.layout(o); draw(controls)
-        tap(controls, x, y)
-        assertEquals("Try again from the card", 1, c.retried)
+        openSheet(o)
+        val play = o.halo.rect(AudioHalo.Part.PLAY)!!
+        tap(o, play.centerX(), play.centerY())
+        assertEquals("Try again from the sheet", 1, c.retried)
         o.update(playing.copy(hasVideo = false, generation = 2, phase = Phase.LOADING))
-        Mockup.layout(o); draw(controls)
-        tap(controls, x, y)
+        Mockup.layout(o); draw(o)
+        val pause = o.halo.rect(AudioHalo.Part.PLAY)!!
+        tap(o, pause.centerX(), pause.centerY())
         assertEquals("Pause while it loads", 1, c.toggled)
     }
 
-    @Test fun theCardLetsTouchesOutsideItThrough() {
+    @Test fun theHaloLetsTouchesOutsideItsTabThrough() {
         val hub = VideoHub()
         hub.attach(Controls())
         val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
         o.update(playing.copy(hasVideo = false))
         Mockup.layout(o)
-        val controls = o.getChildAt(1)
-        draw(controls)
+        draw(o)
+        val d = o.resources.displayMetrics.density
         val t = SystemClock.uptimeMillis()
-        assertFalse("the dashboard takes a touch outside the card", controls.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 50f, 50f, 0)))
-        assertTrue("the card takes its own", controls.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width - 60f, o.height - 60f, 0)))
+        assertFalse("the dashboard takes a touch away from the tab", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 50f, 50f, 0)))
+        assertFalse("and in the corner where the card was", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width - 60f, o.height - 60f, 0)))
+        assertTrue("the tab takes its own", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.halo.tabCenterX(), o.height - 12 * d, 0)))
+    }
+
+    @Test fun theLayerRisesForTheHaloAndItsSheet() {
+        val hub = VideoHub()
+        hub.attach(Controls())
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        val d = o.resources.displayMetrics.density
+        o.update(playing)
+        assertEquals("full screen: under the edge light and the timers", 10f, o.elevation / d, 0.01f)
+        o.update(playing.copy(hasVideo = false))
+        assertEquals("audio: over the edge light, under the timers", 11.5f, o.elevation / d, 0.01f)
+        openSheet(o)
+        assertEquals("the open sheet: over the timer pills", 13f, o.elevation / d, 0.01f)
+        assertTrue(o.back())
+        assertEquals(11.5f, o.elevation / d, 0.01f)
     }
 
     @Test fun aQuickSecondTapOnHiddenControlsIsADoubleTapNotClose() {
