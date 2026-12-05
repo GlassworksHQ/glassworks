@@ -82,9 +82,26 @@ object HaAuth {
         exec = exec,
     )
 
+    /**
+     * The app's cache folder, where Vitro keeps its warm start, which a sign-out removes ([clearLocal]), and a sign-in
+     * that replaces another ([onSignedIn], [signInStored]).
+     */
+    @Volatile private var cacheDir: java.io.File? = null
+
+    /** The refresh token this process last saw stored, or null when none or not read yet: whether a new one replaced it. */
+    @Volatile private var knownRefreshToken: String? = null
+
+    /** The panel now holds [now]'s sign-in: the warm start of another one goes ([HaPageData.signInReplaced]). */
+    private fun signInNow(now: StoredAuth?) {
+        val before = knownRefreshToken
+        knownRefreshToken = now?.refreshToken
+        cacheDir?.let { dev.glassworks.web.HaPageData.signInReplaced(it, before, now?.refreshToken) }
+    }
+
     @Synchronized
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
+        cacheDir = context.applicationContext.cacheDir
     }
 
     /**
@@ -242,7 +259,9 @@ object HaAuth {
     }
 
     private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
+        if (knownRefreshToken == null) knownRefreshToken = runCatching { prefs.auth?.refreshToken }.getOrNull()
         prefs.auth = auth
+        signInNow(auth)
         cache.put(first.accessToken, first.expiresIn)
         AuthLog.i("Refresh token stored for ${auth.haBase}")
         dashboardsFetchedFor.set(auth)
@@ -256,6 +275,8 @@ object HaAuth {
      * and tells the screens, which showed the sign-in QR code until now. [how] starts the log line.
      */
     fun signInStored(how: String) {
+        // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
+        signInNow(runCatching { prefs.auth }.getOrNull())
         cache.clear()
         dashboardsFetchedFor.set(null)
         AuthLog.i("$how${signedInBase?.let { " for $it" } ?: ""}")
@@ -303,6 +324,7 @@ object HaAuth {
     fun accessToken(force: Boolean, done: (Access) -> Unit) {
         exec.execute {
             val auth = prefs.auth
+            if (auth != null && knownRefreshToken == null) knownRefreshToken = auth.refreshToken
             if (auth == null) { done(Access.Failed("not signed in", signedOut = true)); return@execute }
             // Before the cache: a cached token must not go out either.
             if (!auth.isFor(prefs.haBase)) { done(Access.Failed("Home Assistant moved", signedOut = false)); return@execute }
@@ -350,6 +372,9 @@ object HaAuth {
         cache.clear()
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
+        // What Vitro kept of this sign-in's dashboards and themes for a faster start goes with it.
+        knownRefreshToken = null
+        cacheDir?.let(dev.glassworks.web.HaPageData::forgetWarmStart)
         if (had) notifyChanged()
         return cleared
     }

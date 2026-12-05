@@ -69,6 +69,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro starts faster after a restart.** Your theme shows right away and your dashboard appears as soon as its
+  states arrive, because Vitro keeps the last layout, theme and custom card list on the device. It never keeps the
+  state of your home or your sign-in.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their

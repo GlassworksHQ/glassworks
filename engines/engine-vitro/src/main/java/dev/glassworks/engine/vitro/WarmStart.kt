@@ -1,0 +1,167 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import dev.glassworks.engine.vitro.compat.CompatWarmup
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * One client's warm start ([WarmDashboardCache]): what the page draws from the last start's answers before Home
+ * Assistant answers, and the write-through of the live answers for the next start. The engine's listener makes one per
+ * client and calls it from its callbacks; with [cache] null (the warm start off) it keeps and draws nothing.
+ *
+ * - The cache is read once, at the client's first token ([signedIn]), on the cache's thread.
+ * - The kept look (themes, the user's theme choice, resources) goes on [view] at once, unless the live answer came
+ *   first.
+ * - The kept config of [firstPath] routes its cards and picks the entities to follow at once ([follow]), and goes on
+ *   screen ([show]) only once Home Assistant has said who the user is and which panels they have
+ *   ([HaDashboardClient.Listener.onAccessKnown]), if the user may open it and it is still one of their panels. The view
+ *   still waits for its live states.
+ */
+internal class WarmStart(
+    private val cache: WarmDashboardCache?,
+    private val origin: String,
+    /** The dashboard the client was made for: the one the kept config is of. */
+    private val firstPath: String?,
+    private val view: VitroView,
+    /** Whether the client is still the page's (and the page not disposed). Any thread. */
+    private val current: () -> Boolean,
+    private val client: () -> HaDashboardClient?,
+    /** Runs a block on the main thread while the client is still the page's. */
+    private val post: (() -> Unit) -> Unit,
+    /** The view path the page opens (its cards are routed first, [CompatWarmup]). */
+    private val viewPath: () -> String?,
+    /** Follows the kept config's first view's entities, as a live config's are. Cache thread. */
+    private val follow: (DashboardConfig) -> Unit,
+    /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
+    private val show: (path: String?, config: DashboardConfig) -> Unit,
+) {
+    /** The sign-in this client's answers are kept under, once its token came; null keeps nothing. */
+    @Volatile private var key: WarmDashboardCache.Key? = null
+    private val asked = AtomicBoolean(false)
+
+    /** The kept config of [firstPath], read and parsed, until HA has said whether this user may open it. */
+    private val config = AtomicReference<Pair<String?, DashboardConfig>?>(null)
+
+    /** Home Assistant answered for [firstPath]'s config (with it, a refusal or an error): the kept one is late. */
+    @Volatile var liveConfigIn = false
+        private set
+
+    // Which live answers came: a kept one read after them doesn't replace them.
+    @Volatile private var liveThemes = false
+    @Volatile private var liveUserTheme = false
+    @Volatile private var liveResources = false
+
+    /**
+     * [token] is this client's: its sign-in names the warm start (another account on the same Home Assistant never reads
+     * this one's), which is read now, once per client. Any thread.
+     */
+    private fun signedIn(token: String) {
+        val cache = cache ?: return
+        val k = WarmDashboardCache.Key.of(origin, VitroCardContext.tokenSignIn(token))
+        key = k
+        if (k == null || !asked.compareAndSet(false, true)) return
+        cache.load(k, firstPath, ::loaded)
+    }
+
+    /**
+     * Every answer of the token provider: who signs in decides which warm start is this client's and where its answers
+     * go ([signedIn]); with no token (signed out), nothing more is kept. Any thread.
+     */
+    fun token(token: String?) {
+        if (token != null) signedIn(token) else key = null
+    }
+
+    /** HA said who the user is and which panels they have ([HaDashboardClient.Listener.onAccessKnown]). */
+    fun onAccessKnown() = take()
+
+    // ---- Live answers: written through, and the kept ones they make late ----
+
+    fun themes(catalog: ThemeCatalog) {
+        liveThemes = true
+        keep { putThemes(it, catalog) }
+    }
+
+    fun userTheme(name: String?, dark: Boolean?) {
+        liveUserTheme = true
+        keep { putUserTheme(it, name, dark) }
+    }
+
+    fun resources(resources: List<LovelaceResource>) {
+        liveResources = true
+        keep { putResources(it, resources) }
+    }
+
+    /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
+    fun liveConfig(urlPath: String?) {
+        if (urlPath == firstPath) liveConfigIn = true
+    }
+
+    /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
+    fun keepDashboard(urlPath: String?, config: DashboardConfig) {
+        config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
+    }
+
+    /** HA failed to give [urlPath]'s config with [code]: unless the connection dropped, it isn't kept. */
+    fun configFailed(urlPath: String?, code: String) {
+        if (code != HaDashboardClient.DISCONNECTED && code != HaDashboardClient.SEND_FAILED) forgetDashboard(urlPath)
+    }
+
+    /** HA refused [urlPath] to this user, has no config for it or draws it from a strategy: it isn't kept. */
+    fun forgetDashboard(urlPath: String?) {
+        liveConfig(urlPath)
+        keep { removeDashboard(it, urlPath) }
+    }
+
+    // ---- The kept answers ----
+
+    /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
+    private fun loaded(bundle: WarmDashboardCache.Bundle) {
+        if (bundle.isEmpty || !current()) return
+        post { applyLook(bundle) }
+        val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
+        if (liveConfigIn) return
+        CompatWarmup.start(kept, viewPath())
+        follow(kept)
+        config.set(firstPath to kept)
+        // Access may have been known before the disk answered: then nothing else would take it.
+        if (client()?.accessKnown() == true) take()
+    }
+
+    /** Main thread: the kept themes, theme choice and resources, unless the live ones came first. */
+    private fun applyLook(bundle: WarmDashboardCache.Bundle) {
+        if (!liveThemes) bundle.themes?.let { view.setThemes(it) }
+        if (!liveUserTheme) bundle.userTheme?.let { view.setUserTheme(it.name, it.dark) }
+        if (!liveResources && !view.resourcesKnown) bundle.resources?.let { view.resourcesList = it }
+        view.showThemeBackdrop()
+    }
+
+    /**
+     * The kept config, once HA has said whether this user may open it: on screen only if they may, and only if the
+     * dashboard is still one of their panels (an administrator may open any path, but one deleted or renamed since the
+     * last start isn't drawn from disk before HA says it has no config).
+     */
+    private fun take() {
+        val (path, kept) = config.getAndSet(null) ?: return
+        val c = client() ?: return
+        if (liveConfigIn || !current() || !c.mayOpen(path) || !c.isPanel(path)) return
+        post { if (!liveConfigIn) show(path, kept) }
+    }
+
+    /** Runs [block] on the cache's thread with the key this client's answers go under, if any. */
+    private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
+        val k = key ?: return
+        if (current()) cache?.block(k)
+    }
+}

@@ -70,7 +70,15 @@ data class DashboardConfig(
     val source: String? = null,
     /** Saved as a `strategy:`: HA's frontend generates the views, so the config has none ([WebFallback]). */
     val strategy: Boolean = false,
+    /**
+     * The config's JSON text as Home Assistant sent it, when that differs from [source] (button-card templates merged
+     * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
+     */
+    val asSent: String? = null,
 ) {
+    /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
+    val sentText: String? get() = asSent ?: source
+
     /**
      * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
      * then an index; anything else the first view. The renderer and the compat warm-up both read it.
@@ -1253,7 +1261,11 @@ object LovelaceParser {
             val v = viewsArr.optJSONObject(i) ?: continue
             views += parseView(i, v)
         }
-        return DashboardConfig(title, views, source = raw.toString(), strategy = hasStrategy(raw))
+        // Without templates, the text HA sent is the source itself: no second copy.
+        return DashboardConfig(
+            title, views, source = raw.toString(), strategy = hasStrategy(raw),
+            asSent = if (raw === dashboard) null else dashboard.toString(),
+        )
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
