@@ -150,6 +150,9 @@ internal class HaBootstrapMetadata(
 
     private fun accessKnown(): Boolean = userKnown && panelsAnswered
 
+    /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
+    fun accessKnownNow(): Boolean = synchronized(accessLock) { accessKnown() }
+
     /**
      * Runs [block] once Home Assistant has said who the user is and which panels they have, now if it has: a dashboard
      * config isn't handed on before Vitro knows whether HA's frontend would show it to this user, and every card is
@@ -172,6 +175,8 @@ internal class HaBootstrapMetadata(
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
         ready.forEach { it() }
+        // After the held answers: a config held for this goes to the listener before it hears access is known.
+        if (!closed.get()) listener.onAccessKnown()
     }
 
     /**

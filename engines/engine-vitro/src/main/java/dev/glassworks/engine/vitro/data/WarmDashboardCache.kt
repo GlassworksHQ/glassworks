@@ -1,0 +1,340 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.data
+
+import android.util.Log
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * The warm start: what a restart of the panel draws before Home Assistant has answered. Kept on disk for each Home
+ * Assistant and sign-in ([Key]), and written through on every live answer:
+ *
+ * - the themes (`frontend/get_themes`) with the Home Assistant version they came with, the user's theme and dark mode
+ *   (`frontend/get_user_data`'s `selectedTheme`), and the Lovelace resources (`lovelace/resources`, with whether
+ *   Bubble Card modules apply), in one small file per [Key];
+ * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, in a file of its own, for the
+ *   [MAX_DASHBOARDS] dashboards opened last and at most [MAX_DASHBOARD_BYTES] of them together.
+ *
+ * Nothing else is kept. No entity state (a wall panel must never draw a lock as locked from yesterday, and states are
+ * the household's own data), no token, no user, no panels or admin flag (who may open a dashboard is always asked live,
+ * [HaDashboardClient.mayOpen]) and no registries. A [Key] is a digest of the origin and the sign-in (the token's
+ * issuer), so another account on the same Home Assistant never reads what this one cached, and the files name neither.
+ *
+ * Every write goes to a `.tmp` file first and is renamed over the old one, so a crash mid-write leaves the old file or
+ * none. A file that doesn't read back whole (cut short, edited, of another key) is ignored and removed. All file work
+ * runs on one background thread ([io]), in the order it was asked for; [load] answers there too. The factory reset
+ * and sign-out remove the folder (`HaPageData.WARM_CACHE`).
+ */
+internal class WarmDashboardCache(
+    private val dir: File,
+    private val io: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-warm-cache").apply { isDaemon = true } },
+    /** The time files are stamped with, for which dashboards were used last; tests move it themselves. */
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** A Home Assistant and a sign-in to it, as the digest the cache's files are named by. */
+    class Key private constructor(val digest: String) {
+        override fun equals(other: Any?) = other is Key && other.digest == digest
+        override fun hashCode() = digest.hashCode()
+        override fun toString() = "Key(${digest.take(8)}…)"
+
+        companion object {
+            /** The key for [origin] signed in as [signIn] (the token's issuer); null without a sign-in: nothing cached. */
+            fun of(origin: String, signIn: String?): Key? {
+                if (signIn.isNullOrEmpty()) return null
+                return Key(sha256("vitro-warm\u0000${origin.trimEnd('/')}\u0000$signIn").take(KEY_HEX))
+            }
+        }
+    }
+
+    /** The user's theme choice as `frontend/get_user_data` last gave it. */
+    data class UserTheme(val name: String?, val dark: Boolean?)
+
+    /** What [load] found; a part that isn't cached, or didn't read back whole, is null. */
+    class Bundle(
+        val themes: ThemeCatalog?,
+        val userTheme: UserTheme?,
+        val resources: LovelaceResourceList?,
+        /** The requested dashboard's config, parsed off the main thread. */
+        val config: DashboardConfig?,
+    ) {
+        val isEmpty: Boolean get() = themes == null && userTheme == null && resources == null && config == null
+    }
+
+    /** Each server file's record as last read or written, by file name. [io] thread only. */
+    private val servers = HashMap<String, JSONObject>()
+
+    /** Each dashboard file's digest of its config as last read or written, by file name. [io] thread only. */
+    private val dashboardDigests = HashMap<String, String>()
+
+    private var tidied = false
+
+    /** Reads what [key] has cached, and [path]'s config (null: the default dashboard), then calls [done] on [io]. */
+    fun load(key: Key, path: String?, done: (Bundle) -> Unit) = onIo {
+        val server = readServer(key)
+        val themes = server?.optJSONObject("themes")?.let { t ->
+            runCatching { ThemeCatalog.parse(t.optJSONObject("catalog"), t.optString("ha_version", "").ifEmpty { null }) }.getOrNull()
+        }
+        val userTheme = server?.optJSONObject("user_theme")?.let { u ->
+            UserTheme(u.optString("name", "").ifEmpty { null }, if (u.has("dark") && !u.isNull("dark")) u.optBoolean("dark") else null)
+        }
+        val resources = server?.optJSONObject("resources")?.let { r ->
+            val arr = r.optJSONArray("items") ?: return@let null
+            val items = ArrayList<LovelaceResource>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                items += LovelaceResource(o.optString("url"), o.optString("type", "module"))
+            }
+            LovelaceResourceList(items, r.optBoolean("bubble_modules", false))
+        }
+        val config = readDashboard(key, path)?.let { text ->
+            runCatching { LovelaceParser.parseDashboard(JSONObject(text)) }.getOrNull()
+        }
+        done(Bundle(themes, userTheme, resources, config))
+    }
+
+    /** Write-through of `frontend/get_themes` as [catalog] parsed it, with the Home Assistant version it carries. */
+    fun putThemes(key: Key, catalog: ThemeCatalog) = updateServer(key) {
+        put("themes", JSONObject().put("catalog", catalogJson(catalog)).put("ha_version", catalog.haVersion ?: ""))
+    }
+
+    /** Write-through of the user's theme choice. */
+    fun putUserTheme(key: Key, name: String?, dark: Boolean?) = updateServer(key) {
+        put("user_theme", JSONObject().put("name", name ?: "").put("dark", dark ?: JSONObject.NULL))
+    }
+
+    /** Write-through of the Lovelace resources, and whether Bubble Card modules apply. */
+    fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key) {
+        val items = JSONArray()
+        resources.forEach { items.put(JSONObject().put("url", it.url).put("type", it.type)) }
+        put("resources", JSONObject().put("items", items).put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true))
+    }
+
+    /**
+     * Write-through of [path]'s config, as Home Assistant sent it ([text]). The same config again only marks the
+     * dashboard as used; one past [MAX_DASHBOARD_BYTES] on its own isn't kept.
+     */
+    fun putDashboard(key: Key, path: String?, text: String) = onIo {
+        val file = dashboardFile(key, path)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_DASHBOARD_BYTES) {
+            remove(file)
+            return@onIo
+        }
+        val digest = sha256(bytes)
+        if (dashboardDigests[file.name] == digest && file.exists()) {
+            file.setLastModified(clock())
+            return@onIo
+        }
+        val header = JSONObject().put("v", VERSION).put("key", key.digest).put("path", path ?: "").put("digest", digest)
+        if (writeAtomically(file, header.toString().toByteArray(Charsets.UTF_8) + NEWLINE + bytes)) {
+            dashboardDigests[file.name] = digest
+            evictDashboards()
+        }
+    }
+
+    /** Forgets [path]'s config: HA refused it to this user, has none, or draws it from a strategy. */
+    fun removeDashboard(key: Key, path: String?) = onIo { remove(dashboardFile(key, path)) }
+
+    /** Runs [block] once every write asked for before it is done ([io]'s order). Tests. */
+    fun flush(block: () -> Unit) = onIo { block() }
+
+    // ---- io thread ----
+
+    private fun onIo(block: () -> Unit) {
+        try {
+            io.execute {
+                try {
+                    tidy()
+                    block()
+                } catch (e: Exception) {
+                    // A full disk or a folder gone: the warm start is a cache, the live answers still come.
+                    Log.w(TAG, "Warm start cache: ${e.javaClass.simpleName}")
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+        }
+    }
+
+    /** Once per process: what a crash left mid-write goes. */
+    private fun tidy() {
+        if (tidied) return
+        tidied = true
+        dir.listFiles()?.filter { it.name.endsWith(TMP) }?.forEach { it.delete() }
+    }
+
+    private fun serverFile(key: Key) = File(dir, "s-${key.digest}.json")
+
+    private fun dashboardFile(key: Key, path: String?) =
+        File(dir, "d-${key.digest}-${sha256(path.orEmpty()).take(PATH_HEX)}.cfg")
+
+    private fun readServer(key: Key): JSONObject? {
+        val file = serverFile(key)
+        // Gone from disk (a sign-out or the factory reset took the folder): what was in memory goes too.
+        if (!file.exists()) {
+            servers.remove(file.name)
+            return null
+        }
+        servers[file.name]?.let { return it }
+        val record = runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull()
+            ?.takeIf { it.optInt("v") == VERSION && it.optString("key") == key.digest }
+        if (record == null) {
+            remove(file)
+            return null
+        }
+        servers[file.name] = record
+        return record
+    }
+
+    private fun updateServer(key: Key, change: JSONObject.() -> Unit) = onIo {
+        val file = serverFile(key)
+        val before = readServer(key)
+        val next = JSONObject(before?.toString() ?: JSONObject().put("v", VERSION).put("key", key.digest).toString())
+        next.change()
+        // The same answer again (every reconnect sends them all): nothing to write.
+        if (before != null && before.toString() == next.toString()) return@onIo
+        if (writeAtomically(file, next.toString().toByteArray(Charsets.UTF_8))) {
+            servers[file.name] = next
+            evictServers()
+        }
+    }
+
+    /** [path]'s config text, if its file reads back whole and is this [key]'s; the dashboard counts as used. */
+    private fun readDashboard(key: Key, path: String?): String? {
+        val file = dashboardFile(key, path)
+        if (!file.exists()) return null
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        val cut = bytes.indexOf(NEWLINE_BYTE)
+        val text = runCatching {
+            if (cut < 0) return@runCatching null
+            val header = JSONObject(String(bytes, 0, cut, Charsets.UTF_8))
+            val body = bytes.copyOfRange(cut + 1, bytes.size)
+            val digest = sha256(body)
+            if (header.optInt("v") != VERSION || header.optString("key") != key.digest ||
+                header.optString("path") != path.orEmpty() || header.optString("digest") != digest
+            ) return@runCatching null
+            dashboardDigests[file.name] = digest
+            String(body, Charsets.UTF_8)
+        }.getOrNull()
+        if (text == null) {
+            remove(file)
+            return null
+        }
+        file.setLastModified(clock())
+        return text
+    }
+
+    /** Writes [bytes] to a `.tmp` beside [file] and renames it over [file]. */
+    private fun writeAtomically(file: File, bytes: ByteArray): Boolean {
+        if (!dir.isDirectory && !dir.mkdirs()) return false
+        val tmp = File(dir, file.name + TMP)
+        java.io.FileOutputStream(tmp).use { out ->
+            out.write(bytes)
+            out.flush()
+            runCatching { out.fd.sync() }
+        }
+        // POSIX renames over the old file at once; elsewhere (a desktop test) the old one goes first.
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            if (!tmp.renameTo(file)) {
+                tmp.delete()
+                return false
+            }
+        }
+        file.setLastModified(clock())
+        return true
+    }
+
+    private fun remove(file: File) {
+        servers.remove(file.name)
+        dashboardDigests.remove(file.name)
+        if (file.exists()) file.delete()
+    }
+
+    /** Keeps the [MAX_DASHBOARDS] dashboards used last, within [MAX_DASHBOARD_BYTES] together. */
+    private fun evictDashboards() {
+        val files = dir.listFiles()?.filter { it.name.startsWith("d-") && it.name.endsWith(".cfg") }.orEmpty()
+            .sortedByDescending { it.lastModified() }
+        var bytes = 0L
+        files.forEachIndexed { i, f ->
+            bytes += f.length()
+            if (i >= MAX_DASHBOARDS || bytes > MAX_DASHBOARD_BYTES) remove(f)
+        }
+    }
+
+    /** Keeps the [MAX_SERVERS] Home Assistants and sign-ins used last. */
+    private fun evictServers() {
+        dir.listFiles()?.filter { it.name.startsWith("s-") && it.name.endsWith(".json") }.orEmpty()
+            .sortedByDescending { it.lastModified() }.drop(MAX_SERVERS).forEach(::remove)
+    }
+
+    companion object {
+        private const val TAG = "Glassworks.Vitro"
+        private const val VERSION = 1
+        private const val TMP = ".tmp"
+        private const val KEY_HEX = 32
+        private const val PATH_HEX = 16
+        private const val NEWLINE_BYTE = '\n'.code.toByte()
+        private val NEWLINE = byteArrayOf(NEWLINE_BYTE)
+
+        /** The dashboards kept, the ones used last. */
+        const val MAX_DASHBOARDS = 4
+
+        /** The most their configs take together. */
+        const val MAX_DASHBOARD_BYTES = 2L * 1024 * 1024
+
+        /** The Home Assistants and sign-ins whose themes and resources are kept. */
+        const val MAX_SERVERS = 4
+
+        private val shared = HashMap<String, WarmDashboardCache>()
+
+        /** The process's one cache in [dir]: one thread writes its files, in order. */
+        fun of(dir: File): WarmDashboardCache = synchronized(shared) {
+            shared.getOrPut(dir.absolutePath) { WarmDashboardCache(dir) }
+        }
+
+        /** `frontend/get_themes`'s shape for [catalog]: parsing it gives an equal catalog. */
+        internal fun catalogJson(catalog: ThemeCatalog): JSONObject {
+            val themes = JSONObject()
+            for ((name, def) in catalog.themes) {
+                val body = JSONObject()
+                def.base.forEach { (k, v) -> body.put(k, v) }
+                if (def.light.isNotEmpty() || def.dark.isNotEmpty()) {
+                    val modes = JSONObject()
+                    if (def.light.isNotEmpty()) modes.put("light", JSONObject(def.light as Map<*, *>))
+                    if (def.dark.isNotEmpty()) modes.put("dark", JSONObject(def.dark as Map<*, *>))
+                    body.put("modes", modes)
+                }
+                themes.put(name, body)
+            }
+            return JSONObject().put("default_theme", catalog.defaultTheme)
+                .put("default_dark_theme", catalog.defaultDarkTheme ?: "")
+                .put("themes", themes)
+        }
+
+        private fun sha256(text: String): String = sha256(text.toByteArray(Charsets.UTF_8))
+
+        private fun sha256(bytes: ByteArray): String {
+            val d = MessageDigest.getInstance("SHA-256").digest(bytes)
+            val out = StringBuilder(d.size * 2)
+            for (b in d) {
+                val v = b.toInt() and 0xff
+                out.append(HEX[v ushr 4]).append(HEX[v and 0x0f])
+            }
+            return out.toString()
+        }
+
+        private val HEX = "0123456789abcdef".toCharArray()
+    }
+}

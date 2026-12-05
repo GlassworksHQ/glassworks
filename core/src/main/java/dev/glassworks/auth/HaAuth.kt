@@ -82,9 +82,13 @@ object HaAuth {
         exec = exec,
     )
 
+    /** The app's cache folder, where Vitro keeps its warm start, which a sign-out removes ([clearLocal]). */
+    @Volatile private var cacheDir: java.io.File? = null
+
     @Synchronized
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
+        cacheDir = context.applicationContext.cacheDir
     }
 
     /**
@@ -350,6 +354,8 @@ object HaAuth {
         cache.clear()
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
+        // What Vitro kept of this sign-in's dashboards and themes for a faster start goes with it.
+        cacheDir?.let(dev.glassworks.web.HaPageData::forgetWarmStart)
         if (had) notifyChanged()
         return cleared
     }

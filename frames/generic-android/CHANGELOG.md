@@ -63,6 +63,11 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro starts faster after a restart.** With Vitro on, the app paints your theme the moment it starts again and
+  draws your dashboard as soon as the states of its entities arrive, instead of first waiting for Home Assistant to
+  send the dashboard, its themes and its custom card list. For that, Vitro keeps the layout of the last few dashboards
+  you opened, your theme and that list on the device. It never keeps the state of anything in your home or your
+  sign-in, and it still asks Home Assistant whether you may open a dashboard before it draws it.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
