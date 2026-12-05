@@ -24,6 +24,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
 
 ### Added
+- **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
+  (or its new switch in Home Assistant), and a small Now playing card shows in the corner while Music Assistant or
+  AirPlay plays: the title, artist and album, the cover, and how far along the track is. The dashboard stays usable
+  around it, Close hides it until the next track, and it leaves a few seconds after the music stops. It's off by
+  default, so music playing through the whole house doesn't cover your dashboard unless you ask.
 - **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
   **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
   full screen with touch controls in the colors of your theme, and a link with no picture plays in a small Now

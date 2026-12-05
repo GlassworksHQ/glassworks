@@ -32,6 +32,7 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=
