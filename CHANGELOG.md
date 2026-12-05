@@ -20,6 +20,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
 
 ### Added
+- **Return to the dashboard on wake.** Turn on **Return to the dashboard on wake** under **Home Assistant &
+  dashboard**, on the panel or the Manage page, and the panel goes back to its dashboard each time the screen turns
+  back on, so the next person doesn't find the history, settings or other view someone left open. A view a
+  notification opened stays until it closes. Off by default.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).

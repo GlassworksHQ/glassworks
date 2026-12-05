@@ -822,4 +822,66 @@ class GeckoBehaviourPinTest {
         assertEquals(4, a.posted.size)
         assertEquals(3, b.posted.size)
     }
+
+    // ---- Return to the dashboard on wake (KioskPrefs.homeOnWake)
+
+    /** The screen goes off and comes back on, as Android reports it after the idle timeout's sleep and a wake. */
+    private fun screenOffAndOn() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        main.idle()
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        main.idle()
+    }
+
+    private fun navigations(port: GeckoShadows.FakePort) = port.posted.filter { it.getString("type") == "navigate" }.map { it.toString() }
+
+    private fun homeOnWake(p: KioskPrefs) { configured(p); p.homeOnWake = true }
+
+    @Test
+    fun `with Return to the dashboard on wake, the screen coming back on goes back to the dashboard in place`() = harness(prefs = ::homeOnWake).use { h ->
+        val top = h.connect(dash)
+        h.at("$base/history?external_auth=1")
+        screenOffAndOn()
+        assertEquals(listOf("""{"type":"navigate","url":"$dash","replace":true}"""), navigations(top))
+        assertTrue(h.logs("Glassworks").contains("Screen on: back to the dashboard"))
+        // Only the wake: state changes while the screen stays on go nowhere.
+        h.activity.glassworks.screen.onStateChanged!!.invoke()
+        assertEquals(1, navigations(top).size)
+    }
+
+    @Test
+    fun `a wake leaves the page alone when the setting is off or the dashboard is showing`() {
+        harness().use { h ->
+            val top = h.connect(dash)
+            h.at("$base/history?external_auth=1")
+            screenOffAndOn()
+            assertEquals("off by default", emptyList<String>(), navigations(top))
+        }
+        harness(prefs = ::homeOnWake).use { h ->
+            val top = h.connect(dash)
+            h.at("$dash?external_auth=1")
+            screenOffAndOn()
+            assertEquals(emptyList<String>(), navigations(top))
+        }
+    }
+
+    @Test
+    fun `a wake that holds the screen for an urgent notification keeps its page`() = harness(prefs = ::homeOnWake).use { h ->
+        val top = h.connect(dash)
+        h.at("$base/history?external_auth=1")
+        h.activity.glassworks.screen.hold("critical notification")
+        screenOffAndOn()
+        assertEquals(emptyList<String>(), navigations(top))
+    }
+
+    @Test
+    fun `the adb extra turns it on and off`() = harness().use { h ->
+        val prefs = KioskPrefs(h.activity)
+        h.newIntent(Intent().putExtra(KioskPrefs.KEY_HOME_ON_WAKE, true))
+        assertTrue(prefs.homeOnWake)
+        h.newIntent(Intent().putExtra(KioskPrefs.KEY_HOME_ON_WAKE, false))
+        assertFalse(prefs.homeOnWake)
+    }
 }

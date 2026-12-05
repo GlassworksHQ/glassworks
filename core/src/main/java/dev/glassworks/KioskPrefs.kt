@@ -366,6 +366,14 @@ class KioskPrefs(
         get() = sp.getBoolean("hide_sidebar", true)
         set(v) = sp.edit().putBoolean("hide_sidebar", v).apply()
 
+    /**
+     * When the screen comes back on after it was off, the page goes back to the dashboard ([url]) from any other page
+     * ([dev.glassworks.dashboard.HomeOnWake]). Off by default.
+     */
+    var homeOnWake: Boolean
+        get() = sp.getBoolean(KEY_HOME_ON_WAKE, false)
+        set(v) = sp.edit().putBoolean(KEY_HOME_ON_WAKE, v).apply()
+
     // ---- screen policy (see dev.glassworks.screen.ScreenPolicy)
 
     /**
@@ -587,6 +595,7 @@ class KioskPrefs(
         const val KEY_URL = "url"
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
+        const val KEY_HOME_ON_WAKE = "home_on_wake"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
         private const val KEY_CORNER_HINT = "corner_hint_armed"

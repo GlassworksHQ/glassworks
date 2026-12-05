@@ -128,7 +128,7 @@ class SettingsMenuTest {
     @Test
     fun theSectionsAsDrawn() {
         val m = menu().associate { it.id to titles(it.items) }
-        assertEquals(listOf("Home Assistant", "info", "Full screen", "Zoom", "Secure hosts"), m["dashboard"])
+        assertEquals(listOf("Home Assistant", "info", "Full screen", CoreSettings.HOME_ON_WAKE_TITLE, "Zoom", "Secure hosts"), m["dashboard"])
         // What needs someone at the panel (#33's drawing 07): "Allow setup over the network" (#34), the panel's own way to
         // open pairing for the setup page again, and the factory reset. "Close" shows only while pairing is re-armed.
         assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
@@ -361,7 +361,7 @@ class SettingsMenuTest {
 
         // Shown right under Home Assistant when custom dashboards exist; no Custom option while on Default.
         val page = build(dashes)
-        assertEquals(listOf("Home Assistant", "Dashboard", "Full screen", "Zoom", "Secure hosts"), titles(page.items))
+        assertEquals(listOf("Home Assistant", "Dashboard", "Full screen", CoreSettings.HOME_ON_WAKE_TITLE, "Zoom", "Secure hosts"), titles(page.items))
         val choice = page.items[1] as SettingsItem.Choice
         assertTrue("each panel owns its dashboard", choice.perPanel)
         assertFalse("reloads in place without restart", SettingsChange.restarts(choice))

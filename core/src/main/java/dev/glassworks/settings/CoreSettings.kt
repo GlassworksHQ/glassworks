@@ -108,6 +108,8 @@ class CoreSettings(
                 prefs.hideSidebar = it
                 live.fullScreen()
             },
+            // Read on each wake (MainActivity.screenTurnedOn), so it needs nothing live.
+            switch(HOME_ON_WAKE_TITLE, HOME_ON_WAKE_DETAIL, { prefs.homeOnWake }) { prefs.homeOnWake = it },
             text(
                 "Zoom", "Auto", TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
                 shown = { v -> v.toFloatOrNull()?.let { "${number(it)}×" } ?: "Auto" }, restartsApp = true,
@@ -442,6 +444,9 @@ class CoreSettings(
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
         const val SCREEN = "screen"
         const val ACCOUNT_TITLE = "Dashboard sign-in"
+        /** [KioskPrefs.homeOnWake]'s switch, on the dashboard's page. */
+        const val HOME_ON_WAKE_TITLE = "Return to the dashboard on wake"
+        const val HOME_ON_WAKE_DETAIL = "When the screen turns back on, leave any other page and show the dashboard"
         /** The Sound page's id: the master volume. */
         const val SOUND = "sound"
         const val SOUND_TITLE = "Sound"

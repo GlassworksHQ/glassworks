@@ -46,6 +46,7 @@ import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.dashboard.HomeOnWake
 import dev.glassworks.settings.CornerHint
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
@@ -345,9 +346,11 @@ open class MainActivity : Activity() {
                 screenBrightness = if (b < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b
             }
         }
+        screenWasOn = glassworks.screen.screenOn
         glassworks.screen.onStateChanged = {
             pushState()
             overlays.forEach { it.screenChanged() }
+            screenTurnedOn()
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onBlackout = ::showBlackout
@@ -455,6 +458,28 @@ open class MainActivity : Activity() {
         beforeNotificationPage = null
         if (FrontendUrls.sameOrigin(currentUrl, back)) page?.post(navigate(back))
         else loadDashboard()
+    }
+
+    // ---- return to the dashboard on wake (KioskPrefs.homeOnWake)
+
+    /** Whether the screen was on at the last state change, so [screenTurnedOn] acts once on off → on. */
+    private var screenWasOn = true
+
+    /**
+     * The screen came back on (the idle timeout, Home Assistant or the power key had turned it off): with
+     * [KioskPrefs.homeOnWake], back to the dashboard from any other page ([HomeOnWake]). Not while something woke the
+     * screen to show itself: an urgent notification holding it, a notification's view, or a test's dashboard.
+     * In place and replacing the history entry, as a notification's view goes back, so wakes don't pile up history.
+     */
+    private fun screenTurnedOn() {
+        val on = glassworks.screen.screenOn
+        val woke = on && !screenWasOn
+        screenWasOn = on
+        if (!woke || !prefs.homeOnWake) return
+        if (glassworks.screen.held || beforeNotificationPage != null || glassworks.screen.testDashboard != null) return
+        val home = HomeOnWake.target(currentUrl, prefs.url, prefs.haBase) ?: return
+        Log.i(TAG, "Screen on: back to the dashboard")
+        page?.post(navigate(home))
     }
 
     /** In place, replacing the history entry: dashboard → view → dashboard leaves one entry, not three. */
@@ -962,6 +987,7 @@ open class MainActivity : Activity() {
                 needsRestart = true
             }
         }
+        if (intent.hasExtra(KioskPrefs.KEY_HOME_ON_WAKE)) prefs.homeOnWake = intent.getBooleanExtra(KioskPrefs.KEY_HOME_ON_WAKE, false)
         if (intent.hasExtra("hide_header") || intent.hasExtra("hide_sidebar")) {
             if (intent.hasExtra("hide_header")) prefs.hideHeader = intent.getBooleanExtra("hide_header", true)
             if (intent.hasExtra("hide_sidebar")) prefs.hideSidebar = intent.getBooleanExtra("hide_sidebar", true)
