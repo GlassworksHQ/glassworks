@@ -116,7 +116,7 @@ Assistant) and Matter already do. That's allowed when all of these hold:
 - **The pane works without it.** Turn it off, and rule 2 still holds.
 - **It has no settings screen of its own.** Its settings are entities, like everything else.
 
-### 4. The panel's HA sign-in only reads
+### 4. Panes only read through the panel's HA sign-in
 
 The panel signs in to Home Assistant as a user, to show the dashboard. A pane may use that sign-in
 to read from HA what ESPHome can't carry: the preferred Thread network (the radio pane), or a
