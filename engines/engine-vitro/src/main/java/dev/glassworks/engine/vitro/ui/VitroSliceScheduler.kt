@@ -8,7 +8,7 @@ import android.view.View
 import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.ui.VitroView.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FRAME_TARGET_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.isHeavyCard
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MIN_REST_SLICE_MS
@@ -112,7 +112,7 @@ internal fun VitroView.runSlice(b: SlicedBuild, start: Long? = null, budgetMs: L
     b.slices++
     val made = ArrayList<Pair<CardStep, View>>()
     buildingIndex = b.index
-    buildingLayers = b.layers
+    layerPool.buildingLayers = b.layers
     val split = buildSplit
     val madeFrom = split?.now() ?: 0L
     android.os.Trace.beginSection("Vitro chunk")
@@ -130,7 +130,7 @@ internal fun VitroView.runSlice(b: SlicedBuild, start: Long? = null, budgetMs: L
     } finally {
         android.os.Trace.endSection()
         buildingIndex = -1
-        buildingLayers = null
+        layerPool.buildingLayers = null
     }
     val placeFrom = split?.now() ?: 0L
     if (split != null) {

@@ -35,7 +35,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroView.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_CACHED_VIEWS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
@@ -356,8 +356,8 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         dropView(index, keepIslands = true)
         staleViews -= index
         buildingIndex = index
-        val layers = CardLayerBudget(cardLayerBudgetBytes())
-        buildingLayers = layers
+        val layers = CardLayerBudget(layerPool.budgetBytes())
+        layerPool.buildingLayers = layers
         clarity?.buildStarted(index)
         val split = buildSplit
         val passFrom = split?.now() ?: 0L
@@ -370,7 +370,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
             pendingPinned = null
             pendingSteps = null
             buildingIndex = -1
-            buildingLayers = null
+            layerPool.buildingLayers = null
         }
         layers.roots += built
         steps = deferred
@@ -416,7 +416,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // now, the rest once that screen is drawn.
     updateIslandsShown()
     updateCardsHidden()
-    val b = SlicedBuild(this, index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(cardLayerBudgetBytes()))
+    val b = SlicedBuild(this, index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(layerPool.budgetBytes()))
     building = b
     runSlice(b, start = clockAtStart, budgetMs = SLICE_BUDGET_MS)
 }

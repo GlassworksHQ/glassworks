@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,7 +65,7 @@ class MasonrySlicesTest {
         dashboard: String,
         sliced: Boolean,
         metrics: MutableList<VitroMetrics> = ArrayList(),
-        layers: VitroView.CardLayers? = null,
+        layers: LayerPool.CardLayers? = null,
         store: EntityStore = EntityStore(),
         islands: Pair<dev.glassworks.engine.vitro.island.VitroIslandServer, (String) -> dev.glassworks.engine.Page?>? = null,
         realScheduler: Boolean = false,
@@ -72,7 +73,7 @@ class MasonrySlicesTest {
         beforeLoad: (VitroView) -> Unit = {},
     ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        layers?.let { vv.cardLayers = it }
+        layers?.let { vv.layerPool.cardLayers = it }
         if (sliced) {
             var t = 0L
             vv.sliceClock = { t += 5; t }
@@ -345,7 +346,7 @@ class MasonrySlicesTest {
             put(JSONObject().put("type", "markdown").put("content", "Last"))
         }
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", cards))).toString()
-        val vv = vitroView(config, sliced = true, layers = VitroView.CardLayers.ALL)
+        val vv = vitroView(config, sliced = true, layers = LayerPool.CardLayers.ALL)
         assertTrue("no island in the first pass: they're below the first screen", all(vv).filterIsInstance<IframeCardView>().isEmpty())
         repeat(20) { chunk() }
         assertFalse(vv.buildInProgress)
@@ -371,7 +372,7 @@ class MasonrySlicesTest {
     fun cardsALaterChunkAddsCountAgainstTheViewsLayerBudget() {
         val big = JSONObject().put("type", "markdown").put("content", "# Big\n\nA\n\nB\n\nC\n\nD\n\nE\n\nF\n\nG\n\nH\n\nI")
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", JSONArray().apply { repeat(80) { put(big) } }))).toString()
-        for (mode in VitroView.CardLayers.values()) {
+        for (mode in LayerPool.CardLayers.values()) {
             val vv = vitroView(config, sliced = true, layers = mode)
             layOut(vv)
             val firstScreen = cardViews(columns(vv)).toSet()
@@ -379,17 +380,17 @@ class MasonrySlicesTest {
             drain(vv) { layOut(vv) }
             val cards = cardViews(columns(vv))
             assertEquals(80, cards.size)
-            assertTrue("$mode: every card is big", cards.all { VitroView.isBigCard(it.width, it.height, 1440, 720) })
+            assertTrue("$mode: every card is big", cards.all { LayerPool.isBigCard(it.width, it.height, 1440, 720) })
             val layered = cards.filter { it.layerType == View.LAYER_TYPE_HARDWARE }
-            val limit = if (mode == VitroView.CardLayers.BIG) VitroView.BIG_LAYER_BUDGET_BYTES else 1440L * 720 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2
-            val used = layered.sumOf { VitroView.layerBytes(it.width, it.height) }
+            val limit = if (mode == LayerPool.CardLayers.BIG) LayerPool.BIG_LAYER_BUDGET_BYTES else 1440L * 720 * LayerPool.HWUI_CACHE_BYTES_PER_PIXEL / 2
+            val used = layered.sumOf { LayerPool.layerBytes(it.width, it.height) }
             assertTrue("$mode: $used bytes of layers within $limit", used <= limit)
             assertTrue("$mode: not every card has one", layered.size < cards.size)
-            assertTrue("$mode: the next card wouldn't have fit", used + VitroView.layerBytes(cards[0].width, cards[0].height) > limit)
+            assertTrue("$mode: the next card wouldn't have fit", used + LayerPool.layerBytes(cards[0].width, cards[0].height) > limit)
             // Laid out first, the first screen's cards claimed first: every one of them that the budget allows has its
             // layer before any card a chunk added.
             val firstLayered = firstScreen.count { it.layerType == View.LAYER_TYPE_HARDWARE }
-            val firstFit = (limit / VitroView.layerBytes(cards[0].width, cards[0].height)).toInt().coerceAtMost(firstScreen.size)
+            val firstFit = (limit / LayerPool.layerBytes(cards[0].width, cards[0].height)).toInt().coerceAtMost(firstScreen.size)
             assertEquals("$mode: the first screen's cards hold the first layers", firstFit, firstLayered)
         }
     }

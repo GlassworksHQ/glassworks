@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
@@ -505,7 +506,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val islands = case.islands
             val islandServer = if (islands) ParityIslands.server(http.base) else null
             val view = VitroView(activity, store, Color.BLACK)
-            view.cardLayers = VitroView.CardLayers.forTotalMem(frame.memTotalKb * 1024)
+            view.layerPool.cardLayers = LayerPool.CardLayers.forTotalMem(frame.memTotalKb * 1024)
             view.contextFactory = { theme ->
                 VitroCardContext(
                     context = activity,

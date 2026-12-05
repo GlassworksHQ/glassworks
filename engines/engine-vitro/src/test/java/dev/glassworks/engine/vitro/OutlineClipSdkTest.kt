@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -184,7 +185,7 @@ class OutlineClipSdkTest {
         assertTrue(clock.contentSpills)
         assertFalse("no outline clip", clock.clipToOutline)
         assertFalse("no child clip", clock.clipChildren)
-        assertTrue("no hardware layer", VitroView.spillsPastCard(clock))
+        assertTrue("no hardware layer", LayerPool.spillsPastCard(clock))
         // And drawn there: no padded view on the way cuts them (clipToPadding, the card's border inset among them).
         assertTrue("the digits are drawn past the card's end", inkPastEnd(clock) > 100)
 
@@ -197,12 +198,12 @@ class OutlineClipSdkTest {
         assertTrue(weather.contentSpills)
         assertFalse(weather.clipToOutline)
         assertFalse(weather.clipChildren)
-        assertTrue(VitroView.spillsPastCard(weather))
+        assertTrue(LayerPool.spillsPastCard(weather))
 
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen"), 0.0, 0.0))
         val tile = show(TileCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))))
         assertFalse(tile.contentSpills)
-        assertFalse(VitroView.spillsPastCard(tile))
+        assertFalse(LayerPool.spillsPastCard(tile))
     }
 
     /**
@@ -223,7 +224,7 @@ class OutlineClipSdkTest {
         assertFalse("no outline clip", card.clipToOutline)
         assertFalse("no child clip", card.clipChildren)
         assertFalse("no clip at the border's inset", card.clipToPadding)
-        assertTrue(VitroView.spillsPastCard(card))
+        assertTrue(LayerPool.spillsPastCard(card))
         fun up(v: View): List<ViewGroup> = generateSequence(v.parent as? ViewGroup) { it.parent as? ViewGroup }.takeWhile { it !== card }.toList()
         fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val tv = all(card).filterIsInstance<TextView>().first { it.text.toString() == "Temperatures" }
