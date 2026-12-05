@@ -90,6 +90,7 @@ object VideoWiring {
 
     private const val REASON = "video"
     private const val ARTWORK_MAX_PX = 288
+    private const val ARTWORK_MAX_BYTES = 4 * 1024 * 1024
     private val fetcher by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "video-artwork").apply { isDaemon = true } } }
 
     /** The item's cover, fetched off the main thread and scaled down to the card's size; null if it can't be read. */
@@ -100,7 +101,19 @@ object VideoWiring {
                 c.connectTimeout = 8_000; c.readTimeout = 8_000
                 try {
                     if (c.responseCode !in 200..299) return@runCatching null
-                    val bytes = c.inputStream.use { it.readBytes() }
+                    if (c.contentLengthLong > ARTWORK_MAX_BYTES) return@runCatching null
+                    // At most 4 MB, whatever the server says: a sender on the network could point at an endless stream.
+                    val bytes = c.inputStream.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size() > ARTWORK_MAX_BYTES) return@runCatching null
+                        }
+                        out.toByteArray()
+                    }
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
