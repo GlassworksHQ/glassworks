@@ -214,6 +214,9 @@ class FcastSourceTest {
             pane.setFcast(true)
             until("the receiver") { pane.fcast.status.running }
             Socket(loopback, pane.fcast.boundPort).close()
+            // The receiver counts the connection, then hears it close: on a slow runner the text reads
+            // "1 sender connected" in between. Wait for it to leave before reading the idle line.
+            until("the sender left") { pane.fcast.status.senders == 0 }
             assertEquals("Ready. Pick this panel in Grayjay or an FCast app", VideoDefinition.fcastText(pane.fcast.status))
             pane.setFcast(false)
             until("the stop") { !pane.fcast.started }
