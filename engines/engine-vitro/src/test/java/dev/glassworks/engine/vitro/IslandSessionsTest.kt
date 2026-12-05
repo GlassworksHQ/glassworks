@@ -846,16 +846,21 @@ class IslandSessionsTest {
         old.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "sensor.hall"), send)
         val handed = old.handOff()!!
         assertEquals(setOf("light.lounge_lamp", "sensor.hall"), handed.watchedEntities)
+        // While it waits for the next build, the page reads another: its parked slot keeps the id.
+        slots(islands).values.single().onMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen")) {}
+        slots(islands).values.single().onMessage(JSONObject().put("type", "watch").put("entity_id", "Not an id")) {}
+        assertEquals(setOf("light.lounge_lamp", "sensor.hall", "light.kitchen"), handed.watchedEntities)
 
         val watched = ArrayList<String>()
         val next = WebIslandCardView(context(store, islands, dark = true, pages, watched = watched), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
         idle()
-        assertEquals("the read entity joins the new build's subscription", listOf("sensor.hall"), watched)
+        assertEquals("the read entities join the new build's subscription, once each", setOf("sensor.hall", "light.kitchen"), watched.toSet())
+        assertEquals(2, watched.size)
         val sent = ArrayList<JSONObject>()
         slots(islands).values.single().onConnected { sent += it }
-        assertEquals(setOf("light.lounge_lamp", "sensor.hall"), sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").keys().asSequence().toSet())
+        assertEquals(setOf("light.lounge_lamp", "sensor.hall", "light.kitchen"), sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").keys().asSequence().toSet())
         assertNotNull(next.patchFor(setOf("sensor.hall")))
-        assertNull(next.patchFor(setOf("light.kitchen")))
+        assertNotNull(next.patchFor(setOf("light.kitchen")))
         next.release()
     }
 

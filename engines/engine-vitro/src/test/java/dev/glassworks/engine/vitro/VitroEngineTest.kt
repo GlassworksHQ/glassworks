@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -1695,7 +1696,7 @@ class VitroEngineTest {
             // A lookup beyond the config joins the view's subscription; one the config names doesn't need to.
             island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen")) {}
             island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen")) {}
-            assertEquals(listOf("light.kitchen"), watched.toList())
+            assertEquals("asked twice, followed: the engine follows each id once", setOf("light.kitchen"), watched.toSet())
         } finally {
             server.stop()
         }
@@ -1831,11 +1832,11 @@ class VitroEngineTest {
 
     /**
      * A button-card's JS template, an apexcharts `data_generator` and a Jinja template name entities inside longer
-     * strings: the page holds them from its first render. A token the store doesn't have (`this._config`, an entity
-     * HA lacks) is no entity: not seeded, not followed, no subscription.
+     * strings: they are the card's own, so the dashboard's subscription follows them from the start and the page holds
+     * them from its first render. A template's own names (`this._config`, `entity.attributes`) are no entities.
      */
     @Test
-    fun anIslandIsSeededWithTheEntitiesItsTemplatesNameThatTheStoreHas() {
+    fun anIslandIsSeededWithTheEntitiesItsTemplatesNameAndTheDashboardFollowsThem() {
         val store = storeWith("light.lounge_lamp", "sensor.studio_power", "light.porch", "sensor.outside", "light.kitchen")
         val watched = CopyOnWriteArrayList<String>()
         val ctx = VitroCardContext(
@@ -1843,14 +1844,20 @@ class VitroEngineTest {
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
             openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, watchEntity = { watched += it },
         )
-        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{
+        val json = """{
             "type": "custom:button-card", "entity": "light.lounge_lamp",
             "name": "[[[ return this._config.entity + ' ' + states['sensor.studio_power'].state + states[\"sensor.gone\"]; ]]]",
             "label": "{{ states('light.porch') }} / {{ states.sensor.outside.state }}",
             "custom_fields": {"chart": {"data_generator": "return entity.attributes.history.map(x => [x.t, hass.states['light.porch'].state])"}}
-        }""")))
+        }"""
+        val card = LovelaceParser.parseCard(JSONObject(json))
+        val subscribed = CardRouter.referencedEntities(LovelaceParser.parseView(0, JSONObject().put("cards", org.json.JSONArray().put(JSONObject(json)))))
+        assertEquals(
+            "the dashboard's subscription has them (one HA lacks too: HA says it has none)",
+            setOf("light.lounge_lamp", "sensor.studio_power", "sensor.gone", "light.porch", "sensor.outside"), subscribed,
+        )
+        val island = WebIslandCardView(ctx, card)
         assertFalse(island.followsAllEntities)
-        assertEquals(setOf("light.lounge_lamp", "sensor.studio_power", "light.porch", "sensor.outside"), island.initialEntities())
         val sent = mutableListOf<JSONObject>()
         island.seedInitialStates { sent += it }
         assertEquals(
@@ -1859,23 +1866,49 @@ class VitroEngineTest {
             sent.single().getJSONObject("states").keys().asSequence().toList(),
         )
         idle()
-        assertTrue("seeded from the store: no new subscription", watched.isEmpty())
-        // A template entity is followed as the card's own.
+        assertTrue("the dashboard follows them: no runtime subscription", watched.isEmpty())
         assertNotNull(island.patchFor(setOf("sensor.studio_power")))
         assertNull(island.patchFor(setOf("light.kitchen")))
     }
 
+    /**
+     * The store holds states nobody follows any more (a view that followed every entity, an earlier dashboard): a card
+     * that reads one at runtime (`states['sensor.' + x]`), or a group's member seeded with its group, joins the entity
+     * subscription, so its state never stays frozen. A page asks once per bridge; the engine follows each id once.
+     */
     @Test
-    fun entityTokensFindIdsInsideTemplatesAndNothingThatIsntOne() {
-        val raw = JSONObject("""{
-            "a": "[[[ return states['sensor.x'].state ]]]",
-            "b": ["{{ states.light.hall.state }}", "is_state(\"binary_sensor.door_1\", 'on')"],
-            "c": {"d": "media_player.tv"},
-            "e": "Kitchen.Light https://ha.example/x.js Foo.bar_baz 1.5 ${'$'}x.y"
-        }""")
-        val tokens = dev.glassworks.engine.vitro.cards.WebIslandBridge.entityTokens(raw)
-        for (id in listOf("sensor.x", "light.hall", "binary_sensor.door_1", "media_player.tv")) assertTrue("$id in $tokens", id in tokens)
-        for (no in listOf("kitchen.light", "light.bar_baz", "foo.bar_baz", "x.y")) assertFalse("$no in $tokens", no in tokens)
+    fun anIslandFollowsEveryStateItHoldsBeyondItsConfigSoNoneFreezes() {
+        val store = EntityStore().apply {
+            applyStatesArray(org.json.JSONArray()
+                .put(JSONObject().put("entity_id", "group.downstairs").put("state", "on").put("attributes", JSONObject().put("entity_id", org.json.JSONArray().put("light.hall").put("light.not_here"))))
+                .put(JSONObject().put("entity_id", "light.hall").put("state", "on").put("attributes", JSONObject()))
+                .put(JSONObject().put("entity_id", "sensor.outside_temp").put("state", "4").put("attributes", JSONObject())))
+        }
+        val watched = CopyOnWriteArrayList<String>()
+        val ctx = VitroCardContext(
+            context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, watchEntity = { watched += it },
+        )
+        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:group-card", "entity": "group.downstairs"}""")))
+        val sent = mutableListOf<JSONObject>()
+        island.seedInitialStates { sent += it }
+        assertEquals("the group and its member the store has", listOf("group.downstairs", "light.hall"), sent.single().getJSONObject("states").keys().asSequence().toList())
+        assertEquals("the seeded member is followed", listOf("light.hall"), watched.toList())
+        assertNotNull(island.patchFor(setOf("light.hall")))
+
+        // A runtime read of a state the store kept but nobody follows: its state now, and the subscription takes it in.
+        val reply = mutableListOf<JSONObject>()
+        island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "sensor.outside_temp")) { reply += it }
+        assertEquals("4", reply.single().getJSONObject("states").getJSONObject("sensor.outside_temp").getString("state"))
+        assertEquals(setOf("light.hall", "sensor.outside_temp"), watched.toSet())
+        // The page asks again on its next bridge, for one it holds: followed again (the engine dedupes), no patch.
+        island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "light.hall")) { reply += it }
+        assertEquals(1, reply.size)
+        assertEquals(setOf("light.hall", "sensor.outside_temp"), watched.toSet())
+        // The card's own entity is the dashboard's to follow.
+        island.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "group.downstairs")) {}
+        assertFalse("group.downstairs" in watched)
     }
 
     /**
@@ -1973,6 +2006,41 @@ class VitroEngineTest {
             val again = CopyOnWriteArrayList<JSONObject>()
             handler.onConnected { again += it }
             assertEquals(3, again.single { it.getString("type") == "snapshot" }.getJSONObject("states").length())
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * A card that walks `hass.states` once and keeps what it found (a list built on its first render) would keep the
+     * seeded few: a later page of the same card holds every state from its first render, and its view follows them all.
+     */
+    @Test
+    fun aLaterPageOfACardThatWalkedHoldsEveryStateFromTheStart() {
+        val store = storeWith("sensor.oil_boards", "light.lounge_lamp", "light.kitchen")
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        try {
+            val card = """{"type": "custom:tablet-home-card", "entity": "light.lounge_lamp"}"""
+            val (first, handler) = liveIsland(server, store, card)
+            val send: (JSONObject) -> Unit = {}
+            handler.onConnected(send)
+            handler.onMessage(JSONObject().put("type", "watchAll"), send)
+            first.release()
+
+            var asked = 0
+            val (_, later) = liveIsland(server, store, card, watchAll = { asked++ })
+            assertEquals("its view follows every entity", 1, asked)
+            val sent = CopyOnWriteArrayList<JSONObject>()
+            later.onConnected { sent += it }
+            assertEquals(
+                listOf("sensor.oil_boards", "light.lounge_lamp", "light.kitchen"),
+                sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").keys().asSequence().toList(),
+            )
+            // Another card on the same server isn't one that walked.
+            val (_, other) = liveIsland(server, store, """{"type": "custom:acme-card", "entity": "light.lounge_lamp"}""")
+            val otherSent = CopyOnWriteArrayList<JSONObject>()
+            other.onConnected { otherSent += it }
+            assertEquals(1, otherSent.single { it.getString("type") == "snapshot" }.getJSONObject("states").length())
         } finally {
             server.stop()
         }

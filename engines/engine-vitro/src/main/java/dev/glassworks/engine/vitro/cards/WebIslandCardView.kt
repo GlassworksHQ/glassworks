@@ -432,6 +432,8 @@ class WebIslandCardView(
             }
             // The earlier build's page, if its slot is still there: the slot now answers to this card.
             val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+            // What the page read while it waited for this card (its parked slot kept the ids): this card follows them.
+            kept?.let { carryWatched(it.watchedEntities) }
             if (adopted != null && kept == null) adopted.close()
             val (id, url) = if (kept != null) kept.slotId to kept.url else server.registerSlot(handler)
             idRef = id
@@ -458,12 +460,12 @@ class WebIslandCardView(
                     overflowBottomCss = kept.overflowBottomCss
                     applyOverflow()
                     // The page asked for these once, from the card before this one.
-                    if (kept.walksAllStates) {
-                        walksAllStates = true
-                        ctx.watchAllEntities()
-                    }
-                    if (kept.registriesAsked) askRegistries()
+                    if (kept.walksAllStates) walksAllStates = true
                 }
+                // The page walks `hass.states` (handed over, or a page of this card did before): the view follows
+                // every entity.
+                if (walksAllStates) ctx.watchAllEntities()
+                if (kept?.registriesAsked == true) askRegistries()
 
                 // `send` only queues (the island server writes on the socket's own thread): this runs on HA's event
                 // thread under the store's write lock, where a write to a browser that stopped reading would block.
@@ -720,7 +722,11 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
-        server.replaceSlot(id, PARKED)
+        // The ids the page reads while it waits for the next build: that build follows them with the ones it read here.
+        val watched: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+        server.replaceSlot(id, parkedFor(watched))
+        // After the swap: a watch this card's bridge still handled is in, and a later one reaches the parked slot.
+        watched.addAll(watchedNow())
         val height = pageHeight(page.view)
         removeView(page.view)
         senders.clear()
@@ -729,7 +735,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watchedNow(),
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watched,
         )
     }
 
@@ -1170,6 +1176,21 @@ class WebIslandCardView(
             override fun onConnected(send: (JSONObject) -> Unit) {}
             override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {}
             override fun onDisconnected(send: (JSONObject) -> Unit) {}
+        }
+
+        /** The most entity ids a parked page's reads add ([parkedFor]). */
+        private const val MAX_PARKED_WATCHES = 256
+
+        /**
+         * [PARKED], keeping the ids of the entities the page asks for (`watch`) into [watched]: the next build of the
+         * card seeds and follows them ([Island.watchedEntities]). Nothing else the page says reaches anything.
+         */
+        internal fun parkedFor(watched: MutableSet<String>) = object : VitroIslandServer.SlotHandler by PARKED {
+            override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
+                if (msg.optString("type") != "watch") return
+                val id = msg.optString("entity_id", "")
+                if (dev.glassworks.engine.vitro.model.CardRouter.isEntityId(id) && watched.size < MAX_PARKED_WATCHES) watched += id
+            }
         }
 
         private const val AXIS_NONE = 0
