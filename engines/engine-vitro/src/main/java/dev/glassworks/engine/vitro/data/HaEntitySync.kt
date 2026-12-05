@@ -22,8 +22,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - [storeWriteLock] is the client's (its close sets `closed` under it): held while an entity event is written to the
  *   store, so no write lands after close() returns. Under it, a first snapshot asks for its display data
  *   ([onSnapshot]), which sends (the transport's queue lock) and takes no other lock of the client's.
- * - [connectionLost] takes no lock of its own: the client calls it under its registry lock, as when dropping the
- *   subscriptions was one step with the generation bump (see [HaWsTransport]'s KDoc).
+ * - [connectionLost] takes no lock of its own: the client calls it under the registry lock
+ *   ([HaBootstrapMetadata.registryLock]), as when dropping the subscriptions was one step with the generation bump
+ *   (see [HaWsTransport]'s KDoc).
  *
  * So, after the split: `entitySubLock → queueLock`, `storeWriteLock → queueLock`, and neither is ever taken inside the
  * other or inside the queue lock.
@@ -130,7 +131,8 @@ internal class HaEntitySync(
 
     /**
      * The connection ended: its entity subscriptions no longer count. The client calls this on the reader thread, under
-     * its registry lock, before the requests the connection left waiting fail ([HaWsTransport.Events.onGenerationEnded]).
+     * the registry lock ([HaBootstrapMetadata.registryLock]), before the requests the connection left waiting fail
+     * ([HaWsTransport.Events.onGenerationEnded]).
      */
     fun connectionLost() {
         entitySubs = null
