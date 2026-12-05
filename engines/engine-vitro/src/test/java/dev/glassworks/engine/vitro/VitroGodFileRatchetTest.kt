@@ -258,7 +258,7 @@ class VitroGodFileRatchetTest {
             "VitroEngine.kt" to 1890, // raised from 1886: #1529's warm start hooks (its logic is WarmStart.kt) took it to 1890
             "cards/ThermostatDial.kt" to 1781,
             "theme/ThemeResolver.kt" to 1745,
-            "model/LovelaceModel.kt" to 1691,
+            "model/LovelaceModel.kt" to 1742, // raised from 1691: #1526 (island entity scan) and #1529 (warm start) together took it to 1692
             "cards/CalendarCard.kt" to 1481,
             "cards/CustomButtonCard.kt" to 1440,
             "cards/TileCard.kt" to 1410,
@@ -279,7 +279,7 @@ class VitroGodFileRatchetTest {
             "cards/TileCardFeatures.kt" to 1122, // raised from 1058: #1519 (sliders show their value at once) took it to 1072
             "ui/MdiIcons.kt" to 1006,
             "cards/EntitiesCard.kt" to 967,
-            "data/HaBootstrapMetadata.kt" to 965,
+            "data/HaBootstrapMetadata.kt" to 1020, // raised from 965: #1529 (warm start) and #1537 (registry debounce) together took it to 970
             "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841
             "cards/HaChart.kt" to 958,
             "island/VitroIslandServer.kt" to 914,
