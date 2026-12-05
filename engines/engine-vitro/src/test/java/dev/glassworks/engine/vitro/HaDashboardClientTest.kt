@@ -23,6 +23,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
@@ -39,6 +40,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * generic commands, history and templates. The client runs its real reader thread; tests wait on the wire.
  */
 class HaDashboardClientTest {
+    /** The data layer's lock order, checked as the client runs ([LockOrderChecks]). */
+    @get:Rule val lockOrder = LockOrderChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 
