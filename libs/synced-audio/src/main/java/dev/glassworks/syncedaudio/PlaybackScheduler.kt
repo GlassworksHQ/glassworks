@@ -15,7 +15,10 @@ public interface AudioSink {
     /** (Re)creates the output for this format; any queued audio is dropped and frame counting restarts at 0. */
     public fun open(sampleRate: Int, channels: Int)
 
-    /** Blocking write; returns the number of frames written. */
+    /**
+     * Blocking write; returns the number of frames written, 0 when none fit, or a negative number when the output
+     * failed (Android's dead track): the scheduler then reopens it, and gives up after a few failures in a row.
+     */
     public fun write(buf: ShortArray, frames: Int): Int
 
     /**
@@ -270,6 +273,8 @@ public class PlaybackScheduler(
     private var openFormat: PcmFormat? = null
     private var outClock: OutputClock? = null
     private var framesWritten = 0L
+    /** Failed writes in a row, on the audio thread: each reopens the output, and too many end playback. */
+    private var failedWrites = 0
     private var blocks = 0L
     private var smooth = 0.0
     private var buf = ShortArray(0)
@@ -414,7 +419,14 @@ public class PlaybackScheduler(
         while (off < n) {
             val w = sink.write(if (off == 0) buf else buf.copyOfRange(off * ch, n * ch), n - off)
             if (!owns()) return false
-            if (w <= 0) break
+            if (w < 0) {
+                // The output died (on Android, the audio server restarted): a new one, from the next step on.
+                if (++failedWrites > MAX_FAILED_WRITES) throw IllegalStateException("the audio output keeps failing ($w)")
+                synchronized(lock) { reopen = true }
+                break
+            }
+            if (w == 0) break
+            failedWrites = 0
             off += w
         }
         framesWritten += off
@@ -423,3 +435,6 @@ public class PlaybackScheduler(
     }
 
 }
+
+/** Failed writes in a row the scheduler reopens the output for, before it gives up and throws from [PlaybackScheduler.step]. */
+private const val MAX_FAILED_WRITES = 3

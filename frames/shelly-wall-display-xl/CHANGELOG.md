@@ -9,6 +9,19 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Changed
+- **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
+  is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
+  whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
+  entity IDs, so automations and dashboards keep working.
+
+### Added
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
+
+
 ## [0.2.0] - 2026-12-03
 
 **Over-the-air frame updates with post-quantum hybrid signing, first-install overlays in Kiln, and factory-reset Undo.**

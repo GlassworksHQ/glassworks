@@ -345,7 +345,7 @@ public class SendspinPlayer internal constructor(
     }
 
     /** Silences the output while [d] (a voice assistant speaks), and stays in sync with the group. */
-    public fun setDucked(d: Boolean) {
+    public fun setDucked(d: Boolean): Unit = synchronized(gainLock) {
         if (ducked == d) return
         ducked = d
         applyGain()
@@ -360,7 +360,13 @@ public class SendspinPlayer internal constructor(
         applyGain()
     }
 
-    private fun applyGain() {
+    /**
+     * The gain's inputs are read and the sink set in one step, so overlapping changes (a duck and a volume change)
+     * can't leave an older gain on the output last.
+     */
+    private val gainLock = Any()
+
+    private fun applyGain(): Unit = synchronized(gainLock) {
         current?.sink?.setGain(gain(store.volume, store.muted, ducked, outputGain))
     }
 
