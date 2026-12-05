@@ -323,6 +323,26 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun aStateWithAUnitWrapsAfterItsSlashAsGeckoBreaksIt() {
+        // The device run's `entities-state-unit-wrap` at 150 px: HA joins "27.6" and "Mbit/s" with a no-break space, and
+        // GeckoView breaks the line after the slash, so the state's `div` shrinks to "27.6 Mbit/" and wraps "s" under it.
+        put("sensor.wan_down", "27.6", "friendly_name" to "WAN Download", "unit_of_measurement" to "Mbit/s")
+        put("sensor.ratio", "1/2", "friendly_name" to "Mix Ratio Between Tanks")
+        val d = activity.resources.displayMetrics.density
+        val (card, _) = render("""{"type": "entities", "entities": ["sensor.wan_down", "sensor.ratio"]}""", widthPx = (150 * d).roundToInt())
+        val rows = all(card).filterIsInstance<EntityRowView>()
+        val paint = EntityRowView.paint(ctx())
+        val speed = rows[0].drawnTexts().last()
+        assertEquals("27.6 Mbit/s", speed.text.toString())
+        assertEquals("27.6 Mbit/s wraps in two lines", 2, speed.layout.lineCount)
+        assertEquals("…after its slash", "s", speed.layout.text.subSequence(speed.layout.getLineStart(1), speed.layout.getLineEnd(1)).toString())
+        assertEquals("…at the run before it",
+            Math.ceil(android.text.Layout.getDesiredWidth("27.6 Mbit/", paint).toDouble()).toInt(), speed.clipWidth)
+        assertEquals("…a 44.8 px row", Math.round(2 * 22.4f * d), rows[0].height)
+        assertEquals("a slash before a digit holds", 1, rows[1].drawnTexts().last().layout.lineCount)
+    }
+
+    @Test
     fun theEndOfANumberRowIsClippedAtTheRowAsHaClipsItsBlockHost() {
         // `#states > div > * { overflow: clip visible }` on `hui-input-number-entity-row` (`display: block`): a slider
         // that runs past the row's end is cut there, so the card's right padding stays the card's color.

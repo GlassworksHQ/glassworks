@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -107,15 +108,35 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 label.line(name, NAME_PX, NAME_LINE, labelLine)
                 // `show_state && stateObj`: no state, no span.
                 state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
-                // An empty name (`name: ""`) draws nothing, but the button keeps the entity's name for TalkBack.
-                contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
+                // hui-button-card's `aria-label` is the name, drawn or not (`show_name: false`). An empty name
+                // (`name: ""`, `name: []`) draws nothing, but the button keeps the entity's name for TalkBack.
+                contentDescription = when {
+                    name.isEmpty() -> s?.displayName ?: eid
+                    !showName -> name
+                    else -> null
+                }
             }
         } else {
             // No entity: `ha-state-icon` shows the card's `icon`, and without one nothing at all.
             val iconName = config.icon?.takeIf { it.isNotBlank() }
             if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
-            label.line(config.name(null).orEmpty(), NAME_PX, NAME_LINE, labelLine)
+            val name = config.name(null).orEmpty()
+            label.line(name, NAME_PX, NAME_LINE, labelLine)
+            nameWithoutEntity(name, iconName, tap)
         }
+    }
+
+    /**
+     * TalkBack's name for a button with no entity: its `name` (HA's `aria-label`, drawn or not), else the words of the
+     * icon it shows. HA's page names neither (an empty `aria-label`, an icon with no title). With no name and no icon
+     * the card draws nothing, and its tap only says there's no entity (a `toggle`, or `more-info` with no `entity` of
+     * its own, HA's toast): it's left out of TalkBack and keys, as a blank space on the page, and still takes a touch.
+     */
+    private fun nameWithoutEntity(name: String, iconName: String?, tap: ActionConfig) {
+        val spoken = name.ifEmpty { VitroAccess.iconWords(iconName) }
+        contentDescription = spoken.takeIf { it.isNotEmpty() && !(showName && name.isNotEmpty()) }
+        val idle = tap.action == "none" || tap.action == "toggle" || (tap.action == "more-info" && tap.entity == null)
+        importantForAccessibility = if (spoken.isEmpty() && idle) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
     /**

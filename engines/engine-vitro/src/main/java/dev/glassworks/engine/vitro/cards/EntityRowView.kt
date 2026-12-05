@@ -596,8 +596,11 @@ internal class EntityRowView(
 
         /**
          * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
-         * `div`): the text broken at its blanks, never at a no-break space. Measured once per text: every measure of the
-         * row asks for it ([fitState]).
+         * `div`): the text broken at its blanks, never at a no-break space, and after a slash before a letter, where
+         * GeckoView's line breaker breaks too (UAX #14: nothing holds a letter to the `SY` before it). So
+         * "27.6 Mbit/s", its blank a no-break space, wraps as "27.6 Mbit/" over "s" in a narrow row, as HA's does,
+         * where "1/2" (a slash before a digit) stays whole. Measured once per text: every measure of the row asks for
+         * it ([fitState]).
          */
         fun minContentWidth(): Int {
             if (minContent < 0) minContent = widestRun()
@@ -611,6 +614,9 @@ internal class EntityRowView(
             for (i in 0..t.length) {
                 if (i == t.length || Character.isWhitespace(t[i])) {
                     if (i > start) widest = max(widest, Layout.getDesiredWidth(t, start, i, paint))
+                    start = i + 1
+                } else if (breaksAfterSlash(t, i)) {
+                    widest = max(widest, Layout.getDesiredWidth(t, start, i + 1, paint))
                     start = i + 1
                 }
             }
@@ -778,6 +784,9 @@ internal class EntityRowView(
             if (rtl) return false
             return NativeCut.keep(text, paint, width.toFloat()) == GeckoTextCut.CLIP
         }
+
+        /** A line may break after [t]'s char [i]: a slash before a letter ([RowText.minContentWidth]). */
+        private fun breaksAfterSlash(t: CharSequence, i: Int): Boolean = t[i] == '/' && i + 1 < t.length && Character.isLetter(t[i + 1])
 
         /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */
         private const val STATE_LINE_CSS = 22.4f

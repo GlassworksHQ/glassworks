@@ -76,6 +76,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private var watched: Set<String> = emptySet()
     private var pictureUrl: String? = null
 
+    /**
+     * The header's own `image_tap_action` (more-info on the camera for `display_type: camera`), or null for the card's.
+     * Declared before `init`, which sets it.
+     */
+    private var headerTap: ActionConfig? = null
+
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val tileRowView: LinearLayout
 
@@ -111,6 +117,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             enablePressFeedback()
         }
         if (displayType != "compact" && (imageTap ?: tap).action != "none") {
+            headerTap = imageTap?.takeIf { it.action != "none" }
             header.isClickable = true
             header.setOnClickListener {
                 if (imageTap != null && imageTap.action != "none") ctx.performAction(imageTap, cameraEntity()) else ctx.performAction(tap, null)
@@ -214,7 +221,15 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId)).toSet()
         if (displayType != "compact") showPicture(camera?.let { ctx.store[it]?.entityPicture } ?: area?.picture)
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
+        // The header's own button (`.picture`, role="button") has no name on HA's page: TalkBack reads it after what
+        // it opens, the camera's More Info for a camera area, else the area, as the card does.
+        if (header.isClickable) {
+            val own = headerTap
+            val target = if (own?.action == "more-info") own.entity ?: camera else null
+            header.contentDescription = target?.let { ctx.store[it]?.displayName ?: it } ?: nameView.text
+        }
     }
+
 
     private fun renderAlerts(active: List<EntityState>) {
         alerts.removeAllViews()

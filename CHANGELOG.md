@@ -126,6 +126,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **TalkBack names Vitro's buttons that show no name.** With Vitro on, a button card with its name hidden reads its
+  entity's name, as Home Assistant's button does, and a button-card that shows only an icon reads its entity's name or
+  the icon's. An area card's picture reads the area, or the camera it opens. An empty button card with nothing to show
+  or do is skipped instead of read as an unnamed button.
+- **A long state with a unit wraps in a narrow entities row.** With Vitro on, a value such as "27.6 Mbit/s" in a
+  narrow column wraps after the slash onto a second line, as in Home Assistant, instead of being cut off.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

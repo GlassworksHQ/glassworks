@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -311,6 +312,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             setText(tv, shown, emptyMap(), decls, cardStyle, cardVars, showEmpty = true)
             (tv.layoutParams as ButtonGridLayout.Params).area = decls["grid-area"]?.value?.trim() ?: key
         }
+        // button-card's `ha-card` has no name of its own: TalkBack reads the texts it shows. One that shows none (an icon
+        // alone, `show_name: false`) is read by its name, as HA's own button card's `aria-label` names it, else its
+        // entity's, else the words of its icon.
+        val showsText = listOf(nameShown, stateShown, label).any { !it.isNullOrEmpty() } ||
+            fields.values.any { it.visibility == VISIBLE && !it.text.isNullOrEmpty() }
+        surface.contentDescription = if (showsText) null else
+            (raw.opt("name") as? String)?.takeIf { it.isNotEmpty() }?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
+                ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
         requestLayout()
         invalidate()
