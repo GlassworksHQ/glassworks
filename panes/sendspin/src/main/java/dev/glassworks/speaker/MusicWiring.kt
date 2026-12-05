@@ -5,6 +5,7 @@ import android.widget.FrameLayout
 import dev.glassworks.Glassworks
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Artwork
 
 /**
@@ -28,11 +29,15 @@ object MusicWiring {
         }
     }
 
-    /** The card over the dashboard. Put it at the bottom, under the video overlay: the timers and notifications show over it. */
-    fun overlay(glassworks: Glassworks, host: OverlayHost, hub: MusicHub, file: SharedPreferences): MusicLayer {
+    /**
+     * The card over the dashboard. Put it at the bottom, under the video overlay: the timers and notifications show over
+     * it. [theme] is the overlays' theme picked on the Appearance page.
+     */
+    fun overlay(glassworks: Glassworks, host: OverlayHost, hub: MusicHub, file: SharedPreferences, theme: () -> Themes.Pick): MusicLayer {
         val prefs = SendspinPrefs(file)
         val view = MusicOverlay(host.activity, hub).apply {
             input = glassworks.frame.input
+            this.theme = theme
             enabled = { prefs.card }
             fetch = Artwork::fetch
             decode = Artwork::decode

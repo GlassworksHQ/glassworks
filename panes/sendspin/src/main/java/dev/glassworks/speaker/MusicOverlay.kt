@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
-import dev.glassworks.KioskPrefs
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.NowPlayingCard
@@ -27,7 +26,8 @@ import dev.glassworks.ui.PlayerLook
 @SuppressLint("ViewConstructor")
 class MusicOverlay(context: Context, private val hub: MusicHub) : View(context) {
     var input: Input = Input.TOUCH
-    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
+    /** The overlays' theme from the Appearance page: the app hands it over (the pane doesn't read the core's settings). */
+    var theme: () -> Themes.Pick = { Themes.DEFAULT }
     /** The card's setting ([SendspinPrefs.card]). */
     var enabled: () -> Boolean = { false }
     /** Fetches Music Assistant's cover from its link; the callback may come on any thread. */

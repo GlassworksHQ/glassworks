@@ -162,7 +162,7 @@ class S1Panes : AppParts {
             glow.update(voiceUi, enabled && edge)
         }
         // The music card at the bottom, hidden while the video player shows anything.
-        val musicCard = MusicWiring.overlay(runtime, host, music, panePrefs.paneFile("sendspin"))
+        val musicCard = MusicWiring.overlay(runtime, host, music, panePrefs.paneFile("sendspin")) { KioskPrefs(activity).overlayPick }
         return listOf(
             musicCard,
             // The player over it: the timers, a notification and the voice orb show over both.
