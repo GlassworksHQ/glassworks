@@ -81,7 +81,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 ## What you get
 
-**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden. Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
+**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden (a subview keeps its back arrow, so you can always leave it). Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
 
 **Built-in Assist voice assistant:** On-device wake word detection (microWakeWord), Assist pipelines, on-screen voice timers, and spoken announcements with a calm full-screen overlay ([Voice and timers guide](../../docs/voice-and-timers.md)).
 
