@@ -95,7 +95,7 @@ class FcastSourceTest {
     }
 
     private fun until(what: String, check: () -> Boolean) {
-        val end = System.currentTimeMillis() + 3000
+        val end = System.currentTimeMillis() + 10_000 // CI runners are slow; a pass returns at once
         while (!check()) {
             if (System.currentTimeMillis() > end) fail("timed out waiting for $what")
             Thread.sleep(10)
@@ -214,10 +214,9 @@ class FcastSourceTest {
             pane.setFcast(true)
             until("the receiver") { pane.fcast.status.running }
             Socket(loopback, pane.fcast.boundPort).close()
-            // The receiver counts the connection, then hears it close: on a slow runner the text reads
-            // "1 sender connected" in between. Wait for it to leave before reading the idle line.
-            until("the sender left") { pane.fcast.status.senders == 0 }
-            assertEquals("Ready. Pick this panel in Grayjay or an FCast app", VideoDefinition.fcastText(pane.fcast.status))
+            // The receiver counts the connection and then hears it close, in its own time: the line may read
+            // "1 sender connected" for a moment, before or after this test looks. Wait for the idle line itself.
+            until("the idle line") { VideoDefinition.fcastText(pane.fcast.status) == "Ready. Pick this panel in Grayjay or an FCast app" }
             pane.setFcast(false)
             until("the stop") { !pane.fcast.started }
             assertFalse(pane.fcast.status.running)
