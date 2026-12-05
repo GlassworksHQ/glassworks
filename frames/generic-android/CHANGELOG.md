@@ -65,7 +65,7 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Changed
 - **Vitro opens large sections dashboards faster.** With Vitro on, a sections view shows its first screen right away
   and adds the cards below it a few at a time, as masonry views already did, and it draws only the cards near the
-  screen as you scroll. Nothing on screen moves while the rest of the view arrives.
+  screen as you scroll. The first screen stays put while the cards below it fill in.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to

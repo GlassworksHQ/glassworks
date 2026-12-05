@@ -347,6 +347,81 @@ class SectionsSlicesTest {
         assertEquals("shown, it takes its columns", 4, outerGrid(vv).columns)
     }
 
+    // A card can hide itself as it's built, which no condition says: auto-entities with nothing to show and
+    // `show_empty: false`. Alone in a section without a title it hides the section, and the view has fewer columns.
+    // A placeholder shown for it would show the section, and the view's columns would change once its chunk came
+    // (the review's case: 4 columns on the first frame, then 2). The section builds it in the first pass instead.
+    @Test
+    fun aCardThatHidesItselfDoesntChangeTheColumnsMidBuild() {
+        val empty = JSONObject().put("type", "custom:auto-entities").put("show_empty", false)
+            .put("filter", JSONObject().put("include", JSONArray().put(JSONObject().put("entity_id", "switch.none*").put("state", "on"))))
+        val all = sections(2).put(JSONObject().put("type", "grid").put("column_span", 3).put("cards", JSONArray().put(empty)))
+        val config = dashboard(sectionsView("home", all).put("max_columns", 4))
+        val once = vitroView(config, sliced = false)
+        val onceDump = layoutDump(once)
+        assertEquals("the section of the empty card takes no column", 2, outerGrid(once).columns)
+
+        val vv = vitroView(config, sliced = true)
+        assertTrue(vv.buildInProgress)
+        val columns = arrayListOf(outerGrid(vv).columns)
+        while (vv.buildInProgress) {
+            chunk()
+            columns += outerGrid(vv).columns
+        }
+        assertEquals("the view's columns over its build", listOf(2), columns.distinct())
+        assertEquals(onceDump, layoutDump(vv))
+    }
+
+    // A placeholder follows its card's conditions while it waits, as the card would: a section whose cards are all
+    // hidden comes back as soon as one may show, before its chunk, and the view takes its columns.
+    @Test
+    fun aPlaceholderFollowsItsCardsConditionsWhileItWaits() {
+        val store = store().apply { putLocal(EntityState("input_boolean.guest", "off", emptyMap())) }
+        val gated = JSONObject().put("type", "tile").put("entity", "light.l1")
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.guest").put("state", "on")))
+        val all = sections(2).put(
+            JSONObject().put("type", "grid").put("column_span", 3).put("cards", JSONArray().apply { repeat(6) { put(gated) } }),
+        )
+        val config = dashboard(sectionsView("home", all).put("max_columns", 4))
+        val vv = vitroView(config, sliced = true, store = store)
+        val section = sectionGrids(vv).last()
+        assertEquals(View.GONE, section.visibility)
+        store.putLocal(EntityState("input_boolean.guest", "on", emptyMap()))
+        ShadowLooper.idleMainLooper(1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("still waiting for its chunk", vv.buildInProgress && (0 until section.childCount).all { isPlaceholder(section.getChildAt(it)) })
+        assertEquals("shown with its placeholders", View.VISIBLE, section.visibility)
+        assertEquals(4, outerGrid(vv).columns)
+        while (vv.buildInProgress) chunk()
+        assertEquals(4, outerGrid(vv).columns)
+        // As a build of every card with the same states makes it.
+        val sliced = layoutDump(vv)
+        assertEquals(layoutDump(vitroView(config, sliced = false, store = store)), sliced)
+    }
+
+    // The cards left for later come down the view, not section by section: a short section beside a long one gets its
+    // cards as their rows come, before the long one's last.
+    @Test
+    fun cardsComeDownTheViewNotSectionBySection() {
+        val all = sections(2)
+        // The second section shorter, so its last rows come well before the first's.
+        val second = all.getJSONObject(1).getJSONArray("cards")
+        while (second.length() > 16) second.remove(second.length() - 1)
+        val vv = vitroView(dashboard(sectionsView("home", all).put("max_columns", 2)), sliced = true)
+        val (left, right) = sectionGrids(vv)
+        fun waiting(g: HaGridLayout) = (0 until g.childCount).count { isPlaceholder(g.getChildAt(it)) }
+        assertTrue("both wait for chunks", waiting(left) > 0 && waiting(right) > 0)
+        val touched = ArrayList<String>()
+        while (vv.buildInProgress) {
+            val l = waiting(left)
+            val r = waiting(right)
+            chunk()
+            touched += listOfNotNull("L".takeIf { waiting(left) < l }, "R".takeIf { waiting(right) < r }).joinToString("")
+        }
+        val firstRight = touched.indexOfFirst { "R" in it }
+        val lastLeft = touched.indexOfLast { "L" in it }
+        assertTrue("the right section's cards come before the left's last: $touched", firstRight in 0 until lastLeft)
+    }
+
     // A live camera below the first screen starts with the view: its row is made in the first pass, as masonry's is.
     @Test
     fun aLiveCameraBelowTheFirstScreenIsMadeInTheFirstPass() {

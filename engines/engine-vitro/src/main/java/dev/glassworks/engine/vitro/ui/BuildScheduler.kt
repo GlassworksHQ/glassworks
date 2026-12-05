@@ -448,8 +448,12 @@ internal class BuildScheduler(private val view: VitroView) {
             split.chunkMakeNs += placeFrom - madeFrom
         }
         // A card whose build ended this one: the cards this chunk made are never placed, so never attached or detached.
+        // What they listen to ends, and the islands they opened close: no build takes them back from outside the tree.
         if (building !== b) {
-            made.forEach { releaseBuildListeners(it.second) }
+            made.forEach {
+                releaseBuildListeners(it.second)
+                releaseIslandsIn(it.second)
+            }
             return
         }
         // Into their columns, in config order: the next frame lays out and draws these.
