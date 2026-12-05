@@ -73,8 +73,17 @@ class TimerThemeMockups {
     }
 
     /** The timers over a stand-in dashboard, in [theme] (read when the overlay is attached, as in the app). */
-    private fun scene(theme: String, w: Int, h: Int, dark: Boolean, touch: Boolean = true): Pair<FrameLayout, TimerOverlay> {
-        KioskPrefs(RuntimeEnvironment.getApplication()).overlayTheme = theme
+    private fun scene(
+        theme: String,
+        w: Int,
+        h: Int,
+        dark: Boolean,
+        touch: Boolean = true,
+        assistLook: String = KioskPrefs.ASSIST_GLOW,
+    ): Pair<FrameLayout, TimerOverlay> {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        prefs.overlayTheme = theme
+        prefs.assistLook = assistLook
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         a.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().commit()
         val root = FrameLayout(a)
@@ -106,16 +115,20 @@ class TimerThemeMockups {
         TimerBoard.reset()
     }
 
-    /** The rings and the done screen. [touch] false is the Mirror. */
+    /** The edge glow beam + pills, the hot last 10 s amber perimeter, and the done screen. [touch] false is the Mirror. */
     private fun shots(tag: String, w: Int, h: Int, touch: Boolean) {
         for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false, "aurora/dark" to true, "dune/light" to false)) {
             val name = theme.replace('/', '-')
+            // Running beam + two pills (normal countdown, not hot)
             var (root, timers) = scene(theme, w, h, dark, touch)
-            // Two timers stay rings (three make the board): running, and the last 10 seconds.
+            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 444, true), Entry("r", "Rice", 1200, 892, true)))
+            timers.refresh(); idle(400)
+            save("timers-$tag-$name-beam", root, w, h)
+            // Last 10 seconds: full-perimeter amber glow
             TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 7, true)))
             timers.refresh(); idle(400)
             save("timers-$tag-$name-dock", root, w, h)
-            // Done: Eggs finished, Pasta still running.
+            // Done: Eggs finished, Pasta still running (Edge glow perimeter + floating caption)
             val s = scene(theme, w, h, dark, touch); root = s.first; timers = s.second
             TimerBoard.update(listOf(Entry("p", "Pasta", 600, 491, true), Entry("e", "Eggs", 420, 0, true)))
             TimerBoard.finished("Eggs")
@@ -123,6 +136,15 @@ class TimerThemeMockups {
             timers.refresh(); bakeWait(); idle(1200)
             save("timers-$tag-$name-done", root, w, h)
             TimerBoard.dismissFinished(); TimerBoard.reset()
+        }
+        // Orb mode parity check: Glassworks dark + Dusk light
+        for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false)) {
+            val name = theme.replace('/', '-')
+            val (root, timers) = scene(theme, w, h, dark, touch, assistLook = KioskPrefs.ASSIST_ORB)
+            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 7, true)))
+            timers.refresh(); idle(400)
+            save("timers-$tag-$name-orb-dock", root, w, h)
+            TimerBoard.reset()
         }
     }
 

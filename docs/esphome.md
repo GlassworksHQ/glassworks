@@ -434,10 +434,10 @@ Technical benchmarks and implementation notes live in [research/microwakeword.md
 
 Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
 
-- **Running & paused orbs:** Glass orbs in the bottom-right corner ordered soonest-first, showing remaining time, an amber countdown arc, and the timer name (gray ring with pause icon when paused; enlarged glowing countdown with 1-second ripples during the final 10 seconds).
-- **Drag to reposition:** Drag orbs to any of the eight edge/corner anchor positions; saved in preferences.
-- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into an edge half-orb; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, shows a full-screen amber completion overlay (grouping simultaneous finishes), and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
+- **Running & paused timers:** Start at the top center and adapt to the **Appearance** page's theme and **Assist** look—showing a single-edge countdown beam with theme-tinted glass pills in **Edge glow** mode (default), or circular glass rings in **Orb** mode. Three or more timers gather into a single board; the final 10 seconds escalate to amber.
+- **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
+- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into the docked edge (leaving a quiet countdown beam and compact chip in **Edge glow** mode, or a half-orb in **Orb** mode); tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
+- **Completion screen:** Wakes the display, shows a full-perimeter theme glow with a floating caption in **Edge glow** mode (or a full-screen orb stage in **Orb** mode), groups simultaneous finishes, and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
 
 ### Announce on every panel
 
