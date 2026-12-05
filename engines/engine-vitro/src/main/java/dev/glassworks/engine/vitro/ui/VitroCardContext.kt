@@ -291,11 +291,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /**
-     * An optimistic write: shows [next] at once and calls the service. If HA turns the call down, the entity goes back
-     * to its last confirmed state (what HA reported, or what it accepted since), unless a newer state replaced the
-     * optimistic one meanwhile (that one is the truth): an entity HA didn't change sends no event that would correct
-     * it. Overlapping writes to one entity share that confirmed state, so a refused write never restores another
-     * write's refused value. With no [next] (nothing to show) it only calls. Main thread only.
+     * An optimistic write: shows [next] at once and calls the service. The store holds [next] until HA's own state for
+     * the entity arrives (a `state_changed` or a reconnect's snapshot), which replaces it. Otherwise the entity goes back
+     * to the last state HA delivered:
+     * - at once, when HA turns the call down;
+     * - [OPTIMISTIC_SETTLE_MS] after HA accepted it, when HA still hasn't reported the entity: a call HA takes but the
+     *   device never acts on (a jammed cover, a number or select that doesn't report back, a device that clamps the
+     *   value) sends no event that would correct it.
+     * Overlapping writes to one entity share that delivered state, so neither a refused write nor an accepted one HA
+     * never confirmed is ever what another write goes back to. Only the newest write settles; a newer write supersedes
+     * an older one's wait. With no [next] (nothing to show) it only calls. Main thread only.
      */
     fun callOptimistic(next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null) {
         if (next == null) {
@@ -303,36 +308,39 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val id = next.entityId
+        val store = store
         val writes = optimisticWrites.getOrPut(store) { HashMap() }
         val current = store[id]
         val pending = writes[id] ?: current?.let { PendingWrites(it).also { p -> writes[id] = p } }
-        val seq = pending?.let { p ->
-            // The store holds something other than our last proposal: HA reported it meanwhile, so it is the
-            // confirmed state now, newer than every write issued so far.
-            if (current != null && p.latest != null && current !== p.latest) {
-                p.confirmed = current
-                p.confirmedSeq = p.issued
-            }
+        pending?.let { p ->
+            p.noteDelivered(current)
+            // A newer write takes over the wait: it settles on its own answer.
+            p.settle?.let { main.removeCallbacks(it) }
+            p.settle = null
             p.latest = next
             p.outstanding++
-            ++p.issued
-        } ?: 0
+        }
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
             main.post {
                 val p = pending ?: return@post
-                if (ok) {
-                    // HA accepted it: this is what the entity becomes, the state a later refusal goes back to (unless
-                    // HA has already reported something newer than this write).
-                    if (seq > p.confirmedSeq) {
-                        p.confirmed = next
-                        p.confirmedSeq = seq
+                p.noteDelivered(store[id])
+                if (p.latest === next && store[id] === next) {
+                    if (!ok) {
+                        // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+                        store.putLocal(p.confirmed)
+                    } else {
+                        // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
+                        val settle = Runnable {
+                            p.settle = null
+                            if (store[id] === next) store.putLocal(p.confirmed)
+                            if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
+                        }
+                        p.settle = settle
+                        main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
                     }
-                } else if (p.latest === next && store[id] === next) {
-                    // The newest write was refused and nothing newer replaced it: back to the confirmed state.
-                    store.putLocal(p.confirmed)
                 }
-                if (--p.outstanding == 0) writes.remove(id)
+                if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
             }
         }
     }
@@ -604,14 +612,29 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         @Volatile private var cacheGeneration = 0
 
-        /** The optimistic writes still waiting for HA, per store and entity ([callOptimistic]); main thread only. */
+        /**
+         * How long an optimistic value HA accepted may stand without HA's state for the entity ([callOptimistic]):
+         * long enough for a slow Zigbee, Z-Wave or cloud device to report back. One time for every control; HA's
+         * select row waits 2 s, and its other controls keep the value in the control until the state changes.
+         */
+        const val OPTIMISTIC_SETTLE_MS = 5_000L
+
+        /**
+         * The optimistic writes to one entity still waiting for HA, per store ([callOptimistic]); main thread only.
+         * [confirmed] is the last state HA delivered, never one of our proposals.
+         */
         private class PendingWrites(var confirmed: EntityState) {
+            /** The newest proposal shown. */
             var latest: EntityState? = null
             var outstanding = 0
 
-            /** Writes issued so far (each gets the next number), and the newest one [confirmed] reflects. */
-            var issued = 0
-            var confirmedSeq = 0
+            /** The newest write's settle check, while it waits ([OPTIMISTIC_SETTLE_MS]). */
+            var settle: Runnable? = null
+
+            /** [now] is what the store holds: anything but our newest proposal came from HA. */
+            fun noteDelivered(now: EntityState?) {
+                if (now != null && latest != null && now !== latest) confirmed = now
+            }
         }
 
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()

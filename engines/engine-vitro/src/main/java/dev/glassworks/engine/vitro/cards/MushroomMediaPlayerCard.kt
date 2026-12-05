@@ -106,6 +106,8 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         val muted = attrs["is_volume_muted"] == true
         muteIcon.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", ctx.theme.primaryTextColor)
         if (vol != null) slider?.setValue(vol.toFloat(), active = !muted && vol > 0)
+        // media-player-volume-control.ts: `.disabled=${!isAvailable(entity) || isOff(entity)}`.
+        slider?.isEnabled = !off
         volumeRow?.visibility = if (off) GONE else VISIBLE
         collapseWhen(off)
     }

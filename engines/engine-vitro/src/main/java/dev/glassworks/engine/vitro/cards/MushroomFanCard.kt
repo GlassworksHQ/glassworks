@@ -51,6 +51,8 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
         slider?.setValue(if (on && pct != null) (pct / 100.0).toFloat() else 0f, active = on)
+        // fan-percentage-control.ts: `.disabled=${!isAvailable(entity)}`.
+        slider?.isEnabled = s != null && s.state != "unavailable"
         collapseWhen(!on)
     }
 

@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.cards.rgbList
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -42,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPopupMenu
+import java.time.Duration
 import kotlin.math.abs
 
 /**
@@ -159,14 +162,25 @@ class InlineOptimisticControlsTest {
         check(c, "the newer accepted")
         store.putLocal(haState(c)); idle()
         check(c, "HA's state for the newer")
-        // The newer one refused after HA accepted the older: what HA holds now, the older one.
+        // The newer one refused after HA accepted the older: back to what HA delivered, never a write HA hasn't
+        // confirmed (its state for the older one, if the device took it, follows).
         act(a); act(b); idle()
         check(b, "two writes again")
         answer(true)
         answer(false)
-        check(a, "the newer refused")
+        check(c, "the newer refused")
+        // Accepted, but HA never reports the entity (the device didn't take it): back to HA's state after the settle time.
+        act(a); idle()
+        answer(true)
+        settle(VitroCardContext.OPTIMISTIC_SETTLE_MS - 1)
+        check(a, "accepted, just before the settle time")
+        settle(1)
+        check(c, "accepted, never reported")
         assertTrue(calls.isEmpty())
     }
+
+    /** Lets [ms] pass on the main thread's clock. */
+    private fun settle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private val percent = { x: Int, y: Int -> abs(x - y) <= 1 }
 
@@ -271,7 +285,7 @@ class InlineOptimisticControlsTest {
         contract("tile HVAC modes", "climate.set_hvac_mode", "heat", "cool", "auto", { button(it).performClick() },
             { label.keys.single { button(it).background != null } }, { ha("climate.hall", it) })
         // The mode it has sends nothing (hui-mode-select-card-feature-base's `value === oldValue`).
-        button("heat").performClick(); idle()
+        button(store["climate.hall"]!!.state).performClick(); idle()
         assertTrue(calls.isEmpty())
     }
 
@@ -283,7 +297,7 @@ class InlineOptimisticControlsTest {
             { box.performClick(); pickFromMenu(it) }, { (box.getChildAt(0) as TextView).text.toString() }, { ha("select.mode", it) })
         // The option it has, or one HA no longer offers, sends nothing.
         box.performClick()
-        pickFromMenu("Evening"); idle()
+        pickFromMenu(store["select.mode"]!!.state); idle()
         assertTrue(calls.isEmpty())
     }
 
@@ -340,10 +354,27 @@ class InlineOptimisticControlsTest {
     }
 
     @Test fun mushroomLightColor() {
-        put("light.desk", "on", "supported_color_modes" to listOf("hs"), "hs_color" to listOf(350.0, 100.0))
+        // light-color-control.ts draws the hue of `rgb_color` and sends `rgb_color`.
+        fun rgbAt(p: Int) = rgbList(LightColor.hsvToArgb(p * 3.6f, 1f, 1f))
+        put("light.desk", "on", "supported_color_modes" to listOf("hs"), "rgb_color" to rgbAt(97), "hs_color" to listOf(349.2, 100.0))
         val s = slider(MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.desk", "show_color_control": true}""")))
         contract("Mushroom color", "light.turn_on", 50, 25, 80, { drop(s, it.toDouble()) }, { shown(s) },
-            { ha("light.desk", "on", "hs_color" to listOf(it * 3.6, 100.0)) }, percent)
+            { ha("light.desk", "on", "rgb_color" to rgbAt(it), "hs_color" to listOf(it * 3.6, 100.0)) }, percent)
+        drop(s, 50.0); idle()
+        assertEquals("[0,255,255]", calls.last().data.getJSONArray("rgb_color").toString())
+        // The proposal's color is the one sent, in both forms, so the light's tint follows it.
+        assertEquals(listOf(0, 255, 255), store["light.desk"]!!.attributes["rgb_color"])
+        assertEquals(listOf(180.0, 100.0), store["light.desk"]!!.attributes["hs_color"])
+    }
+
+    @Test fun aColorTemperatureProposalTintsLikeTheTemperature() {
+        put("light.desk", "on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp",
+            "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500, "color_temp_kelvin" to 6500,
+            "rgb_color" to listOf(1, 2, 3))
+        val bar = all(tile("light.desk", """{"type": "light-color-temp"}""")).filterIsInstance<HaColorTempBarView>().single()
+        drop(bar, 50.0); idle()
+        val k = calls.single().data.getInt("color_temp_kelvin")
+        assertEquals(LightColor.kelvinToArgb(k), store["light.desk"]!!.lightTintColor())
     }
 
     @Test fun mushroomFan() {
@@ -375,6 +406,49 @@ class InlineOptimisticControlsTest {
         val s = slider(MushroomHumidifierCardView(ctx(), card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.bed", "show_target_humidity_control": true}""")))
         contract("Mushroom humidity", "humidifier.set_humidity", 50, 25, 80, { drop(s, it.toDouble()) }, { shown(s) },
             { ha("humidifier.bed", null, "humidity" to it) }, percent)
+    }
+
+    // ---- Unavailable: HA's controls are disabled ----
+
+    @Test fun anUnavailableEntitysSlidersSendNothing() {
+        fun dropsNothing(what: String, root: View, view: View = slider(root)) {
+            drop(view, 50.0); idle()
+            assertTrue("$what: ${calls.map { it.service }}", calls.isEmpty())
+            assertTrue("$what is disabled", !view.isEnabled)
+        }
+        put("light.desk", "unavailable", "supported_color_modes" to listOf("brightness", "color_temp"),
+            "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+        dropsNothing("tile brightness", tile("light.desk", """{"type": "light-brightness"}"""))
+        val temp = tile("light.desk", """{"type": "light-color-temp"}""")
+        dropsNothing("tile color temperature", temp, all(temp).filterIsInstance<HaColorTempBarView>().single())
+        dropsNothing("Mushroom brightness", MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.desk", "show_brightness_control": true}""")))
+        put("cover.blind", "unavailable", "supported_features" to 15)
+        dropsNothing("tile cover position", tile("cover.blind", """{"type": "cover-position"}"""))
+        put("media_player.tv", "unavailable", "supported_features" to 4)
+        dropsNothing("tile volume", tile("media_player.tv", """{"type": "media-player-volume-slider"}"""))
+        put("input_number.level", "unavailable", "min" to 0, "max" to 100, "step" to 1)
+        dropsNothing("tile number slider", tile("input_number.level", """{"type": "numeric-input", "style": "slider"}"""))
+        put("fan.ceiling", "unavailable", "supported_features" to 1, "percentage_step" to 1)
+        dropsNothing("tile fan speed", tile("fan.ceiling", """{"type": "fan-speed"}"""))
+        dropsNothing("Mushroom fan", MushroomFanCardView(ctx(), card("""{"type": "custom:mushroom-fan-card", "entity": "fan.ceiling", "show_percentage_control": true}""")))
+        put("humidifier.bed", "unavailable", "humidity" to 50)
+        dropsNothing("Mushroom humidity", MushroomHumidifierCardView(ctx(), card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.bed", "show_target_humidity_control": true}""")))
+        // Mushroom's volume slider is disabled while the player is unavailable or off.
+        put("media_player.tv", "off", "volume_level" to 0.5, "supported_features" to 4)
+        dropsNothing("Mushroom volume", MushroomMediaPlayerCardView(ctx(), card("""{"type": "custom:mushroom-media-player-card", "entity": "media_player.tv", "volume_controls": ["volume_set"]}""")))
+    }
+
+    @Test fun anUnavailableEntitysPickersSendNothing() {
+        put("climate.hall", "unavailable", "hvac_modes" to listOf("off", "heat"))
+        val t = tile("climate.hall", """{"type": "climate-hvac-modes"}""")
+        all(t).single { it.contentDescription?.toString() == "Heat" }.performClick(); idle()
+        put("number.target", "unavailable", "min" to 0, "max" to 10, "step" to 1)
+        val n = tile("number.target", """{"type": "numeric-input"}""")
+        all(n).single { it.contentDescription?.toString() == "Increase" }.performClick(); idle()
+        put("select.mode", "unavailable", "options" to listOf("Day", "Night"))
+        val sel = tile("select.mode", """{"type": "select-options"}""")
+        all(sel).single { it.contentDescription?.toString() == "Option" }.performClick(); idle()
+        assertTrue(calls.map { it.service }.toString(), calls.isEmpty())
     }
 
     // ---- What keeps waiting ----

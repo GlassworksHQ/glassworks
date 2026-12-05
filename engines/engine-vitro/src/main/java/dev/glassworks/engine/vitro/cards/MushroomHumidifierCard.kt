@@ -59,6 +59,8 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
             val (min, max) = range(s)
             slider?.setValue(((target - min) / (max - min)).coerceIn(0f, 1f), active = on)
         }
+        // humidifier-humidity-control.ts: `.disabled=${!isAvailable(entity)}`.
+        slider?.isEnabled = s != null && s.state != "unavailable"
         collapseWhen(!on)
     }
 }

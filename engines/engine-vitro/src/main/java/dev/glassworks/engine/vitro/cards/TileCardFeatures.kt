@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -124,7 +125,8 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
                 // hui-light-brightness-card-feature.ts: ha-control-slider keeps the value it was dropped on until the
                 // light's state brings another, so it shows at once (and goes back if HA turns the call down). HA
                 // makes brightness_pct round(pct * 255 / 100), Python's round: half to even. A light gone unavailable
-                // meanwhile gets nothing, as HA's disabled slider sends nothing.
+                // meanwhile gets nothing, as HA's disabled slider sends nothing (defensive: the slider is disabled
+                // then, but a bind can trail the store).
                 val pct = (1f + frac * 99f).roundToInt().coerceIn(1, 100)
                 if (ctx.store[entityId]?.state != "unavailable") {
                     val bri = Math.rint(pct * 255.0 / 100.0).toInt()
@@ -277,6 +279,8 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
         sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
         val on = s?.isActive == true
         sb.showHandle = on
+        // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
+        sb.isEnabled = s?.state != "unavailable"
         val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 1..255 }
         when {
             !on -> sb.setValue(0f, active = false)
@@ -610,6 +614,7 @@ private fun TileCardView.addExtraFeatures(
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("cover")) { frac ->
                     // hui-cover-position-card-feature.ts: ha-control-slider keeps the dropped position until the
                     // cover reports another, so it shows at once. The state (opening, closing) is the cover's to say.
+                    // Defensive: the slider is disabled while the entity is unavailable, but a bind can trail the store.
                     if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
                     val pos = (frac * 100f).roundToInt().coerceIn(0, 100)
                     ctx.callOptimistic(ctx.proposed(entityId, null, "current_position" to pos),
@@ -619,14 +624,18 @@ private fun TileCardView.addExtraFeatures(
                 featureBinders += { s ->
                     val pos = num(s, "current_position") ?: if (s?.state == "open") 100.0 else 0.0
                     slider.setValue(pos.toFloat() / 100f, active = pos > 0)
+                    slider.isEnabled = s?.state != "unavailable"
                 }
             }
             "light-color-temp" -> {
                 val bar = HaColorTempBarView(ctx) { kelvin ->
                     // hui-light-color-temp-card-feature.ts: ha-control-slider keeps the dropped temperature until the
-                    // light's state brings another, so it shows at once (turn_on lights it).
+                    // light's state brings another, so it shows at once (turn_on lights it). `rgb_color` follows, as HA
+                    // reports it for a white, so the tile's tint ([EntityState.lightTintColor]) isn't the old color.
+                    // Defensive: the bar is disabled while the light is unavailable, but a bind can trail the store.
                     if (ctx.store[entityId]?.state == "unavailable") return@HaColorTempBarView
-                    ctx.callOptimistic(ctx.proposed(entityId, "on", "color_temp_kelvin" to kelvin, "color_mode" to "color_temp"),
+                    ctx.callOptimistic(ctx.proposed(entityId, "on", "color_temp_kelvin" to kelvin, "color_mode" to "color_temp",
+                        "rgb_color" to rgbList(LightColor.kelvinToArgb(kelvin))),
                         "light", "turn_on", data().put("color_temp_kelvin", kelvin))
                 }
                 rootCol.addView(bar, lp())
@@ -634,6 +643,7 @@ private fun TileCardView.addExtraFeatures(
                     val minK = num(s, "min_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
                     val maxK = num(s, "max_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
                     bar.bind(minK, maxK, num(s, "color_temp_kelvin")?.toInt(), s?.state == "on")
+                    bar.isEnabled = s?.state != "unavailable"
                 }
             }
             "media-player-volume-slider" -> {
@@ -641,6 +651,7 @@ private fun TileCardView.addExtraFeatures(
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("media_player"), haGeometry = true) { frac ->
                     // hui-media-player-volume-slider-card-feature.ts: ha-control-slider keeps the dropped volume until
                     // the player reports another, so it shows at once. The mute button below waits for the state.
+                    // Defensive: the slider is disabled while the entity is unavailable, but a bind can trail the store.
                     if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
                     val vol = (frac * 100f).roundToInt() / 100.0
                     ctx.callOptimistic(ctx.proposed(entityId, null, "volume_level" to vol),
@@ -670,6 +681,7 @@ private fun TileCardView.addExtraFeatures(
                     val vol = num(s, "volume_level")
                     val live = s != null && s.state != "off" && !s.isUnavailable && vol != null
                     slider.setValue(vol?.toFloat() ?: 0f, active = live)
+                    slider.isEnabled = s?.state != "unavailable"
                     val muted = s?.attributes?.get("is_volume_muted") == true
                     muteIcon.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", ctx.theme.primaryTextColor)
                 }
@@ -853,7 +865,7 @@ private fun TileCardView.addExtraFeatures(
                 if (featureConfig(type)?.optString("style") == "slider" && !isCounter) {
                     val slider = HaHorizontalSliderView(ctx, ctx.theme.primaryColor) { frac ->
                         val st = ctx.store[entityId]
-                        // HA's slider is disabled while the entity is unavailable: nothing is sent.
+                        // Defensive: the slider is disabled while the entity is unavailable, but a bind can trail the store.
                         if (st?.state == "unavailable") return@HaHorizontalSliderView
                         val lo = lowOf(st) ?: 0.0
                         val hi = highOf(st) ?: 100.0
@@ -866,6 +878,7 @@ private fun TileCardView.addExtraFeatures(
                         val lo = lowOf(s) ?: 0.0
                         val hi = highOf(s) ?: 100.0
                         slider.setValue(if (v != null && hi > lo) ((v - lo) / (hi - lo)).toFloat() else 0f, active = v != null)
+                        slider.isEnabled = s?.state != "unavailable"
                     }
                 } else {
                     val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -1046,6 +1059,9 @@ private fun TileCardView.showSelectMenu(anchor: View, entityId: String) {
     }
     menu.show()
 }
+
+/** [c] as an `rgb_color` attribute: `[r, g, b]`. */
+internal fun rgbList(c: Int): List<Int> = listOf(LightColor.red(c), LightColor.green(c), LightColor.blue(c))
 
 /** What [buildFeatures] made: the card's column, and the features [bindFeatures] keeps current itself. */
 internal class TileFeatureViews(
