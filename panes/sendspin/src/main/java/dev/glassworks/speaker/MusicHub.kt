@@ -1,0 +1,80 @@
+package dev.glassworks.speaker
+
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * What the music pane plays now, for its Now playing card ([MusicOverlay]): which source, the track, its cover and
+ * where it is. Each field the source didn't send is null.
+ *
+ * @property playing The source sends audio now. A paused or stopped one keeps its track for a few seconds of card.
+ * @property positionMs Where the track was at [atMs] (`System.nanoTime` in ms), moving at [speed]; -1 when unknown.
+ * @property durationMs The track's length, or 0 when unknown or endless.
+ */
+data class MusicNow(
+    val source: Source? = null,
+    val playing: Boolean = false,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val cover: Cover? = null,
+    val positionMs: Long = -1,
+    val durationMs: Long = 0,
+    val speed: Float = 1f,
+    val atMs: Long = 0,
+) {
+    /** Where the music comes from; [label] is what the card says when the track has no name. */
+    enum class Source(val label: String) { SENDSPIN("Music Assistant"), AIRPLAY("AirPlay") }
+
+    /** Which track this is: Close hides the card until it changes. Null while nothing has the speaker. */
+    val key: String? get() = source?.let { "$it|$title|$artist|$album" }
+
+    /** The position at [t] (`System.nanoTime` in ms), within the track; -1 when unknown. */
+    fun positionAt(t: Long): Long {
+        if (positionMs < 0) return -1
+        val p = positionMs + ((t - atMs) * speed).toLong()
+        return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+    }
+}
+
+/** The track's cover: Music Assistant gives a link to it, AirPlay sends the image. [id] changes when the cover does. */
+sealed class Cover {
+    abstract val id: String
+
+    data class Link(val url: String) : Cover() {
+        override val id get() = url
+    }
+
+    /** AirPlay's image; [count] tells one image from the next. */
+    class Image(val count: Int, val bytes: ByteArray) : Cover() {
+        override val id get() = "airplay:$count"
+        override fun equals(other: Any?) = other is Image && other.count == count
+        override fun hashCode() = count
+    }
+}
+
+/**
+ * Where the music pane and its card over the dashboard meet, one per process. The running pane [attach]es what it
+ * plays; the card asks for it with [now] when told something [changed], and on its own while something plays (the
+ * position moves, and Music Assistant's next track takes effect at its time). Thread-safe; listeners run on the
+ * thread that calls [changed].
+ */
+class MusicHub {
+    @Volatile private var source: (() -> MusicNow)? = null
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    fun attach(s: () -> MusicNow) { source = s; changed() }
+
+    /** The pane stopped: nothing plays. Only if [s] is still the one attached. */
+    fun detach(s: () -> MusicNow) {
+        if (source === s) { source = null; changed() }
+    }
+
+    /** What plays now; nothing while the pane is off. Never blocks on the network. */
+    fun now(): MusicNow = source?.let { s -> runCatching { s() }.getOrNull() } ?: MusicNow()
+
+    fun addListener(l: () -> Unit) { listeners += l }
+    fun removeListener(l: () -> Unit) { listeners -= l }
+
+    /** Something the card shows may have changed: the sources, the track, the card's setting. */
+    fun changed() { for (l in listeners) runCatching { l() } }
+}

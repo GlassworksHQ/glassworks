@@ -182,8 +182,11 @@ class PaneFixtures(private val app: Application) {
         return p
     }
 
-    /** Playing a public-domain piece from Music Assistant at 192.0.2.30; with [airplay], AirPlay is on and ready too. */
-    fun music(airplay: Boolean = false): SendspinPane {
+    /**
+     * Playing a public-domain piece from Music Assistant at 192.0.2.30; with [airplay], AirPlay is on and ready too;
+     * with [card], "Show what's playing" is on.
+     */
+    fun music(airplay: Boolean = false, card: Boolean = false): SendspinPane {
         val p = SendspinPane(ctx, haBase = { "http://homeassistant.local:8123" })
         p.player.setVolume(40)
         p.view = object : MusicView {
@@ -197,6 +200,8 @@ class PaneFixtures(private val app: Application) {
             override val airplay = AirPlaySpeaker.Status(running = airplay)
             override fun setSendspin(on: Boolean) {}
             override fun setAirplay(on: Boolean) {}
+            override val cardOn = card
+            override fun setCard(on: Boolean) {}
         }
         return p
     }

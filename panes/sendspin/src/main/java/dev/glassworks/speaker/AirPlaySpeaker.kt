@@ -30,13 +30,16 @@ class AirPlaySpeaker(
     /** [playing] may have changed: the pane works out again which source has the speaker. */
     private val onPlaying: () -> Unit,
     private val onChanged: () -> Unit,
+    /** The cover or the position changed ([Status.cover], [Status.progress]): only the Now playing card shows them. */
+    private val onNowPlaying: () -> Unit = {},
     private val newSink: () -> AudioSink = { AudioTrackSink() },
     private val announce: Boolean = true,
     private val clock: () -> Long = System::nanoTime,
 ) {
     /**
-     * What the settings page and Home Assistant show. [paused]: a sender is connected but sends no audio. [announced]:
-     * false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it stopped by itself.
+     * What the settings page, Home Assistant and the Now playing card show. [paused]: a sender is connected but sends no
+     * audio. [announced]: false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it
+     * stopped by itself. [cover] and [progress]: the track's image and position, as the sender last sent them.
      */
     data class Status(
         val running: Boolean,
@@ -45,7 +48,12 @@ class AirPlaySpeaker(
         val paused: Boolean = false,
         val announced: Boolean = true,
         val problem: String? = null,
+        val cover: Cover.Image? = null,
+        val progress: Progress? = null,
     )
+
+    /** Where the track was ([positionMs]) at [atNanos] (the speaker's clock), and how long it is. */
+    data class Progress(val positionMs: Long, val durationMs: Long, val atNanos: Long)
 
     @Volatile var status = Status(false); private set
 
@@ -54,6 +62,8 @@ class AirPlaySpeaker(
 
     private val lock = Any()
     private var run: Run? = null
+    /** Counts the covers senders sent, so the card tells each image from the last, across sessions too. */
+    private val covers = java.util.concurrent.atomic.AtomicInteger()
     // Guarded by lock: the gain's parts, applied to the current run's sink.
     private var senderGain = 1f
     private var outputGain = 1f
@@ -195,7 +205,16 @@ class AirPlaySpeaker(
         }
 
         override fun onMetadata(metadata: RaopReceiver.Metadata) {
-            if (update(r) { it.copy(track = metadata) }) onChanged()
+            if (update(r) { it.copy(track = metadata) }) { onChanged(); onNowPlaying() }
+        }
+
+        override fun onArtwork(image: ByteArray?, mimeType: String?) {
+            val cover = image?.let { Cover.Image(covers.incrementAndGet(), it) }
+            if (update(r) { it.copy(cover = cover) }) onNowPlaying()
+        }
+
+        override fun onProgress(positionMs: Long, durationMs: Long) {
+            if (update(r) { it.copy(progress = Progress(positionMs, durationMs, clock())) }) onNowPlaying()
         }
     }
 

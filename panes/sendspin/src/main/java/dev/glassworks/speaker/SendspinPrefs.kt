@@ -23,6 +23,14 @@ class SendspinPrefs(private val sp: SharedPreferences) : SendspinPlayer.Settings
         get() = sp.getBoolean(KEY_AIRPLAY, false)
         set(v) = sp.edit().putBoolean(KEY_AIRPLAY, v).apply()
 
+    /**
+     * Show the Now playing card over the dashboard while music plays ([MusicCard]). Off by default, so music playing
+     * through the whole house never covers a panel's dashboard unless someone asks for it (maintainer, 2026-12-05).
+     */
+    var card: Boolean
+        get() = sp.getBoolean(KEY_CARD, false)
+        set(v) { sp.edit().putBoolean(KEY_CARD, v).apply() }
+
     /** AirPlay's hardware id: made once ([AirPlaySpeaker.newHardwareId]) and kept, so senders know the panel again. */
     fun airplayId(): ByteArray = synchronized(this) {
         sp.getString(KEY_AIRPLAY_ID, null)?.let(::hexBytes)?.takeIf { it.size == 6 }
@@ -57,6 +65,8 @@ class SendspinPrefs(private val sp: SharedPreferences) : SendspinPlayer.Settings
         const val KEY_SENDSPIN = "music_sendspin"
         const val KEY_AIRPLAY = "music_airplay"
         const val KEY_AIRPLAY_ID = "airplay_hardware_id"
+        /** Panels keep this key: never rename it. */
+        const val KEY_CARD = "music_card"
 
         private fun hexBytes(s: String): ByteArray? =
             if (s.length % 2 != 0) null else runCatching { ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() } }.getOrNull()

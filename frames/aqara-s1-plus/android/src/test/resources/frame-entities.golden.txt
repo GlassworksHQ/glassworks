@@ -37,6 +37,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -118,6 +119,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -181,6 +183,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -245,6 +248,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -305,6 +309,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -369,6 +374,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone
@@ -437,6 +443,7 @@ diagnostics
 dashboard
 sendspin
 airplay
+music_card
 sendspin_status
 airplay_status
 mute_microphone

@@ -37,7 +37,10 @@ class SendspinDefinition(
         offNote = "Music is off. Music Assistant and AirPlay don't see this panel as a speaker until you turn it on.",
     )
 
-    /** Each source's switch; for Sendspin the Music Assistant connection, what plays, its volume and format (#212); for AirPlay what plays. */
+    /**
+     * Each source's switch; for Sendspin the Music Assistant connection, what plays, its volume and format (#212); for
+     * AirPlay what plays. Then the Now playing card's switch.
+     */
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? SendspinPane ?: return emptyList()
         val player = p.view
@@ -45,7 +48,7 @@ class SendspinDefinition(
         // The Music Assistant player's status is the line under the heading, while it's on; Home Assistant's own
         // sensors are listed too. Each source is a card with its switch first.
         return listOf(SettingsSection(
-            id, "Music", covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH),
+            id, "Music", covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH, CARD_SWITCH),
             status = { PaneState(PaneState.Kind.RUNNING, sources(player.sendspinOn, player.airplayOn)) },
             items = listOfNotNull(
                 if (!sendspinOn) null else SettingsItem.Status(text = { status(player.status, player.serverUrl) }, ok = { connected(player.status.phase) }),
@@ -67,6 +70,11 @@ class SendspinDefinition(
                 ) + if (!player.airplayOn) emptyList() else listOf(
                     SettingsItem.Info({ "Now playing" }, { airplayText(player.airplay) }),
                 )),
+                SettingsItem.Group(ON_THE_SCREEN, listOf(
+                    SettingsItem.Switch(SHOW_PLAYING, SHOW_PLAYING_DETAIL, { player.cardOn }) { on, done ->
+                        player.setCard(on); done(null)
+                    },
+                )),
             ),
         ))
     }
@@ -78,6 +86,11 @@ class SendspinDefinition(
         /** The cards on the Music page, one per source. */
         const val MUSIC_ASSISTANT = "Music Assistant"
         const val AIRPLAY = "AirPlay"
+        const val ON_THE_SCREEN = "On the screen"
+
+        /** The Now playing card's switch. */
+        const val SHOW_PLAYING = "Show what's playing"
+        const val SHOW_PLAYING_DETAIL = "A card in the corner while music plays. Close hides it until the next track"
 
         private fun connected(phase: SendspinPlayer.Phase) = phase == SendspinPlayer.Phase.READY || phase == SendspinPlayer.Phase.PLAYING
 
@@ -121,5 +134,6 @@ class SendspinDefinition(
         IntentExtra.bool("sendspin_flac", default = true) { prefs.flac = it },
         IntentExtra.bool(SendspinPrefs.KEY_SENDSPIN, default = true) { prefs.sendspin = it },
         IntentExtra.bool(SendspinPrefs.KEY_AIRPLAY, default = false) { prefs.airplay = it },
+        IntentExtra.bool(SendspinPrefs.KEY_CARD, default = false) { prefs.card = it },
     )
 }
