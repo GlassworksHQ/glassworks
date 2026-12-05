@@ -769,3 +769,32 @@ test("moreInfo: the probe opens HA's More Info as a card's tap does and reads it
     await browser.close();
   }
 });
+
+test("text masks: what shows of characters the clip cuts that no run reads (a logbook's last clipped row)", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A list cut 3 px into its second entry, as a w150 logbook cuts its last one: the tops of "12:06:00 AM" show, but
+    // every character's middle is past the clip, so no run reads it. Its third entry is past the clip altogether.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.list{height:23px;overflow:hidden;width:200px}</style>
+      <masonry-layout><hui-card><div class="list"><div>Off</div><div id="cut">12:06:00 AM</div><div>On</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.deepEqual(r.texts.map((t) => t.visible), ['Off']);
+    assert.equal(r.textMasks.length, 1, JSON.stringify(r.textMasks));
+    const [mask] = r.textMasks;
+    const want = await page.evaluate(() => {
+      const range = document.createRange();
+      range.selectNodeContents(document.getElementById('cut').firstChild);
+      const b = range.getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top };
+    });
+    assert.equal(mask.slot, 0);
+    // The part of the cut line inside the clip: from the line's top to the list's bottom edge, across its glyphs.
+    assert.ok(Math.abs(mask.box.y - want.top) < 0.01, `${mask.box.y} against ${want.top}`);
+    assert.ok(Math.abs(mask.box.y + mask.box.h - 23) < 0.01, `${mask.box.y + mask.box.h}`);
+    assert.ok(Math.abs(mask.box.x - want.left) < 0.5 && Math.abs(mask.box.x + mask.box.w - want.right) < 0.5, JSON.stringify(mask.box));
+  } finally {
+    await browser.close();
+  }
+});

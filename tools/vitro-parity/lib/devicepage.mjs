@@ -266,6 +266,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
 
   const texts = [];
+  // The parts of characters the clip cuts that no run reads (`read`'s `peek`): boxes only, CSS px in the viewport.
+  const textMasks = [];
   const onText = (n) => {
     const raw = n.textContent;
     const text = raw.replace(/\s+/g, ' ').trim();
@@ -375,6 +377,19 @@ export async function pageProbe(opts, topLevelViewCards) {
         cutLine = linesAll[clamp - 1];
         chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
       }
+      // What the clip lets show of the characters it doesn't keep (their middle is past it): a glyph's sliver, such as
+      // the top device row of a logbook's last entry, which the card cuts at its bottom edge. The run doesn't read
+      // them, yet their ink shows in the capture, and GeckoView draws such a sliver or drops it depending on where its
+      // 1024 x 512 px picture tiles cut the card on the screen. The report leaves these parts out of the ink and shape
+      // gates as it does every text box (`textMasks`), so a card's score doesn't hang on where its screen put it.
+      let peek = null;
+      chars.forEach((c, i) => {
+        if (keep[i] !== false || !c.r || /\s/.test(c.ch) || (cutLine >= 0 && c.line > cutLine)) return;
+        const l = Math.max(c.r.left, clip.l); const t = Math.max(c.r.top, clip.t);
+        const r = Math.min(c.r.right, clip.r); const b = Math.min(c.r.bottom, clip.b);
+        if (r <= l || b <= t) return;
+        peek = peek ? { l: Math.min(peek.l, l), t: Math.min(peek.t, t), r: Math.max(peek.r, r), b: Math.max(peek.b, b) } : { l, t, r, b };
+      });
       // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
       if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
       if (ell) {
@@ -435,7 +450,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       });
       if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-      return { out, ellipsized, lines, bx };
+      return { out, ellipsized, lines, bx, peek };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -479,7 +494,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx } = res;
+    const { out, ellipsized, lines, bx, peek } = res;
+    if (peek) textMasks.push({ slot, box: { x: peek.l, y: peek.t, w: peek.r - peek.l, h: peek.b - peek.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
@@ -646,7 +662,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     };
   });
   return {
-    loaded, slots, texts, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }
