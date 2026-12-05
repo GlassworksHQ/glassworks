@@ -55,8 +55,9 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         prefs, haBase, { ctx.publishStates(); arbitrate() },
     )
 
-    /** How loud AirPlay plays: its output feeds it, the halo reads it. */
+    /** How loud AirPlay and Music Assistant play: their outputs feed these, the halo reads them. */
     private val airplayLoudness = Loudness()
+    private val sendspinLoudness = Loudness()
 
     /** The AirPlay receiver (libs/raop), under the panel's name in the AirPlay menu. Public for tests. */
     val airplay: AirPlaySpeaker = AirPlaySpeaker(
@@ -68,9 +69,14 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     )
 
     init {
-        // Sendspin's output is inside the library, which doesn't say how loud it plays yet: its halo breathes on the
-        // slow cycle meanwhile.
-        hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else null }
+        player.outputTap = sendspinLoudness::feed
+        hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else sendspinLoudness.take() }
+        // The halo's buttons, off the main thread: a send writes Music Assistant's socket. AirPlay has none yet.
+        hub.command = { source, c ->
+            if (source == MusicNow.Source.SENDSPIN) {
+                runCatching { work.execute { player.send(c.toSendspin()) } } // refused once the pane has stopped
+            }
+        }
     }
 
     /** What the settings page ([SendspinDefinition]) shows and sets: the player's, or a still one in the mock-ups. */
@@ -203,11 +209,13 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
             }
         }
         val playing = when (source) {
-            MusicNow.Source.SENDSPIN -> sendspinNow(player.track, true)
+            MusicNow.Source.SENDSPIN -> sendspinNow(player.track, true, player.commands)
             MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, true)
             null -> null
         }
-        synchronized(speaker) { lastPlayed.next(playing) }
+        val now = synchronized(speaker) { lastPlayed.next(playing) }
+        // A paused Music Assistant track can be played again from the halo: what the group accepts now, not then.
+        if (now.source == MusicNow.Source.SENDSPIN && !now.playing) now.copy(commands = musicCommands(player.commands)) else now
     }
 
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
@@ -265,13 +273,32 @@ internal class SpeakerArbiter {
     }
 }
 
-/** What Music Assistant plays, as the halo shows it. */
-internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
+/** What Music Assistant plays, as the halo shows it, and what the halo can ask of its group. */
+internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean, commands: Set<SendspinPlayer.Command> = emptySet()): MusicNow {
     val p = t?.progress
     return MusicNow(
         MusicNow.Source.SENDSPIN, playing, t?.title, t?.artist, t?.album, t?.artworkUrl?.let { Cover.Link(it) },
         positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = p?.speed ?: 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+        commands = musicCommands(commands),
     )
+}
+
+/** What the halo can ask of Music Assistant's group, of what it accepts: Stop isn't one (the halo pauses). */
+internal fun musicCommands(c: Set<SendspinPlayer.Command>): Set<MusicNow.Command> = c.mapNotNull { it.toMusic() }.toSet()
+
+private fun SendspinPlayer.Command.toMusic(): MusicNow.Command? = when (this) {
+    SendspinPlayer.Command.PLAY -> MusicNow.Command.PLAY
+    SendspinPlayer.Command.PAUSE -> MusicNow.Command.PAUSE
+    SendspinPlayer.Command.PREVIOUS -> MusicNow.Command.PREVIOUS
+    SendspinPlayer.Command.NEXT -> MusicNow.Command.NEXT
+    SendspinPlayer.Command.STOP -> null
+}
+
+private fun MusicNow.Command.toSendspin(): SendspinPlayer.Command = when (this) {
+    MusicNow.Command.PLAY -> SendspinPlayer.Command.PLAY
+    MusicNow.Command.PAUSE -> SendspinPlayer.Command.PAUSE
+    MusicNow.Command.PREVIOUS -> SendspinPlayer.Command.PREVIOUS
+    MusicNow.Command.NEXT -> SendspinPlayer.Command.NEXT
 }
 
 /**

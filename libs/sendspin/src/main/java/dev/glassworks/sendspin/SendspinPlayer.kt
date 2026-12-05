@@ -173,6 +173,26 @@ public class SendspinPlayer internal constructor(
         }
     }
 
+    /**
+     * A transport command for the player's whole group (Sendspin's controller role), as Music Assistant carries it
+     * out: [PAUSE] pauses every speaker in the group, [NEXT] skips the queue's track. [commands] says which the server
+     * accepts now; [send] sends one.
+     */
+    public enum class Command(internal val wire: String) {
+        /** Starts or resumes the group's playback. */
+        PLAY("play"),
+        /** Pauses it. */
+        PAUSE("pause"),
+        /** Stops it. */
+        STOP("stop"),
+        /** The next track. */
+        NEXT("next"),
+        /** The previous track (a server may restart the current one first). */
+        PREVIOUS("previous");
+
+        internal companion object { fun of(wire: String) = entries.firstOrNull { it.wire == wire } }
+    }
+
     private val ctx = context.applicationContext
     @Volatile private var session: SsConnection? = null
     /** The run since the last [start], or null when stopped. Written only under this player's lock. */
@@ -187,6 +207,18 @@ public class SendspinPlayer internal constructor(
     private val wake = Object()
     /** The connection's state. */
     @Volatile public var status: Status = Status(Phase.CLOSED); private set
+    /**
+     * The [Command]s the server accepts from this player now (its controller state), or none: not connected, a server
+     * without the controller role, or one that gave it no commands. [onStatusChanged] runs when it changes.
+     */
+    @Volatile public var commands: Set<Command> = emptySet(); private set
+
+    /**
+     * Called on the audio thread with each block the player writes to its output: [count] interleaved 16-bit samples
+     * in `samples`, before the volume and the gain. For a level meter; keep it quick, and don't keep the array. Null by
+     * default.
+     */
+    @Volatile public var outputTap: ((samples: ShortArray, count: Int) -> Unit)? = null
     /** True once [start] has run, and never cleared. */
     @Volatile public var started: Boolean = false; private set
     @Volatile private var lastUrl: String? = null
@@ -239,7 +271,7 @@ public class SendspinPlayer internal constructor(
      * it when it comes back. It can't keep, write into or close the next run's track.
      */
     private inner class Run {
-        val sink = newSink()
+        val sink = TappedSink(newSink()) { outputTap }
         val scheduler = PlaybackScheduler(sink, { session?.timeFilter?.snapshot ?: EMPTY }).apply {
             outputDelayUs = store.outputDelayMs * 1000L
         }
@@ -319,6 +351,7 @@ public class SendspinPlayer internal constructor(
         synchronized(outputLock) { current = null }
         nowPlaying = null // the stopped run's stream/end can come too late to clear it
         clearTrack()
+        commands = emptySet()
         r.netCallback?.let { cb -> runCatching { ctx.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         var interrupted = session?.let { closeOffThisThread(it, reason) } ?: false
         session = null
@@ -433,6 +466,7 @@ public class SendspinPlayer internal constructor(
                 session = null
                 activeUrl = null
                 clearTrack() // the metadata was the session's
+                commands = emptySet() // and so was the controller state
                 status = s.status()
                 if (res.established) lastUrl = url else if (url == lastUrl) lastUrl = null
             }
@@ -605,10 +639,22 @@ public class SendspinPlayer internal constructor(
             if (current) onStatusChanged()
         }
 
+        override fun onController(commands: Set<Command>) {
+            if (ifCurrent(r) { this@SendspinPlayer.commands = commands }) onStatusChanged()
+        }
+
         override fun onStatus(status: Status) {
             if (ifCurrent(r) { this@SendspinPlayer.status = status }) onStatusChanged()
         }
     }
+
+    /**
+     * Sends [command] to the server for the player's group: true once it is sent, false when the server doesn't accept
+     * it now (it isn't in [commands]) or there's no connection. Music Assistant's answer comes back as the stream and
+     * [track] change. Safe from any thread, but blocking (it writes to the server's socket): don't call it from the
+     * main thread.
+     */
+    public fun send(command: Command): Boolean = session?.command(command) ?: false
 
     /** Sets the volume (0 to 100) and tells the server. Safe from any thread, but blocking (it writes to the server's socket): don't call it from the main thread. */
     public fun setVolume(volume: Int) { store.volume = volume.coerceIn(0, 100); applyGain(); session?.sendState() }
@@ -684,3 +730,18 @@ internal fun gain(volume: Int, muted: Boolean, ducked: Boolean, outputGain: Floa
 
 /** Sendspin's volume curve (spec): `amplitude = (volume / 100)^1.5`. */
 internal fun amplitude(volume: Int): Float = Math.pow(volume.coerceIn(0, 100) / 100.0, 1.5).toFloat()
+
+/** [inner], with each block it is given handed to [tap] first (the player's [SendspinPlayer.outputTap]). */
+internal class TappedSink(private val inner: AudioSink, private val tap: () -> ((ShortArray, Int) -> Unit)?) : AudioSink by inner {
+    private var channels = 2
+
+    override fun open(sampleRate: Int, channels: Int) {
+        this.channels = channels.coerceAtLeast(1)
+        inner.open(sampleRate, channels)
+    }
+
+    override fun write(buf: ShortArray, frames: Int): Int {
+        tap()?.let { t -> try { t(buf, frames * channels) } catch (e: Exception) { SsLog.w("output tap failed", e) } }
+        return inner.write(buf, frames)
+    }
+}

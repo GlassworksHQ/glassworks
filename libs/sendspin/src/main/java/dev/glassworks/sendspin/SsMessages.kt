@@ -42,6 +42,8 @@ internal data class SsHelloInfo(
     val formats: List<SsFormat>,
     val bufferCapacity: Int,
     val metadataRole: Boolean = true,
+    /** Lists `controller@v1`: the server may let the player send its group transport commands (spec "Controller"). */
+    val controllerRole: Boolean = true,
 )
 
 /** A parsed JSON message: `type` + `payload` object (spec "Communication"). */
@@ -75,6 +77,8 @@ internal object SsMessages {
     fun clientHello(info: SsHelloInfo, unpairedAccess: Boolean): String {
         val roles = JSONArray().put("player@v1")
         if (info.metadataRole) roles.put("metadata@v1")
+        // The controller role has no support object: the server sends what its group accepts in server/state.
+        if (info.controllerRole) roles.put("controller@v1")
         val device = JSONObject()
             .put("product_name", info.productName.utf8Cap(64))
             .put("manufacturer", info.manufacturer.utf8Cap(64))
@@ -110,6 +114,19 @@ internal object SsMessages {
             )
         }
         return envelope("client/state", p)
+    }
+
+    /** `client/command` with the controller object (spec "client/command controller object"); [command] is its wire name. */
+    fun controllerCommand(command: String): String =
+        envelope("client/command", JSONObject().put("controller", JSONObject().put("command", command)))
+
+    /**
+     * `server/state`'s controller object (spec "Controller"): the commands the group accepts now, of the ones this
+     * library sends. Names it doesn't know are dropped, as the spec asks of a client.
+     */
+    fun controllerCommands(controller: JSONObject): Set<SendspinPlayer.Command> {
+        val list = controller.optJSONArray("supported_commands") ?: return emptySet()
+        return (0 until list.length()).mapNotNull { i -> SendspinPlayer.Command.of(list.optString(i)) }.toSet()
     }
 
     fun goodbye(reason: String): String = envelope("client/goodbye", JSONObject().put("reason", reason))

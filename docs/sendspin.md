@@ -36,13 +36,13 @@ While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
 | Title, artist and album | Yes | Yes, when the sender sends them |
 | Cover | Yes, from Music Assistant | Yes, when the sender sends one |
 | How far along the track is | Yes, except for streams with no set length | Yes |
-| Play and Pause | No | No |
+| Play, Pause, Previous and Next | Yes, for the panel's whole group | No |
 
-When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the panel's volume; the sheet goes back down by itself after 8 seconds, when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with AirPlay's loudness; for Music Assistant it breathes on a slow, steady rhythm.
+When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the panel's volume; the sheet goes back down by itself after 8 seconds (20 while paused), when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with the music's loudness.
 
-The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses. While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
+The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses (while the sheet is open, it waits for the sheet to close). While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
 
-The halo can't pause or skip yet: the panel's Music Assistant player doesn't control the group, and AirPlay doesn't let a speaker control the sender. The sheet says where to do it instead: in Music Assistant, or on the device that's playing.
+For Music Assistant, the sheet's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. The halo can't pause or skip AirPlay yet, because AirPlay doesn't let a speaker control the sender; the sheet says to do it on the device that's playing. A panel with no touchscreen has no buttons.
 
 ### If pairing needs you
 
@@ -160,7 +160,7 @@ The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsM
 
 - Supports 48 kHz 16-bit stereo FLAC and PCM only (no Opus or 24-bit output). Devices whose `audio/flac` MediaCodec does not preserve per-frame timestamps fall back cleanly to PCM after 3 errors.
 - Pairing uses tokens (automatic via Home Assistant or manual copy-paste)—dynamic and static PIN pairing codes are not implemented.
-- `metadata@v1` feeds the status sensor and logs; on-screen album artwork and `controller@v1` transport controls are handled by your Home Assistant dashboard instead.
+- `metadata@v1` feeds the status sensor and the Now playing halo (with **Show what's playing** on), and `controller@v1` gives the halo's sheet Play, Pause, Previous and Next for the panel's group. There's no repeat, shuffle or seek on the panel; your Home Assistant dashboard handles those.
 - `available` always reports `true` so voice prompts mute locally without kicking the panel out of active speaker groups.
 
 ## After a factory reset or reinstall: a new Music Assistant player

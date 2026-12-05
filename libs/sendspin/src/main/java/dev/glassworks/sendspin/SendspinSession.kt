@@ -43,6 +43,8 @@ internal interface SsPlayerHooks {
     fun playerState(): SsPlayerState
     /** The metadata role's state: [track] takes effect at [atNanos] (`System.nanoTime`), now or later (a scheduled update). */
     fun onMetadata(track: SendspinPlayer.Track, atNanos: Long) {}
+    /** The controller role's commands the server accepts now; empty when it has none, or the role went. */
+    fun onController(commands: Set<SendspinPlayer.Command>) {}
     fun onStatus(status: SendspinPlayer.Status) {}
 }
 
@@ -54,6 +56,8 @@ internal interface SsConnection {
     fun close(reason: String?)
     fun abort()
     fun sendState()
+    /** Sends a controller command to the server; false when it isn't one the server accepts now. Blocking. */
+    fun command(command: SendspinPlayer.Command): Boolean = false
 }
 
 /**
@@ -103,6 +107,8 @@ internal class SendspinSession(
     @Volatile private var quiet = false // re-handshake: no new application messages
     @Volatile var activities: List<String> = emptyList(); private set
     @Volatile var activeRoles: List<String> = emptyList(); private set
+    /** What the controller role may send now: the server's `supported_commands`, of the ones this library knows. */
+    @Volatile var controllerCommands: Set<SendspinPlayer.Command> = emptySet(); private set
     @Volatile var streamActive = false; private set
     /** The latest `stream/start` format (kept after the stream ends, for the status). */
     @Volatile var streamFormat: SsFormat? = null; private set
@@ -117,6 +123,7 @@ internal class SendspinSession(
     private var lastBurstStartUs = 0L
 
     val playerActive: Boolean get() = activeRoles.any { it.startsWith("player@") }
+    private val controllerActive: Boolean get() = "controller@v1" in activeRoles
     private val playback: Boolean get() = "playback" in activities
 
     override fun status(): Status {
@@ -163,6 +170,7 @@ internal class SendspinSession(
             closing = true
             timer.interrupt()
             if (streamActive) { streamActive = false; safe { hooks.onStreamEnd() } }
+            setController(emptySet())
             ws?.close()
             publish()
         }
@@ -192,6 +200,28 @@ internal class SendspinSession(
             }
         }
         w?.close()
+    }
+
+    /**
+     * Sends `client/command` with the controller object (spec "Controller"), only for a command the server's latest
+     * controller state accepts: a server ignores (aiosendspin) or may reject any other. Blocking: it writes the socket.
+     */
+    override fun command(command: SendspinPlayer.Command): Boolean {
+        if (!activated || closing || quiet || !controllerActive || command !in controllerCommands) return false
+        return try {
+            sendJson(SsMessages.controllerCommand(command.wire))
+            SsLog.i("Sent controller command '${command.wire}'")
+            true
+        } catch (e: IOException) {
+            SsLog.w("client/command send failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun setController(commands: Set<SendspinPlayer.Command>) {
+        if (commands == controllerCommands) return
+        controllerCommands = commands
+        safe { hooks.onController(commands) }
     }
 
     /** Reports a local state change (volume/mute changed on the panel). */
@@ -339,8 +369,12 @@ internal class SendspinSession(
                 if (name != groupName) { groupName = name; publish() }
                 SsLog.d("group/update ${p.optString("playback_state")} '${p.optString("group_name")}'")
             }
-            "server/state" -> if (activeRoles.any { it.startsWith("metadata@") }) {
-                p.optJSONObject("metadata")?.let { md -> onMetadataState(md, receivedNanos) }
+            "server/state" -> {
+                if (activeRoles.any { it.startsWith("metadata@") }) {
+                    p.optJSONObject("metadata")?.let { md -> onMetadataState(md, receivedNanos) }
+                }
+                // Each role object is the role's whole state, and one left out keeps its last; a null one clears it.
+                if (controllerActive && p.has("controller")) setController(p.optJSONObject("controller")?.let(SsMessages::controllerCommands) ?: emptySet())
             }
             "server/unpair" -> if (matched == PskCategory.LONG_TERM) {
                 serverId?.let { store.removeRecord(it) }
@@ -441,7 +475,9 @@ internal class SendspinSession(
             rolesArr != null -> (0 until rolesArr.length()).map { rolesArr.optString(it) }
             allowed(cat, actSet + "playback", unpaired) -> activeRoles
             else -> emptyList()
-        }.filter { it == "player@v1" || (it == "metadata@v1" && hello.metadataRole) } // never use a role we didn't list
+        }.filter { // never use a role we didn't list
+            it == "player@v1" || (it == "metadata@v1" && hello.metadataRole) || (it == "controller@v1" && hello.controllerRole)
+        }
         val pairing = p.optJSONObject("pairing")
         if (!admissible(cat, actSet, effective.isNotEmpty(), unpaired)) {
             val reason = if (cat != PskCategory.LONG_TERM && !unpaired && admissible(cat, actSet, effective.isNotEmpty(), true) &&
@@ -457,6 +493,7 @@ internal class SendspinSession(
         pendingFinalize = null
         activities = acts
         activeRoles = effective
+        if (!controllerActive) setController(emptySet())
         quiet = false // the re-handshake quiet period ends with this activation
         if ((hadPlayer && !playerActive) || (hadPlayback && !playback)) {
             if (streamActive) { streamActive = false; hooks.onStreamEnd() }

@@ -16,9 +16,9 @@ import dev.glassworks.ui.halo.AudioHalo
  * the tab pass through to the dashboard; while it's open, a tap outside it only closes it and doesn't reach the
  * dashboard. On a frame with no touch (the Mirror) there's no tab or sheet: the peek rises by itself.
  *
- * There's no Play/Pause and no previous or next: neither source can be controlled from the panel yet. The Sendspin
- * player has no controller role, and the AirPlay receiver doesn't speak DACP back to the sender. The sheet says where to
- * pause and skip instead.
+ * The sheet has Play/Pause, and previous and next, when the source can carry them out ([MusicNow.commands]): Music
+ * Assistant when the Sendspin player has the group's controller role. AirPlay can't be controlled from the panel yet
+ * (the receiver doesn't speak DACP back to the sender); its sheet says where to pause and skip instead.
  *
  * At 11.5 dp, over the edge light (11 dp) and under the timers (12 dp), the notifications (14 dp) and the voice orb
  * (16 dp); 13 dp while the sheet is open. It hides while the video pane shows anything ([covered]). Main thread.
@@ -58,6 +58,9 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
         halo.level = { model.shown?.source?.let { hub.level(it) } }
         halo.controls = object : AudioHalo.Controls {
             override fun close() { model.close(); refresh() }
+            override fun playPause() = send(if (model.shown?.playing == true) MusicNow.Command.PAUSE else MusicNow.Command.PLAY)
+            override fun previous() = send(MusicNow.Command.PREVIOUS)
+            override fun next() = send(MusicNow.Command.NEXT)
             override fun positionMs(): Long = model.shown?.positionAt(model.positionTime(clock())) ?: -1
         }
     }
@@ -78,7 +81,7 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
     fun refresh() {
         removeCallbacks(ticker)
         val n = hub.now()
-        val shown = model.update(n, clock(), enabled(), covered)
+        val shown = model.update(n, clock(), enabled(), covered, held = halo.isOpen)
         loadCover(shown?.cover)
         visibility = if (shown != null) VISIBLE else GONE
         halo.update(shown?.let(::content))
@@ -89,6 +92,13 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
 
     /** Back closes the sheet. */
     fun back(): Boolean = halo.back()
+
+    /** A button on the sheet: only what the source said it can do now. */
+    private fun send(c: MusicNow.Command) {
+        val n = model.shown ?: return
+        val source = n.source ?: return
+        if (c in n.commands) hub.command(source, c)
+    }
 
     fun release() {
         removeCallbacks(ticker)
@@ -106,9 +116,17 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
             icon = if (airplay) AudioHalo.Icon.PHONE else AudioHalo.Icon.SPEAKERS,
             playing = n.playing,
             durationMs = n.durationMs.takeIf { n.positionMs >= 0 } ?: 0,
-            controls = setOf(AudioHalo.Control.CLOSE),
+            controls = controls(n),
             controlledFrom = if (airplay) FROM_SENDER else n.source?.label.orEmpty(),
         )
+    }
+
+    /** Close, and the transport the source can carry out: Play/Pause needs both, so the button doesn't come and go. */
+    private fun controls(n: MusicNow): Set<AudioHalo.Control> = buildSet {
+        add(AudioHalo.Control.CLOSE)
+        val c = n.commands
+        if (MusicNow.Command.PLAY in c && MusicNow.Command.PAUSE in c) add(AudioHalo.Control.PLAY_PAUSE)
+        if (MusicNow.Command.PREVIOUS in c && MusicNow.Command.NEXT in c) add(AudioHalo.Control.PREVIOUS_NEXT)
     }
 
     private fun layer(raised: Boolean) {

@@ -24,6 +24,8 @@ import java.util.concurrent.TimeUnit
  *   first, then PCM (the panel's default): the server must pick FLAC, send its codec_header, and
  *   send whole FLAC frames on a contiguous timeline that decode (PyAV) back to the tone.
  * - guest: unpaired access enabled + operator approval → player role → audio.
+ * - control: the controller role as Music Assistant offers it: the client learns the group's commands from
+ *   server/state, sends play, pause, next and previous as client/command, and drops them when the group has none.
  *
  *     python3.12 -m venv /tmp/sendspin-venv && /tmp/sendspin-venv/bin/pip install 'aiosendspin[server]==10.2.1'
  *     SENDSPIN_PYTHON=/tmp/sendspin-venv/bin/python ./gradlew :sendspin:testDebugUnitTest
@@ -38,6 +40,8 @@ class SendspinServerTest {
         @Volatile var ends = 0
         @Volatile var volume = 55
         @Volatile var muted = false
+        @Volatile var commands: Set<SendspinPlayer.Command> = emptySet()
+        override fun onController(commands: Set<SendspinPlayer.Command>) { this.commands = commands }
         val headers = Collections.synchronizedList(ArrayList<ByteArray?>())
         override fun onStreamStart(format: SsFormat, codecHeader: ByteArray?) { starts += format; headers += codecHeader }
         override fun onStreamClear(fromTimestampUs: Long?) {}
@@ -234,6 +238,50 @@ class SendspinServerTest {
         } finally {
             py.proc.destroy()
             py.proc.waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test
+    fun controllerCommandsReachAiosendspin() {
+        assumeTrue("SENDSPIN_PYTHON not set", python() != null)
+        val store = MemoryStore()
+        val py = start("control", store.identity().peerId)
+        try {
+            val port = py.expect("listening").getInt("port")
+            val hooks = Hooks()
+            val (s, t) = runSession("ws://127.0.0.1:$port/sendspin", store, hooks, unpaired = true)
+            py.expect("approved")
+            py.expect("player_ready")
+            val roles = py.expect("roles").getJSONArray("roles").let { a -> (0 until a.length()).map { a.getString(it) } }
+            assertEquals(listOf("controller@v1", "metadata@v1", "player@v1"), roles)
+            assertFalse("not before the group offers it", s.command(SendspinPlayer.Command.PLAY))
+            py.expect("controller_ready")
+            val all = setOf(SendspinPlayer.Command.PLAY, SendspinPlayer.Command.PAUSE, SendspinPlayer.Command.STOP, SendspinPlayer.Command.NEXT, SendspinPlayer.Command.PREVIOUS)
+            awaitTrue("the controller state arrives") { hooks.commands == all }
+            for (c in listOf(SendspinPlayer.Command.PAUSE, SendspinPlayer.Command.PLAY, SendspinPlayer.Command.NEXT, SendspinPlayer.Command.PREVIOUS)) {
+                assertTrue("sent $c", s.command(c))
+                assertEquals(c.wire, py.expect("command").getString("command"))
+            }
+            py.expect("commands_cleared")
+            awaitTrue("the group took them back") { hooks.commands.isEmpty() }
+            assertFalse("nothing to send", s.command(SendspinPlayer.Command.NEXT))
+            val received = py.expect("received").getJSONArray("commands")
+            assertEquals("pause, play, next, previous and nothing else", 4, received.length())
+            py.expect("done")
+            s.close("shutdown")
+            t.join(5_000)
+            assertCompliant(py)
+        } finally {
+            py.proc.destroy()
+            py.proc.waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun awaitTrue(what: String, cond: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!cond()) {
+            if (System.nanoTime() > deadline) throw AssertionError("timed out: $what")
+            Thread.sleep(20)
         }
     }
 }

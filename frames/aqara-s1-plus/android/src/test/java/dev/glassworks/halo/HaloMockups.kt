@@ -105,6 +105,8 @@ class HaloMockups {
     private val sendspin = MusicNow(
         MusicNow.Source.SENDSPIN, playing = true, title = "Slow Tides", artist = "Harbor Lights", album = "Night Swims",
         cover = Cover.Link("http://192.0.2.30:8095/imageproxy?path=night-swims.jpg"), positionMs = 71_000, durationMs = 252_000, atMs = 0,
+        // What Music Assistant's group accepts through the Sendspin player's controller role.
+        commands = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE, MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT),
     )
     private val podcast = VideoState(
         VideoItem("https://example.com/podcasts/ep12.mp3", "Episode 12: Calm automations", "Home Automation Weekly", artwork = "https://example.com/ep12.jpg"),
@@ -217,7 +219,7 @@ class HaloMockups {
         scene(music = null, video = podcast).also { openSheet(it); save("halo-05-sheet-home-assistant", it.root, it.w, it.h) }
         scene(music = null, video = podcast.copy(phase = Phase.PAUSED)).also { rest(it); save("halo-06-paused", it.root, it.w, it.h) }
         scene(music = null, video = podcast.copy(phase = Phase.PAUSED)).also { openSheet(it); save("halo-07-sheet-paused", it.root, it.w, it.h) }
-        scene(music = sendspin.copy(source = MusicNow.Source.AIRPLAY, title = "Paper Lanterns", artist = "The Quiet Rooms", album = null, cover = null))
+        scene(music = sendspin.copy(source = MusicNow.Source.AIRPLAY, title = "Paper Lanterns", artist = "The Quiet Rooms", album = null, cover = null, commands = emptySet()))
             .also { openSheet(it); save("halo-08-sheet-airplay", it.root, it.w, it.h) }
         scene(pick = "dusk/light", music = null, video = podcast).also { openSheet(it); save("halo-09-sheet-light", it.root, it.w, it.h) }
         scene(pick = "dusk/light").also { rest(it); save("halo-10-rest-light", it.root, it.w, it.h) }
@@ -244,6 +246,8 @@ class HaloMockups {
             save("halo-14-timers-bottom-middle", it.root, it.w, it.h)
             TimerBoard.reset()
         }
+        // Music Assistant without the controller role (an older server): the sheet says where to pause and skip.
+        scene(music = sendspin.copy(commands = emptySet())).also { openSheet(it); save("halo-15-sheet-music-assistant-no-controller", it.root, it.w, it.h) }
     }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")

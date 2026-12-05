@@ -4,7 +4,8 @@ package dev.glassworks.speaker
  * When the music pane's Now playing card shows, and what it says (maintainer, 2026-12-05). It's opt-in ("Show what's
  * playing", off by default), so music playing through the whole house never covers a dashboard unless someone asks.
  *
- * - It shows while Sendspin or AirPlay plays, and for [lingerMs] after it stops or pauses, then goes.
+ * - It shows while Sendspin or AirPlay plays, and for [lingerMs] after it stops or pauses, then goes. While its sheet
+ *   is open it stays, so a paused track can be played again; the wait starts when the sheet closes.
  * - Close hides it until the next track or the next start.
  * - It hides while the video pane shows anything: that sound has the speaker, or the picture covers the dashboard.
  *
@@ -23,9 +24,13 @@ class MusicCard(private val lingerMs: Long = LINGER_MS) {
     private var closedKey: String? = null
     private var wasPlaying = false
     private var stoppedAt = -1L
+    private var lingerFrom = -1L
 
-    /** Works out the card for [n] at [t]. [enabled]: the setting. [covered]: the video pane shows something. */
-    fun update(n: MusicNow, t: Long, enabled: Boolean, covered: Boolean): MusicNow? {
+    /**
+     * Works out the card for [n] at [t]. [enabled]: the setting. [covered]: the video pane shows something. [held]: its
+     * sheet is open, so a paused track stays (someone may press Play) and lingers from when the sheet closes.
+     */
+    fun update(n: MusicNow, t: Long, enabled: Boolean, covered: Boolean, held: Boolean = false): MusicNow? {
         val k = n.key
         if (k != key) { key = k; closedKey = null } // the next track
         if (n.playing) {
@@ -34,8 +39,9 @@ class MusicCard(private val lingerMs: Long = LINGER_MS) {
         } else if (wasPlaying) {
             stoppedAt = t
         }
+        if (n.playing || wasPlaying || held) lingerFrom = t // the wait starts when the music stops, or the sheet closes
         wasPlaying = n.playing
-        val lingering = !n.playing && stoppedAt >= 0 && t - stoppedAt < lingerMs
+        val lingering = !n.playing && stoppedAt >= 0 && t - lingerFrom < lingerMs
         live = enabled && k != null && (n.playing || lingering)
         shown = n.takeIf { live && !covered && closedKey != k }
         return shown

@@ -33,7 +33,7 @@ class SsMessagesTest {
         assertEquals("client/hello", o.getString("type"))
         val p = o.getJSONObject("payload")
         assertEquals("S1 Panel", p.getString("name"))
-        assertEquals(listOf("player@v1", "metadata@v1"), p.getJSONArray("supported_roles").toList())
+        assertEquals(listOf("player@v1", "metadata@v1", "controller@v1"), p.getJSONArray("supported_roles").toList())
         // supported_pair_methods is an object keyed by method, offering pairing_psk
         val methods = p.getJSONObject("supported_pair_methods")
         assertEquals(setOf("pairing_psk"), methods.keyNames())
@@ -50,6 +50,41 @@ class SsMessagesTest {
         assertEquals("aa:bb:cc:dd:ee:ff", d.getString("mac_address"))
         assertEquals("Aqara", d.getString("manufacturer"))
         assertEquals(setOf("name", "device_info", "supported_roles", "player@v1_support", "supported_pair_methods", "unpaired_access"), p.keyNames())
+    }
+
+    /** A hello without the controller role doesn't list it. */
+    @Test
+    fun clientHelloWithoutController() {
+        val p = JSONObject(SsMessages.clientHello(info.copy(controllerRole = false), unpairedAccess = false)).getJSONObject("payload")
+        assertEquals(listOf("player@v1", "metadata@v1"), p.getJSONArray("supported_roles").toList())
+    }
+
+    /** client/command's controller object: the command alone (aiosendspin rejects fields that belong to another one). */
+    @Test
+    fun controllerCommand() {
+        val o = JSONObject(SsMessages.controllerCommand(SendspinPlayer.Command.NEXT.wire))
+        assertEquals("client/command", o.getString("type"))
+        val p = o.getJSONObject("payload")
+        assertEquals(setOf("controller"), p.keyNames())
+        val c = p.getJSONObject("controller")
+        assertEquals(setOf("command"), c.keyNames())
+        assertEquals("next", c.getString("command"))
+        assertEquals(listOf("play", "pause", "stop", "next", "previous"), SendspinPlayer.Command.entries.map { it.wire })
+    }
+
+    /** server/state's controller object, as Music Assistant 2.10.9 sends it: the commands this library sends, unknown ones dropped. */
+    @Test
+    fun controllerState() {
+        val state = JSONObject(
+            """{"supported_commands":["play","pause","stop","next","previous","volume","mute","repeat_off","repeat_one",
+            "repeat_all","shuffle","unshuffle","switch","seek","seek_relative","rewind_the_tape"],
+            "volume":40,"muted":false,"repeat":"off","shuffle":false,"seek_max_ms":215000}""",
+        )
+        assertEquals(SendspinPlayer.Command.entries.toSet(), SsMessages.controllerCommands(state))
+        val few = JSONObject("""{"supported_commands":["volume","mute","switch"],"volume":100,"muted":false,"repeat":"off","shuffle":false}""")
+        assertEquals("a group with no transport", emptySet<SendspinPlayer.Command>(), SsMessages.controllerCommands(few))
+        assertEquals(emptySet<SendspinPlayer.Command>(), SsMessages.controllerCommands(JSONObject()))
+        assertEquals(setOf(SendspinPlayer.Command.PAUSE), SsMessages.controllerCommands(JSONObject("""{"supported_commands":["pause",7,null]}""")))
     }
 
     /** The default hello: FLAC preferred (first), PCM as the fallback, same rate and channels. */
