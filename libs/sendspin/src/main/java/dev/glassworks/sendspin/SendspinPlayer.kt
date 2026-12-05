@@ -599,12 +599,7 @@ public class SendspinPlayer internal constructor(
             var changed = false
             val current = ifCurrent(r) {
                 if (np != nowPlaying) { nowPlaying = np; changed = true }
-                synchronized(trackLock) {
-                    // A future time is a scheduled update: it replaces any held one. A past or present one applies now
-                    // and drops the held one.
-                    if (atNanos - System.nanoTime() > 0) trackNext = atNanos to track
-                    else { trackNow = track; trackNext = null }
-                }
+                synchronized(trackLock) { scheduleTrack(track, atNanos, System.nanoTime()) }
             }
             if (changed) SsLog.i("Now playing: ${np ?: "-"}")
             if (current) onStatusChanged()
@@ -638,6 +633,18 @@ public class SendspinPlayer internal constructor(
     }
 
     private fun clearTrack() = synchronized(trackLock) { trackNow = null; trackNext = null }
+
+    /**
+     * The metadata role's next state, at [now] (`System.nanoTime`), under [trackLock]. A held update whose time has come
+     * applies first, whether or not anything read [track] since: the next message must not drop it. Then a future
+     * time holds [track] as the scheduled update, replacing any held one; a past or present one applies now and drops
+     * the held one.
+     */
+    internal fun scheduleTrack(track: Track, atNanos: Long, now: Long) {
+        trackNext?.let { (at, t) -> if (now - at >= 0) { trackNow = t; trackNext = null } }
+        if (atNanos - now > 0) trackNext = atNanos to track
+        else { trackNow = track; trackNext = null }
+    }
 
     /** The server of the session that runs now, or null between sessions. */
     public val serverUrl: String? get() = activeUrl

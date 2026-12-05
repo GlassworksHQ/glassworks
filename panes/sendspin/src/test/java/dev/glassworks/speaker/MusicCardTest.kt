@@ -145,4 +145,36 @@ class MusicCardTest {
         assertTrue("an adb extra reaches the card too", heard > before)
         assertEquals("nothing plays while the pane is off", MusicNow(), hub.now())
     }
+
+    @Test fun aPausedAirPlayTrackDoesntCountThePauseAsPlayed() {
+        val ms = 1_000_000L
+        val start = AirPlaySpeaker.Progress(positionMs = 30_000, durationMs = 200_000, atNanos = 0)
+        val paused = start.pausedAt(10_000 * ms)
+        assertEquals("it stands where the audio stopped", 40_000, paused.positionAt(70_000 * ms))
+        assertEquals("pausing again changes nothing", paused, paused.pausedAt(90_000 * ms))
+        val resumed = paused.resumedAt(70_000 * ms)
+        assertEquals("a minute paused isn't a minute played", 45_000, resumed.positionAt(75_000 * ms))
+        val status = AirPlaySpeaker.Status(true, "192.0.2.40", RaopReceiver.Metadata("Low Tide", null, null), paused = true, progress = paused)
+        assertEquals("the card's line stands too", 40_000, airplayNow(status, playing = false).positionAt(500_000))
+    }
+
+    @Test fun aClosedCardStaysClosedWhenTheSenderLetsGoOfTheTrack() {
+        val last = LastPlayed()
+        val playing = MusicNow(MusicNow.Source.AIRPLAY, playing = true, title = "Low Tide", artist = "Juniper Avenue", cover = Cover.Image(1, byteArrayOf(1)))
+        val card = MusicCard()
+        card.update(last.next(playing), 0, enabled = true, covered = false)
+        card.close()
+        // The sender tears down: AirPlay's status has no title, cover or position any more, and nothing plays.
+        val stopped = last.next(null)
+        assertEquals("the track as it was", "Low Tide", stopped.title)
+        assertEquals("airplay:1", stopped.cover?.id)
+        assertFalse(stopped.playing)
+        assertNull("still closed", card.update(stopped, 1_000, enabled = true, covered = false))
+        // And one that wasn't closed lingers with its title, not as a bare AirPlay card.
+        val open = MusicCard()
+        open.update(playing, 0, enabled = true, covered = false)
+        assertEquals("Low Tide", open.update(stopped, 1_000, enabled = true, covered = false)?.title)
+        last.forget()
+        assertEquals(MusicNow(), last.next(null))
+    }
 }

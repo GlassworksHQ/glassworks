@@ -372,6 +372,11 @@ class SendspinRunsTest {
         assertEquals("still the first until its time", "First", player.track?.title)
         Thread.sleep(400)
         assertEquals("Second", player.track?.title)
+        // Nothing reads the track while one update is due and the next arrives: the due one still applies first.
+        c.hooks.onMetadata(SendspinPlayer.Track("Third", "An artist"), System.nanoTime() + 100_000_000)
+        Thread.sleep(200)
+        c.hooks.onMetadata(SendspinPlayer.Track("Fourth", "An artist"), System.nanoTime() + 60_000_000_000)
+        assertEquals("the due update wasn't dropped", "Third", player.track?.title)
         // A present one drops a held update.
         c.hooks.onMetadata(SendspinPlayer.Track("Later"), System.nanoTime() + 60_000_000_000)
         c.hooks.onMetadata(SendspinPlayer.Track("Now"), System.nanoTime())
