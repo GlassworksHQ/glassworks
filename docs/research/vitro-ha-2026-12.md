@@ -129,6 +129,9 @@ timer's `finishes_at`, the to-do list's rows, a custom theme's primary palette, 
 request's `language`, the cover More Info routing, and the media sheet's secondary Stop. Reading the new release-notes answer and the
 `timer_list` tables need no check: an older HA never sends them.
 
+Each of these gates is now a row of `HaChange` (`data/HaRelease.kt`), listed with where it's handled in the engine
+README's [Home Assistant releases](../../engines/engine-vitro/README.md#home-assistant-releases) table.
+
 ## What it rules out
 
 - Moving Clarity: not done here. Clarity grades HA's frontend on the panels, so its pin moving changes what every

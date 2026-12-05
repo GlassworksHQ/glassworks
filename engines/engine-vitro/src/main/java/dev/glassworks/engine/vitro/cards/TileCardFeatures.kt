@@ -18,6 +18,7 @@ import android.widget.Space
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -199,15 +200,15 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
                 b.view.layoutParams = (b.view.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (first) 0 else ctx.px(12f) }
                 first = false
                 val enabled = when (b.bit) {
-                    COVER_OPEN -> CoverState.canOpen(s, HaRelease.is202612(ctx.haConfig()))
+                    COVER_OPEN -> CoverState.canOpen(s, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
                     COVER_CLOSE -> CoverState.canClose(s)
                     else -> s.state != "unavailable"
                 }
                 b.view.isEnabled = enabled
                 b.view.isClickable = enabled
                 val iconName = when (b.bit) {
-                    COVER_OPEN -> CoverState.openIcon(s, HaRelease.is202612(ctx.haConfig()))
-                    COVER_CLOSE -> CoverState.closeIcon(s, HaRelease.is202612(ctx.haConfig()))
+                    COVER_OPEN -> CoverState.openIcon(s, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
+                    COVER_CLOSE -> CoverState.closeIcon(s, HaRelease.has(HaChange.COVER_BUTTONS, ctx.haConfig()))
                     else -> "mdi:stop"
                 }
                 // ha-control-button:disabled: the icon in --disabled-text-color on the same fill.
@@ -542,7 +543,7 @@ private fun TileCardView.addExtraFeatures(
                         // HA 2026.12: the slider instead when the buttons don't fit the feature's width at 24 px each
                         // (WCAG's target size); before the first measure, the buttons.
                         val speeds = FanSpeeds.speeds(step(s))?.takeIf { sp ->
-                            holder.width == 0 || !HaRelease.is202612(ctx.haConfig()) ||
+                            holder.width == 0 || !HaRelease.has(HaChange.FAN_SPEED_FIT, ctx.haConfig()) ||
                                 holder.width / ctx.dp >= sp.size * FanSpeeds.BUTTON_MIN_WIDTH
                         }
                         slider.visibility = if (speeds == null) VISIBLE else GONE

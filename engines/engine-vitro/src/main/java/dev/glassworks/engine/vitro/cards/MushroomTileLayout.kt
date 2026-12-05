@@ -34,6 +34,7 @@ import android.widget.FrameLayout.LayoutParams
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.borderPx
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.mushroomIconDefault
+import dev.glassworks.engine.vitro.data.HaChange
 
 // Mushroom 5's template card as TileCardView draws it (its row, avatar, badge and lines): extensions of TileCardView,
 // moved from TileCard.kt.
@@ -73,7 +74,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     // Mushroom 5's `fixed-info-height` (HA 2026.8+, a card straight in a sections grid whose rows aren't "auto"):
     // a vertical card's primary sits on a 16 px line in a 32 px box, with 2 px gaps. Anywhere else (in a stack,
     // a grid card) the vertical info keeps ha-tile-info's own lines, 10 px under the icon.
-    val fixedInfo = vertical && ctx.cardLayout == "grid" && haAtLeast(2026, 8) &&
+    val fixedInfo = vertical && ctx.cardLayout == "grid" && haHas(HaChange.TILE_FIXED_INFO_HEIGHT) &&
         raw.optJSONObject("grid_options")?.opt("rows") != "auto"
     val shapeBox = ctx.px(48f)
     val shapeSize = ctx.px(36f)

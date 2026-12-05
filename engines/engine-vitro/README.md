@@ -197,6 +197,9 @@ Like Home Assistant's, it's a centered dialog 580 px wide when the screen is wid
 (the Pixel Tablet), and a bottom sheet as wide as the screen otherwise (the S1 Plus, the Mirror). It draws on the
 dialog color of your own theme, never on the view's theme, so a view with see-through cards still gets a solid dialog.
 Its title names the entity on two lines, as Home Assistant does: the area and device over the entity's own name.
+Like Home Assistant's bottom sheet, the sheet follows a finger that drags it down. A quick swipe down closes it, and a
+slower drag closes it once it's past half its height, or else it settles back. A drag that starts on a slider, the
+color wheel, the thermostat dial, a chart or a row of options, or in content that's scrolled down, moves that instead.
 
 | Entity | Dialog |
 |---|---|
@@ -303,7 +306,7 @@ Vitro follows Home Assistant's own rules, so a dashboard never looks right only 
 | Sections | HA's grid: the `--ha-view-sections-*` gaps and column widths, 12 columns per section with `--ha-section-grid-*` gaps, and each card's `grid_options` (or the size its type reports, such as a large clock's 6 x 2). Hidden cards and sections leave no gap. |
 | Graphs | The sensor card, the history graph and the statistics graph ask Home Assistant for the same history and statistics its frontend does and draw them its way: the sensor card's hourly averages as a smooth line along the bottom, and full charts for the other two, with time and value axes, gridlines, a legend, timeline bars for entities without a unit, and the statistics' min-to-max band. A thermostat, water heater or humidifier draws its current and target temperature or humidity, shaded while it heats, cools, dries or humidifies. A legend longer than two rows ends in HA's "More" chip, which expands it (or starts expanded with `expand_legend`). On a touch screen the legend has the taller rows HA gives a finger; on a panel without one, such as the Mirror, it keeps the compact ones. In a fixed `grid_options.rows` slot the chart shrinks so the chart and its legend fill it, as in HA. A long statistics window (`period: 5minute` over weeks) is thinned out the way HA's chart thins it, off the main thread, keeping its gaps and the band's edges. The paths are built when the data or the size changes, never while drawing. |
 | Language and formats | Text, numbers, dates and times follow the signed-in user's profile in Home Assistant, the same way HA's frontend reads it: the language, the number format (including "none" and the system's), 12 or 24 hours, the date order, the first day of the week and the time zone (the panel's or the server's). Words HA's frontend shows ("Unavailable", "Today", "Add item") come from the signed-in Home Assistant's own translation files, kept per HA version and language so a panel that can't reach HA still has them, and state names come from the backend in the same language, with English for anything a language is missing. Numbers, dates, plurals and relative times ("5 minutes ago") follow the rules HA's page gets from the browser, from a copy bundled with Vitro so every language matches. Changing the profile in HA redraws the dashboard right away. "System" means the panel's Android locale, which is what HA's own page sees on the panel. Two known gaps: Persian dates use the Gregorian calendar, and calendar range titles in day-first languages lose a small mark ("24 – 30. Nov. 2026" instead of "24.–30. Nov. 2026"). |
-| Home Assistant versions | Vitro follows the frontend of Home Assistant 2026.12 and reads which version the panel's Home Assistant runs. Where 2026.12 changed a look that is cheap to keep, an older Home Assistant gets its own: a cover's active color and its open button, how graphs thin out and hold a quiet sensor's value, a timer's finish time, the to-do list's rows, the weather card's high and low, and the primary palette a custom theme gets from its `primary-color` (switches, filled buttons and links follow the theme from 2026.12). A cover's More Info, which 2026.12 redesigned, is drawn in that release's design there and the older one before; a media player's, which gained a secondary Stop, stays native and draws it. [The research note](../../docs/research/vitro-ha-2026-12.md) lists every change and what Vitro does about it. |
+| Home Assistant versions | Vitro follows the frontend of Home Assistant 2026.12 and reads which version the panel's Home Assistant runs. Where 2026.12 changed a look that is cheap to keep, an older Home Assistant gets its own: a cover's active color and its open button, how graphs thin out and hold a quiet sensor's value, a timer's finish time, the to-do list's rows, the weather card's high and low, and the primary palette a custom theme gets from its `primary-color` (switches, filled buttons and links follow the theme from 2026.12). A cover's More Info, which 2026.12 redesigned, is drawn in that release's design there and the older one before; a media player's, which gained a secondary Stop, stays native and draws it. [Home Assistant releases](#home-assistant-releases) lists every look that follows the release and where Vitro handles it, and [the research note](../../docs/research/vitro-ha-2026-12.md) lists every change 2026.12 made. |
 | Cards | The clock reads `clock_size`, `time_format`, `time_zone`, `no_background` and the `--ha-clock-card-digital-font-size-*` variables. Mushroom chips honor `conditional` chips and ignore a chip's own `visibility` and `card_mod`, like Mushroom does. stack-in-card follows version 0.2.0. A card's `margin` insets it in its slot. |
 
 ### Taps, holds and double taps
@@ -317,7 +320,44 @@ Every card, row, badge, chip and picture element Vitro draws runs its `tap_actio
 | Hold | A press held 500 ms is a hold. It runs when the finger lifts, never with a tap or a double tap. The long-press haptic marks the moment the press becomes a hold, where HA draws its hold circle |
 | A finger that moves more than 10 px, a second finger, or a scroll that takes the touch | Nothing runs |
 
-A confirmation asks first on a double tap or a hold as it does on a tap. TalkBack's tap and long press run the tap and the hold at once. The tile's and the Mushroom template card's icons have their own hold and double tap: on a tile, an icon with only those leaves its tap to the card's `tap_action`, as HA does. The light card's button and Bubble Card time theirs too: Bubble Card with its own handler's numbers (a 200 ms double tap counted from the card's last release, a tap cancelled past 5 px and a hold past 15 px). custom:button-card's tap, hold and double tap use the shared handler too.
+A `confirmation` asks with Home Assistant's own dialog: "Are you sure?" and "Are you sure you want to run action
+'Toggle'?" in the user's language (an action that runs a service is named by its integration and service, such as
+"Light: Turn on"), with Cancel and OK, or the `text`, `title`, `dismiss_text` and `confirm_text` the action sets. Only
+its buttons close it, and a user listed in its `exemptions` isn't asked. A confirmation asks first on a double tap or
+a hold as it does on a tap.
+
+A toggle switch takes a tap anywhere in the 40 × 40 px square around it, as Home Assistant's does, so a tap just off
+the switch flips it rather than opening More Info. An action Home Assistant turns down, or one that can't reach it,
+shows Home Assistant's message for 10 seconds ("Failed to perform the action light/turn_on." and the reason, or the
+integration's own words for the error). TalkBack's tap and long press run the tap and the hold at once. The tile's and the Mushroom template card's icons have their own hold and double tap: on a tile, an icon with only those leaves its tap to the card's `tap_action`, as HA does. The light card's button and Bubble Card time theirs too: Bubble Card with its own handler's numbers (a 200 ms double tap counted from the card's last release, a tap cancelled past 5 px and a hold past 15 px). custom:button-card's tap, hold and double tap use the shared handler too.
+
+### Home Assistant releases
+
+Home Assistant's frontend ships with core, so a panel on an older Home Assistant should draw that release's cards. Vitro reads the version the panel's Home Assistant reports (`get_config`'s `version`, and for themes the version it reports when Vitro signs in) and keeps every difference between releases in one table: the `HaChange` rows in [`data/HaRelease.kt`](src/main/java/dev/glassworks/engine/vitro/data/HaRelease.kt). A gate asks for its row with `HaRelease.has(HaChange.…, …)`. The release a row names and every later one draw the new way, and so does a Home Assistant whose version Vitro hasn't read yet, since it counts as the newest.
+
+| Row (`HaChange`) | From | What changes | Where Vitro handles it |
+|---|---|---|---|
+| `TILE_FIXED_INFO_HEIGHT` | 2026.8 | A vertical tile, or a Mushroom card drawn as one, sitting straight in a sections grid keeps a fixed-height info block, so sibling tiles line up | `cards/TileCard.kt`, `cards/MushroomTileLayout.kt` |
+| `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
+| `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/HistoryCharts.kt` |
+| `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
+| `COVER_BUTTONS` | 2026.12 | A cover without a position keeps its open button enabled, doors and gates show door and gate icons, and an awning opens down | `cards/TileCardFeatures.kt` (through `CoverState`) |
+| `COVER_ACTIVE_COLOR` | 2026.12 | `--state-cover-active-color` is blue; before, purple | `theme/ThemeResolver.kt` |
+| `COVER_MORE_INFO` | 2026.12 | A cover's More Info is the redesigned dialog: the cover's drawing, its handle, the position and tilt toggle and its favorite positions; before, the older one | `cards/MoreInfoSheet.kt` picks `cards/MoreInfoCover.kt` (`MoreInfoCoverView.redesigned`) or the older dialog |
+| `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
+| `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
+| `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
+| `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoSheet.kt`, which still calls `HaRelease.is202612` until it moves to its row |
+| `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
+| `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
+| `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
+| `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
+| `WEATHER_EXTREMA` | 2026.12 | The weather card's high and low count a reading of 0° | `cards/WeatherCard.kt` |
+| `RELEASE_NOTES_LANGUAGE` | 2026.12 | `update/release_notes` takes the user's `language`. An older Home Assistant refuses the key, so it goes only to one known to be 2026.12 or later | `cards/MoreInfoUpdate.kt` |
+
+Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
+
+To add a difference, give it a row with the release that brought it, gate on `HaRelease.has`, and add it to this table. `HaReleaseTableTest` fails on a version check anywhere else in the engine (a year and month, `HaRelease.atLeast` or `is202612` outside the table) and on a new place that reads Home Assistant's version, and it pins each row's release. The files that still read the version or gate the old way are listed in the test, each with its reason.
 
 ## What Vitro draws natively
 
@@ -384,7 +424,7 @@ Vitro is fast because it lets Android do what Android is fast at. A parity fix t
 - **Nothing is allocated in `onDraw`.** No `Paint`, `Path`, `FontMetrics` or arrays per frame: keep them, and keep anything worked out from the layout until the layout changes.
 - **A plain `TextView` by default.** Use `GeckoCutText` or `GeckoWrapText` only where Android's own text would visibly cut or wrap a label differently from Home Assistant's page.
 
-`HeavyViewGuardrailsTest` checks the first three on Clarity's heavy dashboard in every CI run, by structure rather than by time, so they hold on any runner. When you change shared text, layout or `CardSurface` code, also run `tools/perf/profile.sh --view heavy` on a panel ([docs/perf.md](../../docs/perf.md)).
+`HeavyViewGuardrailsTest` checks the first three on Clarity's heavy dashboard in every CI run, by structure rather than by time, so they hold on any runner. It also holds the same cards in a sections view, Home Assistant's default view type, to its own count of measures and views. A sections view builds every card in one pass and draws every card, with no chunked build and no viewport culling, so the chunk check has nothing to run on there. When you change shared text, layout or `CardSurface` code, also run `tools/perf/profile.sh --view heavy` on a panel ([docs/perf.md](../../docs/perf.md)).
 
 ### Parity or a browser quirk
 

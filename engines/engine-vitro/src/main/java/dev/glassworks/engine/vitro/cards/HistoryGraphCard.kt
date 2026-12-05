@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.view.Gravity
 import android.view.View
@@ -455,7 +456,7 @@ internal fun stateHistoryLineSpec(
         for (sr in series) {
             // ha-chart-base's minmax down-sampling: one frame per device pixel of the chart's width.
             val sampled = HaGraph.downSample(sr.xs.indices.map { doubleArrayOf(sr.xs[it], sr.ys[it]) }, widthCss * ctx.dp, start.toDouble(), endD, false,
-                HaRelease.is202612(ctx.haConfig()))
+                HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()))
             val xs = DoubleArray(sampled.size) { sampled[it][0] }
             val ys = DoubleArray(sampled.size) { sampled[it][1] }
             lines += if (sr.fill) {

@@ -34,6 +34,7 @@ import { startFakeServer } from './lib/fake.mjs';
 import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, GRID, ISLAND_WIDTHS, rowsOf, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeSource } from './lib/devicepage.mjs';
+import { redrawNote, vitroStep } from './lib/redraw.mjs';
 import { prepareEmulator } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
 import { interBytes } from './lib/inter.mjs';
@@ -493,15 +494,21 @@ async function main() {
         }
         if (r.engine === 'vitro') {
           const batch = views.get(r.batch);
-          if (batch.blank && !batch.redrawn) {
+          // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
+          // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
+          // not drawn, once the screen isn't split for another reason; else kept.
+          const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
+          const step = vitroStep(batch, r, { unframedSpent });
+          const redraw = (why) => {
             batch.blank = false;
-            batch.redrawn = true;
+            batch.redrawn = why;
             queue.unshift(batch);
-            console.warn(`  ${r.batch}: drawing it once more for a capture that isn't blank`);
+            console.warn(`  ${redrawNote(r.batch, why, r)}`);
             current = null;
             return send(res, 200, {});
-          }
-          if (batch.overflow) {
+          };
+          if (step === 'blank') return redraw('blank');
+          if (step === 'overflow') {
             try {
               await splitAgain(batch, 'overflow');
             } catch (e) {
@@ -510,9 +517,10 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (r.ready && r.framed === false && batch.cases.length > 1 && unframedSplits >= UNFRAMED_SPLITS) {
+          if (r.ready && r.framed === false && batch.cases.length > 1 && unframedSpent) {
             console.warn(`  ${batch.id}: unframed with ${batch.cases.length} cards, and this shard's ${UNFRAMED_SPLITS} redraws for that are spent: its cards stay unsettled`);
-          } else if (r.ready && r.framed === false && batch.cases.length > 1) {
+          }
+          if (step === 'unframed') {
             unframedSplits++;
             // Vitro's window handed the screen no frame after its last layout (DeviceParityRun's `framed`): every crop
             // below the card that changed would be off. Drawn again in halves until that card is alone; the screens
@@ -525,7 +533,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (r.dump && r.dump.native === false && batch.cases.length > 1) {
+          if (step === 'frontend') {
             // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
             // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
             try {
@@ -549,11 +557,14 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
+          if (step === 'islands') return redraw('islands');
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
             id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
             // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
             ...(batch.more_info ? { more_info: batch.more_info } : {}),
             ...(batch.resources ? { resources: batch.resources } : {}),
+            // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
+            ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
           }, null, 1));
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
           if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));

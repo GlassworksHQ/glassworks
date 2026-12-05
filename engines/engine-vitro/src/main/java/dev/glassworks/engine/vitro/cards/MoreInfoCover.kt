@@ -27,6 +27,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -287,8 +288,7 @@ internal class MoreInfoCoverView(
         private val DEFAULT_FAVORITES = listOf(0, 25, 75, 100)
 
         /** HA 2026.12 redrew the cover dialog: the sheet draws this view for it, and the older one before. */
-        fun redesigned(ctx: VitroCardContext): Boolean =
-            HaRelease.atLeast(ctx.haConfig().optString("version").takeIf { it.isNotEmpty() }, 2026, 12)
+        fun redesigned(ctx: VitroCardContext): Boolean = HaRelease.has(HaChange.COVER_MORE_INFO, ctx.haConfig())
 
         /**
          * The entry's favorites for [mode] (`favorite_positions`, `favorite_tilt_positions` in its cover options), else

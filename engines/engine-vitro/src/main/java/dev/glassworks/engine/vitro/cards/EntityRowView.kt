@@ -368,6 +368,12 @@ internal class EntityRowView(
         return max(minRowHeight, max(tallest, ascent + descent))
     }
 
+    /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
+    private val switchTarget = SwitchTouchTarget()
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
+        switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         lastHeightSpec = heightMeasureSpec

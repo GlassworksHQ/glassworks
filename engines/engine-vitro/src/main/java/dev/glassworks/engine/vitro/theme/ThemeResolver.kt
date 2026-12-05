@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
 import org.json.JSONObject
@@ -567,7 +568,7 @@ object ThemeResolver {
         // What the Home Assistant in use declares otherwise than the release [HaRootVars] was read from: in an island
         // too. HA 2026.12's base theme made a cover's active color blue; before, it was purple.
         val release = LinkedHashMap<String, String>()
-        if (!HaRelease.atLeast(catalog.haVersion, 2026, 12)) release["state-cover-active-color"] = "#926bc7"
+        if (!HaRelease.has(HaChange.COVER_ACTIVE_COLOR, catalog.haVersion)) release["state-cover-active-color"] = "#926bc7"
         raw.putAll(release)
         val pickedName = pickedName(catalog, dark, overrideTheme)
 
@@ -577,7 +578,7 @@ object ThemeResolver {
         catalog.themes[pickedName]?.let { def ->
             // HA 2026.12: a custom theme that sets primary-color and no palette gets its own primary palette
             // (HaPalette), set with the theme as HA's applyThemesOnElement sets it; its own keys, applied next, still win.
-            if (pickedName != "default" && HaRelease.atLeast(catalog.haVersion, 2026, 12)) {
+            if (pickedName != "default" && HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
                 declared.putAll(HaPalette.rulesFor(def.base + (if (dark) def.dark else def.light), dark, ::parseColor))
             }
             declared.putAll(def.base)
