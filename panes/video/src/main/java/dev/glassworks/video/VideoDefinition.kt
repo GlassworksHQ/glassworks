@@ -40,7 +40,7 @@ class VideoDefinition(
                     "Shape",
                     value = { prefs.fit },
                     options = { listOf(VideoPrefs.FIT to "Whole picture", VideoPrefs.FILL to "Fill the screen") },
-                    line = { if (it == VideoPrefs.FILL) "Fill the screen · crops the edges" else "Whole picture · black bars where the shape differs" },
+                    line = { if (it == VideoPrefs.FILL) "Fill the screen · crops the edges" else "Whole picture" },
                 ) { v, done -> prefs.fit = v; done(null) },
             )),
             SettingsItem.Group("In Home Assistant", listOf(

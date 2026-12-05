@@ -19,6 +19,12 @@ import android.widget.FrameLayout
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Mockup
+import dev.glassworks.KioskPrefs
+import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.radioDefinition
+import dev.glassworks.s1.PanePrefs
+import dev.glassworks.settings.KioskSettingsOverlay
+import dev.glassworks.settings.MenuFixture
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -129,6 +135,29 @@ class VideoMockups {
         shot("video-11-audio-card", VideoState(VideoItem("https://example.com/podcasts/ep12.mp3", "Episode 12: Quiet mornings", "Home Automation Weekly"), Phase.PLAYING, 1, durationMs = 2_712_000, seekable = true, hasVideo = false), dashboard = true, pos = 512_000)
         shot("video-12-audio-card-light", VideoState(VideoItem("https://example.com/radio/live.aac", "Morning radio", "Live"), Phase.PAUSED, 1, live = true, hasVideo = false), pick = "glassworks/light", dashboard = true)
         shot("video-13-mirror", playing, input = Input.NONE, w = Mockup.H, h = Mockup.W)
+    }
+
+    /** The Video page in the panel's settings, on, while something plays. */
+    @Test
+    fun settingsPage() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        val app = RuntimeEnvironment.getApplication()
+        KioskPrefs(app).urlSetting = "http://homeassistant.local:8123/lovelace/panel"
+        val hub = VideoHub().apply { publish(playing) }
+        val video = VideoDefinition(PanePrefs(app).paneFile("video"), hub) { "aqara-s1-plus-a1b2c3" }
+        video.switch.on = true
+        val radio = radioDefinition(app, FixedReadout(null, running = true))
+        val panes = listOf(
+            MenuFixture.cardOnly("voice", "Voice", "Assist and timers"), MenuFixture.cardOnly("sendspin", "Music", "A Sendspin speaker"),
+            video, radio,
+        ) + MenuFixture.switchOnly(app)
+        o.show(MenuFixture.model(app, radio, status = "screen on", panes = panes))
+        Mockup.idle()
+        o.previewSection("video")
+        Mockup.idle()
+        Mockup.layout(o)
+        Mockup.save("video-settings", o)
     }
 
     /** A drawn coast at dawn: sky, sun, sea and hills, in 16:9. */
