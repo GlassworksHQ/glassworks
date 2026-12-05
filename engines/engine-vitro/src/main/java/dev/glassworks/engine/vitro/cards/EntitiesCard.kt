@@ -51,6 +51,32 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
  * open / stop / close buttons on cover rows.
  */
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+    /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
+    private val timedRows = ArrayList<() -> Unit>()
+
+    /** Checks [timedRows] each second while the card is attached and doesn't wait ([paused]). */
+    private val timedTick = object : Runnable {
+        override fun run() {
+            if (paused || !isAttachedToWindow) return
+            timedRows.forEach { it() }
+            ctx.main.postDelayed(this, 1_000L)
+        }
+    }
+
+    /**
+     * Waiting, the rows' timer stops. Resumed ([paused] no more): their time conditions are checked now, so the card is
+     * laid out right before it draws, and the timer runs again.
+     */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (timedRows.isEmpty()) return
+        ctx.main.removeCallbacks(timedTick)
+        if (!paused && isAttachedToWindow) {
+            timedRows.forEach { it() }
+            ctx.main.postDelayed(timedTick, 1_000L)
+        }
+    }
+
     init {
         // A section in system traces (Perfetto): what one entities card costs to build, rows and first renders included.
         android.os.Trace.beginSection("Vitro entities card: ${config.raw.optJSONArray("entities")?.length() ?: 0} rows")
@@ -525,13 +551,14 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             rowCfg.conditions.forEach { it.referencedEntities(refs) }
             refs.forEach { id -> observe(id) { update() } }
             if (rowCfg.conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
-                renewing {
-                    val tick = object : Runnable {
-                        override fun run() { update(); ctx.main.postDelayed(this, 1_000L) }
+                // One timer for the card's timed rows, while it's attached ([timedTick]).
+                if (timedRows.isEmpty()) {
+                    renewing {
+                        ctx.main.post(timedTick)
+                        ({ ctx.main.removeCallbacks(timedTick) })
                     }
-                    ctx.main.post(tick)
-                    ({ ctx.main.removeCallbacks(tick) })
                 }
+                timedRows += update
             }
             update()
             return holder

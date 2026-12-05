@@ -7,7 +7,7 @@
       "engine": "image",
       "steps": [
         { "id": "image", "route": "", "transport": "none", "inputs": ["apk", "home-assistant", "wifi"], "downloads": ["glass-panes-system"] },
-        { "id": "fastboot", "route": "fastboot", "title": "Fastboot", "transport": "fastboot", "enter": { "how": "button", "reachable": false, "why": "VOL- is on a board inside the case. On the Glass Panes image the Mirror runs adb, so phase 2 enters fastboot with adb reboot bootloader." }, "checks": ["fastboot-vars", "partition-sizes"] },
+        { "id": "fastboot", "route": "fastboot", "title": "Fastboot", "transport": "fastboot", "enter": { "how": "button", "reachable": false, "why": "VOL- is on a board inside the case. On the Lemon Glass Panes image the Mirror runs adb, so phase 2 enters fastboot with adb reboot bootloader." }, "checks": ["fastboot-vars", "partition-sizes"] },
         { "id": "install", "route": "install", "title": "Install", "transport": "fastboot", "writes": true, "reboots": true, "backup": false },
         { "id": "first-boot", "route": "first-start", "title": "First start", "transport": "adb", "enter": { "how": "boot", "key": "userdata" }, "writes": true }
       ],
@@ -83,14 +83,14 @@
       "time.fastboot": "about 10 minutes",
       "time.first-start": "4–5 minutes",
       "fastboot.lede": "Fastboot mode lets Kiln write to the Mirror over USB. It takes a screwdriver and a few minutes, once.",
-      "image.vendor": "Its vendor files come from Qualcomm and Quectel, via the Glass Panes release.",
-      "image.lede": "Kiln adds Glassworks to the Glass Panes system image and writes it over USB.",
+      "image.vendor": "Its vendor files come from Qualcomm and Quectel, via the Lemon Glass Panes release.",
+      "image.lede": "Kiln adds Glassworks to the Lemon Glass Panes system image and writes it over USB.",
       "image.apkLabel": "Glassworks APK (legacy build, test only)",
       "fastboot.restarted": "The Mirror is restarting into fastboot mode. Click Connect and pick `Android`.",
       "fastboot.byHandSteps": "**Switch the Mirror off** with the rocker switch in its bottom edge, unplug its power cord, and lay it face down.\n**Take off the stand:** remove the 4 screws in the bottom edge and lift it off.\n**Take off the back cover:** remove the 14 screws in the back, including 2 on either side of the recess by the feet, and lift it off (or open the small rear service hatch if your Mirror has one).\n**Plug the power cord back in** to its socket in that recess, keeping the switch off.\n**Connect the micro-USB port** near the top corner to this computer.\n**Press and hold VOL− (SW3)** on the small green board at the top end: of its two buttons, the one closer to the top edge (only VOL−; VOL+ or both buttons start other modes).\n**Keep holding while you switch the Mirror on**, and for about 5 seconds more. The screen stays dark, which is normal.",
-      "fastboot.overUsb": "Already running Glassworks or Glass Panes? Restart over USB",
+      "fastboot.overUsb": "Already running Glassworks or Lemon Glass Panes? Restart over USB",
       "confirm.title": "This replaces lululemon’s software for good",
-      "confirm.lede": "The Mirror's bootloader can't read its original software back, so Kiln can't create a backup before replacing it. You can always return to the plain Glass Panes image from Kiln.",
+      "confirm.lede": "The Mirror's bootloader can't read its original software back, so Kiln can't create a backup before replacing it. You can always return to the plain Lemon Glass Panes image from Kiln.",
       "confirm.understand": "I understand lululemon's original software can't be restored.",
       "image.wayBack": "Reversible to the community image, not to lululemon's software",
       "adb.firstStart": "Its first start takes a few minutes, and the screen stays dark until it’s ready. Click Connect now: Kiln waits for it and goes on by itself.",
@@ -193,7 +193,7 @@
       "A micro-USB data cable",
       "On a first install from lululemon's software, a screwdriver for the back cover"
     ],
-    "wayBack": "The Mirror's bootloader can't read its software back, so the Glassworks image has no backup, and Kiln can always install the plain Glass Panes image instead. The install on the stock software keeps lululemon's system and saves a restore point first.",
+    "wayBack": "The Mirror's bootloader can't read its software back, so the Glassworks image has no backup, and Kiln can always install the plain Lemon Glass Panes image instead. The install on the stock software keeps lululemon's system and saves a restore point first.",
     "why": "The picker's What you'll need bar (#672), as the frame's README and its fastboot steps say it"
   }
 }

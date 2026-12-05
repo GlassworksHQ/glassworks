@@ -83,10 +83,10 @@ person" as the fallback.
 ## What this means for Kiln
 
 1. One button: Kiln `fetch`es
-   `https://refract.glassworks.dev/glass-panes/mirror-android-3/system.img` (image 3 since
-   2026-11-22, image 2 from 2026-11-16 until then; image 1's id now answers 404). Refract passes `Range`
+   `https://refract.glassworks.dev/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` (that release since
+   2026-12-03, image 3 from 2026-11-22, image 2 from 2026-11-16; image 1's id now answers 404). Refract passes `Range`
    through, so Kiln can resume a broken download. Refract refuses (502) when GitHub's size isn't the
-   pinned 1,074,051,108 bytes.
+   pinned 1,087,125,540 bytes.
 2. If Refract fails, Kiln falls back: a plain link to the release asset's URL (the browser downloads
    it, which needs no CORS), then the person picks the downloaded file (Chrome and Edge open the
    picker in Downloads).
@@ -102,7 +102,9 @@ person" as the fallback.
   section reads the same as image 1's (read 2026-11-16), so the answer above holds for it. Image 3
   (`mirror-android-3`, 2026-11-22, `bd7f2e33…ec19`): its "Licenses and credit" section says the same
   (the Android and kernel sources keep their own licenses, the vendor binaries belong to their owners,
-  the same community thanks; read 2026-11-22), so it holds for image 3 too.
+  the same community thanks; read 2026-11-22), so it holds for image 3 too. `lemonglass-panes-2ao-v1.0.1226`
+  (2026-12-02, `7f5fcb46…bd65`): its "Licenses and credit" section says the same again, the thanks now ending
+  "and everyone else in the mirror-repurposing community" (read 2026-12-03), so it holds for that release too.
   Refract checks only the size pinned in its `allowlist.json` (it streams, so it never hashes the
   file): a changed release of another size fails there with a 502. One of the same size streams
   through, and Kiln rejects it by its SHA-256.

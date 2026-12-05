@@ -332,7 +332,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Glass Panes image"
+      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Lemon Glass Panes image"
     },
     "modifiesAndroid": {
       "value": "yes",
@@ -370,14 +370,14 @@
       },
       "what": "Android image",
       "project": {
-        "name": "Glass Panes",
+        "name": "Lemon Glass Panes",
         "href": "https://github.com/git-nimrod/glass-panes"
       },
       "licence": "MIT for the project's code; the image's parts keep their own licences",
-      "uses": "The Android 6.0.1 image the Mirror runs (release mirror-android-3, published 2026-11-22: lighter, with their own kiosk app built in, which Kiln leaves out for Glassworks). Kiln fetches it from their GitHub release through Refract, our download proxy, which passes it through without storing it.",
+      "uses": "The Android 6.0.1 image the Mirror runs (release lemonglass-panes-2ao-v1.0.1226, published 2026-12-02: their Mirror app 1.0.0 built in, which Kiln leaves out for Glassworks). Kiln fetches it from their GitHub release through Refract, our download proxy, which passes it through without storing it.",
       "quote": {
-        "text": "This is the third ready-made Android image for the Lululemon Studio mirror (board MIR63A0-00-P1, revision RevP21).",
-        "href": "https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3"
+        "text": "This is the ready-made Android image for the Lululemon Studio mirror (FCC ID 2AOSD-RLSYM1R0, board MIR63A0-00-P1).",
+        "href": "https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226"
       },
       "card": true
     },

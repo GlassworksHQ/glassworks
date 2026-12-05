@@ -1,0 +1,103 @@
+public abstract interface class dev/glassworks/syncedaudio/AudioSink {
+	public abstract fun close ()V
+	public abstract fun open (II)V
+	public abstract fun setGain (F)V
+	public abstract fun timestamp ([J)Z
+	public abstract fun write ([SI)I
+}
+
+public final class dev/glassworks/syncedaudio/AudioTrackSink : dev/glassworks/syncedaudio/AudioSink {
+	public fun <init> ()V
+	public fun <init> (Lkotlin/jvm/functions/Function3;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function3;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun close ()V
+	public fun open (II)V
+	public fun setGain (F)V
+	public fun timestamp ([J)Z
+	public fun write ([SI)I
+}
+
+public final class dev/glassworks/syncedaudio/AudioTrackSinkKt {
+	public static final fun openAudioTrack (IIF)Ldev/glassworks/syncedaudio/PcmTrack;
+}
+
+public final class dev/glassworks/syncedaudio/PcmChunk {
+	public fun <init> (J[SIIII)V
+	public synthetic fun <init> (J[SIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChannels ()I
+	public final fun getDurationUs ()D
+	public final fun getEndUs ()D
+	public final fun getFrames ()I
+	public final fun getPcm ()[S
+	public final fun getSampleRate ()I
+	public final fun getStreamUs ()J
+	public final fun getWireBytes ()I
+}
+
+public final class dev/glassworks/syncedaudio/PcmFormat {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Ldev/glassworks/syncedaudio/PcmFormat;
+	public static synthetic fun copy$default (Ldev/glassworks/syncedaudio/PcmFormat;IIILjava/lang/Object;)Ldev/glassworks/syncedaudio/PcmFormat;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannels ()I
+	public final fun getSampleRate ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/glassworks/syncedaudio/PcmTrack {
+	public abstract fun release ()V
+	public abstract fun setVolume (F)V
+	public abstract fun timestamp ([J)Z
+	public abstract fun write ([SI)I
+}
+
+public final class dev/glassworks/syncedaudio/PlaybackScheduler {
+	public fun <init> (Ldev/glassworks/syncedaudio/AudioSink;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ldev/glassworks/syncedaudio/AudioSink;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun awaitWork (J)V
+	public final fun clear (Ljava/lang/Long;)V
+	public static synthetic fun clear$default (Ldev/glassworks/syncedaudio/PlaybackScheduler;Ljava/lang/Long;ILjava/lang/Object;)V
+	public final fun end ()V
+	public final fun getOutputDelayUs ()J
+	public final fun isActive ()Z
+	public final fun push (Ldev/glassworks/syncedaudio/PcmChunk;)V
+	public final fun setOutputDelayUs (J)V
+	public final fun start (Ldev/glassworks/syncedaudio/PcmFormat;)V
+	public final fun stats ()Ldev/glassworks/syncedaudio/PlaybackScheduler$Stats;
+	public final fun step (Lkotlin/jvm/functions/Function0;)Z
+	public static synthetic fun step$default (Ldev/glassworks/syncedaudio/PlaybackScheduler;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Z
+}
+
+public final class dev/glassworks/syncedaudio/PlaybackScheduler$Stats {
+	public final fun getBufferedMs ()D
+	public final fun getChunks ()J
+	public final fun getDropped ()J
+	public final fun getDuplicated ()J
+	public final fun getFramesPlayed ()J
+	public final fun getLastErrUs ()D
+	public final fun getLateChunks ()J
+	public final fun getSilenceBlocks ()J
+	public final fun getSmoothErrUs ()D
+	public final fun getSnapsEarly ()J
+	public final fun getSnapsLate ()J
+	public final fun getUnderrunBlocks ()J
+}
+
+public abstract interface class dev/glassworks/syncedaudio/StreamClock {
+	public static final field Companion Ldev/glassworks/syncedaudio/StreamClock$Companion;
+	public abstract fun getRate ()D
+	public abstract fun getReady ()Z
+	public abstract fun localUs (D)D
+}
+
+public final class dev/glassworks/syncedaudio/StreamClock$Companion {
+	public final fun getLOCAL ()Ldev/glassworks/syncedaudio/StreamClock;
+}
+
+public final class dev/glassworks/syncedaudio/StreamClock$DefaultImpls {
+	public static fun getRate (Ldev/glassworks/syncedaudio/StreamClock;)D
+}
+
