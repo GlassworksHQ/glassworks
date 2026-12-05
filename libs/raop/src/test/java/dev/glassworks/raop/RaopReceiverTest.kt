@@ -171,7 +171,11 @@ class RaopReceiverTest {
             assertEquals(200, rtsp.request("TEARDOWN", "rtsp://127.0.0.1/1").code)
         }
         assertTrue(out.stopped.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("started", "volume -15.0", "meta Song/Artist/Album", "progress 1000/10000", "ended"), events.toList())
+        // The listener hears it on its own thread, after the output stopped.
+        val expected = listOf("started", "volume -15.0", "meta Song/Artist/Album", "progress 1000/10000", "ended")
+        val until = System.nanoTime() + 5_000_000_000L
+        while (events.size < expected.size && System.nanoTime() < until) Thread.sleep(10)
+        assertEquals(expected, events.toList())
         control.close(); timing.close(); audioOut.close()
     }
 
@@ -198,7 +202,14 @@ class RaopReceiverTest {
     // A sender may send longer packets than AirPlay's usual 352 frames: none of it is cut off.
     @Test fun playsLongPcmPacketsWhole() = playsEncryptedPcm(frames = 5000)
 
-    private fun playsEncryptedPcm(frames: Int) {
+    // System.nanoTime() may be negative on a JVM: the receiver's clock still syncs and the audio plays.
+    @Test fun playsOnANegativeClock() {
+        val shift = System.nanoTime() + 3_600_000_000_000L
+        val r = RaopReceiver("Test panel", hw, out, nowNanos = { System.nanoTime() - shift })
+        try { playsEncryptedPcm(frames = 352, r) } finally { r.stop() }
+    }
+
+    private fun playsEncryptedPcm(frames: Int, r: RaopReceiver = receiver) {
         // L16 is big-endian, encrypted like ALAC (whole 16-byte blocks only): two packets of stereo frames.
         val source = ShortArray(2 * frames * 2) { i -> ((i * 7919) % 65536 - 32768).toShort() }
         val key = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -212,7 +223,7 @@ class RaopReceiverTest {
         val timing = DatagramSocket(0, loopback)
         val audioOut = DatagramSocket(0, loopback)
         answerTiming(timing, offsetNs = 0)
-        val port = receiver.start(0, loopback)
+        val port = r.start(0, loopback)
         Rtsp(port).use { rtsp ->
             assertEquals(200, rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"), sdp.toByteArray()).code)
             val t = rtsp.request("SETUP", "rtsp://x/1", mapOf("Transport" to
@@ -302,6 +313,24 @@ class RaopReceiverTest {
         assertEquals("no frames per packet", 415, announce("v=0\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 0 0 16 40 10 14 2 255 0 0 44100\r\n"))
         assertEquals("no sample rate", 415, announce("v=0\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 352 0 16 40 10 14 2 255 0 0 0\r\n"))
         assertEquals("no sample rate", 415, announce("v=0\r\na=rtpmap:96 L16/0/2\r\n"))
+        assertEquals("fmtp for another payload type", 415, announce("v=0\r\na=rtpmap:96 AppleLossless\r\na=fmtp:97 352 0 16 40 10 14 2 255 0 0 44100\r\n"))
+        assertEquals("no payload type", 415, announce("v=0\r\na=rtpmap:x L16/44100/2\r\n"))
+    }
+
+    @Test fun sdpKeepsThePayloadTypeTheAudioCarries() {
+        assertEquals(98, SdpAudio.parse("v=0\r\na=rtpmap:98 L16/44100/2\r\n")!!.payloadType)
+    }
+
+    @Test fun dmapSkipsLengthsPastTheEndAndDeepNesting() {
+        // A length near Int.MAX_VALUE: start + len would overflow and pass a naive bounds check.
+        val huge = "minm".toByteArray() + byteArrayOf(0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xF8.toByte()) + ByteArray(8)
+        assertEquals(RaopReceiver.Metadata(null, null, null), Dmap.parse(item("mlit", huge)))
+        // Thousands of nested lists: skipped, not followed until the stack runs out.
+        var deep = item("minm", "Deep".toByteArray())
+        repeat(5000) { deep = item("mlit", deep) }
+        assertEquals(RaopReceiver.Metadata(null, null, null), Dmap.parse(deep))
+        // Within the depth it reads.
+        assertEquals("Song", Dmap.parse(item("mlit", item("mlit", item("minm", "Song".toByteArray())))).title)
     }
 
     /** Answers the receiver's timing requests as a sender whose clock is [offsetNs] ahead of ours. */

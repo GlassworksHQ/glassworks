@@ -107,7 +107,7 @@ yourself and start each one when `System.nanoTime()` reaches it, less the output
 | | |
 |---|---|
 | `RaopReceiver` | The receiver: RTSP (`OPTIONS`, `ANNOUNCE`, `SETUP`, `RECORD`, `FLUSH`, `SET_PARAMETER`, `GET_PARAMETER`, `TEARDOWN`), the `Apple-Challenge`, the audio, control and timing sockets, resend requests, and the track's volume, metadata, cover and progress. |
-| `RaopReceiver.Output`, `RaopReceiver.Listener` | Where the audio and the track details go. |
+| `RaopReceiver.Output`, `RaopReceiver.Listener` | Where the audio and the track details go. Output calls come one at a time; listener calls come in order on their own thread, so a listener may call `stop()`. |
 | `RaopReceiver.gainOf` | AirPlay's volume (-30 to 0 dB, -144 for mute) as a gain from 0 to 1. |
 | internal | The ALAC decoder (a port of Apple's), RSA and AES, the SDP and DMAP parsers, and the clock sync with the sender. |
 

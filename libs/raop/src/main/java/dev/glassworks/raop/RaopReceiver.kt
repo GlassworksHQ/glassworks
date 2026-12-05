@@ -10,7 +10,9 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -31,7 +33,7 @@ import java.util.concurrent.TimeUnit
 public class RaopReceiver(
     private val name: String,
     private val hardwareId: ByteArray,
-    output: Output,
+    private val output: Output,
     private val listener: Listener = object : Listener {},
     private val nowNanos: () -> Long = System::nanoTime,
 ) {
@@ -58,7 +60,10 @@ public class RaopReceiver(
         public fun stop()
     }
 
-    /** What senders report. Every callback is optional and runs on a receiver thread. */
+    /**
+     * What senders report. Every callback is optional. They run on the receiver's event thread, one at a time and
+     * in order, with none of the receiver's locks held, so a callback may call [stop].
+     */
     public interface Listener {
         /** A sender started playing; [sender] is its address. */
         public fun onSessionStarted(sender: String) {}
@@ -93,53 +98,65 @@ public class RaopReceiver(
         "md" to "0,1,2", "vs" to "105.1", "am" to "Glassworks", "sf" to "0x4",
     )
 
-    /** [Output] calls come from the RTSP and audio threads; this keeps them one at a time, as promised. */
-    private val output: Output = Serialized(output)
+    /**
+     * Orders every [Output] call (they come from the RTSP, audio and control threads) and decides which session
+     * may make them: only [outputOwner], from its RECORD until it ends. Never held while a [Listener] runs.
+     */
+    private val outputLock = Any()
+    private var outputOwner: Session? = null // guarded by outputLock
 
-    private class Serialized(private val o: Output) : Output {
-        @Synchronized override fun start(sampleRate: Int, channels: Int) = o.start(sampleRate, channels)
-        @Synchronized override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) = o.write(pcm, frames, presentAtNanos)
-        @Synchronized override fun flush() = o.flush()
-        @Synchronized override fun stop() = o.stop()
-    }
-
-    @Volatile private var server: ServerSocket? = null
     private val lock = Any()
+    private var server: ServerSocket? = null // guarded by lock: the run that's listening, null once stopped
     private var session: Session? = null // guarded by lock
     private val connections = HashSet<Socket>() // guarded by lock: open RTSP connections, closed by stop()
-    private var timer: ScheduledExecutorService? = null
+    @Volatile private var timer: ScheduledExecutorService? = null
+    @Volatile private var events: ExecutorService? = null
 
     /** Listens for senders on [port] (0 for any free port) and returns the port. */
     public fun start(port: Int = 0, bind: InetAddress? = null): Int {
-        check(server == null) { "already started" }
+        synchronized(lock) { check(server == null) { "already started" } }
         val s = ServerSocket()
         s.reuseAddress = true
         s.bind(InetSocketAddress(bind, port))
-        server = s
         timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "raop-timing").apply { isDaemon = true } }
+        events = Executors.newSingleThreadExecutor { r -> Thread(r, "raop-events").apply { isDaemon = true } }
+        synchronized(lock) { server = s }
         Thread({ acceptLoop(s) }, "raop-accept").apply { isDaemon = true }.start()
         return s.localPort
     }
 
     /** Stops listening, ends any session and closes every RTSP connection. */
     public fun stop() {
-        server?.close()
-        server = null
-        val (ending, open) = synchronized(lock) {
-            (session.also { session = null }) to connections.toList().also { connections.clear() }
+        val (s, ending, open) = synchronized(lock) {
+            Triple(server.also { server = null }, session.also { session = null }, connections.toList().also { connections.clear() })
         }
-        ending?.end()
-        for (c in open) try { c.close() } catch (_: IOException) {}
-        timer?.shutdownNow()
-        timer = null
+        try {
+            try { s?.close() } catch (_: IOException) {}
+            ending?.end()
+        } finally {
+            for (c in open) try { c.close() } catch (_: IOException) {}
+            timer?.shutdownNow()
+            timer = null
+            events?.shutdown() // what's queued (the session's end) still reaches the listener
+            events = null
+        }
+    }
+
+    /** Hands [event] to the listener on the event thread, after every event before it. Dropped once stopped. */
+    private fun emit(event: Listener.() -> Unit) {
+        val e = events ?: return
+        try { e.execute { listener.event() } } catch (_: RejectedExecutionException) {}
     }
 
     private fun acceptLoop(s: ServerSocket) {
         while (!s.isClosed) {
             val c = try { s.accept() } catch (_: IOException) { return }
             // A sender needs one connection; a few more cover a takeover. Beyond that, refuse: each is a thread.
-            val full = synchronized(lock) { (connections.size >= MAX_CONNECTIONS).also { if (!it) connections += c } }
-            if (full) { try { c.close() } catch (_: IOException) {}; continue }
+            // Only while this run still listens: stop() may have taken its snapshot since accept() returned.
+            val refused = synchronized(lock) {
+                (server !== s || connections.size >= MAX_CONNECTIONS).also { if (!it) connections += c }
+            }
+            if (refused) { try { c.close() } catch (_: IOException) {}; continue }
             Thread({ serve(c) }, "raop-rtsp").apply { isDaemon = true }.start()
         }
     }
@@ -162,8 +179,7 @@ public class RaopReceiver(
         } catch (_: IOException) {
         } finally {
             val ending = synchronized(lock) { connections -= socket; takeSession(conn) }
-            ending?.end()
-            try { socket.close() } catch (_: IOException) {}
+            try { ending?.end() } finally { try { socket.close() } catch (_: IOException) {} }
         }
     }
 
@@ -178,9 +194,12 @@ public class RaopReceiver(
             "ANNOUNCE" -> {
                 val sdp = SdpAudio.parse(req.bodyText)
                 if (sdp == null) { resp.code = 415; resp.reason = "Unsupported Media Type"; return false }
-                val old: Session?
                 val s = Session(conn, sdp)
-                synchronized(lock) { old = session; session = s }
+                // A connection stop() already closed doesn't start a session.
+                val old = synchronized(lock) {
+                    if (conn.socket !in connections) return true
+                    session.also { session = s }
+                }
                 if (old != null && old.conn !== conn) old.preempt() else old?.end()
                 conn.socket.soTimeout = 0
             }
@@ -190,7 +209,7 @@ public class RaopReceiver(
                 val cport = Regex("control_port=(\\d+)").find(transport)?.groupValues?.get(1)?.toInt()
                 val tport = Regex("timing_port=(\\d+)").find(transport)?.groupValues?.get(1)?.toInt()
                 if (cport == null || tport == null) return reject(resp, 400, "Bad Request")
-                val ports = s.setup(conn.socket.inetAddress, cport, tport)
+                val ports = s.setup(conn.socket.inetAddress, cport, tport) ?: return reject(resp)
                 resp["Transport"] = "RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;" +
                     "control_port=${ports[1]};timing_port=${ports[2]};server_port=${ports[0]}"
                 resp["Session"] = "1"
@@ -255,6 +274,12 @@ public class RaopReceiver(
         private var senderTiming = 0
         private val endOnce = java.util.concurrent.atomic.AtomicBoolean()
         private val ended get() = endOnce.get()
+        /** Guards the UDP sockets and timing task, so SETUP and end() agree on who closes them. */
+        private val socketLock = Any()
+        /** Bumped by FLUSH, under outputLock: audio taken in before it is never written after it. */
+        @Volatile private var generation = 0
+        /** Timing requests we sent and haven't had an answer to: their NTP form, and our time then. Guarded by itself. */
+        private val sentTimings = LinkedHashMap<Long, Long>()
         @Volatile private var started = false
         private var timingTask: java.util.concurrent.ScheduledFuture<*>? = null
 
@@ -264,33 +289,51 @@ public class RaopReceiver(
         private var synced = false
         private var highestSeq = -1
         private val seen = IntArray(SEEN) { -1 }
-        private val pending = ArrayList<Pair<Long, ShortArray>>() // decoded before the clock was known
+        /** Decoded before the clock was known: RTP time, PCM, generation. At most [MAX_PENDING_SECONDS] of it. */
+        private val pending = ArrayDeque<Triple<Long, ShortArray, Int>>()
+        private var pendingFrames = 0
         private var resendSeq = 0
 
-        fun setup(addr: InetAddress, cport: Int, tport: Int): IntArray {
+        /** Opens the session's UDP ports, once; their numbers (audio, control, timing), or null if it has ended. */
+        fun setup(addr: InetAddress, cport: Int, tport: Int): IntArray? = synchronized(socketLock) {
+            if (ended) return null // end() ran first: it closes nothing opened after it, so open nothing
             if (audio == null) {
                 sender = addr; senderControl = cport; senderTiming = tport
-                audio = DatagramSocket(0); control = DatagramSocket(0); timing = DatagramSocket(0)
-                thread("raop-audio") { receive(audio!!) { b, n -> onAudio(b, 0, n) } }
-                thread("raop-control") { receive(control!!) { b, n -> onControl(b, n) } }
-                thread("raop-timing-rx") { receive(timing!!) { b, n -> onTiming(b, n) } }
+                val a = DatagramSocket(0)
+                val c = try { DatagramSocket(0) } catch (e: IOException) { a.close(); throw e }
+                val t = try { DatagramSocket(0) } catch (e: IOException) { a.close(); c.close(); throw e }
+                audio = a; control = c; timing = t
+                thread("raop-audio") { receive(a) { b, n -> onAudio(b, 0, n) } }
+                thread("raop-control") { receive(c) { b, n -> onControl(b, n) } }
+                thread("raop-timing-rx") { receive(t) { b, n -> onTiming(b, n) } }
                 // A burst at first, so the clock is known before the first packet is due; then every 3 s.
-                timingTask = timer?.scheduleWithFixedDelay({ requestTiming() }, 0, 3000, TimeUnit.MILLISECONDS)
-                repeat(3) { timer?.schedule({ requestTiming() }, 50L * (it + 1), TimeUnit.MILLISECONDS) }
+                try {
+                    timingTask = timer?.scheduleWithFixedDelay({ requestTiming() }, 0, 3000, TimeUnit.MILLISECONDS)
+                    repeat(3) { timer?.schedule({ requestTiming() }, 50L * (it + 1), TimeUnit.MILLISECONDS) }
+                } catch (_: RejectedExecutionException) {} // the receiver is stopping
             }
-            return intArrayOf(audio!!.localPort, control!!.localPort, timing!!.localPort)
+            intArrayOf(audio!!.localPort, control!!.localPort, timing!!.localPort)
         }
 
         fun record(senderAddress: String) {
-            if (started) return
-            started = true
-            output.start(sdp.sampleRate, sdp.channels)
-            listener.onSessionStarted(senderAddress)
+            // The output knows the format before any audio reaches it: writes wait for ownership, taken here.
+            val now = synchronized(outputLock) {
+                if (ended || started) return@synchronized false
+                output.start(sdp.sampleRate, sdp.channels)
+                outputOwner = this
+                started = true
+                emit { onSessionStarted(senderAddress) } // in the lock: in order with the end of the session before
+                true
+            }
+            if (now) flushPending()
         }
 
         fun flush() {
-            synchronized(this) { pending.clear(); highestSeq = -1; seen.fill(-1) }
-            if (started) output.flush()
+            synchronized(this) { pending.clear(); pendingFrames = 0; highestSeq = -1; seen.fill(-1) }
+            synchronized(outputLock) {
+                generation++
+                if (outputOwner === this) output.flush()
+            }
         }
 
         fun setParameter(req: RtspRequest) {
@@ -298,34 +341,48 @@ public class RaopReceiver(
                 "text/parameters" -> for (line in req.bodyText.lineSequence()) {
                     val (k, v) = line.split(':', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } ?: continue
                     when (k) {
-                        "volume" -> v.toFloatOrNull()?.let { volumeDb = it; listener.onVolume(it) }
+                        "volume" -> v.toFloatOrNull()?.let { volumeDb = it; emit { onVolume(it) } }
                         "progress" -> {
                             val p = v.split('/').mapNotNull { it.trim().toLongOrNull() }
                             if (p.size == 3) {
                                 val rate = sdp.sampleRate.toLong()
-                                listener.onProgress(((p[1] - p[0]) and 0xFFFFFFFFL) * 1000 / rate, ((p[2] - p[0]) and 0xFFFFFFFFL) * 1000 / rate)
+                                val pos = ((p[1] - p[0]) and 0xFFFFFFFFL) * 1000 / rate
+                                val dur = ((p[2] - p[0]) and 0xFFFFFFFFL) * 1000 / rate
+                                emit { onProgress(pos, dur) }
                             }
                         }
                     }
                 }
-                "application/x-dmap-tagged" -> listener.onMetadata(Dmap.parse(req.body))
-                "image/jpeg", "image/png" -> listener.onArtwork(req.body.takeIf { it.isNotEmpty() }, req.contentType)
-                "image/none" -> listener.onArtwork(null, null)
+                "application/x-dmap-tagged" -> Dmap.parse(req.body).let { m -> emit { onMetadata(m) } }
+                "image/jpeg", "image/png" -> {
+                    val image = req.body.takeIf { it.isNotEmpty() }; val type = req.contentType
+                    emit { onArtwork(image, type) }
+                }
+                "image/none" -> emit { onArtwork(null, null) }
             }
         }
 
         /** Another sender took over: stop quietly, and drop this sender's connection. */
         fun preempt() {
-            end()
-            try { conn.socket.close() } catch (_: IOException) {}
+            try { end() } finally { try { conn.socket.close() } catch (_: IOException) {} }
         }
 
-        /** Ends the session once, from whichever thread gets here first. Never called holding the receiver's lock. */
+        /**
+         * Ends the session once, from whichever thread gets here first. Never called holding the receiver's lock.
+         * The output stops only if this session still holds it: a sender that took over since keeps playing.
+         */
         fun end() {
             if (!endOnce.compareAndSet(false, true)) return
-            timingTask?.cancel(false)
-            audio?.close(); control?.close(); timing?.close()
-            if (started) { output.stop(); listener.onSessionEnded() }
+            synchronized(socketLock) {
+                timingTask?.cancel(false)
+                audio?.close(); control?.close(); timing?.close()
+            }
+            synchronized(outputLock) {
+                if (outputOwner !== this) return
+                outputOwner = null
+                emit { onSessionEnded() }
+                output.stop()
+            }
         }
 
         private fun thread(name: String, body: () -> Unit) = Thread(body, name).apply { isDaemon = true }.start()
@@ -344,7 +401,7 @@ public class RaopReceiver(
 
         /** An RTP audio packet: 12-byte header (sequence number, RTP time), then the encrypted payload. */
         private fun onAudio(b: ByteArray, off: Int, n: Int) {
-            if (n < off + 12 || (b[off + 1].toInt() and 0x7F) != 0x60) return
+            if (n < off + 12 || (b[off + 1].toInt() and 0x7F) != sdp.payloadType) return
             val seq = u16(b, off + 2)
             val rtp = u32(b, off + 4)
             val payloadOff = off + 12
@@ -358,6 +415,7 @@ public class RaopReceiver(
                     if (((seq - highestSeq) and 0xFFFF) < 0x8000) highestSeq = seq
                 } else highestSeq = seq
             }
+            val gen = generation // before decoding: a FLUSH from here on makes this packet stale
             val payload = b.copyOfRange(payloadOff, payloadOff + len)
             // ALAC decodes to at most its frame length; L16 is as long as the packet, whole frames only.
             val pcm = ShortArray(if (sdp.codec == SdpAudio.Codec.PCM) len / 2 / sdp.channels * sdp.channels else frameCapacity)
@@ -377,19 +435,31 @@ public class RaopReceiver(
                 }
             }
             val out = if (frames * sdp.channels == pcm.size) pcm else pcm.copyOf(frames * sdp.channels)
-            deliver(rtp, out)
+            deliver(rtp, out, gen)
         }
 
-        private fun deliver(rtp: Long, pcm: ShortArray) {
+        private fun deliver(rtp: Long, pcm: ShortArray, gen: Int) {
             val at: Long
             synchronized(this) {
-                if (!synced || !clock.ready) {
-                    if (pending.size < MAX_PENDING) pending += rtp to pcm
+                if (!synced || !clock.ready || !started) {
+                    // Keep the newest few seconds: the oldest would be late by the time the clock is known.
+                    val frames = pcm.size / sdp.channels
+                    if (frames > sdp.sampleRate * MAX_PENDING_SECONDS) return
+                    while (pendingFrames + frames > sdp.sampleRate * MAX_PENDING_SECONDS) {
+                        pendingFrames -= pending.removeFirst().second.size / sdp.channels
+                    }
+                    pending.addLast(Triple(rtp, pcm, gen))
+                    pendingFrames += frames
                     return
                 }
                 at = presentAt(rtp)
             }
-            if (started) output.write(pcm, pcm.size / sdp.channels, at)
+            write(pcm, at, gen)
+        }
+
+        /** Writes to the output if this session holds it and no FLUSH came after the audio arrived. */
+        private fun write(pcm: ShortArray, at: Long, gen: Int) = synchronized(outputLock) {
+            if (outputOwner === this && gen == generation) output.write(pcm, pcm.size / sdp.channels, at)
         }
 
         /** When the frame at RTP time [rtp] should be heard, on our clock. */
@@ -399,15 +469,13 @@ public class RaopReceiver(
         }
 
         private fun flushPending() {
-            val ready: List<Pair<Long, Long>>
-            val chunks: List<ShortArray>
+            val ready: List<Triple<ShortArray, Long, Int>>
             synchronized(this) {
-                if (!synced || !clock.ready || pending.isEmpty()) return
-                ready = pending.map { it.first to presentAt(it.first) }
-                chunks = pending.map { it.second }
-                pending.clear()
+                if (!synced || !clock.ready || !started || pending.isEmpty()) return
+                ready = pending.map { (rtp, pcm, gen) -> Triple(pcm, presentAt(rtp), gen) }
+                pending.clear(); pendingFrames = 0
             }
-            if (started) for (i in chunks.indices) output.write(chunks[i], chunks[i].size / sdp.channels, ready[i].second)
+            for ((pcm, at, gen) in ready) write(pcm, at, gen)
         }
 
         /** Control channel: sync packets (0x54) and resent audio (0x56). */
@@ -433,8 +501,10 @@ public class RaopReceiver(
             val now = nowNanos()
             when (b[1].toInt() and 0x7F) {
                 0x53 -> {
-                    val t1 = u64(b, 8) // our request time, echoed (our clock, in NTP form)
-                    clock.add(ClockSync.ntpToNanos(t1), ClockSync.ntpToNanos(u64(b, 16)), ClockSync.ntpToNanos(u64(b, 24)), now)
+                    // Our request time, echoed: only an answer to a request still open counts, once, and we
+                    // use the time we kept rather than decode the echo.
+                    val t1 = synchronized(sentTimings) { sentTimings.remove(u64(b, 8)) } ?: return
+                    clock.add(t1, ClockSync.ntpToNanos(u64(b, 16)), ClockSync.ntpToNanos(u64(b, 24)), now)
                     flushPending()
                 }
                 0x52 -> {
@@ -452,7 +522,13 @@ public class RaopReceiver(
             if (ended || audio == null) return
             val req = ByteArray(32)
             req[0] = 0x80.toByte(); req[1] = 0xD2.toByte(); req[3] = 0x07
-            putU64(req, 24, ClockSync.nanosToNtp(nowNanos()))
+            val t1 = nowNanos()
+            val ntp = ClockSync.nanosToNtp(t1)
+            synchronized(sentTimings) {
+                sentTimings[ntp] = t1
+                if (sentTimings.size > MAX_OPEN_TIMINGS) sentTimings.remove(sentTimings.keys.first())
+            }
+            putU64(req, 24, ntp)
             send(timing, req, senderTiming)
         }
 
@@ -481,8 +557,10 @@ public class RaopReceiver(
 
         private const val SEEN = 1024
         private const val MAX_RESEND = 256
-        /** About 3 seconds of 352-frame packets: what arrives before the clock is known. */
-        private const val MAX_PENDING = 400
+        /** Seconds of audio kept from before the clock is known (or RECORD). */
+        private const val MAX_PENDING_SECONDS = 3
+        /** Timing requests awaiting an answer: the start burst and a couple of slow ones. */
+        private const val MAX_OPEN_TIMINGS = 8
 
         /**
          * A gain from 0 to 1 for an AirPlay volume: -144 (or anything at -30 and below) is silent, and the

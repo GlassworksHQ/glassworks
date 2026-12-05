@@ -83,6 +83,8 @@ internal data class SdpAudio(
     val channels: Int,
     val aesKey: ByteArray?,
     val aesIv: ByteArray?,
+    /** The RTP payload type the audio packets carry, from `a=rtpmap` (AirPlay senders use 96). */
+    val payloadType: Int = 96,
 ) {
     enum class Codec { ALAC, PCM }
 
@@ -100,7 +102,9 @@ internal data class SdpAudio(
                 if (c < 0) continue
                 attrs[l.substring(2, c)] = l.substring(c + 1)
             }
-            val rtpmap = attrs["rtpmap"]?.substringAfter(' ')?.trim() ?: return null
+            val map = attrs["rtpmap"]?.trim() ?: return null
+            val pt = map.substringBefore(' ').toIntOrNull()?.takeIf { it in 0..127 } ?: return null
+            val rtpmap = map.substringAfter(' ', "").trim()
             val rsaKey = attrs["rsaaeskey"]?.let { Base64.decodeOrNull(it) ?: return null }
             val iv = attrs["aesiv"]?.let { Base64.decodeOrNull(it) ?: return null }
             if ((rsaKey == null) != (iv == null)) return null
@@ -109,17 +113,19 @@ internal data class SdpAudio(
             if (aesKey != null && aesKey.size != 16) return null
             return when {
                 rtpmap.equals("AppleLossless", ignoreCase = true) -> {
-                    val cfg = attrs["fmtp"]?.let { AlacConfig.fromFmtp(it) } ?: return null
+                    val fmtp = attrs["fmtp"]?.trim() ?: return null
+                    if (fmtp.substringBefore(' ').toIntOrNull() != pt) return null // describes another format
+                    val cfg = AlacConfig.fromFmtp(fmtp) ?: return null
                     // What AlacDecoder takes; anything else is refused (415) rather than thrown.
                     if (cfg.bitDepth != 16 || cfg.channels !in 1..2 || cfg.frameLength !in 1..65536 || cfg.sampleRate !in RATES) return null
-                    SdpAudio(Codec.ALAC, cfg, cfg.sampleRate, cfg.channels, aesKey, iv)
+                    SdpAudio(Codec.ALAC, cfg, cfg.sampleRate, cfg.channels, aesKey, iv, pt)
                 }
                 rtpmap.startsWith("L16/", ignoreCase = true) -> {
                     val p = rtpmap.split('/')
                     val rate = p.getOrNull(1)?.toIntOrNull() ?: return null
                     val ch = p.getOrNull(2)?.toIntOrNull() ?: 1
                     if (ch !in 1..2 || rate !in RATES) return null
-                    SdpAudio(Codec.PCM, null, rate, ch, aesKey, iv)
+                    SdpAudio(Codec.PCM, null, rate, ch, aesKey, iv, pt)
                 }
                 else -> null
             }
@@ -127,7 +133,7 @@ internal data class SdpAudio(
     }
 
     override fun equals(other: Any?) = other is SdpAudio && codec == other.codec && alac == other.alac &&
-        sampleRate == other.sampleRate && channels == other.channels &&
+        sampleRate == other.sampleRate && channels == other.channels && payloadType == other.payloadType &&
         aesKey.contentEqualsNullable(other.aesKey) && aesIv.contentEqualsNullable(other.aesIv)
 
     override fun hashCode() = (codec.hashCode() * 31 + sampleRate) * 31 + channels
@@ -139,22 +145,26 @@ private fun ByteArray?.contentEqualsNullable(o: ByteArray?) = if (this == null) 
 internal object Dmap {
     fun parse(b: ByteArray): RaopReceiver.Metadata {
         val items = HashMap<String, String>()
-        fun walk(off: Int, end: Int) {
+        // Track details sit in one mlit, maybe inside a list or two; deeper nesting is skipped, not followed.
+        fun walk(off: Int, end: Int, depth: Int) {
+            if (depth > MAX_DEPTH) return
             var p = off
             while (p + 8 <= end) {
                 val tag = String(b, p, 4, Charsets.US_ASCII)
                 val len = ((b[p + 4].toInt() and 0xFF) shl 24) or ((b[p + 5].toInt() and 0xFF) shl 16) or
                     ((b[p + 6].toInt() and 0xFF) shl 8) or (b[p + 7].toInt() and 0xFF)
                 val start = p + 8
-                if (len < 0 || start + len > end) return
-                if (tag == "mlit") walk(start, start + len)
+                if (len < 0 || len > end - start) return // checked without adding: start + len could overflow
+                if (tag in CONTAINERS) walk(start, start + len, depth + 1)
                 else if (tag in TEXT) items[tag] = String(b, start, len, Charsets.UTF_8)
                 p = start + len
             }
         }
-        walk(0, b.size)
+        walk(0, b.size, 0)
         return RaopReceiver.Metadata(title = items["minm"], artist = items["asar"], album = items["asal"])
     }
 
     private val TEXT = setOf("minm", "asar", "asal")
+    private val CONTAINERS = setOf("mlit")
+    private const val MAX_DEPTH = 4
 }
