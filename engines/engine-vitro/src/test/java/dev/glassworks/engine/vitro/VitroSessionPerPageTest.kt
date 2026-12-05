@@ -337,4 +337,33 @@ class VitroSessionPerPageTest {
             CameraStreamFactories.unregister(CameraStreamKind.HLS)
         }
     }
+
+    @Test
+    fun aPlayerModuleThatCantLoadFallsBackAsWell() {
+        // An Error (a class or native library a player module lacks) mustn't leave the card's build either.
+        val host = CameraStreamHost(
+            context = activity,
+            main = Handler(Looper.getMainLooper()),
+            haBase = base,
+            accessToken = { null },
+            callWs = { _, done -> done(false, null, null) },
+            subscribeWs = { _, _, onError -> onError(null); {} },
+        )
+        val players = CameraPlayers.forHost(host) { null }
+        CameraStreamFactories.register(CameraStreamKind.HLS) { throw UnsatisfiedLinkError("no libwebrtc") }
+        CameraStreamFactories.register(CameraStreamKind.WEB_RTC) { throw NoClassDefFoundError("org/webrtc/PeerConnection") }
+        try {
+            ShadowLog.clear()
+            assertTrue("Vitro's own HLS player serves", players.supports(CameraStreamKind.HLS))
+            assertFalse("no WebRTC player at all", players.supports(CameraStreamKind.WEB_RTC))
+            assertNull(players.create("camera.porch", CameraStreamKind.WEB_RTC))
+            players.prewarm(CameraStreamKind.WEB_RTC)
+            val logged = ShadowLog.getLogsForTag("Vitro").filter { "camera player failed" in it.msg }
+            assertEquals("one line per provider", 2, logged.size)
+            assertTrue(logged.any { it.throwable is UnsatisfiedLinkError })
+            assertTrue(logged.any { it.throwable is NoClassDefFoundError })
+        } finally {
+            CameraStreamFactories.unregister(CameraStreamKind.HLS)
+        }
+    }
 }

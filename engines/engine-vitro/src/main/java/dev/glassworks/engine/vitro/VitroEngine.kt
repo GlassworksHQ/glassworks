@@ -1072,9 +1072,8 @@ class VitroEngine(
 
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
             if (origin != currentOrigin) {
-                // The page's session for this Home Assistant comes first: whatever the reset below builds or closes
-                // (More Info, the backdrop) already makes its contexts on it, never on the last Home Assistant's. A
-                // restart on the same origin doesn't come here, and keeps its own.
+                // The page's session for this Home Assistant comes first, so nothing the reset below runs can make a
+                // context on the last Home Assistant's. A restart on the same origin doesn't come here, and keeps its own.
                 if (vitroView.session?.haBase != origin) vitroView.session = sessionFor(origin)
                 if (currentOrigin != null) vitroView.resetForServer()
                 // The service names the last Home Assistant's confirmations read are its own.

@@ -60,13 +60,14 @@ data class CardScope(
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
-     * when a card around it set that very font already, so nested cards of one font share one wrapper. (The page's
-     * own font is no such card's: one a card sets stays the card's when the page's changes.)
+     * when the nearest [VitroFontContext] around it (a card's, or the view root's theme font) has that very font
+     * already, so nested wrappers of one font share one. The global [VitroFonts.family] is never compared: a font set
+     * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
         if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily))
 
-    /** The `font-family` the nearest card around this one set ([VitroFontContext]), or null when none did. */
+    /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
         var c: Context? = context
         while (c is android.content.ContextWrapper) {
