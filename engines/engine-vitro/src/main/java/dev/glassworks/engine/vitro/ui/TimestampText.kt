@@ -117,6 +117,44 @@ internal object TimestampText {
     /** Whether [view] keeps a relative time current (for tests). */
     fun isTicking(view: View): Boolean = tickers[view]?.get() != null
 
+    /** Whether [view]'s ticker is waiting for its card to resume (for tests). */
+    fun isWaiting(view: View): Boolean = tickers[view]?.get()?.waiting == true
+
+    /**
+     * [card] resumed ([CardSurface.paused] no more): each relative time in it that stopped while it waited is current at
+     * once, before the card draws, and ticks again. Main thread.
+     */
+    fun resume(card: View) {
+        if (tickers.isEmpty()) return
+        for (t in tickers.values.mapNotNull { it.get() }) {
+            if (t.waiting && t.view.isAttachedToWindow && t.view.isWithin(card)) {
+                t.main.removeCallbacks(t)
+                t.run()
+            }
+        }
+    }
+
+    private fun View.isWithin(ancestor: View): Boolean {
+        if (this === ancestor) return true
+        var p: android.view.ViewParent? = parent
+        while (p != null) {
+            if (p === ancestor) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    /** Whether a card [view] sits in waits ([CardSurface.paused]: culled, its view hidden, the screen off). */
+    private fun inWaitingCard(view: View): Boolean {
+        if (view is CardSurface && view.paused) return true
+        var p: android.view.ViewParent? = view.parent
+        while (p != null) {
+            if (p is CardSurface && p.paused) return true
+            p = p.parent
+        }
+        return false
+    }
+
     private class Ticker(
         val view: View,
         val get: () -> CharSequence?,
@@ -137,15 +175,21 @@ internal object TimestampText {
             view.removeOnAttachStateChangeListener(this)
         }
 
+        /** It stopped while its card waits ([inWaitingCard]): the card's resume runs it again ([resume]). */
+        var waiting = false
+
         override fun run() {
             if (!view.isAttachedToWindow) return
-            // A text in a hidden cached view (or a hidden row) isn't set: a set would lay the shown view out again.
-            // It counts on from the next second it's shown.
+            // A card that waits (culled, its view hidden, the screen off) ticks no more until it resumes.
+            waiting = inWaitingCard(view)
+            if (waiting) return
+            // A hidden row isn't set: a set would lay the shown view out again. It counts on from the next second it's shown.
             if (view.isShown) current(entityId)?.let { relative(it, now()) }?.let { if (get()?.toString() != it) set(it) }
             main.postDelayed(this, 1_000L)
         }
 
         override fun onViewAttachedToWindow(v: View) {
+            waiting = false
             main.removeCallbacks(this)
             main.postDelayed(this, 1_000L)
         }

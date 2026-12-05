@@ -101,8 +101,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     private val tick = object : Runnable {
         override fun run() {
-            // Attached but hidden (a cached tab behind another): no ticking; showing it again resumes.
-            if (!running || !isShown || culled) return
+            // Attached but hidden (a cached tab behind another, the screen off) or culled: no ticking; resuming catches up.
+            if (!running || !isShown || paused) return
             // Only the digits and the date change here.
             val l = local
             if (l != null) l.run { render(Date(VitroClock.now())) } else render(Date(VitroClock.now()))
@@ -523,11 +523,14 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (isShown) tick.run()
     }
 
-    /** Not drawn (scrolled far away, [dev.glassworks.engine.vitro.ui.ViewportCull]): the timer stops; drawn again, it catches up at once. */
-    override fun onCulledChanged(culled: Boolean) {
+    /**
+     * Waiting ([paused]: not drawn, scrolled far away ([dev.glassworks.engine.vitro.ui.ViewportCull]), its view hidden, HA's
+     * frontend in front or the screen off): the timer stops; drawn again, the current time at once, before it draws.
+     */
+    override fun onPausedChanged(paused: Boolean) {
         if (!running) return
         ctx.main.removeCallbacks(tick)
-        if (!culled && isShown) tick.run()
+        if (!paused && isShown) tick.run()
     }
 
     internal val renderedTime: String get() = "${hourView.text}:${minuteView.text}"

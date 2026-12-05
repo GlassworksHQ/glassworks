@@ -51,6 +51,15 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
  * open / stop / close buttons on cover rows.
  */
 class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+    /** The rows whose conditions read the clock or the user: checked each second, and at once as the card resumes. */
+    private val timedRows = ArrayList<() -> Unit>()
+
+    /** Resumed ([paused] no more): the rows' time conditions are checked now, so the card is laid out right before it draws. */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (!paused && isAttachedToWindow) timedRows.forEach { it() }
+    }
+
     init {
         // A section in system traces (Perfetto): what one entities card costs to build, rows and first renders included.
         android.os.Trace.beginSection("Vitro entities card: ${config.raw.optJSONArray("entities")?.length() ?: 0} rows")
@@ -525,9 +534,11 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             rowCfg.conditions.forEach { it.referencedEntities(refs) }
             refs.forEach { id -> observe(id) { update() } }
             if (rowCfg.conditions.any { it.dependsOnTime() || it.dependsOnUser() }) {
+                timedRows += update
                 renewing {
+                    // While the card waits ([paused]) the rows stay as they are: it checks them again as it resumes.
                     val tick = object : Runnable {
-                        override fun run() { update(); ctx.main.postDelayed(this, 1_000L) }
+                        override fun run() { if (!paused) update(); ctx.main.postDelayed(this, 1_000L) }
                     }
                     ctx.main.post(tick)
                     ({ ctx.main.removeCallbacks(tick) })
