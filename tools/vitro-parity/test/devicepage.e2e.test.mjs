@@ -798,3 +798,29 @@ test("text masks: what shows of characters the clip cuts that no run reads (a lo
     await browser.close();
   }
 });
+
+test('text color: what a translucent overlay over the text paints, as HA\'s number buttons lay one over their value', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // ha-control-number-buttons (frontend 20261125.1): `.value` is positioned at z-index 0 and its `:before` fills it
+    // with --control-number-buttons-background-color at opacity .2, above the value's text. #e1e1e1 under 20% of
+    // #464646 paints #c2c2c2. An overlay under the content (z-index -1), one beside the text, and plain text keep
+    // their CSS color.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif;color:rgb(225,225,225);background:#1c1c1c}
+      .value{position:relative;z-index:0;width:120px;height:40px;display:flex;align-items:center;justify-content:center}
+      .value:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}
+      .under:before{z-index:-1}.beside:before{width:10px}</style>
+      <masonry-layout><hui-card><div><div class="value"><span>24.0</span></div><div class="value under">19.0</div>
+      <div class="value beside">21.5</div><div>Hallway</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const color = Object.fromEntries(r.texts.map((t) => [t.visible, t.color]));
+    assert.equal(color['24.0'], 'rgb(194, 194, 194)');
+    assert.equal(color['19.0'], 'rgb(225, 225, 225)');
+    assert.equal(color['21.5'], 'rgb(225, 225, 225)');
+    assert.equal(color.Hallway, 'rgb(225, 225, 225)');
+  } finally {
+    await browser.close();
+  }
+});

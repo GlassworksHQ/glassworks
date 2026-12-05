@@ -192,6 +192,54 @@ export async function pageProbe(opts, topLevelViewCards) {
 
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
   const px = (v) => parseFloat(v) || 0;
+  // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
+  const rgba = (c) => {
+    const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean);
+    if (p.length < 3) return null;
+    const a = p.length > 3 ? (p[3].endsWith('%') ? parseFloat(p[3]) / 100 : parseFloat(p[3])) : 1;
+    return { r: parseFloat(p[0]), g: parseFloat(p[1]), b: parseFloat(p[2]), a };
+  };
+  // The color text in [el] is painted in, at [r] (its box, viewport px): its CSS [color] under every translucent
+  // overlay an element's `::before` or `::after` lays over it. Such a pseudo-element, positioned and not under the
+  // element's content (z-index auto or 0 and up), paints above the element's in-flow content, the text, as HA's number
+  // buttons lay a 20% `--control-number-buttons-background-color` over their value: CSS color #e1e1e1, painted
+  // #c2c2c2, which is what Vitro paints and reports, and the weight gate weighs each side's ink against its color.
+  // From the text's own element up to its first positioned one (whose pseudo-elements are the last that surely paint
+  // above it) or the card; only an overlay whose box holds the text's middle.
+  const paintedColor = (el, color, r) => {
+    let c = rgba(color);
+    if (!c || !r) return color;
+    const cx = (r.left + r.right) / 2; const cy = (r.top + r.bottom) / 2;
+    let changed = false;
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      for (const pseudo of ['::before', '::after']) {
+        const ps = getComputedStyle(e, pseudo);
+        if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
+        if (ps.position !== 'absolute' && ps.position !== 'fixed') continue;
+        if (ps.zIndex !== 'auto' && parseInt(ps.zIndex, 10) < 0) continue;
+        const bg = rgba(ps.backgroundColor);
+        const alpha = bg ? bg.a * (parseFloat(ps.opacity) || 0) : 0;
+        if (!(alpha > 0)) continue;
+        // Its box: the used left, top, width and height an absolutely positioned pseudo-element computes to, from
+        // its containing block, the element's padding box (a fixed one's is the viewport).
+        const er = e.getBoundingClientRect();
+        const ox = ps.position === 'fixed' ? 0 : er.left + px(es.borderLeftWidth);
+        const oy = ps.position === 'fixed' ? 0 : er.top + px(es.borderTopWidth);
+        const l = ox + px(ps.left); const t = oy + px(ps.top);
+        const w = parseFloat(ps.width); const h = parseFloat(ps.height);
+        if (!(w > 0 && h > 0) || cx < l || cx > l + w || cy < t || cy > t + h) continue;
+        c = { r: c.r + (bg.r - c.r) * alpha, g: c.g + (bg.g - c.g) * alpha, b: c.b + (bg.b - c.b) * alpha, a: c.a };
+        changed = true;
+      }
+      if (es.position !== 'static' || e.localName === 'ha-card') break;
+    }
+    if (!changed) return color;
+    const v = [c.r, c.g, c.b].map((x) => Math.round(Math.min(255, Math.max(0, x))));
+    return c.a < 1 ? `rgba(${v.join(', ')}, ${c.a})` : `rgb(${v.join(', ')})`;
+  };
   const visible = (el) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const s = getComputedStyle(e);
@@ -523,7 +571,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     texts.push({
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
-      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
+      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: paintedColor(box, st.color, bx && { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }), family: st.fontFamily,
     });
     holders.push(box);
   };
