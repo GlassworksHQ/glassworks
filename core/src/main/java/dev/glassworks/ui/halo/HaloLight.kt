@@ -212,13 +212,14 @@ class HaloLight(context: Context) : FrameLayout(context), EdgeLights.Light {
 
     private fun drift(t: Long): Float = DRIFT_DP * dp * sin((t % DRIFT_MS) / DRIFT_MS.toFloat() * 2f * PI.toFloat())
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        val lp = pool.layoutParams
-        val pw = (w * RESTING_WIDTH * 2f).toInt()
-        if (lp.width != pw) { lp.width = pw; pool.layoutParams = lp }
+    // The pool's width follows ours, set before the children measure: a layout request from onSizeChanged lands
+    // during layout and is dropped, which left the pool 0 px wide on a panel until something else laid it out.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val pw = (MeasureSpec.getSize(widthMeasureSpec) * RESTING_WIDTH * 2f).toInt()
+        pool.layoutParams.width = pw
         pool.pivotX = pw / 2f
         pool.pivotY = POOL_DP * dp
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onAttachedToWindow() {

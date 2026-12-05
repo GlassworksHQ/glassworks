@@ -100,6 +100,16 @@ class AudioHaloTest {
         root.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
     }
 
+    /** One layout pass, as a panel's first frame gets: the glow is already its full width (it was 0 px until the next). */
+    @Test fun theGlowIsFullWidthAfterOneLayout() {
+        val light = HaloLight(activity)
+        light.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        light.layout(0, 0, w, h)
+        val pool = light.getChildAt(0)
+        assertEquals((w * HaloLight.RESTING_WIDTH * 2f).toInt(), pool.width)
+        assertEquals(pool.width / 2f, pool.pivotX)
+    }
+
     private var t0 = 0L
     private fun ev(action: Int, x: Float, y: Float, at: Long) = MotionEvent.obtain(t0, t0 + at, action, x, y, 0)
     private fun down(x: Float, y: Float): Boolean { t0 = android.os.SystemClock.uptimeMillis(); return root.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, x, y, 0)) }
