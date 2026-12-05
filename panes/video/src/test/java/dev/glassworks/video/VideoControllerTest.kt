@@ -1,39 +1,11 @@
 package dev.glassworks.video
 
-import android.view.SurfaceView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoControllerTest {
-    private class FakeEngine : VideoEngine {
-        override var listener: VideoEngine.Listener? = null
-        val calls = mutableListOf<String>()
-        var position = 0L
-        override fun load(url: String, startMs: Long, headers: Map<String, String>) { calls += "load $url $startMs" }
-        override fun play() { calls += "play" }
-        override fun pause() { calls += "pause" }
-        override fun seekTo(ms: Long) { calls += "seek $ms"; position = ms }
-        override fun setSpeed(speed: Float) { calls += "speed $speed" }
-        override fun setMasterGain(gain: Float) { calls += "master $gain" }
-        override fun setStreamGain(gain: Float) { calls += "stream $gain" }
-        override fun setDucked(ducked: Boolean) { calls += "ducked $ducked" }
-        override fun stop() { calls += "stop" }
-        override fun positionMs() = position
-        override fun bufferedMs() = position
-        override fun attach(view: SurfaceView?) {}
-        fun report(s: VideoEngine.Snapshot) = listener!!.changed(s)
-    }
-
-    private class Outputs : VideoOutputs {
-        val log = mutableListOf<String>()
-        override fun wake() { log += "wake" }
-        override fun holdScreen(on: Boolean) { log += "hold $on" }
-        override fun claimSpeaker(on: Boolean) { log += "speaker $on" }
-        override fun phaseChanged() { log += "phase" }
-    }
-
     private val engine = FakeEngine()
     private val hub = VideoHub()
     private val out = Outputs()

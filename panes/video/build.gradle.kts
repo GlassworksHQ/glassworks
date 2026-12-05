@@ -11,6 +11,8 @@ android {
 dependencies {
     implementation(project(":glassworks-pane-api"))
     implementation(project(":glassworks-core"))
+    // FCast: phones cast a link to the player (libs/urlcast, MIT).
+    implementation(project(":urlcast"))
     // The same Media3 as the core's audio player (and GeckoView's): HLS adds live streams and Home Assistant's cameras.
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")

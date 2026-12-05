@@ -70,6 +70,7 @@ time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-o
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=
 video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|disabledByDefault
 video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|disabledByDefault
