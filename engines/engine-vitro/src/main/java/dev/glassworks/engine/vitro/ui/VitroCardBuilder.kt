@@ -372,8 +372,11 @@ internal fun VitroView.contain(card: CardConfig, built: View, ctx: VitroCardCont
  * `conditions`) hold for the store's states, the time, the screen's width and the signed-in user, as its view
  * decides when it's built.
  */
-internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean {
-    val conds = card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions"))
+internal fun VitroView.shownNow(card: CardConfig, ctx: VitroCardContext): Boolean =
+    conditionsHoldNow(card.visibility + VisibilityCondition.parseList(card.raw.optJSONArray("conditions")), ctx)
+
+/** Whether every one of [conds] holds now, as [wrapConditions] checks them as it's built ([shownNow]). */
+internal fun VitroView.conditionsHoldNow(conds: List<VisibilityCondition>, ctx: VitroCardContext): Boolean {
     if (conds.isEmpty()) return true
     val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
     val userId = ctx.haUser().optString("id", "").ifEmpty { null }

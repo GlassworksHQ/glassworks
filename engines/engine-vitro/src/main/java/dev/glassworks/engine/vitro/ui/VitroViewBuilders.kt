@@ -208,6 +208,9 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
  * cards are all hidden (`hui-section.ts`, `_updateVisibility`: a conditional card's `hidden`). The columns count
  * only the sections still shown (`_computeSectionsCount`, `--content-column-count`), live, as a section is
  * dropped or comes back.
+ *
+ * In a view build, the cards below the first screen are added later, a few at a time between frames, as a masonry
+ * view's are ([SectionSlices], [SlicedBuild]).
  */
 internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): View {
     val vars = ctx.theme.vars
@@ -226,10 +229,12 @@ internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardConte
         setPadding(px(colGap), px(rowGap), px(colGap), px(rowGap))
         maxContentWidth = px(cols * maxW + (cols - 1) * colGap)
     }
+    // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
+    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, ::columnsFor, rowGap) else null
     val sectionViews = ArrayList<HaGridLayout>()
-    for (sec in view.sections) {
+    for ((i, sec) in view.sections.withIndex()) {
         val span = sec.columnSpan.coerceIn(1, cols)
-        val inner = buildSection(sec, ctx, span)
+        val inner = buildSection(sec, ctx, span, slices?.get(i))
         var recheck: (() -> Unit)? = null
         wrapConditions(
             sec.visibility, inner, ctx,
@@ -267,19 +272,175 @@ internal fun VitroView.sectionContentHidden(section: SectionConfig, grid: HaGrid
     section.title == null && grid.childCount > 0 && (0 until grid.childCount).all { grid.getChildAt(it).visibility == GONE }
 
 /**
+ * Which cards of one section of a sections view its build leaves for later ([later]: a chunk makes them, [SlicedBuild]),
+ * and which of those its chunk must make with the next one ([joinsNext]: they share a grid row). [autoHeightPx] is
+ * the height a placeholder of a card with `rows: auto` holds until it's made. Indexed as the section's cards.
+ */
+internal class SectionSlices(val later: BooleanArray, val joinsNext: BooleanArray, val autoHeightPx: IntArray)
+
+/**
+ * Which cards of a sections view wait for a chunk ([SectionSlices]), as [buildMasonryLayout] decides it for a masonry
+ * view: the grid is planned from the config, as the build will lay it out, and a card is made in the first pass when
+ * its grid row starts within [FIRST_SCREEN_SHARE] of the viewport. The plan is the layout's own placement
+ * ([HaCssGrid.place] on each card's [HaGridSize], the sections grid's as [buildSectionsLayout] counts its columns
+ * once the sections hidden now have left), with each row as tall as its tallest card: a card with fixed rows takes
+ * its exact height, a card with `rows: auto` its masonry size (HA's `getCardSize`, 50 px a unit, the same estimate
+ * the masonry cut uses), and a section's title a line. Only the cut rides on the estimates: what is built is the same.
+ *
+ * The cut never splits a grid row, nor rows a card spans together (a band): a card made later in a row would change
+ * its height, and stretch the cards made before it again. Every card of a band with a live camera is made at once, so
+ * its stream starts with the view, as in [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band
+ * before it; a section hidden now has no place, so its cards wait (but a live camera's). A pinned card is never left
+ * for later ([pinIfFixed]): it's built for the overlay, and its empty slot is in the grid from the first pass.
+ */
+internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, columnsFor: (Int) -> Int, viewRowGapDp: Float): List<SectionSlices> {
+    val vars = ctx.theme.vars
+    fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
+    val gapDp = dim("ha-section-grid-row-gap", 8f)
+    val rowHeightDp = dim("ha-section-grid-row-height", 56f)
+    val sections = view.sections
+    val shownCards = sections.map { s -> BooleanArray(s.cards.size) { shownNow(s.cards[it], ctx) } }
+    // As the build will find them: a section's conditions, then whether it shows a card ([sectionContentHidden]).
+    val sectionShown = sections.mapIndexed { i, s ->
+        conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
+    }
+    val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan else 0 })
+    val pinned = sections.map { s ->
+        BooleanArray(s.cards.size) { ThemeResolver.parseCardMod(s.cards[it].raw.optJSONObject("card_mod"), vars).positionFixed }
+    }
+    val autoHeight = sections.map { s ->
+        IntArray(s.cards.size) { k -> px((HaCardSize.of(s.cards[k], { shownNow(it, ctx) }, ::peekState) * 50.0).toFloat()) }
+    }
+
+    // Each shown section's grid as planned: its rows' tops, its height, and each card's first and last row.
+    class Planned(val rowTops: IntArray, val height: Int, val firstRow: IntArray, val lastRow: IntArray)
+    val planned = sections.mapIndexed { i, sec ->
+        if (!sectionShown[i]) return@mapIndexed null
+        val columns = 12 * sec.columnSpan.coerceIn(1, cols)
+        val spans = ArrayList<Pair<Int, Int>>()
+        val heights = ArrayList<Int>()
+        val owners = ArrayList<Int>()
+        if (sec.title != null) {
+            spans += columns to 1
+            heights += px(SECTION_TITLE_DP)
+            owners += -1
+        }
+        sec.cards.forEachIndexed { k, card ->
+            if (!shownCards[i][k]) return@forEachIndexed
+            if (pinned[i][k]) {
+                // Its empty slot: a whole row, no height.
+                spans += columns to 1
+                heights += 0
+            } else {
+                val size = HaGridSize.of(card, peekState(card))
+                spans += (size.columns?.coerceAtMost(columns) ?: columns) to (size.rows ?: 1)
+                heights += size.rowSize?.let { r -> px((r * (rowHeightDp + gapDp) - gapDp).toFloat().coerceAtLeast(0f)) } ?: autoHeight[i][k]
+            }
+            owners += k
+        }
+        val cells = HaCssGrid.place(columns, spans)
+        val rowCount = cells.withIndex().maxOfOrNull { (n, c) -> c.first + spans[n].second } ?: 0
+        val rows = HaCssGrid.rows(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, px(gapDp))
+        val tops = IntArray(rowCount)
+        var y = 0
+        for (r in 0 until rowCount) {
+            tops[r] = y
+            y += rows[r] + if (r < rowCount - 1) px(gapDp) else 0
+        }
+        val first = IntArray(sec.cards.size) { -1 }
+        val last = IntArray(sec.cards.size) { -1 }
+        owners.forEachIndexed { n, k ->
+            if (k < 0) return@forEachIndexed
+            first[k] = cells[n].first
+            last[k] = cells[n].first + spans[n].second - 1
+        }
+        Planned(tops, y, first, last)
+    }
+
+    // The sections grid as planned: each section's top in the view.
+    val shown = sections.indices.filter { sectionShown[it] }
+    val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 })
+    val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
+    val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, px(viewRowGapDp))
+    val outerTops = IntArray(outerCount)
+    // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
+    var y = (if (view.badges.isNotEmpty()) px(viewRowGapDp + 36f) else 0) + px(viewRowGapDp)
+    for (r in 0 until outerCount) {
+        outerTops[r] = y
+        y += outerRows[r] + px(viewRowGapDp)
+    }
+    val sectionTop = IntArray(sections.size)
+    shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
+
+    val viewportPx = if (height > 0) height else resources.displayMetrics.heightPixels
+    val cut = viewportPx * FIRST_SCREEN_SHARE
+    return sections.mapIndexed { i, sec ->
+        val n = sec.cards.size
+        val plan = planned[i]
+        val band = IntArray(n)
+        val later = BooleanArray(n)
+        if (plan == null) {
+            // No place now: each card on its own, after the first screen (a live camera's stream starts at once).
+            for (k in 0 until n) {
+                band[k] = k
+                later[k] = !playsLiveVideo(sec.cards[k])
+            }
+        } else {
+            // Bands: cards in config order (the grid's cursor only moves on), a new one at a row past the band's rows.
+            var current = -1
+            var bandEnd = -1
+            val bandTops = ArrayList<Int>()
+            for (k in 0 until n) {
+                val first = plan.firstRow[k]
+                if (first >= 0 && (current < 0 || first > bandEnd)) {
+                    current++
+                    bandTops += sectionTop[i] + plan.rowTops[first]
+                } else if (current < 0) {
+                    current = 0
+                    bandTops += sectionTop[i]
+                }
+                bandEnd = maxOf(bandEnd, plan.lastRow[k])
+                band[k] = current
+            }
+            val live = BooleanArray(bandTops.size)
+            for (k in 0 until n) if (playsLiveVideo(sec.cards[k])) live[band[k]] = true
+            for (k in 0 until n) later[k] = bandTops[band[k]] >= cut && !live[band[k]]
+        }
+        // The next card the build leaves for later, past the pinned ones (no step of their own).
+        val joinsNext = BooleanArray(n)
+        for (k in 0 until n) {
+            if (!later[k] || pinned[i][k]) continue
+            val next = (k + 1 until n).firstOrNull { !pinned[i][it] } ?: continue
+            joinsNext[k] = later[next] && band[next] == band[k]
+        }
+        SectionSlices(later, joinsNext, autoHeight[i])
+    }
+}
+
+/** A section's title as the plan counts it ([sectionSlices]): one line of 15 px text. */
+private const val SECTION_TITLE_DP = 20f
+
+/**
  * HA's grid section (`hui-grid-section.ts`): a 12-column grid per section column with
  * `--ha-section-grid-row-gap` / `--ha-section-grid-column-gap` between cards. A card spans its
  * [HaGridSize] columns, and a card with a fixed number of rows spans that many `--ha-section-grid-row-height`
  * rows; the other cards stretch to their grid area ([HaGridLayout]).
+ *
+ * A card [slices] leaves for later holds its grid slot with a placeholder (an empty view) of the span and rows it's
+ * planned to take, hidden if the card is hidden now, until its chunk makes it and puts it there ([CardStep]): a card
+ * with fixed rows is exactly as tall as the placeholder, so nothing around it moves, and a card with `rows: auto`
+ * holds its planned height until then. The cards after it are placed as they will be, and the section shows or hides
+ * as it will ([sectionContentHidden] reads the placeholders as the cards they stand for).
  */
-internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContext, span: Int): HaGridLayout {
+internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContext, span: Int, slices: SectionSlices? = null): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val rowGap = dim("ha-section-grid-row-gap", 8f)
     val colGap = dim("ha-section-grid-column-gap", 8f)
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
-    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true)
+    // Its cards are drawn only near the viewport ([ViewportCull]).
+    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
     val slotCards = java.util.IdentityHashMap<View, CardConfig>()
@@ -304,12 +465,13 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
             setPadding(px(4f), 0, px(4f), 0)
         }, HaGridLayout.LayoutParams(columns, full = true))
     }
-    for (card in section.cards) {
-        if (pinIfFixed(card, ctx, section.visibility, layout = "grid")) {
-            // HA keeps the fixed card's grid slot (empty, but it still takes a row gap) while it's shown.
-            grid.addView(wrapVisibility(card, View(context), ctx), HaGridLayout.LayoutParams(columns, full = true))
-            continue
-        }
+    fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
+    /** [size]'s slot: `grid-row: span var(--row-size, 1)`, a card with a fixed number of rows spans them. */
+    fun slotParams(size: HaGridSize) =
+        HaGridLayout.LayoutParams(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize)?.let { px(it) }, size.rows ?: 1, full = size.columns == null)
+
+    /** [card] built for its slot, its layout params set, wired as its slot needs. */
+    fun slotCard(card: CardConfig): View {
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
         // as the state changes: a native card's slot follows it ([followMushroomRows]). An island can't be told a
@@ -317,7 +479,6 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
         val collapsible = card.type in HaGridSize.MUSHROOM_BASE_CARDS && card.raw.optBoolean("collapsible_controls") &&
             card.raw.optJSONObject("grid_options")?.has("rows") != true && card.raw.optJSONObject("layout_options")?.has("grid_rows") != true
         val planned = HaGridSize.of(card, stateForBuild(card))
-        fun heightCss(rowSize: Double?) = rowSize?.let { r -> (r * (rowHeight + rowGap) - rowGap).toFloat().coerceAtLeast(0f) }
         // A collapsible card's island sizes itself, until it answers getGridOptions (which follows its state).
         val islandAnswered = dev.glassworks.engine.vitro.compat.IslandCardSizes.gridOptions(card.raw) != null
         val islandGrid = dev.glassworks.engine.vitro.cards.IslandGrid(
@@ -338,10 +499,8 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
         slotCards[cardView] = card
         cacheCardAsLayer(cardView, card, ctx)
         startCamerasEarly(cardView)
-        val span = size.columns?.coerceAtMost(columns) ?: columns
-        val fixed = heightCss(size.rowSize)?.let { px(it) }
-        // `grid-row: span var(--row-size, 1)`: a card with a fixed number of rows spans them.
-        grid.addView(cardView, HaGridLayout.LayoutParams(span, fixed, size.rows ?: 1, full = size.columns == null))
+        val lp = slotParams(size)
+        cardView.layoutParams = lp
         // An island's own card answers getGridOptions, as HA's grid section asks hui-card on each render: its slot
         // follows the answer (Bubble Card's fraction of a row, a Mushroom template card's row per feature, HA's
         // error card when the card's setConfig refused its config), and the page's slot height with it.
@@ -352,15 +511,51 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
                     val next = HaGridSize.of(card, stateForBuild(card), options)
                     val nextSpan = next.columns?.coerceAtMost(columns) ?: columns
                     val nextCss = heightCss(next.rowSize)
-                    val lp = cardView.layoutParams as? HaGridLayout.LayoutParams
+                    val now = cardView.layoutParams as? HaGridLayout.LayoutParams
                     val nextFixed = nextCss?.let { px(it) }
-                    if (lp == null || lp.span != nextSpan || lp.fixedHeight != nextFixed || lp.rowSpan != (next.rows ?: 1) || lp.full != (next.columns == null)) {
+                    if (now == null || now.span != nextSpan || now.fixedHeight != nextFixed || now.rowSpan != (next.rows ?: 1) || now.full != (next.columns == null)) {
                         cardView.layoutParams = HaGridLayout.LayoutParams(nextSpan, nextFixed, next.rows ?: 1, next.columns == null)
                     }
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, span, size.columns == null, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
+        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> px(r * (rowHeight + rowGap) - rowGap) }
+        return cardView
+    }
+
+    val deferred = scheduler.pendingSteps
+    for ((k, card) in section.cards.withIndex()) {
+        if (pinIfFixed(card, ctx, section.visibility, layout = "grid")) {
+            // HA keeps the fixed card's grid slot (empty, but it still takes a row gap) while it's shown.
+            grid.addView(wrapVisibility(card, View(context), ctx), HaGridLayout.LayoutParams(columns, full = true))
+            continue
+        }
+        if (deferred == null || slices == null || !slices.later[k]) {
+            grid.addView(slotCard(card))
+            continue
+        }
+        // Below the first screen: a placeholder holds the slot the card is planned to take until its chunk.
+        val lp = slotParams(HaGridSize.of(card, stateForBuild(card)))
+        val slot = View(context).apply {
+            layoutParams = lp
+            if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx[k]
+            // Hidden now: no room, as the card's own conditions give it ([wrapVisibility]).
+            if (!shownNow(card, ctx)) visibility = GONE
+        }
+        grid.addView(slot)
+        deferred += CardStep(card, { slotCard(card) }, { v ->
+            val at = grid.indexOfChild(slot)
+            if (at < 0) {
+                // Its section is gone from the tree: the card never shows, and lets go of what it opened.
+                releaseBuildListeners(v)
+                releaseIslandsIn(v)
+                return@CardStep
+            }
+            grid.removeViewAt(at)
+            grid.addView(v, at)
+            // Its conditions changed since the placeholder was made: the section and the view's columns check again.
+            if (v.visibility != slot.visibility) grid.childVisibilityChanged()
+        }, joinsNext = slices.joinsNext[k])
     }
     return grid
 }
@@ -451,11 +646,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         } else {
             val slot = View(context).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx, widthDp))
-            deferred += CardStep(card, { make(configIndex, card) }) { v ->
+            deferred += CardStep(card, { make(configIndex, card) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx, widthDp))
-            }
+            })
         }
     }
     return row
