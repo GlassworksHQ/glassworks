@@ -50,6 +50,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *   decoding (Media3 renders to a placeholder surface), so it's live again at once, but draws nothing.
  * - Fallen behind the live window, it goes back to the live edge, as hls.js does; any other playback error, and
  *   `camera/stream` failing, is the stream failing (HA's `hasVideo: false`).
+ * - No first frame within [NO_VIDEO_MS] of getting the address (a playlist polled that never brings a segment in) is
+ *   the stream failing too, as WebRTC's player gives up without video: the camera's choice moves on and tries video
+ *   again later, rather than keep a player that plays nothing.
  *
  * Paused ([setActive] false), the player is released: decoders, buffers and connections go. Resumed, it asks
  * `camera/stream` again (HA keeps the same stream while it's alive, and starts a new one if it ended).
@@ -118,6 +121,9 @@ class HlsCameraStream internal constructor(
     private var generation = 0
     private var startedAt = 0L
     private var firstFrameSeen = false
+
+    /** The [NO_VIDEO_MS] wait's token on [main]: removed with each disconnect. */
+    private val noVideoToken = Any()
 
     /** The playlist address `camera/stream` gave last (tests, logs). */
     var url: String? = null
@@ -240,6 +246,7 @@ class HlsCameraStream internal constructor(
         p.setMediaSource(newSource(playlist))
         p.playWhenReady = true
         p.prepare()
+        main.postAtTime({ if (!closed && gen == generation && !firstFrameSeen) fail("hls: no_video") }, noVideoToken, SystemClock.uptimeMillis() + NO_VIDEO_MS)
     }
 
     private fun fail(reason: String) {
@@ -249,6 +256,7 @@ class HlsCameraStream internal constructor(
 
     private fun disconnect() {
         generation++
+        main.removeCallbacksAndMessages(noVideoToken)
         outputAttached = false
         val p = player ?: return
         player = null
@@ -258,6 +266,9 @@ class HlsCameraStream internal constructor(
     internal companion object {
         /** hls.js's manifest, playlist and fragment loading timeouts in HA's player. */
         const val TIMEOUT_MS = 30_000
+
+        /** How long a stream has, from its address, to show its first frame: hls.js's fragment loading timeout. */
+        const val NO_VIDEO_MS = TIMEOUT_MS.toLong()
 
         /** hls.js's `maxLiveSyncPlaybackRate` in HA's player. */
         const val MAX_LIVE_SYNC_SPEED = 2f

@@ -220,6 +220,43 @@ class HlsCameraStreamTest {
     }
 
     @Test
+    fun aStreamThatShowsNoVideoInTimeFailsAndFreesThePlayer() {
+        // A playlist that never brings a segment in: the player buffers for good, with no error of its own.
+        val s = stream(source = { FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT).apply { setAllowPreparation(false) } })
+        val events = Events()
+        s.listener = events
+        s.start()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, players.size)
+        ShadowLooper.idleMainLooper(HlsCameraStream.NO_VIDEO_MS - 1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("not yet", events.log.isEmpty())
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf("error hls: no_video"), events.log)
+        assertTrue(players.single().isReleased)
+    }
+
+    @Test
+    fun aStreamWithVideoOrPausedIsNeverCutOff() {
+        val s = stream()
+        val events = Events()
+        s.listener = events
+        s.start()
+        RobolectricUtil.runMainLooperUntil { events.log.isNotEmpty() }
+        val stuck = stream(source = { FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT).apply { setAllowPreparation(false) } })
+        val stuckEvents = Events()
+        stuck.listener = stuckEvents
+        stuck.start()
+        ShadowLooper.idleMainLooper()
+        stuck.setActive(false)
+        ShadowLooper.idleMainLooper(HlsCameraStream.NO_VIDEO_MS * 2, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("first", events.log.first())
+        assertTrue(events.log.toString(), events.log.none { it.startsWith("error") })
+        assertTrue("paused: its wait went with its player", stuckEvents.log.isEmpty())
+        s.close()
+        stuck.close()
+    }
+
+    @Test
     fun pausedItFreesThePlayerAndResumedItAsksForTheStreamAgain() {
         val s = stream()
         val events = Events()
