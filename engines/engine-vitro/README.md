@@ -502,7 +502,7 @@ Every card type Vitro knows has one `CardSpec`, declared next to its view: `card
 
 The native More Info sheet (`cards/MoreInfoSheet.kt`) draws a domain's dialog through its `MoreInfoPresenter` (`cards/MoreInfoPresenter.kt`). The presenter names its domains, the sheet's padding around it, whether the header has a History button, when the dialog goes to Home Assistant's frontend instead (`handOff`), and what it adds to the sheet's body (`mount`, through the narrow `MoreInfoHost`). `MoreInfoRoute` and the sheet both read the presenters, so a domain's facts live in one place. A domain without a presenter gets HA's default dialog (the state row, the history and the Activity section), or HA's own dialog when HA has one the sheet doesn't draw. To add one:
 
-1. Write the dialog's view and an `internal object <Name>MoreInfoPresenter : MoreInfoPresenter` in a file of its own, as `cards/MoreInfoVacuum.kt` does. An overridden `handOff` starts from `MoreInfoRoute.customUi` (or `MoreInfoRoute.entityGap`, which the default uses).
+1. Write the dialog's view and an `internal object <Name>MoreInfoPresenter : MoreInfoPresenter` in a file of its own, as `cards/MoreInfoVacuum.kt` does. An overridden `handOff` checks `MoreInfoRoute.customUi` too (or calls `MoreInfoRoute.entityGap`, which the default uses), first unless a check has always come before it: the cover's HA 2026.12 gate does.
 2. Add the presenter to the list in `cards/MoreInfoPresenters.kt`, and take its domain out of `MoreInfoRoute`'s `HA_DIALOGS` if it was there. `MoreInfoPresentersTest` fails while a domain has two presenters or is in both.
 
 ### The parity harness

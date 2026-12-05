@@ -44,7 +44,8 @@ internal interface MoreInfoPresenter {
      * Why HA's frontend shows this entity's dialog instead of the sheet ([MoreInfoRoute.handOff]), or null when the
      * sheet draws it as HA does. [state] is null before the entity has one; [haVersion] is the release HA runs (null:
      * unknown, the newest). The default is what every dialog the sheet draws passes ([MoreInfoRoute.entityGap]: a
-     * custom more-info element, a group's member list); an override starts from [MoreInfoRoute.customUi] at least.
+     * custom more-info element, a group's member list); an override checks [MoreInfoRoute.customUi] too, first unless
+     * an earlier check decided before it on the base (the cover's HA 2026.12 gate comes first, as it always has).
      */
     fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
         MoreInfoRoute.entityGap(entityId.substringBefore('.'), state)
