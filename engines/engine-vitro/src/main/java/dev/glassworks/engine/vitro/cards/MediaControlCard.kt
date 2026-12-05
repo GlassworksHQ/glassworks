@@ -305,7 +305,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         // HA's ha-slider seeks only for a player with SEEK; for the rest it just shows the position.
         progress.duration = if (s != null && featuresOf(s) and SEEK != 0) (s.attributes["media_duration"] as? Number)?.toDouble() ?: 0.0 else 0.0
         updateProgress(s)
-        setTicking(showProgress && state == "playing" && isAttachedToWindow && isShown)
+        setTicking(showProgress && state == "playing" && isAttachedToWindow && isShown && !paused)
 
         // `.player { padding: 16px }`, no bottom padding when there are controls but no progress bar.
         val p = ctx.px(16f)
@@ -393,15 +393,26 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        setTicking(progress.visibility == VISIBLE && last?.state == "playing" && isShown)
+        setTicking(progress.visibility == VISIBLE && last?.state == "playing" && isShown && !paused)
     }
 
     /** A cached view another one hides stays attached: the position stops ticking, and is caught up on return. */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        followShown()
+    }
+
+    /** Waiting (culled, its view hidden, the screen off): the position stops ticking, and is caught up as it resumes. */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        followShown()
+    }
+
+    private fun followShown() {
         if (!isAttachedToWindow) return
-        if (isShown) updateProgress(last)
-        setTicking(progress.visibility == VISIBLE && last?.state == "playing" && isShown)
+        val drawn = isShown && !paused
+        if (drawn) updateProgress(last)
+        setTicking(progress.visibility == VISIBLE && last?.state == "playing" && drawn)
     }
 
     override fun onDetachedFromWindow() {

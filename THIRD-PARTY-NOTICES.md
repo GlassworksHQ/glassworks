@@ -6,7 +6,8 @@ project distributes: in the S1 app's APK (with the signed radio bundle that rele
 the files Kiln, the web installer at https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
 (as an SPDX identifier), where it comes from and where its source is. The libraries published to Maven
 Central (`dev.glassworks:*`, [docs/releasing.md](docs/releasing.md#libraries)) contain only this
-project's MIT code; their dependencies come from Maven Central under their own licences.
+project's MIT code and the ported files named under [Code ported into the app](#code-ported-into-the-app); their
+dependencies come from Maven Central under their own licences.
 
 The full licence texts are in [`LICENSES/`](LICENSES), named by SPDX identifier. Those files are the
 standard texts. The copyright holders are named under each component below. The app shows this file
@@ -217,6 +218,15 @@ carry it.
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SwipeCard.kt`, which stays under MIT.
+- **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
+  `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
+  `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.
+  From https://github.com/macosforge/alac (commit `c38887c5c5e64a4b31108733bd79ca9b2496d987`).
+- **The AirPort Express RSA key** that AirPlay 1 senders check a receiver with, in
+  `libs/raop/src/main/java/dev/glassworks/raop/RaopCrypto.kt`. It's a key, not code: extracted from Apple's
+  AirPort Express and public since James Laird's ShairPort (2011). This is the copy in shairport-sync's
+  `common.c` (https://github.com/mikebrady/shairport-sync, commit `7ce90d89529dd760488f20592a7cbff626672f6c`).
+  No shairport-sync code is used.
 
 ### Kotlin and AndroidX
 
@@ -519,16 +529,16 @@ The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, pu
 - `rkr.simplekeyboard.inputmethod`, F-Droid build 149, unmodified. Apache-2.0. Copyright the Simple
   Keyboard authors. https://github.com/rkkr/simple-keyboard
 
-### Glass Panes system images (lululemon Studio Mirror)
+### Lemon Glass Panes system images (lululemon Studio Mirror)
 
 - By git-nimrod, https://github.com/git-nimrod/glass-panes. The project's own code is MIT. The Android and
   kernel sources in the images keep their own licences, and the vendor binaries in them (Qualcomm,
   Quectel) belong to their owners; the image's release grants no licence for those.
-- Kiln fetches the release files from Glass Panes' own GitHub release through Refract
+- Kiln fetches the release files from Lemon Glass Panes' own GitHub release through Refract
   ([`kiln/workers/refract`](kiln/workers/refract)), our pass-through proxy at `refract.glassworks.dev`. Refract
   streams the files with CORS headers, stores nothing, serves only the files in its allowlist (pinned by
   size and SHA-256 in [`kiln/workers/refract/allowlist.json`](kiln/workers/refract/allowlist.json)) and
-  credits Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
+  credits Lemon Glass Panes on every answer. Kiln checks each file's SHA-256 and changes its copy in the browser
   before writing it to the Mirror. Why, and the terms we read:
   [community-image-terms.md](frames/lululemon-mirror/research/community-image-terms.md).
 

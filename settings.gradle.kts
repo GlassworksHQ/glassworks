@@ -51,6 +51,12 @@ include(":voice")
 project(":voice").projectDir = file("libs/voice")
 include(":ha-webrtc")
 project(":ha-webrtc").projectDir = file("libs/ha-webrtc")
+include(":raop")
+project(":raop").projectDir = file("libs/raop")
+include(":synced-audio")
+project(":synced-audio").projectDir = file("libs/synced-audio")
+include(":urlcast")
+project(":urlcast").projectDir = file("libs/urlcast")
 
 // Glassworks modules (#21): the pane API, the core, engines and panes. The S1 app above depends on them.
 include(":glassworks-pane-api")

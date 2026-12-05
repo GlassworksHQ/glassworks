@@ -249,7 +249,7 @@ export function StackStory({
         <div className={s.text}>
           <div className={s.hero} style={{ opacity: heroO, transform: `translateY(${-24 * (1 - heroO)}px)` }} inert={heroO < 0.5}>
             {post && (
-              <a className={s.newPill} href={post.href}>
+              <a className={s.newPill} href={post.href} title={post.title}>
                 <span className={s.newTag}>New</span>
                 <b>{post.title}</b>
                 <span className={s.newRead}>Read the post →</span>
