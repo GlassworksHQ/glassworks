@@ -63,6 +63,7 @@ public class UrlcastReceiver(
     private val lock = Any()
     private var server: ServerSocket? = null
     private var events: ExecutorService? = null
+    private var acceptor: Thread? = null // guarded by lock, like server
     private val connections = ArrayList<Connection>() // oldest first
     private var nextId = 1
     private var playing: PlayRequest? = null
@@ -84,17 +85,24 @@ public class UrlcastReceiver(
         }
         server = s
         events = Executors.newSingleThreadExecutor { r -> Thread(r, "urlcast-events").apply { isDaemon = true } }
-        Thread({ accept(s) }, "urlcast-accept").apply { isDaemon = true }.start()
+        acceptor = Thread({ accept(s) }, "urlcast-accept").apply { isDaemon = true; start() }
         s.localPort
     }
 
     /** Stops listening and drops every sender. Events already queued still reach the listener. */
     public fun stop() {
+        val a: Thread?
         val (s, open, e) = synchronized(lock) {
+            a = acceptor.also { acceptor = null }
             Triple(server.also { server = null }, connections.toList().also { connections.clear() }, events.also { events = null })
         }
         try {
             try { s?.close() } catch (_: IOException) {}
+            // The socket is only really closed once the accept thread has let go of it (on Linux, close() returns
+            // first): wait, so a start right after can listen on the same port.
+            if (a != null && a !== Thread.currentThread()) {
+                try { a.join(1_000) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            }
         } finally {
             for (c in open) c.close()
             e?.shutdown()
