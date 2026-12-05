@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.IslandCardError
+import dev.glassworks.engine.vitro.cards.IslandGrid
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -75,7 +76,8 @@ class IslandHandOffReportsTest {
         JSONObject("""{"type": "custom:button-card", "template": "census_name_state_row", "entity": "sensor.sensor_temperature"}"""),
     )
 
-    private fun card(adopted: WebIslandCardView.Island? = null) = WebIslandCardView(context(), config, adopted = adopted)
+    private fun card(adopted: WebIslandCardView.Island? = null, fill: Boolean = false, grid: IslandGrid? = null) =
+        WebIslandCardView(context(), config, fillViewport = fill, grid = grid, adopted = adopted)
 
     /** What the island server routes slot [id]'s page messages to now (the card's handler, or a parked slot). */
     private fun slotHandler(id: String): VitroIslandServer.SlotHandler {
@@ -103,8 +105,8 @@ class IslandHandOffReportsTest {
     }
 
     /** A card showing its page, which the next build of the card takes over ([WebIslandCardView.handOff]). */
-    private fun shownCard(): WebIslandCardView {
-        val first = card()
+    private fun shownCard(fill: Boolean = false, grid: IslandGrid? = null): WebIslandCardView {
+        val first = card(fill = fill, grid = grid)
         activity.setContentView(first)
         idle()
         assertNotNull(first.islandSlotId)
@@ -192,6 +194,81 @@ class IslandHandOffReportsTest {
         idle()
         assertEquals("the page view takes the height the page reported while parked", next.islandHeightPx(312), pages.single().view.layoutParams.height)
         assertNull(next.failure)
+    }
+
+    @Test
+    fun aPinThePageMadeWhileParkedIsAnsweredOnTheAdoptedPagesFirstBridge() {
+        // The page pins its card's width until it hears how far its view reaches: its content stopped running past its
+        // end (or a full-screen island resized) while parked. The adopting card's answer had no bridge to go out on (the
+        // hand-over closed the page's), and its next bridge said nothing of the reach: the card kept a fixed px width.
+        for (fill in listOf(false, true)) {
+            pages.clear()
+            val first = shownCard(fill = fill)
+            val id = first.islandSlotId!!
+            val island = first.handOff()
+            assertNotNull(island)
+            slotHandler(id).onMessage(JSONObject().put("type", "resize").put("height", 200).put("overflowEnd", 0).put("overflowPinned", true), noReply)
+            val next = card(adopted = island, fill = fill)
+            activity.setContentView(next)
+            idle()
+            val sent = ArrayList<JSONObject>()
+            slotHandler(id).onConnected { sent += it }
+            idle()
+            val overflow = sent.filter { it.optString("type") == "overflow" }
+            assertEquals("fill=$fill: the page's first bridge to the adopting card answers its pin: $sent", 1, overflow.size)
+            assertEquals(0.0, overflow.single().getDouble("end"), 0.0)
+            // Answered once: a later bridge of the page hears the reach only when there is one.
+            val again = ArrayList<JSONObject>()
+            slotHandler(id).onConnected { again += it }
+            idle()
+            assertTrue("fill=$fill: $again", again.none { it.optString("type") == "overflow" })
+        }
+    }
+
+    @Test
+    fun theGridAnswerThePageSendsWhileParkedReachesTheCardThatTakesThePage() {
+        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+        val first = shownCard(grid = slot)
+        val id = first.islandSlotId!!
+        val island = first.handOff()
+        assertNotNull(island)
+        // The card's getGridOptions(), said when it changes: once here.
+        slotHandler(id).onMessage(JSONObject().put("type", "gridOptions").put("options", JSONObject().put("columns", 6).put("rows", 2)), noReply)
+        val next = card(adopted = island, grid = slot)
+        val answers = ArrayList<JSONObject>()
+        next.onGridOptions = { answers += it }
+        activity.setContentView(next)
+        idle()
+        assertEquals("the adopting card sizes its slot by the answer: $answers", 1, answers.size)
+        assertEquals(6, answers.single().optInt("columns"))
+        assertEquals(2, answers.single().optInt("rows"))
+    }
+
+    @Test
+    fun aScriptThatArrivedWhileParkedGivesTheAdoptingCardItsPageBack() {
+        // The card's script wasn't defined yet (HA's error card meanwhile), then was, both while parked: the adopting
+        // card shows the page's card, not an error card, and waits for nothing.
+        val first = shownCard()
+        val id = first.islandSlotId!!
+        val island = first.handOff()
+        assertNotNull(island)
+        slotHandler(id).onMessage(
+            JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: button-card.").put("waiting", true),
+            noReply,
+        )
+        slotHandler(id).onMessage(JSONObject().put("type", "cardDefined"), noReply)
+        val next = card(adopted = island)
+        activity.setContentView(next)
+        idle()
+        assertNull(next.failure)
+        assertFalse("no error card: ${texts(next)}", ErrorCardView.TITLE in texts(next))
+        val page = pages.single()
+        assertSame("the adopting card shows the page", next, page.view.parent)
+        assertFalse(page.closed)
+        // Its time limit for the script was called off: the page stays well past it.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(3))
+        assertNull(next.failure)
+        assertFalse(page.closed)
     }
 
     @Test

@@ -274,6 +274,14 @@ class WebIslandCardView(
     @Volatile private var trimTold = adopted != null
 
     /**
+     * The first bridge of a page handed over from an earlier card ([adopted]) hears how far its view reaches
+     * ([overflowMessage]), even none: the page may have pinned its card's width while parked (its content stopped
+     * running past its end, or a full-screen island's resize), and the answer this card gave then ([ParkedSlot]) had
+     * no bridge to reach. Unanswered, the page kept its card at a fixed px width until its reach changed again.
+     */
+    @Volatile private var overflowOwed = adopted != null
+
+    /**
      * How far the card's content runs past the bottom of its slot in its page, CSS px, as the page last reported it (0:
      * none). Only a slot of a fixed height can be run past (a sections grid's `grid_options.rows`): HA's grid gives the
      * card that height and doesn't clip it, so a card taller than its rows draws over the next row, which it doesn't
@@ -369,7 +377,8 @@ class WebIslandCardView(
                         // How far the page's view reaches past the card, before the card is made: a page that loads
                         // again in a view still wider than the island keeps its card at the island's width. Only for an
                         // island whose card ran past it: any other page's card is the viewport's width already.
-                        if (overflowEndPx > 0 || overflowEndCss > 0f) send(overflowMessage(overflowEndPx, ctx.dp))
+                        val reachSent = overflowEndPx > 0 || overflowEndCss > 0f
+                        if (reachSent) send(overflowMessage(overflowEndPx, ctx.dp))
                         send(themeMessage())
                         // The cell's exact width, before the card is made (on the snapshot): the card's first layout is
                         // HA's width. None too, to a page that may hold another ([trimTold]).
@@ -393,6 +402,10 @@ class WebIslandCardView(
                         if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
+                        // A page handed over from an earlier card hears its reach once, none included, if it didn't
+                        // above: a pin it made while parked is answered ([overflowOwed]).
+                        if (overflowOwed && !reachSent) send(overflowMessage(overflowEndPx, ctx.dp))
+                        overflowOwed = false
                         senders += send
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
@@ -682,12 +695,15 @@ class WebIslandCardView(
     /**
      * Gives the island up for the next build of this card (the view is being built again), or null when it has none.
      * The page leaves this card; its slot stays until that build takes it ([Island]) or [Island.close] ends it. Until
-     * then the slot answers to no card: what the page sends meanwhile reaches nothing.
+     * then the slot answers to no card: it serves nothing, and keeps the page's one-shot reports for the card that
+     * takes it ([ParkedSlot]); anything else the page sends meanwhile it asks or says again on its next bridge.
      */
     override fun handOff(): Island? {
         if (islandGone) return null
         // A card that failed (its error card's tile may still be on its way, [fail]) gives its page to no build: the
-        // page already reported the error, and won't to the next card. It closes, and the next build opens its own.
+        // failure may be the page's own error, which it won't report again to the next card, or one from this side
+        // (the card threw as it drew or updated), which the page knows nothing of. It closes, and the next build opens
+        // its own page, which reports its own error if it has one.
         if (failure != null) {
             release()
             return null
