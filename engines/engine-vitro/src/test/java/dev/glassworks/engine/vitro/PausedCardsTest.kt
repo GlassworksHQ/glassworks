@@ -231,6 +231,114 @@ class PausedCardsTest {
         assertFalse("checked before the first frame", shown())
     }
 
+    // ---- The device's order on a wake: the activity starts (activityShown) while Android still has the window's decor
+    // INVISIBLE, and shows it only after onResume. What the card catches up must not wait for a tick after that.
+
+    private val decor: View get() = activity.window.decorView
+
+    /** Screen off as on a device: the activity stops, and Android hides the window's decor. */
+    private fun sleep(vv: VitroView) {
+        vv.activityShown = false
+        decor.visibility = View.INVISIBLE
+    }
+
+    @Test
+    fun aRelativeTimeIsCurrentOnWakeWhileTheDecorIsStillInvisible() {
+        val store = EntityStore()
+        put(store, "sensor.next_alarm", isoUtc(NOW + 120_000L), "device_class" to "timestamp")
+        val vv = vitroView(store, """{"views": [{"title": "One", "path": "one", "cards": [{"type": "entities", "entities": ["sensor.next_alarm"]}]}]}""")
+        val row = all(vv).filterIsInstance<EntityRowView>().first { it.stateText.toString() == "In 2 minutes" }
+        sleep(vv)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        assertTrue(TimestampText.isWaiting(row))
+        now = NOW + 90_000L
+        vv.activityShown = true
+        assertEquals("current from onStart on, decor still invisible", "In 30 seconds", row.stateText.toString())
+        decor.visibility = View.VISIBLE
+        assertEquals("In 30 seconds", row.stateText.toString())
+        now = NOW + 110_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        assertEquals("In 10 seconds", row.stateText.toString())
+    }
+
+    @Test
+    fun aClockIsCurrentOnWakeWhileTheDecorIsStillInvisible() {
+        VitroClock.freeze(NOW)
+        val vv = vitroView(EntityStore(), """{"views": [{"title": "One", "path": "one", "cards": [{"type": "clock"}]}]}""")
+        val clock = all(vv).filterIsInstance<ClockCardView>().single()
+        val before = clock.renderedTime
+        sleep(vv)
+        VitroClock.freeze(NOW + 61 * 60_000L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        assertEquals(before, clock.renderedTime)
+        vv.activityShown = true
+        val woke = clock.renderedTime
+        assertNotEquals("current from onStart on", before, woke)
+        decor.visibility = View.VISIBLE
+        VitroClock.freeze(NOW + 122 * 60_000L)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+        assertNotEquals("and ticking once shown", woke, clock.renderedTime)
+    }
+
+    @Test
+    fun aTilePulseStopsWhileTheScreenIsOffAndRunsAgainOnWake() {
+        val store = EntityStore()
+        put(store, "lock.front_door", "jammed")
+        val vv = vitroView(store, """{"views": [{"title": "One", "path": "one", "cards": [{"type": "tile", "entity": "lock.front_door"}]}]}""")
+        val tile = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single()
+        assertTrue(tile.isPulseRunning)
+        sleep(vv)
+        assertFalse("no pulse with the screen off", tile.isPulseRunning)
+        vv.activityShown = true
+        decor.visibility = View.VISIBLE
+        assertTrue("pulsing again once shown", tile.isPulseRunning)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land")
+    fun mediaProgressStopsWhileTheScreenIsOffAndIsCurrentOnWake() {
+        val store = EntityStore()
+        store.putLocal(EntityState("media_player.lounge", "playing", mapOf(
+            "friendly_name" to "Lounge", "supported_features" to 8321599, "media_title" to "Song",
+            "media_duration" to 200, "media_position" to 0, "media_position_updated_at" to isoUtc(NOW),
+        )))
+        val vv = vitroView(store, """{"views": [{"title": "One", "path": "one", "cards": [{"type": "media-control", "entity": "media_player.lounge"}]}]}""")
+        val bar = all(vv).single { it.javaClass.simpleName == "MediaProgressBar" }
+        fun fraction() = bar.javaClass.getDeclaredMethod("getFraction").apply { isAccessible = true }.invoke(bar) as Float
+        assertEquals(View.VISIBLE, bar.visibility)
+        sleep(vv)
+        val asleep = fraction()
+        now = NOW + 100_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals("no tick with the screen off", asleep, fraction(), 0f)
+        vv.activityShown = true
+        decor.visibility = View.VISIBLE
+        assertEquals("half way, at once", 0.5f, fraction(), 0.001f)
+        now = NOW + 120_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_100))
+        assertEquals("and ticking again", 0.6f, fraction(), 0.001f)
+    }
+
+    /** A capture with the screen off (a notification's backdrop) draws the cards current, and they wait again after. */
+    @Test
+    fun aCaptureWithTheScreenOffDrawsCurrentCards() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        val vv = vitroView(store, oneView)
+        val card = all(vv).filterIsInstance<EntitiesCardView>().single()
+        sleep(vv)
+        put(store, "sensor.kitchen", "22.0")
+        idle()
+        assertFalse("22.0" in texts(card))
+        var drawn = emptyList<String>()
+        vv.drawCurrent { drawn = texts(card) }
+        assertTrue(drawn.toString(), "22.0" in drawn)
+        val renders = card.rendersRun
+        put(store, "sensor.kitchen", "23.0")
+        idle()
+        assertEquals("waiting again after the capture", renders, card.rendersRun)
+    }
+
     private fun isoUtc(ms: Long): String =
         java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'+00:00'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(ms))
 

@@ -1294,7 +1294,8 @@ class VitroEngine(
                 }
                 val bmp = runCatching {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        container.draw(Canvas(b))
+                        // With the screen off the cards wait: they're brought up to date for this picture alone.
+                        vitroView.drawCurrent { container.draw(Canvas(b)) }
                     }
                 }.getOrNull()
                 done(bmp)

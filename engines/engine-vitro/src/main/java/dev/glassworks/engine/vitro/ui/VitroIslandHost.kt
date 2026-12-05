@@ -169,7 +169,7 @@ internal fun VitroView.updateIslandsShown() {
  * [activityShown]): every tree's cards wait then. Only a tree whose state changed is walked.
  */
 internal fun VitroView.updateCardsHidden() {
-    val onScreen = dashboardShown && activityShown
+    val onScreen = dashboardShown && (activityShown || drawingCurrent)
     fun follow(root: View) {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return

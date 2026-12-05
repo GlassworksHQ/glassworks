@@ -179,10 +179,15 @@ class ImageCoalescingTest {
     @Test
     fun aLivePictureIsNeverCoalesced() {
         val c = ctx()
+        // Held shut until all three reach the server: none waits for another.
+        gate = CountDownLatch(1)
         val got = ArrayList<Bitmap?>()
         repeat(3) { c.loadImage("/api/camera_proxy/camera.$unique?token=x&t=1") { got += it } }
+        awaitRequests(3)
+        assertEquals("each live poll is its own request, all on their way at once", 3, requests.size)
+        gate.countDown()
         settle()
-        assertEquals("each live poll is its own request", 3, requests.size)
+        assertEquals(3, requests.size)
         assertEquals(3, got.count { it != null })
         assertEquals(0, VitroCardContext.IMAGES_IN_FLIGHT.size)
     }

@@ -897,6 +897,26 @@ class VitroView(
             updateCardsHidden()
         }
 
+    /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
+    internal var drawingCurrent = false
+        private set
+
+    /**
+     * Runs [draw] (a capture of the page, a notification's backdrop) with the cards on screen current: with the activity
+     * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
+     */
+    fun drawCurrent(draw: () -> Unit) {
+        if (activityShown || !dashboardShown) return draw()
+        drawingCurrent = true
+        updateCardsHidden()
+        try {
+            draw()
+        } finally {
+            drawingCurrent = false
+            updateCardsHidden()
+        }
+    }
+
     /** The page is gone: every island closes, and nothing is built again. */
     fun closeIslands() = islands.closeAll()
 
