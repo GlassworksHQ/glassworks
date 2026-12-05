@@ -6,6 +6,8 @@ package dev.glassworks.video
 
 import android.content.SharedPreferences
 import dev.glassworks.frame.Capability
+import dev.glassworks.pane.IntentExtra
+import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
@@ -32,7 +34,11 @@ class VideoDefinition(
         offNote = OFF_NOTE,
     )
 
-    override fun settings(): List<SettingsSection> = listOf(
+    override val extras = listOf(
+        IntentExtra.bool(VideoPrefs.KEY_FCAST, default = false) { prefs.fcast = it },
+    )
+
+    override fun settings(running: Pane?): List<SettingsSection> = listOf(
         SettingsSection(id, "Video", listOf(
             // A Status row, not a Note: the panel's page reads it again while it's open, so it follows playback.
             SettingsItem.Status({ status(hub.state) }, { hub.state.phase == Phase.PLAYING }, { hub.state.phase == Phase.ERROR }),
@@ -44,6 +50,7 @@ class VideoDefinition(
                     line = { if (it == VideoPrefs.FILL) "Fill the screen · crops the edges" else "Whole picture" },
                 ) { v, done -> prefs.fit = v; done(null) },
             )),
+            fcastGroup(running as? VideoPane),
             SettingsItem.Group("In Home Assistant", listOf(
                 SettingsItem.Info({ "Play" }, { nodeName()?.let { action(it, "play_media") } ?: "esphome.<this panel>_play_media" }),
                 SettingsItem.Info({ "Stop" }, { nodeName()?.let { action(it, "stop_media") } ?: "esphome.<this panel>_stop_media" }),
@@ -54,6 +61,20 @@ class VideoDefinition(
             )),
         )),
     )
+
+    /** Casting from a phone: FCast's switch, and while it's on, how the receiver is doing. */
+    private fun fcastGroup(pane: VideoPane?): SettingsItem.Group {
+        val on = pane?.fcastOn ?: prefs.fcast
+        return SettingsItem.Group(FCAST, listOf(
+            SettingsItem.Switch("FCast", "Phones and computers cast videos and music to the panel from Grayjay or an FCast app", { pane?.fcastOn ?: prefs.fcast }) { v, done ->
+                if (pane != null) pane.setFcast(v) else prefs.fcast = v
+                done(null)
+            },
+        ) + if (!on) emptyList() else listOfNotNull(
+            pane?.let { p -> SettingsItem.Info({ "Status" }, { fcastText(p.fcast.status) }) },
+            SettingsItem.Note { FCAST_NOTE },
+        ))
+    }
 
     private fun status(s: VideoState): String {
         val title = s.item?.title?.takeIf { it.isNotEmpty() }
@@ -67,6 +88,19 @@ class VideoDefinition(
     }
 
     companion object {
+        /** The card for casting from a phone. */
+        const val FCAST = "Cast from a phone"
+        const val FCAST_NOTE = "Anyone on your network can cast to the panel while FCast is on. " +
+            "FCast is a trademark of FUTO; Glassworks isn't affiliated."
+
+        /** FCast's line: whether senders can find the panel, and how many are connected. */
+        fun fcastText(s: FcastSource.Status): String = when {
+            !s.running -> s.problem?.let { "Stopped: $it" } ?: "Starting"
+            s.senders > 0 -> "Ready · ${s.senders} ${if (s.senders == 1) "sender" else "senders"} connected"
+            !s.announced -> "Ready on port ${s.port}, but the network didn't accept the announcement. Add the panel by its address in the sender app"
+            else -> "Ready. Pick this panel in Grayjay or an FCast app"
+        }
+
         const val OFF_NOTE =
             "Video is off. The panel's play action stays in Home Assistant and answers “Video is off on this panel” until you turn it on."
 

@@ -50,6 +50,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 time_zone
 time_zone_status
 block_aqara_cloud
@@ -130,6 +131,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -192,6 +194,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -255,6 +258,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -314,6 +318,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -377,6 +382,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 camera
@@ -444,6 +450,7 @@ do_not_disturb
 play_media
 stop_media
 video_status
+video_fcast
 bluetooth_advertisements
 bluetooth_proxy_status
 camera

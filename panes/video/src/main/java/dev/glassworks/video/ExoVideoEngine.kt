@@ -10,6 +10,7 @@ import android.view.SurfaceView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -82,7 +83,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             }
     }
 
-    override fun load(url: String, startMs: Long, headers: Map<String, String>) {
+    override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
         val p = player()
         this.headers.clear(); this.headers.putAll(headers)
         http?.setDefaultRequestProperties(headers)
@@ -92,9 +93,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         p.volume = volume()
         p.setPlaybackSpeed(1f)
         // No start: the media's own default position, which for a live stream is its live edge (0 would be its oldest part).
+        // A sender's HLS link may not end in .m3u8: its MIME type says what it is.
+        val item = MediaItem.Builder().setUri(url).apply { mediaMime(mimeType)?.let(::setMimeType) }.build()
         // A type no module here plays (DASH, RTSP) throws while the source is made: report it, never crash the looper.
         try {
-            if (startMs > 0) p.setMediaItem(MediaItem.fromUri(url), startMs) else p.setMediaItem(MediaItem.fromUri(url))
+            if (startMs > 0) p.setMediaItem(item, startMs) else p.setMediaItem(item)
         } catch (e: RuntimeException) {
             listener?.failed(UNSUPPORTED, e.javaClass.simpleName)
             return
@@ -161,6 +164,15 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     companion object {
         const val CONNECT_MS = 10_000
         const val READ_MS = 15_000
+
+        /**
+         * The Media3 MIME type for a sender's [container], when the link alone may not tell: an HLS playlist at a URL
+         * without `.m3u8`. Null for the rest, which Media3 recognises from the stream itself.
+         */
+        fun mediaMime(container: String?): String? = when (container?.substringBefore(';')?.trim()?.lowercase()) {
+            "application/x-mpegurl", "application/vnd.apple.mpegurl", "audio/mpegurl", "audio/x-mpegurl" -> MimeTypes.APPLICATION_M3U8
+            else -> null
+        }
         const val MAX_RECOVERIES = 3
         const val UNSUPPORTED = "This panel plays video and audio files and HLS streams, not this kind of link yet."
         /** The level the picture's sound drops to while voice, an announcement or a sound holds the speaker. */

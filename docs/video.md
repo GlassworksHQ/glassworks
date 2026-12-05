@@ -5,7 +5,7 @@ The Video pane plays a video or audio link on your panel when Home Assistant sen
 Everything runs over the panel's native ESPHome connection, with nothing extra to install in Home Assistant.
 
 > [!NOTE]
-> **Feature status:** Video is in alpha. It plays progressive files (MP4, WebM, MP3, AAC, FLAC and more) and HLS streams. Casting from a phone app (FCast) and from Home Assistant's media browser (DLNA) come later, each behind its own switch.
+> **Feature status:** Video is in alpha. It plays progressive files (MP4, WebM, MP3, AAC, FLAC and more) and HLS streams, from Home Assistant or [cast from a phone](#cast-from-a-phone-fcast). Casting from Home Assistant's media browser (DLNA) comes later, behind its own switch.
 
 ## Turn it on
 
@@ -87,12 +87,39 @@ On a frame without a touchscreen, such as the lululemon Mirror, the title and pr
 
 While something plays, the Music pane goes quiet, and it comes back when playback stops. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
 
+## Cast from a phone (FCast)
+
+The panel can also be an FCast receiver, so you can cast to it from a phone or computer. [Grayjay](https://grayjay.app) and FCast's own sender apps find the panel on your network and send it what to play. It plays in the same player, with an **FCast** tag where Home Assistant's items say **Home Assistant**.
+
+FCast is off by default. Turn it on in either of these places:
+
+- On the panel or Manage page under **Settings → Panes → Video → Cast from a phone**
+- In Home Assistant, by enabling and toggling the panel's **FCast** switch on its ESPHome device page
+
+Then pick the panel by its name in the sender's cast menu. If it doesn't show up, add it by the panel's IP address and port `46899`.
+
+> [!WARNING]
+> **Anyone on your network can cast while FCast is on.** The protocol has no pairing or password, so any device that can reach the panel can put something on its screen. Leave it off if you don't trust everyone on your network.
+
+While something you cast plays:
+
+- The sender's **pause**, **seek**, **speed** and **stop** control the panel, and its progress bar follows the panel.
+- The sender's **volume** sets the level of what it cast, under the panel's own volume. It never changes the panel's volume.
+- **Close** on the panel stops playback and tells the sender, which shows that nothing is playing.
+- Anything new from Home Assistant, or from another phone, replaces it, and the phone that cast it sees that it stopped.
+- A phone only controls what it cast. It can't pause something Home Assistant is playing.
+
+The panel plays links to video and audio files and HLS streams. It doesn't show pictures yet, and it doesn't play playlists or manifests a sender sends along instead of a link (some Grayjay sources send DASH this way). The sender shows a message saying so.
+
+FCast is a trademark of FUTO; Glassworks isn't affiliated with FUTO.
+
 ## In Home Assistant
 
 | Entity | Type | What it does |
 |---|---|---|
 | **Video** switch | Switch | Turns the pane on or off |
 | **Video** sensor | Text sensor | What the player is doing: `idle`, `loading`, `playing`, `paused` or `error` |
+| **FCast** switch | Switch | Turns the FCast receiver on or off ([Cast from a phone](#cast-from-a-phone-fcast)). Disabled until you enable it |
 
 Use the sensor to react when the player closes. It goes back to `idle` whenever playback ends: someone pressed Close, the item finished, an error closed it, `stop_media` ran or the pane turned off. Copy the sensor's entity ID from its page in Home Assistant, since it follows the device's name there; the one below is only an example:
 

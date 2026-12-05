@@ -348,6 +348,7 @@ Available on devices with a speaker. The pane starts turned off until you enable
 | Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
 | `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
 | `switch` **Video** | `video` | Config / Off | Pane on/off switch |
+| `switch` **FCast** | `video_fcast` | Config / Off, disabled | Runs the FCast receiver while the Video pane is on, so phones can cast to the panel (default off; [Cast from a phone](video.md#cast-from-a-phone-fcast)). Encrypted connections only |
 
 ### App updates
 
