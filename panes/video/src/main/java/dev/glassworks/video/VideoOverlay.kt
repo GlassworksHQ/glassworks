@@ -105,15 +105,19 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
         surface.visibility = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
         if (mode != Mode.NONE) attachSurface(surface)
+        relayout(force)
         controls.changed(before, s)
-        // Lay out again only when where the picture goes can change: its size, the shape setting, full screen or not.
-        val layout = listOf(mode, s.videoWidth, s.videoHeight, fit())
-        if (force || layout != laidOut) { laidOut = layout; requestLayout() }
         controls.invalidate()
     }
 
     /** The theme or the screen changed. */
     fun refresh() = update(state, force = true)
+
+    /** Lays out again only when where the picture goes can change: its size, the shape setting, full screen or not. */
+    private fun relayout(force: Boolean = false) {
+        val layout = listOf(mode(state), state.videoWidth, state.videoHeight, fit())
+        if (force || layout != laidOut) { laidOut = layout; requestLayout() }
+    }
 
     /** Whether animations run (the system's animator scale), read when the state changes, not every frame. */
     private var animate = true
@@ -251,7 +255,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 t - lastTouch >= HIDE_MS && mode(state) == Mode.FULL
             ) show(false)
             // A shape change on the settings page while it plays.
-            if (listOf(mode(state), state.videoWidth, state.videoHeight, fit()) != laidOut) { laidOut = null; update(state) }
+            relayout()
             invalidate()
             when {
                 spinning() || (animate && t - startedAt < TOAST_MS) -> postDelayed(ticker, FRAME_MS) // spinner, toast
