@@ -74,7 +74,7 @@ internal object Loopback {
     }
 
     /** One NOTIFY a subscriber got. */
-    class Event(val headers: Map<String, String>, val body: String) {
+    class Event(val headers: Map<String, String>, val body: String, val receivedAtNanos: Long = System.nanoTime()) {
         val sid get() = headers["sid"]
         val seq get() = headers["seq"]?.toLong()
 
@@ -90,8 +90,8 @@ internal object Loopback {
             }
     }
 
-    /** A GENA subscriber: an HTTP server that answers every NOTIFY with [status] and keeps what it got. */
-    class Subscriber(private val status: Int = 200) : AutoCloseable {
+    /** A GENA subscriber: an HTTP server that answers every NOTIFY with [status], [delayMs] late, and keeps what it got. */
+    class Subscriber(private val status: Int = 200, private val delayMs: Long = 0) : AutoCloseable {
         private val server = ServerSocket(0, 16, HOST)
         val events = LinkedBlockingQueue<Event>()
         val url = "http://127.0.0.1:${server.localPort}/notify"
@@ -103,8 +103,9 @@ internal object Loopback {
                     s.use {
                         try {
                             val r = HttpServer.read(it.getInputStream())
-                            it.getOutputStream().write("HTTP/1.1 $status X\r\nCONTENT-LENGTH: 0\r\n\r\n".toByteArray())
                             if (r.method == "NOTIFY") events += Event(r.headers, String(r.body, Charsets.UTF_8))
+                            if (delayMs > 0) Thread.sleep(delayMs)
+                            it.getOutputStream().write("HTTP/1.1 $status X\r\nCONTENT-LENGTH: 0\r\n\r\n".toByteArray())
                         } catch (_: Exception) {}
                     }
                 }

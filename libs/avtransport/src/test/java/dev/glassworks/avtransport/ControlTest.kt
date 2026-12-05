@@ -16,7 +16,10 @@ import java.util.concurrent.TimeUnit
 class ControlTest {
     private val calls = LinkedBlockingQueue<String>()
     private val listener = object : AvTransportRenderer.Listener {
-        override fun onSetUri(uri: String, metadata: MediaMetadata?) { calls += "uri $uri ${metadata?.title}" }
+        override fun onSetUri(uri: String, metadata: MediaMetadata?) {
+            calls += "uri $uri ${metadata?.title}"
+            if (uri.endsWith("/refused.mp3")) renderer.error() // what an app does with a URI it won't play
+        }
         override fun onSetNextUri(uri: String?, metadata: MediaMetadata?) { calls += "next $uri ${metadata?.title}" }
         override fun onPlay() { calls += "play" }
         override fun onPause() { calls += "pause" }
@@ -25,7 +28,7 @@ class ControlTest {
         override fun onVolume(volume: Int) { calls += "volume $volume" }
         override fun onMute(muted: Boolean) { calls += "mute $muted" }
     }
-    private val renderer = AvTransportRenderer("Kitchen & <Hall>", "4a6f8a3e-0c5d-4b1e-9f00-000000000002", listener).apply { joinGroup = false }
+    private val renderer: AvTransportRenderer = AvTransportRenderer("Kitchen & <Hall>", "4a6f8a3e-0c5d-4b1e-9f00-000000000002", listener).apply { joinGroup = false }
     private var port = 0
 
     private val avt = Service.AV_TRANSPORT
@@ -143,6 +146,44 @@ class ControlTest {
         ok(avt, "SetAVTransportURI", id, "CurrentURI" to "", "CurrentURIMetaData" to "")
         assertEquals("stop", call())
         assertEquals("NO_MEDIA_PRESENT", ok(avt, "GetTransportInfo", id)["CurrentTransportState"])
+    }
+
+    @Test fun aUriTheAppRefusesDoesntPlayEvenWhileSomethingPlayed() {
+        val refused = "http://192.0.2.10/refused.mp3"
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to song, "CurrentURIMetaData" to "")
+        call()
+        ok(avt, "Play", id)
+        assertEquals("play", call())
+        renderer.transportChanged(TransportState.PLAYING, 5_000)
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to refused, "CurrentURIMetaData" to "")
+        assertEquals("uri $refused null", call())
+        assertEquals("no automatic play after error()", null, calls.poll(400, TimeUnit.MILLISECONDS))
+        val info = ok(avt, "GetTransportInfo", id)
+        assertEquals("STOPPED", info["CurrentTransportState"])
+        assertEquals("ERROR_OCCURRED", info["CurrentTransportStatus"])
+
+        // The same when the refused URI is the queued next one.
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to song, "CurrentURIMetaData" to "")
+        call()
+        ok(avt, "Play", id)
+        assertEquals("play", call())
+        renderer.transportChanged(TransportState.PLAYING)
+        ok(avt, "SetNextAVTransportURI", id, "NextURI" to refused, "NextURIMetaData" to "")
+        call()
+        renderer.mediaEnded()
+        assertEquals("uri $refused null", call())
+        assertEquals(null, calls.poll(400, TimeUnit.MILLISECONDS))
+        assertEquals(TransportState.STOPPED, renderer.transportState)
+
+        // A URI the app takes still plays on.
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to song, "CurrentURIMetaData" to "")
+        call()
+        ok(avt, "Play", id)
+        assertEquals("play", call())
+        renderer.transportChanged(TransportState.PLAYING)
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to "http://192.0.2.10/fine.mp3", "CurrentURIMetaData" to "")
+        assertEquals("uri http://192.0.2.10/fine.mp3 null", call())
+        assertEquals("play", call())
     }
 
     @Test fun theNextUriPlaysWhenTheMediaEnds() {

@@ -42,7 +42,12 @@ class ControlPointInteropTest {
         override fun onMute(muted: Boolean) { calls += "mute $muted"; renderer.volumeChanged(renderer.volume, muted) }
     }
 
-    @After fun stop() { if (::renderer.isInitialized) renderer.stop() }
+    private var child: Process? = null
+
+    @After fun stop() {
+        child?.destroyForcibly()
+        if (::renderer.isInitialized) renderer.stop()
+    }
 
     @Test fun homeAssistantsControlPointPlaysPausesSeeksAndSetsTheVolume() {
         assumeTrue("AVTRANSPORT_PYTHON not set", python != null)
@@ -53,8 +58,17 @@ class ControlPointInteropTest {
         renderer.start(Loopback.HOST, httpPort = 0, ssdpPort = 0)
         val p = ProcessBuilder(python, "-I", File("interop/control_point.py").absolutePath, renderer.ssdpPort.toString())
             .redirectErrorStream(true).start()
-        val log = p.inputStream.bufferedReader().readText()
-        assertTrue("the control point timed out", p.waitFor(60, TimeUnit.SECONDS))
+        child = p
+        // Read its output on a thread of its own, so the timeout below runs even if the child hangs with it open.
+        val output = StringBuffer()
+        val reader = Thread {
+            try { p.inputStream.bufferedReader().forEachLine { output.append(it).append('\n') } } catch (_: java.io.IOException) {}
+        }.apply { isDaemon = true; start() }
+        val finished = p.waitFor(60, TimeUnit.SECONDS)
+        if (!finished) p.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        reader.join(5_000)
+        val log = output.toString()
+        assertTrue("the control point timed out:\n$log", finished)
         assertEquals("the control point failed:\n$log", 0, p.exitValue())
         assertTrue(log, log.trimEnd().endsWith("PASS"))
         println(log)
