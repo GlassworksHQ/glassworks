@@ -195,15 +195,19 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      */
     fun cardNeedsFrontend(card: CardConfig, tags: List<String>, owners: List<String>, resources: List<LovelaceResource>) {
         VitroThreads.assertMain("IslandCoordinator.cardNeedsFrontend")
+        var learned = false
         for (type in owners.ifEmpty { listOf(card.type) }) {
             if (IslandFrontend.record(resources, type, tags)) {
+                learned = true
                 Log.i(TAG, "Island ${card.type}: $type draws with ${tags.joinToString()}, which only HA's frontend has")
             }
         }
         // An inner card that doesn't go to an island where it stands alone (a native type) would blame no card: the
         // island's own card, then, so its view still leaves.
-        if (WebFallback.cardReason(card) { learnedReason(it, resources) } == null) IslandFrontend.record(resources, card.type, tags)
-        view.leaveForFrontend()
+        if (WebFallback.cardReason(card) { learnedReason(it, resources) } == null && IslandFrontend.record(resources, card.type, tags)) learned = true
+        // Nothing new (a page that says it again on a new bridge, or another island of the same card): the views that
+        // need HA's frontend for it left when it was first learned, and a view built since goes there as it's built.
+        if (learned) view.leaveForFrontend()
     }
 
     /**
@@ -212,7 +216,9 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      */
     fun cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource>) {
         VitroThreads.assertMain("IslandCoordinator.cardFailedInIsland")
-        if (IslandFrontend.recordReason(resources, card.type, reason)) Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
+        // Only what's new: a reason already learned sent its views to HA's frontend then (see [cardNeedsFrontend]).
+        if (!IslandFrontend.recordReason(resources, card.type, reason)) return
+        Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
         view.leaveForFrontend()
     }
 
@@ -232,6 +238,8 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         VitroThreads.assertMain("IslandCoordinator.islandCardSize")
         // A size an island of another Home Assistant reported, queued before [forgetServer]: not this one's card.
         if (generation != serverGeneration) return
+        // The size the views were placed with already (a page that says it again on a new bridge): nothing to place.
+        if (IslandCardSizes.size(card.raw) == size) return
         val v = view
         val cfg = v.dashboard
         val width = (v.resources.displayMetrics.widthPixels / v.dp).toInt()

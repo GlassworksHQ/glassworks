@@ -77,6 +77,13 @@ abstract class WebIslandBridge internal constructor(
     /** The page said once that the card needs HA's frontend (`needsFrontend`): later reports change nothing. */
     @Volatile private var needsFrontendSent = false
 
+    /**
+     * The page left this card (its island was handed to the next build of the card, or closed): what the page says
+     * about its card no longer reaches the view from here. The page says it again to the card that took it. Main
+     * thread. The page's actions (a tap's action, More Info, a navigation) still run: they're the user's.
+     */
+    protected open val pageLeft: Boolean get() = false
+
     /** The card read `hass.entities`, `devices`, `areas` or `floors`: the shared registry feed, until detached. */
     protected val registriesAsked = java.util.concurrent.atomic.AtomicBoolean(false)
     private val registriesRelease = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
@@ -192,7 +199,7 @@ abstract class WebIslandBridge internal constructor(
                 // ones this island's config holds, so a page can't name a card it doesn't draw.
                 val mine = customTypes(config.raw)
                 val owners = frontendTags(msg.optJSONArray("cards")).map { "custom:$it" }.filter { it in mine }
-                ctx.main.post { ctx.needsFrontend(config, tags, owners) }
+                ctx.main.post { if (!pageLeft) ctx.needsFrontend(config, tags, owners) }
             }
             "callService" -> {
                 val domain = msg.optString("domain", "")
@@ -244,7 +251,7 @@ abstract class WebIslandBridge internal constructor(
                 } else {
                     "a `${config.type}` card that failed in an island page and drew nothing"
                 }
-                ctx.main.post { ctx.islandFailed(config, reason) }
+                ctx.main.post { if (!pageLeft) ctx.islandFailed(config, reason) }
             }
             // `hass.auth.refreshAccessToken()`: the page gets the sign-in the panel holds now. The panel's own client
             // renews the token (a reconnect, [VitroCardContext.watchToken]); a card can't make it renew one sooner.

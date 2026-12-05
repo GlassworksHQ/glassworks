@@ -217,7 +217,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         (attrs["volume_level"] as? Number)?.toFloat()?.let { slider?.setValue(it, active = !muted && it > 0f) }
         controlsRow.visibility = if (off) GONE else VISIBLE
         updateProgress(s)
-        setTicking(playing && isAttachedToWindow && isShown)
+        setTicking(playing && isAttachedToWindow && isShown && !paused)
     }
 
     private fun setArtwork(url: String?) {
@@ -264,7 +264,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        setTicking(last?.state == "playing" && isShown)
+        setTicking(last?.state == "playing" && isShown && !paused)
     }
 
     override fun onDetachedFromWindow() {
@@ -275,9 +275,20 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     /** A cached view another one hides stays attached: the position stops ticking, and is caught up on return. */
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        followShown()
+    }
+
+    /** Waiting (culled, its view hidden, the screen off): the position stops ticking, and is caught up as it resumes. */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        followShown()
+    }
+
+    private fun followShown() {
         if (!isAttachedToWindow) return
-        if (isShown) updateProgress(last)
-        setTicking(last?.state == "playing" && isShown)
+        val drawn = isShown && !paused
+        if (drawn) updateProgress(last)
+        setTicking(last?.state == "playing" && drawn)
     }
 }
 

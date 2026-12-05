@@ -904,7 +904,8 @@ class VitroView(
     // ---- Islands: one browser page per island card, open only while the card is built
 
     /**
-     * Whether the page shows the dashboard, not the fallback's page in its place: islands run only while it does.
+     * Whether the page shows the dashboard, not the fallback's page in its place: islands run only while it does, and
+     * the native cards render live changes only while it does, catching up as it shows again ([updateCardsHidden]).
      * The engine's page sets it.
      */
     var dashboardShown: Boolean = true
@@ -912,18 +913,41 @@ class VitroView(
             if (field == v) return
             field = v
             updateIslandsShown()
+            updateCardsHidden()
         }
 
     /**
-     * Whether the activity is in front (started): behind another app no island runs, and none is made active there.
-     * The engine's page sets it from the activity's lifecycle.
+     * Whether the activity is in front (started): behind another app, or with the screen off, no island runs, none is
+     * made active there, and no native card renders a live change or ticks a timer of its own; each catches up as the
+     * activity starts again, before it draws ([updateCardsHidden]). The engine's page sets it from the activity's lifecycle.
      */
     var activityShown: Boolean = true
         set(v) {
             if (field == v) return
             field = v
             updateIslandsShown()
+            updateCardsHidden()
         }
+
+    /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
+    internal var drawingCurrent = false
+        private set
+
+    /**
+     * Runs [draw] (a capture of the page, a notification's backdrop) with the cards on screen current: with the activity
+     * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
+     */
+    fun drawCurrent(draw: () -> Unit) {
+        if (activityShown || !dashboardShown) return draw()
+        drawingCurrent = true
+        updateCardsHidden()
+        try {
+            draw()
+        } finally {
+            drawingCurrent = false
+            updateCardsHidden()
+        }
+    }
 
     /** The page is gone: every island closes, and nothing is built again. */
     fun closeIslands() = islands.closeAll()

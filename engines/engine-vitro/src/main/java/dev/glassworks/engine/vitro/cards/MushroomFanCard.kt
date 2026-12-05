@@ -21,7 +21,9 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
     private val row = controlRow()
     private val slider = if (config.raw.optBoolean("show_percentage_control")) mushroomSlider(GREEN) { frac ->
         val pct = (frac * 100f).roundToInt()
-        if (pct == 0) call("fan", "turn_off") else call("fan", "set_percentage") { it.put("percentage", pct) }
+        // fan-percentage-control.ts: mushroom-slider keeps the dropped percentage (callShowing).
+        val shown = { s: EntityState -> s.copy(state = if (pct == 0) "off" else "on", attributes = s.attributes + ("percentage" to pct)) }
+        if (pct == 0) callShowing(shown, "fan", "turn_off") else callShowing(shown, "fan", "set_percentage") { it.put("percentage", pct) }
     } else null
     private val oscillate = if (config.raw.optBoolean("show_oscillate_control")) mushroomButton("mdi:arrow-oscillating", "Oscillate") {
         val on = eid?.let { ctx.store[it] }?.attributes?.get("oscillating") == true
@@ -49,6 +51,8 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val pct = (s?.attributes?.get("percentage") as? Number)?.toDouble()
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
         slider?.setValue(if (on && pct != null) (pct / 100.0).toFloat() else 0f, active = on)
+        // fan-percentage-control.ts: `.disabled=${!isAvailable(entity)}`.
+        slider?.isEnabled = s != null && s.state != "unavailable"
         collapseWhen(!on)
     }
 
