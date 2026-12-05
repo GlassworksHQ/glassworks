@@ -49,6 +49,8 @@ object VideoWiring {
                 cancel
             },
             release = engine::release,
+            // Senders see the panel under its Home Assistant name, and the app's version in their device info.
+            newFcast = { cast, changed -> FcastSource(ctx.context, { ctx.device.friendlyName }, ctx.build.versionName, cast, changed) },
         )
     }
 

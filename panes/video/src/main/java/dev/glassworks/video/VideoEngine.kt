@@ -36,8 +36,11 @@ interface VideoEngine {
 
     var listener: Listener?
 
-    /** Opens [url] at [startMs] (0: the media's default, the live edge for a stream) with [headers], and plays it when ready. */
-    fun load(url: String, startMs: Long, headers: Map<String, String> = emptyMap())
+    /**
+     * Opens [url] at [startMs] (0: the media's default, the live edge for a stream) with [headers], and plays it when
+     * ready. [mimeType] is a sender's word for the stream (FCast), or null to go by the link.
+     */
+    fun load(url: String, startMs: Long, headers: Map<String, String> = emptyMap(), mimeType: String? = null)
     fun play()
     fun pause()
     fun seekTo(ms: Long)

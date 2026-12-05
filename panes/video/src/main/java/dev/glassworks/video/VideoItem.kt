@@ -9,9 +9,11 @@ import org.json.JSONObject
 import java.net.URI
 import java.net.URISyntaxException
 
-/** Who sent what plays: the source chip's words. Home Assistant only for now; FCast and DLNA come as their own sources. */
+/** Who sent what plays: the source chip's words. DLNA comes as its own source. */
 enum class VideoSource(val label: String) {
     HOME_ASSISTANT("Home Assistant"),
+    /** A phone or computer that cast it ([FcastSource]). FCast is FUTO's name for the protocol: the chip says it as senders do. */
+    FCAST("FCast"),
 }
 
 /**
@@ -27,12 +29,15 @@ data class VideoItem(
     val source: VideoSource = VideoSource.HOME_ASSISTANT,
     /** Request headers a sender asked for (FCast); none from Home Assistant. */
     val headers: Map<String, String> = emptyMap(),
+    /** The stream's MIME type as a sender gave it (FCast); null from Home Assistant. */
+    val mimeType: String? = null,
 ) {
     /**
-     * The link looks like audio (its path ends in an audio file's extension): the player starts as the Now playing card,
-     * instead of full screen until the stream shows it has no picture.
+     * The link looks like audio (its MIME type is audio, or its path ends in an audio file's extension): the player
+     * starts as the Now playing card, instead of full screen until the stream shows it has no picture.
      */
     val looksLikeAudio: Boolean get() {
+        if (mimeType?.trim()?.startsWith("audio/", ignoreCase = true) == true) return true
         val path = url.substringBefore('#').substringBefore('?').lowercase()
         return AUDIO.any { path.endsWith(".$it") }
     }
