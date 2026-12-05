@@ -178,40 +178,17 @@ class HaDashboardClient(
     private val storeWriteLock = Any()
 
     /**
-     * The entity subscriptions allowed to write to the store: every part of one [EntitySubs] shares it, and a
-     * replacement ([replaceEntitySubs]) makes a new one.
+     * The entity states ([HaEntitySync]): which entities the page follows, their `subscribe_entities`, and the
+     * snapshots and diffs written to [store]. A first snapshot loads its entities' display data ([loadDisplayFor]).
      */
-    @Volatile private var entityOwner: Any? = null
+    private val entities = HaEntitySync(
+        store = store,
+        transport = transport,
+        closed = closed,
+        storeWriteLock = storeWriteLock,
+        onSnapshot = { ids -> loadDisplayFor(ids) },
+    )
 
-    /** Guards every change to the entity subscriptions (startup, view changes and config changes race otherwise). */
-    private val entitySubLock = Any()
-
-    /**
-     * The `subscribe_entities` live on connection [gen]: their [ids] on the wire, and the entity ids they [cover]
-     * together (empty: every entity). Replaced as a whole under [entitySubLock]; a lost connection's no longer counts.
-     */
-    private class EntitySubs(val gen: Int, val ids: List<Int>, val cover: Set<String>)
-
-    @Volatile private var entitySubs: EntitySubs? = null
-
-    /** The entities the page follows (empty: every entity), asked for again on every connection. */
-    @Volatile private var activeEntityFilter: Set<String> = emptySet()
-
-    /** Of [activeEntityFilter], the ones the view on screen needs: a new subscription asks for them first. */
-    @Volatile private var priorityEntities: Set<String> = emptySet()
-
-    /**
-     * Ids the page follows that aren't entity ids HA accepts ([isValidEntityId]): never sent, as one fails HA's whole
-     * `subscribe_entities`, and marked missing at once (HA's frontend shows them as not found).
-     */
-    @Volatile private var invalidEntities: Set<String> = emptySet()
-
-    /**
-     * True once the page has said which entities it follows. Until then nothing is subscribed: an empty
-     * [activeEntityFilter] means "every entity" (auto-entities), and on a large Home Assistant that first snapshot can
-     * outgrow the socket's message limit before the dashboard's scoped one is asked for. Kept across reconnects.
-     */
-    @Volatile private var scopeSelected = false
     @Volatile private var requestedDashboardPath: String? = null
     @Volatile var haConfig: JSONObject = JSONObject()
         private set
@@ -423,43 +400,8 @@ class HaDashboardClient(
      * dashboard): then the subscription is replaced. Not additive, anything but exactly [entityIds] is replaced (one
      * view's scope). A wish to follow every entity, or to stop, always replaces.
      */
-    fun followEntities(entityIds: Set<String>, first: Set<String> = emptySet(), additive: Boolean = false) {
-        // HA validates every id of a subscribe_entities (`cv.entity_ids`): one malformed id anywhere on the dashboard
-        // would fail the whole command, the view on screen's entities with it. Only valid ones go on the wire; a list
-        // of nothing but invalid ids follows nothing, never every entity.
-        val (valid, invalid) = entityIds.partition(::isValidEntityId)
-        synchronized(entitySubLock) {
-            activeEntityFilter = valid.toCollection(LinkedHashSet())
-            priorityEntities = first.filterTo(LinkedHashSet(), ::isValidEntityId)
-            invalidEntities = invalid.toSet()
-            scopeSelected = true
-            if (!transport.hasSocket) return
-            val live = entitySubs?.takeIf { it.gen == transport.generation }
-            if (live == null) return replaceEntitySubs()
-            val cover = live.cover
-            markInvalidMissing(entityOwner)
-            if (followsNothing()) return replaceEntitySubs()
-            val entityIds = activeEntityFilter
-            when {
-                // Every entity is followed already.
-                cover.isEmpty() && entityIds.isEmpty() -> Unit
-                // From every entity to some, or the other way: one new subscription.
-                cover.isEmpty() || entityIds.isEmpty() -> replaceEntitySubs()
-                !additive -> if (cover != entityIds) replaceEntitySubs()
-                else -> {
-                    val added = entityIds.filterTo(LinkedHashSet()) { it !in cover }
-                    val stale = cover.count { it !in entityIds }
-                    when {
-                        stale > cover.size - stale -> replaceEntitySubs()
-                        added.isNotEmpty() -> {
-                            val id = subscribeEntityPart(added, entityOwner, live.gen)
-                            entitySubs = if (id > 0) EntitySubs(live.gen, live.ids + id, cover + added) else null
-                        }
-                    }
-                }
-            }
-        }
-    }
+    fun followEntities(entityIds: Set<String>, first: Set<String> = emptySet(), additive: Boolean = false) =
+        entities.followEntities(entityIds, first, additive)
 
     /**
      * Follows [entityIds] as [followEntities] does (additive, [first] first), only while nothing has picked what this
@@ -468,11 +410,8 @@ class HaDashboardClient(
      * for them (VitroView.holdFirstBuildForStatesMs); the page's own call for that view, later, finds them followed and
      * sends nothing. Returns whether it followed them.
      */
-    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean = synchronized(entitySubLock) {
-        if (scopeSelected) return false
-        followEntities(entityIds, first, additive = true)
-        true
-    }
+    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean =
+        entities.followEntitiesIfUnscoped(entityIds, first)
 
     /**
      * False while the page shows a fallback (non-dashboard) page: no dashboard is fetched on a reconnect or a
@@ -1038,12 +977,13 @@ class HaDashboardClient(
     /**
      * Connection [gen] just ended ([HaWsTransport.Events.onGenerationEnded]: on the reader thread, the generation
      * bumped, before the requests it left waiting fail): its entity subscriptions go, under [registryLock] as when this
-     * was one step with the bump. An entity subscription's failure callback, which runs after, finds none, as before.
-     * Ignored for any generation but the one that just ended (only the reader calls it, so it always is).
+     * was one step with the bump ([HaEntitySync.connectionLost]). An entity subscription's failure callback, which runs
+     * after, finds none, as before. Ignored for any generation but the one that just ended (only the reader calls it, so
+     * it always is).
      */
     private fun generationEnded(gen: Int) {
         if (gen != transport.generation - 1) return
-        synchronized(registryLock) { entitySubs = null }
+        synchronized(registryLock) { entities.connectionLost() }
     }
 
     /**
@@ -1189,7 +1129,7 @@ class HaDashboardClient(
         }
     }
 
-    private fun displayIds(): Collection<String> = activeEntityFilter.ifEmpty { store.all().keys }
+    private fun displayIds(): Collection<String> = entities.displayIds()
 
     private fun onAuthenticated() {
         // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
@@ -1265,7 +1205,7 @@ class HaDashboardClient(
             refetchDashboard()
         }
         // 5. The entity subscription, once a view has picked its entities (on a reconnect, the last view's).
-        if (scopeSelected) resubscribeEntities()
+        entities.connectionAuthenticated()
         // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
         transport.request(JSONObject().put("type", "auth/current_user")) { res ->
             // A dropped connection asks again on the reconnect.
@@ -1346,82 +1286,6 @@ class HaDashboardClient(
             }
         }
         listener.onUserTheme(name?.trim()?.takeIf { it.isNotEmpty() }, dark)
-    }
-
-    /** True when the page follows only ids HA can't accept: nothing to subscribe. */
-    private fun followsNothing() = activeEntityFilter.isEmpty() && invalidEntities.isNotEmpty()
-
-    /** The invalid ids the page follows: HA will never have them, so they're missing now (under [entitySubLock]). */
-    private fun markInvalidMissing(owner: Any?) {
-        val invalid = invalidEntities
-        if (invalid.isNotEmpty()) store.markSnapshot(invalid, owner)
-    }
-
-    /** A new connection: everything the page follows, asked for again ([replaceEntitySubs]). */
-    private fun resubscribeEntities() = synchronized(entitySubLock) { replaceEntitySubs() }
-
-    /**
-     * Replaces the entity subscriptions with new ones for [activeEntityFilter]: the view's own entities
-     * ([priorityEntities]) first when they are fewer than the whole, then the rest. Under [entitySubLock].
-     */
-    private fun replaceEntitySubs() {
-        val gen = transport.generation
-        entitySubs?.takeIf { it.gen == gen }?.ids?.forEach { transport.unsubscribe(it) }
-        entitySubs = null
-        val filter = activeEntityFilter
-        // These subscriptions own the store's entity writes from now on; a retired one's events (one the reader
-        // already picked up when it was replaced) are dropped, even before subscribe() returns. Switched without the
-        // write lock: this runs on the UI thread when the view changes, and the reader can hold that lock for the
-        // whole first snapshot (hundreds of ms on a panel). An old event mid-commit finishes its write, and its
-        // snapshot mark, keyed to its owner, no longer lands.
-        val owner = Any()
-        entityOwner = owner
-        store.resetSnapshot(owner)
-        markInvalidMissing(owner)
-        // Only invalid ids: nothing to ask HA for (an empty filter would ask for every entity).
-        if (followsNothing()) return
-        val head = if (filter.isEmpty()) emptySet() else priorityEntities.filterTo(LinkedHashSet()) { it in filter }
-        val parts = if (head.isEmpty() || head.size == filter.size) listOf(filter) else listOf(head, filter.filterTo(LinkedHashSet()) { it !in head })
-        val ids = ArrayList<Int>(parts.size)
-        for (part in parts) {
-            val id = subscribeEntityPart(part, owner, gen)
-            // Not sent: the connection is going, and the next one asks for everything again.
-            if (id <= 0) return
-            ids += id
-        }
-        entitySubs = EntitySubs(gen, ids, filter)
-    }
-
-    /**
-     * One `subscribe_entities` for [filter] (empty: every entity), writing to the store while [owner] owns it. Its
-     * first event is its snapshot: an entity of [filter] missing from it is gone (deleted while the panel was offline)
-     * and leaves the store. Later events are diffs. The wire id, or -1 when it wasn't sent.
-     */
-    private fun subscribeEntityPart(filter: Set<String>, owner: Any?, gen: Int): Int {
-        val msg = JSONObject().put("type", "subscribe_entities")
-        if (filter.isNotEmpty()) msg.put("entity_ids", JSONArray(filter.toList()))
-        val first = AtomicBoolean(true)
-        // Refused by HA: its ids are no longer counted as followed, so the next followEntities asks for them again.
-        val onError: (JSONObject?) -> Unit = { _ ->
-            synchronized(entitySubLock) {
-                val live = entitySubs
-                if (live != null && live.gen == gen && live.cover.isNotEmpty() && filter.isNotEmpty()) {
-                    val left = live.cover - filter
-                    // Nothing left followed: the next followEntities subscribes anew (an empty cover reads as every entity).
-                    entitySubs = if (left.isEmpty()) null else EntitySubs(live.gen, live.ids, left)
-                }
-            }
-        }
-        return transport.subscribeWithId(msg, onError = onError) { _, ev -> synchronized(storeWriteLock) {
-            // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
-            if (closed.get() || entityOwner !== owner) return@subscribeWithId
-            val isFirst = first.getAndSet(false)
-            store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
-            if (isFirst) {
-                store.markSnapshot(filter, owner)
-                loadDisplayFor(filter.ifEmpty { store.all().keys })
-            }
-        } }
     }
 
     /**
