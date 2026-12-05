@@ -48,6 +48,10 @@
     "zipBudget": 9000000
   },
   "abis": ["armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": false }
+  ],
   "specs": [
     {
       "label": "SoC",

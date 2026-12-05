@@ -483,11 +483,13 @@ exactly, where a web page's lines are tied through `Date.now()` to within a few 
 
 **Records.** `device.json` and the report's `frame.device` carry `engine` (`web` or `vitro`), and report.md says
 "measured on Vitro". A Vitro report's summary carries `engine: "vitro"`, so a Vitro result is never shown as the
-frame's web result. A web summary has no `engine` and stays as it was. `summary.py` and `regrade.py` refuse to write a summary of
-another engine as a frame's published `clarity.json`, which the site shows as the frame's grade; written under any
-other name, it keeps its `engine`. The site shows no grade for a frame whose summary is another engine's
-(`frameGradeSummary`): publishing a Vitro grade is the maintainer's call. Vitro's restart reports engine ready at
-Vitro's start (`Starting Vitro` in logcat; `engine_uri` `vitro`), as detail.
+frame's web result. A web summary has no `engine` and stays as it was. A frame's Vitro result is published in its own
+folder, `frames/<id>/clarity/vitro/` ([Published results](#published-results)): `summary.py` and `regrade.py` write a
+summary's `clarity.json` only into its own engine's folder, never into `web/` or the top-level `clarity.json` (the web
+engine's copy, which the site shows as the frame's grade); written under any other name, it keeps its `engine`. The
+site shows no grade for a frame whose summary is another engine's (`frameGradeSummary`), and a Vitro grade stays off
+glassworks.dev while the frame's `frame.json` says `published: false` for Vitro (until a release ships Vitro, #799).
+Vitro's restart reports engine ready at Vitro's start (`Starting Vitro` in logcat; `engine_uri` `vitro`), as detail.
 
 ## Why a view opens slowly
 
@@ -2339,37 +2341,62 @@ aren't comparable with v1's.
 
 ### Published results
 
-A frame's published result lives in its folder, `frames/<id>/clarity/`, generated from the run's
-files and never edited by hand:
+A frame's published results live in its folder, `frames/<id>/clarity/`, one folder per engine (the maintainer,
+2026-12-04: Clarity per engine), generated from the run's files and never edited by hand:
+
+| Folder | What |
+|---|---|
+| `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
+| `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ |
+
+Each engine's folder holds:
 
 | File | What |
 |---|---|
 | `report.md` | The report, as report.md is for any run (the site links to it on GitHub) |
 | `report.json` | The full report (`glassworks.perf/4`) |
-| `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL |
+| `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
+
+The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
+one is the default, which is in Labs, and whether glassworks.dev may show its grade yet. Vitro's says `published: false`
+until a release ships Vitro to panels (#799, 1.1), so a Vitro result can be committed before the site shows it.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
 published folder, else summary.json). From the raw files when the folder has them, else from the
-report.json alone; touches no device. `--dry-run` only says what the grade would be.
+report.json alone; touches no device. `--dry-run` only says what the grade would be. Give it each published folder:
+`frames/<id>/clarity/web`, `frames/<id>/clarity/vitro` and the top-level copy.
 
 ```sh
-python3 tools/perf/report.py <run-dir> --keep-apk --out frames/<id>/clarity --app-version <label>
-python3 tools/perf/summary.py frames/<id>/clarity/report.json frames/<id>/clarity/clarity.json \
-    --report-url https://github.com/GlassworksHQ/glassworks/blob/main/frames/<id>/clarity/report.md
+# <engine> is web or vitro, as the run's device.json says
+python3 tools/perf/report.py <run-dir> --keep-apk --out frames/<id>/clarity/<engine> --app-version <label>
+python3 tools/perf/summary.py frames/<id>/clarity/<engine>/report.json frames/<id>/clarity \
+    --report-url https://github.com/GlassworksHQ/glassworks/blob/main/frames/<id>/clarity/<engine>/report.md
+# the web engine's result only: its report URL is the top-level copy's, and the copy follows it
+#   (--report-url …/frames/<id>/clarity/report.md above, then:)
+cp frames/<id>/clarity/web/{clarity.json,report.json,report.md} frames/<id>/clarity/
 ```
 
-`--out` leaves the run directory as it was. `--app-version` shows a label in place of the version
+Given the frame's `clarity` folder, `summary.py` writes the summary into the engine's folder (`<engine>/clarity.json`),
+and it refuses to write one engine's summary as another's. `--out` leaves the run directory as it was. `--app-version` shows a label in place of the version
 the device reported (report.md, report.json, the summary's `app_version` and the APK sizes' names),
 for an app before its first release; nothing in the grade reads it. Before committing, check the
 files for anything device-unique (serial, MACs, addresses other than RFC 5737, HA URLs, tokens):
-the report and summary are built to carry none, but a run directory's other files do. The S1's is
-[frames/aqara-s1-plus/clarity/](../frames/aqara-s1-plus/clarity/report.md).
+the report and summary are built to carry none, but a run directory's other files do. The S1's are
+[frames/aqara-s1-plus/clarity/web/](../frames/aqara-s1-plus/clarity/web/report.md) and
+[frames/aqara-s1-plus/clarity/vitro/](../frames/aqara-s1-plus/clarity/vitro/report.md).
 
-`test_summary.py` checks every `frames/*/clarity/clarity.json` against the command above: it runs
-`summary.py` on the `report.json` beside it, with the committed `report` URL, and fails if the output
-differs by a byte. A hand edit, or a `report.json` changed without regenerating the summary, fails
-CI (#115).
+`test_summary.py` checks every `frames/*/clarity/clarity.json` and `frames/*/clarity/<engine>/clarity.json` against
+the command above: it runs `summary.py` on the `report.json` beside it, with the committed `report` URL, and fails if
+the output differs by a byte. A hand edit, or a `report.json` changed without regenerating the summary, fails
+CI (#115). It also checks that each engine's folder holds that engine's result, for an engine the frame's `frame.json`
+lists, and that the top-level copy is `web/`'s.
+
+**A newer run of the same Clarity version** (the same `clarity`, `protocol_version` and rubric) can replace the
+published one: the grade means the same thing, so the newer measurement of the app panels run is the one to show
+(the maintainer still decides when). The S1's web result was replaced so on 2026-12-05, with its 2026-12-03 run of the app 1.0.0 (the same D), measured the day
+before its Vitro result, which it is compared with.
 
 **A published result of an earlier Clarity version stays as it was published** until the frame's
 next run replaces it, and the maintainer decides when that is. The site grades it with the current
@@ -2500,14 +2527,33 @@ Frame statistics are defined once, in `tools/perf/page/stats.js` and `tools/perf
 
 ## Example: Aqara S1 Plus
 
+**Clarity v1, web engine: D** (s1-web, the S1 app 1.0.0 built at 46587b0, measured 2026-12-03 UTC with Clarity at
+46587b0, 3 of 3 runs, camera video over the LAN (`lan-udp`), not provisional; protocol 1, rubric 2):
+"a good wall panel for light dashboards. Held back by typical dashboards without a camera: the main thread is blocked
+for 2.9 s after the view is drawn." Heavy takes 1.9 s to show a change and doesn't open a thermostat's or a sensor's
+more-info dialog within 20 s; a restart takes 15.2 s. The run came before Clarity compiled the app first (#1467), so its
+report has no compile line, as the earlier one's didn't. It replaced s1v3c (below) as the published web result: the
+same Clarity version, protocol and rubric, and the same letter, on the released app. The report is
+[frames/aqara-s1-plus/clarity/web/report.md](../frames/aqara-s1-plus/clarity/web/report.md), and its summary
+[clarity.json](../frames/aqara-s1-plus/clarity/web/clarity.json) (the top-level folder holds the same files).
+
+**Clarity v1, Vitro: A+** (s1-budget16 run B, the S1 app 1.0.1 test build at f4d4c16, measured 2026-12-04 UTC,
+compiled first by Clarity (speed-profile, its baseline profile written by profman), 3 of 3 runs, `lan-udp`, not
+provisional): "premium. Every task holds 60 fps on large dashboards." Every page is premium: taps within 56 ms, views
+drawn within 278 ms, heavy blocking 233 ms after it (needs improvement, which premium accepts), 95% of live changes
+on screen within 62 ms, more-info dialogs settled within 324 ms (medians of runs), every camera over WebRTC. A restart takes 2.6 s. The report
+is [frames/aqara-s1-plus/clarity/vitro/report.md](../frames/aqara-s1-plus/clarity/vitro/report.md); glassworks.dev
+doesn't show it until a release ships Vitro (#799).
+
+History:
+
 **Clarity v1: D** (s1v3c, measured 2026-11-17 UTC with the earlier v3's protocol 3, 3 of 3 runs, not
 provisional; graded again under v1 on 2026-11-19 with `tools/perf/regrade.py frames/aqara-s1-plus/clarity`):
 "a good wall panel for light dashboards. Held back by typical dashboards without a camera: the main
 thread is blocked for 2.7 s after the view is drawn." Under v1's live-update bar typical with and
 without its camera went from fluid to good on live updates; heavy stays slow (1.5 s to show a change).
-The letter didn't move: blocking holds it. The published report is
-[frames/aqara-s1-plus/clarity/report.md](../frames/aqara-s1-plus/clarity/report.md), and its summary
-[clarity.json](../frames/aqara-s1-plus/clarity/clarity.json).
+The letter didn't move: blocking holds it. It was the published result until 2026-12-05, when s1-web (above)
+replaced it; its report and summary are in the git history of `frames/aqara-s1-plus/clarity/`.
 
 History, under the earlier versions:
 
