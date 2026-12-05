@@ -210,6 +210,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Climate | A circular thermostat dial with mode buttons, and two thumbs for a heat/cool range |
 | Cover | A top-down position slider |
 | Fan, lock, media player, siren, script and scene | Their controls as in Home Assistant's dialog. A siren's tones, volume and duration, and a script that asks for fields, open Home Assistant's own dialog |
+| Automation | Its on/off switch, when it last ran ("Never" if it hasn't), and Run actions, which skips its conditions |
 | Timer | The time left counting down (a red pulse when it finishes), Home Assistant's hours, minutes and seconds field, Start, Pause, Set, Cancel and Finish as its state allows, and the presets from its settings. Editing the presets opens Home Assistant's own dialog |
 | Vacuum | Its status and battery, Home Assistant's robot posed for its state, the commands it supports and the fan speed. Cleaning by area opens Home Assistant's own dialog |
 | Update | The installed and latest versions, the release notes, the progress while it installs, and Skip, Clear skipped and Update. An update with the backup option, a Supervisor update and one that installs itself open Home Assistant's own dialog |
@@ -225,7 +226,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 
 Some details only Home Assistant's frontend has. Tapping an Activity entry, or an entry of a logbook card, opens Home Assistant's own More-Info dialog for that entity, where the entry's detail is one tap away. Closing it brings back the dashboard.
 
-An entity whose dialog Vitro doesn't draw as Home Assistant does opens Home Assistant's own dialog over the same view, in its frontend: weather, person, valve, water heater, automation, humidifier, text and the other domains with a dialog of their own, a group with members, and an entity with a custom More-Info element. Closing it, or Back, returns to the native view where it was.
+An entity whose dialog Vitro doesn't draw as Home Assistant does opens Home Assistant's own dialog over the same view, in its frontend: weather, person, valve, water heater, humidifier, text and the other domains with a dialog of their own, a group with members, and an entity with a custom More-Info element. Closing it, or Back, returns to the native view where it was.
 
 Tiles can also carry six of the features Home Assistant adds under the card: `light-brightness`, `toggle`, `cover-open-close`, `fan-speed`, `select-options` and `numeric-input`. A tile with any other feature opens its view in Home Assistant's frontend.
 
