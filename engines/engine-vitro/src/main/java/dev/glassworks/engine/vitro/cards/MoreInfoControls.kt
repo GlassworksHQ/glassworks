@@ -123,7 +123,9 @@ internal fun dialogSurface(theme: ResolvedTheme): Int =
         ?: theme.cardBackgroundColor
 
 /**
- * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 80 px; as a
+ * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
+ * top and 8 below: `haStyleDialogFixedTop`'s `--ha-dialog-max-height`, `100svh - --dialog-surface-margin-top -
+ * --ha-space-2`, not ha-dialog's default 80 px); as a
  * bottom sheet as tall as the window less 48 px (`--ha-bottom-sheet-height`), whatever its content. [handle] is the
  * sheet's handle, drawn over the header at the top centre.
  */
@@ -136,8 +138,8 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        // Dialog: the window less 80 px; its 40 px top margin is already out of what the parent offers.
-        val spec = if (wide) MeasureSpec.makeMeasureSpec((offered - Math.round(40f * dp)).coerceAtLeast(0), MeasureSpec.AT_MOST)
+        // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
+        val spec = if (wide) MeasureSpec.makeMeasureSpec((offered - Math.round(8f * dp)).coerceAtLeast(0), MeasureSpec.AT_MOST)
         else MeasureSpec.makeMeasureSpec((offered - Math.round(48f * dp)).coerceAtLeast(0), MeasureSpec.EXACTLY)
         super.onMeasure(widthMeasureSpec, spec)
     }

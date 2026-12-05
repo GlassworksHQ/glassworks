@@ -29,6 +29,9 @@ export const RECORDED_TYPES = new Set([
   'camera/capabilities',
   // An update's release notes (`more-info-update`): Vitro's sheet draws the same Markdown.
   'update/release_notes',
+  // The More Info dialog's entity registry entry: a cover's favorite positions are its options. Recorded only from the
+  // fake HA and only for a More Info case (keepCall): a real HA's entry carries its unique ids.
+  'config/entity_registry/get',
 ]);
 
 /**
@@ -97,7 +100,9 @@ const ONE_SHOT = new Set(['history/history_during_period', 'recorder/statistics_
  * every other recorded call always.
  */
 export function keepCall(call, fake, config, moreInfo) {
-  if (call?.request?.type !== 'config/auth/list') return true;
+  const type = call?.request?.type;
+  if (type === 'config/entity_registry/get') return Boolean(fake) && Boolean(moreInfo);
+  if (type !== 'config/auth/list') return true;
   return Boolean(fake) && (Boolean(moreInfo) || JSON.stringify(config ?? null).includes('"logbook"'));
 }
 

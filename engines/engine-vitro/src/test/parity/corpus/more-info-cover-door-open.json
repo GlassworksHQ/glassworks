@@ -1,0 +1,45 @@
+{
+ "title": "HA 2026.12: More Info of a door that opens and closes: the plain panel drawn open from its state, the door icons on Open and Close",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.shed_door"
+ },
+ "more_info": "cover.shed_door",
+ "expect": {
+  "cover.shed_door": "open"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.shed_door": {
+    "state": "open",
+    "last_changed": -1800,
+    "attributes": {
+     "device_class": "door",
+     "supported_features": 3,
+     "friendly_name": "Shed Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.shed_door",
+    "pl": "zha",
+    "di": "dev-shed-door",
+    "en": "Door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-shed-door",
+    "name": "Shed"
+   }
+  ]
+ }
+}

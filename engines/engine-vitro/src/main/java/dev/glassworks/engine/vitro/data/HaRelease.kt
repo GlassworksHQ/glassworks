@@ -64,7 +64,7 @@ enum class HaChange(val year: Int, val month: Int) {
     /** `--state-cover-active-color` is blue; before, purple. */
     COVER_ACTIVE_COLOR(2026, 12),
 
-    /** A cover's More Info is HA's redesigned dialog: it opens in HA's frontend, not the sheet. */
+    /** A cover's More Info is HA's redesigned dialog: the sheet draws it ([MoreInfoCoverView]), and the older one before. */
     COVER_MORE_INFO(2026, 12),
 
     /** A custom theme that sets `primary-color` and no palette gets its own primary palette. */
