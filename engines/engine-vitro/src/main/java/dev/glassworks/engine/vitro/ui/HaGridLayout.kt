@@ -30,14 +30,27 @@ import kotlin.math.roundToInt
  * (`align-self: stretch`, a grid section's cards); without it it keeps its own (the sections themselves). GONE
  * children take no space, so hidden cards and sections leave no gap. [maxContentWidth] caps the content box, which is
  * then centered, like the view's `max-width` with `margin: 0 auto`.
+ *
+ * A child that asked for no layout since it was last measured, at the same width, isn't measured again: a card placed
+ * in a grid section (a chunk of a sliced build, [BuildScheduler]) or one that changed lays out only itself, and the
+ * cards it pushes down only move. A grid section ([cullsChildren]) draws only the cards near the viewport ([ViewportCull]).
  */
-class HaGridLayout(
+internal class HaGridLayout(
     context: Context,
     columns: Int,
     private val colGap: Int,
     private val rowGap: Int,
     private val stretch: Boolean,
-) : ViewGroup(context) {
+) : ViewGroup(context), CullableContainer {
+    /** The view's culling ([ViewportCull]), once it found this grid; null: every child drawn. */
+    override var cull: ViewportCull? = null
+
+    /**
+     * A grid section's cards are culled one by one ([ViewportCull]). The sections grid round them isn't: a section is
+     * most of a screen tall, and the culling looks for the grid sections inside it.
+     */
+    override var cullsChildren: Boolean = false
+
     var maxContentWidth: Int = Int.MAX_VALUE
         set(value) {
             if (field != value) {
@@ -80,6 +93,10 @@ class HaGridLayout(
      */
     class LayoutParams(val span: Int, val fixedHeight: Int? = null, val rowSpan: Int = 1, val full: Boolean = false) :
         ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT) {
+        /** The width spec the child last measured at without a height, and the height it took then (-1: none yet). */
+        internal var naturalWidthSpec = 0
+        internal var naturalHeight = -1
+
         /**
          * The cell's width as GeckoView lays it out (CSS px, NaN until measured): the grid's tracks in whole app units
          * (1/60 CSS px), so a 3-column section's full-width card is 497.8 px, not 498 (36 tracks of 6.05). The child is
@@ -129,6 +146,7 @@ class HaGridLayout(
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         if (child in failedChildren) return false
+        if (cull?.skips(child) == true) return false
         val saved = canvas.saveCount
         return try {
             super.drawChild(canvas, child, drawingTime)
@@ -142,6 +160,12 @@ class HaGridLayout(
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
         failedChildren.remove(child)
+    }
+
+    // A card placed in its slot (a chunk of a sliced build) may not change the grid's size: the culling looks again.
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        cull?.onLayout()
     }
 
     private fun span(child: View): Int {
@@ -197,9 +221,21 @@ class HaGridLayout(
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
-            (child.layoutParams as? LayoutParams)?.exactWidthCss = span * trackCss + (span - 1) * gap / density
-            guard(child, "measure") { child.measure(MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY), hs) }
-            items += HaCssGrid.Item(row, spans[k].second, fixed ?: child.measuredHeight)
+            lp?.exactWidthCss = span * trackCss + (span - 1) * gap / density
+            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span), MeasureSpec.EXACTLY)
+            val height = if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && !child.isLayoutRequested) {
+                // Unchanged since it was measured at this width: its height then. A stretched child measured again
+                // without a height took it from the measure cache, and its layout measured it again for real.
+                lp.naturalHeight
+            } else {
+                guard(child, "measure") { child.measure(ws, hs) }
+                if (fixed == null && lp != null) {
+                    lp.naturalWidthSpec = ws
+                    lp.naturalHeight = child.measuredHeight
+                }
+                child.measuredHeight
+            }
+            items += HaCssGrid.Item(row, spans[k].second, fixed ?: height)
         }
         val rowCount = cells.withIndex().maxOfOrNull { (k, c) -> c.first + spans[k].second } ?: 0
         rowHeight = HaCssGrid.rows(rowCount, items, rowGap)
@@ -212,14 +248,21 @@ class HaGridLayout(
         if (stretch) {
             for (i in shown) {
                 val child = getChildAt(i)
-                if ((child.layoutParams as? LayoutParams)?.fixedHeight != null) continue
+                val lp = child.layoutParams as? LayoutParams
+                if (lp?.fixedHeight != null) continue
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
-                if (child.measuredHeight < area) {
+                // Its own height, as it last measured without one (its measured height, unless it's stretched now).
+                val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
+                val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
+                if (natural < area) {
+                    // At the area it had last time, it isn't measured again (View.measure: same specs, no layout asked).
+                    guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(area, MeasureSpec.EXACTLY)) }
+                } else if (child.measuredHeight != natural) {
+                    // Stretched before, its own height now: back to it, measured for real. Without a height, View.measure
+                    // would take its size from its measure cache and leave what's inside it at the stretched height.
                     guard(child, "measure") {
-                        child.measure(
-                            MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(area, MeasureSpec.EXACTLY),
-                        )
+                        child.forceLayout()
+                        child.measure(ws, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     }
                 }
             }
