@@ -193,7 +193,7 @@ $A --ez bluetooth_proxy_enabled true  # the Bluetooth proxy on/off (default off)
 $A --ez sendspin_enabled false        # the Music pane off/on: Sendspin and AirPlay (default on)
 $A --ez music_sendspin false          # the Music Assistant player (Sendspin) off/on inside it (default on)
 $A --ez music_airplay true            # AirPlay on/off inside it (default off; docs/airplay.md)
-$A --ez music_card true               # the Now playing card over the dashboard while music plays (default off)
+$A --ez music_card true               # show what's playing (the audio halo) while music plays (default off)
 $A --ez video_fcast true              # FCast casting on/off inside the Video pane (default off; docs/video.md)
 $A --es sendspin_server 192.0.2.10    # Sendspin server: auto (default: mDNS, else <HA host>:8927) or host[:port][/path] / ws://
 $A --ez sendspin_unpaired_access true # let a server play without pairing (guest mode; default off)

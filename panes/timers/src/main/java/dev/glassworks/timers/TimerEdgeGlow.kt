@@ -24,6 +24,7 @@ import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
+import dev.glassworks.edge.EdgeLights
 import dev.glassworks.theme.Themes
 import kotlin.math.exp
 import kotlin.math.sin
@@ -41,9 +42,14 @@ import kotlin.math.sin
  *   bottom-deepening dim vignette drawn **behind** the strips so the glow stays vivid above it.
  *
  * Yields cleanly to Spark ([yielded]): fades out in [YIELD_OUT_MS] while the voice overlay runs and fades back in over
- * [YIELD_IN_MS] afterward. Allocates no bitmaps until first shown. Main thread only.
+ * [YIELD_IN_MS] afterward. In the app it's one of the lights the shared [EdgeLights] layer hosts (11 dp, under the
+ * pills), which says when it yields; on its own (a test) it stays in [dev.glassworks.TimerOverlay]. Allocates no
+ * bitmaps until first shown. Main thread only.
  */
-class TimerEdgeGlow(context: Context) : FrameLayout(context) {
+class TimerEdgeGlow(context: Context) : FrameLayout(context), EdgeLights.Light {
+
+    override val view: View get() = this
+
 
     enum class Mode { OFF, BEAM, HOT, DONE }
 
@@ -59,7 +65,7 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         }
 
     /** True while Spark (EdgeGlowOverlay) owns the screen perimeter: this layer yields completely. */
-    var yielded: Boolean = false
+    override var yielded: Boolean = false
         set(v) {
             if (v == field) return
             field = v

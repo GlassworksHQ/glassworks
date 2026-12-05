@@ -3,32 +3,34 @@ package dev.glassworks.speaker
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.provider.Settings
-import android.view.MotionEvent
-import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.edge.EdgeLights
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
-import dev.glassworks.ui.NowPlayingCard
-import dev.glassworks.ui.PlayerLook
+import dev.glassworks.ui.halo.AudioHalo
 
 /**
- * The music pane's layer over the dashboard: the Now playing card (the core's [NowPlayingCard], the video pane's look)
- * while Sendspin or AirPlay plays and "Show what's playing" is on ([MusicCard] decides when). Touches outside the card
- * pass through, so the dashboard stays usable around it. On a frame with no touch (the Mirror) it shows no buttons.
+ * The music pane's layer over the dashboard: the audio halo (the core's [AudioHalo]) while Sendspin or AirPlay plays and
+ * "Show what's playing" is on ([MusicCard] decides when). The bottom edge glows, a peek says what plays on a start or a
+ * track change, and the tab pulls up a sheet with what's playing and Close. Touches outside the tab, and outside the
+ * open sheet, pass through to the dashboard. On a frame with no touch (the Mirror) there's no tab or sheet: the peek
+ * rises by itself.
  *
- * There's no Play/Pause: neither source can be controlled from the panel yet. The Sendspin player has no controller
- * role, and the AirPlay receiver doesn't speak DACP back to the sender.
+ * There's no Play/Pause and no previous or next: neither source can be controlled from the panel yet. The Sendspin
+ * player has no controller role, and the AirPlay receiver doesn't speak DACP back to the sender. The sheet says where to
+ * pause and skip instead.
  *
- * Under the video overlay, the timers, the notifications and the voice orb; it hides while the video pane shows
- * anything ([covered]). Main thread.
+ * At 11.5 dp, over the edge light (11 dp) and under the timers (12 dp), the notifications (14 dp) and the voice orb
+ * (16 dp); 13 dp while the sheet is open. It hides while the video pane shows anything ([covered]). Main thread.
  */
 @SuppressLint("ViewConstructor")
-class MusicOverlay(context: Context, private val hub: MusicHub) : View(context) {
+class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(context) {
     var input: Input = Input.TOUCH
+        set(v) { field = v; halo.input = v }
     /** The overlays' theme from the Appearance page: the app hands it over (the pane doesn't read the core's settings). */
     var theme: () -> Themes.Pick = { Themes.DEFAULT }
-    /** The card's setting ([SendspinPrefs.card]). */
+        set(v) { field = v; halo.theme = v }
+    /** "Show what's playing" ([SendspinPrefs.card]). */
     var enabled: () -> Boolean = { false }
     /** Fetches Music Assistant's cover from its link; the callback may come on any thread. */
     var fetch: (url: String, done: (Bitmap?) -> Unit) -> Unit = { _, done -> done(null) }
@@ -37,46 +39,80 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : View(context) 
     /** `System.nanoTime` in ms: the clock the sources' positions are on. */
     var clock: () -> Long = { System.nanoTime() / 1_000_000 }
 
-    private val card = NowPlayingCard(context)
+    /** The halo; [AudioHalo.lights] and [AudioHalo.volume] come from the app. */
+    val halo = AudioHalo(context, OWNER)
+
     private val model = MusicCard()
     private var covered = false
-    private var palette: Themes.Palette? = null
-    private var look = PlayerLook(Themes.DEFAULT.palette)
     private var cover: Bitmap? = null
     private var coverId: String? = null
     private val ticker = Runnable { refresh() }
 
     init {
         visibility = GONE
-        // Where the video overlay sits (10 dp), which hides this card while it shows anything: under the timers
-        // (12 dp), the notifications (14 dp) and the voice orb (16 dp).
-        elevation = 10 * resources.displayMetrics.density
+        clipChildren = false
+        addView(halo, LayoutParams(-1, -1))
+        layer(false)
+        halo.onRaised = ::layer
+        halo.theme = theme
+        halo.level = { model.shown?.source?.let { hub.level(it) } }
+        halo.controls = object : AudioHalo.Controls {
+            override fun close() { model.close(); refresh() }
+            override fun positionMs(): Long = model.shown?.positionAt(model.positionTime(clock())) ?: -1
+        }
     }
 
-    /** The video pane shows something (or stopped showing it): the card hides meanwhile. */
+    /** The shared edge layer the halo's light goes in. */
+    var lights: EdgeLights?
+        get() = halo.lights
+        set(v) { halo.lights = v }
+
+    /** The video pane shows something (or stopped showing it): the halo goes meanwhile. */
     fun covered(on: Boolean) {
         if (on == covered) return
         covered = on
         refresh()
     }
 
-    /** Asks the pane what plays and shows the card for it; again while something plays, as the position moves. */
+    /** Asks the pane what plays and shows the halo for it; again while something plays, as the position moves. */
     fun refresh() {
         removeCallbacks(ticker)
-        val p = theme().palette
-        if (p != palette) { palette = p; look = PlayerLook(p) }
         val n = hub.now()
         val shown = model.update(n, clock(), enabled(), covered)
         loadCover(shown?.cover)
         visibility = if (shown != null) VISIBLE else GONE
-        if (shown == null) card.clear()
-        invalidate()
-        // The position moves, Music Assistant's next track takes effect at its time, and the card leaves after a pause.
-        if (model.live) postDelayed(ticker, if (shown != null && n.durationMs > 0) TICK_MS else IDLE_TICK_MS)
+        halo.update(shown?.let(::content))
+        // Music Assistant's next track takes effect at its time, and the halo leaves a few seconds after a pause.
+        val position = shown != null && n.durationMs > 0 && (halo.isOpen || halo.peeking)
+        if (model.live) postDelayed(ticker, if (position) TICK_MS else IDLE_TICK_MS)
     }
+
+    /** Back closes the sheet. */
+    fun back(): Boolean = halo.back()
 
     fun release() {
         removeCallbacks(ticker)
+        halo.release()
+    }
+
+    private fun content(n: MusicNow): AudioHalo.Content {
+        val airplay = n.source == MusicNow.Source.AIRPLAY
+        return AudioHalo.Content(
+            key = n.key.orEmpty(),
+            title = MusicCard.title(n),
+            subtitle = MusicCard.subtitle(n),
+            cover = cover,
+            source = n.source?.label.orEmpty(),
+            icon = if (airplay) AudioHalo.Icon.PHONE else AudioHalo.Icon.SPEAKERS,
+            playing = n.playing,
+            durationMs = n.durationMs.takeIf { n.positionMs >= 0 } ?: 0,
+            controls = setOf(AudioHalo.Control.CLOSE),
+            controlledFrom = if (airplay) FROM_SENDER else n.source?.label.orEmpty(),
+        )
+    }
+
+    private fun layer(raised: Boolean) {
+        elevation = (if (raised) RAISED_DP else LAYER_DP) * resources.displayMetrics.density
     }
 
     private fun loadCover(c: Cover?) {
@@ -84,7 +120,7 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : View(context) 
         if (id == coverId) return
         coverId = id
         cover = null
-        val done: (Bitmap?) -> Unit = { bmp -> post { if (coverId == id) { cover = bmp; invalidate() } } }
+        val done: (Bitmap?) -> Unit = { bmp -> post { if (coverId == id) { cover = bmp; model.shown?.let { halo.update(content(it)) } } } }
         when (c) {
             is Cover.Link -> fetch(c.url, done)
             is Cover.Image -> decode(c.bytes, done)
@@ -92,37 +128,16 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : View(context) 
         }
     }
 
-    override fun onDraw(c: Canvas) {
-        val n = model.shown ?: return
-        card.touch = input == Input.TOUCH
-        card.animate = runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f) > 0f
-        card.draw(c, width.toFloat(), height.toFloat(), look, NowPlayingCard.Content(
-            title = MusicCard.title(n),
-            subtitle = MusicCard.subtitle(n),
-            cover = cover,
-            progress = MusicCard.progress(n, model.positionTime(clock())),
-        ))
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (model.shown == null) return false
-        // The card takes only its own touches: the dashboard stays usable around it.
-        if (e.actionMasked == MotionEvent.ACTION_DOWN && !card.contains(e.x, e.y)) return false
-        if (input != Input.TOUCH) return false
-        if (e.actionMasked == MotionEvent.ACTION_UP && card.hit(e.x, e.y) == NowPlayingCard.Part.CLOSE) {
-            model.close()
-            refresh()
-        }
-        return true
-    }
-
     companion object {
-        /** While the card shows a position: the line moves. */
+        const val OWNER = "music"
+        /** Over the edge light, under the timers; over the timers while the sheet is open (edge-light rules, rule 4). */
+        const val LAYER_DP = 11.5f
+        const val RAISED_DP = 13f
+        /** While the sheet or the peek shows a position: the timeline moves. */
         const val TICK_MS = 500L
-        /** Otherwise, while something plays: a closed card's next track, or the card's leaving after a pause. */
+        /** Otherwise, while something plays: the next track, or the halo's leaving after a pause. */
         const val IDLE_TICK_MS = 1_000L
+        /** Where AirPlay is paused and skipped: the sender's name isn't known here. */
+        const val FROM_SENDER = "the device that's playing"
     }
 }

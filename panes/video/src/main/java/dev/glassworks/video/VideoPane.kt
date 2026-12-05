@@ -28,7 +28,7 @@ interface VideoScreen {
 
 /**
  * The video pane: Home Assistant calls `esphome.<panel>_play_media` with a link, and the panel plays it full screen
- * (the overlay reads [hub]). A link with no picture plays as the Now playing card instead.
+ * (the overlay reads [hub]). A link with no picture plays as the audio halo instead.
  *
  * - Its entities stay while it is off, so the action answers "Video is off on this panel" instead of disappearing.
  * - It holds the speaker while it plays ([PanelEvent.SpeakerClaimed], as [OWNER]), so the Music pane goes quiet until

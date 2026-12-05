@@ -13,14 +13,16 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ### Added
 - **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
-  (or its new switch in Home Assistant), and a small Now playing card shows in the corner while Music Assistant or
-  AirPlay plays: the title, artist and album, the cover, and how far along the track is. The dashboard stays usable
-  around it, Close hides it until the next track, and it leaves a few seconds after the music stops. It's off by
-  default, so music playing through the whole house doesn't cover your dashboard unless you ask.
+  (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
+  Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
+  title, the artist and the cover; drag the tab in the middle of the glow up to see the track, its progress and the
+  panel's volume. The dashboard stays usable everywhere else, Close hides it until the next track, and it leaves a few
+  seconds after the music stops. It's off by default, so music playing through the whole house doesn't change your
+  dashboard unless you ask.
 - **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
   **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
-  full screen with touch controls in the colors of your theme, and a link with no picture plays in a small Now
-  playing card in the corner. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
+  full screen with touch controls in the colors of your theme, and a link with no picture plays as a soft glow
+  along the bottom edge that you can pull up for its controls. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
   default and in alpha; see the [Video guide](../../docs/video.md).
 - **Phones can cast videos and music to the panel.** Turn on **FCast** under **Settings → Panes → Video**, or with the
   new **FCast** switch in Home Assistant (enable the entity first), and Grayjay and FCast's sender apps list the panel.

@@ -9,7 +9,7 @@ import dev.glassworks.theme.Themes
 
 /**
  * The glass the players over the dashboard are made of, in a theme: the video pane's dock, chips and popovers, and the
- * Now playing card both the video and music panes show ([NowPlayingCard]). Everything comes from the theme picked on
+ * audio halo's tab, peek and sheet both the video and music panes show ([dev.glassworks.ui.halo.AudioHalo]). Everything comes from the theme picked on
  * the Appearance page, so Home Assistant's theme and Custom work too. Status colors stay status: nothing here is
  * green, amber or rose.
  */

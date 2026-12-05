@@ -13,6 +13,7 @@ import dev.glassworks.Glassworks
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.edge.EdgeLights
 import dev.glassworks.ui.Artwork
 
 /**
@@ -27,6 +28,7 @@ object VideoWiring {
         val ctx = host.paneContext
         val main = Handler(Looper.getMainLooper())
         val engine = ExoVideoEngine(ctx.context, "Glassworks/${ctx.build.versionName}")
+        hub.level = engine.loudness::take
         val screen = glassworks.screen
         return VideoPane(
             ctx, hub, engine,
@@ -52,9 +54,13 @@ object VideoWiring {
 
     /**
      * The player over the dashboard. Put it under the notifications and the voice orb: a doorbell still shows.
-     * [onShown] hears whether it shows anything (main thread): the music pane's card stays hidden meanwhile.
+     * [onShown] hears whether it shows anything (main thread): the music pane's halo stays hidden meanwhile. [lights] is
+     * the shared edge layer the audio halo's light goes in.
      */
-    fun overlay(glassworks: Glassworks, host: OverlayHost, hub: VideoHub, file: SharedPreferences, onShown: (Boolean) -> Unit = {}): PaneOverlay {
+    fun overlay(
+        glassworks: Glassworks, host: OverlayHost, hub: VideoHub, file: SharedPreferences,
+        lights: EdgeLights? = null, onShown: (Boolean) -> Unit = {},
+    ): PaneOverlay {
         val activity: Activity = host.activity
         val prefs = VideoPrefs(file)
         val master = glassworks.volume(activity)
@@ -70,6 +76,7 @@ object VideoWiring {
             artwork = Artwork::fetch
             attachSurface = hub::surface
             detachSurface = hub::detachSurface
+            this.lights = lights
         }
         val listener: (VideoState) -> Unit = { s -> host.post { view.update(s); onShown(s.phase.shown) } }
         hub.addListener(listener)

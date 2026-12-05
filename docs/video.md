@@ -1,6 +1,6 @@
 # Video
 
-The Video pane plays a video or audio link on your panel when Home Assistant sends one. A video plays full screen, with touch controls in one glass dock at the bottom. A link with no picture, such as a podcast or a radio stream, plays in a small Now playing card in the corner, so your dashboard stays usable around it. The player takes its colors from the theme you picked on the Appearance page.
+The Video pane plays a video or audio link on your panel when Home Assistant sends one. A video plays full screen, with touch controls in one glass dock at the bottom. A link with no picture, such as a podcast or a radio stream, plays as a soft glow along the bottom edge of the screen that you can pull up for controls, so your dashboard stays usable around it. The player takes its colors from the theme you picked on the Appearance page.
 
 Everything runs over the panel's native ESPHome connection, with nothing extra to install in Home Assistant.
 
@@ -62,7 +62,7 @@ Pass extra options inside `data` as a JSON string:
 | Key | Description |
 |---|---|
 | `subtitle` | A second line under the title |
-| `artwork` | A picture for the Now playing card when the link has no video, as a full link or a path on Home Assistant |
+| `artwork` | A picture for the audio halo's card and sheet when the link has no video, as a full link or a path on Home Assistant |
 | `start` | Where to start, in seconds |
 
 ```yaml
@@ -85,7 +85,19 @@ data:
 
 On a frame without a touchscreen, such as the lululemon Mirror, the title and progress show for a few seconds when something starts and stay up while it's paused. Stop it from Home Assistant.
 
-While something plays, the Music pane goes quiet, and it comes back when playback stops. Its [Now playing card](sendspin.md#now-playing-card), if you turned it on, hides meanwhile. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
+### Audio with no picture
+
+A podcast, a radio stream or any other link with no picture plays as the **audio halo**: the bottom edge of the screen glows softly in your theme's two colors while it plays, and your dashboard stays usable everywhere else.
+
+- **What's playing:** when something starts, a small card rises above the glow for a few seconds with the cover, the title and the artist. The first time, it says **Pull up for controls**.
+- **Controls:** drag the small tab in the middle of the glow up, or tap it. A sheet rises with the cover, the timeline (drag it to jump), skip back and forward 10 seconds, **Play/Pause** and the panel's volume. **Close** stops playback, as in the full-screen player.
+- **Putting it away:** drag the sheet down, tap anywhere outside it, or leave it. It goes back down 8 seconds after your last touch, or 20 seconds while paused. A tap outside only closes the sheet; it doesn't press anything on your dashboard.
+- **Paused** draws the glow in toward the middle and dims it, and the tab shows a pause mark.
+- The glow breathes slowly with how loud the audio is. With animations turned off in Android, it holds still.
+- **With other things on screen:** while the voice assistant listens, the glow steps aside and an open sheet closes. Timers keep their own spot: at the default top middle, their countdown lights the top edge and the halo keeps the bottom. Timers you moved to the bottom take the bottom edge's light while they run, and the tab moves aside so it never sits under them. When a timer finishes, the sheet closes and the tab hides until you dismiss it.
+- On the lululemon Mirror, there's no tab or sheet. What's playing rises by itself when something starts and stays up while it's paused, with a note to use Home Assistant.
+
+While something plays, the Music pane goes quiet, and it comes back when playback stops. Its [audio halo](sendspin.md#show-whats-playing), if you turned it on, hides meanwhile. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
 
 ## Cast from a phone (FCast)
 

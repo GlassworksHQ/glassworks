@@ -8,15 +8,17 @@ import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.frame.Input
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.halo.AudioHalo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The real music card layer: it shows only when asked, lets the dashboard have every touch around it, and closes. */
+/** The real music halo layer: it shows only when asked, lets the dashboard have every touch around its tab, and closes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class MusicOverlayTest {
@@ -32,11 +34,16 @@ class MusicOverlayTest {
         o.input = input
         o.enabled = { on }
         o.clock = { clock }
+        o.halo.motion = { false }
         o.refresh()
         Mockup.layout(o)
-        o.draw(Canvas(Bitmap.createBitmap(o.width, o.height, Bitmap.Config.ARGB_8888)))
+        draw(o)
         return o
     }
+
+    private fun draw(o: View) = o.draw(Canvas(Bitmap.createBitmap(o.width, o.height, Bitmap.Config.ARGB_8888)))
+
+    private fun tabY(o: View) = o.height - 12 * o.resources.displayMetrics.density
 
     private fun down(v: View, x: Float, y: Float): Boolean {
         val t = SystemClock.uptimeMillis()
@@ -54,18 +61,29 @@ class MusicOverlayTest {
         assertEquals(View.GONE, overlay().visibility)
     }
 
-    @Test fun theCardLetsTouchesOutsideItThrough() {
+    @Test fun theHaloLetsTouchesOutsideItsTabThrough() {
         val o = overlay()
         assertEquals(View.VISIBLE, o.visibility)
-        assertFalse("the dashboard takes a touch outside the card", down(o, 50f, 50f))
-        assertTrue("the card takes its own", down(o, o.width - 60f, o.height - 60f))
+        assertFalse("the dashboard takes a touch away from the tab", down(o, 50f, 50f))
+        assertFalse("and in the corner where the card was", down(o, o.width - 60f, o.height - 60f))
+        assertTrue("the tab takes its own", down(o, o.halo.tabCenterX(), tabY(o)))
+    }
+
+    @Test fun theSheetHasCloseAndNoButtonsTheSourcesCantCarryOut() {
+        val o = overlay()
+        tap(o, o.halo.tabCenterX(), tabY(o))
+        draw(o)
+        assertTrue(o.halo.isOpen)
+        assertNull("no Play/Pause: Sendspin has no controller role yet", o.halo.rect(AudioHalo.Part.PLAY))
+        assertNull(o.halo.rect(AudioHalo.Part.NEXT))
     }
 
     @Test fun closeHidesItUntilTheNextTrack() {
         val o = overlay()
-        val d = o.resources.displayMetrics.density
-        // Close: 12 dp in from the card's right edge, 24 dp from the panel's, centered on the 104 dp card.
-        tap(o, o.width - 24 * d - 12 * d - 22 * d, o.height - 24 * d - 52 * d)
+        tap(o, o.halo.tabCenterX(), tabY(o))
+        draw(o)
+        val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
+        tap(o, close.centerX(), close.centerY())
         assertEquals(View.GONE, o.visibility)
         clock += 1_000
         o.refresh()
@@ -89,9 +107,10 @@ class MusicOverlayTest {
         assertEquals(View.GONE, o.visibility)
     }
 
-    @Test fun theMirrorsCardTakesNoTouch() {
+    @Test fun theMirrorsHaloTakesNoTouchAndPeeksByItself() {
         val o = overlay(Input.NONE)
         assertEquals(View.VISIBLE, o.visibility)
-        assertFalse(down(o, o.width / 2f, o.height - 60f))
+        assertFalse(down(o, o.width / 2f, o.height - 10f))
+        assertTrue(o.halo.peeking)
     }
 }

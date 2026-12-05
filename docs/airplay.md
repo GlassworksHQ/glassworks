@@ -19,7 +19,7 @@ The panel appears in the AirPlay menu within a few seconds. The **Music** pane i
 |---|---|
 | Sound | Apple Lossless at 44.1 kHz, as AirPlay sends it, timed to the sender's clock |
 | Volume | The sender's volume slider sets the panel's AirPlay level, under the panel's master volume on the **Sound** page |
-| Now playing | The title and artist show on the Music page and in `sensor.<device>_airplay_status` (disabled by default). With **Show what's playing** on, a card on the dashboard shows them with the cover and the track's progress ([Now playing card](sendspin.md#now-playing-card)) |
+| Now playing | The title and artist show on the Music page and in `sensor.<device>_airplay_status` (disabled by default). With **Show what's playing** on, the audio halo shows them with the cover and the track's progress ([Show what's playing](sendspin.md#show-whats-playing)) |
 | Voice and announcements | AirPlay goes quiet while the assistant listens or talks, and comes back when it's done |
 | Music Assistant | The newest source has the speaker. While AirPlay plays, the panel's Sendspin player goes quiet and stays in sync with its group. If Music Assistant starts playing later, AirPlay goes quiet instead. Pausing on your phone hands the speaker back after a few seconds |
 

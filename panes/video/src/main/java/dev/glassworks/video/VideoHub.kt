@@ -21,6 +21,9 @@ class VideoHub {
         private set
     private val listeners = CopyOnWriteArrayList<(VideoState) -> Unit>()
 
+    /** How loud the item plays now, 0 to 1, or null when the engine doesn't say: the audio halo breathes with it. */
+    @Volatile var level: () -> Float? = { null }
+
     /** Where the picture goes: the overlay's surface while the activity shows it. Main thread. */
     var surface: SurfaceView? = null
         private set
