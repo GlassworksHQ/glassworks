@@ -171,7 +171,7 @@ internal class DialogShadow(private val dark: Boolean, private val dp: Float, pr
     else listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
 
     fun draw(canvas: Canvas, panel: View) {
-        if (panel.width <= 0 || (canvas.isHardwareAccelerated && android.os.Build.VERSION.SDK_INT < 28)) return
+        if (panel.width <= 0 || (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows)) return
         canvas.save()
         canvas.translate(panel.left + panel.translationX, panel.top + panel.translationY)
         canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
