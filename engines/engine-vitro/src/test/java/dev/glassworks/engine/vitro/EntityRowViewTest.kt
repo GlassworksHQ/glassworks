@@ -340,6 +340,14 @@ class EntityRowViewTest {
             Math.ceil(android.text.Layout.getDesiredWidth("27.6 Mbit/", paint).toDouble()).toInt(), speed.clipWidth)
         assertEquals("…a 44.8 px row", Math.round(2 * 22.4f * d), rows[0].height)
         assertEquals("a slash before a digit holds", 1, rows[1].drawnTexts().last().layout.lineCount)
+        // Android's own line breaker breaks there too, so the lines drawn are the ones measured: in a box with room for
+        // "27.6 Mbit/se" but not the rest, it puts "sec" whole on the second line, where a break inside the word wouldn't.
+        val text = "27.6 Mbit/sec"
+        val box = Math.ceil(android.text.Layout.getDesiredWidth(text, 0, text.length - 1, paint).toDouble()).toInt()
+        val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, box)
+            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY).setIncludePad(false).build()
+        assertEquals(2, l.lineCount)
+        assertEquals("sec", text.substring(l.getLineStart(1), l.getLineEnd(1)))
     }
 
     @Test

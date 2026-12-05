@@ -95,14 +95,20 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), ActionConfig.defaultTap(eid))
         isClickable = true
         setOnClickListener { ctx.performAction(tap, eid) }
-        bindHoldAction(holdActionFor(config.raw, eid), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        val hold = holdActionFor(config.raw, eid)
+        val doubleTap = ActionConfig.doubleTap(config.raw)
+        bindHoldAction(hold, eid)
+        bindDoubleTapAction(doubleTap, eid)
         // `ha-ripple` draws only on a press, a hover or a keyboard focus, never at rest.
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (eid != null) {
             observe(eid) { s ->
                 // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
-                if (showEntityNotFound(eid, s)) return@observe
+                if (showEntityNotFound(eid, s)) {
+                    // The warning names itself: no name of the entity that's gone stays on the card.
+                    contentDescription = null
+                    return@observe
+                }
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
                 label.line(name, NAME_PX, NAME_LINE, labelLine)
@@ -122,21 +128,25 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
             val name = config.name(null).orEmpty()
             label.line(name, NAME_PX, NAME_LINE, labelLine)
-            nameWithoutEntity(name, iconName, tap)
+            nameWithoutEntity(name, iconName, listOfNotNull(tap, hold, doubleTap))
         }
     }
 
     /**
      * TalkBack's name for a button with no entity: its `name` (HA's `aria-label`, drawn or not), else the words of the
      * icon it shows. HA's page names neither (an empty `aria-label`, an icon with no title). With no name and no icon
-     * the card draws nothing, and its tap only says there's no entity (a `toggle`, or `more-info` with no `entity` of
-     * its own, HA's toast): it's left out of TalkBack and keys, as a blank space on the page, and still takes a touch.
+     * the card draws nothing, and when its tap, hold and double tap can only say there's no entity (`toggle`, or
+     * `more-info` with no `entity` of its own: HA's toast), it's left out of TalkBack and keyboard focus, as a blank
+     * space on the page, and still takes a touch.
      */
-    private fun nameWithoutEntity(name: String, iconName: String?, tap: ActionConfig) {
+    private fun nameWithoutEntity(name: String, iconName: String?, actions: List<ActionConfig>) {
         val spoken = name.ifEmpty { VitroAccess.iconWords(iconName) }
         contentDescription = spoken.takeIf { it.isNotEmpty() && !(showName && name.isNotEmpty()) }
-        val idle = tap.action == "none" || tap.action == "toggle" || (tap.action == "more-info" && tap.entity == null)
-        importantForAccessibility = if (spoken.isEmpty() && idle) IMPORTANT_FOR_ACCESSIBILITY_NO else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        val idle = actions.all { it.action == "none" || it.action == "toggle" || (it.action == "more-info" && it.entity == null) }
+        if (spoken.isEmpty() && idle) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            isFocusable = false
+        }
     }
 
     /**

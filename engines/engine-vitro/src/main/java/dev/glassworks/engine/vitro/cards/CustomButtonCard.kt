@@ -315,10 +315,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card's `ha-card` has no name of its own: TalkBack reads the texts it shows. One that shows none (an icon
         // alone, `show_name: false`) is read by its name, as HA's own button card's `aria-label` names it, else its
         // entity's, else the words of its icon.
-        val showsText = listOf(nameShown, stateShown, label).any { !it.isNullOrEmpty() } ||
-            fields.values.any { it.visibility == VISIBLE && !it.text.isNullOrEmpty() }
+        // A text a style hides (`display: none`) shows nothing either.
+        val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrEmpty() }
         surface.contentDescription = if (showsText) null else
-            (raw.opt("name") as? String)?.takeIf { it.isNotEmpty() }?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
+            ((configState?.opt("name") as? String)?.takeIf { it.isNotEmpty() } ?: (raw.opt("name") as? String)?.takeIf { it.isNotEmpty() })
+                ?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
                 ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
         requestLayout()
