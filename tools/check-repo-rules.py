@@ -48,6 +48,7 @@ USER_DOCS = (
     'docs/blueprints.md',
     'docs/clarity.md',
     'docs/principles.md',
+    'docs/vitro.md',
 )
 
 # Existing Kotlin tests that intentionally mention specific S1 paths (either testing RepoFiles itself or fixed manifests/shims).
