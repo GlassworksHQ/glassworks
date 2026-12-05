@@ -20,13 +20,13 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VideoOverlayTest {
     private class Controls : VideoControls {
-        var closed = 0; var toggled = 0
+        var closed = 0; var toggled = 0; var retried = 0
         override fun pausePicture() {}
         override fun toggle() { toggled++ }
         override fun seekBy(deltaMs: Long) {}
         override fun seekTo(ms: Long) {}
         override fun setSpeed(speed: Float) {}
-        override fun retry() {}
+        override fun retry() { retried++ }
         override fun close() { closed++ }
         override fun positionMs() = 30_000L
         override fun bufferedMs() = 60_000L
@@ -87,6 +87,27 @@ class VideoOverlayTest {
         controls.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width / 2f, o.height / 2f, 0))
         controls.dispatchTouchEvent(MotionEvent.obtain(t, t + 200, MotionEvent.ACTION_UP, o.width - 52 * d, 48 * d, 0))
         assertEquals(0, c.closed)
+    }
+
+    @Test fun theCardRetriesAFailedLinkAndPausesWhileItLoads() {
+        val hub = VideoHub()
+        val c = Controls()
+        hub.attach(c)
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        val d = o.resources.displayMetrics.density
+        Mockup.layout(o)
+        val controls = o.getChildAt(1)
+        // The card's main button sits left of Close: 24 dp gutter, 12 dp inset, 44 dp Close, 6 dp gap, then a 56 dp button.
+        val x = o.width - (24 + 12 + 44 + 6 + 28) * d
+        val y = o.height - (24 + 52) * d
+        o.update(playing.copy(hasVideo = false, phase = Phase.ERROR, error = "x"))
+        Mockup.layout(o); draw(controls)
+        tap(controls, x, y)
+        assertEquals("Try again from the card", 1, c.retried)
+        o.update(playing.copy(hasVideo = false, generation = 2, phase = Phase.LOADING))
+        Mockup.layout(o); draw(controls)
+        tap(controls, x, y)
+        assertEquals("Pause while it loads", 1, c.toggled)
     }
 
     @Test fun theCardLetsTouchesOutsideItThrough() {

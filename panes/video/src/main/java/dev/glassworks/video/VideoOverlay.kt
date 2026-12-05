@@ -769,12 +769,18 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 VideoGlyphs.close(c, closeC, card.centerY(), dp(20f), look.glassMu, glyph)
                 hits[Hit.CLOSE] = RectF(closeC - dp(22f), card.centerY() - dp(22f), closeC + dp(22f), card.centerY() + dp(22f))
                 right -= dp(44f) + dp(6f)
-                if (s.phase != Phase.ERROR) {
-                    val pc = right - dp(28f)
-                    if (s.phase == Phase.LOADING || s.stalled) drawSmallSpinner(c, pc, card.centerY())
-                    else drawPlay(c, s, pc, card.centerY(), dp(28f), 1f)
-                    right -= dp(56f) + dp(8f)
+                val pc = right - dp(28f)
+                if (s.phase == Phase.ERROR) {
+                    // A link that failed plays again from here, as Try again does on the full-screen error.
+                    fill.color = look.glassInk; c.drawCircle(pc, card.centerY(), dp(28f), fill)
+                    VideoGlyphs.play(c, pc + dp(1f), card.centerY(), dp(24f), if (look.light) Color.WHITE else Themes.INK_DARK, glyph)
+                    hits[Hit.RETRY] = RectF(pc - dp(28f), card.centerY() - dp(28f), pc + dp(28f), card.centerY() + dp(28f))
+                } else {
+                    // Loading or buffering keeps its Pause: the spinner turns around the button instead of taking its place.
+                    drawPlay(c, s, pc, card.centerY(), dp(28f), 1f)
+                    if (s.phase == Phase.LOADING || s.stalled) drawSmallSpinner(c, pc, card.centerY(), dp(33f))
                 }
+                right -= dp(56f) + dp(8f)
             }
             // The words.
             val tl = art.right + dp(16f)
@@ -800,8 +806,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             }
         }
 
-        private fun drawSmallSpinner(c: Canvas, cx: Float, cy: Float) {
-            val ring = RectF(cx - dp(14f), cy - dp(14f), cx + dp(14f), cy + dp(14f))
+        private fun drawSmallSpinner(c: Canvas, cx: Float, cy: Float, radius: Float = dp(14f)) {
+            val ring = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
             stroke.strokeWidth = dp(3f); stroke.strokeCap = Paint.Cap.ROUND
             stroke.color = look.track; c.drawOval(ring, stroke)
             val turn = if (animate) (now() % 1600L) / 1600f * 360f else 0f
