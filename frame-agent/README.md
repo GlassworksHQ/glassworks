@@ -100,7 +100,7 @@ Every rooted frame ships a small `glassworks_frame.sh` next to the shared script
 
 See the two existing rooted frames for complete references:
 
-- [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/tools/AGENTS.md) — full radio agent (Zigbee/Thread, firewall, radio firmware flashing, Aqara egress blocking, and `adbd` key check) built on `frame-agent/`.
+- [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/README.md) — full radio agent (Zigbee/Thread, firewall, radio firmware flashing, Aqara egress blocking, and `adbd` key check) built on `frame-agent/`.
 - [Shelly Wall Display XL](../frames/shelly-wall-display-xl/README.md) — minimal non-radio agent with `/product` overlays and stock ADB hardening.
 
 ## Hybrid signatures
