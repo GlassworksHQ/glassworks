@@ -19,10 +19,12 @@ import kotlin.math.ceil
  * A Markdown block's inline text when the block doesn't wrap or stops after some lines, as GeckoView draws it:
  *
  * - **[noWrap]** (`white-space: nowrap` or `pre`): lines break only where the text does (`<br>`, a `pre` newline). A
- *   line wider than the box runs past it: the view is as wide as that line, so the card's own edge cuts it, unless
- *   the block [clips] (`overflow: hidden`), which cuts it at the box.
+ *   line wider than the box runs past it: the view is as wide as that line, so whatever clips it cuts it there (the
+ *   block's own [MdBox] with `overflow: hidden`, else the card's edge). Only text with no box of its own around it
+ *   (the root's) [clips] itself at its box.
  * - **[ellipsis]** (`text-overflow: ellipsis` on a box with `overflow: hidden`): each line that doesn't fit ends in
- *   "…", every line on its own, cut where Android's own END ellipsis cuts it (a character or two off Gecko's).
+ *   "…", every line on its own, cut where Android's own END ellipsis cuts it (a character or two off Gecko's). Where
+ *   no character fits before it, Gecko drops the marker and the line is only clipped.
  * - **[clampLines]** (`display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: N`): the text breaks
  *   into lines as usual, and when there are more than N, the Nth line's content is followed by "…" and the rest is
  *   left out. Where the line and its "…" don't fit, Android's END ellipsis cuts the line to make room, as Gecko
@@ -30,7 +32,8 @@ import kotlin.math.ceil
  *
  * Only blocks with one of these use this view, so plain Markdown text keeps its own, cheaper path. While the text fits,
  * the view shows it whole. Otherwise its layout shows the cut ([Shown], a transformation like [GeckoCutText]'s), and
- * [getText] keeps the whole text, for TalkBack and for an in-place update, which sets a new whole text.
+ * [getText] keeps the whole text, for TalkBack and for an in-place update, which sets a new whole text and is cut
+ * again at once ([recut]).
  *
  * Two edge cases are drawn more simply than the browser: a centered block with a line past the box centers its other
  * lines on that line rather than on the box, and a clamped block that doesn't clip leaves out the lines after the
@@ -76,15 +79,52 @@ internal class MdLineText(
         }
     }
 
+    /** The specs of the last measure, and of the measure the last layout pass used ([recut] measures there again). */
+    private var measuredWidthSpec = 0
+    private var measuredHeightSpec = 0
+    private var lastWidthSpec = 0
+    private var lastHeightSpec = 0
+
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         if (setting) return
+        val same = TextUtils.equals(text, whole)
         whole = text ?: ""
+        if (same) return
         madeFor = null
         widest = 0
+        recut()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        lastWidthSpec = measuredWidthSpec
+        lastHeightSpec = measuredHeightSpec
+        super.onLayout(changed, left, top, right, bottom)
+    }
+
+    /**
+     * Cuts a new text (an in-place update) at once. TextView skips the measure when a view as wide as its parent keeps
+     * its height (a clamped block always does), and would draw the new text with Android's own clamp, its last line
+     * filled to the box. So the view measures and lays itself out again at its last specs, and asks its parents for a
+     * pass only when its size changes, as [GeckoCutText] does.
+     */
+    private fun recut() {
+        if (isLayoutRequested || !isLaidOut) return
+        val w = width
+        val h = height
+        forceLayout()
+        measure(lastWidthSpec, lastHeightSpec)
+        if (measuredWidth != w || measuredHeight != h) {
+            requestLayout()
+            return
+        }
+        layout(left, top, right, bottom)
+        invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        measuredWidthSpec = widthMeasureSpec
+        measuredHeightSpec = heightMeasureSpec
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
             // A min- or max-content measure (a table column): the whole text, as its widths are the text's own.
             showWhole()
@@ -95,8 +135,8 @@ internal class MdLineText(
         val box = size - compoundPaddingLeft - compoundPaddingRight
         fit(box)
         if (widest > box) {
-            // The text is laid out as wide as its widest line, so Android never breaks it. A block that clips keeps the
-            // view to its box, which cuts the line there; otherwise the line spills past it, as far as the card lets it.
+            // The text is laid out as wide as its widest line, so Android never breaks it. Text that clips itself keeps
+            // the view to its box, which cuts the line there; otherwise the view spills past it, to whatever clips it.
             super.onMeasure(MeasureSpec.makeMeasureSpec(widest + compoundPaddingLeft + compoundPaddingRight, MeasureSpec.EXACTLY), heightMeasureSpec)
             if (clips) setMeasuredDimension(size, measuredHeight)
         } else {
@@ -191,7 +231,8 @@ internal class MdLineText(
             cutStart = s
             cutEnd = e
         }
-        if (cutStart < 0 || cutEnd <= cutStart) return false
+        // Not one character before the "…": Gecko drops the marker, and the line is only clipped.
+        if (cutStart <= 0 || cutEnd <= cutStart) return false
         sb.replace(start + cutStart, start + cutEnd, ELLIPSIS)
         // The line boxes' inline runs count characters: those after the cut move back with the text.
         for (span in sb.getSpans(0, sb.length, CssLineBoxSpan::class.java)) {

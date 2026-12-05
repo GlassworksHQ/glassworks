@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdBox
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.MdHtml
 import dev.glassworks.engine.vitro.cards.MdLineText
@@ -45,7 +46,7 @@ class MarkdownLineCutTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp: Float get() = activity.resources.displayMetrics.density
 
-    private fun context() = VitroCardContext(
+    private fun context(subscribe: ((String) -> Unit) -> Unit = {}) = VitroCardContext(
         context = activity,
         haBase = FakeHaServer.BASE,
         store = EntityStore(),
@@ -56,7 +57,7 @@ class MarkdownLineCutTest {
         navigate = {},
         openMoreInfo = {},
         fetchHistory = { _, _, _ -> },
-        subscribeTemplate = { _, _ -> {} },
+        subscribeTemplate = { _, cb -> subscribe(cb); {} },
     )
 
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
@@ -173,10 +174,36 @@ class MarkdownLineCutTest {
         val clipped = markdown(list, "ha-markdown-element p { white-space: nowrap; overflow: hidden; margin: 0 }").texts().single()
         assertEquals(1, clipped.layout.lineCount)
         assertEquals("no marker without text-overflow", list, clipped.shown)
-        assertTrue("the view keeps to the box: ${clipped.width}", clipped.width <= box)
+        // The paragraph's own box clips it at its edge (its padding box, as CSS's overflow does), not the text's box.
+        val p = clipped.parent as MdBox
+        assertTrue("the line runs past the text's box: ${clipped.width} > $box", clipped.width > box)
+        assertEquals(android.graphics.Rect(0, 0, p.width, p.height), p.clipBounds)
         val spilling = markdown(list, "ha-markdown-element p { white-space: nowrap; margin: 0 }").texts().single()
         assertEquals(1, spilling.layout.lineCount)
         assertTrue("the line runs past the box: ${spilling.width} > $box", spilling.width > box)
+        assertEquals(null, (spilling.parent as MdBox).clipBounds)
+    }
+
+    @Test
+    fun aCodeBlockClipsItsLongLinesAsHasPreDoes() {
+        // HA's `pre { overflow: auto }`: a long code line stays one line and is cut at the block.
+        val view = markdown("```\nsensor.living_room_temperature: 21.4 °C, humidity 47 %\n```", "")
+        val tv = view.texts().single()
+        assertEquals(1, tv.layout.lineCount)
+        val pre = generateSequence(tv.parent as? View) { it.parent as? View }.filterIsInstance<MdBox>().first()
+        assertEquals(android.graphics.Rect(0, 0, pre.width, pre.height), pre.clipBounds)
+    }
+
+    @Test
+    fun aBoxInTheCutPartStillSetsTheLinesHeight() {
+        // Gecko hides what text-overflow cuts but keeps it in the line box: a big inline past the cut still makes the
+        // line as tall as it is when the line fits whole.
+        val content = "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears <font size=\"7\">Big</font>"
+        val narrow = markdown(content, ellipsisSheet).texts().single()
+        val wide = markdown(content, ellipsisSheet, widthCss = 900).texts().single()
+        assertTrue(narrow.shown, narrow.shown.endsWith("…") && "Big" !in narrow.shown)
+        assertFalse(wide.shown, wide.shown.endsWith("…"))
+        assertEquals(wide.layout.getLineBottom(0), narrow.layout.getLineBottom(0))
     }
 
     @Test
@@ -203,11 +230,14 @@ class MarkdownLineCutTest {
         val two = markdown(list, clampSheet(2)).texts().single()
         val lines = two.lines()
         assertEquals(2, lines.size)
-        // The first line breaks as the whole text does, and the second is the whole text's second, ended by "…".
+        // The first line breaks as the whole text does, and the second is the whole text's second, ended by "…" (cut to
+        // make room when it doesn't fit): never filled with words from the third, as Android's own clamp would.
         assertEquals(wrapped[0].trimEnd(), lines[0].trimEnd())
         val second = lines[1]
-        assertTrue(second, second.endsWith("…") || two.layout.getEllipsisCount(1) > 0)
-        assertTrue("the second line starts where the whole text's does: $second", second.startsWith(wrapped[1].take(3)))
+        assertTrue(second, second.endsWith("…"))
+        val kept = second.removeSuffix("…").trimEnd()
+        assertTrue("the second line is the whole text's second, or the start of it: \"$second\" vs \"${wrapped[1]}\"", wrapped[1].trimEnd().startsWith(kept))
+        assertTrue(kept.isNotEmpty())
     }
 
     @Test
@@ -216,6 +246,46 @@ class MarkdownLineCutTest {
         val tv = markdown("Milk · Eggs<br>Bread", clampSheet(1)).texts().single()
         assertEquals("Milk · Eggs…", tv.shown)
         assertEquals(1, tv.layout.lineCount)
+    }
+
+    @Test
+    fun aClampOnTheMarkdownElementClampsItsOneParagraph() {
+        // Markdown wraps text in a <p>: a clamp on `ha-markdown-element` counts that paragraph's lines.
+        val sheet = "ha-markdown-element { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden } ha-markdown-element p { margin: 0 }"
+        val tv = markdown(list, sheet).texts().single()
+        assertEquals(1, tv.layout.lineCount)
+        assertTrue(tv.shown, tv.shown.endsWith("…"))
+    }
+
+    @Test
+    fun aClampedBlockIsCutAgainWhenItsTextChangesInPlace() {
+        // A template's next value goes into the same text view (MarkdownRenderer.updateInPlace). TextView skips its
+        // measure when a full-width view keeps its height, as a clamped one does, and would show Android's own clamp
+        // (its last line filled to the box): the view cuts the new text itself. In a window, laid out by a real pass.
+        var push: (String) -> Unit = {}
+        val ctx = context(subscribe = { cb -> push = cb })
+        val config = card(
+            JSONObject().put("type", "markdown").put("text_only", true).put("content", "{{ states('sensor.demo') }}")
+                .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", clampSheet(1)))).toString(),
+        )
+        val view = MarkdownCardView(ctx, config)
+        activity.setContentView(view, ViewGroup.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        push("Tea and biscuits")
+        looper.idle()
+        val tv = view.texts().single()
+        assertEquals("Tea and biscuits", tv.shown)
+        assertFalse(tv.isLayoutRequested)
+
+        // A draw may follow, but no layout pass: TextView asked for none.
+        push(list)
+        looper.idle()
+        assertTrue("the same view takes the new text", tv === view.texts().single())
+        assertEquals(list, tv.text.toString())
+        // What a fresh card draws: the first line as the whole text breaks it, then "…".
+        val fresh = markdown(list, clampSheet(1)).texts().single()
+        assertEquals(fresh.shown, tv.shown)
+        assertTrue(tv.shown, tv.shown.endsWith("…"))
     }
 
     @Test
