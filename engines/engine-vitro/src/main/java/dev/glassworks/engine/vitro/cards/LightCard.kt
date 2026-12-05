@@ -47,6 +47,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * Native HA `light` card (`hui-light-card`): full width; an `ha-control-circular-slider` (brightness, in the primary
@@ -78,7 +79,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
-    private val hideBrightness = Runnable { if (showsBrightness) brightnessView.visibility = INVISIBLE }
+    private val hideBrightness = guardedRunnable("tick") { if (showsBrightness) brightnessView.visibility = INVISIBLE }
     private var showsBrightness = false
 
     init {
@@ -355,7 +356,7 @@ internal class BrightnessDialView(
     private var toggleCancelled = false
     private var toggleDownX = 0f
     private var toggleDownY = 0f
-    private val holdCheck = Runnable {
+    private val holdCheck = guardedRunnable("touch") {
         if (touchMode == TOUCH_TOGGLE && onHold != null) {
             held = true
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)

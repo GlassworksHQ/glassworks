@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.LOCKED_GREEN
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.UNLOCKED_RED
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.toggleFeatureIcon
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 // The features hui-card-features draws under (or beside) a TileCardView's content, for the tile and Mushroom's
 // template card: extensions of TileCardView, moved from TileCard.kt.
@@ -478,7 +479,7 @@ private fun TileCardView.addExtraFeatures(
                         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                             super.onSizeChanged(w, h, oldw, oldh)
                             val narrow = w <= ctx.px(100f)
-                            group?.let { g -> if (g.narrow != narrow) { g.narrow = narrow; post { show() } } }
+                            group?.let { g -> if (g.narrow != narrow) { g.narrow = narrow; post(guardedRunnable("layout") { show() }) } }
                         }
                     }.apply {
                         background = GradientDrawable().apply {

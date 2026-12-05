@@ -40,6 +40,7 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
@@ -476,7 +477,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }.getOrDefault(false)
 
-    private val tick = Runnable { step(SystemClock.uptimeMillis()) }
+    private val tick = guardedRunnable("frame") { step(SystemClock.uptimeMillis()) }
 
     private fun startLoop() {
         if (reducedMotion()) {
@@ -664,7 +665,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     // ---- keys
 
     private var keyCommitPending = false
-    private val keyCommit = Runnable { commitKeyValue() }
+    private val keyCommit = guardedRunnable("action") { commitKeyValue() }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         pointerFocus = false
