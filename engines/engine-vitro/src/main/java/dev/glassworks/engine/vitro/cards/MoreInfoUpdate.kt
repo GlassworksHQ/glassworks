@@ -51,7 +51,7 @@ internal object MoreInfoUpdatePresenter : MoreInfoPresenter {
      * integration's settings), what only the Supervisor's updates have (a backup running holds them back, their
      * failures link to its logs: `platform: hassio`), and Skip on an update that updates itself, which asks first.
      */
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? = MoreInfoRoute.customUi(state) ?: when {
+    override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.customUi(state) ?: when {
         UpdateFeatures.has(state, UpdateFeatures.BACKUP) -> "update's backup option"
         HaDisplay.registry[entityId]?.platform == "hassio" -> "a Supervisor update"
         state?.attributes?.get("auto_update") == true -> "an update that installs itself (Skip asks first)"

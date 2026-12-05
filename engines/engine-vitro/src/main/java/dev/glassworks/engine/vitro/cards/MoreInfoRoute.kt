@@ -24,9 +24,9 @@ internal object MoreInfoRoute {
      * ([MoreInfoPresenters]) decides for itself ([MoreInfoPresenter.handOff]); for the rest, the sheet draws HA's
      * default dialog unless HA has a dialog of its own for them.
      */
-    fun handOff(entityId: String, s: EntityState?, haVersion: String? = null): String? {
+    fun handOff(entityId: String, s: EntityState?): String? {
         val domain = entityId.substringBefore('.')
-        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, haVersion) }
+        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s) }
         customUi(s)?.let { return it }
         return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
     }

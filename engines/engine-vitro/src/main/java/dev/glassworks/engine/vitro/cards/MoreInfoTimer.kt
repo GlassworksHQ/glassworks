@@ -43,7 +43,7 @@ internal object MoreInfoTimerPresenter : MoreInfoPresenter {
     override val domains = setOf("timer")
     override val padding = MoreInfoPadding.CONTENT
 
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap("timer", state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
