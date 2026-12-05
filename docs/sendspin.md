@@ -95,7 +95,7 @@ On every ESPHome connection, Home Assistant reads `DeviceCapabilitiesResponse.se
 ### Audio and scheduling
 
 - **Output pipeline:** Decodes incoming chunks (`[4][timestamp i64][send_ahead u32][audio]`) on a dedicated `ss-decode` thread into a timestamp-ordered jitter buffer, dropping chunks that arrive past their playback deadline.
-- **Drift & sync correction:** `PlaybackScheduler` writes 10 ms blocks to `AudioTrack` (`USAGE_MEDIA`, 100 ms buffer, `URGENT_AUDIO` priority), comparing target presentation time (`compute_client_time(ts) - output_delay_ms`) against `AudioTrack.getTimestamp()`. Offsets > 3 ms perform a one-shot snap; smaller errors apply soft correction (±1 frame per 10 ms block, ≤ 0.21% speed, ±150 µs dead band).
+- **Drift & sync correction:** `PlaybackScheduler` (from the [`synced-audio`](../libs/synced-audio/README.md) library) writes 10 ms blocks to `AudioTrack` (`USAGE_MEDIA`, 100 ms buffer, `URGENT_AUDIO` priority), comparing target presentation time (`compute_client_time(ts) - output_delay_ms`) against `AudioTrack.getTimestamp()`. Offsets > 3 ms perform a one-shot snap; smaller errors apply soft correction (±1 frame per 10 ms block, ≤ 0.21% speed, ±150 µs dead band).
 - **Commands & delay:** Supports `volume` (perceptual `(volume/100)^1.5` curve), `mute`, and `set_output_delay` (0–5000 ms, matching Music Assistant's per-player *static delay*).
 - **Voice coexistence:** During Assist wake/listening/speaking and `media_player.<device>_speaker` announcements, Sendspin mutes locally while keeping the clock and stream running so it rejoins your speaker group in exact sync afterward.
 
@@ -123,7 +123,7 @@ python3.12 -m venv /tmp/sendspin-venv && /tmp/sendspin-venv/bin/pip install 'aio
 SENDSPIN_PYTHON=/tmp/sendspin-venv/bin/python ./gradlew :sendspin:testDebugUnitTest :pane-sendspin:testDebugUnitTest
 ```
 
-The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsMessagesTest`), Kalman clock filtering (`TimeFilterTest`), virtual-clock audio scheduling (`PlaybackSchedulerTest`), FLAC frame splitting and decoding (`FlacTest`, `AudioPipelineTest`), end-to-end strict compliance against a real `aiosendspin` server (`SendspinServerTest`), and ESPHome pairing token hand-off (`EspHomeApiTest`).
+The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsMessagesTest`), Kalman clock filtering (`TimeFilterTest`), virtual-clock audio scheduling (`PlaybackSchedulerTest`, in `synced-audio`), FLAC frame splitting and decoding (`FlacTest`, `AudioPipelineTest`), end-to-end strict compliance against a real `aiosendspin` server (`SendspinServerTest`), and ESPHome pairing token hand-off (`EspHomeApiTest`).
 
 ## Security
 
