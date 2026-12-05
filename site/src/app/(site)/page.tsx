@@ -192,7 +192,7 @@ export default async function Home() {
               Updates, sensors, and settings right where they belong
             </h2>
             <p className={s.sectionLede}>
-              Home Assistant discovers each panel automatically over the encrypted native ESPHome API—no HACS, no custom integration, and no cloud. Automate brightness, volume, dashboards, spoken TTS announcements, and sensors like presence and battery. Even updates appear under <em>Settings → Updates</em>.
+              Home Assistant discovers each panel automatically over the encrypted native ESPHome API—no HACS, no custom integration, and no cloud. Automate brightness, volume, dashboards, spoken TTS announcements, video playback (alpha), and sensors like presence and battery. Even updates appear under <em>Settings → Updates</em>.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
@@ -275,7 +275,7 @@ export default async function Home() {
               Everything your panel can do
             </h2>
             <p className={s.sectionLede}>
-              Every panel includes kiosk mode, display controls, and remote browser management. Hardware features ship as modular panes—optional ones like the active Bluetooth proxy (for sensors, beacons, locks, and buttons) stay off until you turn them on. Ready-to-import blueprints cover common automations.
+              Every panel includes kiosk mode, display controls, and remote browser management. Hardware and media features ship as modular panes matched to your device—optional ones like active Bluetooth proxy (for sensors, beacons, locks, and buttons), AirPlay audio, and alpha Video/FCast playback stay off until you turn them on. Ready-to-import blueprints cover common automations.
             </p>
           </div>
           <Tiles className={m.trio}>

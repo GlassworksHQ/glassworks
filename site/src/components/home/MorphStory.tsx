@@ -1460,7 +1460,7 @@ export function MorphStory({
           <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
           <h2 className={s.h2}>A native Home Assistant device</h2>
           <p className={s.lede}>
-            Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio from Music Assistant over Sendspin or play via AirPlay, with an optional Now playing card. No HACS, no cloud.
+            Timers, updates, battery, and dock sensors appear over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha)—and optionally see what&rsquo;s playing over your dashboard.
           </p>
           <div className={s.ctas}>
             <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
@@ -1688,7 +1688,7 @@ export function MorphStory({
             <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
             <h2 className={s.h2}>A native Home Assistant device</h2>
             <p className={s.lede}>
-              Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio from Music Assistant over Sendspin or play via AirPlay, with an optional Now playing card. No HACS, no cloud.
+              Timers, updates, battery, and dock sensors appear over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha)—and optionally see what&rsquo;s playing over your dashboard.
             </p>
             <div className={s.ctas}>
               <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
