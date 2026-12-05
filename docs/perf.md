@@ -650,7 +650,12 @@ from the same states, and its stream sends the same values. The fake logs how la
 change (`fakeha.jsonl`) and puts that in the change's context id too, so each change is timed from
 when it actually went out, and a late send (smoke10: one, 92 ms, on the Mac that ran it) doesn't
 count against the panel. The report is provisional only if a send was more than one update
-interval (200 ms) late, when the stream's own rhythm wasn't the protocol's.
+interval (200 ms) late, when the stream's own rhythm wasn't the protocol's. The fake writes that log
+from a thread of its own, never while it holds the lock every change needs, so a computer whose disk
+stalls (a nearly full one held single writes for over half a second) can't make the changes late.
+Before the report reads the log, run.sh asks the fake to write the lines still queued
+(`/clarity/stop`), then stops it and waits for it to end. A SIGTERM writes them too, but on Windows a
+kill ends a native Python outright, so the request is what makes the log whole there.
 
 **The order.** Each graded run starts with a restart: the kiosk comes back to the start view, which
 is the restart's measurement and also takes the cold caches, the first JIT and every card type's
