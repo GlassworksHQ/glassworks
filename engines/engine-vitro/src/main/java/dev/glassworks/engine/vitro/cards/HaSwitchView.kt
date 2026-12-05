@@ -279,3 +279,68 @@ internal class HaSwitchView(private val ctx: VitroCardContext) : View(ctx.contex
         }
     }
 }
+
+/**
+ * `ha-switch`'s touch target (frontend 20261125.1): its label's `::before`, centred on the switch and at least 40 × 40
+ * px (`--ha-switch-min-touch-size`), so a tap a few px off the 38 × 20 track still toggles it, as in HA, rather than
+ * landing on the row under it (which opens More Info). Nothing is drawn there. A disabled switch has none
+ * (`label.disabled::before { pointer-events: none }`).
+ *
+ * The parent of a switch calls [dispatch] from its `dispatchTouchEvent`: a touch that starts in a switch child's target
+ * but outside the switch goes to the switch for the rest of the gesture, at the nearest place inside it while the
+ * finger stays in the target (and where it is once it leaves, so the switch cancels its press as a finger that slides
+ * off a label does). Null: the touch isn't the target's, and the parent dispatches it as usual.
+ */
+internal class SwitchTouchTarget {
+    private var target: HaSwitchView? = null
+
+    fun dispatch(parent: android.view.ViewGroup, ev: android.view.MotionEvent): Boolean? {
+        val x = ev.x + parent.scrollX
+        val y = ev.y + parent.scrollY
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) target = targetAt(parent, x, y)
+        val t = target ?: return null
+        val inside = t.inTarget(x, y)
+        val lx = x - t.left
+        val ly = y - t.top
+        val copy = android.view.MotionEvent.obtain(ev)
+        copy.setLocation(
+            if (inside) lx.coerceIn(0f, (t.width - 1).toFloat()) else lx,
+            if (inside) ly.coerceIn(0f, (t.height - 1).toFloat()) else ly,
+        )
+        val handled = try {
+            t.dispatchTouchEvent(copy)
+        } finally {
+            copy.recycle()
+        }
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) {
+            target = null
+        }
+        return handled
+    }
+
+    private fun targetAt(parent: android.view.ViewGroup, x: Float, y: Float): HaSwitchView? {
+        for (i in parent.childCount - 1 downTo 0) {
+            val c = parent.getChildAt(i) as? HaSwitchView ?: continue
+            if (c.visibility != View.VISIBLE || !c.isEnabled || !c.isClickable) continue
+            // Inside the switch itself the parent's own dispatch already hands it the touch.
+            val onSwitch = x >= c.left && x < c.right && y >= c.top && y < c.bottom
+            if (!onSwitch && c.inTarget(x, y)) return c
+        }
+        return null
+    }
+
+    companion object {
+        /** `--ha-switch-min-touch-size`. */
+        const val MIN_TOUCH_DP = 40f
+    }
+}
+
+/** Whether ([x], [y]) in the parent's coordinates is in the switch's touch target ([SwitchTouchTarget]). */
+internal fun HaSwitchView.inTarget(x: Float, y: Float): Boolean {
+    val min = SwitchTouchTarget.MIN_TOUCH_DP * resources.displayMetrics.density
+    val halfW = maxOf(width.toFloat(), min) / 2f
+    val halfH = maxOf(height.toFloat(), min) / 2f
+    val cx = (left + right) / 2f
+    val cy = (top + bottom) / 2f
+    return x >= cx - halfW && x < cx + halfW && y >= cy - halfH && y < cy + halfH
+}

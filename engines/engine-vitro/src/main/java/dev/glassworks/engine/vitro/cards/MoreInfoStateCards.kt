@@ -146,7 +146,13 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     private fun buildAlert(): (EntityState?) -> Unit {
         val info = StateInfo()
-        val end = FrameLayout(ctx.context)
+        val end = object : FrameLayout(ctx.context) {
+            // ha-entity-toggle's touch target, a little larger than it ([SwitchTouchTarget]).
+            private val switchTarget = SwitchTouchTarget()
+
+            override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
+                switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
+        }
         val toggle = HaSwitchView(ctx).apply {
             isClickable = true
             isFocusable = true

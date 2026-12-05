@@ -13,6 +13,9 @@ import org.json.JSONObject
  *
  * The version is `get_config`'s `version` ("2026.12.0", "2026.12.0b2", "2026.12.0.dev…"). A config that doesn't say
  * (not connected yet, a test without one) counts as the newest release.
+ *
+ * A gate asks for a row of [HaChange] ([has]), never for a year and month of its own: HaReleaseTableTest fails on a
+ * version check anywhere else in the engine.
  */
 object HaRelease {
     /** True when [version] is [year].[month] or later, or unknown. A beta of a release counts as that release. */
@@ -29,4 +32,68 @@ object HaRelease {
 
     /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
     fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
+
+    /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
+    fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
+
+    /** [has] for HA's config (`get_config`). */
+    fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
+}
+
+/**
+ * Every difference between Home Assistant releases that Vitro draws, one row each, with the release that brought it:
+ * the release a row names and later draw the new way, an older one the old way. A new gate gets a row here; the engine
+ * README's "Home Assistant releases" table lists each row, what it changes and where it is handled.
+ */
+enum class HaChange(val year: Int, val month: Int) {
+    /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`). */
+    TILE_FIXED_INFO_HEIGHT(2026, 8),
+
+    /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
+    GRAPH_DOWN_SAMPLING(2026, 12),
+
+    /** A timeline's run of short states never disappears into the neighbour it touches. */
+    TIMELINE_DOWN_SAMPLING(2026, 12),
+
+    /** A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color`. */
+    TIMELINE_THEME_COLORS(2026, 12),
+
+    /** A cover without a position keeps its open button; doors and gates get door and gate icons; an awning opens down. */
+    COVER_BUTTONS(2026, 12),
+
+    /** `--state-cover-active-color` is blue; before, purple. */
+    COVER_ACTIVE_COLOR(2026, 12),
+
+    /** A cover's More Info is HA's redesigned dialog: it opens in HA's frontend, not the sheet. */
+    COVER_MORE_INFO(2026, 12),
+
+    /** A custom theme that sets `primary-color` and no palette gets its own primary palette. */
+    THEME_PRIMARY_PALETTE(2026, 12),
+
+    /** A group's attribute value takes a member's translation and icon. */
+    GROUP_ATTRIBUTE_VALUES(2026, 12),
+
+    /** The media control card shows Stop for a paused player that can't play. */
+    MEDIA_CARD_PAUSED_STOP(2026, 12),
+
+    /** A media player's More Info has a row of secondary controls with Stop. */
+    MEDIA_MORE_INFO_STOP(2026, 12),
+
+    /** A timer's `finishes_at` in `state_content` is a date and time. */
+    TIMER_FINISHES_AT(2026, 12),
+
+    /** The to-do list's rows are `ha-list-item-option`s: 12 px above and below, a 1.6 line height. */
+    TODO_LIST_ROWS(2026, 12),
+
+    /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
+    FAN_SPEED_FIT(2026, 12),
+
+    /** A gauge's single level starts at `min`; before, at 0. */
+    GAUGE_LEVEL_FROM_MIN(2026, 12),
+
+    /** The weather card's high and low count a 0°. */
+    WEATHER_EXTREMA(2026, 12),
+
+    /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
+    RELEASE_NOTES_LANGUAGE(2026, 12),
 }

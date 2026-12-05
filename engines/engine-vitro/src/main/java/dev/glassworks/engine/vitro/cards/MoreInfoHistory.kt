@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.graphics.Paint
 import android.view.Gravity
@@ -303,7 +304,7 @@ internal class MoreInfoHistoryView(
             minYAxis = null,
             maxYAxis = null,
             fitYData = false,
-            since202612 = HaRelease.is202612(ctx.haConfig()),
+            since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
         )
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration

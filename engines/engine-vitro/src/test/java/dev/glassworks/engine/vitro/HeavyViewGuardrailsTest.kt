@@ -32,7 +32,8 @@ import java.time.Duration
  * Android's fast paths on Clarity's heavy view (engines/engine-vitro/README.md, "Android's fast paths"), checked by
  * structure rather than by time, so they hold on any CI runner: a parity fix that measures a card again, or shapes
  * every label past minikin's cache, fails here before a panel run finds it (S1 heavy, 2026-12-03: blocking 282 →
- * 914 ms from both).
+ * 914 ms from both). The same cards in a sections view, HA's default view type, are held to the same bars at their
+ * own numbers.
  *
  * The dashboard and states are Clarity's own (tools/perf/dashboards.py; tools/perf/test/test_vitro_fixture.py keeps
  * them in step). To write them again:
@@ -59,7 +60,32 @@ class HeavyViewGuardrailsTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
     /** Clarity's heavy view; [chunked]: built as on a panel, one chunk a frame, else in one pass (Robolectric's clock). */
-    private fun heavy(chunked: Boolean, queued: ArrayDeque<Runnable> = ArrayDeque()): VitroView {
+    private fun heavy(chunked: Boolean, queued: ArrayDeque<Runnable> = ArrayDeque()): VitroView = open("heavy", chunked, queued)
+
+    /**
+     * Clarity's heavy cards in HA's default view type, `sections` ([HaGridLayout]): the same 120 cards in the same
+     * order, ten to a grid section, up to 4 columns (2 fit the panel's 960 dp). Clarity has no sections page of its
+     * own, so the view is made here from heavy's, and so follows it when Clarity's dashboard changes.
+     */
+    private fun heavySections(chunked: Boolean = false, queued: ArrayDeque<Runnable> = ArrayDeque()): VitroView =
+        open(SECTIONS_PATH, chunked, queued)
+
+    private fun lovelace(): JSONObject {
+        val raw = JSONObject(resource("clarity-lovelace.json"))
+        val views = raw.getJSONArray("views")
+        val cards = (0 until views.length()).map { views.getJSONObject(it) }.single { it.optString("path") == "heavy" }.getJSONArray("cards")
+        val sections = org.json.JSONArray()
+        for (from in 0 until cards.length() step CARDS_PER_SECTION) {
+            val inSection = org.json.JSONArray()
+            for (i in from until minOf(from + CARDS_PER_SECTION, cards.length())) inSection.put(cards.get(i))
+            sections.put(JSONObject().put("type", "grid").put("cards", inSection))
+        }
+        views.put(JSONObject().put("title", "Clarity heavy (sections)").put("path", SECTIONS_PATH).put("type", "sections")
+            .put("max_columns", 4).put("sections", sections))
+        return raw
+    }
+
+    private fun open(path: String, chunked: Boolean, queued: ArrayDeque<Runnable> = ArrayDeque()): VitroView {
         val store = EntityStore()
         store.applyCompressedEvent(JSONObject().put("a", JSONObject(resource("clarity-states.json"))), snapshotScope = emptySet())
         val vv = VitroView(activity, store, 0xFF111111.toInt())
@@ -81,7 +107,7 @@ class HeavyViewGuardrailsTest {
         // counts twice. A panel opens a view long after that (VitroView.setDashboard waits on Home Assistant's config), as
         // Clarity opens heavy: the window traverses once, empty, before the dashboard.
         idle()
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(resource("clarity-lovelace.json"))), "heavy")
+        vv.setDashboard(LovelaceParser.parseDashboard(lovelace()), path)
         idle()
         layOut(vv)
         return vv
@@ -99,7 +125,11 @@ class HeavyViewGuardrailsTest {
     @Test
     fun aChunkMeasuresOnlyTheCardsItPlaced() {
         val queued = ArrayDeque<Runnable>()
-        val vv = heavy(chunked = true, queued = queued)
+        assertTrue("built in chunks", chunksMeasuringOnlyTheirCards(heavy(chunked = true, queued = queued), queued) > 10)
+    }
+
+    /** Runs [vv]'s build chunk by chunk, checking each measures and lays out only its own cards; how many chunks it took. */
+    private fun chunksMeasuringOnlyTheirCards(vv: VitroView, queued: ArrayDeque<Runnable>): Int {
         var chunks = 0
         while (vv.buildInProgress) {
             assertTrue("a build in progress has its next chunk waiting", queued.isNotEmpty())
@@ -111,7 +141,7 @@ class HeavyViewGuardrailsTest {
             val again = before.keys.filter { (it.measures to it.layouts) != before.getValue(it) }
             assertTrue("chunk $chunks measured or laid out again: ${again.map { it.cardType }}", again.isEmpty())
         }
-        assertTrue("built in chunks", chunks > 10)
+        return chunks
     }
 
     // The heavy view's cards are measured no more often than they are now, a ratchet: each card once, but for one
@@ -124,6 +154,8 @@ class HeavyViewGuardrailsTest {
         val byType = surfaces.groupBy { it.cardType }.mapValues { (_, cs) -> cs.groupingBy { it.measures }.eachCount().toSortedMap() }
         assertEquals("the heavy view built in full", CARDS, surfaces.size)
         assertTrue("${surfaces.size} cards measured $total times, past $MEASURES; per type (times measured: cards): $byType", total <= MEASURES)
+        val views = all(vv).size
+        assertTrue("the heavy view holds $views views, past $VIEWS", views <= VIEWS)
     }
 
     // A label carries font features only where they change how it looks: optional ligatures off only on a text with a
@@ -145,6 +177,40 @@ class HeavyViewGuardrailsTest {
         assertTrue("features on a spaced label without fi or fl: $off", off.isEmpty())
     }
 
+    // The sections view is held to the same bars as masonry, at its own numbers. What is known to differ, not fixed
+    // here: a sections view builds every card in one pass, and draws every card (ViewportCull culls a masonry view's
+    // columns only).
+    @Test
+    fun theSectionsViewBuildsAndMeasuresNoMoreThanBefore() {
+        val vv = heavySections()
+        val surfaces = all(vv).filterIsInstance<CardSurface>()
+        val total = surfaces.sumOf { it.measures }
+        val views = all(vv).size
+        val byType = surfaces.groupBy { it.cardType }.mapValues { (_, cs) -> cs.groupingBy { it.measures }.eachCount().toSortedMap() }
+        assertEquals("the sections view built in full", SECTIONS_CARDS, surfaces.size)
+        assertTrue("${surfaces.size} cards measured $total times, past $SECTIONS_MEASURES; per type (times measured: cards): $byType", total <= SECTIONS_MEASURES)
+        assertTrue("the sections view holds $views views, past $SECTIONS_VIEWS", views <= SECTIONS_VIEWS)
+    }
+
+    // Built as on a panel, with the build's clock running and its chunks queued as masonry's are: a sections view
+    // queues none today, so it builds in one pass. Any chunk it does queue is held to the chunk check above; once
+    // sections builds in chunks, raise SECTIONS_CHUNKS to the count and the check runs on every one of them.
+    @Test
+    fun theSectionsViewBuildsInOnePassToday() {
+        val queued = ArrayDeque<Runnable>()
+        val chunks = chunksMeasuringOnlyTheirCards(heavySections(chunked = true, queued = queued), queued)
+        assertEquals("chunks the sections view's build took after its first pass", SECTIONS_CHUNKS, chunks)
+    }
+
+    @Test
+    fun noSectionsLabelTurnsLigaturesOffWithNothingToJoin() {
+        val vv = heavySections()
+        val wasted = all(vv).filterIsInstance<TextView>()
+            .filter { it.fontFeatureSettings?.startsWith(NO_OPTIONAL_LIGATURES) == true && !optionalLigaturesMatter(it.text, it.typeface) }
+            .map { "${it.javaClass.simpleName} '${it.text}'" }
+        assertTrue("ligatures turned off with nothing to join: $wasted", wasted.isEmpty())
+    }
+
     private companion object {
         const val W = 1440
         const val H = 720
@@ -159,5 +225,29 @@ class HeavyViewGuardrailsTest {
 
         /** The heavy view's cards, every one built ([MEASURES]'s count). */
         const val CARDS = 122
+
+        /**
+         * Every view in heavy's tree, scroller to the last label, 2026-12-04: 1,434, with a margin of about 2% for a
+         * card that gains a view on purpose. A card that builds a view per row or per point again fails here.
+         */
+        const val VIEWS = 1460
+
+        const val SECTIONS_PATH = "heavy-sections"
+        const val CARDS_PER_SECTION = 10
+
+        /** Chunks after the first pass: none, a sections view builds every card at once. */
+        const val SECTIONS_CHUNKS = 0
+
+        /** The sections view's cards, every one built: heavy's 122 ([SECTIONS_MEASURES]'s count). */
+        const val SECTIONS_CARDS = 122
+
+        /**
+         * Every card's measures on the sections view, 2026-12-04: each card once, 122. No margin: a card measured a
+         * second time is the regression this catches.
+         */
+        const val SECTIONS_MEASURES = 122
+
+        /** Every view in the sections view's tree, 2026-12-04: 1,411, with a margin of about 2%, as [VIEWS]. */
+        const val SECTIONS_VIEWS = 1440
     }
 }
