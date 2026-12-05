@@ -263,7 +263,8 @@ internal fun selectContainer(ctx: VitroCardContext, row: LinearLayout): View {
  * animations are off (Android's "Remove animations", as `prefers-reduced-motion: reduce` stops HA's).
  */
 internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.context) {
-    private enum class Pose { CLEANING, DOCKED, RETURNING, PAUSED, ERROR, IDLE }
+    /** A pose and whether HA's CSS animates it. */
+    private enum class Pose(val animated: Boolean) { CLEANING(true), DOCKED(true), RETURNING(true), PAUSED(false), ERROR(true), IDLE(false) }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var pose = Pose.IDLE
@@ -296,10 +297,19 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
         }
     }
 
-    /** Animations run: not with Android's "Remove animations" (the reduced-motion setting). */
-    private fun animating(): Boolean = runCatching {
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-    }.getOrDefault(true) && pose in setOf(Pose.CLEANING, Pose.RETURNING, Pose.DOCKED, Pose.ERROR)
+    /** True while the robot asks for its own next frame: the animator scale was read as the loop started. */
+    private var looping = false
+
+    /**
+     * Animations run: an animated pose, and not with Android's "Remove animations" (the reduced-motion setting), which
+     * is read as the frame loop starts ([AnimatorScale]), not for each frame.
+     */
+    private fun animating(): Boolean = pose.animated && (looping || AnimatorScale.animating(context))
+
+    override fun onDetachedFromWindow() {
+        looping = false
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val anim = animating()
@@ -330,7 +340,7 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
         if (pose == Pose.CLEANING) particles(canvas, anim, t)
         if (pose == Pose.DOCKED) {
             // The dock: an 88 × 28 plate, 8 px corners.
-            val r = RectF(76f, 188f, 164f, 216f)
+            val r = DOCK
             paint.style = Paint.Style.FILL
             paint.color = surface
             canvas.drawRoundRect(r, 8f, 8f, paint)
@@ -343,7 +353,7 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
                 canvas.translate(0f, wave(t, 1.6, -6f, 4f))
                 alpha *= wave(t, 1.6, 0.3f, 0.85f)
             }
-            val arrow = Path().apply { moveTo(120f, 220f); lineTo(110f, 206f); lineTo(130f, 206f); close() }
+            val arrow = ARROW
             paint.style = Paint.Style.FILL
             paint.color = withAlpha(color, alpha)
             canvas.drawPath(arrow, paint)
@@ -352,7 +362,8 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
             canvas.restore()
         }
         canvas.restore()
-        if (anim && isAttachedToWindow) postInvalidateOnAnimation()
+        looping = anim && isAttachedToWindow
+        if (looping) postInvalidateOnAnimation()
     }
 
     private fun drawBody(canvas: Canvas, anim: Boolean, t: Double) {
@@ -361,8 +372,8 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
         canvas.save()
         if (anim && pose == Pose.CLEANING) canvas.rotate(((t % 0.6) / 0.6 * 360.0).toFloat(), 174f, 76f)
         paint.strokeCap = Paint.Cap.ROUND
-        for ((x2, y2) in listOf(174f to 64f, 174f to 88f, 162f to 76f, 186f to 76f)) {
-            stroke(canvas, 1.2f, color, 0.5f * brushAlpha) { canvas.drawLine(174f, 76f, x2, y2, it) }
+        for (i in BRUSH.indices step 2) {
+            stroke(canvas, 1.2f, color, 0.5f * brushAlpha) { canvas.drawLine(174f, 76f, BRUSH[i], BRUSH[i + 1], it) }
         }
         canvas.restore()
         fill(canvas, 174f, 76f, 2f, color, 0.5f * brushAlpha)
@@ -376,10 +387,9 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
 
         // The direction lines (pulsing while cleaning).
         val nav = if (anim && pose == Pose.CLEANING) pulse(t, 2.0, 0.15f, 0.35f) else 0.15f
-        for ((a, b) in listOf(floatArrayOf(120f, 56f) to floatArrayOf(120f, 74f), floatArrayOf(88f, 63f) to floatArrayOf(96f, 78f),
-            floatArrayOf(152f, 63f) to floatArrayOf(144f, 78f))) {
+        for (i in NAV.indices step 4) {
             paint.strokeCap = Paint.Cap.BUTT
-            stroke(canvas, 1.5f, color, nav) { canvas.drawLine(a[0], a[1], b[0], b[1], it) }
+            stroke(canvas, 1.5f, color, nav) { canvas.drawLine(NAV[i], NAV[i + 1], NAV[i + 2], NAV[i + 3], it) }
         }
 
         // The LIDAR turret and the power button.
@@ -447,6 +457,16 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
         (c and 0x00FFFFFF) or ((android.graphics.Color.alpha(c) * alpha).roundToInt().coerceIn(0, 255) shl 24)
 
     private companion object {
+        /** The dock's plate, and the arrow under the robot while it returns: one of each, not one a frame. */
+        val DOCK = RectF(76f, 188f, 164f, 216f)
+        val ARROW = Path().apply { moveTo(120f, 220f); lineTo(110f, 206f); lineTo(130f, 206f); close() }
+
+        /** The side brush's four bristles, each to (x, y) from its hub at (174, 76). */
+        val BRUSH = floatArrayOf(174f, 64f, 174f, 88f, 162f, 76f, 186f, 76f)
+
+        /** The three direction lines: x1, y1, x2, y2 each. */
+        val NAV = floatArrayOf(120f, 56f, 120f, 74f, 88f, 63f, 96f, 78f, 152f, 63f, 144f, 78f)
+
         /** Each speck's start (from the centre) and radius. */
         val PARTICLES = listOf(
             Triple(-90f, -25f, 2f), Triple(90f, 20f, 1.5f), Triple(-85f, 40f, 1.5f), Triple(85f, -35f, 2f),
