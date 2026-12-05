@@ -13,7 +13,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
   playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
   looks and acts as Home Assistant's does: the controls appear only for an entity that supports them, and a button that
-  can't act right now is greyed out. The climate modes as a dropdown, the target temperature as a slider and a light's
+  can't act right now is grayed out. The climate modes as a dropdown, the target temperature as a slider and a light's
   favorite colors still open in Home Assistant's frontend.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as

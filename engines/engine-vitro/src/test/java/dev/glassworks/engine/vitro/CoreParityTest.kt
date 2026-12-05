@@ -511,6 +511,35 @@ class CoreParityTest {
     }
 
     @Test
+    fun coverPositionFeatureSendsThePositionWhereTheBarIsDropped() {
+        // SET_POSITION (4) with open and close. HA's slider is inverted: its bar, from the left, is the part still covered.
+        val store = EntityStore()
+        store.putLocal(EntityState("cover.blind", "open", mapOf("current_position" to 40, "supported_features" to 15)))
+        val calls = ArrayList<Call>()
+        val t = tile(store, calls, "cover.blind", """{"type": "cover-position"}""")
+        t.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+        val slider = t.all().single { it.tag?.toString()?.endsWith("cover-position") == true }
+        assertTrue(slider.width > 0)
+        fun touch(action: Int, x: Float) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val e = android.view.MotionEvent.obtain(now, now, action, x, slider.height / 2f, 0)
+            slider.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN, slider.width * 0.3f)
+        touch(android.view.MotionEvent.ACTION_UP, slider.width * 0.3f)
+        assertEquals("cover.set_cover_position cover.blind", calls.last().toString())
+        assertEquals(70, calls.last().data!!.getInt("position"))
+
+        // A cover that can't set its position has no slider.
+        store.putLocal(EntityState("cover.garage", "open", mapOf("supported_features" to 3)))
+        val garage = tile(store, calls, "cover.garage", """{"type": "cover-position"}""").all()
+            .single { it.tag?.toString()?.endsWith("cover-position") == true }
+        assertEquals(View.GONE, garage.visibility)
+    }
+
+    @Test
     fun colorFavoritesSendTheirColors() {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", emptyMap()))

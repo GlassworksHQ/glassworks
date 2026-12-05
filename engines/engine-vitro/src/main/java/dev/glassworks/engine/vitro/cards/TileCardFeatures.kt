@@ -394,7 +394,8 @@ private fun TileCardView.addExtraFeatures(
                         ClimateHandle.LOW -> Triple(t.low, min, listOfNotNull(max, t.high).minOrNull())
                         ClimateHandle.HIGH -> Triple(t.high, listOfNotNull(min, t.low).maxOrNull(), max)
                     }
-                    // No value (the buttons HA draws without one): nothing to step from.
+                    // No value (the empty buttons HA draws without one, live unless unavailable): HA's buttons step from
+                    // 0 there and would send that as the target; Vitro sends nothing, on purpose.
                     val c = cur ?: return
                     // ha-control-number-buttons' `_boundedValue`: snapped to the step, then within its limits.
                     var next = ClimateTargets.roundToStep(Math.round((c + sign * step) / step) * step, step)
@@ -422,8 +423,9 @@ private fun TileCardView.addExtraFeatures(
                         isClickable = true
                         isFocusable = true
                         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-                        contentDescription = ThermostatCardView.stepperLabel(sign, handle)
-                        // HA's `<button>`.
+                        // HA's `<button>`, named `ui.components.number-buttons.*`.
+                        contentDescription = if (sign > 0) HaText.ui("ui.components.number-buttons.increment")
+                            else HaText.ui("ui.components.number-buttons.decrement")
                         VitroAccess.role(this, A11yRole.BUTTON)
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
                             FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER))
@@ -474,11 +476,13 @@ private fun TileCardView.addExtraFeatures(
                         rangeRow.visibility = if (asRange) VISIBLE else GONE
                         // ha-control-number-buttons: the number, then `blankBeforeUnit` and the unit (none at 100 px or
                         // less), nothing for no value; `--disabled-color` while disabled; a button at its limit at 40%.
-                        fun fill(g: NumberButtons, v: Double?, name: String, lo: Double?, hi: Double?, disabled: Boolean) {
+                        // The spin button's name: `formatEntityAttributeName` of the target it sets.
+                        fun fill(g: NumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) {
+                            val name = HaDisplay.attributeName(st, attribute)
                             val number = v?.let { HaDisplay.formatFixed(it, digits) }
                             val unitPart = "${HaFormat.blankBeforeUnit(unit)}$unit"
                             g.value.setTextIfChanged((number ?: "") + if (g.narrow) "" else unitPart)
-                            g.value.contentDescription = "$name, " + (number?.let { it + unitPart } ?: "–")
+                            g.value.contentDescription = number?.let { "$name, $it$unitPart" } ?: name
                             val fg = if (disabled) disabledFg else ctx.theme.primaryTextColor
                             g.value.setTextColor(underNumberFill(ctx, fg))
                             val at = v ?: 0.0
@@ -490,13 +494,13 @@ private fun TileCardView.addExtraFeatures(
                             }
                         }
                         when {
-                            asSingle -> fill(single, t.value, ClimateTargets.VALUE_NAME, min, max, false)
+                            asSingle -> fill(single, t.value, "temperature", min, max, false)
                             asRange -> {
-                                fill(low, t.low, ClimateTargets.LOW_NAME, min, listOfNotNull(max, t.high).minOrNull(), false)
-                                fill(high, t.high, ClimateTargets.HIGH_NAME, listOfNotNull(min, t.low).maxOrNull(), max, false)
+                                fill(low, t.low, "target_temp_low", min, listOfNotNull(max, t.high).minOrNull(), false)
+                                fill(high, t.high, "target_temp_high", listOfNotNull(min, t.low).maxOrNull(), max, false)
                             }
                             // HA's last branch: no value, no limits.
-                            else -> fill(single, null, ClimateTargets.VALUE_NAME, null, null, unavailable)
+                            else -> fill(single, null, "temperature", null, null, unavailable)
                         }
                     }
                 }
@@ -772,6 +776,9 @@ private fun TileCardView.addExtraFeatures(
                 val group = ButtonGroup(ctx)
                 rootCol.addView(group, lp())
                 var bound: EntityState? = null
+                // `_measureCard`: narrow (under 200 px) or not, decided once, by the width the feature has when it first
+                // draws; HA doesn't measure again. Until then (no width yet), not narrow.
+                var narrowOnce: Boolean? = null
                 val bind: (EntityState?) -> Unit = { s ->
                     bound = s
                     val supported = s != null && s.domain == "media_player"
@@ -781,8 +788,8 @@ private fun TileCardView.addExtraFeatures(
                             .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
                             .map { mediaPlaybackButton(s, it) }
                         if (hideDisabled) buttons = buttons.filter { !it.disabled }
-                        // `_measureCard`: the feature's width, measured when it first draws (none yet: not narrow).
-                        val narrow = group.width > 0 && group.width / ctx.dp < MEDIA_NARROW_WIDTH
+                        if (narrowOnce == null && group.width > 0) narrowOnce = group.width / ctx.dp < MEDIA_NARROW_WIDTH
+                        val narrow = narrowOnce == true
                         if (narrow && buttons.size > 3) buttons = buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
                         group.bind(buttons.map { b ->
                             GroupButton(b.key, b.icon, mediaControlLabel(b.key), b.disabled) {
@@ -801,9 +808,9 @@ private fun TileCardView.addExtraFeatures(
                     }
                 }
                 featureBinders += bind
-                // Measured once the feature has a width: bind the same state again after this layout.
-                group.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
-                    if (r - l != or - ol) ctx.main.post { bind(bound) }
+                // Measured when the feature first has a width: bind the same state again after that layout.
+                group.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+                    if (narrowOnce == null && r > l) ctx.main.post { bind(bound) }
                 }
             }
             "light-color-favorites" -> {

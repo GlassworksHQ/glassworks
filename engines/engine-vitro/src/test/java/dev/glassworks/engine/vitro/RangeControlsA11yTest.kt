@@ -147,6 +147,24 @@ class RangeControlsA11yTest {
     }
 
     @Test
+    fun anInvertedSliderReadsAndSendsItsValueNotTheBar() {
+        // HA's cover position: `inverted` flips only the bar. TalkBack reads, and a step sends, the position itself.
+        val sent = ArrayList<Float>()
+        val slider = HaHorizontalSliderView(context(), 0xFF2196F3.toInt(), haGeometry = true, inverted = true) { sent += it }
+        attach(slider, 300, 42)
+        slider.setValue(0.4f, active = true)
+        assertEquals(0.4f, slider.value, 1e-6f)
+        assertEquals(40f, slider.node().rangeInfo.current, 0f)
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        // TalkBack's step (a tenth) moves the position up, not the bar.
+        assertEquals(0.5f, sent.last(), 0.001f)
+        // A drag across the bar is flipped: let go 30% from the left, the value is 70%.
+        touch(slider, MotionEvent.ACTION_DOWN, 90f, 20f)
+        touch(slider, MotionEvent.ACTION_UP, 90f, 20f)
+        assertEquals(0.7f, sent.last(), 0.001f)
+    }
+
+    @Test
     fun kelvinSlidersReadInKelvin() {
         val kelvin = ColorTempSliderView(activity, 2000, 6500).apply { setKelvin(2700) }
         attach(kelvin, 100, 300)

@@ -116,6 +116,8 @@
  "ui.components.logbook.trigger_type.state": "État",
  "ui.components.logbook.trigger_type.time": "Heure",
  "ui.components.logbook.trigger_type.time_pattern": "Modèle de temps",
+ "ui.components.number-buttons.decrement": "Decrement",
+ "ui.components.number-buttons.increment": "Increment",
  "ui.components.statistics_charts.no_statistics_found": "Aucune statistique trouvée.",
  "ui.dialogs.enter_code.input_label": "Code",
  "ui.dialogs.generic.default_confirmation_title": "Confirmer ?",

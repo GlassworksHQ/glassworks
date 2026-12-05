@@ -116,6 +116,8 @@
  "ui.components.logbook.trigger_type.state": "Zustand",
  "ui.components.logbook.trigger_type.time": "Zeitpunkt",
  "ui.components.logbook.trigger_type.time_pattern": "Zeitschema",
+ "ui.components.number-buttons.decrement": "Verringern",
+ "ui.components.number-buttons.increment": "Erhöhen",
  "ui.components.statistics_charts.no_statistics_found": "Keine Statistik gefunden.",
  "ui.dialogs.enter_code.input_label": "Code",
  "ui.dialogs.generic.default_confirmation_title": "Bist du sicher?",

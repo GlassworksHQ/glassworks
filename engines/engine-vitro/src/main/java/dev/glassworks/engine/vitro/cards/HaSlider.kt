@@ -422,7 +422,11 @@ internal class HaColorTempBarView(
     private val insetPath = Path()
     private val bounds = RectF()
     private val cursorRect = RectF()
-    private var shaderKey: String? = null
+    /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
+    private var shaderWidth = -1f
+    private var shaderMin = 0
+    private var shaderMax = 0
+    private var shaderInactive = false
     private var minK = DEFAULT_MIN_K
     private var maxK = DEFAULT_MAX_K
     private var fraction = 0.5f
@@ -562,9 +566,11 @@ internal class HaColorTempBarView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val key = "$w/$minK/$maxK/$inactive"
-        if (key != shaderKey) {
-            shaderKey = key
+        if (w != shaderWidth || minK != shaderMin || maxK != shaderMax || inactive != shaderInactive) {
+            shaderWidth = w
+            shaderMin = minK
+            shaderMax = maxK
+            shaderInactive = inactive
             val stops = gradientStops(minK, maxK)
             val colors = IntArray(stops.size) { i -> if (inactive) saturate(stops[i], INACTIVE_SATURATION) else stops[i] }
             gradientPaint.shader = LinearGradient(0f, 0f, w, 0f, colors, FloatArray(stops.size) { it / (stops.size - 1f) }, Shader.TileMode.CLAMP)
