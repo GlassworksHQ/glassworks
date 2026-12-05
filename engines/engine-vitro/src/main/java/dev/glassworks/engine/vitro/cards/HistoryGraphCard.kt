@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -147,17 +148,27 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
 
-    /** `_redrawGraph`: once a minute the window follows the clock, from the history already held. */
-    private val redraw: Runnable = object : Runnable {
-        override fun run() {
-            if (failure != null) return
+    /**
+     * `_redrawGraph`: once a minute the window follows the clock, from the history already held. It waits while the
+     * card does ([paused]), and redraws at once on resume if a minute went by meanwhile.
+     */
+    private val redraw: PausableTimer = PausableTimer(ctx.main) {
+        if (failure == null) {
             if (history != null && !awaitingStats) render()
-            ctx.main.postDelayed(this, 60_000L)
+            redraw.schedule(60_000L)
         }
     }
 
+    /** Whether the minute redraw is posted (tests: nothing is while the card waits). */
+    internal val redrawPosted: Boolean get() = redraw.isPosted
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        redraw.setPaused(paused)
+    }
+
     override fun onCardFailed() {
-        ctx.main.removeCallbacks(redraw)
+        redraw.cancel()
         stopStatsWait()
         unsubscribe?.invoke()
         unsubscribe = null
@@ -168,12 +179,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         subscribe()
-        ctx.main.removeCallbacks(redraw)
-        ctx.main.postDelayed(redraw, 60_000L)
+        redraw.setPaused(paused)
+        redraw.schedule(60_000L)
     }
 
     override fun onDetachedFromWindow() {
-        ctx.main.removeCallbacks(redraw)
+        redraw.cancel()
         stopStatsWait()
         awaitingStats = false
         unsubscribe?.invoke()

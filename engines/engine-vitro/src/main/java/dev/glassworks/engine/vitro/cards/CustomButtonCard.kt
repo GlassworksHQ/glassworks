@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -89,7 +90,22 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
     private val animKeys = HashMap<ValueAnimator, String?>()
+
+    /**
+     * When each animation first ran ([android.os.SystemClock.uptimeMillis], the animators' clock): one that stopped while the card
+     * waited picks up where it would be had it kept running, as a CSS animation follows its document's timeline.
+     */
+    private val animOrigin = HashMap<ValueAnimator, Long>()
     private var rendered = false
+
+    /**
+     * True while the card waits ([CardSurface.paused] on its ha-card: culled, its view hidden, HA's frontend in front or
+     * the screen off): its animations and its minute tick stop.
+     */
+    private val paused: Boolean get() = surface.paused
+
+    /** `ha-relative-time` refreshes once a minute ([onLastChangedTick]); it waits while the card does, and catches up as it resumes. */
+    private val lastChangedTick = PausableTimer(ctx.main) { onLastChangedTick() }
 
     init {
         // `vw` and `vh` are the panel's screen, the kiosk's full-screen viewport, in CSS px.
@@ -727,32 +743,66 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
+        running?.let { animOrigin.remove(it) }
         animKeys[anim] = key
         // Only while it still owns its slot: a later render may have replaced it before this runs.
-        post { if (isAttachedToWindow && (anim === cardAnimator || anim === iconAnimator)) anim.start() }
         return anim
     }
+
+    /**
+     * Runs [anim] unless the card waits ([paused]), in phase with when it first ran: a resumed blink or turn is where it
+     * would be had it never stopped, so two cards blinking together still do.
+     */
+    private fun run(anim: ValueAnimator) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val origin = animOrigin.getOrPut(anim) { now }
+        if (paused || anim.isStarted) return
+        anim.start()
+        if (anim.duration > 0L) anim.currentPlayTime = (now - origin) % anim.duration
+    }
+
+    /**
+     * The card started or stopped waiting ([paused]): its animations stop where they are (nothing draws them meanwhile)
+     * and run again in phase; the minute tick waits, and renders at once if a minute went by meanwhile.
+     */
+    private fun followPaused(paused: Boolean) {
+        lastChangedTick.setPaused(paused)
+        for (anim in listOfNotNull(cardAnimator, iconAnimator)) {
+            if (paused) anim.cancel() else if (isAttachedToWindow) run(anim)
+        }
+    }
+
+    /** The card's own animation (`styles: card: animation`), for tests. */
+    internal val cardAnimation: ValueAnimator? get() = cardAnimator
+
+    /** The icon's animation (`spin`, `styles: icon: animation`), for tests. */
+    internal val iconAnimation: ValueAnimator? get() = iconAnimator
+
+    /** Whether the minute tick of `show_last_changed` is posted (tests: nothing is while the card waits). */
+    internal val lastChangedTickPosted: Boolean get() = lastChangedTick.isPosted
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         cardAnimator?.cancel()
         iconAnimator?.cancel()
-        removeCallbacks(tick)
+        // Attached again, they start over, as a re-inserted element's CSS animations do.
+        animOrigin.clear()
+        lastChangedTick.cancel()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        cardAnimator?.takeIf { !it.isStarted }?.start()
-        iconAnimator?.takeIf { !it.isStarted }?.start()
-        if (raw.optBoolean("show_last_changed", false)) postDelayed(tick, 60_000L)
+        cardAnimator?.let(::run)
+        iconAnimator?.let(::run)
+        if (raw.optBoolean("show_last_changed", false)) {
+            lastChangedTick.setPaused(paused)
+            lastChangedTick.schedule(60_000L)
+        }
     }
 
-    /** `ha-relative-time` refreshes once a minute. */
-    private val tick: Runnable = object : Runnable {
-        override fun run() {
-            if (rendered) render(entityId?.let { ctx.store[it] })
-            postDelayed(this, 60_000L)
-        }
+    private fun onLastChangedTick() {
+        if (rendered) render(entityId?.let { ctx.store[it] })
+        lastChangedTick.schedule(60_000L)
     }
 
     // -------------------------------------------------------------------------------------------------------------
@@ -827,6 +877,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
 
         override fun clearDefaultInnerPadding() = Unit
+
+        override fun onPausedChanged(paused: Boolean) {
+            super.onPausedChanged(paused)
+            followPaused(paused)
+        }
 
         init {
             // ha-card's `overflow: hidden` cuts at its padding box, inside the border: what overflows the grid shows in

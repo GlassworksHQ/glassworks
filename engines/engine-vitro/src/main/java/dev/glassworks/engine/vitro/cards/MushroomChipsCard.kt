@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -52,12 +53,19 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     /** The chips' conditions with `time` rules: the next check also comes just after their next bound. */
     private val timedConditions = ArrayList<VisibilityCondition>()
-    private val timedTick = object : Runnable {
-        override fun run() {
-            timedRefreshes.forEach { it() }
-            postDelayed(this, nextTimedCheck())
-        }
+
+    /**
+     * Re-checks [timedRefreshes] while the card is shown. Hidden (a cached view behind another, HA's frontend in front,
+     * the screen off) it waits, and as it shows the chips are checked at once if a check came due meanwhile, before
+     * they draw ([onVisibilityChanged]).
+     */
+    private val timedTick: PausableTimer = PausableTimer(ctx.main) {
+        timedRefreshes.forEach { it() }
+        timedTick.schedule(nextTimedCheck())
     }
+
+    /** Whether the next timed check is posted (tests: nothing is while the card isn't shown). */
+    internal val timedTickPosted: Boolean get() = timedTick.isPosted
 
     private fun nextTimedCheck(): Long =
         minOf(TIMED_CHECK_MS, VisibilityCondition.msUntilNextTimeBound(timedConditions) ?: TIMED_CHECK_MS)
@@ -546,15 +554,20 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         super.onAttachedToWindow()
         if (subscriptions.isEmpty()) binders.forEach { subscriptions += it() }
         if (timedRefreshes.isNotEmpty()) {
+            timedTick.setPaused(!isShown)
             timedRefreshes.forEach { it() }
-            removeCallbacks(timedTick)
-            postDelayed(timedTick, nextTimedCheck())
+            timedTick.schedule(nextTimedCheck())
         }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow && timedRefreshes.isNotEmpty()) timedTick.setPaused(!isShown)
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        removeCallbacks(timedTick)
+        timedTick.cancel()
         subscriptions.forEach { runCatching { it() } }
         subscriptions.clear()
     }

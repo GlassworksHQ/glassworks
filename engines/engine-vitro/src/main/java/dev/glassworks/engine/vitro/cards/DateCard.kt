@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -35,7 +36,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val parts: ClockDate? = (raw.opt("date_format") as? JSONArray)?.let { ClockDate.of(it) }
     private val dateView: CssLineText
     private var running = false
-    private val midnight = Runnable { tick() }
+
+    /** The text changes at midnight; while the card waits ([paused]) it's left, and a midnight passed meanwhile shows on resume. */
+    private val midnight = PausableTimer(ctx.main) { tick() }
 
     init {
         if (raw.optBoolean("no_background", false)) {
@@ -247,19 +250,27 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             add(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         }
-        ctx.main.postDelayed(midnight, max(1_000L, cal.timeInMillis - now))
+        midnight.schedule(max(1_000L, cal.timeInMillis - now))
+    }
+
+    /** Whether the midnight change is posted (tests: nothing is while the card waits). */
+    internal val midnightPosted: Boolean get() = midnight.isPosted
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        midnight.setPaused(paused)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
-        ctx.main.removeCallbacks(midnight)
+        midnight.setPaused(paused)
         tick()
     }
 
     override fun onDetachedFromWindow() {
         running = false
-        ctx.main.removeCallbacks(midnight)
+        midnight.cancel()
         super.onDetachedFromWindow()
     }
 }
