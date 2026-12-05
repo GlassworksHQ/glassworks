@@ -95,6 +95,9 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         showTime()
     }
 
+    /** The state's color now: a timer's finish pulse runs it through `--error-color` and back. */
+    fun setStateColor(color: Int) = stateText.setTextColor(color)
+
     private fun showTime() {
         val t = when {
             changedText != null -> changedText.orEmpty()

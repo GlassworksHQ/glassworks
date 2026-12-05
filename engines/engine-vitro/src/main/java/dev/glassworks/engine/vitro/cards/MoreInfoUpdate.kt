@@ -515,9 +515,10 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
 /**
  * `ha-button` (webawesome's, 40 px): a pill with 16 px inside a 1 px border, a 14 px medium label. [accent]: filled
  * in `--ha-color-fill-primary-loud-resting` with white text; else `plain`, the label in `--ha-color-on-primary-normal`.
- * Disabled, both take HA's disabled colors; loading, the label hides behind a spinner.
+ * [small] is `size="s"` (32 px, 12 px inside the border), as a timer's actions are. Disabled, both take HA's disabled
+ * colors; loading, the label hides behind a spinner.
  */
-internal class HaButton(private val ctx: VitroCardContext, private val accent: Boolean) : FrameLayout(ctx.context) {
+internal class HaButton(private val ctx: VitroCardContext, private val accent: Boolean, small: Boolean = false) : FrameLayout(ctx.context) {
     private val label = cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM).apply {
         maxLines = 1
         gravity = Gravity.CENTER
@@ -527,7 +528,8 @@ internal class HaButton(private val ctx: VitroCardContext, private val accent: B
     private var loading = false
 
     init {
-        setPadding(ctx.px(17f), 0, ctx.px(17f), 0)
+        val side = ctx.px(if (small) 13f else 17f)
+        setPadding(side, 0, side, 0)
         background = fill
         addView(label, LayoutParams(WRAP_CONTENT, MATCH_PARENT, Gravity.CENTER))
         addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))

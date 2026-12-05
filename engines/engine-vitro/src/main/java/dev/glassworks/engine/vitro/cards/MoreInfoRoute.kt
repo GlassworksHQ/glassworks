@@ -52,7 +52,7 @@ internal object MoreInfoRoute {
      */
     internal val HA_DIALOGS = setOf(
         "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
-        "lawn_mower", "person", "remote", "sun", "time", "timer",
+        "lawn_mower", "person", "remote", "sun", "time",
         // HA 2026.12's timer list (more-info-timer_list).
         "timer_list", "valve", "water_heater", "weather",
     )

@@ -63,6 +63,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
+  waiting for Home Assistant's: the time left counting down, the hours, minutes and seconds to start it for, Start,
+  Pause, Set, Cancel and Finish as the timer allows, and your presets. Editing the presets still opens Home
+  Assistant's dialog.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
