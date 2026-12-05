@@ -42,7 +42,9 @@ public class UrlcastReceiver(
     public interface Listener {
         /** Play this, replacing whatever is playing. */
         public fun onPlay(request: PlayRequest)
+        /** Pause where it is. */
         public fun onPause() {}
+        /** Carry on from where it paused. */
         public fun onResume() {}
         /** Stop and close the player. */
         public fun onStop() {}
@@ -50,6 +52,7 @@ public class UrlcastReceiver(
         public fun onSeek(seconds: Double) {}
         /** Set the volume, 0 to 1. Report the volume you end up at with [volumeChanged]. */
         public fun onSetVolume(volume: Double) {}
+        /** Play at [speed] times normal speed: 1 is normal, and it's always above 0. */
         public fun onSetSpeed(speed: Double) {}
         /** Play item [index] of the playlist that's playing. */
         public fun onSetPlaylistItem(index: Int) {}
@@ -341,6 +344,7 @@ public class UrlcastReceiver(
         }
     }
 
+    /** The protocol's constants: its port, mDNS service type and limits. */
     public companion object {
         /** The port senders connect to. */
         public const val PORT: Int = 46899

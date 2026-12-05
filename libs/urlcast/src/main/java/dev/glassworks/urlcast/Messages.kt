@@ -12,7 +12,9 @@ import org.json.JSONObject
 public data class PlayRequest(
     /** The MIME type, such as `video/mp4`, `application/x-mpegURL` or `application/json` (a playlist). */
     val container: String,
+    /** Where to fetch the media, or null when it comes in [content]. */
     val url: String? = null,
+    /** The media itself when there's no [url]: a DASH or HLS manifest, or a playlist's JSON. */
     val content: String? = null,
     /** Where to start, in seconds. */
     val time: Double? = null,
@@ -22,6 +24,7 @@ public data class PlayRequest(
     val speed: Double? = null,
     /** HTTP headers the sender wants on the request for [url]. */
     val headers: Map<String, String> = emptyMap(),
+    /** The title and picture to show, if the sender sent them. */
     val metadata: Metadata? = null,
 ) {
     /** The playlist in [content], or null if this isn't one or it doesn't parse. */
@@ -29,36 +32,55 @@ public data class PlayRequest(
 }
 
 /** What to show for an item: the sender's title and a picture to go with it. */
-public data class Metadata(val title: String? = null, val thumbnailUrl: String? = null)
+public data class Metadata(
+    /** The item's title. */
+    val title: String? = null,
+    /** Where to fetch a picture for it. */
+    val thumbnailUrl: String? = null,
+)
 
-/** One item of a [Playlist]. */
+/** One item of a [Playlist]. Its fields mean what [PlayRequest]'s do. */
 public data class MediaItem(
+    /** The MIME type, such as `video/mp4` or `image/jpeg`. */
     val container: String,
+    /** Where to fetch it, or null when it comes in [content]. */
     val url: String? = null,
+    /** The media itself when there's no [url]: a DASH or HLS manifest. */
     val content: String? = null,
+    /** Where to start, in seconds. */
     val time: Double? = null,
+    /** 0 to 1. */
     val volume: Double? = null,
+    /** 1 is normal speed. */
     val speed: Double? = null,
     /** Load it ahead of time. */
     val cache: Boolean? = null,
     /** How long to show it, in seconds: for images. */
     val showDuration: Double? = null,
+    /** HTTP headers the sender wants on the request for [url]. */
     val headers: Map<String, String> = emptyMap(),
+    /** The title and picture to show, if the sender sent them. */
     val metadata: Metadata? = null,
 )
 
 /** A list of items to play in turn, starting at [offset]. */
 public data class Playlist(
+    /** The items, in the order they play. */
     val items: List<MediaItem>,
+    /** The index in [items] to start at. */
     val offset: Int = 0,
+    /** 0 to 1, for the whole list. */
     val volume: Double? = null,
+    /** 1 is normal speed, for the whole list. */
     val speed: Double? = null,
     /** How many items after the current one to load ahead of time. */
     val forwardCache: Int? = null,
     /** How many items before the current one to keep loaded. */
     val backwardCache: Int? = null,
+    /** The title and picture for the list as a whole. */
     val metadata: Metadata? = null,
 ) {
+    /** Holds [parse]. */
     public companion object {
         /** Reads a playlist from its JSON, or returns null if it isn't one. */
         @JvmStatic
@@ -75,29 +97,37 @@ public enum class PlaybackState(internal val wire: Int) { IDLE(0), PLAYING(1), P
 
 /** Where playback is, as the receiver reports it to senders. */
 public data class Playback(
+    /** Playing, paused, or nothing to play. */
     val state: PlaybackState,
     /** Seconds into the item. */
     val time: Double = 0.0,
     /** The item's length in seconds, 0 if unknown (a live stream). */
     val duration: Double = 0.0,
+    /** How fast it plays: 1 is normal speed. */
     val speed: Double = 1.0,
     /** Which playlist item is playing, or null outside a playlist. */
     val itemIndex: Int? = null,
 ) {
+    /** Holds [IDLE]. */
     public companion object {
+        /** Nothing playing: what senders hear before the first [UrlcastReceiver.playbackChanged]. */
         @JvmField public val IDLE: Playback = Playback(PlaybackState.IDLE)
     }
 }
 
 /** A connected sender. [displayName] and [appName] come from senders that speak version 3, null before that. */
 public data class Sender(
+    /** This connection's number, unique while the receiver runs. */
     val id: Int,
     /** The sender's IP address, as text. */
     val address: String,
     /** The protocol version this connection speaks: 2 or 3. */
     val version: Int,
+    /** The name the sender's device goes by, from its Initial message. */
     val displayName: String? = null,
+    /** The sending app's name, from its Initial message. */
     val appName: String? = null,
+    /** The sending app's version, from its Initial message. */
     val appVersion: String? = null,
 )
 
