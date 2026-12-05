@@ -34,7 +34,11 @@ def main():
     w = fakeha.Handler.hub.webrtc
     rtc = f"WebRTC relay on 127.0.0.1:{fakeha.Handler.hub.turn_port}, media on {w.addr}" if w else "no WebRTC (no aiortc)"
     print(f"camera e2e home on http://127.0.0.1:{a.port}/{home.DASHBOARD}/<webrtc|hls|mjpeg|none>; {rtc}", flush=True)
-    srv.serve_forever()
+    fakeha.stop_on_signals(fakeha.Handler.hub)      # run.sh's kill: the queued log is written first
+    try:
+        srv.serve_forever()
+    finally:
+        fakeha.Handler.hub.close_log()
 
 
 if __name__ == "__main__":
