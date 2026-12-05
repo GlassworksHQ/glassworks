@@ -87,6 +87,9 @@ internal data class SdpAudio(
     enum class Codec { ALAC, PCM }
 
     companion object {
+        /** Sample rates the receiver takes: 0 or a wild value would break the timing math. */
+        private val RATES = 8_000..192_000
+
         /** Reads AirPlay's SDP. Null for a format we don't play (AAC, for one) or broken keys. */
         fun parse(sdp: String): SdpAudio? {
             val attrs = HashMap<String, String>()
@@ -107,14 +110,15 @@ internal data class SdpAudio(
             return when {
                 rtpmap.equals("AppleLossless", ignoreCase = true) -> {
                     val cfg = attrs["fmtp"]?.let { AlacConfig.fromFmtp(it) } ?: return null
-                    if (cfg.bitDepth != 16 || cfg.channels !in 1..2) return null
+                    // What AlacDecoder takes; anything else is refused (415) rather than thrown.
+                    if (cfg.bitDepth != 16 || cfg.channels !in 1..2 || cfg.frameLength !in 1..65536 || cfg.sampleRate !in RATES) return null
                     SdpAudio(Codec.ALAC, cfg, cfg.sampleRate, cfg.channels, aesKey, iv)
                 }
                 rtpmap.startsWith("L16/", ignoreCase = true) -> {
                     val p = rtpmap.split('/')
                     val rate = p.getOrNull(1)?.toIntOrNull() ?: return null
                     val ch = p.getOrNull(2)?.toIntOrNull() ?: 1
-                    if (ch !in 1..2) return null
+                    if (ch !in 1..2 || rate !in RATES) return null
                     SdpAudio(Codec.PCM, null, rate, ch, aesKey, iv)
                 }
                 else -> null

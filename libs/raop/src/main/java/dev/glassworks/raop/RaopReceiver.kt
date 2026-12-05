@@ -106,6 +106,7 @@ public class RaopReceiver(
     @Volatile private var server: ServerSocket? = null
     private val lock = Any()
     private var session: Session? = null // guarded by lock
+    private val connections = HashSet<Socket>() // guarded by lock: open RTSP connections, closed by stop()
     private var timer: ScheduledExecutorService? = null
 
     /** Listens for senders on [port] (0 for any free port) and returns the port. */
@@ -120,11 +121,15 @@ public class RaopReceiver(
         return s.localPort
     }
 
-    /** Stops listening and ends any session. */
+    /** Stops listening, ends any session and closes every RTSP connection. */
     public fun stop() {
         server?.close()
         server = null
-        synchronized(lock) { session?.end(); session = null }
+        val open = synchronized(lock) {
+            session?.end(); session = null
+            connections.toList().also { connections.clear() }
+        }
+        for (c in open) try { c.close() } catch (_: IOException) {}
         timer?.shutdownNow()
         timer = null
     }
@@ -132,12 +137,17 @@ public class RaopReceiver(
     private fun acceptLoop(s: ServerSocket) {
         while (!s.isClosed) {
             val c = try { s.accept() } catch (_: IOException) { return }
+            // A sender needs one connection; a few more cover a takeover. Beyond that, refuse: each is a thread.
+            val full = synchronized(lock) { (connections.size >= MAX_CONNECTIONS).also { if (!it) connections += c } }
+            if (full) { try { c.close() } catch (_: IOException) {}; continue }
             Thread({ serve(c) }, "raop-rtsp").apply { isDaemon = true }.start()
         }
     }
 
     private fun serve(socket: Socket) {
         socket.tcpNoDelay = true
+        // A connection that hasn't started a session gets IDLE_MS between requests; a sender's stays open while it plays.
+        socket.soTimeout = IDLE_MS
         val conn = Connection(socket)
         try {
             val input = BufferedInputStream(socket.getInputStream())
@@ -151,7 +161,10 @@ public class RaopReceiver(
             }
         } catch (_: IOException) {
         } finally {
-            synchronized(lock) { if (session?.conn === conn) { session?.end(); session = null } }
+            synchronized(lock) {
+                if (session?.conn === conn) { session?.end(); session = null }
+                connections -= socket
+            }
             try { socket.close() } catch (_: IOException) {}
         }
     }
@@ -171,6 +184,7 @@ public class RaopReceiver(
                 val s = Session(conn, sdp)
                 synchronized(lock) { old = session; session = s }
                 if (old != null && old.conn !== conn) old.preempt() else old?.end()
+                conn.socket.soTimeout = 0
             }
             "SETUP" -> {
                 val s = sessionOf(conn) ?: return reject(resp)
@@ -451,6 +465,11 @@ public class RaopReceiver(
 
     /** Helpers for what the receiver reports. */
     public companion object {
+        /** Open RTSP connections at most: the sender playing, one taking over, and a few that only ask OPTIONS. */
+        private const val MAX_CONNECTIONS = 8
+        /** How long a connection without a session may wait between requests. */
+        private const val IDLE_MS = 10_000
+
         private const val SEEN = 1024
         private const val MAX_RESEND = 256
         /** About 3 seconds of 352-frame packets: what arrives before the clock is known. */

@@ -193,6 +193,101 @@ class RaopReceiverTest {
         ctl.close()
     }
 
+    @Test fun playsEncryptedPcm() {
+        // L16 is big-endian, encrypted like ALAC (whole 16-byte blocks only): two packets of 352 stereo frames.
+        val frames = 352
+        val source = ShortArray(2 * frames * 2) { i -> ((i * 7919) % 65536 - 32768).toShort() }
+        val key = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val (n, e) = RaopCrypto.publicKey()
+        val rsa = Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding")
+        rsa.init(Cipher.ENCRYPT_MODE, KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(n, e)))
+        val sdp = "v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 L16/44100/2\r\n" +
+            "a=rsaaeskey:${Base64.encode(rsa.doFinal(key))}\r\na=aesiv:${Base64.encode(iv)}\r\n"
+        val control = DatagramSocket(0, loopback)
+        val timing = DatagramSocket(0, loopback)
+        val audioOut = DatagramSocket(0, loopback)
+        answerTiming(timing, offsetNs = 0)
+        val port = receiver.start(0, loopback)
+        Rtsp(port).use { rtsp ->
+            assertEquals(200, rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"), sdp.toByteArray()).code)
+            val t = rtsp.request("SETUP", "rtsp://x/1", mapOf("Transport" to
+                "RTP/AVP/UDP;unicast;mode=record;control_port=${control.localPort};timing_port=${timing.localPort}")).headers.getValue("Transport")
+            fun portOf(k: String) = Regex("$k=(\\d+)").find(t)!!.groupValues[1].toInt()
+            assertEquals(200, rtsp.request("RECORD", "rtsp://x/1").code)
+            val sync = ByteArray(20)
+            sync[0] = 0x90.toByte(); sync[1] = 0xD4.toByte(); sync[3] = 7
+            putU32(sync, 4, 0L)
+            putU64(sync, 8, ClockSync.nanosToNtp(System.nanoTime() + 500_000_000L))
+            control.send(DatagramPacket(sync, 20, loopback, portOf("control_port")))
+            for (i in 0 until 2) {
+                val payload = ByteArray(frames * 4)
+                for (k in 0 until frames * 2) {
+                    val v = source[i * frames * 2 + k].toInt()
+                    payload[2 * k] = (v shr 8).toByte(); payload[2 * k + 1] = v.toByte()
+                }
+                Cipher.getInstance("AES/CBC/NoPadding").apply {
+                    init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+                    doFinal(payload, 0, payload.size and 15.inv(), payload, 0)
+                }
+                val rtp = ByteArray(12)
+                rtp[0] = 0x80.toByte(); rtp[1] = 0x60; rtp[3] = i.toByte()
+                putU32(rtp, 4, i.toLong() * frames)
+                val p = rtp + payload
+                audioOut.send(DatagramPacket(p, p.size, loopback, portOf("server_port")))
+            }
+            assertTrue("both packets out", out.writes.await(2, 10_000))
+            assertArrayEquals(source, out.chunks.sortedBy { it.second }.flatMap { it.first.asList() }.toShortArray())
+        }
+        control.close(); timing.close(); audioOut.close()
+    }
+
+    @Test fun stopClosesEveryConnection() {
+        val port = receiver.start(0, loopback)
+        Rtsp(port).use { rtsp ->
+            assertEquals(200, rtsp.request("OPTIONS", "*").code)
+            receiver.stop()
+            assertTrue("a stopped receiver answers nothing more", rtsp.closedSoon())
+        }
+    }
+
+    @Test fun refusesMoreConnectionsThanItServes() {
+        val port = receiver.start(0, loopback)
+        val open = List(8) { Rtsp(port).also { c -> assertEquals(200, c.request("OPTIONS", "*").code) } }
+        try {
+            Rtsp(port).use { assertTrue("the ninth is closed at once", it.closedSoon()) }
+            open.first().close()
+            Thread.sleep(200) // the receiver sees the first one go
+            Rtsp(port).use { assertEquals("room again", 200, it.request("OPTIONS", "*").code) }
+        } finally {
+            open.forEach { it.close() }
+        }
+    }
+
+    @Test fun refusesSettingsItCannotPlay() {
+        val port = receiver.start(0, loopback)
+        fun announce(sdp: String) = Rtsp(port).use { it.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp"), sdp.toByteArray()).code }
+        assertEquals("no frames per packet", 415, announce("v=0\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 0 0 16 40 10 14 2 255 0 0 44100\r\n"))
+        assertEquals("no sample rate", 415, announce("v=0\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 352 0 16 40 10 14 2 255 0 0 0\r\n"))
+        assertEquals("no sample rate", 415, announce("v=0\r\na=rtpmap:96 L16/0/2\r\n"))
+    }
+
+    /** Answers the receiver's timing requests as a sender whose clock is [offsetNs] ahead of ours. */
+    private fun answerTiming(timing: DatagramSocket, offsetNs: Long) = Thread {
+        val buf = ByteArray(64)
+        val p = DatagramPacket(buf, buf.size)
+        while (!timing.isClosed) {
+            try { timing.receive(p) } catch (_: Exception) { return@Thread }
+            if ((buf[1].toInt() and 0x7F) != 0x52) continue
+            val reply = ByteArray(32)
+            reply[0] = 0x80.toByte(); reply[1] = 0xD3.toByte(); reply[3] = 7
+            System.arraycopy(buf, 24, reply, 8, 8)
+            putU64(reply, 16, ClockSync.nanosToNtp(System.nanoTime() + offsetNs))
+            putU64(reply, 24, ClockSync.nanosToNtp(System.nanoTime() + offsetNs))
+            timing.send(DatagramPacket(reply, 32, p.address, p.port))
+        }
+    }.apply { isDaemon = true }.start()
+
     @Test fun refusesAFormatItDoesNotPlay() {
         val port = receiver.start(0, loopback)
         val aac = "v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 mpeg4-generic/44100/2\r\n".toByteArray()

@@ -35,7 +35,14 @@ internal object ReadmeExamples {
                 override fun onMetadata(metadata: RaopReceiver.Metadata) { showNowPlaying(metadata.title, metadata.artist) }
             },
         )
-        thread(name = "audio", isDaemon = true) { while (playing) if (!scheduler.step()) scheduler.awaitWork(200) }
+        thread(name = "audio", isDaemon = true) {
+            try {
+                while (playing) if (!scheduler.step()) scheduler.awaitWork(200)
+            } finally {
+                scheduler.end()
+                sink.close() // the audio thread owns the output: it releases the AudioTrack when it stops
+            }
+        }
         val port = receiver.start(5000)
         return receiver to port
     }
