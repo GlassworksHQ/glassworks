@@ -15,6 +15,7 @@ reviews:
     - "!tools/vitro-parity/hacore-*.json"
     # Measured results (Clarity's reports)
     - "!frames/*/clarity/report.json"
+    - "!frames/*/clarity/*/report.json"
     # Build outputs committed on purpose (CI rebuilds them and fails on a difference)
     - "!core/src/main/assets/setup/**"
     - "!packages/frame-card/src/panes.generated.ts"

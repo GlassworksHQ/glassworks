@@ -34,6 +34,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -52,6 +53,9 @@ import java.net.URL
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class IslandSessionsTest {
+    /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
+    @get:Rule val mainThread = MainThreadChecks()
+
     private val base = FakeHaServer.BASE
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = "$base/wall-test/living")
     private lateinit var controller: ActivityController<Activity>

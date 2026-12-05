@@ -587,7 +587,13 @@ class DeviceParityRun {
         // said it was done: the gap between them is what a capture after the first alone could miss.
         var allDrawnAt = -1L
         var allDoneAt = -1L
+        // What the wait's own passes cost: each takes a screenshot of the whole canvas (1620 x 8100 px, drawn in software
+        // on CI's emulator), which competes with the island pages for the same CPU (the log line, `passes`).
+        var passCount = 0
+        var shotMs = 0L
+        var shotMaxMs = 0L
         while (SystemClock.elapsedRealtime() < deadline) {
+            passCount++
             val dump = onMain { VitroDump.dump(page.view, density) }
             val slots = dump.optJSONArray("slots")
             // Islands on screen only: a slot whose islands a condition all hides has no page to wait for, and its flat
@@ -596,7 +602,9 @@ class DeviceParityRun {
                 .filter { it.optBoolean("island") && it.optInt("islandsShown", 1) > 0 }
             if (islands.isEmpty()) { outcome = "no islands"; break }
             total = islands.size
+            val shotAt = SystemClock.elapsedRealtime()
             val shot = screenshot()
+            (SystemClock.elapsedRealtime() - shotAt).let { shotMs += it; shotMaxMs = maxOf(shotMaxMs, it) }
             fun rect(s: JSONObject) = intArrayOf(s.getInt("x") + inset, s.getInt("y") + inset, s.getInt("w") - 2 * inset, s.getInt("h") - 2 * inset)
             // Only partly composited: drawn down to a line, pure black below it to the island's bottom
             // ([IslandComposite], #1442). Not drawn yet, and never an island that draws nothing: waited for.
@@ -643,17 +651,23 @@ class DeviceParityRun {
         }
         Log.i(TAG, "islands: $drawn of $total drawn, $done of $total pages done${if (reported) "" else " (no island page reported)"} after " +
             "${SystemClock.elapsedRealtime() - t0} ms: $outcome; all drawn at ${if (allDrawnAt < 0) "-" else "$allDrawnAt ms"}, all pages done at " +
-            "${if (allDoneAt < 0) "-" else "$allDoneAt ms"}, an island drawn but its page not done for up to ${passes.drawnBeforeDone} ms${if (done < total && late.isNotEmpty()) " (waiting on $late)" else ""}")
-        return IslandWait(drawn, total, done, outcome, SystemClock.elapsedRealtime() - t0, passes.facts(reported))
+            "${if (allDoneAt < 0) "-" else "$allDoneAt ms"}, an island drawn but its page not done for up to ${passes.drawnBeforeDone} ms; " +
+            "$passCount passes, their screenshots $shotMs ms in all (the longest $shotMaxMs ms)${if (done < total && late.isNotEmpty()) " (waiting on $late)" else ""}")
+        return IslandWait(drawn, total, done, outcome, SystemClock.elapsedRealtime() - t0, passes.facts(reported), passCount, shotMs, shotMaxMs)
     }
 
     /**
      * What [waitForIslands] found when it ended: [drawn] of [total] islands showed more than a flat fill and [done] of
      * their pages were done, after [ms]; [facts] what it knew of each page at its last pass ([IslandPasses.facts]: the
-     * pages that draw nothing, done, ever drawn).
+     * pages that draw nothing, done, ever drawn); [passes] how many passes it took, and [shotMs] and [shotMaxMs] what
+     * their screenshots cost in all and at most (a diagnosis, judged by nothing).
      */
-    private data class IslandWait(val drawn: Int, val total: Int, val done: Int, val outcome: String, val ms: Long, val facts: IslandMiss.WaitFacts) {
+    private data class IslandWait(
+        val drawn: Int, val total: Int, val done: Int, val outcome: String, val ms: Long, val facts: IslandMiss.WaitFacts,
+        val passes: Int = 0, val shotMs: Long = 0, val shotMaxMs: Long = 0,
+    ) {
         fun json(): JSONObject = JSONObject().put("drawn", drawn).put("total", total).put("done", done).put("outcome", outcome).put("ms", ms)
+            .put("passes", passes).put("shotMs", shotMs).put("shotMaxMs", shotMaxMs)
     }
 
     /**

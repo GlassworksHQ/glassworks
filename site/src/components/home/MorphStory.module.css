@@ -89,6 +89,7 @@
   top: 50%;
   width: min(440px, 39vw);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: -116px;
   z-index: 3;
@@ -151,11 +152,16 @@ a.eyebrow:hover {
   color: var(--muted);
   text-decoration: none;
   max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .newPill b {
   font-weight: 500;
   color: var(--fg);
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2514,12 +2520,14 @@ a.eyebrow:hover {
 .compactStack {
   /* shown by the media query that hides the scroll story, below */
   display: none;
+  grid-template-columns: minmax(0, 1fr);
   gap: 64px;
   padding: 18px 0 40px;
 }
 
 .compactBeat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   justify-items: center;
 }
@@ -2533,10 +2541,13 @@ a.eyebrow:hover {
 
 .compactCopy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   text-align: center;
   gap: 12px;
+  width: 100%;
   max-width: 540px;
+  min-width: 0;
 }
 
 .compactCopy .eyebrow,

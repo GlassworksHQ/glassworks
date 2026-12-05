@@ -13,6 +13,10 @@ device-unique (no serial, no addresses).
 
   tools/perf/summary.py perf-s1/report.json perf-s1/summary.json [--report-url report.json]
                         [--allow-provisional]
+  tools/perf/summary.py frames/<id>/clarity/vitro/report.json frames/<id>/clarity --report-url <url>
+
+A frame's published summary is its engine's (docs/perf.md "Published results"): given a frame's clarity folder,
+summary.py writes <folder>/<engine>/clarity.json (web or vitro). A Vitro summary is never written as the web engine's.
 
 A summary with gaps (a run failed, a task not measured that could change the letter) or one that isn't
 comparable (not at the default zoom) is not written unless --allow-provisional is given; then `complete` is
@@ -251,25 +255,56 @@ def summarise(rep, report_url="report.json", allow_provisional=False):
     return out
 
 
-# The file a frame's published grade lives in (frames/<id>/clarity/clarity.json), which glassworks.dev shows as the
-# frame's grade.
+# A frame's published results, one folder per engine (docs/perf.md "Published results"): frames/<id>/clarity/<engine>/
+# holds that engine's clarity.json, report.json and report.md. The top-level frames/<id>/clarity/clarity.json (with its
+# report) is the web engine's copy, which glassworks.dev and the README's Clarity badge read until the site reads the
+# engine folders; test_summary checks it is web/'s byte for byte.
 PUBLISHED = "clarity.json"
+ENGINES = ("web", "vitro")
+
+
+def engine_of(summary):
+    """The engine a summary measured: its `engine`, or the web engine when it has none (a web summary never says)."""
+    return summary.get("engine") or "web"
 
 
 def check_publishable(summary, path):
-    """A summary of another engine than the web engine (Vitro, docs/perf.md "Vitro") is never written as a frame's
-    published grade: the site shows clarity.json as the frame's web grade. Refused there; anywhere else it is written,
-    with its `engine`."""
-    engine = summary.get("engine")
-    if engine and engine != "web" and os.path.basename(path) == PUBLISHED:
-        raise Refused(f"this summary is {engine}'s, not the web engine's: a frame's {PUBLISHED} is its web grade, so it "
-                      "isn't written there (write it under another name)")
+    """A published summary (clarity.json) sits in its engine's folder: an engine's folder takes only that engine's, and
+    the frame's top-level clarity.json (in a folder named clarity) is the web engine's copy, so only a web summary goes
+    there. Refused otherwise, naming where it goes. Anywhere else it is written, with its `engine`."""
+    if os.path.basename(path) != PUBLISHED:
+        return
+    engine = engine_of(summary)
+    folder = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    if folder in ENGINES and folder != engine:
+        raise Refused(f"this summary is {engine}'s: {folder}/{PUBLISHED} is the {folder} engine's, so it isn't written "
+                      f"there (write it to the frame's {engine}/{PUBLISHED})")
+    if folder == "clarity" and engine != "web":
+        raise Refused(f"this summary is {engine}'s, not the web engine's: a frame's top-level {PUBLISHED} is its web grade, "
+                      f"so it isn't written there (write it to the frame's clarity/{engine}/{PUBLISHED}, or give the "
+                      "clarity folder and summary.py puts it there)")
+
+
+def out_path(summary, out):
+    """Where the summary is written: `out`, or, when `out` is a published folder, its engine's clarity.json in it (a
+    frame's clarity folder: <out>/<engine>/clarity.json; an engine's own folder: <out>/clarity.json). Any other folder
+    is refused: give the file to write."""
+    if not os.path.isdir(out):
+        return out
+    name = os.path.basename(os.path.normpath(os.path.abspath(out)))
+    if name in ENGINES:
+        return os.path.join(out, PUBLISHED)
+    if name == "clarity":
+        return os.path.join(out, engine_of(summary), PUBLISHED)
+    raise Refused(f"{out} is a folder, not a frame's clarity folder (frames/<id>/clarity) or an engine's "
+                  f"({', '.join(ENGINES)}): give the file to write, e.g. {os.path.join(out, 'summary.json')}")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("report", help="a finished report.json")
-    ap.add_argument("out", help="where to write the summary (JSON)")
+    ap.add_argument("out", help="where to write the summary (JSON); a frame's clarity folder puts it in the engine's folder "
+                                "there (<out>/<engine>/clarity.json)")
     ap.add_argument("--report-url", default="report.json", help="relative path or URL of the full report")
     ap.add_argument("--allow-provisional", action="store_true", help="export incomplete measurements, marked")
     a = ap.parse_args()
@@ -277,13 +312,15 @@ def main():
         rep = json.load(f)
     try:
         out = summarise(rep, a.report_url, a.allow_provisional)
-        check_publishable(out, a.out)
+        path = out_path(out, a.out)
+        check_publishable(out, path)
     except Refused as e:
         sys.exit(f"summary not written: {e}")
-    with open(a.out, "w") as f:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
         json.dump(out, f, indent=1)
         f.write("\n")
-    print(f"{out['frame']['name']}: summary{'' if out['complete'] else ' (incomplete)'} -> {a.out}")
+    print(f"{out['frame']['name']}: summary{'' if out['complete'] else ' (incomplete)'} -> {path}")
 
 
 if __name__ == "__main__":

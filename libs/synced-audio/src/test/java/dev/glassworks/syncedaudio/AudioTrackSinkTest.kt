@@ -1,4 +1,4 @@
-package dev.glassworks.sendspin
+package dev.glassworks.syncedaudio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
