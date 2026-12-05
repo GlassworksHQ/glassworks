@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.os.SystemClock
-import android.util.Log
 import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
@@ -13,87 +12,48 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
-import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
-import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.ISLAND_LOSS_WINDOW_MS
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_ISLAND_LOSSES
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
-import dev.glassworks.engine.vitro.ui.VitroView.ScriptVerdict
 
 /**
- * Why [view] went to HA's frontend this session after its islands kept failing ([gaveUpViews]), or null. Any thread:
- * Settings → Labs reads it for each view of the dashboard.
+ * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
+ * null. Any thread: Settings → Labs reads it for each view of the dashboard.
  */
-internal fun VitroView.gaveUpReason(view: ViewConfig): String? = if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)]
+internal fun VitroView.gaveUpReason(view: ViewConfig): String? = islands.gaveUpReason(view)
 
 /**
  * Why [view] goes to HA's frontend for a card an island learned this session needs HA's own elements, or that kept
- * failing ([learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
+ * failing ([IslandCoordinator.learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
  */
 internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
-    if (IslandFrontend.isEmpty && gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { learnedReason(it, resources) }
-
-/** A view of this dashboard, as [gaveUpViews] keys it: its place and its config. */
-internal fun VitroView.viewKey(view: ViewConfig): String = "${view.index}:${view.raw}"
+    if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), a card in it that an
  * island found drawing with Home Assistant's own elements this session ([IslandFrontend]), a row auto-entities
  * matches now that Vitro doesn't draw natively ([WebFallback.matchedRowsReason]), an `iframe` card of a page on
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
- * ([islandBudget]). Null: Vitro draws it.
+ * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
 internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    view.webFallbackReason ?: (if (gaveUpViews.isEmpty()) null else gaveUpViews[viewKey(view)])
-        ?: (if (IslandFrontend.isEmpty && gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { learnedReason(it, resourcesList) })
+    view.webFallbackReason ?: islands.gaveUpReason(view)
+        ?: (if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
         ?: WebFallback.haIframeReason(view, haOrigin())
-        ?: scriptVerdict(view).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
+        ?: islands.scriptVerdict(view, resourcesList).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
 
-internal fun VitroView.scriptVerdict(view: ViewConfig): ScriptVerdict {
-    val scripts = IslandScripts.of(resourcesList)
-    scriptVerdicts[view]?.let { if (it.scripts == scripts) return it }
-    return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts))
-        .also { scriptVerdicts[view] = it }
-}
+/** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
+internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) =
+    islands.cardFailedInIsland(card, reason, resources)
 
-/**
- * What this session learned about [card] with [resources]: its island page kept dying ([islandPagesGone]), or,
- * for a card that goes to an island, it needs HA's frontend ([IslandFrontend]).
- */
-internal fun VitroView.learnedReason(card: CardConfig, resources: List<LovelaceResource>): String? {
-    if (gaveUpIslands.isNotEmpty()) gaveUpIslands[card.raw.toString()]?.let { return it }
-    if (CardRouter.tier(card, IslandScripts.of(resources)) != CardTier.WEB_ISLAND) return null
-    return IslandFrontend.reason(resources, card.type)
-}
-
-/**
- * An island's [card] threw on something its page doesn't have and drew nothing ([reason] says what): remembered for
- * the session as [cardNeedsFrontend] does, so every view with such a card goes to HA's frontend from now on.
- */
-internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) {
-    if (IslandFrontend.recordReason(resources, card.type, reason)) Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
-    leaveForFrontend()
-}
-
-/**
- * A native auto-entities [card] matched a row Vitro doesn't draw natively ([reason]): the views whose matches now
- * need HA's frontend ([WebFallback.matchedRowsReason]) leave, the one on screen included. Posted, since the card
- * reports from its own build. Nothing is remembered: the view is decided again from the states each time it's
- * shown, so one whose matches are all native again comes back to Vitro.
- */
-internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) {
-    Log.i(TAG, "${card.type}: $reason")
-    mainHandler.post { leaveForFrontend() }
-}
+/** A native auto-entities [card] matched a row Vitro doesn't draw natively ([IslandCoordinator.matchedNeedFrontend]). */
+internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) = islands.matchedNeedFrontend(card, reason)
 
 /** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
 internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
@@ -147,7 +107,7 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
             island.release()
             continue
         }
-        island.handOff()?.let { islandPool.getOrPut(it.key) { ArrayDeque() }.addLast(it) }
+        island.handOff()?.let { islands.pool(it) }
     }
 }
 
@@ -181,19 +141,9 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
 }
 
 /** The island an earlier build of [card] gave up, for its new build to take, or null. */
-internal fun VitroView.adoptIsland(key: String): WebIslandCardView.Island? {
-    val queue = islandPool[key] ?: return null
-    val island = queue.removeFirstOrNull()
-    if (queue.isEmpty()) islandPool.remove(key)
-    return island
-}
+internal fun VitroView.adoptIsland(key: String): WebIslandCardView.Island? = islands.adopt(key)
 
-internal fun VitroView.closePooledIslands() {
-    if (islandPool.isEmpty()) return
-    val left = islandPool.values.flatten()
-    islandPool.clear()
-    left.forEach { it.close() }
-}
+internal fun VitroView.closePooledIslands() = islands.closePooled()
 
 /**
  * Each island runs only while its view is on screen ([WebIslandCardView.setShown]): the current view's, while the
@@ -262,16 +212,11 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         }
     }
     for ((card, views) in lost.values) {
-        val reason = countIslandLoss(card, now) ?: continue
+        val reason = islands.countIslandLoss(card, now) ?: continue
         gaveUp = true
-        for (index in views) dashboard?.views?.getOrNull(index)?.let { gaveUpViews[viewKey(it)] = reason }
+        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
     }
-    val pooled = islandPool.values.flatten().filter { it.page in pages }
-    for (island in pooled) {
-        islandPool[island.key]?.remove(island)
-        if (islandPool[island.key]?.isEmpty() == true) islandPool.remove(island.key)
-        island.close()
-    }
+    islands.closePooledIn(pages)
     val hit = HashSet<Int>()
     for ((index, root) in viewCache) {
         val dead = islandsIn(root).filter { it.holds(pages) }
@@ -293,21 +238,4 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         // over then, and only the dead card opens a new page.
         else viewCache.staleViews += index
     }
-}
-
-/** Counts a loss of [card]'s page at [now]; the reason when that gives the card up ([gaveUpIslands]), else null. */
-internal fun VitroView.countIslandLoss(card: CardConfig, now: Long): String? {
-    val key = card.raw.toString()
-    // Given up already, yet built again (its view's key changed): its view goes now.
-    gaveUpIslands[key]?.let { return it }
-    val times = islandLosses.getOrPut(key) { ArrayDeque() }
-    times.addLast(now)
-    while (times.isNotEmpty() && now - times.first() > ISLAND_LOSS_WINDOW_MS) times.removeFirst()
-    while (times.size > MAX_ISLAND_LOSSES) times.removeFirst()
-    if (times.size < MAX_ISLAND_LOSSES) return null
-    islandLosses.remove(key)
-    val reason = "a `${card.type}` card whose island page stopped $MAX_ISLAND_LOSSES times in a row"
-    gaveUpIslands[key] = reason
-    Log.w(TAG, "Island ${card.type}: its page stopped $MAX_ISLAND_LOSSES times within ${ISLAND_LOSS_WINDOW_MS / 60_000} min; handing it to HA's frontend")
-    return reason
 }

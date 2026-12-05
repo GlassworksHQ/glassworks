@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.os.SystemClock
-import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -37,7 +36,6 @@ import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandFrontend
-import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -271,29 +269,6 @@ class VitroView(
     var onViewSelected: ((ViewConfig) -> Unit)? = null
 
     /**
-     * Island cards' page losses ([islandPagesGone]), by card (its config's text): when each happened, the last
-     * [MAX_ISLAND_LOSSES] kept. Main thread.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val islandLosses = HashMap<String, ArrayDeque<Long>>()
-
-    /**
-     * Island cards given up for (their config's text) and why: each page died [MAX_ISLAND_LOSSES] times within
-     * [ISLAND_LOSS_WINDOW_MS] (a card that crashes its content process, or a view whose islands the system keeps
-     * killing). Their views go to HA's frontend, one page for all of it, until another Home Assistant
-     * ([resetForServer]). A card edited since is another card, and gets its own chances.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val gaveUpIslands = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    /**
-     * The views a given-up island card was in ([viewKey]) and why: they go to HA's frontend whatever the card's config
-     * held when it ran (an auto-entities child carries the entity it matched, which the view's own config doesn't).
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val gaveUpViews = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    /**
      * Shows a view Vitro doesn't draw ([fallbackReason]: a strategy, a built-in card or row it has no renderer for, a
      * custom card an island found drawing with HA's own elements) in Home Assistant's own frontend, with the reason.
      * Such a view is never built: no empty page and no island for a card the island can't draw. Null builds every view
@@ -302,30 +277,26 @@ class VitroView(
     var onWebView: ((ViewConfig, String) -> Unit)? = null
 
     /**
-     * What [view]'s config says with the dashboard's island scripts: its island pages, and its Bubble reason.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal class ScriptVerdict(val scripts: IslandScripts, val islands: Int, val bubble: String?)
-
-    /**
-     * [ScriptVerdict]s by view config (its identity; a new dashboard's configs are new objects, and [setDashboard] lets
-     * the old ones go). Both answers follow from the config and the scripts alone, so a view's are worked out once per
-     * script list, not on every open ([fallbackReason] runs on each). Main thread.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val scriptVerdicts = java.util.IdentityHashMap<ViewConfig, ScriptVerdict>()
-
-    /**
      * The origin of the Home Assistant this dashboard is from, or null while none: an `iframe` card of a page on it goes
      * to HA's frontend ([WebFallback.haIframeReason]). The engine sets it.
      */
     var haOrigin: () -> String? = { null }
 
     /**
-     * The most island pages one view opens on this device ([IslandBudget]): a view with more goes to HA's frontend.
-     * Tests set it.
+     * The island cards' state across builds, and what the view learns from their reports ([IslandCoordinator]). Main
+     * thread, but for what it says.
      */
-    internal var islandBudget: Int = IslandBudget.forDevice(context)
+    internal val islands = IslandCoordinator(this, IslandBudget.forDevice(context))
+
+    /**
+     * The most island pages one view opens on this device ([IslandCoordinator.islandBudget]): a view with more goes to
+     * HA's frontend. Tests set it.
+     */
+    internal var islandBudget: Int
+        get() = islands.islandBudget
+        set(v) {
+            islands.islandBudget = v
+        }
 
     /**
      * An island found its [card] drawing with elements of HA's frontend it lacks ([tags]), in the custom cards [owners]
@@ -335,17 +306,8 @@ class VitroView(
      * show again. Without a page ([onWebView] null) it's only remembered, and the view stays as it is. [resources]: the
      * scripts the island was built with (a report that lands after the dashboard changed is about those).
      */
-    fun cardNeedsFrontend(card: CardConfig, tags: List<String>, owners: List<String>, resources: List<LovelaceResource> = resourcesList) {
-        for (type in owners.ifEmpty { listOf(card.type) }) {
-            if (IslandFrontend.record(resources, type, tags)) {
-                Log.i(TAG, "Island ${card.type}: $type draws with ${tags.joinToString()}, which only HA's frontend has")
-            }
-        }
-        // An inner card that doesn't go to an island where it stands alone (a native type) would blame no card: the
-        // island's own card, then, so its view still leaves.
-        if (WebFallback.cardReason(card) { learnedReason(it, resources) } == null) IslandFrontend.record(resources, card.type, tags)
-        leaveForFrontend()
-    }
+    fun cardNeedsFrontend(card: CardConfig, tags: List<String>, owners: List<String>, resources: List<LovelaceResource> = resourcesList) =
+        islands.cardNeedsFrontend(card, tags, owners, resources)
 
     /**
      * An island's [card] answered `getCardSize()` with [size] ([IslandCardSizes]). A masonry view places its cards by
@@ -353,30 +315,13 @@ class VitroView(
      * to another column or changes how many columns stay, and other built masonry views with the card are when next
      * shown. A view that places its cards the same stays as it is.
      */
-    fun islandCardSize(card: CardConfig, size: Double, generation: Int = serverGeneration) {
-        // A size an island of another Home Assistant reported, queued before [resetForServer]: not this one's card.
-        if (generation != serverGeneration) return
-        val cfg = dashboard
-        val width = (resources.displayMetrics.widthPixels / dp).toInt()
-        fun holds(v: ViewConfig) = v.cards.any { root -> holdsCard(root, card.raw.toString()) }
-        val masonry = cfg?.views?.withIndex()?.filter { (i, v) -> viewCache[i] != null && isMasonry(v) && holds(v) }.orEmpty()
-        // A read-only look at the states: this probe isn't a build, and mustn't note guesses for one in progress.
-        val before = masonry.associate { (i, v) -> i to HaMasonry.place(v.cards, width, ::peekState).let { (p, n) -> p.toList() to n } }
-        if (!IslandCardSizes.record(card.raw, size)) return
-        for ((i, v) in masonry) {
-            val after = HaMasonry.place(v.cards, width, ::peekState).let { (p, n) -> p.toList() to n }
-            if (after == before[i]) continue
-            Log.i(TAG, "View '${v.path ?: i}': ${card.type} weighs $size (its getCardSize): its masonry columns are placed again")
-            if (i == currentViewIndex && webViewIndex == null) renderView(i, forceRebuild = true, pushHistory = false) else viewCache.staleViews += i
-        }
-    }
+    fun islandCardSize(card: CardConfig, size: Double, generation: Int = serverGeneration) = islands.islandCardSize(card, size, generation)
 
     /**
-     * Which Home Assistant the islands' reports are about: [resetForServer] moves it on, and a report made under an
-     * older one ([islandCardSize]) is dropped (Sourcery on #952). The engine reads it as it builds each card's context.
+     * Which Home Assistant the islands' reports are about ([IslandCoordinator.serverGeneration]): [resetForServer]
+     * moves it on. The engine reads it as it builds each card's context.
      */
-    @Volatile var serverGeneration: Int = 0
-        private set
+    val serverGeneration: Int get() = islands.serverGeneration
 
     /** A tab tap is about to switch views: the page records where it was, in the same history as its loads. */
     var onTabNavigation: (() -> Unit)? = null
@@ -520,17 +465,14 @@ class VitroView(
      */
     fun resetForServer() {
         scheduler.forgetWaits()
-        scriptVerdicts.clear()
+        islands.forgetVerdicts()
         closeMoreInfo()
         dashboard = null
         viewBackStack.clear()
         // Another Home Assistant: no island of this one's carries over, nor what its islands' losses decided.
         dropBuiltViews(keepIslands = false)
         closePooledIslands()
-        islandLosses.clear()
-        gaveUpIslands.clear()
-        gaveUpViews.clear()
-        serverGeneration++
+        islands.forgetServer()
         IslandCardSizes.clear()
         scheduler.dropResourceHold()
         webViewIndex = null
@@ -604,7 +546,7 @@ class VitroView(
         moreInfoRequest++
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
-        scriptVerdicts.clear()
+        islands.forgetVerdicts()
         dashboard = config
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
@@ -934,12 +876,6 @@ class VitroView(
     // ---- Islands: one browser page per island card, open only while the card is built
 
     /**
-     * Islands a rebuild gave up ([WebIslandCardView.handOff]), by card key, until the build takes them back.
-     * Internal so VitroIslandHost.kt can reach it; VitroView owns it.
-     */
-    internal val islandPool = HashMap<String, ArrayDeque<WebIslandCardView.Island>>()
-
-    /**
      * Whether the page shows the dashboard, not the fallback's page in its place: islands run only while it does.
      * The engine's page sets it.
      */
@@ -962,11 +898,7 @@ class VitroView(
         }
 
     /** The page is gone: every island closes, and nothing is built again. */
-    fun closeIslands() {
-        cancelPendingBuilds()
-        dropBuiltViews(keepIslands = false)
-        closePooledIslands()
-    }
+    fun closeIslands() = islands.closeAll()
 
     /**
      * Overlay [FrameLayout.LayoutParams] for a pinned card: gravity from its offsets/transform, margins in dp. Its
@@ -1244,9 +1176,5 @@ class VitroView(
         const val SENSOR_BLUE = 0xFF03A9F4.toInt()
         /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
         internal const val MAX_BACK_STACK = 16
-
-        /** How many times an island card's page may die within [ISLAND_LOSS_WINDOW_MS] before it is given up for. */
-        internal const val MAX_ISLAND_LOSSES = 2
-        internal const val ISLAND_LOSS_WINDOW_MS = 5 * 60_000L
     }
 }
