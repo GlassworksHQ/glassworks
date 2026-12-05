@@ -35,6 +35,17 @@ export function Whose({ r }: { r: ImageRecipe }) {
 }
 
 /**
+ * Which release of the image goes on (recipe `release`): on the card and on the download screen, so the version is
+ * plain before anything is written. Linked to the release on the download screen only: two cards on one release would
+ * link the same address twice.
+ */
+export function ImageRelease({ r, link = false }: { r: ImageRecipe; link?: boolean }) {
+  if (!r.release) return null;
+  const name = <code>{r.release.name}</code>;
+  return <span className={c.release}>Image release {link ? <a className="link" href={r.release.href} target="_blank" rel="noopener">{name}</a> : name}</span>;
+}
+
+/**
  * One image. The radio is the card's whole face (stretched over it), and the project's link sits above it, beside the
  * radio rather than inside it: a link inside a button is neither a valid control nor one a screen reader can reach.
  */
@@ -54,6 +65,7 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
       {r.advice && <span className={c.trade} id={`${id}-trade`}>{r.advice.trade}</span>}
       {/* how long it usually takes, from the frame's words (time.total.<recipe id>): only where the frame gives one */}
       <Usually time={time} id={`${id}-time`} />
+      <ImageRelease r={r} />
       {/* who makes it, its licence, where questions go, its project: one quiet line (community-images.md keeps all four) */}
       <p className={c.facts}>
         <span>{`By ${r.by.name}`}</span>
@@ -156,7 +168,8 @@ export function Download({ f, s }: P) {
       <p className="lede">Downloaded from its official GitHub release and verified before writing.</p>
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
       {r.steps.some((x) => x.do === 'wifi') && <WifiFields f={f} s={s} r={r} />}
-      {(r.release || r.vendor) && <p className="small">{r.release && <>Release <code>{r.release.name}</code>.</>}{r.release && r.vendor && ' '}{r.vendor}</p>}
+      {r.release && <p className="small"><ImageRelease r={r} link /></p>}
+      {r.vendor && <p className="small">{r.vendor}</p>}
       <Foot>
         <button type="button" className="btn ghost" onClick={() => f.toGlassworks()}>Install Glassworks instead</button>
         <DownloadButton f={f} s={s} label={`Download ${r.name}`} />

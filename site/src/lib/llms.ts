@@ -25,9 +25,13 @@ export function buildLlmsTxt(): string {
     return `- [${p.name}](${SITE}/panes/${p.id}) (${STAGE_TEXT[p.status]}${scope}): ${p.does} Needs ${p.needs}.`;
   });
 
-  const libLines = libraries.map(
-    (lib) => `- [${lib.name}](${SITE}/docs/libraries/${lib.name}) (MIT): ${lib.description}`,
-  );
+  // A library listed before its README lands (its banner comes first) has no docs page yet: no link until it does.
+  const docUrls = new Set(SOURCES.map((s) => s.url));
+  const libLines = libraries.map((lib) => {
+    const doc = `/docs/libraries/${lib.name}`;
+    const name = docUrls.has(doc) ? `[${lib.name}](${SITE}${doc})` : lib.name;
+    return `- ${name} (MIT): ${lib.description}`;
+  });
 
   const researchCount = SOURCES.filter((s) => s.section === "notes" && s.url !== "/docs/notes").length;
 

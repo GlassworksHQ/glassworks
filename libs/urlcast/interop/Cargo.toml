@@ -1,0 +1,13 @@
+# A sender built on FUTO's FCast sender SDK (MIT), the one FCast's own apps use, for UrlcastReceiver's interop test
+# (src/test/.../FcastSenderInteropTest.kt). Not part of the library and never published.
+[package]
+name = "urlcast-interop-sender"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+fcast-sender-sdk = { version = "=0.3.0", default-features = false, features = ["fcast"] }
+
+[profile.release]
+debug = false

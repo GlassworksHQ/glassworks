@@ -12,6 +12,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
+- **The Mirror's Manage page names Glass Panes' newest image.** A Mirror flashed with the lemon glass panes 2AO
+  v1.0.1226 release outside Kiln shows that image by name, as it does images 1 to 3. Comes with the legacy build.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,
   **Portrait (flipped)**, or **Auto** (on devices with a working orientation sensor) under **Screen → Rotation** on the
   device or the Manage page to override the default orientation live without restarting. A matching **Screen rotation**
@@ -63,6 +69,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
+  is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
+  whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
+  entity IDs, so automations and dashboards keep working.
 - **Vitro opens large sections dashboards faster.** With Vitro on, a sections view shows its first screen right away
   and adds the cards below it a few at a time, as masonry views already did, and it draws only the cards near the
   screen as you scroll. The first screen stays put while the cards below it fill in.
