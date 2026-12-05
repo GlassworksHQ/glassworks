@@ -422,6 +422,43 @@ class SectionsSlicesTest {
         assertTrue("the right section's cards come before the left's last: $touched", firstRight in 0 until lastLeft)
     }
 
+    // A sections view's culling feeds the same path as a masonry view's: a card far below the band isn't drawn by its
+    // grid section, and it's paused as a hidden card is (CardSurface.paused): a clock's timer waits, and it shows the
+    // current time at once as it's scrolled to, then ticks on.
+    @Test
+    fun aCulledSectionsCardStopsDrawingAndPausesLikeAMasonryOne() {
+        val all = sections(4)
+        all.getJSONObject(3).getJSONArray("cards").put(JSONObject().put("type", "clock").put("clock_size", "small"))
+        val vv = vitroView(dashboard(sectionsView("home", all).put("max_columns", 1)), sliced = true)
+        while (vv.buildInProgress) chunk()
+        layOut(vv)
+        val cull = requireNotNull(vv.currentCull())
+        cull.update()
+        val clock = all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.cards.ClockCardView>().single()
+        // Its slot in its grid section: what the section leaves out of its drawing.
+        var slot: View = clock
+        while (slot.parent !is HaGridLayout) slot = slot.parent as View
+        assertTrue("far below the band, its section doesn't draw it", cull.skips(slot))
+        assertTrue("culled", clock.culled)
+        assertTrue("and paused, as a hidden card is", clock.paused)
+        // Its timer waits: a time it would never show stays while it's left out.
+        clock.renderAt(java.util.Date(978_356_220_000L))
+        val stale = clock.renderedTime
+        ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick while it's paused", stale, clock.renderedTime)
+        // Scrolled to: drawn again, caught up at once, then ticking.
+        val r = android.graphics.Rect(0, 0, clock.width, clock.height)
+        vv.currentScroll()!!.offsetDescendantRectToMyCoords(clock, r)
+        vv.currentScroll()!!.scrollTo(0, r.top)
+        cull.update()
+        assertFalse(cull.skips(slot))
+        assertFalse(clock.paused)
+        assertTrue("caught up at once: still $stale", clock.renderedTime != stale)
+        clock.renderAt(java.util.Date(978_356_220_000L))
+        ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue("it ticked: still $stale", clock.renderedTime != stale)
+    }
+
     // A live camera below the first screen starts with the view: its row is made in the first pass, as masonry's is.
     @Test
     fun aLiveCameraBelowTheFirstScreenIsMadeInTheFirstPass() {

@@ -232,7 +232,78 @@ class HeavyViewMeasure {
         println(out)
     }
 
+    /**
+     * What the screen waking costs the heavy view: with the activity stopped ([VitroView.activityShown] false) every
+     * entity changes [WAKE_CHANGES] times, which renders nothing; then the activity starts again, and every card that
+     * missed a change catches up, at once, before the first frame. Against it, the same changes rendered live with the
+     * screen on, as before this lever (each change a render pass of its own). Median of [ROUNDS] rounds after a warm-up;
+     * Robolectric's clock is the computer's, so the ratio and the render counts mean more than the milliseconds.
+     * Appends to `heavy-measure.txt`.
+     */
+    @Test
+    fun wakeCatchUp() {
+        assumeTrue("set -PvitroHeavyMeasure=<dir> with Clarity's dashboard in it", dir != null && File(dir, "clarity-lovelace.json").isFile)
+        val vv = heavy(cull = true)
+        val store = vv.store
+        val cards = all(vv).filterIsInstance<CardSurface>()
+        val ids = store.all().keys.toList()
+        var tick = 0
+        // Every entity changes: a number moves on, anything else flips between its state and a made-up one.
+        fun changeAll() {
+            tick++
+            for (id in ids) {
+                val s = store[id] ?: continue
+                val next = s.state.toDoubleOrNull()?.let { "%.1f".format(java.util.Locale.ROOT, it + 0.1) }
+                    ?: if (tick % 2 == 1) "${s.state}~" else s.state.removeSuffix("~")
+                store.putLocal(s.copy(state = next))
+            }
+        }
+        fun renders() = cards.sumOf { it.rendersRun }
+        val wake = ArrayList<Long>()
+        val live = ArrayList<Long>()
+        var wakeRenders = 0
+        var liveRenders = 0
+        var hiddenRenders = 0
+        repeat(WARMUP + ROUNDS) { round ->
+            // Screen off: the changes render nothing.
+            vv.activityShown = false
+            val before = renders()
+            repeat(WAKE_CHANGES) { changeAll(); shadowOf(Looper.getMainLooper()).idle() }
+            val whileOff = renders() - before
+            val t0 = System.nanoTime()
+            vv.activityShown = true
+            val t1 = System.nanoTime()
+            val caughtUp = renders() - before - whileOff
+            // Screen on: the same changes, each rendered as it lands.
+            val r0 = renders()
+            var spent = 0L
+            repeat(WAKE_CHANGES) {
+                changeAll()
+                val a = System.nanoTime()
+                shadowOf(Looper.getMainLooper()).idle()
+                spent += System.nanoTime() - a
+            }
+            if (round >= WARMUP) {
+                wake += t1 - t0
+                live += spent
+                wakeRenders = caughtUp
+                liveRenders = renders() - r0
+                hiddenRenders += whileOff
+            }
+        }
+        fun ms(v: List<Long>) = v.sorted()[v.size / 2] / 1e6
+        val out = StringBuilder()
+        out.append("wake catch-up: ${cards.size} cards, ${ids.size} entities, each changed $WAKE_CHANGES times with the screen off, median of $ROUNDS rounds\n")
+        out.append(String.format("  renders while off: %d (all rounds)%n", hiddenRenders))
+        out.append(String.format("  on wake: %d catch-up renders in %.1f ms, before the first frame%n", wakeRenders, ms(wake)))
+        out.append(String.format("  the same changes live: %d renders in %.1f ms%n", liveRenders, ms(live)))
+        File(dir, "heavy-measure.txt").appendText(out.toString())
+        println(out)
+        assertTrue("nothing renders with the screen off", hiddenRenders == 0)
+    }
+
     private companion object {
+        const val WAKE_CHANGES = 3
         const val WARMUP = 5
         const val ROUNDS = 15
         const val ROW_PARTS = 2_000

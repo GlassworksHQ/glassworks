@@ -332,7 +332,39 @@ class VitroView(
      */
     var pageBack: (() -> Boolean)? = null
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
+
+    /**
+     * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
+     * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
+     * the page goes. Main thread.
+     */
+    var session: VitroSession? = null
+
+    /**
+     * The page's walk generation (the engine's, bumped with each dashboard config): a view build records it in its
+     * [ViewBuildTag], so an island's walk of `hass.states` reported after a new config is dropped. The engine sets it.
+     */
+    var walkGen: () -> Int = { 0 }
+
+    /**
+     * Makes a context per call, for a view without a [session] (tests that build one). With a session, it's unused.
+     */
     var contextFactory: ((ResolvedTheme) -> VitroCardContext)? = null
+
+    /**
+     * The context the cards of view [viewIndex] (-1: none, as More Info's) are built in, in [theme]: on the [session],
+     * with the view's build tag ([ViewBuildTag]: the resources, the walk and the server now) and its [viewType]. Without
+     * a session, the [contextFactory]'s, and null when there's neither.
+     */
+    internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
+        val s = session
+        if (s == null) {
+            val made = contextFactory?.invoke(theme) ?: return null
+            return if (viewIndex < 0) made else VitroCardContext(made.session, made.scope.copy(viewType = viewType))
+        }
+        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
+    }
 
     /**
      * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
@@ -660,7 +692,7 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
-        val cardCtx by lazy { contextFactory?.invoke(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)) }
+        val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
             MoreInfoRoute.handOff(entityId, store[entityId])?.let { reason ->
@@ -695,7 +727,7 @@ class VitroView(
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
-        val cardCtx = contextFactory?.invoke(theme)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
+        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
         var sheetRef: MoreInfoSheet? = null
         val sheet = MoreInfoSheet(cardCtx) {
             sheetRef?.let {
@@ -872,7 +904,8 @@ class VitroView(
     // ---- Islands: one browser page per island card, open only while the card is built
 
     /**
-     * Whether the page shows the dashboard, not the fallback's page in its place: islands run only while it does.
+     * Whether the page shows the dashboard, not the fallback's page in its place: islands run only while it does, and
+     * the native cards render live changes only while it does, catching up as it shows again ([updateCardsHidden]).
      * The engine's page sets it.
      */
     var dashboardShown: Boolean = true
@@ -880,18 +913,41 @@ class VitroView(
             if (field == v) return
             field = v
             updateIslandsShown()
+            updateCardsHidden()
         }
 
     /**
-     * Whether the activity is in front (started): behind another app no island runs, and none is made active there.
-     * The engine's page sets it from the activity's lifecycle.
+     * Whether the activity is in front (started): behind another app, or with the screen off, no island runs, none is
+     * made active there, and no native card renders a live change or ticks a timer of its own; each catches up as the
+     * activity starts again, before it draws ([updateCardsHidden]). The engine's page sets it from the activity's lifecycle.
      */
     var activityShown: Boolean = true
         set(v) {
             if (field == v) return
             field = v
             updateIslandsShown()
+            updateCardsHidden()
         }
+
+    /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
+    internal var drawingCurrent = false
+        private set
+
+    /**
+     * Runs [draw] (a capture of the page, a notification's backdrop) with the cards on screen current: with the activity
+     * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
+     */
+    fun drawCurrent(draw: () -> Unit) {
+        if (activityShown || !dashboardShown) return draw()
+        drawingCurrent = true
+        updateCardsHidden()
+        try {
+            draw()
+        } finally {
+            drawingCurrent = false
+            updateCardsHidden()
+        }
+    }
 
     /** The page is gone: every island closes, and nothing is built again. */
     fun closeIslands() = islands.closeAll()

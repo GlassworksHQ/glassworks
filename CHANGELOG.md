@@ -17,6 +17,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
   move it, Open, Stop and Close, the position and tilt switch for a blind that tilts, and your favorite positions.
   Editing the favorites still opens Home Assistant's dialog.
+- **Vitro's sliders and pickers on the dashboard answer at once.** With Vitro on, a brightness, color temperature,
+  fan speed, cover position, volume or number slider stays where you let go of it, and a picked mode or option shows
+  right away, everywhere the dashboard shows that device, instead of waiting for the device to report back. If Home
+  Assistant turns the change down, or the device never reports the new value within a few seconds, the dashboard goes
+  back to what Home Assistant last reported. Buttons, alarms, scenes and scripts still wait for the device.
+- **A tile's lock switch waits for the lock.** With Vitro on, a lock's switch on a tile no longer shows "unlocked" (or
+  "locked") before the lock reports it, so a jammed lock never looks open.
 - **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
   every frame update for the current signature and a post-quantum one, and refuses an update that has only the
   first. Comes with Kiln.

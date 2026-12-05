@@ -69,12 +69,16 @@ function page({ fill = false } = {}) {
     resizeNow: null,
     resizeMeasure: null,
     sendBridge: (m) => sent.push(JSON.parse(JSON.stringify(m))),
+    // The size report goes out only on an open bridge (sendIfOpen): this page's is always open.
+    sendIfOpen: (m) => { sent.push(JSON.parse(JSON.stringify(m))); return true; },
     vitroMinContentWidth: () => -1,
     vitroOverflowEnd: () => 0,
     vitroOverflowBottom: (m, fixed) => (fixed ? state.over : 0),
     VITRO_LAYOUT: 'grid',
     vitroSlotFixed: true,
     vitroPinMount: () => {},
+    // island-overflow.js's: whether the card is held at its width, waiting for the panel's answer (none here).
+    vitroMountPinned: false,
   });
   ctx.window.ResizeObserver = ctx.ResizeObserver;
   vm.runInContext(SOURCE, ctx);

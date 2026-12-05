@@ -225,8 +225,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     } else {
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
         // child later (auto-entities' refresh) while another view is shown still gets this view's font.
-        val cardCtx = contextFactory?.invoke(theme)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
-        cardCtx.viewType = viewCfg.type
+        val cardCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
         // The fonts the dashboard's stylesheets declare: read only once a card draws a family Vitro doesn't have.
         WebFonts.configure(cardCtx.haBase, cardCtx.resources, context.cacheDir)
         fontsFor = cardCtx.haBase to cardCtx.resources
@@ -401,7 +400,7 @@ internal fun VitroView.applyBackdrop(theme: ResolvedTheme) {
         is ThemeBackground.Layers -> picture(CssBackgroundDrawable(bg.css, dp))
         is ThemeBackground.ImageUrl -> {
             color(bg.fallbackColor)
-            contextFactory?.invoke(theme)?.loadImage(bg.url) { bmp ->
+            cardContext(theme, viewIndex = -1)?.loadImage(bg.url) { bmp ->
                 if (bmp != null && generation == backdropGeneration) picture(BitmapDrawable(resources, bmp))
             }
         }

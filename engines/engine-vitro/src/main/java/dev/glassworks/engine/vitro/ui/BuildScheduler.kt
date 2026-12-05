@@ -470,6 +470,8 @@ internal class BuildScheduler(private val view: VitroView) {
         // Islands of the cards just added run only while their view is on screen, as [updateIslandsShown] sets them.
         val root = view.viewCache[b.index]
         if (root != null) {
+            // Cards added to a tree whose cards wait ([updateCardsHidden]: another view shown, the screen off) wait too.
+            if (view.viewCache.cardsHidden[root] == true) for (card in added) view.forEachCard(card) { it.setViewHidden(true) }
             val shown = view.dashboardShown && view.activityShown && b.index == view.currentViewIndex && root.visibility == VISIBLE
             for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
         }
