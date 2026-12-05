@@ -75,6 +75,9 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private val autoplay = Runnable { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
     private val reset = Runnable { goTo(clampIndex(initial), true) }
 
+    /** A touch stopped autoplay (until the card is attached again). */
+    private var autoplayStopped = false
+
     init {
         slides.forEach { addView(it) }
         index = clampIndex(initial)
@@ -192,21 +195,51 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         resetAfterMs?.let { postDelayed(reset, it) }
         // Swiper's autoplay stops on interaction by default (`disableOnInteraction: true`).
         removeCallbacks(autoplay)
+        autoplayPosted = false
+        autoplayStopped = true
     }
 
+    /** Whether the next autoplay page turn is posted (tests: nothing is while the card isn't shown). */
+    internal var autoplayPosted = false
+        private set
+
+    /**
+     * Autoplay turns the page only while the card is shown: hidden (a cached view behind another, HA's frontend in
+     * front, the screen off) it waits, and as it shows the current page gets its full time again.
+     */
     private fun scheduleAutoplay() {
         removeCallbacks(autoplay)
-        autoplayMs?.let { postDelayed(autoplay, it) }
+        autoplayPosted = false
+        if (!isShown) return
+        autoplayMs?.let {
+            postDelayed(autoplay, it)
+            autoplayPosted = true
+        }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        autoplayStopped = false
         scheduleAutoplay()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        // Shown again: the wait starts over (Swiper's autoplay isn't owed the turns it missed). Not on every change while
+        // shown, which would push the next turn back.
+        if (!isAttachedToWindow || autoplayMs == null || autoplayStopped) return
+        if (!isShown) {
+            removeCallbacks(autoplay)
+            autoplayPosted = false
+        } else if (!autoplayPosted) {
+            scheduleAutoplay()
+        }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(autoplay)
+        autoplayPosted = false
         removeCallbacks(reset)
         anim?.cancel()
     }
