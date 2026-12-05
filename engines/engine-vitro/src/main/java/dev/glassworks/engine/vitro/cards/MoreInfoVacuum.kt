@@ -26,6 +26,25 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
+ * The vacuum's dialog ([MoreInfoVacuumView]) inside HA's 24 px `.content`. Cleaning by area is a view of its own the
+ * sheet doesn't draw, so such a vacuum's dialog is HA's.
+ */
+internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
+    override val domains = setOf("vacuum")
+    override val padding = MoreInfoPadding.CONTENT
+
+    /** `more-info-vacuum`: everything but cleaning by area (`CLEAN_AREA`), a view of its own. */
+    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+        MoreInfoRoute.customUi(state) ?: if (VacuumFeatures.has(state, VacuumFeatures.CLEAN_AREA)) "vacuum's clean-by-area view" else null
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val view = MoreInfoVacuumView(host.ctx, entityId)
+        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return MoreInfoBinding(view::update)
+    }
+}
+
+/**
  * `more-info-vacuum` (HA 20261125.1): the state header (the vacuum's `status` when it reports one, the device's
  * battery at the time row's end), `ha-state-control-vacuum-status`'s robot, the command buttons the vacuum's
  * `supported_features` allow (start/pause, stop, return home, locate, clean spot) and the fan speed menu. Cleaning by

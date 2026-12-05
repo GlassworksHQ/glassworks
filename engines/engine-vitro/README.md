@@ -343,7 +343,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
 | `COVER_BUTTONS` | 2026.12 | A cover without a position keeps its open button enabled, doors and gates show door and gate icons, and an awning opens down | `cards/TileCardFeatures.kt` (through `CoverState`) |
 | `COVER_ACTIVE_COLOR` | 2026.12 | `--state-cover-active-color` is blue; before, purple | `theme/ThemeResolver.kt` |
-| `COVER_MORE_INFO` | 2026.12 | A cover's More Info is the redesigned dialog, which opens in Home Assistant's frontend; before, the native sheet draws it | `cards/MoreInfoRoute.kt` (`ui/VitroView.kt` passes it the version) |
+| `COVER_MORE_INFO` | 2026.12 | A cover's More Info is the redesigned dialog, which opens in Home Assistant's frontend; before, the native sheet draws it | `cards/MoreInfoSheet.kt`, the cover's More Info presenter (`ui/VitroView.kt` passes the version to `cards/MoreInfoRoute.kt`) |
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
@@ -497,6 +497,13 @@ Every card type Vitro knows has one `CardSpec`, declared next to its view: `card
 2. Add the spec to the list in `cards/CardSpecs.kt`.
 3. Add the type to `VitroSupport`'s `CORE_CARD_TYPES` or `HACS_CARD_TYPES`, which the site publishes, and its options to `native-options.json`. `CardSpecsTest` fails until the specs and those lists agree.
 4. Add parity cases for it to `src/test/parity/corpus`.
+
+### Adding a More Info dialog
+
+The native More Info sheet (`cards/MoreInfoSheet.kt`) draws a domain's dialog through its `MoreInfoPresenter` (`cards/MoreInfoPresenter.kt`). The presenter names its domains, the sheet's padding around it, whether the header has a History button, when the dialog goes to Home Assistant's frontend instead (`handOff`), and what it adds to the sheet's body (`mount`, through the narrow `MoreInfoHost`). `MoreInfoRoute` and the sheet both read the presenters, so a domain's facts live in one place. A domain without a presenter gets HA's default dialog (the state row, the history and the Activity section), or HA's own dialog when HA has one the sheet doesn't draw. To add one:
+
+1. Write the dialog's view and an `internal object <Name>MoreInfoPresenter : MoreInfoPresenter` in a file of its own, as `cards/MoreInfoVacuum.kt` does. An overridden `handOff` checks `MoreInfoRoute.customUi` too (or calls `MoreInfoRoute.entityGap`, which the default uses), first unless a check has always come before it: the cover's HA 2026.12 gate does.
+2. Add the presenter to the list in `cards/MoreInfoPresenters.kt`, and take its domain out of `MoreInfoRoute`'s `HA_DIALOGS` if it was there. `MoreInfoPresentersTest` fails while a domain has two presenters or is in both.
 
 ### The parity harness
 
