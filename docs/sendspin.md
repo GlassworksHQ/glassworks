@@ -16,7 +16,7 @@ Your Music Assistant player is completely separate from the ESPHome speaker enti
 
 You can control Sendspin from the panel's settings menu (**Settings → Panes → Sendspin**), from the [Manage page](manage.md), or through Home Assistant:
 
-- **Enable or disable:** Toggle the switch in settings or use `switch.<device>_music_assistant_player_sendspin` in Home Assistant (on by default).
+- **Enable or disable:** Toggle **Sendspin** on the Music page or use `switch.<device>_sendspin` in Home Assistant (on by default). The **Music** switch (`switch.<device>_music`, or `switch.<device>_music_assistant_player_sendspin` on panels added before AirPlay) turns off the whole pane, [AirPlay](airplay.md) included.
 - **Live status:** Check `sensor.<device>_music_assistant_player_status` in Home Assistant or the Sendspin settings page to see whether the player is paired, playing FLAC or PCM, or waiting for approval.
 - **Volume and group sync:** Sendspin keeps its own volume, mute, and output delay. That volume is Music Assistant's level for this player, shown as **Music volume** on the Sendspin settings page, and it sits under the panel's master volume on the **Sound** page. If your panel sounds slightly ahead of or behind another speaker in a group, adjust **Static delay** on the player's settings page in Music Assistant.
 

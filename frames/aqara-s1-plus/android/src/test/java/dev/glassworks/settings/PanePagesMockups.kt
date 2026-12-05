@@ -79,6 +79,7 @@ class PanePagesMockups {
             o.previewScrollTo(Mockup.label(o, "Timers running"), alignBottom = true)
         }
         shot("212-10-music", menu(listOf(panes.music())), "sendspin")
+        shot("212-10b-music-airplay", menu(listOf(panes.music(airplay = true))), "sendspin")
         shot("212-11-radio-addition", menu(listOf(panes.radio())), "radio") { o ->
             Mockup.layout(o)
             o.previewScrollTo(Mockup.label(o, "v4 · root side ready"), alignBottom = true)

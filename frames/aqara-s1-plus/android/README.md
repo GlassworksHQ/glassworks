@@ -98,6 +98,9 @@ current Home Assistant frontend. GeckoView ships its own up-to-date engine insid
 - **Native Music Assistant player (Sendspin)**: MA sees the panel as its own player, named as Home Assistant names the device ("Aqara S1 Plus" on the S1), and plays
   to it in sync with your other Sendspin speakers (groupable). It pairs automatically: HA hands MA the
   panel's pairing token over the ESPHome API. See below and [docs/sendspin.md](../../../docs/sendspin.md).
+- **AirPlay speaker (off by default)**: iPhones, iPads and Macs play to the panel from their AirPlay menu
+  (AirPlay 1, audio). While AirPlay plays, the Sendspin player goes quiet and stays in sync. See
+  [docs/airplay.md](../../../docs/airplay.md).
 - **Notifications from Home Assistant**: `esphome.<panel>_notify` (named after the panel's node name;
   **Panes → Notifications → Action** shows it) shows a card over the dashboard (picture, up to three
   buttons, a sound), or opens a dashboard view full screen; a button press fires
@@ -187,7 +190,9 @@ $A --ez voice_enabled false           # each pane on/off, applied live (default 
                                       #   wall_base_enabled, time_zone_enabled, diagnostics_enabled
 $A --ez notifications_enabled false   # notifications on/off, applied live (default on; docs/notifications.md)
 $A --ez bluetooth_proxy_enabled true  # the Bluetooth proxy on/off (default off)
-$A --ez sendspin_enabled false        # Music Assistant player (Sendspin) off/on (default on)
+$A --ez sendspin_enabled false        # the Music pane off/on: Sendspin and AirPlay (default on)
+$A --ez music_sendspin false          # the Music Assistant player (Sendspin) off/on inside it (default on)
+$A --ez music_airplay true            # AirPlay on/off inside it (default off; docs/airplay.md)
 $A --es sendspin_server 192.0.2.10    # Sendspin server: auto (default: mDNS, else <HA host>:8927) or host[:port][/path] / ws://
 $A --ez sendspin_unpaired_access true # let a server play without pairing (guest mode; default off)
 $A --ez sendspin_flac false           # offer only PCM to Music Assistant (default: FLAC first, PCM fallback)
@@ -315,7 +320,8 @@ WebSocket to MA's server (`_sendspin-server._tcp`, else `ws://<HA host>:8927/sen
 sync, PCM 48 kHz stereo into an `AudioTrack` scheduled from `getTimestamp()` with single-frame drift
 correction. MA pairs with it automatically through HA (ESPHome pairing-token hand-off). Its entity in HA
 is `media_player.s1_panel` (from the Music Assistant integration). The ESPHome switch
-**Music Assistant player (Sendspin)** turns it off. While the voice assistant listens or talks, the
+**Sendspin** turns it off, and **Music** (named **Music Assistant player (Sendspin)** on panels added before
+AirPlay) turns off the whole pane. While the voice assistant listens or talks, the
 Sendspin output is muted locally and stays in sync. Verified on the panel against MA 2.10.9 (clock
 ±0.43 ms, ~0.9 corrected frames/s). Details, sources and tests: [docs/sendspin.md](../../../docs/sendspin.md).
 

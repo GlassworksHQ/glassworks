@@ -34,7 +34,10 @@ wall_base
 keep_time_zone
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -107,7 +110,10 @@ notifications
 bluetooth_proxy
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -162,7 +168,10 @@ notifications
 bluetooth_proxy
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -218,7 +227,10 @@ notifications
 bluetooth_proxy
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -270,7 +282,10 @@ notifications
 bluetooth_proxy
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -326,7 +341,10 @@ bluetooth_proxy
 camera_pane
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay
@@ -386,7 +404,10 @@ bluetooth_proxy
 camera_pane
 diagnostics
 dashboard
+music_sendspin
+music_airplay
 sendspin_status
+airplay_status
 mute_microphone
 wake_sound
 voice_overlay

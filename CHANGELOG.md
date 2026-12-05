@@ -9,6 +9,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **The Music switch now covers the whole Music pane.** Home Assistant's `sendspin` switch is named **Music** on newly
+  added panels, and a new **Sendspin** switch turns the Music Assistant player on and off on its own.
 - **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
   every frame update for the current signature and a post-quantum one, and refuses an update that has only the
   first. Comes with Kiln.
@@ -20,6 +22,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
 
 ### Added
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant, and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. While AirPlay plays, the Music Assistant player goes quiet and stays in sync with its group. AirPlay 1 for
+  now; see the [AirPlay guide](docs/airplay.md).
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).

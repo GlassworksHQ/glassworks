@@ -12,6 +12,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant, and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. While AirPlay plays, the Music Assistant player goes quiet and stays in sync with its group. AirPlay 1 for
+  now; see the [AirPlay guide](../../docs/airplay.md).
 - **The Mirror's Manage page names Glass Panes' newest image.** A Mirror flashed with the lemon glass panes 2AO
   v1.0.1226 release outside Kiln shows that image by name, as it does images 1 to 3. Comes with the legacy build.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,
@@ -29,6 +33,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   needs Android 10 or newer, so the legacy build doesn't have it.
 
 ### Changed
+- **The Music switch now covers the whole Music pane.** Home Assistant's `sendspin` switch is named **Music** on newly
+  added panels, and a new **Sendspin** switch turns the Music Assistant player on and off on its own.
 - **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
   settings page instead of **Screen**.
 
