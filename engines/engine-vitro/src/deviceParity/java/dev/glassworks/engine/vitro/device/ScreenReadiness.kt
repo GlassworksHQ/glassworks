@@ -1,0 +1,39 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.device
+
+/**
+ * When the device parity run (DeviceParityRun, src/androidTest) captures a screen: its rule, apart so a unit test on
+ * the computer checks it too (src/deviceParity is in both source sets).
+ */
+object ScreenReadiness {
+    /** After this, a screen with slots is captured as it is, even short of the batch's count. */
+    const val LATE_MS = 15_000L
+
+    /** After this, an empty screen of a batch HA's reference draws nothing for is captured as it is. */
+    const val EMPTY_MS = 5_000L
+
+    /**
+     * Whether a screen is ready to capture: [slots] card slots on it [waitedMs] after it opened, [expect] the slots
+     * HA's reference draws for the batch (-1: a whole view's case, no count), [loaded] whether the page has finished
+     * loading (HA's view drawn on the web, Vitro's page ready), [otherSlots] the slots the other engine's capture of
+     * the same batch had (null: not drawn yet, or not ready).
+     *
+     * - Slots: as many as [expect], or whatever there are after [LATE_MS]. A card one side doesn't draw (HA's
+     *   Configuration error card, which Vitro doesn't) is a finding for the report, not a capture that failed.
+     * - No slots: a page still loading shows none either, and captured, it would report every card as differing. Ready
+     *   only once the page has loaded, or when the other engine's capture is empty too, and then after [LATE_MS] as
+     *   with slots (a view lays its cards out after it draws). When HA's reference draws nothing ([expect] 0), an empty
+     *   capture can't report a card as differing: ready once loaded, or after [EMPTY_MS].
+     *
+     * Not ready by the batch's budget: the report says the side never became ready, an error rather than a difference.
+     */
+    fun ready(slots: Int, expect: Int, waitedMs: Long, loaded: Boolean, otherSlots: Int?): Boolean {
+        if (slots > 0) return (expect >= 0 && slots >= expect) || waitedMs > LATE_MS
+        val settled = loaded || otherSlots == 0
+        if (expect == 0) return settled || waitedMs > EMPTY_MS
+        return settled && waitedMs > LATE_MS
+    }
+}

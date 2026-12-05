@@ -1,0 +1,89 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.abs
+
+/**
+ * A column of one-line CSS boxes, each [line]'s `line-height` in device px, laid out as GeckoView lays out block
+ * lines: each at its fractional top snapped to the nearest px, and the column as tall as their sum rounded, where each
+ * TextView alone rounds its own box up (22.4 + 14.4 px at 1.5x: 55 px, not 34 + 22). A line that isn't one box of its
+ * line height (wrapped, or resized by card-mod) lays the column out as a [LinearLayout] does.
+ */
+internal class CssLinesColumn(context: Context) : LinearLayout(context) {
+    private val lineHeights = HashMap<View, Float>()
+
+    /** The gravity last set: [LinearLayout.getGravity] is API 24, and the legacy build runs on API 23. */
+    private var cssGravity = Gravity.START or Gravity.TOP
+
+    override fun setGravity(gravity: Int) {
+        super.setGravity(gravity)
+        cssGravity = gravity
+    }
+
+    /** [v]'s CSS line box, [px] device px tall. */
+    fun line(v: View, px: Float) {
+        lineHeights[v] = px
+    }
+
+    /** The visible children and their line heights, or null when one isn't a single line box of it. */
+    private fun lines(): List<Pair<View, Float>>? {
+        if (orientation != VERTICAL) return null
+        val out = ArrayList<Pair<View, Float>>()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lh = lineHeights[c] ?: return null
+            val lp = c.layoutParams as MarginLayoutParams
+            if (lp.topMargin != 0 || lp.bottomMargin != 0 || kotlin.math.abs(c.measuredHeight - lh) >= 1f) return null
+            out += c to lh
+        }
+        return out
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        val ls = lines() ?: return
+        setMeasuredDimension(measuredWidth, paddingTop + paddingBottom + Math.round(ls.sumOf { it.second.toDouble() }).toInt())
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val ls = lines() ?: return super.onLayout(changed, l, t, r, b)
+        val inner = r - l - paddingLeft - paddingRight
+        val centered = cssGravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL
+        var top = 0f
+        for ((c, lh) in ls) {
+            val y = paddingTop + Math.round(top)
+            val x = paddingLeft + if (centered) ((inner - c.measuredWidth) / 2).coerceAtLeast(0) else 0
+            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+            top += lh
+        }
+    }
+}
+
+/**
+ * A box that centres its children as a browser snaps a centred box: at half a px, down and right (`(63 - 24) / 2` is
+ * 19.5, which GeckoView draws at 20), where Android's gravity floors it to 19.
+ */
+internal class CssCenterBox(context: android.content.Context) : FrameLayout(context) {
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val w = right - left - paddingLeft - paddingRight
+        val h = bottom - top - paddingTop - paddingBottom
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val x = paddingLeft + Math.floorDiv(w - c.measuredWidth + 1, 2)
+            val y = paddingTop + Math.floorDiv(h - c.measuredHeight + 1, 2)
+            c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
+        }
+    }
+}

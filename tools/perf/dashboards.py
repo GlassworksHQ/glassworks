@@ -8,6 +8,7 @@ The counts are in page/tiers.json, the one source the harness reads too.
 import json
 import os
 import random
+import re
 import struct
 import time
 import zlib
@@ -329,6 +330,28 @@ def history(entity_ids, start, end, now=None):
     return out
 
 
+def statistics_metadata(statistic_ids):
+    """recorder/get_statistics_metadata, as HA's recorder answers it (and the parity harness's fake,
+    tools/vitro-parity/fakehome.py): one entry per asked entity of the home with a state class, none
+    for the rest. A measurement has a mean, a total a sum. HA's own dialog doesn't ask (the fake's
+    config doesn't list `recorder`, and ha-more-info-history checks it first); this keeps any client
+    that asks from reading the fake as broken."""
+    st = states()
+    units = {"temperature": "temperature", "power": "power", "energy": "energy"}
+    out = []
+    for sid in statistic_ids or []:
+        a = (st.get(sid) or {}).get("attributes") or {}
+        sc = a.get("state_class")
+        if sc not in ("measurement", "total", "total_increasing"):
+            continue
+        mean = sc == "measurement"
+        unit = a.get("unit_of_measurement")
+        out.append({"statistic_id": sid, "display_unit_of_measurement": unit, "has_mean": mean, "mean_type": 1 if mean else 0,
+                    "has_sum": not mean, "name": None, "source": "recorder", "statistics_unit_of_measurement": unit,
+                    "unit_class": units.get(a.get("device_class"))})
+    return out
+
+
 def statistics(statistic_ids, start_time, end_time, period, now=None):
     """recorder/statistics_during_period (the sensor card's graph for sensors with a state class):
     seeded points ending at the asked window's end, {id: [{start, end, mean, min, max, state}]}, times
@@ -357,15 +380,18 @@ def _png(w, h, rnd):
     import colorsys
     h0, h1 = (199 + rnd.random() * 60) / 360, (199 + rnd.random() * 60) / 360
     circles = [(rnd.random() * w, rnd.random() * h, 8 + rnd.random() * 40, (199 + rnd.random() * 60) / 360) for _ in range(40)]
+    # The same pixels as a plain loop over every circle, faster: each circle's color is worked out once, and a
+    # row only tests the circles it crosses.
+    shown = [(cx, cy, cr * cr, colorsys.hls_to_rgb(ch, 0.6, 0.6)) for cx, cy, cr, ch in circles[:12]]
     rows = []
     for y in range(h):
         row = bytearray([0])
+        crossing = [c for c in shown if (y - c[1]) ** 2 < c[2]]
         for x in range(w):
             f = (x / w + y / h) / 2
             r, g, b = colorsys.hls_to_rgb(h0 + (h1 - h0) * f, 0.35 - 0.2 * f, 0.45)
-            for cx, cy, cr, ch in circles[:12]:
-                if (x - cx) ** 2 + (y - cy) ** 2 < cr * cr:
-                    r2, g2, b2 = colorsys.hls_to_rgb(ch, 0.6, 0.6)
+            for cx, cy, rr, (r2, g2, b2) in crossing:
+                if (x - cx) ** 2 + (y - cy) ** 2 < rr:
                     r, g, b = (r + r2) / 2, (g + g2) / 2, (b + b2) / 2
             row += bytes([int(r * 255), int(g * 255), int(b * 255)])
         rows.append(bytes(row))
@@ -377,6 +403,20 @@ def _png(w, h, rnd):
 
 
 _assets = {}
+
+
+def pictures():
+    """Every picture the reference dashboard shows (/clarity/<name>), by name."""
+    return sorted(set(re.findall(r"/clarity/(picture-\d+\.png)", json.dumps(lovelace(DASHBOARD)))), key=lambda n: int(n[8:-4]))
+
+
+def draw_pictures():
+    """Draws every picture now. Drawn on its first request instead, heavy's first open drew 11 of them at once
+    (about 0.3 s each in pure Python on a Windows host, 5 s in all holding the GIL), while its camera offers waited
+    on the WebRTC loop: the fake answered them in 5 to 8 s, the panel fell back to HLS, and run 1's camera failed
+    in every grade (METIS, 2026-12-03). The fake draws them before it serves anything."""
+    for name in pictures():
+        asset(name)
 
 
 def asset(name):
@@ -392,12 +432,20 @@ def asset(name):
         def read(n):
             with open(os.path.join(HERE, "page", n), "rb") as f:
                 return f.read()
-        import hafrontend
-        cfg = dict(TIERS, FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
-                   CARDS={v: len(view_cards(v)) for v in VIEWS})
-        body = read("stats.js") + b"\nwindow.GW_CLARITY = " + json.dumps(cfg).encode() + b";\n" + read("harness.js")
+        body = read("stats.js") + b"\nwindow.GW_CLARITY = " + json.dumps(page_config()).encode() + b";\n" + read("harness.js")
         return ("application/javascript", body)
+    if name == "config.json":
+        # The same config for Vitro's native harness (VitroClarity), which runs no page to put it in.
+        return ("application/json", json.dumps(page_config()).encode())
     return None
+
+
+def page_config():
+    """What a harness measures with: tiers.json, the frontend's release, the head's entities and cards, the views and
+    their card counts. The web harness gets it in its script (window.GW_CLARITY), Vitro's at /clarity/config.json."""
+    import hafrontend
+    return dict(TIERS, FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
+                CARDS={v: len(view_cards(v)) for v in VIEWS})
 
 
 class Stream:

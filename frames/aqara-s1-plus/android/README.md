@@ -78,7 +78,8 @@ current Home Assistant frontend. GeckoView ships its own up-to-date engine insid
   tiles, every pane with its state). The sidebar has Panel (Home Assistant & dashboard: address, the
   dashboard's sign-in, full screen, zoom, secure hosts; Screen: presence, idle time,
   brightness, the Panel night mode blueprint, Aqara's own settings; S1 Plus: Block Aqara cloud, the cloud daemon, Aqara's apps, the
-  radio's mode), each pane under Panes with its status dot, and System (Log, About).
+  radio's mode), each pane under Panes with its status dot, and System (Log, Security, Labs, About). Labs holds
+  experimental features, off by default: today the Vitro renderer.
   Changes apply as you make them; the few that need a restart offer one.
 - **Kiosk mode for HA**: a built-in Gecko web extension (`engines/engine-gecko/src/main/assets/extension/`) hides the HA dashboard
   header and the sidebar. Add `?kiosk=0` to the URL to show them for one page; while you're editing a
@@ -170,9 +171,11 @@ $A --ez show_setup true --es setup_step wifi   # ... or a given step: wifi|ha|si
 $A --ez show_setup false   # close the preview
 $A --ez show_signin true   # preview the QR sign-in step (doesn't touch the session)
 $A --es open http://homeassistant.local:8123/history         # navigate once (not persisted)
+$A --es open /history       # ... or a path on the dashboard's Home Assistant (query and #fragment kept)
 $A --ef zoom 1.25          # CSS px ratio; 0 = auto (device density 1.5). Restarts the app.
 $A --es secure_hosts a.lan,b.lan   # extra secure-context hosts. Restarts the app.
 $A --ez remote_debug true  # Gecko remote debugging. Restarts the app.
+$A --ez vitro true         # experimental native dashboard renderer (Vitro); false turns it off. Restarts the app.
 $A --ez reload true
 $A --ez settings true      # open the settings dialog
 $A --ez hide_header false  # show HA header/sidebar
@@ -182,7 +185,7 @@ $A --ei idle_off_sec 120    # screen off after 120 s idle (0 = never)
 $A --ef presence_range_m 1.0   # VI5300 range (needs WRITE_SECURE_SETTINGS)
 $A --es screen off         # or on
 $A --ez test_hold true --ei test_hold_s 1800   # screen on past the idle timeout for 1800 s (at most 3600), brightness unchanged; no setting changes; outlives an app restart, not a reboot; test_hold false ends it (Clarity, #240)
-$A --ez test_hold true --es test_dashboard 'http://127.0.0.1:8089/clarity-ref/start'   # with a test hold only: shows that page (127.0.0.1 or localhost only) instead of the saved dashboard until the hold ends or test_dashboard ''; the dashboard setting and the sign-in don't change; outlives an app restart (Clarity's graded part, docs/perf.md)
+$A --ez test_hold true --es test_dashboard 'http://127.0.0.1:8089/clarity-ref/start'   # with a test hold only: shows that page (127.0.0.1, localhost or a local network IP address only, never a name) instead of the saved dashboard until the hold ends or test_dashboard ''; the dashboard setting and the sign-in don't change; outlives an app restart (Clarity's graded part, docs/perf.md)
 $A --ez restart true       # restart the app process
 $A --es wake_model okay_nabu --ef wake_threshold 0.9 --ef mic_gain 2.0 --ez mic_muted false  # wake word id (an old *.tflite name maps to its microWakeWord model); the threshold of that word
 $A --es api_key $(openssl rand -base64 32) --ez api_encryption true   # manual ESPHome API key (HA normally provisions one)
@@ -279,6 +282,17 @@ timing, HA's launch screen never shows white: content.js styles it, and the page
 night background from `document_start`, hides its logo and attribution, and keeps its info box readable
 (HA writes why a start failed there). The style is scoped with `:has` and removed once the launch screen
 goes; not with `?kiosk=0` or `?edit=1`.
+
+The connecting screen covers the panel only while there is no page to keep: the first load after a
+start, a sign-in, and a load that failed. Once a page has said it's drawn, a page change keeps it on
+screen, and a thin loading bar runs along the top edge if the new page takes more than 180 ms, until it
+says it's drawn (or the same fallbacks). `Glassworks` logs `Loading bar shown (… ms after the page
+started)` and `Loading bar hidden: <reason>`, with the reasons above. A page ready within 180 ms, such
+as Vitro's switch to another view of the dashboard on screen, logs neither. A browser engine's next
+document paints its own first screen before it's ready, so on GeckoView and the legacy engine the app
+holds a still picture of the old page over it until then (`Page held on screen (picture in … ms)`).
+When no picture comes within 100 ms, that page change gets the connecting screen instead
+(`No picture of the page …`).
 
 > If the screen is blank/white and `innerWidth` is 0, the **display is off**. Gecko drops its
 > surface while the screen sleeps. Check `adb shell dumpsys power | grep mWakefulness`.

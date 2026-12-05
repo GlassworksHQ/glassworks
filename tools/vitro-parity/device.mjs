@@ -1,0 +1,740 @@
+#!/usr/bin/env node
+// Vitro's device parity run, the computer's side: every corpus card drawn on one Android emulator by HA's frontend in
+// GeckoView (the web engine the panels run) and by Vitro, many cards per screen, for DeviceParityReportTest to
+// compare. It is the visual judge: one canvas and one density, not any panel's, and every card at each of a spread of
+// card widths (lib/batches.mjs: CANVAS, WIDTHS). Where the host harness (capture.mjs + VitroParityHarnessTest)
+// checks structure (bounds, texts, slots) against desktop Chromium, this compares what the two engines draw on
+// Android. README.md, "On the device".
+//
+// What it touches:
+//   - The one emulator ANDROID_SERIAL names (it refuses a real device): installs and runs engine-vitro's androidTest
+//     APK (dev.glassworks.engine.vitro.test), restarts adbd as root, sets the clock to the fake's instant before each
+//     screen, turns animations and automatic time off, confirms Android's "Viewing full screen" notice so it never
+//     covers a screen, overrides the screen size and density (`wm size`, `wm density`) to the canvas, and sets two
+//     `adb reverse` ports. It resets the size and density and removes the
+//     ports at the end. Use an emulator only.
+//   - adb as ADB names it, through the server its environment names (ANDROID_ADB_SERVER_PORT): device.sh
+//     starts one of its own with USB and mDNS off. Never a bare adb.
+//   - While Vitro draws each screen, it reads the emulator's /proc every 2 s (memory, swap, the kernel's pressure
+//     stall counters and each process's resident size: lib/load.mjs), read-only, for the screen's `load`.
+//   - On this computer: the fake HA (tools/perf/fakeha.py + fakehome.py) and this run's control server, both on
+//     127.0.0.1 only, and --out. No real HA, no credentials.
+//
+//   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--cases-file FILE] [--shard 0/4]
+//        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12]
+//        [--max-island-area 600000] [--timeout 90]
+//
+// --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
+// draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue
+// from it.
+import { createServer } from 'node:http';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { startFakeServer } from './lib/fake.mjs';
+import { aliasTransitions, planBatches, skipReason, halves, shard as shardOf, batchView, batchSections, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
+import { probeSource } from './lib/devicepage.mjs';
+import { redrawNote, vitroStep } from './lib/redraw.mjs';
+import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
+import { heightOf as planHeightOf, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
+import { prepareEmulator } from './lib/emulator.mjs';
+import { topLevelViewCards } from './lib/slots.mjs';
+import { interBytes } from './lib/inter.mjs';
+
+const run = promisify(execFile);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
+const PKG = 'dev.glassworks.engine.vitro.test';
+const RUNNER = `${PKG}/androidx.test.runner.AndroidJUnitRunner`;
+const TEST = 'dev.glassworks.engine.vitro.device.DeviceParityRun';
+
+
+function fail(msg) {
+  console.error(`device parity: ${msg}`);
+  process.exit(2);
+}
+
+function parse(argv) {
+  const o = { out: join(ROOT, 'build', 'vitro-parity-device'), 'max-cards': '60', 'max-islands': '12', 'max-island-area': String(MAX_ISLAND_AREA), timeout: '90', shard: '0/1' };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i];
+    if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
+    const name = k.slice(2);
+    if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install'].includes(name)) fail(`unknown option ${k}`);
+    if (name === 'no-install') { o[name] = true; continue; }
+    const v = argv[++i];
+    if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
+    o[name] = v;
+  }
+  // A number that isn't one would plan with NaN, and every limit compared with NaN lets the screen through.
+  for (const k of ['max-cards', 'max-islands', 'max-island-area', 'timeout']) {
+    if (!(Number(o[k]) > 0)) fail(`--${k} ${o[k]}: a number above 0`);
+  }
+  return o;
+}
+
+const args = parse(process.argv.slice(2));
+const ADB = process.env.ADB || 'adb';
+const SERIAL = process.env.ANDROID_SERIAL;
+const adbArgs = (a) => (SERIAL ? ['-s', SERIAL, ...a] : a);
+/** adb's output; the promise carries the adb process (`child`), which [withTimeout] stops if it never answers. */
+function adb(...a) {
+  const p = run(ADB, adbArgs(a), { maxBuffer: 64 * 1024 * 1024 });
+  const out = p.then(({ stdout }) => stdout.replace(/\r/g, ''));
+  out.child = p.child;
+  return out;
+}
+const shell = (cmd) => adb('shell', cmd);
+
+/** Until Android's system answers again (boot completed and the activity manager up), up to 4 minutes. */
+async function waitForSystem() {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 240000) {
+    try {
+      const booted = (await withTimeout(shell('getprop sys.boot_completed'), 15000)).trim() === '1';
+      if (booted && /package:/.test(await withTimeout(shell('pm path android'), 15000))) return;
+    } catch { /* adbd restarting */ }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error("the emulator's system didn't come back in 4 minutes");
+}
+
+/** [waitForSystem], and once more after `adb reboot` when the system stays down. */
+async function waitOrReboot() {
+  try {
+    await waitForSystem();
+    return;
+  } catch (e) {
+    console.warn(`  ${e.message}: rebooting the emulator`);
+  }
+  try {
+    // A bounded wait: a wedged emulator never answers `wait-for-device`.
+    await withTimeout(adb('reboot'), 30000).catch(() => {});
+    await new Promise((r) => setTimeout(r, 10000));
+    await withTimeout(adb('wait-for-device'), 120000);
+    await waitForSystem();
+    return;
+  } catch (e) {
+    if (!process.env.EMULATOR_CMD) throw e;
+    console.warn(`  ${e.message}: starting the emulator again`);
+  }
+  await restartEmulator();
+}
+
+/** Redraws a shard spends finding the cards of screens with no frame after their layout (see [unframedSplits]). */
+const UNFRAMED_SPLITS = 6;
+/**
+ * [p], or an error after [ms]. A promise of an adb call ([adb], [shell]) carries its process, which is stopped then:
+ * left alone, an adb that never answers stays behind, as does every later one of a sampler that keeps asking.
+ */
+const withTimeout = (p, ms) => {
+  let timer;
+  const late = new Promise((_, no) => {
+    timer = setTimeout(() => {
+      try { p.child?.kill('SIGKILL'); } catch { /* gone already */ }
+      no(new Error(`no answer in ${ms / 1000} s`));
+    }, ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+};
+
+/**
+ * The last way back from an emulator whose GPU emulation wedged (its screen grabber stuck, `adb reboot` unanswered):
+ * stop its process and start the same AVD again with EMULATOR_CMD (CI passes the emulator runner's own command). The
+ * AVD keeps its data, so the app stays installed.
+ */
+async function restartEmulator() {
+  await withTimeout(adb('emu', 'kill'), 20000).catch(() => {});
+  // Only this run's AVD (EMULATOR_CMD names it): another emulator on the machine is someone else's.
+  const avd = (process.env.EMULATOR_CMD.match(/-avd\s+(\S+)/) || [])[1];
+  if (avd) await run('pkill', ['-9', '-f', `qemu-system.*-avd ${avd}( |$)`]).catch(() => {});
+  await new Promise((r) => setTimeout(r, 5000));
+  const child = spawn('sh', ['-c', process.env.EMULATOR_CMD], { stdio: 'ignore', detached: true });
+  child.unref();
+  await withTimeout(adb('wait-for-device'), 300000);
+  await waitForSystem();
+  console.warn('  the emulator is back');
+}
+
+/** A case id glob (`m-tile-*`) as a RegExp. */
+const globRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+
+const loadCases = () => loadCorpusCases(CORPUS);
+
+/** A host reference of case [id] (lib/corpus.mjs): its card's height and slot count plan the screens. */
+const refOf = (id) => corpusRefOf(CORPUS, id);
+
+/**
+ * How many slots a transition case's card shows before its change, read from the reference of the transition the other
+ * way round (`-added-to-removed` and `-removed-to-added`, `-available-to-unavailable` and `-unavailable-to-available`,
+ * whose states after are this one's before), or else its own: the count only says when the first draw is ready, and a
+ * count too high only waits for ScreenReadiness's LATE_MS.
+ */
+function slotsBefore(id) {
+  const pairs = [['-added-to-removed', '-removed-to-added'], ['-available-to-unavailable', '-unavailable-to-available']];
+  const counts = [refOf(id)?.slots?.length ?? 1];
+  for (const [a, b] of pairs) {
+    for (const [from, to] of [[a, b], [b, a]]) if (id.endsWith(from)) counts.push(refOf(id.slice(0, -from.length) + to)?.slots?.length ?? 1);
+  }
+  return Math.max(...counts);
+}
+
+async function main() {
+  const [si, sn] = args.shard.split('/').map((x) => parseInt(x, 10));
+  if (!(sn >= 1 && si >= 0 && si < sn)) fail(`--shard ${args.shard}: i/n with 0 <= i < n`);
+  if (!args.apk || !existsSync(args.apk)) fail(`no androidTest APK at ${args.apk}: ./gradlew :engine-vitro:assembleDebugAndroidTest`);
+
+  // Every case, whatever panels the host harness captures it at (`frames`): the device run is no panel's.
+  let cases = loadCases();
+  const corpusSize = cases.length;
+  let want = args.cases ? args.cases.split(',').map((s) => s.trim()).filter(Boolean) : null;
+  if (args['cases-file']) {
+    if (!existsSync(args['cases-file'])) fail(`no --cases-file ${args['cases-file']}`);
+    const listed = readFileSync(args['cases-file'], 'utf8').split('\n').map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
+    if (!listed.length) fail(`--cases-file ${args['cases-file']} lists no case`);
+    want = [...(want || []), ...listed];
+  }
+  if (want) {
+    const res = want.map(globRe);
+    const unknown = want.filter((w, k) => !cases.some((c) => res[k].test(c.id)));
+    if (unknown.length) fail(`no case matches ${unknown.join(', ')}`);
+    cases = cases.filter((c) => res.some((r) => r.test(c.id)));
+  }
+  // Each transition's changed entities its own, so transitions of one entity can share a screen (lib/batches.mjs).
+  cases = aliasTransitions(cases);
+  const skipped = {};
+  for (const c of cases) { const why = skipReason(c); if (why) skipped[c.id] = why; }
+  const runnable = cases.filter((c) => !skipped[c.id]);
+  // A case's height on the screen, estimated from its host reference (lib/corpus.mjs). A screen whose cards still run
+  // past its bottom is drawn again in halves (below), so a short estimate only costs time.
+  const heightOf = (c) => planHeightOf(c, refOf(c.id));
+  const all = planBatches(runnable, { heightOf, budget: CANVAS.height, maxCards: +args['max-cards'], maxIslands: +args['max-islands'], maxIslandArea: +args['max-island-area'], prefix: 'b' });
+  const mine = shardOf(all, si, sn);
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const out = resolve(args.out);
+  mkdirSync(out, { recursive: true });
+  // A manifest of another shard count is an earlier run's: the report reads only the screens the manifests list.
+  for (const f of readdirSync(out)) if (/^run-\d+-of-\d+\.json$/.test(f) && !f.endsWith(`-of-${sn}.json`)) rmSync(join(out, f));
+  console.log(`device parity: ${CANVAS.width}x${CANVAS.height} CSS px at ${CANVAS.density}, widths ${WIDTHS.map((w) => w.css).join('/')} (islands ${ISLAND_WIDTHS.map((w) => w.css).join('/')}), ${cases.length} cases (${Object.keys(skipped).length} not run on the device), ${all.length} screens, shard ${si}/${sn}: ${mine.length} screens, ${mine.reduce((s, b) => s + b.cases.length, 0)} cases (${batchSections(mine.flatMap((b) => b.cases.map((id) => byId.get(id))).filter((c) => !c.view_config)).length} cards and ${mine.filter((b) => batchSections(b.cases.map((id) => byId.get(id))) === null).length} views)`);
+
+  // The emulator, checked before anything touches it.
+  const qemu = await shell('getprop ro.kernel.qemu; getprop ro.boot.qemu');
+  if (!/1/.test(qemu)) fail(`${SERIAL || 'the attached device'} isn't an emulator: refusing`);
+  const home = JSON.parse(readFileSync(join(CORPUS, 'home.json'), 'utf8'));
+  const tz = home.config?.time_zone;
+  const sizePx = `${Math.round(CANVAS.width * CANVAS.density)}x${Math.round(CANVAS.height * CANVAS.density)}`;
+  const dpi = Math.round(CANVAS.density * 160);
+  // The emulator's setup, again after Android restarts its system (a screen that exhausted it): adbd as root, the
+  // time zone, animations and automatic time off, the screen's size and density (lib/emulator.mjs).
+  const emulatorState = { framework: 'as booted' };
+  const prepare = () => prepareEmulator({
+    adb, shell, waitOrReboot, fail, tz, sizePx, dpi,
+    waitForDevice: () => withTimeout(adb('wait-for-device'), 120000).catch(() => {}),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    log: (m) => console.log(m), warn: (m) => console.warn(m),
+  }, emulatorState);
+  await prepare();
+  if (!args['no-install']) await adb('install', '-r', '-t', '-g', args.apk);
+
+  // The fake HA with every screen of this shard as one view of the harness dashboard.
+  const fake = await startFakeServer(ROOT);
+  const views = new Map(mine.map((b) => [b.id, b]));
+  // HA's themes with the grid theme over each (lib/batches.mjs): every card screen's view picks one.
+  const themes = { ...(home.themes || {}), themes: withGridThemes(home.themes?.themes || {}) };
+  const postHome = () => fake.post('/vitro-parity/home', {
+    ...home, themes, fixtures_dir: join(CORPUS, 'fixtures'), dashboard: { title: 'Vitro device parity', views: [...views.values()].map((b) => b.view) },
+  });
+  const res = await postHome();
+  const nowEpoch = Math.round(res.now);
+  // The instant (epoch ms) a screen's clocks stand at: the fake's, for every screen but one of cases that keep the
+  // emulator's running clock (`live_clock`, lib/batches.mjs holdsClock).
+  const heldNow = (b) => (b && !b.live_clock ? nowEpoch * 1000 : null);
+  const fakePort = new URL(fake.origin).port;
+
+  // toybox's date (Android 10) sets MMDDhhmmCCYY.ss; -u reads it as UTC. Checked, because a date it can't parse
+  // leaves the clock as it was without failing, and every relative time would then read the runner's clock.
+  const setClock = async (epoch) => {
+    const d = new Date(epoch * 1000);
+    const p = (n) => String(n).padStart(2, '0');
+    const stamp = `${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${d.getUTCFullYear()}.${p(d.getUTCSeconds())}`;
+    await shell(`date -u ${stamp}`);
+    const now = parseInt((await shell('date +%s')).trim(), 10);
+    if (!(Math.abs(now - epoch) < 30)) throw new Error(`the emulator's clock didn't take ${stamp} UTC (it reads ${now}, wanted ${epoch})`);
+  };
+  await setClock(nowEpoch);
+  // And held there: set back every 20 s, so the clock never leaves the fake's minute (10:08, home.json's whole
+  // minute). A screen can take over a minute to settle on one side, and the pin right before each capture then
+  // turned the clock back from 10:09 to 10:08 only 1.5 s before the screenshot, sooner than a card that redraws its
+  // time every few seconds catches up: CI read 10:08 on HA's clock card and 10:09 on Vitro's, and "35 minutes ago"
+  // against "36". Kept within 20 s of the instant, every time a card shows reads the same minute whenever it last drew.
+  let pinning = false;
+  const pin = setInterval(() => {
+    if (pinning) return;
+    pinning = true;
+    setClock(nowEpoch).catch(() => { /* the emulator is restarting: the next /begin sets it again */ }).finally(() => { pinning = false; });
+  }, 20_000);
+  pin.unref();
+
+  const queue = [...mine];
+  /** Cases whose own screen Vitro handed to HA's frontend on the device. */
+  const frontend = {};
+  /**
+   * Redraws spent on screens where Vitro drew no frame after its layout. Each one costs about a minute (the web page,
+   * then Vitro's capture waiting for frames), and a theme that stops every card's frames (CI: the glass cases) would
+   * split its batch down to each card and run the shard past its time limit. Past [UNFRAMED_SPLITS] the batch isn't
+   * drawn again: its cards stay unsettled (not judged), and the log says so.
+   */
+  let unframedSplits = 0;
+  /**
+   * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
+   * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
+   */
+  const frontendBisects = new SplitBudget();
+  /** Cases the run couldn't settle, and why: the manifest's `unsettled` (DeviceParityReportTest lists them). */
+  const unsettled = {};
+  /**
+   * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
+   * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
+   */
+  const splitAgain = async (b, why, named = []) => {
+    const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
+    // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
+    // together; without a name, halves until the card is alone.
+    const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
+      : halved ? halves(b.cases) : b.cases.map((id) => [id]);
+    const parts = groups.map((ids, k) => {
+      const cs = ids.map((id) => byId.get(id));
+      const id = halved && groups.length <= 2 ? `${b.id}${'ab'[k]}` : `${b.id}-${k}`;
+      // A transition screen's parts push the changes of their own cases only.
+      const transition = b.transition ? Object.fromEntries(cs.flatMap((c) => Object.entries(c.transition?.states || {}))) : null;
+      // [root]: the original screen, whose split budget (frontendBisects) every part shares.
+      return { id, root: b.root || b.id, key: b.key, cases: ids, fixture: b.fixture, view: batchView(id, cs), ...(transition ? { transition } : {}), ...(b.live_clock ? { live_clock: true } : {}),
+        // The key holds the stylesheets, so every part keeps the screen's (a More Info screen has one case, never split).
+        ...(b.resources ? { resources: b.resources } : {}) };
+    });
+    for (const p of parts) views.set(p.id, p);
+    await postHome();
+    queue.unshift(...parts);
+    console.warn(`  ${b.id}: ${why} with ${b.cases.length} cards: drawing it again as ${parts.map((p) => `${p.id} (${p.cases.length})`).join(' + ')}`);
+  };
+  /**
+   * The cases of [batch] that made Vitro hand it to HA's frontend (lib/culprits.mjs): the ones its log names, read once
+   * more when the read times out or has no line yet, else the ones whose card is decided at run time, else none.
+   */
+  const frontendCulprits = (batch) => findCulprits({
+    id: batch.id, cases: batch.cases.map((id) => byId.get(id)),
+    read: (ms) => withTimeout(shell(CULPRIT_LOG), ms), warn: (m) => console.warn(`  ${m}`),
+  });
+  let current = null;
+  let currentStart = 0;
+  const done = {};
+  const failures = {};
+  const timeoutMs = +args.timeout * 1000;
+  const probe = probeSource(topLevelViewCards);
+  const inter = interBytes();
+
+  const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
+  // HA's page (the fake's origin) asks too, cross-origin: every answer allows it.
+  const send = (res, code, obj) => { const b = Buffer.from(typeof obj === 'string' ? obj : JSON.stringify(obj)); res.writeHead(code, { 'Content-Type': typeof obj === 'string' ? 'text/plain' : 'application/json', 'Content-Length': b.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' }); res.end(b); };
+  // The web probe: the test asks for one (POST /probe/request), HA's page picks it up (GET /probe/next), runs it and
+  // posts the answer (POST /probe/result), and the test collects it (GET /probe/result).
+  let probeWanted = null;
+  /** The engine drawing the current screen (POST /begin): web probes are the web stage's only. */
+  let stage = null;
+  const probeAnswers = new Map();
+  let pagePolling = null;
+  // What each of Vitro's island pages on the current screen reports (the parity extension's content.js, by the island's
+  // slot id: POST /island/state), for the test to wait on (GET /island/states, DeviceParityRun.waitForIslands). Each
+  // engine's screen starts with none (POST /begin).
+  let islandStates = new Map();
+  // How loaded the emulator is while Vitro draws the current screen (lib/load.mjs): started at Vitro's /begin, read at
+  // its /result. Its summary goes into the screen's batch.json (`load`, one per draw) and the log.
+  let sampler = null;
+  const stopSampler = async () => {
+    const s = sampler;
+    sampler = null;
+    return s ? s.stop().catch(() => null) : null;
+  };
+  const server = createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, 'http://x');
+      if (req.method === 'GET' && u.pathname === '/plan') return send(res, 200, { origin: fake.origin, dashboard: 'vitro-harness' });
+      // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
+      if (req.method === 'GET' && u.pathname === '/font/inter.ttf') {
+        res.writeHead(200, { 'Content-Type': 'font/ttf', 'Content-Length': inter.length, 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'max-age=3600' });
+        return res.end(inter);
+      }
+      if (req.method === 'POST' && u.pathname === '/probe/request') {
+        const b = JSON.parse(await body(req) || '{}');
+        const id = `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+        // The capture's probes (freeze) also put every card at a whole device pixel (align, lib/devicepage.mjs). On a More
+        // Info screen, once its cards have drawn, the test asks for the entity's dialog (`moreInfo`): the probe opens HA's
+        // More Info for it and reads the dialog as the screen's one slot.
+        const moreInfo = typeof b.moreInfo === 'string' && current?.more_info === b.moreInfo ? b.moreInfo : null;
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ freeze: !!b.freeze, align: !!b.freeze, ...(moreInfo ? { moreInfo } : {}) })})` };
+        return send(res, 200, { id });
+      }
+      if (req.method === 'GET' && u.pathname === '/probe/next') {
+        const page = u.searchParams.get('url') || '';
+        if (current && pagePolling !== `${current.id} ${page}`) {
+          pagePolling = `${current.id} ${page}`;
+          console.log(`  ${current.id} web: the page asks for probes (${page.replace(fake.origin, '')})`);
+        }
+        // Only the current screen's page, in its web stage: any other page still polling (a fallback page of Vitro's,
+        // one not closed yet) must not answer for it.
+        const ours = current && stage === 'web' && new URL(page, 'http://x').pathname === `/vitro-harness/${current.id}`;
+        if (!ours) return send(res, 200, {});
+        const w = probeWanted;
+        probeWanted = null;
+        return send(res, 200, w || {});
+      }
+      if (req.method === 'POST' && u.pathname === '/probe/result') {
+        const r = JSON.parse(await body(req));
+        if (r.error) console.warn(`  probe error: ${String(r.error).slice(0, 500)}`);
+        probeAnswers.set(r.id, r);
+        if (probeAnswers.size > 50) probeAnswers.delete(probeAnswers.keys().next().value);
+        return send(res, 200, {});
+      }
+      if (req.method === 'GET' && u.pathname === '/probe/result') {
+        const r = probeAnswers.get(u.searchParams.get('id'));
+        if (!r) return send(res, 202, {});
+        probeAnswers.delete(r.id);
+        return send(res, 200, r);
+      }
+      if (req.method === 'POST' && u.pathname === '/island/state') {
+        const r = JSON.parse(await body(req) || '{}');
+        if (typeof r.id === 'string' && /^[A-Za-z0-9]{1,64}$/.test(r.id) && r.state && typeof r.state === 'object') {
+          if (!islandStates.has(r.id) && islandStates.size >= 200) return send(res, 200, {});
+          islandStates.set(r.id, { ...r.state, at: Date.now() });
+        }
+        return send(res, 200, {});
+      }
+      if (req.method === 'GET' && u.pathname === '/island/states') {
+        // Each with its age (ms), so the test can tell a page that stopped reporting (one closed) from a live one.
+        const now = Date.now();
+        return send(res, 200, Object.fromEntries([...islandStates].map(([k, v]) => [k, { ...v, age: now - v.at }])));
+      }
+      if (req.method === 'GET' && u.pathname === '/next') {
+        current = queue.shift() || null;
+        if (!current) return send(res, 200, { done: true });
+        currentStart = Date.now();
+        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * WIDTHS.length;
+        const c0 = byId.get(current.cases[0]);
+        return send(res, 200, {
+          id: current.id, url: `${fake.origin}/vitro-harness/${current.id}`, dark: c0.dark !== false,
+          expect: c0.view_config ? -1 : expect, timeoutMs,
+          // The screen's profile language, which GeckoView's page starts in (lib/batches.mjs profileLanguage).
+          lang: profileLanguage(views.get(current.id)?.fixture, home),
+          // The instant both sides' clocks are held at on this screen (epoch ms), or 0 (heldNow): Vitro's VitroClock, set
+          // by DeviceParityRun; the pages' Date from the fake (POST /begin).
+          now: heldNow(current) || 0,
+          // A More Info screen: the entity whose More Info the test opens on each side once the cards have drawn, and
+          // whose dialog is then the screen's one slot (lib/batches.mjs).
+          ...(current.more_info ? { moreInfo: current.more_info } : {}),
+          // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
+          ...(current.transition ? { transition: true, expectBefore: c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * WIDTHS.length } : {}),
+        });
+      }
+      if (req.method === 'POST' && u.pathname === '/begin') {
+        const b = JSON.parse(await body(req));
+        stage = b.engine;
+        islandStates = new Map();
+        await stopSampler();
+        if (b.engine === 'vitro') sampler = startSampler(() => withTimeout(shell(LOAD_CMD), 10000));
+        const batch = views.get(b.batch);
+        // With the screen's stylesheets (a case's `resources`), which the fake lists as Lovelace resources until the next
+        // screen: HA's page adds each as its loadLovelaceResources does, and Vitro loads the fonts they declare.
+        await fake.post('/vitro-parity/case', { id: b.batch, fixture: batch.fixture, resources: batch.resources || [] });
+        // The screen's held clock (heldNow), or none: the parity extension holds HA's page's Date there before its first
+        // script, asking the fake (GET /api/vitro-parity/held), and DeviceParityRun holds Vitro's own clock (VitroClock)
+        // at the same instant, which Vitro writes into each of its island pages too (WebIslandCardView.heldClockScript).
+        await fake.post('/vitro-parity/held', { now: heldNow(batch) });
+        // The clock every card reads (relative times, the clock card): the fake's instant, set again before each
+        // engine draws so a long batch doesn't drift a minute.
+        await setClock(nowEpoch);
+        return send(res, 200, {});
+      }
+      if (req.method === 'POST' && u.pathname === '/transition') {
+        // A transition screen, once the engine drew its states before (DeviceParityRun): the fake changes them as HA
+        // does (a removed entity by id, a changed one in full, then each subscribed condition checked again), and the
+        // page draws again. The next engine's /begin sets the states before again.
+        if (!current?.transition) return send(res, 400, 'not a transition screen');
+        const r = await fake.post('/vitro-parity/transition', { states: current.transition });
+        console.log(`  ${current.id} ${stage}: the change pushed (${(r.added || []).length} changed, ${(r.removed || []).length} removed)`);
+        return send(res, 200, r);
+      }
+      if (req.method === 'POST' && u.pathname === '/clock') {
+        // Right before each engine's capture (DeviceParityRun): the clock back to the fake's instant, so a clock card, a
+        // relative time or a graph's time axis reads the same minute on both sides however long each page took to settle.
+        await setClock(nowEpoch);
+        return send(res, 200, {});
+      }
+      if (req.method === 'POST' && u.pathname === '/png') {
+        // Each engine's screenshot, raw, before its result (the test posts it apart to keep its heap small).
+        const batch = u.searchParams.get('batch') || '';
+        const engine = u.searchParams.get('engine') || '';
+        if (!views.has(batch) || !['web', 'vitro'].includes(engine)) return send(res, 400, 'unknown batch or engine');
+        mkdirSync(join(out, batch), { recursive: true });
+        writeFileSync(join(out, batch, `${engine}.png`), await body(req));
+        return send(res, 200, {});
+      }
+      if (req.method === 'POST' && u.pathname === '/result') {
+        const r = JSON.parse(await body(req));
+        const dir = join(out, r.batch);
+        mkdirSync(dir, { recursive: true });
+        if (r.png) writeFileSync(join(dir, `${r.engine}.png`), Buffer.from(r.png, 'base64'));
+        delete r.png;
+        writeFileSync(join(dir, `${r.engine}.json`), JSON.stringify(r, null, 1));
+        console.log(`  ${r.batch} ${r.engine}: ${r.dump?.slots?.length ?? 0} slots, ${r.dump?.texts?.length ?? 0} texts, ${r.ms} ms${r.stable ? '' : ' (not stable)'}${r.framed === false ? ' (NO FRAME after its layout)' : ''}${r.ready ? '' : ' (NOT READY)'}`);
+        if (r.blank) {
+          // A capture of one flat fill while the page held cards (DeviceParityRun): the screen is drawn once more.
+          views.get(r.batch).blank = true;
+          console.warn(`  ${r.batch} ${r.engine}: the capture stayed blank`);
+        }
+        if (r.engine === 'web' && r.dump) {
+          // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
+          // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
+          const batch = views.get(r.batch);
+          const dpr = r.dump.dpr ?? CANVAS.density;
+          const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
+          if (bottom > r.screen.h && batch.cases.length > 1) {
+            batch.overflow = true;
+            console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
+          }
+        }
+        if (r.engine === 'vitro') {
+          const batch = views.get(r.batch);
+          const load = await stopSampler();
+          console.log(`  ${loadNote(r.batch, load)}`);
+          (batch.loads ||= []).push(load);
+          // What to do with the result, in lib/redraw.mjs's order: drawn once more (at most once a screen) for a capture
+          // that stayed blank, at once; split for an overflow, no frame or HA's frontend; drawn once more for an island
+          // not drawn, once the screen isn't split for another reason; else kept.
+          const unframedSpent = unframedSplits >= UNFRAMED_SPLITS;
+          const step = vitroStep(batch, r, { unframedSpent });
+          const redraw = (why) => {
+            batch.blank = false;
+            batch.redrawn = why;
+            queue.unshift(batch);
+            console.warn(`  ${redrawNote(r.batch, why, r)}`);
+            current = null;
+            return send(res, 200, {});
+          };
+          if (step === 'blank') return redraw('blank');
+          if (step === 'overflow') {
+            try {
+              await splitAgain(batch, 'overflow');
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `its screen ran past the canvas, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
+            current = null;
+            return send(res, 200, {});
+          }
+          if (r.ready && r.framed === false && batch.cases.length > 1 && unframedSpent) {
+            console.warn(`  ${batch.id}: unframed with ${batch.cases.length} cards, and this shard's ${UNFRAMED_SPLITS} redraws for that are spent: its cards stay unsettled`);
+          }
+          if (step === 'unframed') {
+            unframedSplits++;
+            // Vitro's window handed the screen no frame after its last layout (DeviceParityRun's `framed`): every crop
+            // below the card that changed would be off. Drawn again in halves until that card is alone; the screens
+            // without it capture as usual, and a lone card that still stops the frames is reported unsettled.
+            try {
+              await splitAgain(batch, 'unframed');
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `Vitro drew no frame after its layout, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
+            current = null;
+            return send(res, 200, {});
+          }
+          if (step === 'frontend') {
+            // One card sent the whole view to HA's frontend: split the screen until that card is alone, and draw the
+            // rest natively. Its own screen is kept and reported as drawn by HA's frontend on the device.
+            try {
+              // The log read can take most of a minute on a slow emulator: not a stuck screen for the watchdog (this
+              // screen is never recorded as drawn, so its time isn't kept).
+              currentStart = Date.now();
+              const { named } = await frontendCulprits(batch);
+              const root = batch.root || batch.id;
+              if (named.length || frontendBisects.take(root)) {
+                await splitAgain(batch, 'frontend', named);
+              } else {
+                // No card named and this screen's halvings spent: the part's cards are reported unsettled, not judged,
+                // instead of halving on until the shard's time limit ends the whole run.
+                const why = `Vitro hands its screen to HA's frontend, its log named no card, and ${root}'s halvings to find the card are spent (${frontendBisects.describe(root)})`;
+                Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
+                console.warn(`::warning title=Vitro device parity::${batch.id}: ${why}: ${batch.cases.length} card(s) unsettled (${batch.cases.join(', ')})`);
+              }
+            } catch (e) {
+              for (const id of batch.cases) failures[id] = { why: `HA's frontend draws one of its cards, and the redraw couldn't be set up (${e.message})`, batch: batch.id, log: '' };
+            }
+            current = null;
+            return send(res, 200, {});
+          }
+          if (step === 'islands') return redraw('islands');
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
+            id: batch.id, cases: batch.cases, sections: batchSections(batch.cases.map((id) => byId.get(id))), view: batch.view, canvas: CANVAS,
+            // A More Info screen: its slots are the dialog's surface, compared as the case's one `dialog` (DeviceParityReportTest).
+            ...(batch.more_info ? { more_info: batch.more_info } : {}),
+            ...(batch.resources ? { resources: batch.resources } : {}),
+            // Why the screen was drawn a second time (lib/redraw.mjs): the report says a card still missed then was.
+            ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
+            // How loaded the emulator was while Vitro drew it, each draw (lib/load.mjs): a diagnosis, judged by nothing.
+            load: batch.loads,
+          }, null, 1));
+          // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport).
+          if (islandStates.size) writeFileSync(join(dir, 'islands.json'), JSON.stringify(Object.fromEntries(islandStates), null, 1));
+          done[r.batch] = Date.now() - currentStart;
+          if (r.dump && r.dump.native === false) frontend[batch.cases[0]] = batch.id;
+          current = null;
+        }
+        return send(res, 200, {});
+      }
+      return send(res, 404, 'not found');
+    } catch (e) {
+      console.error(`  control: ${e.stack || e}`);
+      return send(res, 500, String(e.message || e));
+    }
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const controlPort = server.address().port;
+  const reverse = async () => {
+    await adb('reverse', `tcp:${controlPort}`, `tcp:${controlPort}`);
+    await adb('reverse', `tcp:${fakePort}`, `tcp:${fakePort}`);
+  };
+  await reverse();
+
+  // Each app start's log, read and cleared when it ends (the clock is set back to the fake's instant before every
+  // screen, so timestamps can't tell one start's lines from another's): what a crash or a hang left, its stack
+  // included, can't scroll out of a ring buffer filled by later screens. HWUI's warnings (OpenGLRenderer) and Vitro's
+  // own say when a window lost its surface and when Vitro asked for a new one (#1318).
+  const LAUNCH_LOG = 'logcat -d -b main,system,crash -v time VitroDeviceParity:V VitroDeviceParity.Vitro:V GeckoConsole:V Gecko:W ' +
+    'Glassworks.Vitro:W OpenGLRenderer:W AndroidRuntime:V TestRunner:V libc:V DEBUG:V ActivityManager:I lowmemorykiller:V lmkd:V *:S';
+  /** The lines of a launch's log that say why a screen died: the crash, a native fault, a kill, the app's own errors. */
+  const CRASH_LINE = /FATAL|AndroidRuntime|\b(libc|DEBUG|lowmemorykiller|lmkd)\b|ActivityManager.*(died|[Kk]ill|crash|ANR|not responding)|Exception|VitroDeviceParity/;
+  const launchLogs = [];
+  await shell('logcat -b all -c').catch(() => {});
+  const t0 = Date.now();
+  let launches = 0;
+  let lost = null;
+  try {
+    while (queue.length || current) {
+      launches++;
+      await shell(`am force-stop ${PKG}`).catch(() => {});
+      const child = spawn(ADB, adbArgs(['shell', 'am', 'instrument', '-w', '-r', '-e', 'control', `http://127.0.0.1:${controlPort}`, '-e', 'class', TEST, RUNNER]), { stdio: ['ignore', 'pipe', 'pipe'] });
+      let log = '';
+      child.stdout.on('data', (d) => { log += d; });
+      child.stderr.on('data', (d) => { log += d; });
+      // A screen that takes longer than twice its budget is stopped: the instrumentation ends, and the batch is retried.
+      let stopped = false;
+      const watchdog = setInterval(() => {
+        // Each engine has the screen's budget (`--timeout`) inside the app; past both plus a minute, it's stuck.
+        // Stopped and still running a minute later: the device doesn't answer, so the instrumentation never ends.
+        // A transition screen waits twice on each side: its states before, then after the change.
+        const budget = (current?.transition ? 2 : 1) * 2 * timeoutMs;
+        if (stopped && Date.now() - currentStart > budget + 120000) { try { child.kill('SIGKILL'); } catch {} }
+        if (current && !stopped && Date.now() - currentStart > budget + 60000) {
+          stopped = true;
+          // What the stuck screen shows and what the app logged, before it's stopped: the first place to look.
+          const dir = join(out, current.id);
+          mkdirSync(dir, { recursive: true });
+          run(ADB, adbArgs(['exec-out', 'screencap', '-p']), { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 })
+            .then(({ stdout }) => writeFileSync(join(dir, 'stuck.png'), stdout)).catch(() => {});
+          shell('logcat -d -v time -t 3000').then((o) => writeFileSync(join(dir, 'stuck-logcat.txt'), o)).catch(() => {});
+          shell('dumpsys meminfo -s').then((o) => writeFileSync(join(dir, 'stuck-meminfo.txt'), o)).catch(() => {});
+          console.warn(`  ${current.id}: no result in ${Math.round((Date.now() - currentStart) / 1000)} s, stopping the app`);
+          shell(`am force-stop ${PKG}`).catch(() => {});
+        }
+      }, 5000);
+      const code = await new Promise((ok) => child.on('exit', ok));
+      clearInterval(watchdog);
+      const crashed = /INSTRUMENTATION_RESULT: shortMsg=Process crashed|Process crashed|FAILURES!!!|INSTRUMENTATION_FAILED/.test(log);
+      // This start's log, before a system restart below can lose it; then cleared for the next start.
+      const launchLog = await withTimeout(shell(LAUNCH_LOG), 20000).catch(() => '');
+      launchLogs.push(`--------- app start ${launches}${current ? ` (stopped in ${current.id})` : ''}\n${launchLog}`);
+      await withTimeout(shell('logcat -b all -c'), 15000).catch(() => {});
+      // A screen can take Android's whole system down (out of memory): wait for it, set the emulator up again (a
+      // restarted adbd forgets its reverse ports), and only then draw the next screen.
+      if (code !== 0) {
+        const up = await withTimeout(shell('pm path android'), 15000).then((o) => /package:/.test(o)).catch(() => false);
+        if (!up || /Can't connect to activity manager|device offline|not found/.test(log)) {
+          console.warn("  the emulator's system restarted: waiting for it, then setting it up again");
+          await prepare();
+          await reverse();
+          await setClock(nowEpoch);
+        }
+      }
+      if (current) {
+        const b = current;
+        const why = stopped || !crashed ? 'timeout' : 'crash';
+        const tail = launchLog.split('\n').filter((l) => CRASH_LINE.test(l)).slice(-60).join('\n');
+        b.attempts = (b.attempts || 0) + 1;
+        const dir = join(out, b.id);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, `${why}-logcat-${b.attempts}.txt`), launchLog);
+        // What `am instrument` said: a test that threw (FAILURES!!!) has its stack here, not in the app's log.
+        writeFileSync(join(dir, `${why}-instrument-${b.attempts}.txt`), log);
+        const stack = log.split('\n').filter((l) => /^(INSTRUMENTATION_STATUS: stack=|\s+at |Caused by|[\w.]+(Exception|Error)\b|shortMsg|longMsg)/.test(l)).slice(0, 25);
+        if (stack.length) console.warn(`  ${b.id} ${why}, what the test runner said:\n${stack.map((l) => `    ${l}`).join('\n')}`);
+        if (b.cases.length === 1) {
+          // A card alone is drawn once more after a fresh app start (the loop starts one for every screen): a crash
+          // that follows the emulator's state after an earlier screen's crash, not the card, goes away. Twice, it
+          // fails, with the last lines of its log.
+          if (tail) console.warn(`  ${b.id} ${why}, its log:\n${tail.split('\n').slice(-25).map((l) => `    ${l}`).join('\n')}`);
+          if (b.attempts < 2) {
+            queue.unshift(b);
+            console.warn(`  ${b.cases[0]}: ${why} on its own: drawing it once more after a fresh app start`);
+          } else {
+            failures[b.cases[0]] = { why, batch: b.id, attempts: b.attempts, log: [stack.join('\n'), tail].filter(Boolean).join('\n').slice(-4000) };
+            console.warn(`  ${b.cases[0]}: ${why} on its own, twice: failed`);
+          }
+        } else {
+          // Its cards stay the current screen's until the redraw is queued: if that fails, they're failures, not lost.
+          try {
+            await splitAgain(b, why);
+          } catch (e) {
+            for (const id of b.cases) failures[id] = { why: `${why}, and its redraw couldn't be set up (${e.message})`, batch: b.id, log: tail.slice(0, 4000) };
+          }
+        }
+        current = null;
+      } else if (code !== 0 && queue.length) {
+        console.warn(`  instrumentation ended (${code}) between screens:\n${log.slice(-2000)}`);
+      }
+      if (launches > mine.length * 3 + 10) throw new Error('too many restarts: the app keeps dying outside any screen');
+    }
+  } catch (e) {
+    // The emulator is gone for good: every card not drawn yet is one the run couldn't draw, said as such.
+    console.error(`device parity: ${e.message}`);
+    for (const b of [current, ...queue].filter(Boolean)) for (const id of b.cases) failures[id] = { why: `the emulator was lost (${e.message})`, batch: b.id, log: '' };
+    current = null;
+    queue.length = 0;
+    lost = e;
+  } finally {
+    clearInterval(pin);
+    for (const cleanup of [() => adb('reverse', '--remove', `tcp:${controlPort}`), () => adb('reverse', '--remove', `tcp:${fakePort}`),
+      () => shell(`am force-stop ${PKG}`), () => shell('wm size reset'), () => shell('wm density reset')]) {
+      await withTimeout(cleanup(), 15000).catch(() => {});
+    }
+    server.close();
+    try { fake.child.kill(); } catch {}
+  }
+  // What the app, Gecko and the page logged, app start by app start, with what Android said about a crash (the
+  // stack, a native fault, a kill): the first place to look when a screen isn't ready or a card fails.
+  try {
+    writeFileSync(join(out, `logcat-${si}-of-${sn}.txt`), launchLogs.join('\n').split('\n').slice(-20000).join('\n'));
+  } catch (e) { console.warn(`  logcat: ${e.message}`); }
+  const summary = {
+    canvas: CANVAS, widths: WIDTHS.map((w) => w.css), shard: args.shard, screens: Object.keys(done).length, launches, ms: Date.now() - t0,
+    skipped, failures, frontend, unsettled, screenMs: done,
+    // A run of selected cases (--cases, --cases-file): how many of the corpus's it drew. Never a run that shows an
+    // issue fixed (report_issues.py).
+    ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
+  };
+  writeFileSync(join(out, `run-${si}-of-${sn}.json`), JSON.stringify(summary, null, 1));
+  console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own; ${out}`);
+}
+
+main().catch((e) => { console.error(e.stack || e); process.exit(1); });

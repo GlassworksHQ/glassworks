@@ -724,8 +724,9 @@ adb install -r s1-kiosk-test-*.apk
 gh run download <run-id> -n s1-kiosk-test-arm64-v8a-<sha>    # arm64-v8a, its own artifact
 ```
 
-[`test-build.yml`](../.github/workflows/test-build.yml) runs the unit tests and builds the release
-variant with the release key, once per ABI. It takes the latest release's version, or the one in the branch name
+[`test-build.yml`](../.github/workflows/test-build.yml) builds the release
+variant with the release key, once per ABI, without the unit tests (pull requests that touch the app run those), so a branch is on a
+panel in minutes. It takes the latest release's version, or the one in the branch name
 (Android refuses to install a lower versionCode, so a panel on an unreleased version needs that). The
 APK then installs over the panel's app, HA's update entity offers nothing, and the next real release
 replaces it. The build also gets its commit (`S1_TEST_BUILD`, a `BuildConfig` field): the Manage page
@@ -749,7 +750,7 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
-`esphome-api-android`, `improv`, `sendspin` and `voice` (AARs). Each has its own semver version, in `version=` in
+`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
 developer) and a `.asc` signature for each. The licence is in the jar as `META-INF/LICENSE`. Their
@@ -760,7 +761,9 @@ Ported code keeps its own licence. `voice`'s `MicroFrontend.kt` is a port of Ten
 audio frontend (Apache-2.0) and kissfft (BSD-3-Clause). A library lists such licences in its
 `gradle.properties` as `extraLicenses=<SPDX id>|<upstream copyright line>;…`, and explains the port in
 `libs/<name>/NOTICE`. The build then adds each licence to the POM, and ships it in the jar as
-`META-INF/LICENSE-<ID>` (from `LICENSES/<id>.txt`, under the copyright line), with `META-INF/NOTICE`.
+`META-INF/dev.glassworks/<name>/LICENSE-<ID>` (from `LICENSES/<id>.txt`, under the copyright line), with the NOTICE
+beside it. Each library has a folder of its own there, so an app that uses two libraries with the same licence (`voice`
+and `ha-webrtc` both carry BSD-3-Clause) gets both files instead of a duplicate-file error.
 `check-lib-artifact.sh` checks both. They're built for Kotlin 2.1 with kotlin-stdlib 2.1, so apps on Kotlin 2.0 or newer can
 use them.
 

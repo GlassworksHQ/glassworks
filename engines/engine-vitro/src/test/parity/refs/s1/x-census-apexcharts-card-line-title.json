@@ -1,0 +1,1138 @@
+{
+ "case": "x-census-apexcharts-card-line-title",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 381
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 364.91,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heat pump",
+   "x": 17,
+   "y": 12,
+   "w": 78.75,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1000",
+   "x": 18,
+   "y": 63.26,
+   "w": 24.48,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "800",
+   "x": 24.13,
+   "y": 125.14,
+   "w": 18.36,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "600",
+   "x": 24.13,
+   "y": 187.02,
+   "w": 18.36,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "400",
+   "x": 24.13,
+   "y": 248.9,
+   "w": 18.36,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "200",
+   "x": 24.13,
+   "y": 310.78,
+   "w": 18.36,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "05:00 am",
+   "x": 90.51,
+   "y": 330.11,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "06:00 am",
+   "x": 163.27,
+   "y": 330.11,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "07:00 am",
+   "x": 236.02,
+   "y": 330.11,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "08:00 am",
+   "x": 308.77,
+   "y": 330.11,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "09:00 am",
+   "x": 381.52,
+   "y": 330.11,
+   "w": 50.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_heat_pump_power": {
+   "s": "464",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "House Heat Pump Power"
+   },
+   "lc": 1794499500,
+   "lu": 1794499500
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Heat Pump Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_heat_pump_power"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "871",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:08:00+00:00",
+      "last_updated": "2026-11-12T10:08:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "946",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:10:00+00:00",
+      "last_updated": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "719",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:15:00+00:00",
+      "last_updated": "2026-11-12T10:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "834",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:20:00+00:00",
+      "last_updated": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "764",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:25:00+00:00",
+      "last_updated": "2026-11-12T10:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "748",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:30:00+00:00",
+      "last_updated": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "641",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:35:00+00:00",
+      "last_updated": "2026-11-12T10:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "709",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:40:00+00:00",
+      "last_updated": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "713",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:45:00+00:00",
+      "last_updated": "2026-11-12T10:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "793",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:50:00+00:00",
+      "last_updated": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "654",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T10:55:00+00:00",
+      "last_updated": "2026-11-12T10:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "658",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:00:00+00:00",
+      "last_updated": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "809",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:05:00+00:00",
+      "last_updated": "2026-11-12T11:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "657",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:10:00+00:00",
+      "last_updated": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "686",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:15:00+00:00",
+      "last_updated": "2026-11-12T11:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "582",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:20:00+00:00",
+      "last_updated": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "512",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:25:00+00:00",
+      "last_updated": "2026-11-12T11:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "515",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:30:00+00:00",
+      "last_updated": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "531",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:35:00+00:00",
+      "last_updated": "2026-11-12T11:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "713",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:40:00+00:00",
+      "last_updated": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "596",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:45:00+00:00",
+      "last_updated": "2026-11-12T11:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "504",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:50:00+00:00",
+      "last_updated": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "537",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T11:55:00+00:00",
+      "last_updated": "2026-11-12T11:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "471",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:00:00+00:00",
+      "last_updated": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "521",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:05:00+00:00",
+      "last_updated": "2026-11-12T12:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "509",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:10:00+00:00",
+      "last_updated": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "661",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:15:00+00:00",
+      "last_updated": "2026-11-12T12:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "417",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:20:00+00:00",
+      "last_updated": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "403",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:25:00+00:00",
+      "last_updated": "2026-11-12T12:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "397",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:30:00+00:00",
+      "last_updated": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "419",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:35:00+00:00",
+      "last_updated": "2026-11-12T12:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "446",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:40:00+00:00",
+      "last_updated": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "454",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:45:00+00:00",
+      "last_updated": "2026-11-12T12:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "458",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:50:00+00:00",
+      "last_updated": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "578",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T12:55:00+00:00",
+      "last_updated": "2026-11-12T12:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "513",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:00:00+00:00",
+      "last_updated": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "446",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:05:00+00:00",
+      "last_updated": "2026-11-12T13:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "506",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:10:00+00:00",
+      "last_updated": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "379",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:15:00+00:00",
+      "last_updated": "2026-11-12T13:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "453",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:20:00+00:00",
+      "last_updated": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "361",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:25:00+00:00",
+      "last_updated": "2026-11-12T13:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "570",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:30:00+00:00",
+      "last_updated": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "329",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:35:00+00:00",
+      "last_updated": "2026-11-12T13:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "566",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:40:00+00:00",
+      "last_updated": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "347",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:45:00+00:00",
+      "last_updated": "2026-11-12T13:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "314",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:50:00+00:00",
+      "last_updated": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "573",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T13:55:00+00:00",
+      "last_updated": "2026-11-12T13:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "374",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:00:00+00:00",
+      "last_updated": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "509",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:05:00+00:00",
+      "last_updated": "2026-11-12T14:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "402",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:10:00+00:00",
+      "last_updated": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "320",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:15:00+00:00",
+      "last_updated": "2026-11-12T14:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "367",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:20:00+00:00",
+      "last_updated": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "365",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:25:00+00:00",
+      "last_updated": "2026-11-12T14:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "462",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:30:00+00:00",
+      "last_updated": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "417",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:35:00+00:00",
+      "last_updated": "2026-11-12T14:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "346",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:40:00+00:00",
+      "last_updated": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "519",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:45:00+00:00",
+      "last_updated": "2026-11-12T14:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "462",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:50:00+00:00",
+      "last_updated": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "454",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T14:55:00+00:00",
+      "last_updated": "2026-11-12T14:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "459",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:00:00+00:00",
+      "last_updated": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "381",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:05:00+00:00",
+      "last_updated": "2026-11-12T15:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "566",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:10:00+00:00",
+      "last_updated": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "538",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:15:00+00:00",
+      "last_updated": "2026-11-12T15:15:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "591",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:20:00+00:00",
+      "last_updated": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "506",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:25:00+00:00",
+      "last_updated": "2026-11-12T15:25:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "438",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:30:00+00:00",
+      "last_updated": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "500",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:35:00+00:00",
+      "last_updated": "2026-11-12T15:35:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "555",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:40:00+00:00",
+      "last_updated": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "536",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:45:00+00:00",
+      "last_updated": "2026-11-12T15:45:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "471",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:50:00+00:00",
+      "last_updated": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "404",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "565",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_heat_pump_power",
+      "state": "464",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "W",
+       "device_class": "power",
+       "friendly_name": "House Heat Pump Power"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

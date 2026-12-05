@@ -13,6 +13,18 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
   entity IDs, so automations and dashboards keep working.
+- **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
+  own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
+  what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
+  move it, Open, Stop and Close, the position and tilt switch for a blind that tilts, and your favorite positions.
+  Editing the favorites still opens Home Assistant's dialog.
+- **Vitro's sliders and pickers on the dashboard answer at once.** With Vitro on, a brightness, color temperature,
+  fan speed, cover position, volume or number slider stays where you let go of it, and a picked mode or option shows
+  right away, everywhere the dashboard shows that device, instead of waiting for the device to report back. If Home
+  Assistant turns the change down, or the device never reports the new value within a few seconds, the dashboard goes
+  back to what Home Assistant last reported. Buttons, alarms, scenes and scripts still wait for the device.
+- **A tile's lock switch waits for the lock.** With Vitro on, a lock's switch on a tile no longer shows "unlocked" (or
+  "locked") before the lock reports it, so a jammed lock never looks open.
 - **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
   every frame update for the current signature and a post-quantum one, and refuses an update that has only the
   first. Comes with Kiln.
@@ -35,12 +47,424 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   right on the panel and the Manage page so you can set a fixed brightness without using Home Assistant.
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
+- **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
+  *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
+  with the panel's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
+  look: a custom card it can't draw shows in a small browser view, and a view it can't draw, such as one with a map,
+  opens as Home Assistant draws it. It's off by default, and while it's off the app shows your dashboard in its browser
+  as it always has. If the app keeps crashing or freezing right after it starts with Vitro on, it turns Vitro off by
+  itself, and Labs and the Manage page say why.
+- **Vitro plays cameras over WebRTC, as Home Assistant does.** With Vitro on, a camera that Home Assistant streams
+  over WebRTC (through go2rtc, Nest and other integrations) plays that way, with low delay and hardware decoding.
+  Cameras without WebRTC, or where it doesn't connect, play HLS or MJPEG as before, and a camera goes back to WebRTC
+  once Home Assistant is back after a restart. Nothing changes in Home Assistant.
+- **Vitro handles touches, confirmations and errors the way Home Assistant does.** With Vitro on, a tap just off a
+  toggle switch still flips it instead of opening More Info, and More Info's bottom sheet closes when you swipe it
+  down. An action that asks for confirmation shows Home Assistant's own dialog in your language, and skips it for users
+  the dashboard exempts. When Home Assistant turns an action down, or the connection is lost, a message says so for
+  10 seconds, and after a network outage the panel reconnects as soon as the network is back.
+- **Vitro dashboards with live cameras scroll more smoothly.** With Vitro on, a live camera that's scrolled out of
+  view stops drawing its video until it's back on screen, so cameras you can't see no longer slow down the rest of the
+  dashboard.
+- **Vitro scrolls long dashboards more smoothly.** With Vitro on, a dashboard with many cards now draws only the
+  cards on screen and near it as you scroll, and a card's value that updates often (a power or temperature sensor)
+  no longer makes the whole dashboard lay out again. Cards look the same as before.
+- **Live cameras on Vitro cost the panel less, and HLS cameras start sooner.** With Vitro on, each video frame
+  now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
+  drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
+  everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Cards with a double-tap action now work in Vitro.** A card, row, badge or chip with a double-tap action used to
+  fall back to Home Assistant's page. Vitro now draws it natively, and times taps and holds the way Home Assistant
+  does: with a double-tap action set, a single tap waits a quarter of a second for a second one, and a hold runs when
+  you let go after half a second.
 
 ### Changed
 - **Aqara settings moved to the S1 Plus page.** The shortcut to Aqara's own settings app now lives under **S1 Plus** instead of **Screen**.
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
   β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
   *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. If an automation picks it by its old name, change it to the new one.
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
+- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
+  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
+  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
+  update's details show the release's own notices, a media player's details show its Stop button, and buttons and
+  switches follow a theme that sets only its primary color. On an older Home Assistant, Vitro keeps that version's
+  look.
+- **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
+  cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
+  changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
+  Nothing looks different.
+- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
+  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
+  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
+  and respond to taps exactly as before.
+- **The dashboard shows sooner after the panel starts.** The panel now waits to start its voice assistant, music
+  player, wall base and ESPHome device until the dashboard starts to show, or the setup screen does, so they no
+  longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
+  reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
+  Assistant for its states as soon as it gets the layout.
+- **The app starts faster after a restart.** Android now checks the app's code once, when it installs an update,
+  instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
+  app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
+  it optimizes its apps.
+- **The S1 prepares the app's code after each update.** About a minute after an update installs, the panel compiles
+  the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
+  that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
+  about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
+- **Vitro cuts a scrolling box in a Markdown card at its edge.** With Vitro on, a box in a Markdown card set to
+  `overflow: auto` or `scroll`, such as the one Home Assistant puts around every table, is now cut at its edge, as
+  Home Assistant shows it before you scroll it. Vitro used to draw what didn't fit past the box, so a wide table ran
+  on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
+
+### Fixed
+- **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
+  than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
+  card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card
+  breaks a letter or two per line, as on the panel's dashboard. In an entities card too narrow for them, a slider and a
+  number box keep their size and run off the row's edge, as in Home Assistant, instead of shrinking to fit.
+- **Vitro's button-cards are as tall as Home Assistant's.** With Vitro on, a button-card with a name came out two to
+  four pixels shorter than Home Assistant draws it on the panel, with its name sitting a little high. Its name now
+  gets the same line height as on the panel, and its padding comes out the same at every width.
+- **Narrow light cards and Markdown tables keep their words whole in Vitro.** With Vitro on, a light card in a narrow
+  column, such as one of two side by side on a phone-width section, now shows its brightness ring at full size, cut
+  at the card's edges, and keeps each word of its name whole instead of breaking "Dining" in two. A Markdown table too
+  wide for its card keeps each word on one line and is cut at the card's edge, as in Home Assistant, and its columns
+  and rows sit where Home Assistant puts them at every width.
+- **Vitro draws a card_mod stripe down one side of a card, and extra-bold text, as Home Assistant does.** With Vitro
+  on, a built-in card restyled with card_mod's `border-left: 4px solid …` (or any other single side) now shows that
+  colored stripe, with the card's other sides keeping their usual thin border, and its content moves in by the
+  stripe's width. Vitro used to draw the thin border all round, so text in a narrow card could wrap at another
+  letter. Text heavier than bold, such as bold Markdown inside a card_mod `font-weight: bold`, now uses Roboto's
+  black weight as in Home Assistant, rather than regular bold.
+- **A community card taller than its rows in a Sections view draws over the next row in Vitro, as in Home Assistant.**
+  With Vitro on, a community card given fewer rows than it needs, such as a chart with its legend, now shows its bottom
+  over the row under it, without pushing that row down. Before, Vitro cut it at the edge of its rows.
+- **A button-card's tooltip stays hidden in Vitro.** With Vitro on, a button-card with a `tooltip` showed the
+  tooltip's text inside the card, under its name, so the card was taller than in Home Assistant. The tooltip is now
+  hidden there too, since it only opens when a mouse hovers over the card.
+- **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
+  auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
+  matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
+  than Home Assistant draws them. A picture entity card with its name and state hidden now has a name for screen
+  readers, its entity, as in Home Assistant.
+- **Cards that Vitro runs in their own browser view now lay out for the whole screen, as in Home Assistant.** With
+  Vitro on, a custom card that changes its layout for narrow screens used to see only its own width, so Bubble Card's
+  media player in a narrow column hid its volume, next and previous buttons and showed its name instead. It now shows
+  the same buttons as Home Assistant. A Bubble Card name too long for its card also scrolls from the same place as in
+  Home Assistant, so it's cut at the same letter.
+- **Community cards sized by the screen look as they do in Home Assistant.** With Vitro on, a card that Vitro runs in
+  its own browser view and that sizes its text by the screen's width (a card_mod `font-size: 6vw`) now measures the
+  whole screen, as Home Assistant does, rather than only its own card, so a big greeting title is no longer drawn
+  small.
+- **Community cards in their own browser view keep Home Assistant's height when card-mod is installed.** With Vitro
+  on and card-mod added as a dashboard resource, a card that Vitro runs in its own browser view could come out taller
+  than in Home Assistant: mini-graph-card, for one, got extra space under its min and max. card-mod now attaches to
+  those cards as it does on Home Assistant's dashboards, so they're the same height, and their card_mod styles still
+  apply.
+- **Vitro's thermostat and clock line up with Home Assistant's to the pixel.** With Vitro on, the thermometer next
+  to a thermostat's current temperature sits where Home Assistant draws it instead of a pixel up and to the left, and
+  the dot for the current temperature on the ring sits in the same spot. The ring is Home Assistant's size and sits
+  where Home Assistant draws it, and a small thermostat in a narrow column no longer sits a hair higher than Home
+  Assistant's. A clock's hours, minutes and AM/PM keep Home
+  Assistant's spacing, so a clock in a narrow column is centered exactly as it is there.
+- **A clock with a date sits in the middle of its card in Vitro.** With Vitro on, a clock card that shows the date drew
+  its time and date about a line lower than Home Assistant does, with the date close to the card's bottom edge. The time
+  and date are now centered together, as Home Assistant centers them, and AM/PM sits on the same line as Home
+  Assistant's instead of a pixel above or below it.
+- **Vitro text lines up with Home Assistant's in a few more places.** With Vitro on, a long weather condition in a
+  narrow card ("Partly cloudy") runs past the card's edge instead of being cut a pixel inside it. A cut name's "…" no
+  longer tucks under its last letter ("P…" in a glance card), a heading's badges fade out at their end
+  where they don't fit, the entity card cuts a long state ("Unknown") where Home Assistant does, and Markdown text at
+  15 px draws at that size.
+- **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
+  names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
+  the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,
+  so the chips after it sit where Home Assistant puts them.
+- **Vitro's glance, logbook and warning cards draw as Home Assistant does after an entity comes or goes.** With Vitro
+  on, a glance item too long for its column starts at its left edge with the "…" at the end, as in Home Assistant,
+  instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
+  instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
+  its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
+- **Vitro no longer cuts a narrow alarm panel's keypad and state chip at the card's edge.** With Vitro on, the keypad
+  and the state chip of an alarm panel in a narrow column now show past the card's edges, as in Home Assistant,
+  instead of stopping at its border. A long state such as "Armed away" ends in "…" once the chip is as wide as the
+  card. A big clock in a narrow column isn't cut at the border either, and in a narrow entities card a running
+  script's "Cancel 2" button wraps onto two lines instead of running on in one.
+- **Vitro's layout-card grid sizes its columns as Home Assistant does.** With Vitro on, a column of a layout-card
+  grid such as `1fr 1fr` is never narrower than the card in it needs, as in Home Assistant, so a card that runs in its
+  own browser view, such as Mushroom's lock card, keeps its layout in a narrow column instead of being squeezed into
+  half of it.
+- **Vitro's light, to-do list, alarm panel, entity and area cards match Home Assistant's.** With Vitro on, a light
+  card in a narrow column shrinks its brightness ring to fit, as Home Assistant's does, instead of keeping it full size
+  and making the card taller. A to-do item with a due date wraps its name and due time onto more lines in a narrow
+  card instead of cutting them short. The alarm panel's arm and disarm buttons use Home Assistant's lighter button
+  colors, its keypad digits are as soft as Home Assistant's, and its clear key turns red once you enter a code. In a
+  narrow column the alarm panel's name wraps, its buttons stack, and its state chip and keypad stay whole past the
+  card's edges, as in Home Assistant. An
+  unavailable light's icon on an entity card turns grey, and a compact area card's icon sits where Home Assistant puts
+  it.
+- **Vitro no longer cuts off a big clock or a long weather condition in a narrow card.** With Vitro on, a large clock
+  in a narrow column shows all of its digits and its AM or PM, running past the card's edges as Home Assistant's
+  does, and a narrow weather card shows the whole condition, such as "Partly cloudy", instead of stopping at the
+  card's edge.
+- **Vitro draws Home Assistant's own logo icons, and Markdown tables that don't wrap.** With Vitro on, an icon set to
+  `mdi:home-assistant` shows Home Assistant's current logo instead of an older house, and `mdi:esphome`,
+  `mdi:matter`, `mdi:mqtt` and `mdi:music-assistant` show their logos instead of a plain house, as on Home
+  Assistant's own dashboard. A Markdown table whose cells are styled not to wrap keeps each cell on one line in a
+  narrow column, and the card cuts it at its edge as Home Assistant does, instead of breaking the words letter by
+  letter.
+- **Vitro's calendar and logbook cards fit narrow columns as Home Assistant's do.** With Vitro on, a calendar in a
+  narrow column shows one-letter weekday names, dots for timed events and short "+2" links, and on the narrowest
+  columns its title wraps and the month scrolls to this week, as in Home Assistant. A logbook entry made by someone
+  shows their badge instead of the integration's icon, and in a narrow column the entries and day headings wrap
+  instead of being cut off.
+- **Vitro's history and statistics graphs draw their lines where Home Assistant does.** With Vitro on, a graph's
+  grid lines and plotted values used to sit up to a couple of pixels off Home Assistant's, more so toward the right
+  and bottom of the chart. Vitro now sizes the chart and scales it as the panel's dashboard does, so the lines and the
+  chart's right edge land in the same places.
+- **Vitro's Markdown bullets are the size Home Assistant draws.** With Vitro on, a bulleted list in a Markdown card
+  shows the same small disc as Home Assistant's dashboard on the panel, in the same place, instead of a slightly
+  larger one.
+- **Vitro underlines links as Home Assistant does.** With Vitro on, a link in an entities card or a Markdown card
+  gets a crisp one-pixel underline that breaks around letters dipping below the line, such as "p" and "g", instead of
+  a blurred line drawn straight through them.
+- **Vitro's card borders match Home Assistant's.** With Vitro on, the thin outline around every card, badge and
+  Mushroom chip was a shade darker than Home Assistant's in dark mode. It now takes your theme's divider color, or
+  the card border color your theme sets, and blends over the card the way Home Assistant draws it, in light and dark
+  mode.
+- **Vitro no longer draws a picture entity card's state over a long name.** With Vitro on, a narrow picture entity
+  card whose name doesn't fit next to its state now shows the name cut at the card's edge and leaves the state out
+  of view, as Home Assistant does, instead of shortening the name with "…" under the state.
+- **Vitro's number boxes and dropdowns in entities cards match Home Assistant's.** With Vitro on, a number shown as a
+  box is as wide as Home Assistant makes it, with its unit right after the value. In a narrow card, a dropdown keeps
+  its option readable and wraps its label onto two lines, and a card title next to the header switch gets all the
+  room up to the switch.
+- **Vitro keeps a button card's name whole in a narrow grid.** With Vitro on, a button whose name is one word wider
+  than the button, such as three buttons side by side in a small grid card, no longer breaks the word over two lines
+  and grows taller than its neighbors. The word stays on one line and is cut at the button's edges, as in Home
+  Assistant.
+- **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
+  alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
+  does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
+  whole name instead of cutting it short next to an empty icon space.
+- **Community cards that Vitro draws in a browser island match Home Assistant's text and icons.** With Vitro on,
+  text a card sizes from the page, such as clock-weather-card's clock and date and bar-card's rows, is no longer about
+  an eighth too big, and a card's lines are spaced as on Home Assistant's dashboard. An icon now sits on its line as
+  it does in Home Assistant, so mini-graph-card's value no longer sits a few pixels low, and icons named the old
+  `hass:` way, such as mini-graph-card's thermometer, show up instead of an empty space. modern-circular-gauge shows
+  its icon inside the gauge, and a narrow Bubble Card separator keeps its icon at full size.
+- **Sliders and round buttons in community cards look like Home Assistant's.** With Vitro on, a community card drawn
+  in a browser island, such as mini-media-player, shows Home Assistant's thin slider with a round handle in the
+  card's own colors instead of a blue browser slider. Its round buttons are full size, so the player is as tall as
+  on Home Assistant's dashboard.
+- **Vitro's heading, Markdown, shortcut and clock cards line up with Home Assistant's.** With Vitro on, a heading in
+  a narrow column keeps its title and cuts its badges, as Home Assistant does, and its title sits at the same height.
+  Markdown headings get the same line spacing as on the panel's dashboard, so the text under them no longer sits a
+  few pixels high. A vertical shortcut in a sections view puts its icon where Home Assistant does, and a clock's
+  date that's too long for the card starts at its beginning and scrolls, as Home Assistant's does.
+- **Vitro's Mushroom cards line up with Home Assistant's.** With Vitro on, an armed alarm card's Disarm button fills
+  the row instead of leaving a gap where the arm buttons were. A light card's brightness bar fills as far as
+  Mushroom's does (a 5 % light shows a sliver, not a twentieth), and a climate card in a narrow space shows both ends
+  of a heat/cool range side by side. Names and states in a narrow card show their first letters instead of a lone
+  "…", the icon and controls sit where Home Assistant puts them, and a template card with nothing to show takes no
+  room.
+- **Vitro's Mushroom icons match Mushroom's size and dimmed look.** With Vitro on, the icon in a Mushroom light, fan,
+  cover, climate, vacuum, number, select or alarm card is as large as in Home Assistant. A number, select, lock,
+  media player or humidifier card whose entity is off or unavailable dims its icon the way Mushroom does, and the
+  arrow on a select menu is as bright as in Home Assistant. Template cards in a grid or a stack are exactly as tall
+  as Home Assistant draws them, so the cards under them no longer sit a pixel or two low, and the icon of a padded
+  vertical template card sits where Home Assistant puts it.
+- **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
+  half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
+  until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
+  drawing again within a moment.
+- **Vitro's cards line up with Home Assistant's to the pixel.** With Vitro on, a card's contents no longer sit one
+  pixel lower and further right than in Home Assistant, and cards are no longer a pixel taller on panels that scale
+  the screen by 1.5, such as the S1. The "Configuration error" and "Entity not found" cards now tint their text with
+  the card's color, as Home Assistant does, so the text no longer looks bolder.
+- **Custom cards in Vitro's browser views look as they do in Home Assistant, inside stacks and grids too.** With Vitro
+  on, a custom card drawn by its own script no longer shows a second outline around it or sits a pixel lower than in
+  Home Assistant. On a dashboard with a gradient or picture background, the card shows that background around it
+  instead of a white box, and in a stack-in-card it takes the stack's own background.
+- **Vitro's button cards match Home Assistant's.** With Vitro on, a Bubble Card button's icon and name no longer sit a
+  pixel off from where Home Assistant draws them. A button card with no entity and no icon is blank, as in Home
+  Assistant, instead of showing a house icon, and a short button card with its name hidden draws its small icon as low
+  as Home Assistant does, without cutting it off.
+- **Vitro draws Home Assistant's button card at its size, with its colors.** With Vitro on, a button card's icon is
+  no longer a pixel larger or lower than Home Assistant draws it, and its name and state sit on the same line Home
+  Assistant puts them on. A button card with a `color`, `state_color: false` or an `icon_height` in pixels is now
+  drawn by Vitro, in the color and at the height Home Assistant gives it, instead of opening its view in Home
+  Assistant's frontend.
+- **Vitro's plant status and media control cards fit narrow columns as Home Assistant's do.** With Vitro on, a narrow
+  plant status card shows all of its readings instead of cutting off the last one, and its unit and name wrap onto a
+  second line where Home Assistant wraps them. A media control card's long name wraps instead of being cut, and its
+  first button's icon is no longer clipped at the left edge.
+- **Vitro's thermostat and humidifier cards fit small spaces as Home Assistant's do.** With Vitro on, the dial in a
+  narrow card sits where Home Assistant puts it and is no longer cut off at the sides, and a long name shows as much
+  as Home Assistant's does. An unavailable thermostat says "Unavailable", and the ⋮ button, an "Off" thermostat's
+  temperature and a water heater's "Currently" line now look like Home Assistant's.
+- **Vitro's tile cards line up with Home Assistant's.** With Vitro on, a tile with a feature under it, such as cover
+  buttons, a brightness slider or a number's − and + buttons, no longer draws its icon, name and controls a hair higher
+  than Home Assistant does. The − and + sit where Home Assistant puts them, and a percentage reads "40%" instead of
+  "40 %". In a very narrow tile, the name shows its first letters instead of a lone "…".
+- **Mushroom chips in Vitro match Home Assistant's size and border.** With Vitro on, chips are as tall and wide as
+  Home Assistant draws them on the panel, their border has the same shade, and a long chip in a narrow column wraps
+  its text instead of running past the card.
+- **Vitro's weather forecast card fits narrow spaces as Home Assistant's does.** With Vitro on, a weather card narrower
+  than 300 px drops its name and the line under the temperature and shows the temperature under the condition, and one
+  narrower than 180 px puts the icon above them, centered. The temperature's unit is no longer cut off at the edge.
+- **Vitro's history and statistics graphs are laid out like Home Assistant's.** With Vitro on, a graph's legend
+  uses the row height Home Assistant picks for your screen, so on a device with a mouse or stylus the card is no
+  longer taller than in Home Assistant. In a narrow card, a long title wraps onto a second line instead of being cut,
+  each legend entry keeps its value and shortens its name, and up to three legend rows show before **More**. Axis
+  labels, tick marks and the statistics graph's unit sit where Home Assistant draws them, and the lines no longer
+  drift a pixel toward the right edge.
+- **Vitro's entities cards look more like Home Assistant's.** With Vitro on, on/off switches use Home Assistant's
+  colors, with a lighter dot on a darker track. In a narrow card, a name with no room left shows its first letters
+  instead of a lone "…", and a long state runs to the card's edge instead of being cut short. A button you can't
+  press, such as an unavailable lock's, is dimmed.
+- **Vitro's glance cards line up more closely with Home Assistant's.** With Vitro on, a glance card's rows of names,
+  icons and states no longer creep a pixel lower than Home Assistant's. A long title wraps onto a second line instead
+  of being cut short, and in a narrow card a name or state with no room shows its first letters instead of a lone
+  "…".
+- **Vitro gives custom cards drawn by their own script the size and place Home Assistant gives them.** With Vitro on,
+  a custom card in a sections view now takes the room the card asks for, as in Home Assistant: a Bubble Card
+  separator or button stack is as tall as there, and a card that rejects its settings shows Home Assistant's error
+  card at that card's size. A Bubble Card for an entity that doesn't exist no longer shows a house icon.
+- **Mushroom's select and template cards draw natively in Vitro in every layout.** With Vitro on, a view with one of
+  these cards no longer opens in Home Assistant's web page. The select card now shows its current option in the
+  horizontal layout too, and draws the vertical layout, its other info lines (last changed, last updated, none), the
+  entity's picture and its icon color. The template card draws its badge text, Home Assistant's card features under
+  it or beside it, and templates that use `user`, `area` or `config`.
+- **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
+  Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
+  restarted. It now reconnects every time.
+- **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
+  shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
+  A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
+  power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
+  heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
+  what it shows.
+- **Vitro's history and statistics graphs match Home Assistant's more closely.** With Vitro on, a statistics graph
+  labels the days around a month change as Home Assistant does, a graph's grid lines sit where Home Assistant puts
+  them, and `stat_types: []` asks Home Assistant for the same data its own card does. A history or statistics graph
+  with no entities now shows Home Assistant's "Configuration error" card instead of an empty graph.
+- **History graphs' steps line up with Home Assistant's.** With Vitro on, the steps of a history graph's lines sit
+  where Home Assistant draws them instead of a hair higher and to the right, and the lines and grid of statistics
+  graphs move the same way.
+- **Vitro sets text the way Home Assistant does on the panel.** With Vitro on, text at sizes that fall between
+  pixels on the panel's screen, such as Bubble Card's names and the button card's state, no longer draws heavier
+  and narrower than in Home Assistant, and the value in a select dropdown, on a card or in an entity's More Info, is as
+  dim as Home Assistant shows it.
+- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
+  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
+  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
+- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
+  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
+  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
+  back. Before, it kept showing the entity's last state.
+- **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
+  didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
+  warning, as it already did when an entity went away later.
+- **Vitro draws a card's change the way Home Assistant does when an entity comes or goes.** With Vitro on, a picture
+  glance card shows Home Assistant's warning triangle for an entity that is gone, instead of a bookmark, and a button
+  row keeps its icon and name, as Home Assistant's does. A name or state that changes in a card, such as a Mushroom
+  card's when its entity comes back, is cut to fit exactly as a freshly opened card cuts it, not a letter off. A
+  glance card's warning beside another item has Home Assistant's width and height, and a logbook in a narrow column
+  shows its time all the way to the card's edge.
+- **Vitro drops a section whose cards are all hidden, as Home Assistant does.** With Vitro on, a Sections view no
+  longer keeps an empty cell, and a row gap, for a section whose only card a conditional hides. The sections after it
+  move up into its place, and the columns count only the sections that show, again as a card is shown or hidden.
+- **Vitro's logbook puts each entry's icon and time where Home Assistant does.** With Vitro on, the cause icon and the
+  time of a logbook entry sat a pixel off in a narrow column, and in a card with a two-line title every entry sat a pixel
+  high. They now land on the pixel Home Assistant's page puts them.
+- **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
+  too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
+  "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
+  wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
+  next word as fit.
+- **Vitro's alert cards and tiles in narrow spots look like Home Assistant's.** With Vitro on, an alert card's
+  status line is cut at the same letter as Home Assistant's, so "Unavailable · …" keeps its space before the dots. A
+  tile in a narrow grid column shows its icon and its warning badge running past the card's edge, as Home Assistant
+  does, instead of cutting them off.
+- **Custom cards in Vitro use your theme's Inter font, and sit over a neighbor that runs onto them.** With Vitro on and
+  a theme that names Inter (such as Vitro Glass), a custom card draws its text in Inter like the rest of the dashboard,
+  instead of Android's own font, so it is as wide as Home Assistant's and the cards beside it line up. When a card next
+  to a custom card runs onto it, Home Assistant's order is kept: the custom card's text, icons and buttons stay on top,
+  and the card underneath shows through only where the custom card is see-through.
+- **A custom card in Vitro shows what runs past its right edge, as Home Assistant does.** Home Assistant doesn't cut a
+  card's content at the card's edge, so in a narrow column clock-weather-card's forecast temperatures show past it. In
+  Vitro they were cut off at the edge. The card now draws as far as Home Assistant shows it, up to the edge of the
+  screen, and a card that fits takes no more room than before.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
+- **Vitro lines Mushroom cards up with Mushroom, and cards in browser views look like Home Assistant's.** With Vitro
+  on, a horizontal Mushroom light card's brightness slider starts where Mushroom's does, a vacuum card without buttons
+  no longer cuts off its state, and a card with collapsible controls in a sections view grows and shrinks with its
+  entity as it does in Home Assistant. Cards that Vitro shows in small browser views now use your theme's font
+  (Roboto by default, not Inter), the same entity icons Home Assistant picks, and Mushroom's smaller chip icons.
+- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
+  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
+  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
+  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
+  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
+- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
+  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
+  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
+  as a Home Assistant page.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
+- **Vitro puts your cards where Home Assistant does.** With Vitro on, a sections view now stacks a smaller card
+  beside a taller one, such as a Mushroom light with its brightness bar next to a light and a cover, instead of
+  starting a new row under it. A masonry view puts each card in the same column as Home Assistant, a stack-in-card
+  room included, and a custom card in a small browser view of its own fills its slot in a sections grid as it does in
+  Home Assistant. In layout-card's grid, a card next to a taller one grows to the same height.
+- **Vitro shows Home Assistant's "Configuration error" card, and cuts long names where it does.** With Vitro on, a
+  card missing something Home Assistant requires, such as a gauge without an entity or a stack without cards, now
+  shows Home Assistant's red "Configuration error" card in its place, sized as Home Assistant sizes it, instead of
+  an empty or made-up card. An entities row Home Assistant can't show, like a link without an address, shows the same
+  error inside the card. Long tile and Mushroom names now end with "…" at the same letter as in Home Assistant, and a
+  tile's state line no longer cuts off a part Home Assistant still shows. An unavailable fan, light or switch tile
+  keeps its grey round icon background. In an entities card, an unavailable row's icon is grey and its switch is
+  dimmed and can't be flipped, and a dimmed light's icon is darker, as in Home Assistant.
+- **Vitro keeps long dashboards lined up with Home Assistant, and card-mod reaches cards in browser views.** With
+  Vitro on, Mushroom chips and the media control card are now exactly Home Assistant's height on panels with a 1.5x
+  screen, such as the S1, so the cards under them no longer creep a few pixels up a long column. A template card's
+  `disabled` color is Home Assistant's dim gray in dark mode. A custom card in a small browser view of its own now
+  follows its card-mod style, such as `background: none; border: none`, even when card-mod is loaded with
+  `extra_module_url` rather than as a dashboard resource, and no card outline shows behind it.
+- **Vitro's text, action and divider rows match Home Assistant's height.** With Vitro on, a text, call-service or
+  perform-action row without an icon in an entities card is now as short as Home Assistant draws it, with its name
+  where Home Assistant puts it, and one missing its name or text shows Home Assistant's "Configuration error". A
+  divider no longer adds extra space at the top or bottom of the card. On a dashboard with a picture or gradient
+  background, a custom card in a browser view with a see-through card-mod background is no longer drawn darker than
+  in Home Assistant.
+- **Vitro draws more of Home Assistant's own cards as it does.** With Vitro on, a buttons row in an entities card
+  spaces its buttons as Home Assistant does and dims a light's icon with its brightness, and one without entities
+  shows "Configuration error". An unavailable alarm panel's state chip is Home Assistant's darker grey. The weather
+  card shows its unit as a small superscript and keeps its forecast days at their width, scrolling sideways when they
+  don't all fit. An empty title no longer pushes the date or clock card's text down, an entities card with
+  `title: ""` keeps Home Assistant's header and its switch, and the logbook and to-do cards place their title where
+  Home Assistant does, with the logbook's link to the full log. A sections view's badges sit where Home Assistant
+  puts them.
+- **Vitro's calendar card speaks your language.** With Vitro on, the calendar's list shows "All-day" and "No events
+  to display" in your Home Assistant profile's language, such as "Ganztägig" in German, instead of always in English.
+  Languages that Home Assistant's own calendar leaves in English, such as Chinese and Armenian, stay English in Vitro
+  too.
 
 ## [1.0.0] - 2026-12-01
 

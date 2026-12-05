@@ -1,0 +1,223 @@
+{
+ "case": "s-statistics-graph-period-week",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 335
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 319,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (min)",
+   "x": 78.23,
+   "y": 274.8,
+   "w": 93.88,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (mean)",
+   "x": 213.11,
+   "y": 274.8,
+   "w": 103.84,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Living room (max)",
+   "x": 357.95,
+   "y": 274.8,
+   "w": 96.81,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.living_room_temperature": {
+   "s": "19.72",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Sensor Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.living_room_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-10-13T15:08:00.000Z",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ],
+    "period": "week",
+    "units": {
+     "temperature": "°C"
+    },
+    "types": [
+     "change",
+     "state",
+     "sum",
+     "min",
+     "max",
+     "mean"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.living_room_temperature": [
+     {
+      "start": 1791417600000,
+      "end": 1792022400000,
+      "mean": 21.506587,
+      "min": 19.61,
+      "max": 23.4
+     },
+     {
+      "start": 1792022400000,
+      "end": 1792627200000,
+      "mean": 21.508611,
+      "min": 19.62,
+      "max": 23.39
+     },
+     {
+      "start": 1792627200000,
+      "end": 1793232000000,
+      "mean": 21.497817,
+      "min": 19.6,
+      "max": 23.35
+     },
+     {
+      "start": 1793232000000,
+      "end": 1793836800000,
+      "mean": 21.503552,
+      "min": 19.63,
+      "max": 23.39
+     },
+     {
+      "start": 1793836800000,
+      "end": 1794441600000,
+      "mean": 21.506409,
+      "min": 19.61,
+      "max": 23.39
+     }
+    ]
+   }
+  }
+ ]
+}

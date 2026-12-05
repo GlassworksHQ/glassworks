@@ -1,0 +1,183 @@
+{
+ "case": "x-stack-in-card-island-plain-light",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 192
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 176,
+   "type": "stack-in-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Front Door Lock",
+   "x": 57,
+   "y": 13,
+   "w": 101.27,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Locked",
+   "x": 57,
+   "y": 32,
+   "w": 41.08,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Patio Heater",
+   "x": 57,
+   "y": 131.61,
+   "w": 79.47,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 57,
+   "y": 151,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "lock.lock_locked": {
+   "s": "locked",
+   "a": {
+    "supported_features": 0,
+    "friendly_name": "Front Door Lock"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "switch.switch_on": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Patio Heater"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "lock.lock_locked",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Door Lock",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Front"
+   },
+   {
+    "id": "device-2",
+    "name": "Patio"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "lock",
+    "switch"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "lock": {
+     "_": {
+      "default": "mdi:lock",
+      "state": {
+       "jammed": "mdi:lock-alert",
+       "locking": "mdi:lock-clock",
+       "open": "mdi:lock-open-variant",
+       "opening": "mdi:lock-clock",
+       "unlocked": "mdi:lock-open-variant",
+       "unlocking": "mdi:lock-clock"
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.lock.entity_component._.state.jammed": "Jammed",
+    "component.lock.entity_component._.state.locked": "Locked",
+    "component.lock.entity_component._.state.locking": "Locking",
+    "component.lock.entity_component._.state.open": "Open",
+    "component.lock.entity_component._.state.opening": "Opening",
+    "component.lock.entity_component._.state.unlocked": "Unlocked",
+    "component.lock.entity_component._.state.unlocking": "Unlocking",
+    "component.lock.entity_component._.state_attributes.changed_by.name": "Changed by",
+    "component.lock.entity_component._.state_attributes.code_format.name": "Code format",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On"
+   },
+   "entity": {}
+  }
+ }
+}

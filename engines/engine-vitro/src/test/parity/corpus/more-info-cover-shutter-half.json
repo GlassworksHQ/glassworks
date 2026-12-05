@@ -1,0 +1,46 @@
+{
+ "title": "HA 2026.12: More Info of a rolling shutter half open: the shutter's slats and light slots, \"Open · 50%\", and the 50%-less default favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.kitchen_shutter"
+ },
+ "more_info": "cover.kitchen_shutter",
+ "expect": {
+  "cover.kitchen_shutter": "open"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.kitchen_shutter": {
+    "state": "open",
+    "last_changed": -1800,
+    "attributes": {
+     "device_class": "shutter",
+     "current_position": 50,
+     "supported_features": 15,
+     "friendly_name": "Kitchen Shutter"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.kitchen_shutter",
+    "pl": "zha",
+    "di": "dev-kitchen-shutter",
+    "en": "Shutter",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen-shutter",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

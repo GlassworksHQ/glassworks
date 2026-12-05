@@ -231,7 +231,14 @@ fresh_update() {
   echo 10000 > "$T/pm/$PKG"; echo 10999 > "$T/pm-uid.$PKG"
   echo 1 > "$T/pm/com.example.other"
   printf 'apk bytes' > "$T/data/files/update/pending.apk"
+  # The compile after an update is off here: its own cases are the S1's (frames/aqara-s1-plus/tools/radio/test).
+  setp persist.glassworks.compile_after_update off
 }
+
+# Since 2026-12-03 the XL compiles after an update too (checked on its Android 11: the ProfileInstaller broadcast, the
+# speed-profile compile, and bg_dex2oat finding installd's dex2oat): its frame config doesn't turn it off.
+eq "update: the XL's frame config leaves the compile after an update on" \
+  "$(unset COMPILE_AFTER_UPDATE; . "$ROOT_DIR/glassworks_frame.sh" >/dev/null 2>&1; echo "${COMPILE_AFTER_UPDATE:-1}")" 1
 
 fresh_update
 eq "update: installs the staged APK" "$(update)" 0

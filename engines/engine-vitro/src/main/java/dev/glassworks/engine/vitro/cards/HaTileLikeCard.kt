@@ -1,0 +1,162 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+
+/**
+ * HA's `ha-tile-container` with an `ha-tile-icon` and `ha-tile-info`, as the toggle-group, shortcut and alert cards
+ * use it: a 56 px row (`padding: 0 10px`, 10 px gap), or a centered column when [vertical], with the 36 px icon (a
+ * 24 px glyph, on a 20% disc of `--tile-color` when the icon has its own action) and the 14 px primary line over the
+ * 12 px secondary one. The same geometry as Vitro's tile card ([TileCardView]).
+ */
+abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical: Boolean) : CardSurface(ctx) {
+    override val contentInsideBorder: Boolean get() = false
+
+    protected val iconView = MdiIconView(ctx.context)
+    protected val iconFrame = FrameLayout(ctx.context)
+    protected val primary: TextView = smallText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    protected val secondary: TextView = smallText(ctx, 12f, ctx.theme.primaryTextColor)
+    private val disc = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    protected val row = LinearLayout(ctx.context)
+    private val info = LinearLayout(ctx.context)
+    private var fixedInfoApplied = false
+
+    init {
+        val pad = ctx.px(10f)
+        row.apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
+            // `.content`: `padding: 0 10px`, or `.vertical`'s `10px var(--ha-space-2)`; `gap: 10px` either way.
+            if (vertical) setPadding(ctx.px(8f), pad, ctx.px(8f), pad) else setPadding(pad, 0, pad, 0)
+            minimumHeight = ctx.px(56f)
+        }
+        val inset = ctx.px(6f)
+        iconFrame.setPadding(inset, inset, inset, inset)
+        iconFrame.addView(iconView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        row.addView(iconFrame, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)).apply {
+            if (vertical) bottomMargin = pad else marginEnd = pad
+        })
+        info.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
+            secondary.gravity = primary.gravity
+            primary.setCssLetterSpacing(0.1f / 14f)
+            secondary.setCssLetterSpacing(0.4f / 12f)
+            addView(primary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (22.4f * ctx.dp).roundToInt()))
+            addView(secondary, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT, (14.4f * ctx.dp).roundToInt()))
+        }
+        row.addView(info, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
+        addView(row, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /**
+     * Whether the info lines cut at ha-tile-container's own box ([exactLineBoxes]). The toggle-group card lays its
+     * container out itself (its row's margins), so it keeps the box its layout gives.
+     */
+    protected open val containerLinesExact: Boolean get() = true
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        // A box that changed asks for a layout of the lines: they measure again with it.
+        if (exactLineBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]).
+     * ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable,
+     * while GeckoView draws the border floored to whole device px (1.5 -> 1 at density 1.5): the container runs half a
+     * px past each edge of the card, and so does the info's box, which Gecko's text-overflow cuts at in app units
+     * (unsnapped). The box is the card's exact width less its padding and the border drawn, plus the variable on each
+     * side, less what the row takes round the lines: 127 px in a 150 px alert card at 1.5, where the row gives 126.
+     * At 126 "Unavailable · 1 min. ago" kept "Unavailable ·" before its "…"; GeckoView keeps the space too,
+     * "Unavailable · …" (device parity run, `w150/t-alert-available-to-unavailable`). The horizontal layout's lines
+     * only (a vertical card's are as wide as their text). True when a box changed.
+     */
+    private fun exactLineBoxes(widthMeasureSpec: Int): Boolean {
+        if (!containerLinesExact || vertical || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) return false
+        if (row.measuredWidth <= 0) return false
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val card = dev.glassworks.engine.vitro.ui.GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
+        val container = card - paddingLeft - paddingRight - 2 * drawnBorderPx + 2 * ctx.theme.cardBorderWidthDp * ctx.dp
+        val delta = container - row.measuredWidth
+        var changed = false
+        for (t in listOf(primary, secondary)) {
+            if (t !is GeckoCutText) continue
+            val box = if (kotlin.math.abs(delta) < 0.001f) null else t.measuredWidth - t.compoundPaddingLeft - t.compoundPaddingRight + delta
+            if (t.exactBox != box) {
+                t.exactBox = box
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /** Colors the icon [color]; [disc] draws its 20% shape behind it, as an `interactive` `ha-tile-icon` does. */
+    protected fun paintIcon(icon: String, color: Int, withDisc: Boolean) {
+        iconView.setIcon(icon, color)
+        if (withDisc) {
+            disc.setColor(withAlpha(color, 0.2f))
+            iconFrame.background = disc
+        } else {
+            iconFrame.background = null
+        }
+    }
+
+    /**
+     * Whether the card passes ha-tile-container `fixedInfoHeight` on a [vertical] layout, whose
+     * `--_tile-info-fixed-primary-min-height` keeps an empty primary's line.
+     */
+    protected open val fixedInfoHeight: Boolean get() = false
+
+    /**
+     * ha-tile-container's `.vertical.fixed-info-height` (frontend 20261125.1): a 2 px gap under the icon instead of
+     * 10 px, and ha-tile-info's `--_tile-info-fixed-*` sizes: the info at least `--ha-space-12` (48 px) tall with its
+     * lines centered in it (`justify-content: center`) 2 px apart, the primary line at least `--ha-space-8` (32 px)
+     * with its text centered (`align-items: center`). Every tile in the grid reserves the same height, so the icon
+     * sits where HA's does whatever the lines hold. Applied on the first [setLines], once the subclass has its config.
+     */
+    private fun applyFixedInfoHeight() {
+        fixedInfoApplied = true
+        (iconFrame.layoutParams as LinearLayout.LayoutParams).bottomMargin = ctx.px(2f)
+        info.minimumHeight = ctx.px(48f)
+        info.gravity = Gravity.CENTER
+        primary.layoutParams = (primary.layoutParams as LinearLayout.LayoutParams).apply {
+            height = maxOf(height, ctx.px(32f))
+        }
+        secondary.layoutParams = (secondary.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(2f) }
+    }
+
+    /**
+     * The info's two lines. An empty [first] takes no room, as ha-tile-info's empty `<span slot="primary">` (a flex
+     * item with no text) has no height: a shortcut with only a `description`, an alert with `name: ""`, shows its
+     * second line alone, centered. A vertical card with a fixed info height keeps the line.
+     */
+    protected fun setLines(first: String, second: String?) {
+        if (vertical && fixedInfoHeight && !fixedInfoApplied) applyFixedInfoHeight()
+        primary.text = first
+        primary.visibility = if (first.isNotEmpty()) VISIBLE else if (vertical && fixedInfoHeight) INVISIBLE else GONE
+        secondary.text = second.orEmpty()
+        secondary.visibility = if (second == null) GONE else VISIBLE
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// toggle-group
+// ---------------------------------------------------------------------------------------------

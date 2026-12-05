@@ -1,0 +1,318 @@
+{
+ "case": "entities-special-rows-theme-primary",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 12,
+  "y": 12,
+  "width": 936,
+  "height": 388
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 20,
+   "y": 20,
+   "w": 920,
+   "h": 371.48,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Rows",
+   "x": 17,
+   "y": 20,
+   "w": 57.73,
+   "h": 29,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall Lamp",
+   "x": 73,
+   "y": 76.67,
+   "w": 65.61,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Run",
+   "x": 864.08,
+   "y": 76.88,
+   "w": 25.92,
+   "h": 17,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(105, 205, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bed time",
+   "x": 73,
+   "y": 124.84,
+   "w": 58.23,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Go",
+   "x": 871.06,
+   "y": 125.05,
+   "w": 18.94,
+   "h": 17,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(105, 205, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guest Wi-Fi",
+   "x": 73,
+   "y": 173.03,
+   "w": 78.08,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden",
+   "x": 854.64,
+   "y": 173.03,
+   "w": 48.36,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Help",
+   "x": 73,
+   "y": 221.2,
+   "w": 30.53,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(56, 189, 248)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch Lamp",
+   "x": 73,
+   "y": 269.28,
+   "w": 79.14,
+   "h": 17,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch",
+   "x": 121,
+   "y": 322.73,
+   "w": 33.77,
+   "h": 15,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Stair Lamp",
+   "x": 212.77,
+   "y": 322.73,
+   "w": 61.88,
+   "h": 15,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.hall_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 180,
+    "friendly_name": "Hall Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.porch_lamp": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": null,
+    "brightness": null,
+    "friendly_name": "Porch Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.stair_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 180,
+    "friendly_name": "Stair Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "script.bed_time": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Bed time",
+    "mode": "single"
+   },
+   "lc": 1794478080,
+   "lu": 1794478080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "light",
+    "script"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "script": {
+     "_": {
+      "default": "mdi:script-text",
+      "state": {
+       "on": "mdi:script-text-play"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.script.entity_component._.state.off": "Off",
+    "component.script.entity_component._.state.on": "On",
+    "component.script.entity_component._.state_attributes.current.name": "Running automations",
+    "component.script.entity_component._.state_attributes.last_action.name": "Last action",
+    "component.script.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.script.entity_component._.state_attributes.max.name": "Max running scripts",
+    "component.script.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.script.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.script.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.script.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.script.entity_component._.state_attributes.mode.state.single": "Single"
+   },
+   "entity": {}
+  }
+ }
+}

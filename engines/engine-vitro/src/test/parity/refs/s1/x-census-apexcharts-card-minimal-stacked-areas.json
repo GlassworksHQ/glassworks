@@ -1,0 +1,952 @@
+{
+ "case": "x-census-apexcharts-card-minimal-stacked-areas",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 328
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 311.31,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Down:",
+   "x": 150.61,
+   "y": 9,
+   "w": 34.02,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "275.5 Mbit/s",
+   "x": 187.97,
+   "y": 9,
+   "w": 68.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Up:",
+   "x": 281,
+   "y": 9,
+   "w": 18.69,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "27.6 Mbit/s",
+   "x": 303.02,
+   "y": 9,
+   "w": 61.36,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_download_speed": {
+   "s": "275.5",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "Mbit/s",
+    "device_class": "data_rate",
+    "friendly_name": "House Download Speed"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  },
+  "sensor.house_upload_speed": {
+   "s": "27.6",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "Mbit/s",
+    "device_class": "data_rate",
+    "friendly_name": "House Upload Speed"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_download_speed",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Download Speed",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_upload_speed",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Upload Speed",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "data_rate": {
+      "default": "mdi:transmission-tower"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_download_speed"
+    ],
+    "start_time": "2026-11-12T15:53:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "140.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:53:00+00:00",
+      "last_updated": "2026-11-12T15:53:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "138.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:53:30+00:00",
+      "last_updated": "2026-11-12T15:53:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "125.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:54:00+00:00",
+      "last_updated": "2026-11-12T15:54:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "122.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:54:30+00:00",
+      "last_updated": "2026-11-12T15:54:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "80.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "81.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:55:30+00:00",
+      "last_updated": "2026-11-12T15:55:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "82.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:56:00+00:00",
+      "last_updated": "2026-11-12T15:56:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "68.2",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:56:30+00:00",
+      "last_updated": "2026-11-12T15:56:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "53.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:57:00+00:00",
+      "last_updated": "2026-11-12T15:57:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "64.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:57:30+00:00",
+      "last_updated": "2026-11-12T15:57:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "56.2",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:58:00+00:00",
+      "last_updated": "2026-11-12T15:58:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "68.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:58:30+00:00",
+      "last_updated": "2026-11-12T15:58:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "62.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:59:00+00:00",
+      "last_updated": "2026-11-12T15:59:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "77.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T15:59:30+00:00",
+      "last_updated": "2026-11-12T15:59:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "79.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "89.6",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:00:30+00:00",
+      "last_updated": "2026-11-12T16:00:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "102.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:01:00+00:00",
+      "last_updated": "2026-11-12T16:01:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "145.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:01:30+00:00",
+      "last_updated": "2026-11-12T16:01:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "155.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:02:00+00:00",
+      "last_updated": "2026-11-12T16:02:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "159.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:02:30+00:00",
+      "last_updated": "2026-11-12T16:02:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "187.9",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:03:00+00:00",
+      "last_updated": "2026-11-12T16:03:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "201.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:03:30+00:00",
+      "last_updated": "2026-11-12T16:03:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "229.9",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:04:00+00:00",
+      "last_updated": "2026-11-12T16:04:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "256.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:04:30+00:00",
+      "last_updated": "2026-11-12T16:04:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "265.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "282.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:05:30+00:00",
+      "last_updated": "2026-11-12T16:05:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "282.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:06:00+00:00",
+      "last_updated": "2026-11-12T16:06:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "284.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:06:30+00:00",
+      "last_updated": "2026-11-12T16:06:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "305.3",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:07:00+00:00",
+      "last_updated": "2026-11-12T16:07:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "300.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:07:30+00:00",
+      "last_updated": "2026-11-12T16:07:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_download_speed",
+      "state": "275.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Download Speed"
+      },
+      "last_changed": "2026-11-12T16:08:00+00:00",
+      "last_updated": "2026-11-12T16:08:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_upload_speed"
+    ],
+    "start_time": "2026-11-12T15:53:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "26.6",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:53:00+00:00",
+      "last_updated": "2026-11-12T15:53:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "33.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:53:30+00:00",
+      "last_updated": "2026-11-12T15:53:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "32.9",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:54:00+00:00",
+      "last_updated": "2026-11-12T15:54:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "34.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:54:30+00:00",
+      "last_updated": "2026-11-12T15:54:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "36.2",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:55:00+00:00",
+      "last_updated": "2026-11-12T15:55:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "35.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:55:30+00:00",
+      "last_updated": "2026-11-12T15:55:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "34.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:56:00+00:00",
+      "last_updated": "2026-11-12T15:56:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "32.9",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:56:30+00:00",
+      "last_updated": "2026-11-12T15:56:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "34.1",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:57:00+00:00",
+      "last_updated": "2026-11-12T15:57:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "28.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:57:30+00:00",
+      "last_updated": "2026-11-12T15:57:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "25.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:58:00+00:00",
+      "last_updated": "2026-11-12T15:58:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "24.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:58:30+00:00",
+      "last_updated": "2026-11-12T15:58:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "23.2",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:59:00+00:00",
+      "last_updated": "2026-11-12T15:59:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "16.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T15:59:30+00:00",
+      "last_updated": "2026-11-12T15:59:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "14.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:00:00+00:00",
+      "last_updated": "2026-11-12T16:00:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "12.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:00:30+00:00",
+      "last_updated": "2026-11-12T16:00:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "9.3",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:01:00+00:00",
+      "last_updated": "2026-11-12T16:01:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "8.7",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:01:30+00:00",
+      "last_updated": "2026-11-12T16:01:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "7.2",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:02:00+00:00",
+      "last_updated": "2026-11-12T16:02:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "7.9",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:02:30+00:00",
+      "last_updated": "2026-11-12T16:02:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "7.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:03:00+00:00",
+      "last_updated": "2026-11-12T16:03:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "9.4",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:03:30+00:00",
+      "last_updated": "2026-11-12T16:03:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "10.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:04:00+00:00",
+      "last_updated": "2026-11-12T16:04:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "9.3",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:04:30+00:00",
+      "last_updated": "2026-11-12T16:04:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "12.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:05:00+00:00",
+      "last_updated": "2026-11-12T16:05:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "15.0",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:05:30+00:00",
+      "last_updated": "2026-11-12T16:05:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "19.5",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:06:00+00:00",
+      "last_updated": "2026-11-12T16:06:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "20.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:06:30+00:00",
+      "last_updated": "2026-11-12T16:06:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "22.3",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:07:00+00:00",
+      "last_updated": "2026-11-12T16:07:00+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "27.8",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:07:30+00:00",
+      "last_updated": "2026-11-12T16:07:30+00:00"
+     },
+     {
+      "entity_id": "sensor.house_upload_speed",
+      "state": "27.6",
+      "attributes": {
+       "state_class": "measurement",
+       "unit_of_measurement": "Mbit/s",
+       "device_class": "data_rate",
+       "friendly_name": "House Upload Speed"
+      },
+      "last_changed": "2026-11-12T16:08:00+00:00",
+      "last_updated": "2026-11-12T16:08:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

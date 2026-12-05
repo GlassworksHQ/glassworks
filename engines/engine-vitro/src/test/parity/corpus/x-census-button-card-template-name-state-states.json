@@ -1,0 +1,75 @@
+{
+ "title": "Census shape: a template button-card that shows a door's name and state, its card colored by state (7 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "binary_sensor.binary_sensor_door_open": "on"
+ },
+ "card": {
+  "type": "custom:button-card",
+  "template": "census_name_state_row",
+  "entity": "binary_sensor.binary_sensor_door_open",
+  "name": "Back door",
+  "state": [
+   {
+    "value": "off",
+    "color": "rgb(30, 150, 60)"
+   },
+   {
+    "value": "on",
+    "color": "rgb(210, 50, 40)"
+   }
+  ]
+ },
+ "button_card_templates": {
+  "census_name_state_row": {
+   "color_type": "card",
+   "color": "rgb(54, 56, 60)",
+   "show_state": true,
+   "show_icon": false,
+   "layout": "name_state",
+   "tap_action": {
+    "action": "more-info"
+   },
+   "styles": {
+    "card": [
+     {
+      "padding": "3px"
+     },
+     {
+      "font-size": "14px"
+     }
+    ]
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.binary_sensor_door_open": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.binary_sensor_door_open",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-back",
+    "name": "Back"
+   }
+  ]
+ }
+}

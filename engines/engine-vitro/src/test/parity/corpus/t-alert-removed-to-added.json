@@ -1,0 +1,43 @@
+{
+ "title": "card:alert: binary_sensor.back_door appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "binary_sensor.back_door": "on"
+ },
+ "transition": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "alert",
+  "entity": "binary_sensor.back_door"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

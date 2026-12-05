@@ -1,0 +1,231 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Rect
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+
+/**
+ * Native HA `markdown` card with live Jinja2 template support via `render_template`. The content goes through the
+ * same pipeline as HA's `ha-markdown` ([MarkdownRenderer]): `marked`, HA's sanitizer (inline `style` and `class`
+ * are dropped), then the browser defaults, HA's markdown styles and the card's card-mod sheets. The card's `"."`
+ * sheet styles `ha-card` and `ha-markdown` (and its custom properties, such as `--card-text-align`, flow into the
+ * Markdown); the `"ha-markdown$"` sheet styles the rendered elements. Templates in the content and in either sheet
+ * re-render the card when they change. `text_only: true` drops the card surface and pads `2px 4px`, like HA.
+ */
+class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
+    /** The `ha-markdown-element` box the rendered content fills, rebuilt on each update. */
+    val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; unclip() }
+
+    /** The `ha-markdown` host: its padding comes from HA's card styles and the card's sheet. */
+    private val host = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; unclip() }
+    private val renderer = MarkdownRenderer(ctx)
+    private val textOnly = config.raw.optBoolean("text_only", false)
+    private val hasHeader = !textOnly && config.title != null
+    private var content: String? = null
+    private var cardCss: String? = null
+    private var cardSheet = MdSheet.EMPTY
+    private var markdownCss: String? = null
+    private var markdownSheet = MdSheet.EMPTY
+
+    init {
+        dropSurfaceIfTextOnly()
+        // Content taller than the card's slot overflows visibly, as `ha-markdown` does in the browser (its padding
+        // box is no clip): a 56 px text-only card with a big heading keeps its descenders.
+        val col = object : LinearLayout(ctx.context) {
+            // Laid out at its natural height even when the card's slot is shorter: a squeezed last line would
+            // lose its descenders, where the browser lets the content overflow.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else heightMeasureSpec
+                super.onMeasure(widthMeasureSpec, h)
+            }
+        }.apply { orientation = LinearLayout.VERTICAL; unclip() }
+        if (textOnly) unclip()
+        if (hasHeader) {
+            // ha-card's `h1.card-header` (frontend 20261125.1): 24 px on `--ha-line-height-condensed` (1.2), -0.012em,
+            // `padding: var(--ha-space-5) var(--ha-space-4) var(--ha-space-6)`. Its 28.8 px line is 43.2 device px at
+            // 1.5x, its baseline 34.1 under the line's top as GeckoView splits it: the TextView's own 42 px line, its
+            // baseline 33 down, put the title a px high and everything under it 1.2 px high
+            // (x-census-markdown-titled-sections-full-width, #1437). As the glance card's, a word wider than the card
+            // stays whole ([CssBlockText], #1440).
+            col.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+                text = config.title
+                setCssLetterSpacing(-0.012f)
+                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        host.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val cardMod = config.raw.optJSONObject("card_mod")
+        ThemeResolver.cardModStyleString(cardMod)?.takeIf { !isTemplate(it) }?.let { css ->
+            cardCss = css
+            cardSheet = MdSheet.parse(css)
+        }
+        ThemeResolver.cardModSheet(cardMod, "ha-markdown$")?.let { css ->
+            if (isTemplate(css)) {
+                renewing { ctx.subscribeTemplate(css) { rendered -> ctx.main.post { setMarkdownCss(rendered) } } }
+            } else {
+                markdownCss = css
+                markdownSheet = MdSheet.parse(css)
+            }
+        }
+        val rawContent = config.raw.optString("content", "")
+        if (isTemplate(rawContent)) {
+            // HA re-sends a template on reconnects and resubscribes: only a changed text is laid out again.
+            renewing { ctx.subscribeTemplate(rawContent) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } } }
+        } else {
+            content = rawContent
+            rerender()
+        }
+    }
+
+    private fun isTemplate(s: String) = "{{" in s || "{%" in s
+
+    private fun android.view.ViewGroup.unclip() {
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        syncSideClip()
+    }
+
+    /**
+     * HA's markdown card is `ha-card { overflow-y: auto }` (hui-markdown-card.ts), which makes `overflow-x` auto too:
+     * content wider than the card (a table whose `white-space: nowrap` cells don't fit) is cut at the card's sides, its
+     * padding included. Only while something spills sideways does the card clip, and only across: its content keeps
+     * overflowing past its top and bottom as before. A clip bound, unlike drawing code, is also what Android's
+     * visible-rect walk (the device run's text reading) clips to.
+     */
+    private fun syncSideClip() {
+        val want = if (spillsSideways(this, 0)) Rect(0, -SIDE_CLIP_REACH, width, height + SIDE_CLIP_REACH) else null
+        if (want != clipBounds) clipBounds = want
+    }
+
+    private fun spillsSideways(group: android.view.ViewGroup, x: Int): Boolean {
+        for (i in 0 until group.childCount) {
+            val c = group.getChildAt(i)
+            if (c.visibility == GONE) continue
+            val l = x + c.left
+            if (l < 0 || l + c.width > width) return true
+            if (c is android.view.ViewGroup && spillsSideways(c, l)) return true
+        }
+        return false
+    }
+
+    private fun dropSurfaceIfTextOnly() {
+        // HA's `.text-only { background: none; border: none; box-shadow: none }` outranks card-mod's `ha-card`.
+        if (textOnly) {
+            dropSurface()
+            elevation = 0f
+        }
+    }
+
+    private fun setMarkdownCss(css: String) {
+        if (css == markdownCss) return
+        markdownCss = css
+        markdownSheet = MdSheet.parse(css)
+        rerender()
+    }
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        dropSurfaceIfTextOnly()
+        val css = activeCardCss
+        if (css != cardCss) {
+            cardCss = css
+            cardSheet = MdSheet.parse(css)
+            rerender()
+        } else {
+            // card-mod just rebuilt the surface: the cascade's fill goes back on it.
+            cascadeFill?.let { fillFromCascade(it) }
+        }
+    }
+
+    /** The card's fill from the cascade (a `:has()` rule), when it has one; see [rerender]. */
+    private var cascadeFill: Int? = null
+
+    private fun rerender() {
+        val md = content ?: return
+        // The card's host > ha-card > ha-markdown, styled by HA's card styles and the card's "." sheet (whose `:host`
+        // is that host: its custom properties, `--card-text-align` say, flow into the card).
+        val classes = listOfNotNull("text-only".takeIf { textOnly }, "with-header".takeIf { hasHeader }).joinToString(" ")
+        val cardHost = MdNode("hui-markdown-card", mapOf(CssSelector.HOST_ATTR to ""))
+        val haCard = cardHost.add(MdNode("ha-card", if (classes.isEmpty()) emptyMap() else mapOf("class" to classes)))
+        val haMarkdown = haCard.add(MdNode("ha-markdown"))
+        MdCascade.apply(cardHost, renderer.defaultRootStyle(), listOf(CARD_HOST to 1, cardSheet to 2, CARD_STYLES to 3), ctx.theme.vars)
+        // A card rule the surface's own reading can't place (`ha-card:has(ha-markdown) { background }`, which needs
+        // the card's content): the cascade's background for ha-card fills the card.
+        cascadeFill = if (!textOnly && cardCss?.contains(":has(") == true) haCard.style?.background else null
+        cascadeFill?.let { fillFromCascade(it) }
+        val ms = haMarkdown.style!!
+        host.setPadding(
+            (ms.padding[3] * ctx.dp).roundToInt(), (ms.padding[0] * ctx.dp).roundToInt(),
+            (ms.padding[1] * ctx.dp).roundToInt(), (ms.padding[2] * ctx.dp).roundToInt(),
+        )
+        renderer.render(md, body, ms, markdownSheet)
+        relayoutFromRoot()
+    }
+
+    /**
+     * New content must reach a layout pass even when an ancestor still holds a layout request from an earlier pass
+     * (requestLayout stops at such an ancestor, and the card would keep its old, maybe empty, size until something
+     * else relaid that branch out: seen live on the tablet's horizontal stack-in-card). Marks the path up to the
+     * root for layout, then asks the root for a pass.
+     */
+    private fun relayoutFromRoot() {
+        if (!isAttachedToWindow) return
+        var v: View? = this
+        var top: View = this
+        while (v != null) {
+            v.forceLayout()
+            top = v
+            v = v.parent as? View
+        }
+        top.requestLayout()
+        requestLayout()
+    }
+
+    private companion object {
+        /** How far past its top and bottom the side clip reaches ([syncSideClip]): overflow there stays visible. */
+        const val SIDE_CLIP_REACH = 100_000
+
+        /** `ha-card`'s own `:host` styles: below anything card-mod says about `ha-card`. */
+        val CARD_HOST = MdSheet.parse("ha-card { color: var(--primary-text-color); display: block }")
+
+        /** `hui-markdown-card`'s styles: adopted, so they win ties against card-mod. */
+        val CARD_STYLES = MdSheet.parse(
+            """
+            ha-markdown { display: block; padding: 16px; text-align: var(--card-text-align, inherit) }
+            .with-header ha-markdown { padding: 0 16px 16px }
+            .text-only ha-markdown { padding: 2px 4px }
+            """.trimIndent(),
+        )
+    }
+}
+
+internal object MarkdownCardSpec : CardSpec(
+    type = "markdown",
+    build = { MarkdownCardView(ctx, card) },
+    masonry = MasonrySize.Static {
+        if (raw.has("card_size")) raw.optInt("card_size", 1)
+            else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
+    },
+    fullHeight = true,
+    configError = { if (!truthy("content")) "Content required" else null },
+)

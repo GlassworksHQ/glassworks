@@ -1,0 +1,124 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The configs HA's cards refuse in `setConfig` (frontend 20261028.5), for which HA draws `hui-error-card`: Vitro draws
+ * and sizes the same card, and an entities row whose `hui-*-row` refuses its config is that card as the row.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class HaConfigErrorsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+
+    private fun error(json: String): String? = HaConfigErrors.of(card(json))
+
+    @Test
+    fun graphCardsRefuseNoEntitiesAsTheirSetConfigDoes() {
+        // hui-history-graph-card and hui-statistics-graph-card at frontend 20261125.1 (#1037, #1038).
+        for (type in listOf("history-graph", "statistics-graph")) {
+            assertEquals("Entities need to be an array", error("""{"type": "$type"}"""))
+            assertEquals("Entities need to be an array", error("""{"type": "$type", "entities": "sensor.a"}"""))
+            assertEquals("You must include at least one entity", error("""{"type": "$type", "entities": []}"""))
+            assertEquals("Object at position 0 is missing entity field", error("""{"type": "$type", "entities": [{"name": "x"}]}"""))
+            assertNull(error("""{"type": "$type", "entities": ["sensor.a", {"entity": "sensor.b"}]}"""))
+        }
+        // The history graph checks each entity id; the statistics graph takes external statistic ids as they are.
+        assertEquals("Invalid entity ID at position 0: sensor:energy", error("""{"type": "history-graph", "entities": ["sensor:energy"]}"""))
+        assertNull(error("""{"type": "statistics-graph", "entities": ["sensor:energy"]}"""))
+    }
+
+    @Test
+    fun eachCardRefusesWhatItsSetConfigRefuses() {
+        val refused = listOf(
+            """{"type": "alarm-panel"}""", """{"type": "alarm-panel", "entity": "light.x"}""",
+            """{"type": "area"}""", """{"type": "area", "area": ""}""",
+            """{"type": "calendar"}""", """{"type": "calendar", "entities": []}""",
+            """{"type": "conditional", "conditions": [{"condition": "state", "entity": "switch.a", "state": "on"}]}""",
+            """{"type": "conditional", "card": {"type": "markdown", "content": "x"}}""",
+            """{"type": "entities"}""", """{"type": "entities", "entities": [{}]}""", """{"type": "entities", "entities": ["not an id"]}""",
+            """{"type": "entity"}""", """{"type": "entity", "entity": "nodot"}""",
+            """{"type": "entity-filter", "state_filter": ["on"]}""", """{"type": "entity-filter", "entities": [], "state_filter": ["on"]}""",
+            """{"type": "entity-filter", "entities": ["light.a"]}""",
+            """{"type": "gauge", "name": "Ink"}""", """{"type": "humidifier"}""", """{"type": "light"}""", """{"type": "light", "entity": "switch.a"}""",
+            """{"type": "logbook"}""", """{"type": "logbook", "entities": []}""", """{"type": "markdown"}""", """{"type": "markdown", "content": ""}""",
+            """{"type": "media-control"}""",
+            """{"type": "picture"}""", """{"type": "picture-elements", "image": "/x.png"}""", """{"type": "picture-elements", "elements": []}""",
+            """{"type": "picture-entity", "image": "/x.png"}""", """{"type": "picture-entity", "entity": "light.a"}""",
+            """{"type": "picture-glance", "image": "/x.png"}""", """{"type": "picture-glance", "entities": ["light.a"]}""",
+            """{"type": "sensor"}""", """{"type": "thermostat"}""", """{"type": "todo-list"}""", """{"type": "weather-forecast"}""",
+            """{"type": "vertical-stack"}""", """{"type": "horizontal-stack"}""", """{"type": "grid"}""",
+            """{"type": "custom:stack-in-card"}""", """{"type": "custom:auto-entities", "card": {"type": "entities"}}""",
+            """{"type": "custom:bubble-card", "entity": "light.a"}""", """{"type": "custom:bubble-card", "card_type": "button"}""",
+        )
+        for (json in refused) assertNotNull(json, error(json))
+        val accepted = listOf(
+            """{"type": "entities", "entities": []}""", """{"type": "entities", "entities": ["light.a", {"type": "divider"}, {"entity": "light.b"}]}""",
+            """{"type": "logbook", "entities": ["light.a"]}""", """{"type": "logbook", "target": {"area_id": "kitchen"}}""",
+            """{"type": "picture-entity", "entity": "camera.door"}""", """{"type": "picture-glance", "image": "/x.png", "entities": []}""",
+            """{"type": "vertical-stack", "cards": []}""", """{"type": "sensor", "entity": "sensor.t"}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "button_type": "name"}""", """{"type": "custom:bubble-card", "card_type": "separator"}""",
+            """{"type": "entity-filter", "entities": [{"entity": "light.a", "state_filter": ["on"]}]}""",
+            // Mushroom renders nothing without an entity; it doesn't throw.
+            """{"type": "custom:mushroom-light-card"}""",
+        )
+        for (json in accepted) assertNull(json, error(json))
+    }
+
+    @Test
+    fun aRefusedCardIsSizedAsHasErrorCard() {
+        val c = card("""{"type": "logbook", "entities": []}""")
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(c))
+        assertEquals(1.0, HaCardSize.of(c), 0.0)
+        // The config's own grid_options still apply on top, as hui-card's do.
+        assertEquals(HaGridSize(12, 1), HaGridSize.of(card("""{"type": "gauge", "grid_options": {"columns": 12}}""")))
+    }
+
+    @Test
+    fun aRowItsRowRefusesIsHasErrorCard() {
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        fun errorCards(json: String): Int {
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            return all(EntitiesCardView(ctx, card(json))).count { it is HaErrorCardView }
+        }
+        assertEquals(1, errorCards("""{"type": "entities", "entities": [{"type": "weblink", "name": "Help"}]}"""))
+        assertEquals(1, errorCards("""{"type": "entities", "entities": [{"type": "weblink", "name": "Help", "url": ""}]}"""))
+        assertEquals(1, errorCards("""{"type": "entities", "entities": [{"type": "conditional", "row": {"entity": "light.a"}}]}"""))
+        assertEquals(1, errorCards("""{"type": "entities", "entities": [{"type": "conditional", "conditions": [{"entity": "switch.a", "state": "on"}]}]}"""))
+        assertTrue(errorCards("""{"type": "entities", "entities": [{"type": "weblink", "name": "Help", "url": "https://example.com"}]}""") == 0)
+    }
+}

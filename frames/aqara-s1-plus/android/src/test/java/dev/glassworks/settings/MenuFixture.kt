@@ -76,6 +76,8 @@ object MenuFixture {
         volume: dev.glassworks.audio.MasterVolume? = null,
         /** Lovelace dashboards for the Dashboard picker; empty leaves the row out. */
         dashboards: () -> List<dev.glassworks.dashboard.Dashboard> = { emptyList() },
+        /** How Vitro draws the dashboard, for Labs; null while Vitro is off. */
+        drawing: dev.glassworks.engine.Drawing? = null,
         /** The frame's Device section, if any; [deviceSettings] appends to it. */
         device: dev.glassworks.pane.SettingsSection? = null,
     ): KioskSettingsOverlay.Model {
@@ -90,6 +92,7 @@ object MenuFixture {
             panelIp = panelIp,
             volume = volume,
             dashboards = dashboards,
+            drawing = { drawing },
             device = device,
             deviceTitle = "S1 Plus",
         )

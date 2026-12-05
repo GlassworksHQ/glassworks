@@ -1,0 +1,52 @@
+{
+ "title": "card:custom:mushroom-select-card: primary_info = \"last-updated\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "primary_info",
+   "arm": "last-updated"
+  }
+ ],
+ "expect": {
+  "select.select_option": "Eco"
+ },
+ "card": {
+  "type": "custom:mushroom-select-card",
+  "entity": "select.select_option",
+  "primary_info": "last-updated"
+ },
+ "fixture": {
+  "states": {
+   "select.select_option": {
+    "state": "Eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

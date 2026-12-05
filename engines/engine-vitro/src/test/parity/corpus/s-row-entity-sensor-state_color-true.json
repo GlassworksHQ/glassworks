@@ -1,0 +1,55 @@
+{
+ "title": "row:(entity:sensor): state_color = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "state_color",
+   "arm": "true"
+  }
+ ],
+ "expect": {
+  "sensor.sensor_temperature": "21.42"
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "state_color": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

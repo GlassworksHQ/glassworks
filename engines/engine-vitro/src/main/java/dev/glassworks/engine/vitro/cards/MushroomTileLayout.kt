@@ -1,0 +1,430 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.HaWeatherSvg
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import java.util.Locale
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import android.view.View.GONE
+import android.view.View.INVISIBLE
+import android.view.View.VISIBLE
+import android.view.View.TEXT_ALIGNMENT_CENTER
+import android.widget.FrameLayout.LayoutParams
+import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
+import dev.glassworks.engine.vitro.ui.CardSurface.Companion.borderPx
+import dev.glassworks.engine.vitro.cards.TileCardView.Companion.mushroomIconDefault
+import dev.glassworks.engine.vitro.data.HaChange
+
+// Mushroom 5's template card as TileCardView draws it (its row, avatar, badge and lines): extensions of TileCardView,
+// moved from TileCard.kt.
+
+/** The card's [VitroCardContext] ([TileCardView.cardContext]), under the name the bodies here use. */
+private val TileCardView.ctx: VitroCardContext get() = cardContext
+
+/** [TileCardView.observeState], under the name the bodies here use. */
+private fun TileCardView.observe(entityId: String, onState: (EntityState?) -> Unit) = observeState(entityId, onState)
+
+/** [TileCardView.renewingSubscription], under the name the bodies here use. */
+private fun TileCardView.renewing(subscribe: () -> (() -> Unit)) = renewingSubscription(subscribe)
+
+/** Mushroom's `weatherSVGs` (`utils/icons/weather-icon.ts`): the conditions an icon `weather-<name>` draws. */
+private val MUSHROOM_WEATHER_SVGS = setOf(
+    "clear-night", "cloudy", "fog", "lightning", "lightning-rainy", "partlycloudy", "pouring", "rainy", "hail",
+    "snowy", "snowy-rainy", "sunny", "windy", "windy-variant",
+)
+
+/**
+ * `custom:mushroom-template-card`: a 40 dp shape avatar (icon tinted by `icon_color`, or a round `picture`)
+ * with an optional 16 dp `badge_icon` on its bottom-right, then `primary` / `secondary`. Every field can be a
+ * live Jinja2 template; `layout: vertical` stacks the avatar over centered text, and `multiline_secondary`
+ * lets the secondary line wrap.
+ */
+/**
+ * Mushroom 5's template card, which draws HA's tile parts: an `ha-tile-icon` (a 36 px shape with 6 px around
+ * it, the 24 px icon or a round picture inside; the tinted shape only shows when the icon has its own
+ * action) and `ha-tile-info` (14 px / 500 primary over a 12 px secondary, both in the primary text color).
+ * `layout: vertical` stacks them centered. card-mod padding on `ha-card` adds to this layout's own.
+ */
+internal fun TileCardView.buildMushroomTemplate() {
+    val raw = config.raw
+    // migrateTemplateCardConfig: `layout` sets `vertical` only when `vertical` isn't set.
+    val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
+    val multiline = raw.optBoolean("multiline_secondary", false)
+    // Mushroom 5's `fixed-info-height` (HA 2026.8+, a card straight in a sections grid whose rows aren't "auto"):
+    // a vertical card's primary sits on a 16 px line in a 32 px box, with 2 px gaps. Anywhere else (in a stack,
+    // a grid card) the vertical info keeps ha-tile-info's own lines, 10 px under the icon.
+    val fixedInfo = vertical && ctx.cardLayout == "grid" && haHas(HaChange.TILE_FIXED_INFO_HEIGHT) &&
+        raw.optJSONObject("grid_options")?.opt("rows") != "auto"
+    val shapeBox = ctx.px(48f)
+    val shapeSize = ctx.px(36f)
+    val primaryText = ctx.theme.primaryTextColor
+    // Mushroom 5's default icon action: toggle for an entity of a toggling domain, else none.
+    val iconAction = ActionConfig.parse(raw.optJSONObject("icon_tap_action"), mushroomIconDefault(config.entity))
+    // `icon_hold_action` (no default): the icon is interactive with either (`_hasIconAction`).
+    val iconHold = ActionConfig.parse(raw.optJSONObject("icon_hold_action"), "none")
+    val iconDoubleTap = ActionConfig.doubleTap(raw, "icon_double_tap_action")
+    val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
+    // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
+    // top and bottom border, and holds its grid slot.
+    minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+
+    val avatarBg = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = mushIconRadiusPx(ctx) ?: (shapeSize / 2f)
+        setColor(Color.TRANSPARENT)
+    }
+    val icon = MdiIconView(ctx.context)
+    // The shape crops the picture to a circle (`border-radius: 9999px; overflow: hidden`): drawn so, whatever
+    // renders it (an outline clip is the GPU's only).
+    val picture = ImageView(ctx.context).apply {
+        scaleType = ImageView.ScaleType.FIT_XY
+        visibility = GONE
+    }
+    val avatar = FrameLayout(ctx.context).apply {
+        background = avatarBg
+        addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+    val badgeIcon = MdiIconView(ctx.context)
+    val badgeOvalBg = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(ctx.theme.primaryColor)
+    }
+    // `badge_text`: ha-tile-badge's `<span>` instead of the icon, 0.8rem bold on a 16 px line, in the badge's
+    // white (`--tile-badge-icon-color`).
+    val badgeText = TextView(ctx.context).apply {
+        val size = ctx.scaledSp(12.8f)
+        textSize = size
+        setTextColor(Color.WHITE)
+        cssTypeface = VitroFonts.typeface(ctx.context, 700, size)
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        maxLines = 1
+        visibility = GONE
+    }
+    val badge = FrameLayout(ctx.context).apply {
+        background = badgeOvalBg
+        visibility = GONE
+        clipChildren = false
+        addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
+        addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
+    }
+    val avatarFrame = FrameLayout(ctx.context).apply {
+        clipChildren = false
+        clipToPadding = false
+        addView(avatar, LayoutParams(shapeSize, shapeSize, Gravity.CENTER))
+        // ha-tile-badge: top right of the shape, hanging over its edge.
+        addView(badge, LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.TOP or Gravity.END).apply {
+            topMargin = ctx.px(3f)
+            rightMargin = ctx.px(3f)
+        })
+    }
+    val dp = ctx.dp
+    fun infoStyle(size: Float, weight: Int, lh: Float, ls: Float) = MdStyle().apply {
+        fontSize = size; fontWeight = weight; lineHeight = lh; letterSpacing = ls; color = primaryText
+    }
+    // `fixed-info-height`: the primary sits on a 16 px line, centered in a 32 px box.
+    val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(14f, 500, if (fixedInfo) 16f else 22.4f, 0.1f)).apply {
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    val secondary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(12f, 400, 14.4f, 0.4f)).apply {
+        maxLines = if (multiline) Int.MAX_VALUE else 1
+        ellipsize = if (multiline) null else TextUtils.TruncateAt.END
+    }
+    if (vertical) {
+        primary.gravity = Gravity.CENTER_HORIZONTAL
+        secondary.gravity = Gravity.CENTER_HORIZONTAL
+        primary.textAlignment = TEXT_ALIGNMENT_CENTER
+        secondary.textAlignment = TEXT_ALIGNMENT_CENTER
+    }
+    // A vertical card's height is its content's: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
+    // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).
+    val labels = (if (vertical && !fixedInfo && !multiline) CssLinesColumn(ctx.context).apply {
+        line(primary, 22.4f * dp)
+        line(secondary, 14.4f * dp)
+    } else LinearLayout(ctx.context)).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+        if (fixedInfo) {
+            addView(FrameLayout(ctx.context).apply {
+                addView(primary, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(32f)).apply { bottomMargin = ctx.px(2f) })
+        } else {
+            addView(primary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        addView(secondary, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+    val gap = ctx.px(4f)
+    val row = LinearLayout(ctx.context).apply {
+        orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
+        clipChildren = false
+        clipToPadding = false
+        // HA's tile content: vertical is a centered column with 10 / 8 px padding and 2 px gaps.
+        if (vertical) setPadding(ctx.px(8f), ctx.px(10f), ctx.px(8f), ctx.px(10f)) else setPadding(gap, 0, ctx.px(10f), 0)
+        minimumHeight = ctx.px(56f)
+        addView(avatarFrame, LinearLayout.LayoutParams(shapeBox, shapeBox).apply {
+            when {
+                fixedInfo -> bottomMargin = ctx.px(2f)
+                // ha-tile-icon's 6 px padding is taken back by a -6 px margin: the column lays out the 36 px
+                // shape, then the content's 10 px gap.
+                vertical -> { topMargin = -ctx.px(6f); bottomMargin = ctx.px(10f - 6f) }
+                else -> marginEnd = gap
+            }
+        })
+        addView(labels, LinearLayout.LayoutParams(if (vertical) MATCH_PARENT else 0, WRAP_CONTENT, if (vertical) 0f else 1f))
+        // HA's vertical tile draws its info 6 px into the icon's 48 px box (measured in HA's DOM: the info
+        // starts 44 px under the icon box's top while the column is centered as if it didn't).
+        if (fixedInfo) labels.translationY = -6f * ctx.dp
+    }
+    // `features`: HA's own card features under the content (or the first beside it, `features_position: inline`,
+    // never on a vertical card), for the card's `entity`, in its color ([buildFeatures], [featureColor]).
+    val hasFeatures = (raw.optJSONArray("features")?.length() ?: 0) > 0
+    var inlineFeature = false
+    val features = if (!hasFeatures) null else buildFeatures(row, config.entity, ctx.px(10f), vertical) {
+        // `.container.horizontal .features-inline`: the content gives up its end padding to the feature beside it.
+        inlineFeature = true
+        row.setPaddingRelative(row.paddingStart, 0, 0, 0)
+        (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = ctx.px(10f)
+    }
+    // Mushroom 5's horizontal content (`.content`, min-height 56 px) starts at the card's padding: card-mod padding
+    // moves it, it doesn't shrink it (HA's DOM: `padding: 8px` puts it 8 px lower and lets it run 8 px past the
+    // bottom). A 56 px card with that padding has 40 px inside, so the height is set, not left to the content.
+    val fixedHeight = !vertical && !multiline && features == null
+    // The container runs into the card's bottom padding: drawn there, as HA's overflow shows it.
+    if (fixedHeight) clipToPadding = false
+    if (features != null) {
+        // `.row { flex: 1 }` over the features: the content takes the height they leave, centered in it.
+        addView(features.rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    } else {
+        addView(row, LayoutParams(MATCH_PARENT, if (fixedHeight) ctx.px(56f) else WRAP_CONTENT, if (fixedHeight) Gravity.TOP else Gravity.CENTER_VERTICAL))
+    }
+    mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
+    if (interactiveIcon) {
+        avatar.isClickable = true
+        avatar.setOnClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
+        avatar.bindHoldAction(ctx, iconHold, config.entity)
+        avatar.bindDoubleTapAction(ctx, iconDoubleTap, config.entity)
+        // Named for TalkBack like the tile's icon: "Toggle AC" for Mushroom's default toggle, else the card's name.
+        VitroAccess.role(avatar, A11yRole.BUTTON, name = {
+            val n = primary.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: config.entity?.let { ctx.store[it]?.displayName ?: it }
+            when {
+                iconAction.action == "toggle" && n != null -> "Toggle $n"
+                n != null -> n
+                // No name to give it: what it does ("Navigate", "Perform action").
+                else -> iconAction.action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+            }
+        })
+    }
+
+    val entityId = config.entity
+    // Mushroom 5's setConfig: `tap_action` more-info with an entity, and no hold action (a long press is the tap).
+    val tapAction = ActionConfig.parse(raw.optJSONObject("tap_action"), if (entityId != null) "more-info" else "none")
+    /** What a tap does, as a name ("Navigate"), for a card with no text and no entity. */
+    val tapActionLabel = tapAction.action.replace('-', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+    val holdAction = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+    val doubleTap = ActionConfig.doubleTap(raw)
+    // `_hasCardAction`: without one the background has no button role and its ripple is off.
+    val cardAction = tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
+    isClickable = cardAction
+    if (cardAction) {
+        setOnClickListener { ctx.performAction(tapAction, entityId) }
+        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+    }
+    bindHoldAction(holdAction, entityId)
+    bindDoubleTapAction(doubleTap, entityId)
+
+    var iconName = ""
+    var iconColor: Int? = null
+    var pictureUrl = ""
+    /**
+     * The card's `picture` as rendered. HA keeps `ha-tile-icon` (and its badge and icon action) for any truthy
+     * picture, even one that fails to load, so the icon box follows this, not [pictureUrl], which a failed load
+     * clears so the next delivery asks again.
+     */
+    var pictureValue = ""
+    /** The picture of [pictureUrl] has loaded: until then (or when it fails) the icon shows. */
+    var pictureLoaded = false
+    var badgeIconName = ""
+    var badgeTextValue = ""
+    var badgeColorValue: Int? = null
+    /**
+     * template-card.ts's render: the row only with an icon, a picture or text (`icon || picture || primary ||
+     * secondary`), and, on a vertical card in a fixed info height, the info's 6 px pull into the icon's box only
+     * when there is one. Unnamed text (no primary or secondary) leaves a clickable card nothing to read: it's
+     * named after its entity, or what a tap does, for TalkBack.
+     */
+    fun refreshContent() {
+        val noIcon = iconName.isBlank() && pictureValue.isBlank()
+        val noText = primary.text.isNullOrBlank() && secondary.text.isNullOrBlank()
+        // With an inline feature the row stays: it holds the feature beside the (empty) content.
+        mushroom?.row?.visibility = if (noIcon && noText && !inlineFeature) GONE else VISIBLE
+        // `.container.feature-only`: no content, the features at the bottom with `--ha-space-3` all around.
+        if (features != null && !inlineFeature) {
+            features.rootCol.gravity = if (noIcon && noText) Gravity.BOTTOM else Gravity.NO_GRAVITY
+            features.rootCol.setPadding(0, if (noIcon && noText) ctx.px(12f) else 0, 0, features.rootCol.paddingBottom)
+        }
+        if (fixedInfo) labels.translationY = if (noIcon) 0f else -6f * ctx.dp
+        contentDescription = if (!noText || !isClickable) null
+            else config.entity?.let { ctx.store[it]?.displayName ?: it } ?: tapActionLabel
+    }
+    fun refreshAvatar() {
+        // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
+        val noIcon = iconName.isBlank() && pictureValue.isBlank()
+        avatarFrame.visibility = if (noIcon) GONE else VISIBLE
+        refreshContent()
+        // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
+        // without the icon the text starts at 10 px.
+        mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, 0, if (inlineFeature) 0 else ctx.px(10f), 0) }
+        val showPicture = pictureUrl.isNotBlank() && pictureLoaded
+        picture.visibility = if (showPicture) VISIBLE else GONE
+        icon.visibility = if (showPicture) GONE else VISIBLE
+        // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
+        // (`ha-tile-icon.weather`: `--tile-icon-opacity: 0`, square corners).
+        val weather = iconName.trim().takeIf { it.startsWith("weather-") }?.removePrefix("weather-")
+            ?.takeIf { it in MUSHROOM_WEATHER_SVGS }
+            ?.let { HaWeatherSvg.forCondition(it, night = true, vars = ctx.theme.vars, mushroom = true) }
+        (icon.layoutParams as? LayoutParams)?.let { lp ->
+            val size = ctx.px(if (weather != null) 36f else 24f)
+            if (lp.width != size) { lp.width = size; lp.height = size; icon.layoutParams = lp }
+        }
+        avatar.background = if (showPicture) null else avatarBg
+        val tint = iconColor ?: ctx.theme.stateInactiveColor
+        // HA's tile icon only draws its tinted shape when the icon is interactive.
+        avatarBg.setColor(if (interactiveIcon && weather == null) withAlpha(tint, 0.2f) else Color.TRANSPARENT)
+        if (iconName.isNotBlank() && weather == null) icon.setIcon(iconName.trim(), tint)
+        // No icon of its own (a picture still loading): nothing in the shape, not the last glyph. A name with no
+        // `prefix:` (`weather-foo` outside Mushroom's pictures) is one ha-icon draws nothing for either.
+        if ((iconName.isBlank() || (weather == null && ':' !in iconName)) && !showPicture) icon.visibility = INVISIBLE
+        // After setIcon, which drops a picture.
+        icon.picture = weather
+        mushroom?.iconColor = tint
+        // `--tile-color`, which the features take as their `--feature-color`: the color, else the inactive color.
+        if (templateTileColor != iconColor) {
+            templateTileColor = iconColor
+            features?.let { f -> bindFeatures(f, config.entity?.let { ctx.store[it] }) }
+        }
+    }
+    fun refreshBadge() {
+        // `badgeIcon || badgeText`: the text, when there is one, in the icon's place.
+        badge.visibility = if (badgeIconName.isBlank() && badgeTextValue.isEmpty()) GONE else VISIBLE
+        badgeText.text = badgeTextValue
+        badgeText.visibility = if (badgeTextValue.isEmpty()) GONE else VISIBLE
+        badgeIcon.visibility = if (badgeTextValue.isEmpty()) VISIBLE else GONE
+        // `--tile-badge-background-color: var(--badge-color, var(--secondary-text-color))`.
+        val bg = badgeColorValue ?: ctx.theme.secondaryTextColor
+        badgeOvalBg.setColor(bg)
+        badgeIcon.setIcon(badgeIconName.trim().ifBlank { "mdi:home" }, Color.WHITE)
+        mushroom?.badgeColor = bg
+    }
+
+    fun bindTpl(key: String, fallback: String, apply: (String) -> Unit) {
+        // Mushroom's `this._config[key] ?? ""`: a missing key or a JSON null is "" (org.json would say "null").
+        val tpl = if (raw.isNull(key)) fallback else raw.optString(key, fallback)
+        if (isTemplate(tpl)) {
+            // Mushroom's variables: `user`, `area` and `config` too, when the template uses them.
+            val area = if (raw.isNull("area")) null else raw.opt("area")?.toString()
+            val user = ctx.haUser().optString("name", "")
+            val sent = withTemplateCardVariables(tpl, entityId, area, user, templateCardConfigVariable(raw))
+            renewing { ctx.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
+        } else {
+            apply(tpl)
+        }
+    }
+    fun TextView.setLine(v: String) {
+        val old = text as? android.text.Spanned
+        val span = old?.getSpans(0, old.length, CssLineBoxSpan::class.java)?.firstOrNull()
+        val sb = android.text.SpannableStringBuilder(v)
+        if (span != null) sb.setSpan(span, 0, sb.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text = sb
+        visibility = if (v.isEmpty()) GONE else VISIBLE
+    }
+    // template-card.ts reads `primary` alone: a `name` is not its text.
+    bindTpl("primary", "") { v -> primary.setLine(v); refreshContent() }
+    bindTpl("secondary", "") { v -> secondary.setLine(v); refreshContent() }
+    bindTpl("icon", config.icon ?: "") { v -> iconName = v; refreshAvatar() }
+    // migrateTemplateCardConfig: `icon_color` is the old name of `color`, which wins when both are set.
+    bindTpl(if (raw.has("color") || !raw.has("icon_color")) "color" else "icon_color", "") { v ->
+        // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
+        iconColor = templateCssColor(v); refreshAvatar()
+    }
+    bindTpl("picture", "") { v ->
+        val valueChanged = v != pictureValue
+        pictureValue = v
+        if (v == pictureUrl) {
+            // Same URL, but after a failed load `pictureUrl` is blank while the value wasn't: a value that now
+            // goes blank still drops the icon box, as Mushroom does as soon as `picture` is empty.
+            if (valueChanged) refreshAvatar()
+            return@bindTpl
+        }
+        // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
+        pictureUrl = v
+        pictureLoaded = false
+        picture.setImageDrawable(null)
+        refreshAvatar()
+        if (v.isNotBlank()) ctx.loadImage(v, this) { bmp ->
+            if (pictureUrl != v) return@loadImage
+            if (bmp != null) {
+                picture.setImageDrawable(CircleCropDrawable(bmp))
+                pictureLoaded = true
+                refreshAvatar()
+            } else {
+                // Failed: the icon stays, and the next delivery of the same picture asks again.
+                pictureUrl = ""
+            }
+        }
+    }
+    bindTpl("badge_icon", "") { v -> badgeIconName = v; refreshBadge() }
+    bindTpl("badge_text", "") { v -> badgeTextValue = v; refreshBadge() }
+    bindTpl("badge_color", "") { v -> badgeColorValue = templateCssColor(v); refreshBadge() }
+    refreshAvatar()
+    refreshBadge()
+    // The entity stays warm for tap actions, and the features follow it.
+    entityId?.let { eid -> observe(eid) { s -> features?.let { bindFeatures(it, s) } } }
+    if (entityId == null) features?.let { bindFeatures(it, null) }
+}
+
+/**
+ * Mushroom's `computeCssColor` (`ha/common/color/compute-color.ts`), as the template card reads `color` and
+ * `badge_color`: a theme color name (`red`, `primary`, `disabled`, ...) is the theme's `--<name>-color`, so a theme
+ * that redefines it wins; anything else is a CSS color. Blank or unreadable: null (the card's default).
+ */
+private fun TileCardView.templateCssColor(v: String): Int? =
+    v.trim().takeIf { it.isNotEmpty() && it != "none" }?.let { HaStateColor.cssColor(ctx, it) ?: MushroomColors.parse(it, ctx.theme) }
+
+/** The views of a Mushroom template tile, for live updates and tests. */
+internal class MushroomTemplateViews(
+    val row: LinearLayout,
+    val avatar: FrameLayout,
+    val icon: MdiIconView,
+    val picture: ImageView,
+    val badge: FrameLayout,
+    val badgeIcon: MdiIconView,
+    val primary: TextView,
+    val secondary: TextView,
+) {
+    var iconColor: Int = 0
+    var badgeColor: Int = 0
+}

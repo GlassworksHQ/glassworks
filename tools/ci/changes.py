@@ -84,10 +84,34 @@ RULES = {
     # Markdown (their tests and sources only name it) and the modules' Kotlin, Java, resources and tests.
     'web': Rule('web', unless_only=(
         '**/*.md', f'{MODULES}/**/{{*.kt,*.java}}', f'{MODULES}/**/src/{{test,androidTest}}/**', f'{MODULES}/**/src/*/res/**',
-        '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
+        '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**',
+        # site/src/lib/vitroCompat.test.ts checks the site's card lists against these files.
+        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt',
+        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt',
+        '!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt',
+        # ... and routes the strict compat rule's shared cases as the engine's NativeOptionsTest does.
+        '!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json')),
     'refract': Rule('refract', when=('kiln/workers',)),
-    'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + ('docs/perf.md',)),  # test_notes
+    'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + ('docs/perf.md', 'tools/vitro-camera-e2e')),  # test_notes; the camera e2e's off-device tests
+    # The parity harness's camera still video (its committed fixtures/videos, still_video.py, #1275): its tests decode it
+    # and make it again, which needs the scripts job's ffmpeg. Its other tests always run.
+    'parity_ffmpeg': Rule('scripts: ffmpeg for the parity harness\'s still video tests', when=(
+        'tools/vitro-parity', 'engines/engine-vitro/src/test/parity/fixtures/images/camera.png',
+        'engines/engine-vitro/src/test/parity/fixtures/videos')),
     'perf_webrtc': Rule('perf-webrtc', when=PERF),
+    # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
+    # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
+    # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,
+    # 2026-11-29): Markdown, the modules' JVM unit tests (the device run builds androidTest and reads the parity corpus,
+    # device-known.json included, and HA frontend under src/test, which still count; so does its comparison, below), the
+    # engine conformance module and the harness's own tests.
+    'vitro_parity': Rule('vitro-parity: GeckoView and Vitro on an emulator', when=(
+        'engines', 'core/src/main', 'core/build.gradle.kts', 'build-logic', 'tools/vitro-parity', 'tools/perf/fakeha.py',
+        'tools/perf/hafrontend.py', 'tools/perf/dashboards.py',
+        '!**/*.md', '!engines/*/src/test/{java,kotlin}/**', '!engines/conformance', '!tools/vitro-parity/test',
+        # ... but the device run's comparison and gate are JVM tests the job runs on its shards: the report, the known
+        # list's rules and the gates it scores with.
+        'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt')),
     'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/shelly-wall-display-xl/tools/root')),
     'size': Rule('size', when=ANDROID + APK_INPUTS + (
         'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',

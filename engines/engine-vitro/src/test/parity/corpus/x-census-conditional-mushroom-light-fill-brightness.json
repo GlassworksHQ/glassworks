@@ -1,0 +1,62 @@
+{
+ "title": "Census shape: a conditional card on a light holding a Mushroom light card that fills its slot, with a brightness slider (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "route": "island",
+ "card": {
+  "type": "conditional",
+  "conditions": [
+   {
+    "condition": "state",
+    "entity": "light.light_on_dimmed",
+    "state": "on"
+   }
+  ],
+  "card": {
+   "type": "custom:mushroom-light-card",
+   "entity": "light.light_on_dimmed",
+   "name": "Bedroom",
+   "layout": "horizontal",
+   "fill_container": true,
+   "show_brightness_control": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

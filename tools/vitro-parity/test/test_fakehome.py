@@ -1,0 +1,969 @@
+"""python3 -m unittest discover -s tools/vitro-parity/test
+
+The parity harness's home for the fake HA (fakehome.py): fixture times, history, statistics, templates, HA core's
+texts and icons, and the WebSocket answers the cards read, without a browser or a download. Also checks the committed
+corpus: every case has a fixture that covers the entities its card names, and nothing in it looks real."""
+import datetime
+import fnmatch
+import json
+import os
+import re
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.dirname(HERE))
+os.environ.setdefault("GW_PERF_FRONTEND", os.path.join(ROOT, "tools", "perf", "test", "stub_frontend"))
+import fakehome as H  # noqa: E402
+
+CORPUS = os.path.join(ROOT, "engines", "engine-vitro", "src", "test", "parity")
+
+
+class Conn:
+    """What fakeha's Conn gives a handler: result() and event(), kept here."""
+
+    def __init__(self):
+        self.out = []
+
+    def result(self, mid, result=None, success=True, error=None):
+        self.out.append({"id": mid, "type": "result", "success": success, ("result" if success else "error"): result if success else error})
+
+    def event(self, mid, ev):
+        self.out.append({"id": mid, "type": "event", "event": ev})
+
+
+def load(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+def call(msg):
+    """The answer fakeha gives: the home's own handler for the command, else Clarity's (a camera's capabilities)."""
+    c = Conn()
+    h = H.HANDLERS.get(msg["type"])
+    if h is None:
+        import fakeha  # tools/perf, on the path once fakehome is imported
+        fakeha.D = H
+        h = fakeha.HANDLERS[msg["type"]]
+    h(c, dict(msg, id=1))
+    return c.out
+
+
+class Home(unittest.TestCase):
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "user": {"id": "parity-user", "name": "Parity"}})
+        H.CASE.update(id=None, fixture={})
+
+    def case(self, fx):
+        H.CASE.update(id="t", fixture=fx)
+
+    def test_now_is_local_time_in_the_homes_zone(self):
+        self.assertEqual(H.NOW, datetime.datetime(2026, 11, 12, 16, 8, tzinfo=datetime.timezone.utc).timestamp())
+
+    def test_fixture_times(self):
+        self.assertEqual(H.at(-60), H.NOW - 60)
+        self.assertEqual(H.at("-2h30m"), H.NOW - 9000)
+        self.assertEqual(H.at("+1d"), H.NOW + 86400)
+        self.assertEqual(H.resolve("@D+1"), "2026-11-13")
+        self.assertEqual(H.resolve("@D-1 09:30"), "2026-11-11T09:30:00-06:00")
+        self.assertEqual(H.resolve({"a": ["@0s"]}), {"a": [H.iso(H.NOW)]})
+        with self.assertRaises(ValueError):
+            H.offset("yesterday")
+
+    def test_states_from_the_fixture(self):
+        self.case({"states": {"light.a": {"state": "on", "last_changed": "-1h", "attributes": {"friendly_name": "A"}}}})
+        st = H.states()["light.a"]
+        self.assertEqual((st["state"], st["last_changed"], st["last_updated"]), ("on", H.NOW - 3600, H.NOW - 3600))
+        self.assertEqual(st["attributes"], {"friendly_name": "A"})
+
+    def test_a_state_starting_with_at_is_text_unless_it_is_a_time(self):
+        self.case({"states": {"sensor.mode": {"state": "@standby", "attributes": {}},
+                              "sensor.next": {"state": "@+3h", "attributes": {"device_class": "timestamp"}}}})
+        sts = H.states()
+        self.assertEqual(sts["sensor.mode"]["state"], "@standby")
+        self.assertEqual(sts["sensor.next"]["state"], H.iso(H.NOW + 3 * 3600))
+
+    def test_a_history_points_time_state_is_served_resolved(self):
+        self.case({"states": {"sensor.next": {"state": "@+3h", "attributes": {"device_class": "timestamp"}}},
+                   "history": {"sensor.next": {"points": [["-2h", "@+5h"], ["-1h", "@+3h"]]}}})
+        self.assertEqual(H.states()["sensor.next"]["state"], H.iso(H.NOW + 3 * 3600))
+        rows = H.history(["sensor.next"], H.iso(H.NOW - 86400), None)["sensor.next"]
+        self.assertTrue(all(not r["s"].startswith("@") for r in rows), rows)
+
+    def test_history_starts_at_the_window_and_ends_in_the_current_state(self):
+        self.case({"states": {"binary_sensor.m": {"state": "off", "last_changed": "-10m", "attributes": {}}},
+                   "history": {"binary_sensor.m": {"steps": [["-30h", "off"], ["-3h", "on"], ["-10m", "off"]]}}})
+        start = H.iso(H.NOW - 86400)
+        rows = H.history(["binary_sensor.m"], start, None)["binary_sensor.m"]
+        self.assertEqual([r["s"] for r in rows], ["off", "on", "off"])
+        self.assertEqual(rows[0]["lu"], round(H.NOW - 86400, 6))
+        self.assertNotIn("a", rows[0])
+
+    def test_a_wave_is_the_same_every_time_and_keeps_its_quantum(self):
+        spec = {"wave": {"min": 1010, "max": 1020, "period": "12h", "step": "10m", "decimals": 1, "quantum": 1}}
+        self.case({"states": {}, "history": {"sensor.p": spec}})
+        a = H.history(["sensor.p"], H.iso(H.NOW - 86400), None)
+        self.assertEqual(a, H.history(["sensor.p"], H.iso(H.NOW - 86400), None))
+        vals = [float(r["s"]) for r in a["sensor.p"]]
+        self.assertTrue(all(1009 <= v <= 1021 and v == round(v) for v in vals), vals[:5])
+        self.assertTrue(all(r["s"].endswith(".0") for r in a["sensor.p"]))
+
+    def test_climate_rows_keep_their_own_attributes(self):
+        self.case({"states": {"climate.c": {"state": "off", "last_changed": "-1h", "attributes": {"current_temperature": 18}}},
+                   "history": {"climate.c": {"points": [["-5h", "heat", {"current_temperature": 20}], ["-1h", "off", {"current_temperature": 19}]]}}})
+        rows = H.history(["climate.c"], H.iso(H.NOW - 6 * 3600), None, no_attributes=False, minimal=True)["climate.c"]
+        self.assertEqual([(r["s"], r["a"]["current_temperature"]) for r in rows], [("heat", 20), ("off", 19)])
+
+    def test_statistics_are_hourly_means_of_the_series(self):
+        self.case({"states": {"sensor.t": {"state": "21", "attributes": {"state_class": "measurement", "unit_of_measurement": "°C",
+                                                                           "device_class": "temperature"}}},
+                   "history": {"sensor.t": {"wave": {"min": 20, "max": 22, "period": "24h", "step": "10m"}}}})
+        meta = H.statistics_metadata(["sensor.t", "sensor.none"])
+        self.assertEqual([(m["statistic_id"], m["has_mean"], m["unit_class"]) for m in meta], [("sensor.t", True, "temperature")])
+        out = H.statistics(["sensor.t"], H.iso(H.NOW - 6 * 3600), None, "hour", ["mean", "min", "max"])["sensor.t"]
+        self.assertGreaterEqual(len(out), 5)
+        self.assertTrue(all(r["min"] <= r["mean"] <= r["max"] and r["end"] - r["start"] == 3600000 for r in out))
+
+    def test_a_statistics_bucket_reads_every_value_it_held(self):
+        # A spike in the last minutes of an hour, and a gap: HA's hourly row sees both (12 fixed samples missed the spike).
+        self.case({"states": {"sensor.m": {"state": "20", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}},
+                              "sensor.c": {"state": "15", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.m": {"points": [["-3h08m", "10"], ["-2h11m", "40"], ["-2h08m", "20"],
+                                                       ["-1h38m", "unavailable"], ["-1h08m", "20"]]},
+                               "sensor.c": {"points": [["-3h08m", "0"], ["-2h10m", "5"], ["-2h08m", "15"]]}}})
+        start = H.NOW - 3 * 3600 - 8 * 60     # 7:00, the top of an hour
+        m = H.statistics(["sensor.m"], H.iso(start), None, "hour", ["mean", "min", "max"])["sensor.m"]
+        # 7:00-8:00: 10 for 57 minutes, then 40 for the last 3 (the change at 8:00 starts the next hour).
+        self.assertEqual((m[0]["min"], m[0]["max"], m[0]["mean"]), (10.0, 40.0, round((10 * 57 + 40 * 3) / 60, 6)))
+        # 8:00-9:00: 20 for 30 minutes, then unavailable: the mean is over the time it held a number.
+        self.assertEqual((m[1]["min"], m[1]["max"], m[1]["mean"]), (20.0, 20.0, 20.0))
+        # Two points at one instant: only the last holds (10 straight to 30), so the 0 between them is never read.
+        self.case({"states": {"sensor.m": {"state": "30", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}}},
+                   "history": {"sensor.m": {"points": [["-3h08m", "10"], ["-2h38m", "0"], ["-2h38m", "30"]]}}})
+        same = H.statistics(["sensor.m"], H.iso(start), None, "hour", ["mean", "min", "max"])["sensor.m"][0]
+        self.assertEqual((same["min"], same["max"], same["mean"]), (10.0, 30.0, 20.0))
+        # The last at that instant is the value it had before: nothing changed, for the state, history and statistics.
+        self.case({"states": {"sensor.m": {"state": "10", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}}},
+                   "history": {"sensor.m": {"points": [["-3h08m", "10"], ["-2h38m", "0"], ["-2h38m", "10"]]}}})
+        same = H.statistics(["sensor.m"], H.iso(start), None, "hour", ["mean", "min", "max"])["sensor.m"][0]
+        self.assertEqual((same["min"], same["max"], same["mean"]), (10.0, 10.0, 10.0))
+        self.assertEqual([r["s"] for r in H.history(["sensor.m"], H.iso(start), None)["sensor.m"]], ["10"])
+        self.assertEqual((H.states()["sensor.m"]["state"], H.states()["sensor.m"]["last_changed"]), ("10", H.NOW - 3 * 3600 - 8 * 60))
+        # The last in the fixture's order, not the largest state: 30 then 0 at one instant is 0.
+        self.case({"states": {"sensor.m": {"state": "0", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}}},
+                   "history": {"sensor.m": {"points": [["-3h08m", "20"], ["-2h38m", "30"], ["-2h38m", "0"]]}}})
+        same = H.statistics(["sensor.m"], H.iso(start), None, "hour", ["min", "max"])["sensor.m"][0]
+        self.assertEqual((same["min"], same["max"], H.states()["sensor.m"]["state"]), (0.0, 20.0, "0"))
+        self.case({"states": {"sensor.c": {"state": "15", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.c": {"points": [["-3h08m", "0"], ["-2h10m", "5"], ["-2h08m", "15"]]}}})
+        c = H.statistics(["sensor.c"], H.iso(start), None, "hour", ["change", "state"])["sensor.c"]
+        # The counter's step at 7:58 lands in 7:00-8:00; its step at 8:00 in the next hour.
+        self.assertEqual([(r["change"], r["state"]) for r in c[:2]], [(5.0, 5.0), (10.0, 15.0)])
+
+    def test_a_meter_reset_counts_its_new_value_as_the_recorder_does(self):
+        start = H.NOW - 3 * 3600 - 8 * 60     # 7:00, the top of an hour
+        self.case({"states": {"sensor.e": {"state": "5", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.e": {"points": [
+                       ["-3h08m", "100"], ["-2h38m", "110"],                     # 7:00-8:00: +10
+                       ["-2h08m", "0"], ["-1h38m", "10"], ["-1h18m", "4"],     # 8:00-9:00: a reset at 8:00, +10, a reset to 4
+                       ["-58m", "3.8"], ["-38m", "5"]]}}})                     # 9:00-10:00: a drop under 10% is no reset
+        rows = H.statistics(["sensor.e"], H.iso(start), None, "hour", ["change", "state", "sum"])["sensor.e"]
+        self.assertEqual([(r["change"], r["state"], r["sum"]) for r in rows[:3]],
+                         [(10.0, 110.0, 10.0), (14.0, 4.0, 24.0), (1.0, 5.0, 25.0)])
+        # A total (with last_reset) never resets on a drop: it's a negative change.
+        self.case({"states": {"sensor.t": {"state": "4", "attributes": {"state_class": "total", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.t": {"points": [["-3h08m", "10"], ["-2h38m", "4"]]}}})
+        self.assertEqual(H.statistics(["sensor.t"], H.iso(start), None, "hour", ["change"])["sensor.t"][0]["change"], -6.0)
+
+    def test_statistic_during_period_reads_the_window_itself(self):
+        # A measurement that drops from 100 to 20 at 9:30 (local): a rolling 30 minutes back from 10:08 holds 20 only.
+        self.case({"states": {"sensor.m": {"state": "20", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}},
+                              "sensor.c": {"state": "20", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.m": {"points": [["-3h", "100"], ["-38m", "20"]]},
+                               "sensor.c": {"points": [["-2h08m", "0"], ["-1h08m", "10"], ["-4m", "20"]]}}})
+        win = H.statistic_during_period({"statistic_id": "sensor.m", "rolling_window": {"duration": {"minutes": 30}}})
+        self.assertEqual((win["mean"], win["max"], win["min"]), (20.0, 20.0, 20.0))
+        # A counter's change is its value at the end less at the start: both steps inside the window count.
+        out = H.statistic_during_period({"statistic_id": "sensor.c", "fixed_period": {
+            "start_time": H.iso(H.NOW - 2 * 3600 - 8 * 60), "end_time": H.iso(H.NOW)}})
+        self.assertEqual(out, {"change": 20.0})
+        # Time-weighted: 0 held from 8:00 to 9:00, 100 only at its end, is a mean of 0.
+        self.case({"states": {"sensor.m": {"state": "100", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}},
+                              "sensor.r": {"state": "10", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}},
+                              "sensor.c": {"state": "20", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.m": {"points": [["-3h", "0"], ["-1h08m", "100"]]},
+                               "sensor.r": {"points": [["-3h", "100"], ["-2h", "110"], ["-1h", "0"], ["-30m", "10"]]},
+                               "sensor.c": {"points": [["-2h08m", "0"], ["-1h08m", "10"], ["-4m", "20"]]}}})
+        weighted = H.statistic_during_period({"statistic_id": "sensor.m", "fixed_period": {
+            "start_time": H.iso(H.NOW - 2 * 3600 - 8 * 60), "end_time": H.iso(H.NOW - 3600 - 8 * 60)}})
+        self.assertEqual(weighted["mean"], 0.0)
+        # Between steps: 0 until 10:01, then 100, over 10:00-10:08 is 87.5 (the series' own change, not a 5-minute grid).
+        self.case({"states": {"sensor.m": {"state": "100", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}}},
+                   "history": {"sensor.m": {"points": [["-3h", "0"], ["-7m", "100"]]}}})
+        between = H.statistic_during_period({"statistic_id": "sensor.m", "fixed_period": {
+            "start_time": H.iso(H.NOW - 8 * 60), "end_time": H.iso(H.NOW)}})
+        self.assertEqual(between["mean"], 87.5)
+        # Unavailable is a boundary held for no mean: 0 for 5 min, unavailable 10 min, 100 for 5 min is 50.
+        self.case({"states": {"sensor.m": {"state": "100", "attributes": {"state_class": "measurement", "unit_of_measurement": "W"}}},
+                   "history": {"sensor.m": {"points": [["-28m", "0"], ["-23m", "unavailable"], ["-13m", "100"], ["-8m", "100"]]}}})
+        gap = H.statistic_during_period({"statistic_id": "sensor.m", "fixed_period": {
+            "start_time": H.iso(H.NOW - 28 * 60), "end_time": H.iso(H.NOW - 8 * 60)}})
+        self.assertEqual(gap["mean"], 50.0)
+        self.case({"states": {"sensor.r": {"state": "10", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}},
+                              "sensor.c": {"state": "20", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.r": {"points": [["-3h", "100"], ["-2h", "110"], ["-1h", "0"], ["-30m", "10"]]},
+                               "sensor.c": {"points": [["-2h08m", "0"], ["-1h08m", "10"], ["-4m", "20"]]}}})
+        # A meter that resets keeps what it counted: 100 -> 110, reset, -> 10 is 20.
+        reset = H.statistic_during_period({"statistic_id": "sensor.r", "rolling_window": {"duration": {"hours": 3}}})
+        self.assertEqual(reset, {"change": 20.0})
+        # The current hour, not the year to date.
+        hour = H.statistic_during_period({"statistic_id": "sensor.c", "calendar": {"period": "hour"}})
+        self.assertEqual(hour, {"change": 10.0})
+
+    def test_a_meter_skips_negative_readings_and_counts_a_small_dip_as_the_recorder_does(self):
+        # HA core 2026.11.0, sensor/recorder.py: reset_detected() is a drop below 0.9 of the reading before; a smaller
+        # dip is a decrease, and a negative total_increasing reading is skipped (warn_negative, then `continue`).
+        start = H.NOW - 3 * 3600 - 8 * 60     # 7:00, the top of an hour
+        self.case({"states": {"sensor.d": {"state": "105", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}},
+                              "sensor.n": {"state": "110", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.d": {"points": [["-3h08m", "100"], ["-2h38m", "95"], ["-2h18m", "105"]]},
+                               "sensor.n": {"points": [["-3h08m", "100"], ["-2h38m", "-5"], ["-2h18m", "110"]]}}})
+        window = {"fixed_period": {"start_time": H.iso(start), "end_time": H.iso(H.NOW)}}
+        self.assertEqual(H.statistic_during_period({"statistic_id": "sensor.d", **window}), {"change": 5.0})
+        self.assertEqual(H.statistic_during_period({"statistic_id": "sensor.n", **window}), {"change": 10.0})
+        rows = H.statistics(["sensor.n"], H.iso(start), None, "hour", ["change", "sum"])["sensor.n"]
+        self.assertEqual((rows[0]["change"], rows[0]["sum"]), (10.0, 10.0))
+        # A negative reading held across the hour: the next hour opens from the last reading the recorder took (100),
+        # so 110 at 8:30 is +10 there, and its state is never the negative one.
+        self.case({"states": {"sensor.b": {"state": "110", "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh"}}},
+                   "history": {"sensor.b": {"points": [["-3h08m", "100"], ["-2h18m", "-5"], ["-1h38m", "110"]]}}})
+        rows = H.statistics(["sensor.b"], H.iso(start), None, "hour", ["change", "state", "sum"])["sensor.b"]
+        self.assertEqual([(r["change"], r["state"], r["sum"]) for r in rows[:2]], [(0.0, 100.0, 0.0), (10.0, 110.0, 10.0)])
+        from_eight = {"fixed_period": {"start_time": H.iso(start + 3600), "end_time": H.iso(H.NOW)}}
+        self.assertEqual(H.statistic_during_period({"statistic_id": "sensor.b", **from_eight}), {"change": 10.0})
+        # The fixture's own state class (its `statistics` override) is the one read, as in statistics().
+        self.case({"states": {"sensor.o": {"state": "105", "attributes": {"unit_of_measurement": "kWh"}}},
+                   "statistics": {"sensor.o": {"state_class": "total_increasing"}},
+                   "history": {"sensor.o": {"points": [["-3h08m", "100"], ["-2h38m", "10"], ["-2h18m", "15"]]}}})
+        self.assertEqual(H.statistic_during_period({"statistic_id": "sensor.o", **window}), {"change": 15.0})
+
+    def test_templates_render_as_ha_does(self):
+        self.case({"states": {"sensor.h": {"state": "47.3", "attributes": {"unit_of_measurement": "%"}},
+                              "climate.c": {"state": "heat_cool", "attributes": {}}}})
+        self.assertEqual(H.render_template("{{ states('sensor.h') | float(0) | round(0) | int }}%"), "47%")
+        self.assertEqual(H.render_template("{{ states('sensor.h') | float(0) | round(0) | int }}"), 47)
+        # Jinja's own title filter, which HA keeps: an underscore doesn't start a word.
+        self.assertEqual(H.render_template("{{ states('climate.c') | title }}"), "Heat_cool")
+        self.assertEqual(H.render_template("{{ state_attr('sensor.h', 'unit_of_measurement') }}"), "%")
+        self.assertEqual(H.render_template("{{ is_state('sensor.h', '47.3') }}"), True)
+        self.assertEqual(H.render_template("{{ states.sensor.h.state }}"), 47.3)
+        self.assertEqual(H.render_template("{{ states('sensor.missing') }}"), "unknown")
+        self.assertEqual(H.render_template("{{ now().hour }}"), 10)
+
+    def test_render_template_subscription(self):
+        self.case({"states": {"sensor.h": {"state": "5", "attributes": {}}}})
+        out = call({"type": "render_template", "template": "{{ states('sensor.h') }} W"})
+        self.assertEqual(out[0]["success"], True)
+        self.assertEqual(out[1]["event"]["result"], "5 W")
+        bad = call({"type": "render_template", "template": "{{ 1 / 0 }}", "report_errors": True})
+        self.assertFalse(bad[0]["success"])
+
+    def test_ha_core_texts_and_icons(self):
+        tr = H.translations("entity_component", ["humidifier", "alarm_control_panel"])
+        self.assertEqual(tr["component.humidifier.entity_component._.state.on"], "On")
+        self.assertEqual(tr["component.alarm_control_panel.entity_component._.state.armed_away"], "Armed away")
+        self.assertEqual(H.icons("entity_component", ["lock"])["lock"]["_"]["default"], "mdi:lock")
+        self.assertTrue(all(k.startswith("component.") for k in H.translations("entity_component")))
+        self.assertEqual(H.HACORE["version"], H.HA_VERSION)
+
+    def test_release_notes_answer_in_the_served_releases_shape(self):
+        # HA 2026.12: {release_notes, messages}; the 2026.11 release answers the Markdown alone (or null).
+        old = os.environ.get("GW_VITRO_PARITY_HA")
+        try:
+            os.environ["GW_VITRO_PARITY_HA"] = "2026.12"
+            self.assertEqual(H._release_notes({"entity_id": "update.none"}), {"release_notes": None, "messages": []})
+            os.environ["GW_VITRO_PARITY_HA"] = "2026.11"
+            self.assertIsNone(H._release_notes({"entity_id": "update.none"}))
+        finally:
+            if old is None:
+                os.environ.pop("GW_VITRO_PARITY_HA", None)
+            else:
+                os.environ["GW_VITRO_PARITY_HA"] = old
+
+    def test_translations_in_the_users_language_fall_back_to_english_per_key(self):
+        de = H.translations_for("entity_component", ["weather", "light"], "de")
+        en = H.translations("entity_component", ["weather", "light"])
+        self.assertEqual(de["component.weather.entity_component._.state.partlycloudy"], "Teilweise bewölkt")
+        self.assertEqual(de["component.light.entity_component._.state.off"], "Aus")
+        # Every English key is there, in German where HA has it (HA core's helpers/translation.py).
+        self.assertEqual(set(de), set(en))
+        self.assertEqual(H.translations_for("entity_component", ["weather"], "en"), H.translations("entity_component", ["weather"]))
+        self.assertEqual(H.translations_for("entity_component", ["weather"], "xx"), H.translations("entity_component", ["weather"]))
+
+    def test_the_users_profile_is_the_cases(self):
+        self.assertIsNone(H.user_data("language"))
+        self.case({"user_data": {"language": {"language": "fr", "number_format": "space_comma"}}})
+        self.assertEqual(H.user_data("language"), {"language": "fr", "number_format": "space_comma"})
+        self.assertIsNone(H.user_data("core"))
+        # What the page gets over the socket.
+        out = call({"type": "frontend/subscribe_user_data", "key": "language"})
+        self.assertEqual(out[1]["event"], {"value": {"language": "fr", "number_format": "space_comma"}})
+        out = call({"type": "frontend/get_translations", "category": "entity_component", "integration": ["weather"], "language": "fr"})
+        self.assertEqual(out[0]["result"]["resources"]["component.weather.entity_component._.state.cloudy"], "Nuageux")
+
+    def test_the_signed_in_user_is_an_administrator_unless_the_case_says_not(self):
+        self.case({})
+        me = call({"type": "auth/current_user"})[0]["result"]
+        self.assertTrue(me["is_admin"])
+        self.assertTrue(me["is_owner"])
+        # A case about what HA shows someone who isn't (its error cards' titles): the same user, no administrator.
+        self.case({"admin": False})
+        me = call({"type": "auth/current_user"})[0]["result"]
+        self.assertFalse(me["is_admin"])
+        self.assertFalse(me["is_owner"])
+        listed = call({"type": "config/auth/list"})[0]["result"][0]
+        self.assertEqual((listed["id"], listed["is_admin"], listed["group_ids"]), (me["id"], False, ["system-users"]))
+
+    def test_the_cards_subscriptions(self):
+        self.case({"todo": {"todo.c": [{"summary": "x", "uid": "item-1", "status": "needs_action", "due": "@D+1"}]},
+                   "forecast": {"weather.h": {"daily": [{"datetime": "@D+1 12:00", "condition": "sunny"}]}},
+                   "calendar": {"calendar.f": [{"summary": "All day", "start": "@D+0", "end": "@D+1"},
+                                               {"summary": "Later", "start": "@D+40 09:00", "end": "@D+40 10:00"}]},
+                   "logbook": [{"entity_id": "light.a", "state": "on", "when": "-2h"}, {"entity_id": "light.b", "state": "on", "when": "-1h"}]})
+        self.assertEqual(call({"type": "todo/item/subscribe", "entity_id": "todo.c"})[1]["event"]["items"][0]["due"], "2026-11-13")
+        fc = call({"type": "weather/subscribe_forecast", "entity_id": "weather.h", "forecast_type": "daily"})[1]["event"]
+        self.assertEqual((fc["type"], fc["forecast"][0]["datetime"]), ("daily", "2026-11-13T12:00:00-06:00"))
+        self.assertFalse(call({"type": "weather/subscribe_forecast", "entity_id": "weather.h", "forecast_type": "hourly"})[0]["success"])
+        cal = call({"type": "calendar/event/subscribe", "entity_id": "calendar.f", "start": H.iso(H.NOW - 86400 * 10),
+                    "end": H.iso(H.NOW + 86400 * 10)})[1]["event"]["events"]
+        self.assertEqual([(e["summary"], e["all_day"]) for e in cal], [("All day", True)])
+        log = call({"type": "logbook/event_stream", "start_time": H.iso(H.NOW - 86400), "entity_ids": ["light.a"]})
+        self.assertEqual([e["entity_id"] for e in log[1]["event"]["events"]], ["light.a"])
+        self.assertTrue(log[1]["event"]["partial"])
+        self.assertEqual(log[2]["event"]["events"], [])
+
+    def test_registries_and_users(self):
+        self.case({"entities": [{"ei": "light.a", "pl": "zha", "di": "dev-a", "hn": True}], "devices": [{"id": "dev-a", "name": "A"}],
+                   "areas": [{"area_id": "kitchen", "name": "Kitchen"}], "users": [{"id": "u2", "name": "Alex"}]})
+        self.assertEqual(H.registry()["entities"][0]["ei"], "light.a")
+        self.assertEqual((H.devices()[0]["name"], H.devices()[0]["name_by_user"]), ("A", None))
+        self.assertEqual(H.areas()[0]["picture"], None)
+        self.assertEqual([u["name"] for u in H.users()], ["Parity", "Alex"])
+        self.assertTrue(H.user()["is_admin"])
+
+    def test_an_entrys_options_are_the_full_entrys_alone(self):
+        # A cover's favorite positions live in its entry's options: `config/entity_registry/get` has them,
+        # `list_for_display` never lists options, and an entry without `op` has none.
+        self.case({"entities": [{"ei": "cover.a", "pl": "zha", "op": {"cover": {"favorite_positions": [10, 50]}}},
+                                {"ei": "cover.b", "pl": "zha"}]})
+        self.assertNotIn("op", H.registry()["entities"][0])
+        full = {e["entity_id"]: e for e in H.registry_full()}
+        self.assertEqual(full["cover.a"]["options"], {"cover": {"favorite_positions": [10, 50]}})
+        self.assertEqual(full["cover.b"]["options"], {})
+
+    def test_rest_history_as_mini_graph_reads_it(self):
+        self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
+                   "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})
+        start = H.iso(H.NOW - 86400).replace("+00:00", "Z")
+        code, body, ctype = H.http_get(f"/api/history/period/{start}", {"filter_entity_id": ["sensor.t"], "minimal_response": [""]})
+        rows = json.loads(body)[0]
+        self.assertEqual((code, ctype), (200, "application/json"))
+        self.assertEqual(rows[0]["entity_id"], "sensor.t")
+        self.assertEqual([r["state"] for r in rows], ["20.0", "21.0", "21.5"])
+        self.assertNotIn("entity_id", rows[1])
+
+    def test_rest_history_as_apexcharts_reads_it(self):
+        # apexcharts-card asks for full state objects (no minimal_response or no_attributes) with
+        # significant_changes_only=0, and with skip_initial_state when it extends a cached history.
+        self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
+                   "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})
+        start = H.iso(H.NOW - 86400).replace("+00:00", "Z")
+        q = {"filter_entity_id": ["sensor.t"], "end_time": [H.iso(H.NOW)], "significant_changes_only": ["0"]}
+        rows = json.loads(H.http_get(f"/api/history/period/{start}", q)[1])[0]
+        self.assertEqual([r["state"] for r in rows], ["20.0", "21.0", "21.5"])
+        self.assertTrue(all(r["entity_id"] == "sensor.t" and r["attributes"]["unit_of_measurement"] == "°C"
+                            and r["last_updated"] == r["last_changed"] for r in rows))
+        self.assertEqual(rows[0]["last_changed"], H.iso(H.NOW - 86400))
+        # skip_initial_state leaves out the state held at the start, and keeps every change after it.
+        skipped = json.loads(H.http_get(f"/api/history/period/{start}", {**q, "skip_initial_state": [""]})[1])[0]
+        self.assertEqual(skipped, rows[1:])
+        # An entity with no series whose last change is inside the window keeps that change.
+        self.case({"states": {"sensor.u": {"state": "3", "last_changed": "-5m", "attributes": {}}}})
+        only = json.loads(H.http_get(f"/api/history/period/{start}", {"filter_entity_id": ["sensor.u"], "skip_initial_state": [""]})[1])[0]
+        self.assertEqual([r["state"] for r in only], ["3"])
+
+    def test_a_series_is_the_one_timeline_of_state_history_and_statistics(self):
+        # The fixture's own state and time say otherwise: the series wins, for the live state too.
+        self.case({"states": {"sensor.p": {"state": "999", "last_changed": "-5h", "attributes": {"state_class": "measurement"}},
+                              "climate.c": {"state": "heat", "last_changed": "-1m", "attributes": {"current_temperature": 30}}},
+                   "history": {"sensor.p": {"wave": {"min": 1010, "max": 1020, "period": "12h", "step": "10m", "decimals": 1, "quantum": 1}},
+                               "climate.c": {"points": [["-5h", "heat", {"current_temperature": 20}], ["-2h", "off", {"current_temperature": 19}],
+                                                        ["-1h", "off", {"current_temperature": 18.5}]]}}})
+        sts = H.states()
+        rows = H.history(["sensor.p"], H.iso(H.NOW - 86400), None)["sensor.p"]
+        self.assertEqual((sts["sensor.p"]["state"], sts["sensor.p"]["last_changed"]), (rows[-1]["s"], rows[-1]["lu"]))
+        stats = H.statistics(["sensor.p"], H.iso(H.NOW - 3 * 3600), None, "hour", ["max", "min"])["sensor.p"]
+        last = stats[-1]
+        inside = [float(r["s"]) for r in rows if last["start"] / 1000 <= r["lu"] < last["end"] / 1000]
+        self.assertTrue(all(last["min"] <= v <= last["max"] for v in inside))
+        c = sts["climate.c"]
+        self.assertEqual((c["state"], c["last_changed"], c["last_updated"], c["attributes"]["current_temperature"]),
+                         ("off", H.NOW - 7200, H.NOW - 3600, 18.5))
+        crow = H.history(["climate.c"], H.iso(H.NOW - 6 * 3600), None, no_attributes=False)["climate.c"]
+        self.assertEqual([(r["s"], r["a"]["current_temperature"]) for r in crow], [("heat", 20), ("off", 19), ("off", 18.5)])
+
+    def test_templates_cannot_reach_python(self):
+        with self.assertRaises(Exception):
+            H.render_template("{{ cycler.__init__.__globals__.os.popen('id').read() }}")
+
+    def test_fixture_files_stay_in_the_fixtures_folder(self):
+        H.HOME["fixtures_dir"] = os.path.join(CORPUS, "fixtures")
+        code, body, ctype = H.http_get("/local/vitro-harness-fixtures/images/album.png", {})
+        self.assertEqual((code, ctype), (200, "image/png"))
+        self.assertEqual(H.http_get("/local/vitro-harness-fixtures/../home.json", {})[0], 404)
+        self.assertIsNone(H.http_get("/lovelace/0", {}))
+
+    def test_the_held_instant_a_screen_holds_its_pages_at(self):
+        # The device run holds a screen's clocks (POST /vitro-parity/held as each engine's screen begins), and HA's page
+        # and each island page ask for it before their first script (GET /api/vitro-parity/held, an island through
+        # Vitro's proxy); before that, with null, and once the next case is set, there's none.
+        H.HELD["now"] = None
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        self.assertEqual(H.http_post("/vitro-parity/held", json.dumps({"now": 1794499680000}))[0], 200)
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {"now": 1794499680000})
+        H.http_post("/vitro-parity/held", json.dumps({"now": None}))
+        self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            H.http_post("/vitro-parity/held", json.dumps({"now": 1794499680000}))
+            H.http_post("/vitro-parity/case", json.dumps({"id": "next", "fixture": {}}))
+            self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {})
+        finally:
+            fakeha.Handler.hub = hub
+        # Garbage holds nothing.
+        for bad in ("x", -5, 0, True):
+            H.http_post("/vitro-parity/held", json.dumps({"now": bad}))
+            self.assertEqual(json.loads(H.http_get("/api/vitro-parity/held", {})[1]), {}, bad)
+
+    def test_a_screens_stylesheets_are_lovelace_resources_until_the_next_case(self):
+        # The device run sends a screen's own stylesheets with its case (a case's `resources`): HA's page and Vitro read
+        # them from lovelace/resources, after the cards', as a panel lists them. The next case without any drops them,
+        # and the host capture (which adds them to its page itself) sends none.
+        import fakeha
+        hub, fakeha.Handler.hub = fakeha.Handler.hub, fakeha.Hub()
+        try:
+            cards = call({"type": "lovelace/resources"})[0]["result"]
+            sheet = {"type": "css", "url": "/local/vitro-harness-fixtures/fonts/cardmod.css"}
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b000", "fixture": {}, "resources": [sheet]}))
+            got = call({"type": "lovelace/resources"})[0]["result"]
+            self.assertEqual(got[:len(cards)], cards)
+            self.assertEqual(got[len(cards):], [{"id": "vitro-parity-case-0", **sheet}])
+            H.http_post("/vitro-parity/case", json.dumps({"id": "b001", "fixture": {}}))
+            self.assertEqual(call({"type": "lovelace/resources"})[0]["result"], cards)
+            # Only a stylesheet under the fixtures folder.
+            for bad in ({"type": "module", "url": sheet["url"]}, {"type": "css", "url": "/local/x.css"},
+                        {"type": "css", "url": "/local/vitro-harness-fixtures/../x.css"},
+                        {"type": "css", "url": "/local/vitro-harness-fixtures/a.css?v=1"}, "x"):
+                with self.assertRaises(ValueError, msg=bad):
+                    H.case_resources([bad])
+        finally:
+            fakeha.Handler.hub = hub
+            H.CASE["resources"] = []
+
+    def test_community_cards_are_pinned(self):
+        res = {r["url"].split("/")[2] for r in H._cards.resources(H.CARDS)}
+        for name in ("lovelace-mushroom", "lovelace-card-mod", "mini-graph-card", "Bubble-Card", "clock-weather-card"):
+            self.assertIn(name, res)
+        for c in H.CARDS:
+            self.assertIn(c["main"], c["files"])
+            self.assertTrue(all(re.fullmatch(r"[0-9a-f]{64}", f["sha256"]) for f in c["files"].values()))
+            # A copyleft card is served on demand only: no other case's page loads it.
+            self.assertIn(c["license"], ("MIT", "Apache-2.0") if not c.get("on_demand") else ("MIT", "Apache-2.0", "AGPL-3.0"))
+        # Better Thermostat UI (#885) is pinned, served at /hacsfiles/, and not a Lovelace resource.
+        self.assertIn("better-thermostat-ui-card", {c["name"] for c in H.CARDS})
+        self.assertNotIn("better-thermostat-ui-card", res)
+        self.assertEqual(H.http_get("/hacsfiles/mini-graph-card/not-pinned.js", {})[0], 404)
+        self.assertEqual(H.http_get("/hacsfiles/mini-graph-card/../x.js", {})[0], 404)
+
+
+# A glob ("input_boolean.house_*", auto-entities' filter) is a pattern, not an id: GLOB reads it whole.
+ID = re.compile(r"\b([a-z_]+\.[a-z0-9_]+)\b(?![*?])")
+GLOB = re.compile(r"\b([a-z_]+\.[a-z0-9_]*[*?][a-z0-9_*?]*)")
+DOMAINS = set(H._domains())
+
+
+class Conditions(unittest.TestCase):
+    """subscribe_condition as core answers it (websocket_api/commands.py, handle_subscribe_condition): checked on the
+    served states, and checked again on each change, with an event only when the answer changes. The frontend shows a
+    conditional card or row as core last said, so a transition case's reference depends on it."""
+
+    class Hub:
+        def __init__(self):
+            import threading
+            self.lock, self.states, self.conns = threading.Lock(), {}, set()
+
+    class Conn(Conn):
+        def __init__(self, hub):
+            super().__init__()
+            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, [], {}, {}
+            hub.conns.add(self)
+
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "user": {"id": "parity-user", "name": "Parity"}})
+        self.hub = self.Hub()
+        H.set_case("t", {"states": {"light.lamp": {"state": "on", "attributes": {"brightness": 200}},
+                                    "sensor.temp": {"state": "21.5"}}}, self.hub)
+        self.c = self.Conn(self.hub)
+
+    def subscribe(self, mid, cond):
+        H.HANDLERS["subscribe_condition"](self.c, {"id": mid, "type": "subscribe_condition", "condition": cond})
+
+    def conditions(self):
+        """The condition events sent so far, as (subscription id, event)."""
+        return [(o["id"], o["event"]) for o in self.c.out if o["type"] == "event" and o["id"] in (1, 2)]
+
+    def test_subscribe_answers_then_sends_the_check_on_the_served_states(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.assertEqual(self.c.out, [{"id": 1, "type": "result", "success": True, "result": None},
+                                      {"id": 1, "type": "event", "event": {"result": True}}])
+
+    def test_subscribe_checks_the_states_after_a_transition_not_the_fixtures(self):
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.assertEqual(self.conditions(), [(1, {"result": False})])
+
+    def test_a_transition_that_flips_the_condition_sends_the_new_answer(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "above": 20})
+        self.c.entity_subs.append(9)
+        H.transition({"light.lamp": {"state": "off"}, "sensor.temp": {"state": "unavailable"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True}),
+                                             (1, {"result": False}), (2, {"result": False})])
+        # as core: the state event first, then the condition's new answer
+        kinds = [o["id"] for o in self.c.out if o["type"] == "event"]
+        self.assertEqual(kinds[-3:], [9, 1, 2])
+
+    def test_a_transition_that_keeps_the_answer_sends_nothing(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "below": 30})
+        H.transition({"light.lamp": {"state": "on", "attributes": {"brightness": 50}}, "sensor.temp": {"state": "25"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True})])
+
+    def test_a_removed_entity_fails_its_condition(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        H.transition({"light.lamp": None}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
+
+    def test_an_unsubscribed_condition_is_not_checked_again(self):
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        H.HANDLERS["unsubscribe_events"](self.c, {"id": 3, "type": "unsubscribe_events", "subscription": 1})
+        self.assertEqual(self.c.out[-1], {"id": 3, "type": "result", "success": True, "result": None})
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        self.assertEqual(self.conditions(), [(1, {"result": True})])
+
+    def test_a_service_call_that_changes_a_state_checks_again(self):
+        import fakeha
+        fakeha.D = H
+        self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
+        hub = fakeha.Hub.__new__(fakeha.Hub)
+        hub.lock, hub.states, hub.conns = self.hub.lock, self.hub.states, self.hub.conns
+        self.c.entities_changed = lambda changes: None
+        hub.set_state("light.lamp", "off")
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (1, {"result": False})])
+
+
+def need_ffmpeg(test, x264=False):
+    """Skip a test that needs ffmpeg (with libx264 if `x264`) where there's none. On CI it fails instead, so a missing
+    ffmpeg can't hide an encode regression, unless the scripts job says this change can't reach the still video
+    (GW_PARITY_FFMPEG=false: pr.yml installs ffmpeg by the same rule, parity_ffmpeg in tools/ci/changes.py)."""
+    import still_video as V
+    if V.have_ffmpeg(x264):
+        return
+    what = "ffmpeg with libx264" if x264 else "ffmpeg"
+    if os.environ.get("CI") and os.environ.get("GW_PARITY_FFMPEG") != "false":
+        test.fail(f"no {what} on CI: the scripts job's ffmpeg step must run for tools/vitro-parity (pr.yml)")
+    test.skipTest(f"no {what} here (CI's scripts job has it)")
+
+
+class Cameras(unittest.TestCase):
+    """A camera shows one still on every path HA's frontend and Vitro take (#1275): its snapshot, its MJPEG stream and
+    its HLS stream, so the device run compares the card around one picture instead of two streams' moments."""
+
+    CAM = "camera.clarity_hls_1"
+    VIDEO = "camera-still"
+
+    def setUp(self):
+        H.set_home({"now": "2026-11-12T10:08:00", "config": {"time_zone": "America/Chicago"}, "fixtures_dir": os.path.join(CORPUS, "fixtures")})
+        H.CASE.update(id=None, fixture={})
+
+    def tearDown(self):
+        H.HOME["fixtures_dir"] = None
+
+    def with_camera(self):
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"}}}})
+
+    @staticmethod
+    def read(path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def fixture_bytes(self, rel):
+        return self.read(os.path.join(CORPUS, "fixtures", rel))
+
+    def video(self):
+        import still_video as V
+        return V.folder(self.VIDEO)
+
+    def test_the_snapshot_is_the_cameras_fixture_picture(self):
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/person.png?token=x"}}}})
+        self.assertEqual(H.http_get(f"/api/camera_proxy/{self.CAM}", {}), (200, self.fixture_bytes("images/person.png"), "image/png"))
+
+    def test_a_camera_without_a_picture_of_its_own_shows_the_harness_still(self):
+        camera = self.fixture_bytes("images/camera.png")
+        self.assertEqual(H.http_get(f"/api/camera_proxy/{self.CAM}", {}), (200, camera, "image/png"))
+        self.assertEqual(H.http_get("/api/camera_proxy/camera.some%20other", {})[1], camera)
+        # A picture outside the fixtures folder isn't served: the harness's still is.
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"attributes": {"entity_picture": "/local/vitro-harness-fixtures/../home.json"}}}})
+        self.assertEqual(H.http_get(f"/api/camera_proxy/{self.CAM}", {})[1], camera)
+
+    def test_without_a_fixtures_folder_the_camera_is_claritys(self):
+        self.with_camera()
+        H.HOME["fixtures_dir"] = None
+        self.assertIsNone(H.http_get(f"/api/camera_proxy/{self.CAM}", {}))
+        self.assertIsNone(H.camera_mjpeg(self.CAM))
+        import camera
+        loop, _, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, size), (camera.segments("360p"), None))
+
+    def test_the_mjpeg_stream_is_the_snapshot_again_and_again(self):
+        self.with_camera()
+        ctype, frames, fps = H.camera_mjpeg(self.CAM)
+        self.assertEqual((ctype, frames), ("image/png", [H.camera_still(self.CAM)[0]]))
+        self.assertGreater(fps, 1 / 2.5)            # Vitro's MJPEG player gives up after 15 s without a picture
+
+    def test_an_unknown_cameras_mjpeg_stream_is_not_found(self):
+        # HA answers 404 for a camera it doesn't have; fakeha does when the hook gives nothing.
+        self.with_camera()
+        self.assertIsNone(H.camera_mjpeg("camera.not_in_this_case"))
+
+    def test_the_still_videos_frames_are_each_coded_alone_at_one_quantizer(self):
+        import still_video as V
+        a = V.args("still.png")
+        for flag in (["-loop", "1"], ["-i", "still.png"], ["-c:v", "libx264"], ["-profile:v", "main"], ["-level:v", "3.1"],
+                     ["-g", "1"], ["-keyint_min", "1"], ["-qp", "18"], ["-bf", "0"], ["-hls_segment_type", "fmp4"],
+                     ["-hls_time", "1"], ["-threads", "1"], ["-fflags", "+bitexact"], ["-flags:v", "+bitexact"],
+                     ["-hls_segment_filename", "seg%03d.m4s"], ["-colorspace", "smpte170m"], ["-color_primaries", "smpte170m"],
+                     ["-color_trc", "smpte170m"], ["-color_range", "tv"]):
+            self.assertTrue(any(a[i:i + 2] == flag for i in range(len(a))), flag)
+        self.assertIn("out_color_matrix=bt601:out_range=tv", a[a.index("-vf") + 1])
+        self.assertNotIn("testsrc", " ".join(a))
+        self.assertNotIn("-b:v", a)                 # no bitrate control: it would code the same picture differently
+
+    def test_the_hls_stream_is_the_committed_video_at_its_own_size(self):
+        import hashlib
+        import camera
+        import still_video as V
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        source = V.committed(self.VIDEO)
+        self.assertEqual((loop, folder(), size), (H.STILL_LOOP_S, self.video(), "512x288"))
+        self.assertEqual(source["sha256"], hashlib.sha256(self.fixture_bytes("images/camera.png")).hexdigest())
+        self.assertEqual((source["loop_s"], source["fps"]), (V.LOOP_S, camera.FPS))
+        self.assertEqual(V.LOOP_S, H.STILL_LOOP_S)
+        self.assertEqual(sorted(os.listdir(self.video())), sorted(V.FILES + ["source.json"]))
+
+    def test_a_still_with_no_committed_video_says_so(self):
+        import camera
+        H.CASE.update(id="t", fixture={"states": {self.CAM: {"attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/person.png"}}}})
+        loop, folder, size = H.camera_video(self.CAM, "360p")
+        self.assertEqual((loop, size), (H.STILL_LOOP_S, None))
+        with self.assertRaisesRegex(camera.Unavailable, "still_video.py"):
+            folder()
+
+    def test_over_http_every_path_serves_the_one_still(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        import fakeha
+        self.with_camera()
+        srv = fakeha.serve(0, harness=False, home=H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        still = self.fixture_bytes("images/camera.png")
+        with urllib.request.urlopen(f"{base}/api/camera_proxy/{self.CAM}", timeout=10) as r:
+            self.assertEqual(r.read(), still)
+        # MJPEG: three parts, each the snapshot's bytes with its type; a camera the case doesn't have is a 404.
+        with urllib.request.urlopen(f"{base}/api/camera_proxy_stream/{self.CAM}", timeout=10) as r:
+            self.assertIn("multipart/x-mixed-replace", r.headers["Content-Type"])
+            for _ in range(3):
+                self.assertEqual(r.readline(), b"--frame\r\n")
+                head = {}
+                while (line := r.readline()) != b"\r\n":
+                    k, v = line.decode().split(":", 1)
+                    head[k.strip().lower()] = v.strip()
+                self.assertEqual(head["content-type"], "image/png")
+                self.assertEqual(r.read(int(head["content-length"])), still)
+                self.assertEqual(r.readline(), b"\r\n")
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(f"{base}/api/camera_proxy_stream/camera.not_in_this_case", timeout=10)
+        self.assertEqual(e.exception.code, 404)
+        # HLS: a stream as camera/stream starts it, its segments already made; the master playlist names the still's
+        # size, and the playlist wraps at the still's loop.
+        token = fakeha.Handler.hub.new_stream(self.CAM)
+        fakeha.Handler.hub.cam_streams[token]["t0"] -= 7
+        with urllib.request.urlopen(f"{base}/api/hls/{token}/master_playlist.m3u8", timeout=10) as r:
+            self.assertIn('CODECS="avc1.4d401f",RESOLUTION=512x288,', r.read().decode())
+        with urllib.request.urlopen(f"{base}/api/hls/{token}/playlist.m3u8", timeout=10) as r:
+            playlist = r.read().decode()
+        self.assertIn("segment/4.m4s", playlist)
+        self.assertEqual(playlist.count("#EXT-X-DISCONTINUITY\n"), 1)
+        # The committed files as they are: segment 4 is segment 0 again.
+        for name, f in [("init.mp4", "init.mp4")] + [(f"segment/{n}.m4s", f"seg{n % H.STILL_LOOP_S:03d}.m4s") for n in range(6)]:
+            with urllib.request.urlopen(f"{base}/api/hls/{token}/{name}", timeout=10) as r:
+                self.assertEqual(r.read(), self.read(os.path.join(self.video(), f)), name)
+
+    def test_the_still_videos_width_is_a_multiple_of_64_in_the_pictures_shape(self):
+        # GeckoView on the API 29 emulator drew camera.png's 480 px width about 7% too wide; at 512 x 288 it lines up.
+        import still_video as V
+        self.assertIn("scale=ceil(iw/64)*64:-2:", V.args("still.png")[V.args("still.png").index("-vf") + 1])
+        self.assertEqual(V.size(480, 270), (512, 288))
+        self.assertEqual(V.size(512, 288), (512, 288))
+        self.assertEqual(V.size(100, 75), (128, 96))
+        for w, h in [(480, 270), (640, 480), (333, 201), (1, 1)]:
+            vw, vh = V.size(w, h)
+            self.assertEqual((vw % 64, vh % 2), (0, 0), (w, h))
+            self.assertLess(abs(vh / vw - h / w), 2 / vw, (w, h))
+        picture = os.path.join(V.FIXTURES, V.STILLS[self.VIDEO])
+        self.assertEqual(V.committed(self.VIDEO)["size"], "%dx%d" % V.size(*V.png_size(picture)))
+        self.assertEqual(V.committed(self.VIDEO)["size"], "512x288")
+
+    def test_the_committed_still_video_decodes_to_one_picture(self):
+        # Every frame of the loop decodes to the same pixels, the ones source.json records (their SHA-256), in H.264 main at level 3.1
+        # (fakeha's avc1.4d401f) with BT.601 limited-range tags.
+        import subprocess
+        import camera
+        import still_video as V
+        need_ffmpeg(self)
+        source = V.committed(self.VIDEO)
+        hashes = V.frame_hashes(self.video())
+        self.assertEqual(len(hashes), source["loop_s"] * camera.FPS)
+        self.assertEqual(set(hashes), {source["frame_sha256"]})
+        data = self.read(os.path.join(self.video(), "init.mp4")) + self.read(os.path.join(self.video(), "seg000.m4s"))
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_streams", "-of", "json", "-"],
+                               input=data, capture_output=True, check=True).stdout
+        s = json.loads(probe)["streams"][0]
+        keys = ("codec_name", "profile", "level", "pix_fmt", "color_range", "color_space", "color_transfer", "color_primaries")
+        self.assertEqual({k: s.get(k) for k in keys},
+                         {"codec_name": "h264", "profile": "Main", "level": 31, "pix_fmt": "yuv420p", "color_range": "tv",
+                          "color_space": "smpte170m", "color_transfer": "smpte170m", "color_primaries": "smpte170m"})
+        self.assertEqual(f"{s['width']}x{s['height']}", source["size"])
+
+    def test_the_committed_still_video_is_what_still_video_py_makes(self):
+        # Made again with ffmpeg, the committed video is the same bytes. x264 writes its version into the stream, so that
+        # holds only with the x264 it was made with (CI's ubuntu-24.04 packages): with another one here, the test skips;
+        # on CI it fails, as the video must then be made again.
+        import still_video as V
+        need_ffmpeg(self, x264=True)
+        diffs, made = V.check(self.VIDEO)
+        want = V.committed(self.VIDEO)["x264"]
+        if made["x264"] != want:
+            msg = f"this x264 is {made['x264']!r}, the video was made with {want!r}: run tools/vitro-parity/still_video.py"
+            if os.environ.get("CI"):
+                self.fail(msg)
+            self.skipTest(msg)
+        self.assertEqual(diffs, [])
+
+
+class Corpus(unittest.TestCase):
+    """The committed corpus: each case's fixture serves what its card shows, and is made up."""
+
+    def cases(self):
+        d = os.path.join(CORPUS, "corpus")
+        for f in sorted(os.listdir(d)):
+            if f.endswith(".json"):
+                with open(os.path.join(d, f)) as fh:
+                    yield f[:-5], json.load(fh)
+
+    def test_every_case_has_a_fixture_with_the_entities_its_card_names(self):
+        # An entity whose object id starts with "missing" is one HA doesn't have, on purpose (HA's "Entity not found").
+        missing = []
+        for cid, doc in self.cases():
+            fx = doc.get("fixture")
+            if not isinstance(fx, dict):
+                missing.append(f"{cid}: no fixture")
+                continue
+            named = {m for m in ID.findall(json.dumps(doc.get("card") or doc.get("view_config"))) if m.split(".")[0] in DOMAINS and not m.startswith("sun.") and not m.split(".", 1)[1].startswith("missing")}
+            named = {m for m in named if not re.match(r"^(todo|calendar|person)\.(item|event)", m)}
+            # A transition case (transitions.py): its states before, then its change; what it expects is the state after.
+            change = (doc.get("transition") or {}).get("states") or {}
+            fx = dict(fx, states={k: v for k, v in dict(fx.get("states") or {}, **change).items() if v is not None})
+            named -= {k for k, v in change.items() if v is None} | {k for k in change if k not in (doc["fixture"].get("states") or {})}
+            for e in sorted(named - set(fx.get("states") or {})):
+                missing.append(f"{cid}: {e} has no state")
+            # A glob of a domain the fake serves must match at least one of the case's states.
+            card_text = json.dumps(doc.get("card") or doc.get("view_config"))
+            for g in sorted({g for g in GLOB.findall(card_text) if g.split(".")[0] in DOMAINS}):
+                if not fnmatch.filter(fx.get("states") or {}, g):
+                    missing.append(f"{cid}: {g} matches no state")
+            for e in sorted(set(doc.get("expect") or {}) - set(fx.get("states") or {})):
+                missing.append(f"{cid}: expects {e}, which has no state")
+            for e, want in (doc.get("expect") or {}).items():
+                # `expect` names a served state that doesn't move with the clock ("on"); an "@" time is served
+                # resolved, so neither this check nor capture's (unmetExpectations) could ever match it. A literal
+                # state that merely starts with "@" ("@standby") is served as written and compared as any other.
+                if H.resolve_state(want) != want:
+                    missing.append(f"{cid}: expects {e} {want}: a time marker, not a state HA serves")
+                    continue
+                got = (fx.get("states") or {}).get(e, {}).get("state")
+                if got is not None and got != want:
+                    missing.append(f"{cid}: expects {e} {want}, the fixture says {got}")
+        self.assertEqual(missing, [])
+
+    def test_every_camera_shows_a_drawn_still(self):
+        # A camera's every path serves its fixture picture (fakehome.camera_still, #1275): one fixture_images.py draws,
+        # so the still is made up and both engines draw that one picture.
+        wrong = []
+        for cid, doc in self.cases():
+            for eid, st in ((doc.get("fixture") or {}).get("states") or {}).items():
+                if not eid.startswith("camera."):
+                    continue
+                pic = str((st.get("attributes") or {}).get("entity_picture") or "").split("?")[0]
+                if not pic.startswith(H.FIXTURE_PREFIX + "images/") or not os.path.isfile(os.path.join(CORPUS, "fixtures", pic[len(H.FIXTURE_PREFIX):])):
+                    wrong.append(f"{cid}: {eid} has no drawn still ({pic or 'no entity_picture'})")
+                    continue
+                # ... and a committed HLS video of it (still_video.py), so the device job's fake never needs ffmpeg.
+                with open(os.path.join(CORPUS, "fixtures", pic[len(H.FIXTURE_PREFIX):]), "rb") as f:
+                    data = f.read()
+                fixtures, H.HOME["fixtures_dir"] = H.HOME.get("fixtures_dir"), os.path.join(CORPUS, "fixtures")
+                try:
+                    H.still_video(data)
+                except Exception as e:
+                    wrong.append(f"{cid}: {eid}: {e}")
+                finally:
+                    H.HOME["fixtures_dir"] = fixtures
+        self.assertEqual(wrong, [])
+
+    # The device run draws each case on an emulator whose clock is set back to the fake's instant every 20 s, and takes
+    # HA's capture and Vitro's a few seconds apart. A card that shows an active timer's time left ("12:34") or the
+    # seconds of a clock reads that clock, so its text would move between the two captures and the case would be
+    # "unsettled". The run holds both sides' clocks at the instant for every case (lib/batches.mjs holdsClock), so an
+    # active timer counts down nowhere, unless its case keeps the running clock (`"freeze_clock": false`).
+    def test_no_active_timer_runs_on_a_live_clock(self):
+        counting = []
+        for cid, doc in self.cases():
+            if doc.get("freeze_clock") is not False:
+                continue
+            states = dict((doc.get("fixture") or {}).get("states") or {}, **((doc.get("transition") or {}).get("states") or {}))
+            for eid, st in states.items():
+                if st and eid.startswith("timer.") and st.get("state") == "active":
+                    counting.append(f"{cid}: {eid} is active on the running clock: its time left counts down between HA's "
+                                    "capture and Vitro's. Hold the case's clock, or pause the timer as heading-badges-options does")
+        self.assertEqual(counting, [])
+
+    def test_the_heading_badges_options_timer_is_paused_with_a_fixed_time_left(self):
+        doc = dict(self.cases())["heading-badges-options"]
+        timer = doc["fixture"]["states"]["timer.laundry"]
+        # HA's own paused timer: `remaining` holds the time left and `finishes_at` is gone (`Timer.async_pause` clears
+        # `_end`), so HA's page and Vitro both read "12:34 (Paused)" whatever second each capture lands in.
+        self.assertEqual(timer["state"], "paused")
+        self.assertEqual(timer["attributes"]["remaining"], "0:12:34")
+        self.assertNotIn("finishes_at", timer["attributes"])
+        self.assertEqual(doc["expect"]["timer.laundry"], "paused")
+        H.set_home(load(os.path.join(CORPUS, "home.json")))
+        H.CASE.update(id="heading-badges-options", fixture=doc["fixture"])
+        served = H.states()["timer.laundry"]
+        self.assertEqual((served["state"], served["attributes"]["remaining"]), ("paused", "0:12:34"))
+        self.assertNotIn("finishes_at", served["attributes"])
+        # The badge is one of the card's four, and it keeps its own option: the icon hidden.
+        timer_badge = [b for b in doc["card"]["badges"] if b["entity"] == "timer.laundry"]
+        self.assertEqual(timer_badge, [{"type": "entity", "entity": "timer.laundry", "show_icon": False}])
+
+    def test_the_fixtures_times_and_series_resolve(self):
+        H.set_home(load(os.path.join(CORPUS, "home.json")))
+        for cid, doc in self.cases():
+            H.CASE.update(id=cid, fixture=doc["fixture"])
+            sts = H.states()
+            for eid in (doc["fixture"].get("history") or {}):
+                self.assertTrue(H.history([eid], H.iso(H.NOW - 7 * 86400), None).get(eid), f"{cid}: {eid} has no history")
+            self.assertEqual(set(sts), set(doc["fixture"].get("states") or {}))
+
+    def test_each_fixture_is_on_one_timeline(self):
+        """A state with a history series says what the series says at now (fakehome.py sync writes it)."""
+        self.assertEqual(H.sync_fixtures(CORPUS, check=True), [], "run: python3 tools/vitro-parity/fakehome.py sync")
+
+    def test_each_reference_holds_what_its_fixture_serves(self):
+        """A fixture edited without a new capture is caught here, with no browser: each committed reference's states
+        and recorded WebSocket answers are what the fake serves for that fixture now."""
+        H.set_home(load(os.path.join(CORPUS, "home.json")))
+        cases = dict(self.cases())
+        stale = []
+        release = os.environ.get("GW_VITRO_PARITY_HA")
+        self.addCleanup(lambda: os.environ.pop("GW_VITRO_PARITY_HA", None) if release is None
+                        else os.environ.__setitem__("GW_VITRO_PARITY_HA", release))
+        refs = os.path.join(CORPUS, "refs")
+        for frame in sorted(os.listdir(refs)):
+            if not os.path.isdir(os.path.join(refs, frame)):
+                continue
+            for f in sorted(os.listdir(os.path.join(refs, frame))):
+                cid = f[:-5]
+                if not f.endswith(".json") or cid not in cases:
+                    continue
+                ref = load(os.path.join(refs, frame, f))
+                fx = cases[cid]["fixture"]
+                change = (cases[cid].get("transition") or {}).get("states")
+                if change:
+                    # a transition case's reference holds the states after its change (fakehome.transition)
+                    sts = {k: v for k, v in dict(fx.get("states") or {}, **change).items() if v is not None}
+                    fx = dict(fx, states={k: dict(v, last_changed=v.get("last_changed", -60)) for k, v in sts.items()})
+                H.CASE.update(id=cid, fixture=fx)
+                # The fake answers as the release that drew the reference (a case's `ha`, else the default).
+                os.environ["GW_VITRO_PARITY_HA"] = cases[cid].get("ha") or H._frontend.DEFAULT
+                if ref.get("now") != round(H.NOW * 1000):
+                    stale.append(f"{frame}/{cid}: drawn at {ref.get('now')}, home.json says {round(H.NOW * 1000)}")
+                    continue
+                sts = H.states()
+                for eid, st in ref.get("states", {}).items():
+                    if change and change.get(eid) is not None:
+                        # what the transition pushed, as fakehome.transition serves it (a history series doesn't move it)
+                        if st["s"] != str(H.resolve_state(change[eid]["state"])):
+                            stale.append(f"{frame}/{cid}: {eid}")
+                        continue
+                    want = sts.get(eid)
+                    same_time = want is not None and abs(st.get("lc", 0) - want["last_changed"]) < 1e-3 and \
+                        abs(st.get("lu", st.get("lc", 0)) - want["last_updated"]) < 1e-3
+                    if want is None or (st["s"], st["a"]) != (want["state"], want["attributes"]) or not same_time:
+                        stale.append(f"{frame}/{cid}: {eid}")
+                # a transition case's recorded answers came after its change, from states its fixture doesn't hold
+                for c in ([] if change else ref.get("ws", [])):
+                    req = c["request"]
+                    if req["type"] == "rest/history/period":
+                        query = {"filter_entity_id": [",".join(req["entity_ids"])]}
+                        if req.get("end_time"):
+                            query["end_time"] = [req["end_time"]]
+                        for flag in ("minimal_response", "no_attributes", "skip_initial_state"):
+                            if req.get(flag):
+                                query[flag] = [""]
+                        code, body, _ = H.http_get(f"/api/history/period/{req['start_time']}", query)
+                        if code != 200 or json.loads(body) != c.get("result"):
+                            stale.append(f"{frame}/{cid}: {req['type']}")
+                        continue
+                    out = call(dict(req))
+                    if "error" in c:
+                        ok = not out[0]["success"]
+                    elif not c.get("events"):        # a one-shot command: its result
+                        ok = out[0].get("result") == c.get("result")
+                    else:
+                        ok = [m["event"] for m in out[1:]][:len(c["events"])] == c["events"]
+                    if not ok:
+                        stale.append(f"{frame}/{cid}: {req['type']}")
+        self.assertEqual(stale, [], "references out of date with their fixtures: recapture them (tools/vitro-parity/run.sh --refresh --cases ...)")
+
+
+if __name__ == "__main__":
+    unittest.main()

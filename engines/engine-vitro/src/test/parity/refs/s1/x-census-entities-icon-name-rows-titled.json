@@ -1,0 +1,176 @@
+{
+ "case": "x-census-entities-icon-name-rows-titled",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 235
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 218.8,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Overrides",
+   "x": 17,
+   "y": 21,
+   "w": 98.8,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guest room in use",
+   "x": 73,
+   "y": 77.59,
+   "w": 113.19,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heating held by hand",
+   "x": 73,
+   "y": 125.59,
+   "w": 130.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ignore the window sensors",
+   "x": 73,
+   "y": 173.59,
+   "w": 167.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_boolean.house_guest_mode": {
+   "s": "on",
+   "a": {
+    "icon": "mdi:account-multiple",
+    "friendly_name": "House Guest Mode"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  },
+  "input_boolean.house_quiet_hours": {
+   "s": "on",
+   "a": {
+    "icon": "mdi:volume-off",
+    "friendly_name": "House Quiet Hours"
+   },
+   "lc": 1794496680,
+   "lu": 1794496680
+  },
+  "input_boolean.house_vacation_mode": {
+   "s": "off",
+   "a": {
+    "icon": "mdi:airplane",
+    "friendly_name": "House Vacation Mode"
+   },
+   "lc": 1794240480,
+   "lu": 1794240480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "device-1",
+    "en": "Guest Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_quiet_hours",
+    "pl": "input_boolean",
+    "di": "device-1",
+    "en": "Quiet Hours",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_vacation_mode",
+    "pl": "input_boolean",
+    "di": "device-1",
+    "en": "Vacation Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "input_boolean"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "input_boolean": {
+     "_": {
+      "default": "mdi:check-circle-outline",
+      "state": {
+       "off": "mdi:close-circle-outline"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_boolean.entity_component._.state.off": "Off",
+    "component.input_boolean.entity_component._.state.on": "On",
+    "component.input_boolean.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.true": "Yes"
+   },
+   "entity": {}
+  }
+ }
+}

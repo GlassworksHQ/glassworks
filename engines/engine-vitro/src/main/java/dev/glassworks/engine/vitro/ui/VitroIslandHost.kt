@@ -1,0 +1,243 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.os.SystemClock
+import android.view.View
+import android.view.View.GONE
+import android.view.View.VISIBLE
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.IslandBudget
+import dev.glassworks.engine.vitro.compat.IslandFrontend
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.ViewConfig
+
+/**
+ * Why [view] went to HA's frontend this session after its islands kept failing ([IslandCoordinator.gaveUpViews]), or
+ * null. Any thread: Settings → Labs reads it for each view of the dashboard.
+ */
+internal fun VitroView.gaveUpReason(view: ViewConfig): String? = islands.gaveUpReason(view)
+
+/**
+ * Why [view] goes to HA's frontend for a card an island learned this session needs HA's own elements, or that kept
+ * failing ([IslandCoordinator.learnedReason]), or null. Any thread, as [gaveUpReason]: what it reads are concurrent maps.
+ */
+internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<LovelaceResource> = resourcesList): String? =
+    if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
+
+/**
+ * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), a card in it that an
+ * island found drawing with Home Assistant's own elements this session ([IslandFrontend]), a row auto-entities
+ * matches now that Vitro doesn't draw natively ([WebFallback.matchedRowsReason]), an `iframe` card of a page on
+ * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
+ * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
+ */
+internal fun VitroView.fallbackReason(view: ViewConfig): String? =
+    view.webFallbackReason ?: islands.gaveUpReason(view)
+        ?: (if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
+        ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
+        ?: WebFallback.haIframeReason(view, haOrigin())
+        ?: islands.scriptVerdict(view, resourcesList).let { v -> IslandBudget.reason(v.islands, islandBudget) ?: v.bubble }
+
+/** An island's [card] threw on something its page doesn't have ([IslandCoordinator.cardFailedInIsland]). */
+internal fun VitroView.cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource> = resourcesList) =
+    islands.cardFailedInIsland(card, reason, resources)
+
+/** A native auto-entities [card] matched a row Vitro doesn't draw natively ([IslandCoordinator.matchedNeedFrontend]). */
+internal fun VitroView.matchedNeedFrontend(card: CardConfig, reason: String) = islands.matchedNeedFrontend(card, reason)
+
+/** A view [buildViewTree] lays out as masonry (its last case): not a panel, sections, sidebar or layout-card view. */
+internal fun VitroView.isMasonry(v: ViewConfig): Boolean =
+    !(v.type == "panel" && v.cards.isNotEmpty()) && !(v.type == "sections" && v.sections.isNotEmpty()) &&
+        v.type != "sidebar" && v.layoutCardType == null
+
+/** True when [card], or a card inside it, has the config [raw]. */
+internal fun VitroView.holdsCard(card: CardConfig, raw: String): Boolean =
+    card.raw.toString() == raw || CardRouter.producedCards(card, perEntity = false).any { holdsCard(it.value, raw) }
+
+/**
+ * The views that go to HA's frontend now ([fallbackReason]) leave: built ones go, islands and all (they never show
+ * again), and the view on screen goes through [onWebView]. Without a page ([onWebView] null) nothing changes.
+ */
+internal fun VitroView.leaveForFrontend() {
+    val cfg = dashboard ?: return
+    if (onWebView == null) return
+    for (index in viewCache.keys.toList()) {
+        val view = cfg.views.getOrNull(index) ?: continue
+        if (fallbackReason(view) != null) dropView(index, keepIslands = false)
+    }
+    cfg.views.getOrNull(currentViewIndex)?.let { view ->
+        if (fallbackReason(view) != null) renderView(currentViewIndex, forceRebuild = false, pushHistory = false)
+    }
+}
+
+/** Whether [v] and every view above it up to [root] are VISIBLE. */
+internal fun VitroView.visibleWithin(v: View, root: View): Boolean {
+    var cur: View? = v
+    while (cur != null && cur !== root) {
+        if (cur.visibility != VISIBLE) return false
+        cur = cur.parent as? View
+    }
+    return true
+}
+
+/** The island cards in [root]'s tree: web islands and iframe cards. */
+internal fun VitroView.islandsIn(root: View, into: MutableList<IslandCard> = ArrayList()): MutableList<IslandCard> {
+    if (root is IslandCard) {
+        into += root
+    } else if (root is android.view.ViewGroup) {
+        for (i in 0 until root.childCount) islandsIn(root.getChildAt(i), into)
+    }
+    return into
+}
+
+/** The islands of [root], a tree leaving the view: kept for the rebuild under way ([keepIslands]), or closed. */
+internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
+    for (island in islandsIn(root)) {
+        if (!keepIslands) {
+            island.release()
+            continue
+        }
+        island.handOff()?.let { islands.pool(it) }
+    }
+}
+
+/** Drops built view [index] and its pinned cards. */
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+    // A view still adding its cards adds none once it's dropped.
+    if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
+    viewCache.staleViews -= index
+    // A tree built while the page was out of the window was never attached: what it listens to ends here.
+    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
+    viewCache.overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
+    viewCache.builtScripts.remove(index)
+    viewCache.builtReports.remove(index)
+    clarity?.keepCards(viewCache.keys)
+}
+
+/** Drops every built view and the pinned cards. */
+internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    scheduler.cancelBuild(dropPartial = false)
+    viewCache.staleViews.clear()
+    viewCache.values.forEach { retireIslands(it, keepIslands) }
+    viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
+    val dropped = viewCache.values + viewCache.overlayFrames.values
+    viewCache.clear()
+    clarity?.keepCards(viewCache.keys)
+    viewCache.builtScripts.clear()
+    viewCache.builtReports.clear()
+    contentHost.removeAllViews()
+    clearOverlay()
+    dropped.forEach(::releaseBuildListeners)
+}
+
+/** The island an earlier build of [card] gave up, for its new build to take, or null. */
+internal fun VitroView.adoptIsland(key: String): WebIslandCardView.Island? = islands.adopt(key)
+
+internal fun VitroView.closePooledIslands() = islands.closePooled()
+
+/**
+ * Each island runs only while its view is on screen ([WebIslandCardView.setShown]): the current view's, while the
+ * dashboard shows and the activity is in front. A hidden view's islands keep their page but stop painting.
+ */
+internal fun VitroView.updateIslandsShown() {
+    val onScreen = dashboardShown && activityShown
+    for ((index, root) in viewCache) {
+        val shown = onScreen && index == currentViewIndex && root.visibility == VISIBLE
+        // A card its visibility conditions hide (GONE inside the view) pauses too.
+        islandsIn(root).forEach { it.setShown(shown && visibleWithin(it as View, root)) }
+    }
+    for ((index, frame) in viewCache.overlayFrames) {
+        val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
+        islandsIn(frame).forEach { it.setShown(shown) }
+    }
+}
+
+/**
+ * The cards of a cached view that isn't shown stop rendering live changes, as HA renders only the view on screen,
+ * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Its pinned cards follow it. No view
+ * is shown while HA's frontend has the page ([dashboardShown]) or the activity is behind (the screen off all night,
+ * [activityShown]): every tree's cards wait then. Only a tree whose state changed is walked.
+ */
+internal fun VitroView.updateCardsHidden() {
+    val onScreen = dashboardShown && (activityShown || drawingCurrent)
+    fun follow(root: View) {
+        val hidden = !onScreen || root.visibility != VISIBLE
+        if ((viewCache.cardsHidden[root] ?: false) == hidden) return
+        viewCache.cardsHidden[root] = hidden
+        forEachCard(root) { it.setViewHidden(hidden) }
+    }
+    viewCache.values.forEach(::follow)
+    viewCache.overlayFrames.values.forEach(::follow)
+}
+
+/**
+ * The live cameras of a card just built ([card], with its visibility conditions) start now, while the rest of the
+ * view builds, if the connection knows their capabilities ([PictureCardView.startEarly]). Only those the build
+ * shows, while the dashboard is on screen: a hidden card opens no stream, as in HA.
+ */
+internal fun VitroView.startCamerasEarly(card: View) {
+    if (!dashboardShown || !activityShown || card.visibility != VISIBLE) return
+    forEachCard(card) { c -> if (c is PictureCardView && visibleWithin(c, card)) c.startEarly() }
+}
+
+internal fun VitroView.forEachCard(v: View, action: (CardSurface) -> Unit) {
+    if (v is CardSurface) action(v)
+    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) forEachCard(v.getChildAt(i), action)
+}
+
+/**
+ * The content of island [pages] went away (a crashed or killed content process): they draw nothing again. A dead
+ * page waiting in the pool closes, so no build takes it. A card that holds one closes it, and its view is built
+ * again with its other islands handed over alive: the view on screen now, a hidden view when it's shown.
+ */
+internal fun VitroView.islandPagesGone(pages: Set<Page>) {
+    if (pages.isEmpty()) return
+    // Each card whose page died counts a loss: one that keeps dying is given up for, and goes to HA's frontend.
+    var gaveUp = false
+    val now = SystemClock.elapsedRealtime()
+    // Each dead card once, with the views it was in.
+    val lost = LinkedHashMap<String, Pair<CardConfig, MutableSet<Int>>>()
+    for ((index, root) in viewCache) {
+        val dead = islandsIn(root) + (viewCache.overlayFrames[index]?.let { islandsIn(it) } ?: emptyList())
+        for (card in dead.filter { it.holds(pages) }.map { it.islandConfig }) {
+            lost.getOrPut(card.raw.toString()) { card to HashSet() }.second += index
+        }
+    }
+    for ((card, views) in lost.values) {
+        val reason = islands.countIslandLoss(card, now) ?: continue
+        gaveUp = true
+        for (index in views) dashboard?.views?.getOrNull(index)?.let { islands.gaveUpViews[islands.viewKey(it)] = reason }
+    }
+    islands.closePooledIn(pages)
+    val hit = HashSet<Int>()
+    for ((index, root) in viewCache) {
+        val dead = islandsIn(root).filter { it.holds(pages) }
+        val pinned = viewCache.overlayFrames[index]?.let { islandsIn(it).filter { card -> card.holds(pages) } }.orEmpty()
+        (dead + pinned).forEach { it.release() }
+        if (dead.isNotEmpty() || pinned.isNotEmpty()) hit += index
+    }
+    // A card given up for sends its views to HA's frontend, the one on screen included: nothing reopens for it.
+    if (gaveUp && onWebView != null) {
+        val current = dashboard?.views?.getOrNull(currentViewIndex)
+        val currentLeaves = current != null && fallbackReason(current) != null
+        leaveForFrontend()
+        hit.retainAll(viewCache.keys)
+        if (currentLeaves) hit -= currentViewIndex
+    }
+    for (index in hit) {
+        if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false)
+        // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
+        // over then, and only the dead card opens a new page.
+        else viewCache.staleViews += index
+    }
+}

@@ -1,0 +1,99 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.EntityState
+import org.json.JSONArray
+
+/**
+ * Which More Info dialogs Vitro's sheet ([MoreInfoSheet]) draws, and which go to Home Assistant's frontend instead.
+ *
+ * HA's dialog (frontend 20261125.1, `src/dialogs/more-info/`, for the HA release the panel talks to) is the spec. A domain with a dialog of its own
+ * (`DOMAINS_WITH_MORE_INFO`) or a control in its state row (`input_text`, `text`) that the sheet doesn't draw, or a
+ * feature of one it does draw that the sheet leaves out, opens HA's own dialog: never a generic sheet with the controls
+ * missing. The rest are HA's default dialog (the state row, the history, the Activity section), which the sheet draws:
+ * a number's and an input_number's state row is its slider or box (`state-card-number`); a select's its menu, a
+ * button's its Press, an alert's its toggle and an event's its last event ([MoreInfoStateCard]).
+ */
+internal object MoreInfoRoute {
+    /**
+     * Why [s]'s dialog goes to HA's frontend, or null when the sheet draws it as HA does. [entityId] names it when
+     * there's no state yet (the sheet then waits for one, as HA's dialog does). A domain with a presenter
+     * ([MoreInfoPresenters]) decides for itself ([MoreInfoPresenter.handOff]); for the rest, the sheet draws HA's
+     * default dialog unless HA has a dialog of its own for them.
+     */
+    fun handOff(entityId: String, s: EntityState?, haVersion: String? = null): String? {
+        val domain = entityId.substringBefore('.')
+        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, haVersion) }
+        customUi(s)?.let { return it }
+        return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
+    }
+
+    /** A custom more-info element (`custom_ui_more_info`): HA's frontend, whatever the domain. */
+    fun customUi(s: EntityState?): String? =
+        if (s?.attributes?.containsKey("custom_ui_more_info") == true) "a custom more-info element (custom_ui_more_info)" else null
+
+    /**
+     * What every control view of the sheet's own leaves to HA's frontend: a custom more-info element ([customUi]), and
+     * a group entity's members, which more-info-content lists under its control (`attributes.entity_id`).
+     */
+    fun entityGap(domain: String, s: EntityState?): String? =
+        customUi(s) ?: if (memberCount(s) > 0) "a group's member list in $domain's dialog" else null
+
+    /** A domain HA has a dialog of its own for, which the sheet doesn't draw: HA's frontend, after [customUi]. */
+    fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
+
+    /**
+     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Automation's and humidifier's
+     * are decided by their presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
+     * features.
+     */
+    internal val HA_DIALOGS = setOf(
+        "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
+        "lawn_mower", "person", "remote", "sun", "time", "timer",
+        // HA 2026.12's timer list (more-info-timer_list).
+        "timer_list", "valve", "water_heater", "weather",
+    )
+
+    /** `DOMAINS_HIDE_DEFAULT_MORE_INFO` whose state row is a control the sheet doesn't draw. */
+    internal val HA_ROW_CONTROLS = setOf("input_text", "text")
+
+    private fun memberCount(s: EntityState?): Int = when (val v = s?.attributes?.get("entity_id")) {
+        is List<*> -> v.size
+        is JSONArray -> v.length()
+        else -> 0
+    }
+}
+
+/** HA's `supportsFeature`: [bit] is set in the entity's `supported_features`. */
+internal fun EntityState?.supports(bit: Int): Boolean =
+    ((this?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0) and bit != 0
+
+/** HA's `VacuumEntityFeature` (`src/data/vacuum.ts`). */
+internal object VacuumFeatures {
+    const val PAUSE = 4
+    const val STOP = 8
+    const val RETURN_HOME = 16
+    const val FAN_SPEED = 32
+    const val STATUS = 128
+    const val LOCATE = 512
+    const val CLEAN_SPOT = 1024
+    const val STATE = 4096
+    const val START = 8192
+    const val CLEAN_AREA = 16384
+
+    fun has(s: EntityState?, bit: Int): Boolean = s.supports(bit)
+}
+
+/** HA's `UpdateEntityFeature` (`src/data/update.ts`). */
+internal object UpdateFeatures {
+    const val INSTALL = 1
+    const val SPECIFIC_VERSION = 2
+    const val PROGRESS = 4
+    const val BACKUP = 8
+    const val RELEASE_NOTES = 16
+
+    fun has(s: EntityState?, bit: Int): Boolean = s.supports(bit)
+}

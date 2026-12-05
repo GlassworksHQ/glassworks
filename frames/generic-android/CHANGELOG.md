@@ -31,14 +31,147 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the device
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page, and
   needs Android 10 or newer, so the legacy build doesn't have it.
+- **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
+  *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
+  with the device's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
+  look: a custom card it can't draw shows in a small browser view, and a view it can't draw, such as one with a map,
+  opens as Home Assistant draws it. It's off by default, and while it's off the app shows your dashboard in its browser
+  as it always has. If the app keeps crashing or freezing right after it starts with Vitro on, it turns Vitro off by
+  itself, and Labs and the Manage page say why. In both builds; the legacy build (Android 6 and 7, the Mirror
+  included) has seen the least testing so far.
+- **Vitro plays cameras over WebRTC, as Home Assistant does.** With Vitro on, a camera that Home Assistant streams
+  over WebRTC (through go2rtc, Nest and other integrations) plays that way, with low delay and hardware decoding
+  where the device has it. Cameras without WebRTC, or where it doesn't connect, play HLS or MJPEG as before, and a
+  camera goes back to WebRTC once Home Assistant is back after a restart. Nothing changes in Home Assistant.
+- **Vitro handles touches, confirmations and errors the way Home Assistant does.** With Vitro on, a tap just off a
+  toggle switch still flips it instead of opening More Info, and More Info's bottom sheet closes when you swipe it
+  down. An action that asks for confirmation shows Home Assistant's own dialog in your language, and skips it for users
+  the dashboard exempts. When Home Assistant turns an action down, or the connection is lost, a message says so for
+  10 seconds, and after a network outage the panel reconnects as soon as the network is back.
+- **Vitro dashboards with live cameras scroll more smoothly.** With Vitro on, a live camera that's scrolled out of
+  view stops drawing its video until it's back on screen, so cameras you can't see no longer slow down the rest of the
+  dashboard.
+- **Vitro scrolls long dashboards more smoothly.** With Vitro on, a dashboard with many cards now draws only the
+  cards on screen and near it as you scroll, and a card's value that updates often (a power or temperature sensor)
+  no longer makes the whole dashboard lay out again. Cards look the same as before.
+- **Live cameras on Vitro cost the device less, and HLS cameras start sooner.** With Vitro on, each video frame
+  now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
+  drawn under the video once it plays, so a dashboard with several live cameras leaves the device more room for
+  everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Cards with a double-tap action now work in Vitro.** A card, row, badge or chip with a double-tap action used to
+  fall back to Home Assistant's page. Vitro now draws it natively, and times taps and holds the way Home Assistant
+  does: with a double-tap action set, a single tap waits a quarter of a second for a second one, and a hold runs when
+  you let go after half a second.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
   entity IDs, so automations and dashboards keep working.
+- **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
+  own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
+  what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
+  move it, Open, Stop and Close, the position and tilt switch for a blind that tilts, and your favorite positions.
+  Editing the favorites still opens Home Assistant's dialog.
 - **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
   settings page instead of **Screen**.
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
+- **Vitro draws your dashboard the way your Home Assistant does, including 2026.12.** With Vitro on and Home
+  Assistant 2026.12, covers take 2026.12's blue and its door and gate buttons, a sensor's graph stays flat while the
+  sensor reports nothing, a timer can show the time it finishes, today's forecast shows a high or low of 0°, an
+  update's details show the release's own notices, a media player's details show its Stop button, and buttons and
+  switches follow a theme that sets only its primary color. On an older Home Assistant, Vitro keeps that version's
+  look.
+- **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
+  and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
+  first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start
+  anyway. Once started, they work as before.
+- **Vitro dashboards open faster and stay smoother while values change.** With Vitro on, big dashboards build their
+  cards with less work, history graphs and sensor graphs read their history in the background, and a value that keeps
+  changing, such as a power sensor or a clock with seconds, no longer makes the whole dashboard lay itself out again.
+  Nothing looks different.
+- **Vitro dashboards with many entities cards are ready sooner after they open.** With Vitro on, each plain row of an
+  entities card, a light or switch with its toggle or a sensor with its value, is now built from one view instead of
+  four, so a long dashboard spends less time building its cards once its first screen is up. Rows look, read aloud
+  and respond to taps exactly as before.
+- **The app starts faster.** The app now tells Android which of its code runs at start, so Android prepares that code
+  ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
+
+### Fixed
+- **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
+  auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
+  matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
+  than Home Assistant draws them. A picture entity card with its name and state hidden now has a name for screen
+  readers, its entity, as in Home Assistant.
+- **A new entity no longer redraws the whole Vitro view.** With Vitro on, when Home Assistant adds an entity a view
+  names (one you just created, or one that comes back), the cards take it in place as Home Assistant's do, instead of
+  the whole view being built again from scratch. A Mushroom chip whose entity is missing keeps its spacing in the row,
+  so the chips after it sit where Home Assistant puts them.
+- **Vitro's glance, logbook and warning cards draw as Home Assistant does after an entity comes or goes.** With Vitro
+  on, a glance item too long for its column starts at its left edge with the "…" at the end, as in Home Assistant,
+  instead of sitting off-center. A card whose entity is missing keeps its whole warning icon in a narrow grid cell
+  instead of half of it. A logbook card that opened before Home Assistant had sent the panel its entities now draws
+  its entries again once it has, so an entity Home Assistant doesn't have shows no colored dots, as in Home Assistant.
+- **Vitro's date card and Bubble Card names wrap in a narrow card as Home Assistant's do.** With Vitro on, a date card
+  too narrow for its words keeps each word whole and ends it with "…" ("Thur…", "Nov…"), instead of breaking
+  "Thursday," in two, and its title and date sit a pixel lower, where Home Assistant puts them. A Bubble Card name that
+  wraps ends its second line with "…" right after that line's own words ("Guest…"), not after as many letters of the
+  next word as fit.
+- **Vitro's alert and statistic cards act like Home Assistant's when their entity goes away.** With Vitro on, an
+  alert card whose entity doesn't exist in Home Assistant leaves its spot in the section empty, as Home Assistant
+  does, instead of closing the gap and moving the cards after it. A statistic card in the same situation shows its
+  whole name instead of cutting it short next to an empty icon space.
+- **Vitro's dashboard keeps updating after a graphics hiccup.** With Vitro on, if Android's display system stalled for
+  half a second or more, the screen could freeze on the last picture while the dashboard behind it kept changing,
+  until something like a rotation or a settings change redrew it. Vitro now notices the frozen screen and gets it
+  drawing again within a moment.
+- **Vitro always reconnects after Home Assistant drops the connection.** With Vitro on, a dropped connection, from a
+  Home Assistant restart or a Wi-Fi blip, could now and then leave the dashboard offline for good, until the app
+  restarted. It now reconnects every time.
+- **Vitro follows more of each card's options.** With Vitro on, a card whose `name` is set to nothing (`name: ""`)
+  shows no name, as Home Assistant does, instead of the entity's, and the rest of the card moves up to fill the space.
+  A shortcut card with only a description shows it centered, a tile's toggle shows Home Assistant's own icons (a
+  power button, or a bulb for a light) instead of the entity's, a picture glance card shows only its title, an empty
+  heading and Mushroom's empty card keep their place in a sections view, and a vertical alert card is only as tall as
+  what it shows.
+- **Vitro disables a control while its device is unavailable.** With Vitro on, a tile's on/off switch, its number
+  and option controls, and a to-do list's checkboxes and add field now turn grey and ignore taps while their entity
+  is unavailable, as Home Assistant's do. Before, a tap could still send the command.
+- **Vitro shows "Entity not found" when an entity goes away.** With Vitro on, a card or an entities row whose entity is
+  removed from Home Assistant while the dashboard is open now shows Home Assistant's "Entity not found" warning (or the
+  glance, picture elements and Mushroom cards' own way of saying it), and draws itself again when the entity comes
+  back. Before, it kept showing the entity's last state.
+- **Vitro shows "Entity not found" for an entity that was already missing.** With Vitro on, a card whose entity
+  didn't exist in Home Assistant when the dashboard opened was blank on the panel. It now shows Home Assistant's
+  warning, as it already did when an entity went away later.
+- **Vitro draws Mushroom cards closer to Mushroom.** With Vitro on, a Mushroom card whose entity is unavailable shows
+  Mushroom's orange "?" badge, a card whose entity is missing shows Mushroom's own "Entity not found", and a card
+  without an entity leaves an empty space, as Mushroom does. A template card without an icon no longer shows a house,
+  reads `color` as well as the older `icon_color`, draws weather icons as pictures, and its badge has Mushroom's
+  grey by default. The weather chip and the select, number and climate cards show "Unavailable" as Mushroom does.
+- **Vitro draws more tiles exactly as Home Assistant does.** With Vitro on, a vertical tile in a sections view
+  lines its name and state up with Home Assistant's, button, scene and input button tiles show when they were last
+  pressed or activated ("5 minutes ago") instead of opening the view in Home Assistant's frontend, a tile without an
+  entity shows Home Assistant's error card, and a long press on a tile without a hold action does what a tap does.
+  A triggered alarm's or jammed lock's tile icon pulses, and a timer's icon blinks when it finishes.
+- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
+  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
+  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
+  as a Home Assistant page: on the legacy build the screen said the address wasn't
+  your Home Assistant's.
+- **Back from a Home Assistant page goes back to your dashboard, and Home does too.** With Vitro on, Back from a
+  page Vitro doesn't draw, such as History or Settings, now returns to the last dashboard view you were on, instead
+  of stepping through each Home Assistant page in between, where one could leave the panel on Home Assistant's own
+  Home page. Pressing Home, when the panel is your home app, goes back to your dashboard from any page.
 
 ## [1.0.0] - 2026-12-01
 

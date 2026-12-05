@@ -1,0 +1,224 @@
+{
+ "case": "x-census-mini-graph-card-weekly-bars",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 231
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 214.2,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Watering, last week",
+   "x": 17,
+   "y": 20.39,
+   "w": 146.17,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14",
+   "x": 17,
+   "y": 57.3,
+   "w": 37.23,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "min",
+   "x": 57.73,
+   "y": 70.25,
+   "w": 32.75,
+   "h": 23,
+   "size": 19.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "18",
+   "x": 13.72,
+   "y": 123.08,
+   "w": 11.91,
+   "h": 13,
+   "size": 10.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0",
+   "x": 13.72,
+   "y": 188.8,
+   "w": 5.95,
+   "h": 13,
+   "size": 10.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_watering_minutes": {
+   "s": "14",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "min",
+    "icon": "mdi:sprinkler",
+    "friendly_name": "House Watering Minutes"
+   },
+   "lc": 1794481680,
+   "lu": 1794481680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_watering_minutes",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Watering Minutes",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_watering_minutes"
+    ],
+    "start_time": "2026-11-06T06:00:00.000Z",
+    "end_time": "2026-11-13T06:00:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_watering_minutes",
+      "state": "0",
+      "attributes": {},
+      "last_changed": "2026-11-06T06:00:00+00:00",
+      "last_updated": "2026-11-06T06:00:00+00:00"
+     },
+     {
+      "state": "12",
+      "last_changed": "2026-11-06T10:08:00+00:00"
+     },
+     {
+      "state": "0",
+      "last_changed": "2026-11-06T11:08:00+00:00"
+     },
+     {
+      "state": "15",
+      "last_changed": "2026-11-07T10:08:00+00:00"
+     },
+     {
+      "state": "0",
+      "last_changed": "2026-11-07T11:08:00+00:00"
+     },
+     {
+      "state": "9",
+      "last_changed": "2026-11-09T10:08:00+00:00"
+     },
+     {
+      "state": "0",
+      "last_changed": "2026-11-09T11:08:00+00:00"
+     },
+     {
+      "state": "18",
+      "last_changed": "2026-11-10T10:08:00+00:00"
+     },
+     {
+      "state": "0",
+      "last_changed": "2026-11-10T11:08:00+00:00"
+     },
+     {
+      "state": "14",
+      "last_changed": "2026-11-12T11:08:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

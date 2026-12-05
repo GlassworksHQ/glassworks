@@ -1,0 +1,446 @@
+// The device run's content script (engine-vitro's androidTest asset parity-extension/content.js) runs in GeckoView on
+// the emulator only. This runs its page-world boot in a stub page, to check what it hands HA's page before HA's code
+// runs: node --test tools/vitro-parity/test (touches nothing).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { runInContext, createContext } from 'node:vm';
+
+const SOURCE = readFileSync(fileURLToPath(new URL('../../../engines/engine-vitro/src/androidTest/assets/parity-extension/content.js', import.meta.url)), 'utf8');
+
+/**
+ * A stub of the page's XMLHttpRequest: the fake Home Assistant's answer to `GET /api/vitro-parity/held` is [held] (an
+ * instant, `{}` for none, or 'fail' for no fake at all), and [asked] records each request (its URL and whether it was
+ * synchronous).
+ */
+function heldXhr(held, asked) {
+  return class {
+    open(method, url, async) { this.req = { method, url, sync: async === false }; }
+    send() {
+      asked.push(this.req);
+      if (held === 'fail') throw new Error('no network');
+      this.status = 200;
+      this.responseText = JSON.stringify(typeof held === 'number' ? { now: held } : (held ?? {}));
+    }
+  };
+}
+
+/**
+ * Runs the content script on a stub page and returns what the page-world boot did. [pageFaces] are the faces the page's
+ * own `@font-face` rules put in `document.fonts` (HA's, once its code has run: [haFaces]), and [elements] what the
+ * page's tree holds (`querySelectorAll('*')`). The page's timers don't run by themselves: `timers` holds them.
+ */
+function boot({ control = 'http://127.0.0.1:18444', held = undefined, pathname = '/', pageFaces = [], elements = [] } = {}) {
+  const faces = [];
+  const loads = [];
+  const asked = [];
+  const injected = [];
+  const timers = [];
+  const storage = new Map();
+  const origin = 'http://127.0.0.1:8123';
+  class FontFace {
+    constructor(family, source, descriptors) { Object.assign(this, { family, source, descriptors }); faces.push(this); }
+    load() { loads.push(this); return Promise.resolve(this); }
+  }
+  const window = {};
+  const stored = {};
+  const context = createContext({
+    window, FontFace,
+    // The extension's storage (the run's control server, for the island pages); never rejects here.
+    browser: { storage: { local: {
+      set: (v) => { Object.assign(stored, v); return Promise.resolve(); },
+      get: () => Promise.resolve({ ...stored }),
+    } } }, URLSearchParams, JSON, Date, Promise, String, Object, Array, Map, Set, Math, Number, Reflect, console,
+    XMLHttpRequest: heldXhr(held, asked),
+    location: { hostname: '127.0.0.1', origin, pathname, href: origin + pathname,
+      search: pathname.includes('/__vitro/island/') ? '' : `?gw_dark=1&gw_control=${encodeURIComponent(control)}` },
+    sessionStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
+    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    // The page's timers and requests never run here: the boot only sets them up (a test runs one from `timers`).
+    setInterval: (fn, ms) => { timers.push({ fn, ms, cleared: false }); return timers.length; },
+    clearInterval: (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+    fetch: () => Promise.reject(new Error('no network')), performance: { now: () => 0 },
+    requestAnimationFrame: () => 0,
+    document: {
+      fonts: {
+        add: (f) => faces.includes(f) || faces.push(f),
+        forEach: (fn) => [...pageFaces, ...faces].forEach(fn),
+      },
+      querySelector: () => null, querySelectorAll: () => elements, createElement: () => ({ remove() {} }),
+      head: { appendChild(el) { injected.push(el.textContent); runInContext(el.textContent, context); } },
+    },
+  });
+  window.top = window;
+  context.window = window;
+  runInContext(SOURCE, context);
+  return { faces, loads, origin, context, stored, asked, injected, timers };
+}
+
+/**
+ * HA's six Roboto faces as its `@font-face` rules put them in `document.fonts` (CSS-connected, family quoted as
+ * GeckoView reports it): unloaded until something asks, loaded on [load], which the test can hold back with [gate].
+ */
+function haFaces(gate = Promise.resolve()) {
+  const loads = [];
+  const faces = [100, 300, 400, 500, 700, 900].map((weight) => {
+    const face = {
+      family: '"Roboto"', weight: String(weight), status: 'unloaded',
+      load() { loads.push(face); face.status = 'loading'; face.loaded = gate.then(() => { face.status = 'loaded'; return face; }); return face.loaded; },
+    };
+    return face;
+  });
+  return { faces, loads };
+}
+
+/** An `ha-chart-base` whose ECharts instance counts its `resize()` calls (ECharts renders the whole chart again). */
+function chartBase() {
+  const el = { localName: 'ha-chart-base', resized: 0 };
+  el.chart = { resize() { el.resized++; } };
+  return el;
+}
+
+/** Runs every timer the boot set up at [ms] once, as the page's event loop would. */
+const tick = (timers, ms) => { for (const t of timers) if (t.ms === ms && !t.cleared) t.fn(); };
+
+/** What the stub page's own code gets from [expr], after the boot. */
+const inPage = (context, expr) => runInContext(expr, context);
+
+test('the page gets no Roboto faces of the run\'s own: every Roboto text and canvas takes HA\'s', () => {
+  // Copies of HA's faces added here were the ones HA's charts took, and GeckoView drew every chart's y labels by the
+  // system Roboto's rule under them (runs 46891349949 and 46932897871), where HA's own faces draw them by their own.
+  for (const control of ['http://127.0.0.1:18444', '']) {
+    const { faces } = boot({ control });
+    assert.deepEqual(faces.filter((f) => f.family === 'Roboto'), [], `control ${JSON.stringify(control)}`);
+  }
+});
+
+test("HA's own Roboto faces start loading as soon as HA's page defines them", () => {
+  const page = haFaces(new Promise(() => {}));
+  const pageFaces = [];
+  const { timers } = boot({ pageFaces });
+  // Before HA's code has run there is nothing to load, and the boot keeps looking.
+  tick(timers, 50);
+  assert.equal(page.loads.length, 0);
+  pageFaces.push(...page.faces);
+  tick(timers, 50);
+  assert.deepEqual(page.loads.map((f) => f.weight), ['100', '300', '400', '500', '700', '900']);
+  // Once asked, it asks no more: the timer is done.
+  tick(timers, 50);
+  assert.equal(page.loads.length, 6);
+});
+
+test("a page that never defines HA's Roboto stops looking after 30 s, and one that defines it late is still asked", () => {
+  // The 50 ms timer cleared only once it found a face: a page without HA's (an island page, one that failed to load)
+  // kept it for its whole life.
+  const roboto = (timers) => timers.filter((t) => t.ms === 50);
+  {
+    const { timers } = boot();
+    for (let i = 0; i < 599; i++) tick(timers, 50);
+    assert.equal(roboto(timers)[0].cleared, false, 'still looking at 29.95 s');
+    tick(timers, 50);
+    assert.equal(roboto(timers)[0].cleared, true, 'done at 30 s');
+  }
+  {
+    const page = haFaces(new Promise(() => {}));
+    const pageFaces = [];
+    const { timers } = boot({ pageFaces });
+    for (let i = 0; i < 500; i++) tick(timers, 50);
+    pageFaces.push(...page.faces);
+    tick(timers, 50);
+    assert.equal(page.loads.length, 6, 'faces defined at 25 s are loaded');
+    assert.equal(roboto(timers)[0].cleared, true);
+  }
+});
+
+test("every chart drawn before HA's Roboto was in is drawn again once it is, and not before", async () => {
+  let release;
+  const page = haFaces(new Promise((r) => { release = r; }));
+  const chart = chartBase();
+  const { timers } = boot({ pageFaces: page.faces, elements: [{ localName: 'div' }, chart] });
+  tick(timers, 50);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 0, 'a redraw while the faces load would draw the fallback again');
+  release();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 1);
+});
+
+test('a face that fails to load still lets the charts draw again with what the page has', async () => {
+  const page = haFaces(Promise.reject(new Error('no font')));
+  const chart = chartBase();
+  const { timers } = boot({ pageFaces: page.faces, elements: [chart] });
+  tick(timers, 50);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(chart.resized, 1);
+});
+
+test('Inter still comes from the control server', () => {
+  const { faces } = boot();
+  const inter = faces.find((f) => f.family === 'Inter');
+  assert.ok(inter && inter.source.startsWith('url(http://127.0.0.1:18444/font/inter.ttf)'));
+  assert.equal(inter.descriptors.weight, '100 900');
+});
+
+// The held clock. The fake's instant of home.json (10:08 in its zone) is what the run holds; any made-up one does here.
+const AT = Date.UTC(2026, 10, 12, 15, 8, 20, 250);
+
+test("the page asks the fake for the screen's instant once, synchronously, before anything else it injects", () => {
+  const { asked, injected } = boot({ held: AT });
+  assert.deepEqual(asked, [{ method: 'GET', url: '/api/vitro-parity/held', sync: true }]);
+  // The clock is the first script the page gets: HA's own code, and the boot's, find Date already held.
+  assert.match(injected[0], /vitro-parity\/held/);
+});
+
+// The page's reads of the clock are 1 ms apart (below), the boot's own among them: a read is the instant plus 0 to 999 ms.
+const inInstant = (v) => v >= AT && v <= AT + 999;
+
+test("with an instant the page's wall clock reads it: new Date(), Date.now() and Date()", () => {
+  const { context } = boot({ held: AT });
+  assert.ok(inInstant(inPage(context, 'Date.now()')));
+  assert.ok(inInstant(inPage(context, 'new Date().getTime()')));
+  assert.equal(inPage(context, 'new Date().toISOString()').slice(0, 20), '2026-11-12T15:08:20.');
+  assert.equal(inPage(context, 'new Date(Date()).getTime()'), Math.floor(AT / 1000) * 1000);
+  // HA's timerTimeRemaining: finishes_at minus new Date().getTime(); a timer shows whole seconds, and every draw reads
+  // the same ones.
+  const left = (finishes) => inPage(context, `Math.floor(Math.max((new Date(${JSON.stringify(finishes)}).getTime() - new Date().getTime()) / 1000, 0))`);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 759);
+  assert.equal(left('2026-11-12T15:21:00.000Z'), 759);
+  // A playing media player's position: media_position plus the seconds since media_position_updated_at (HA's
+  // getCurrentProgress), shown in whole seconds, the same on every draw.
+  const pos = () => inPage(context, `Math.floor(92 + (Date.now() - new Date('2026-11-12T15:07:20.250Z').getTime()) / 1000)`);
+  assert.equal(pos(), 152);
+  assert.equal(pos(), 152);
+});
+
+test("the held clock moves with nothing real: not with real time passing, and never out of the instant's second", async () => {
+  // The run's instant is a whole second (device.mjs: the fake's `now` rounded), so 999 ms on is still its second.
+  const SEC = AT - 250;
+  const { context } = boot({ held: SEC });
+  const a = inPage(context, 'Date.now()');
+  await new Promise((r) => setTimeout(r, 30));
+  // 30 ms of real time moved it by one read (1 ms), no more.
+  assert.equal(inPage(context, 'Date.now()'), a + 1);
+  // However often the page reads it, its second and minute stay the instant's: 5000 reads end 999 ms on.
+  assert.equal(inPage(context, 'let t = 0; for (let i = 0; i < 5000; i++) t = Date.now(); t'), SEC + 999);
+  assert.equal(inPage(context, 'new Date().getSeconds() + ":" + new Date().getMinutes()'), new Date(SEC).getSeconds() + ':' + new Date(SEC).getMinutes());
+});
+
+test('no two reads of the held clock are the same millisecond, until it is 999 ms on: a window start read twice differs', () => {
+  const { context } = boot({ held: AT });
+  // HA's history card requests from `now - 6 h`, then its chart's x-axis starts at `now - 6 h` again: the second is
+  // later, as on a live clock, so the step a chart draws at the first lies outside the second's plot.
+  const six = 6 * 3600 * 1000;
+  const request = inPage(context, `Date.now() - ${six}`);
+  const axis = inPage(context, `new Date(new Date().getTime() - ${six}).getTime()`);
+  assert.ok(axis > request, `${axis} > ${request}`);
+  assert.ok(inInstant(request + six) && inInstant(axis + six));
+});
+
+// A playing media player's timer (mini-media-player's trackProgress, HA's media control): every second, on a
+// setInterval, the position media_position plus the seconds since media_position_updated_at.
+const TRACK = `setInterval(() => __positions.push(92 + (Date.now() - ${AT - 60000}) / 1000), 1000)`;
+const tickAll = (timers, fromIndex) => timers.slice(fromIndex).forEach((t) => t.fn());
+
+test("a timer's tick reads the end of the instant's second every time, however often the page reads the clock between", () => {
+  // #1297: on a device screen of two dozen cards HA's page read the clock about ten times a second, so the clock crept
+  // through a capture and mini-media-player's bar at 498 px grew a device pixel every half minute, while Vitro's island
+  // page, which reads it far less, stood still a few ms past the instant.
+  const { context, timers } = boot({ held: AT });
+  const from = timers.length;
+  inPage(context, `globalThis.__positions = []; ${TRACK}; 0`);
+  for (let tick = 0; tick < 4; tick++) {
+    // Between two ticks, the rest of the page reads the clock 300 times (cards, relative times, a chart's window).
+    inPage(context, 'for (let i = 0; i < 300; i++) Date.now(); 0');
+    tickAll(timers, from);
+  }
+  assert.equal(inPage(context, 'JSON.stringify(__positions)'), '[152.999,152.999,152.999,152.999]');
+});
+
+test("a tick counts no read: the clock outside it creeps on from where it was, and a chart's two reads still differ", () => {
+  const { context, timers } = boot({ held: AT });
+  const from = timers.length;
+  inPage(context, `globalThis.__positions = []; ${TRACK}; 0`);
+  const before = inPage(context, 'Date.now()');
+  for (let i = 0; i < 50; i++) tickAll(timers, from);
+  assert.equal(inPage(context, 'Date.now()'), before + 1);
+  // A chart redrawn by its own timer (HA's history graph, every 10 s to 5 min) draws its axis no earlier than the window
+  // it asked for outside one, as on a live clock.
+  const six = 6 * 3600 * 1000;
+  const request = inPage(context, `Date.now() - ${six}`);
+  inPage(context, `globalThis.__axis = null; setInterval(() => { __axis = new Date().getTime() - ${six}; }, 10000); 0`);
+  tickAll(timers, timers.length - 1);
+  assert.ok(inPage(context, '__axis') > request);
+  // A timer handed a string, or nothing to call, is the page's own business.
+  assert.equal(typeof inPage(context, 'setInterval("0", 1000)'), 'number');
+});
+
+test('only the wall clock is held: dates with arguments, parse, UTC, subclasses and performance.now() are the real ones', () => {
+  const { context } = boot({ held: AT });
+  assert.equal(inPage(context, 'new Date(0).getTime()'), 0);
+  assert.equal(inPage(context, 'new Date(2026, 0, 2, 3, 4, 5).getFullYear()'), 2026);
+  assert.equal(inPage(context, 'new Date("2020-01-01T00:00:00Z").getTime()'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'Date.parse("2020-01-01T00:00:00Z")'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'Date.UTC(2020, 0, 1)'), Date.UTC(2020, 0, 1));
+  assert.equal(inPage(context, 'new Date() instanceof Date && new Date(5) instanceof Date'), true);
+  assert.equal(inPage(context, 'Date.name'), 'Date');
+  // A library's own Date subclass keeps its prototype and reads the held instant too.
+  const sub = inPage(context, 'class D extends Date { tag() { return "d"; } }; const d = new D(); d.tag() + d.getTime()');
+  assert.ok(sub.startsWith('d') && inInstant(Number(sub.slice(1))), sub);
+  // The animation clock and the timers aren't touched: performance.now() is the stub page's own.
+  assert.equal(inPage(context, 'performance.now()'), 0);
+  assert.equal(inPage(context, 'typeof setInterval'), 'function');
+});
+
+test('with no instant for the screen, a bad one, or no fake to ask, the clock is the real one', () => {
+  for (const held of [undefined, {}, { now: 0 }, { now: 'x' }, 'fail']) {
+    const { context } = boot({ held });
+    assert.notEqual(inPage(context, 'Date.now()'), AT, JSON.stringify(held));
+    assert.ok(Math.abs(inPage(context, 'Date.now()') - Date.now()) < 5000, JSON.stringify(held));
+  }
+});
+
+test("an island page (Vitro's own server, no query) asks for no instant: Vitro writes it into the page", () => {
+  // A synchronous request through the island server waited behind every card script the screen's island pages had
+  // preloaded from it, and held each page at its first line for seconds (CI's b120: its two wide Mushroom lock islands
+  // drew no icons). The instant is in the page already (WebIslandCardView.heldClockScript, IslandHeldClockTest).
+  const { context, asked, injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
+  assert.deepEqual(asked, []);
+  assert.ok(!injected.some((src) => /vitro-parity\/held/.test(src)));
+  // The page's own Date is left as the page has it.
+  assert.equal(runInContext('Date', context), Date);
+  // And it holds its animations still, as the capture's probe does on HA's page.
+  assert.ok(injected.some((src) => /iterations === Infinity/.test(src)));
+});
+
+test("an island page stills its animations on a timer, never on animation frames", () => {
+  // A frame loop kept every island page painting every frame: on CI's emulator a screen's islands drew seconds after
+  // their pages were done, and two lock icons were captured missing (PR #1419, b120).
+  const { injected } = boot({ held: AT, pathname: '/0123456789abcdef0123456789abcdef/__vitro/island/abc123' });
+  const src = injected.find((s) => /iterations === Infinity/.test(s));
+  const calls = [];
+  const anim = (iterations) => ({
+    effect: { getComputedTiming: () => ({ iterations }) },
+    cancel() { calls.push(['cancel', iterations]); },
+    finish() { calls.push(['finish', iterations]); },
+  });
+  let frames = 0;
+  const timers = [];
+  const page = createContext({
+    document: {
+      getAnimations: () => [anim(Infinity), anim(1)],
+      querySelectorAll: () => [],
+    },
+    requestAnimationFrame: () => { frames++; return 0; },
+    setInterval: (fn, ms) => { timers.push([fn, ms]); return 1; },
+  });
+  runInContext(src, page);
+  assert.deepEqual(calls, [['cancel', Infinity], ['finish', 1]]);
+  assert.equal(frames, 0);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0][1], 100);
+  timers[0][0]();
+  assert.equal(calls.length, 4);
+  assert.equal(frames, 0);
+});
+
+test("HA's page holds no animation loop of its own: the capture's probe stills it", () => {
+  const { injected } = boot({ held: AT });
+  assert.ok(!injected.some((src) => /iterations === Infinity/.test(src)));
+});
+
+/**
+ * HA's `ha-marquee-text` (frontend 20261125.1, src/components/ha-marquee-text.ts) as it steps, over a stub `Element`
+ * whose `attachShadow` the hold may have wrapped: its constructor gives the element its own `_animate`, connecting
+ * attaches its shadow root (Lit's createRenderRoot), and its first update runs `_setupAnimation`. The span overflows
+ * its container by [overflow] px. Animation frames and the pause's timeouts run only when the test says (`frame()`,
+ * `pause()`).
+ */
+const MARQUEE = (overflow) => `
+  const frames = new Map(); const pauses = new Map(); let ids = 0;
+  globalThis.requestAnimationFrame = (fn) => { frames.set(++ids, fn); return ids; };
+  globalThis.cancelAnimationFrame = (id) => frames.delete(id);
+  globalThis.setTimeout = (fn) => { pauses.set(++ids, fn); return ids; };
+  globalThis.clearTimeout = (id) => pauses.delete(id);
+  const run = (m) => { const due = [...m.values()]; m.clear(); due.forEach((fn) => fn()); };
+  globalThis.frame = () => run(frames);
+  globalThis.pause = () => run(pauses);
+  globalThis.pending = () => frames.size + pauses.size;
+  class Marquee extends Element {
+    constructor() {
+      super();
+      this.localName = 'ha-marquee-text'; this.speed = 10; this.pauseDuration = 1500; this.pauseOnHover = true;
+      this._direction = 'left'; this._position = 0; this._maxOffset = 0;
+      this._animate = () => {
+        const t = this.speed * (1 / 60);
+        let e = false;
+        if (this._direction === 'left') { this._position -= t; if (this._position <= -this._maxOffset) { this._position = -this._maxOffset; this._direction = 'right'; e = true; } }
+        else { this._position += t; if (this._position >= 0) { this._position = 0; this._direction = 'left'; e = true; } }
+        this._textSpan.style.transform = 'translateX(' + this._position + 'px)';
+        if (e) this._pauseTimeout = setTimeout(() => { this._pauseTimeout = undefined; this._animationFrame = requestAnimationFrame(this._animate); }, this.pauseDuration);
+        else this._animationFrame = requestAnimationFrame(this._animate);
+      };
+    }
+    connect() {
+      this.attachShadow({ mode: 'open' });
+      this._textSpan = { offsetWidth: 256 + ${overflow}, style: {} }; this._container = { offsetWidth: 256 };
+      this._setupAnimation();
+    }
+    _setupAnimation() {
+      this._position = 0; this._direction = 'left';
+      this._maxOffset = Math.max(0, this._textSpan.offsetWidth - this._container.offsetWidth);
+      this._textSpan.style.transform = 'translateX(0px)';
+      if (this._animationFrame) cancelAnimationFrame(this._animationFrame);
+      if (this._pauseTimeout) { clearTimeout(this._pauseTimeout); this._pauseTimeout = undefined; }
+      this._animate();
+    }
+    _handleMouseLeave() { if (this.pauseOnHover && !this._animationFrame && !this._pauseTimeout) this._animate(); }
+  }
+  globalThis.Marquee = Marquee;`;
+
+/** A page with a stub `Element` (and [hold], the extension's script, run first, as before HA's code) and HA's marquee. */
+function marqueePage(hold, overflow) {
+  const page = createContext({ Math });
+  runInContext('globalThis.Element = class { attachShadow(o) { this.shadowRoot = { mode: o.mode }; return this.shadowRoot; } };', page);
+  if (hold) runInContext(hold, page);
+  runInContext(MARQUEE(overflow), page);
+  return page;
+}
+
+test("without the hold, HA's marquee steps a text that overflows by a px a sixth of a px each frame (the control)", () => {
+  // CI's failing captures: locale-fr-clock's date at 324 px, 2 and 3 such steps left of where the probe read it.
+  const page = marqueePage(null, 1);
+  runInContext('m = new Marquee(); m.connect(); frame(); frame();', page);
+  assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(-0.5px)');
+});
+
+test("HA's marquee stands at its start for good, on HA's page and in an island's: never a step, frame or pause", () => {
+  for (const pathname of ['/', '/0123456789abcdef0123456789abcdef/__vitro/island/abc123']) {
+    const { injected } = boot({ held: AT, pathname });
+    const hold = injected.find((src) => /ha-marquee-text/.test(src));
+    assert.ok(hold, `${pathname}: the hold is injected`);
+    const page = marqueePage(hold, 139);
+    runInContext('m = new Marquee(); m.connect();', page);
+    // HA's setup still measured the overflow and put the text at 0.
+    assert.equal(runInContext('m._maxOffset', page), 139, pathname);
+    assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(0px)', pathname);
+    runInContext('frame(); pause(); frame(); m._handleMouseLeave(); frame(); pause();', page);
+    assert.equal(runInContext('m._position', page), 0, pathname);
+    assert.equal(runInContext('m._textSpan.style.transform', page), 'translateX(0px)', pathname);
+    assert.equal(runInContext('pending()', page), 0, pathname);
+  }
+});
+
+test("the hold leaves every other element's shadow root as it was", () => {
+  const { injected } = boot({ held: AT });
+  const hold = injected.find((src) => /ha-marquee-text/.test(src));
+  assert.ok(hold, 'the hold is injected');
+  const page = marqueePage(hold, 0);
+  runInContext('o = new Element(); o.localName = "ha-card"; root = o.attachShadow({ mode: "open" });', page);
+  assert.equal(runInContext('root === o.shadowRoot && root.mode', page), 'open');
+  assert.equal(runInContext("'_animate' in o", page), false);
+  // A marquee whose frontend has no `_animate` to replace isn't marked held, and the page is told.
+  runInContext('warned = []; console = { warn: (m) => warned.push(m) }; b = new Element(); b.localName = "ha-marquee-text"; b.attachShadow({ mode: "open" });', page);
+  assert.equal(runInContext('b.__gwHeld === true', page), false);
+  assert.equal(runInContext('warned.length', page), 1);
+});

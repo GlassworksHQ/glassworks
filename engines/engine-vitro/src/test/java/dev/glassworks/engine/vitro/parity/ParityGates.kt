@@ -1,0 +1,542 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * The strict gates: what a card must match beyond [ParityDiff]'s share of the whole crop. Pure functions over ARGB
+ * pixel arrays and text runs, so both harnesses use the same ones: the device run (DeviceParityReportTest, GeckoView
+ * and Vitro on one emulator) and the host harness (VitroParityHarnessTest).
+ *
+ * - **Ink share** ([inkShare]): differing pixels over the *ink*, the pixels either side draws on its background. A
+ *   share of the whole crop shrinks with the blank around a card; over the ink it doesn't.
+ * - **Visible text** ([matchTexts]): every text as the reader sees it, exactly: the same characters and the same number
+ *   of lines, and the ellipsis at the same place give or take [CUT_SLACK_CHARS] ([cutWithinSlack]).
+ * - **Weight and width** ([inkProfile]): each text run's ink per column (how heavy its strokes are) and its ink's
+ *   width, Vitro's against the web's.
+ * - **Shape** ([worstSsim]): structural similarity of the luma over small squares that hold ink, the worst one. A
+ *   clipped badge or a wrong icon keeps the mean color of a square ([PixelDiff.region]) but not its shape.
+ */
+object ParityGates {
+    /**
+     * Ink share: the most of the ink that may differ (after the 1 px shift tolerance). Calibrated on the full device run
+     * of 2026-11-29 (6,193 cards at four widths): the edges of the same icon, rasterized by Gecko from HA's SVG and by
+     * Android from its vector path, reach about 15% of a narrow card's ink with nothing else different; a wrong color
+     * that small is the region gate's ([MAX_REGION]), a wrong shape [MIN_SSIM]'s.
+     */
+    const val MAX_INK_SHARE = 0.15
+
+    /**
+     * The worst small region's color distance (ParityDiff's region: a 16 CSS px square's mean color, pixelmatch's YIQ,
+     * 0 to 1, with Vitro's square up to 2 px away). A mean over a square ignores antialiasing but not a color: an icon
+     * blue where HA's is grey.
+     */
+    const val MAX_REGION = 0.10
+
+    /** A text run's weight (ink per column) and width may differ by this much, as a ratio of the web side's. */
+    const val MAX_WEIGHT = 0.06
+    const val MAX_WIDTH = 0.03
+
+    /** A run's width may always differ by this many CSS px: one glyph's rounding on a short run ("On"). */
+    const val MIN_WIDTH_SLACK_CSS = 1.5
+
+    /**
+     * The worst ink square's SSIM may not fall below this. On the 2026-11-29 full device run the squares split in two:
+     * a shape that differs (a missing badge, another icon) scores under 0.2 (910 cards), the same shape antialiased by
+     * two engines 0.6 and up, and only 131 cards fall between 0.2 and 0.5.
+     */
+    const val MIN_SSIM = 0.50
+
+    /** Luma variance under which a square is flat on both sides, and [worstSsim] skips it (a standard deviation of 8 of 255). */
+    const val FLAT_VARIANCE = 64.0
+
+    /** Squares [worstSsim] compares, CSS px, and how far Vitro's may sit (CSS px). */
+    const val SSIM_SQUARE = 16
+    const val SSIM_SHIFT = 2
+
+    private fun r(p: Int) = (p shr 16) and 0xff
+    private fun g(p: Int) = (p shr 8) and 0xff
+    private fun b(p: Int) = p and 0xff
+    fun luma(p: Int): Double = r(p) * 0.299 + g(p) * 0.587 + b(p) * 0.114
+
+    /** pixelmatch's YIQ distance, squared and normalized to 0..1 (ParityDiff.yiq without android.graphics). */
+    fun yiq(a: Int, c: Int): Double {
+        val dr = (r(a) - r(c)).toDouble(); val dg = (g(a) - g(c)).toDouble(); val db = (b(a) - b(c)).toDouble()
+        val y = dr * 0.29889531 + dg * 0.58662247 + db * 0.11448223
+        val i = dr * 0.59597799 - dg * 0.27417610 - db * 0.32180189
+        val q = dr * 0.21147017 - dg * 0.52261711 + db * 0.31114694
+        return (0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215.0
+    }
+
+    /** The background of [px]: its most common color, quantized to 4 bits a channel (then the mean of that bucket). */
+    fun background(px: IntArray): Int {
+        if (px.isEmpty()) return 0
+        val counts = HashMap<Int, IntArray>()
+        for (p in px) {
+            val k = ((r(p) shr 4) shl 8) or ((g(p) shr 4) shl 4) or (b(p) shr 4)
+            val c = counts.getOrPut(k) { IntArray(4) }
+            c[0]++; c[1] += r(p); c[2] += g(p); c[3] += b(p)
+        }
+        val best = counts.values.maxByOrNull { it[0] }!!
+        return (0xff shl 24) or ((best[1] / best[0]) shl 16) or ((best[2] / best[0]) shl 8) or (best[3] / best[0])
+    }
+
+    /** Which pixels of [px] are ink: visibly off its background (pixelmatch's threshold, [ParityDiff.MAX_DELTA]). */
+    fun ink(px: IntArray, bg: Int = background(px)): BooleanArray = BooleanArray(px.size) { yiq(px[it], bg) > ParityDiff.MAX_DELTA }
+
+    /** The ink share's result: [share] = [differ] / [ink], the union of both sides' ink. */
+    data class Ink(val share: Double, val ink: Int, val differ: Int)
+
+    /**
+     * The share of the ink that differs: [differs] (a sample differs, e.g. [PixelDiff.differs]) over the union of
+     * [a]'s and [b]'s ink, all at the same sampling. [masked] samples (true) are left out.
+     */
+    fun inkShare(a: IntArray, b: IntArray, differs: BooleanArray, masked: BooleanArray? = null): Ink {
+        val ia = ink(a); val ib = ink(b)
+        var n = 0; var d = 0
+        for (i in a.indices) {
+            if (masked?.get(i) == true) continue
+            if (!ia[i] && !ib[i]) continue
+            n++
+            if (differs[i]) d++
+        }
+        return Ink(if (n == 0) 0.0 else d.toDouble() / n, n, d)
+    }
+
+    /**
+     * Which samples of a [w] x [h] grid the [boxes] (x, y, w, h in px of the image the grid samples, [sx] x [sy] px per
+     * sample) cover: what [inkShare] leaves out.
+     */
+    fun boxMask(boxes: List<IntArray>, w: Int, h: Int, sx: Double, sy: Double): BooleanArray {
+        val m = BooleanArray(w * h)
+        for (r in boxes) {
+            val x0 = max(0, (r[0] / sx).toInt()); val y0 = max(0, (r[1] / sy).toInt())
+            val x1 = min(w, kotlin.math.ceil((r[0] + r[2]) / sx).toInt()); val y1 = min(h, kotlin.math.ceil((r[1] + r[3]) / sy).toInt())
+            for (y in y0 until y1) for (x in x0 until x1) m[y * w + x] = true
+        }
+        return m
+    }
+
+    /** A text run's ink inside its box: [mass] (Σ contrast, 0..1 per px), its ink [width] and [height] (px). */
+    data class Profile(val mass: Double, val width: Int, val height: Int) {
+        /** Ink per column of the run: how heavy its strokes are, independent of its length. */
+        val weight: Double get() = if (width == 0) 0.0 else mass / width
+    }
+
+    /**
+     * A pixel is ink when its contrast is at least this share of its run's strongest (the run's own peak), and below it
+     * it's antialiasing fringe or a gradient, not a stroke. Relative, so faint text is weighed as plain text is: a
+     * disabled label (`#5e5e5e` on HA's dark card) peaks near 26% contrast, and a fixed 12% cut fell in the middle of
+     * its antialiased edges, where each engine's subpixel placement moved more ink across it than its strokes held. For
+     * HA's plain text (about 77% white on its dark card, 87% black on its light one) 15% of the peak is the 12% the cut
+     * was.
+     */
+    const val INK_CUT = 0.15
+
+    /** A run whose strongest pixel is below this contrast holds no ink at all (a box over the card's background). */
+    const val NO_INK = 0.03
+
+    /**
+     * With the run's text color known, a pixel is its ink only when its difference from the background points the way
+     * the text color's does: at least this cosine between the two, in RGB. A glyph's antialiased edge is a blend of the
+     * background and the text color, so it lies on the line between them; an image under the text (a picture-elements
+     * label over its picture: a blue sky behind a light grey "74%") or the blend of the image's edge into the background
+     * points elsewhere.
+     */
+    const val INK_DIRECTION = 0.85
+
+    /**
+     * ... and when its contrast is at most this many times the text color's own: a pixel past it is something drawn
+     * under or around the text, not a blend of the text into its background.
+     */
+    const val INK_OVER = 1.5
+
+    /**
+     * The ink of the run in [box] (x, y, w, h px) of [px] ([w] wide): contrast against the box's own background
+     * (its most common color) as a share of the run's peak, summed over the pixels past [INK_CUT], and the extent of
+     * the columns and rows that hold ink. The mass is in shares of the peak, so a run's weight is its strokes' coverage
+     * and not its color: a lighter grey weighs what the same strokes in white weigh, and a wrong color is the region
+     * gate's ([MAX_REGION]).
+     *
+     * With the run's [color] (ARGB; its alpha isn't used, since a translucent color or a faded view blends along the
+     * same line), only the pixels between the background and that color count ([INK_DIRECTION], [INK_OVER]), and the
+     * peak is at most the color's own contrast, so whatever else the box holds (an image under the text) is neither
+     * ink nor the peak the ink is measured against.
+     */
+    fun inkProfile(px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null): Profile? {
+        val x0 = max(0, box[0]); val y0 = max(0, box[1])
+        val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
+        if (x1 <= x0 || y1 <= y0) return null
+        val sub = IntArray((x1 - x0) * (y1 - y0))
+        var k = 0
+        for (y in y0 until y1) for (x in x0 until x1) sub[k++] = px[y * w + x]
+        val bgColor = background(sub)
+        val bg = luma(bgColor)
+        val contrast = DoubleArray(sub.size) { abs(luma(sub[it]) - bg) / 255.0 }
+        val peak = if (color != null) {
+            val tc = abs(luma(color) - bg) / 255.0
+            if (tc < NO_INK) return Profile(0.0, 0, 0)
+            val dr = (r(color) - r(bgColor)).toDouble(); val dg = (g(color) - g(bgColor)).toDouble(); val db = (b(color) - b(bgColor)).toDouble()
+            val dn = sqrt(dr * dr + dg * dg + db * db)
+            for (i in sub.indices) {
+                val p = sub[i]
+                val vr = (r(p) - r(bgColor)).toDouble(); val vg = (g(p) - g(bgColor)).toDouble(); val vb = (b(p) - b(bgColor)).toDouble()
+                val vn = sqrt(vr * vr + vg * vg + vb * vb)
+                if (vn == 0.0 || (vr * dr + vg * dg + vb * db) / (vn * dn) < INK_DIRECTION || contrast[i] > tc * INK_OVER) contrast[i] = 0.0
+            }
+            min(tc, contrast.maxOrNull() ?: 0.0)
+        } else {
+            contrast.maxOrNull() ?: 0.0
+        }
+        if (peak < NO_INK) return Profile(0.0, 0, 0)
+        var mass = 0.0
+        var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
+        k = 0
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val c = min(1.0, contrast[k++] / peak)
+            if (c < INK_CUT) continue
+            mass += c
+            minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+        }
+        if (maxX < 0) return Profile(0.0, 0, 0)
+        return Profile(mass, maxX - minX + 1, maxY - minY + 1)
+    }
+
+    /**
+     * One text as a side shows it (a dump's run): [visible] with its ellipsis, [lines], [box] (x, y, w, h px), and its
+     * text [color] (ARGB) when the dump gives one ([inkProfile]). [weighBox] is where its weight and width are read when
+     * that isn't [box]: Vitro's one-line run on a line well under its glyphs (a clock's digits) is weighed in its line
+     * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
+     * (VitroDump, RunBox).
+     */
+    data class Run(val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int, val color: Int? = null, val weighBox: IntArray? = null)
+
+    /**
+     * A web run against Vitro's: [vitro] null when no Vitro run shows those words; [problems] in words. On a Vitro run
+     * with text the web doesn't show (its [web] is the run itself, its problem starts with [EXTRA]), [extra] is where
+     * that text is: character ranges of its shown text (whitespace collapsed and trimmed), for [matchedBoxes].
+     */
+    data class TextPair(val web: Run, val vitro: Run?, val problems: List<String>, val extra: List<IntRange> = emptyList())
+
+    private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
+
+    /**
+     * Pairs every web run with the Vitro run that shows it. Exact first (the same visible string), for every web run
+     * before any other kind, so a short label inside a longer one ("Light" before "Hall Light") can't take the Vitro run
+     * the longer one shows whole. Then a Vitro run that shows it inside a longer string (Vitro draws "Desk Lamp · 35 min"
+     * in one view where HA has two nodes), or that shows, ellipsis and all, a line of several web runs one ellipsis cuts
+     * ([cutLines]), then one whose full text is the same but shows other characters (cut elsewhere, by another
+     * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
+     * visible text differs, the ellipsis is elsewhere by more than [cutWithinSlack] allows, the line count differs, or
+     * Vitro shows nothing like it.
+     * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
+     * there is present, with nothing more to compare.
+     */
+    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
+        // What of each Vitro run no web run has claimed yet: a web run takes its own occurrence, so one Vitro run never
+        // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't. A claimed
+        // character becomes a space, so what's left keeps the run's own offsets (for [TextPair.extra]).
+        val shown = vitro.map { norm(it.visible) }
+        val left = shown.toMutableList()
+        fun take(k: Int, range: IntRange) { left[k] = left[k].replaceRange(range, " ".repeat(range.last - range.first + 1)) }
+        fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
+        // A web run no Vitro run shows exactly: inside a longer run, described, the same text shown otherwise, or none.
+        fun partOrNone(wr: Run): TextPair {
+            val wv = norm(wr.visible)
+            // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
+            val symbol = wv.none { it.isLetterOrDigit() }
+            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
+            val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
+            if (inside != null) {
+                take(inside, pattern.find(left[inside])!!.range)
+                return TextPair(wr, vitro[inside], emptyList())
+            }
+            val d = described.firstOrNull { norm(it).contains(wv) }
+            if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+            val wt = norm(wr.text)
+            // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
+            // Two cuts of one text share their start. A cut against a whole text needs four characters of it to be
+            // the same text; two cuts need one, since a narrow box keeps one or two either side ("In…" and "I…" of
+            // "Inside" in a 150 px glance card), and the runs both show the same text whole were paired first.
+            fun stem(s: String) = norm(s).removeSuffix("…").trimEnd()
+            val cut = wv.endsWith('…')
+            // A Vitro stem must also be a start of the web's own full text ("Ink…" isn't "Inside"), and of the
+            // candidates the one sharing the longest start wins ("Kitch…" takes "Kit…" over "K…").
+            val a = stem(wv)
+            val sameText = vitro.indices.firstOrNull { k -> left[k].isNotBlank() && (norm(vitro[k].text) == wt || (wt.isNotEmpty() && norm(vitro[k].text).contains(wt))) }
+                ?: vitro.indices.filter { k ->
+                    val b = stem(vitro[k].visible)
+                    val vitroCut = vitro[k].visible.trimEnd().endsWith('…')
+                    val least = if (cut && vitroCut) 1 else 4
+                    left[k].isNotBlank() && (cut || vitroCut) && minOf(a.length, b.length) >= least && (a.startsWith(b) || b.startsWith(a)) &&
+                        (wt.isEmpty() || wt.startsWith(b))
+                }.maxByOrNull { k -> minOf(a.length, stem(vitro[k].visible).length) }
+            if (sameText != null) {
+                val v = vitro[sameText]
+                takeAll(sameText)
+                val why = when {
+                    wv.contains('…') || v.visible.contains('…') ->
+                        if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    else -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                }
+                return TextPair(wr, v, listOfNotNull(why))
+            }
+            return TextPair(wr, null, listOf("not in Vitro: “${wv.take(60)}”"))
+        }
+        val out = arrayOfNulls<TextPair>(web.size)
+        for ((i, wr) in web.withIndex()) {
+            val wv = norm(wr.visible)
+            val exact = vitro.indices.firstOrNull { left[it] == wv && shown[it] == wv } ?: continue
+            takeAll(exact)
+            val v = vitro[exact]
+            val p = if (v.lines != wr.lines) listOf("“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro") else emptyList()
+            out[i] = TextPair(wr, v, p)
+        }
+        cutLines(web, vitro, shown, left, out)
+        for ((i, wr) in web.withIndex()) {
+            if (out[i] != null) continue
+            out[i] = partOrNone(wr)
+        }
+        val pairs = out.filterNotNull().toMutableList()
+        // Text Vitro shows that no web run accounts for (a word or a number; separators and lone symbols aside).
+        for ((k, rest) in left.withIndex()) {
+            val extra = rest.replace(Regex("\\s+"), " ").trim()
+            if (extra.count { it.isLetterOrDigit() } < 2) continue
+            val ranges = Regex("\\S+").findAll(rest).map { it.range }.toList()
+            pairs += TextPair(vitro[k], vitro[k], listOf(EXTRA + "“${extra.take(60)}”"), ranges)
+        }
+        return pairs
+    }
+
+    /**
+     * How many characters two cuts of one text may keep apart and still pass ([cutWithinSlack]). Vitro cuts a one-line
+     * text with Android's own ellipsis (float advances, a whole-px box, a "…" measured at its own size), where GeckoView
+     * cuts at app units, so the two may keep a character or two apart at the same box: "Livin…" against "Living…".
+     * Copying Gecko's cut point exactly cost a measure at 32 times the font size on the main thread for every cut label
+     * (agreed 2026-12-03). Three characters off is a box or a font that differs, and stays a problem.
+     */
+    const val CUT_SLACK_CHARS = 2
+
+    /**
+     * How many characters a text one side shows whole may run past what the other side keeps before its "…", and still
+     * pass ([cutWithinSlack]): the text barely fits the one box and barely doesn't fit the other.
+     */
+    const val BARELY_FITS_CHARS = 1
+
+    /**
+     * Whether [web] and [vitro] (one text, matched by its full text or its kept start, at least one of them cut) differ
+     * only where they cut, within the slack Android's own ellipsis is allowed:
+     *
+     * Only for one line each: a cut on a wrapped text's last line is GeckoWrap's, still Gecko's exact point.
+     *
+     * - both cut, the shorter kept stem a start of the longer, at most [CUT_SLACK_CHARS] apart;
+     * - one cut and the other whole, the whole one showing all of its text (and all of the web's, when the web is the
+     *   cut side), starting with the cut one's stem and barely fitting: at most [BARELY_FITS_CHARS] longer than that
+     *   stem, or its box at most one average glyph (the cut side's box over its shown characters) wider than the cut
+     *   side's box. A side that lost its ellipsis (clipped bare, or only its first line shown) isn't whole.
+     *
+     * Anything else stays a problem: a cut three or more characters off, a whole text that runs well past where the
+     * other side cuts it (spilling out of its box instead of being cut), another line count, other characters.
+     */
+    internal fun cutWithinSlack(web: Run, vitro: Run): Boolean {
+        if (web.lines != 1 || vitro.lines != 1) return false
+        val wv = norm(web.visible)
+        val vv = norm(vitro.visible)
+        val webCut = wv.endsWith('…')
+        val vitroCut = vv.endsWith('…')
+        fun stem(s: String) = s.removeSuffix("…").trimEnd()
+        if (webCut && vitroCut) {
+            val a = stem(wv)
+            val b = stem(vv)
+            val (short, long) = if (a.length <= b.length) a to b else b to a
+            return long.startsWith(short) && long.length - short.length <= CUT_SLACK_CHARS
+        }
+        if (webCut == vitroCut) return false
+        val (cutRun, wholeRun) = if (webCut) web to vitro else vitro to web
+        val cut = if (webCut) wv else vv
+        val whole = if (webCut) vv else wv
+        // An ellipsis inside the text (not where it ends) is no cut this slack is for.
+        if (whole.contains('…') || cut.dropLast(1).contains('…')) return false
+        val kept = stem(cut)
+        if (!whole.startsWith(kept)) return false
+        // Whole means all of it: the side's own full text, and the web's when the web is the one cut.
+        if (whole != norm(wholeRun.text)) return false
+        if (webCut && whole != norm(web.text)) return false
+        if (whole.length - kept.length <= BARELY_FITS_CHARS) return true
+        val cb = cutRun.box ?: return false
+        val wb = wholeRun.box ?: return false
+        val glyph = cb[2].toDouble() / cut.length
+        return wb[2] - cb[2] <= glyph
+    }
+
+    /**
+     * One line HA writes in several nodes and Vitro in one view, cut by one ellipsis: HA's alert card writes its state,
+     * an `ha-relative-time` and its area in one `white-space: nowrap; text-overflow: ellipsis` span (frontend 20261125.1,
+     * `hui-alert-card.ts` lines 171–178; `ha-tile-info.ts` lines 130–138), and in a narrow card GeckoView cuts that line
+     * once, at its end, across the nodes: "Open", "·" and "5 min.…", where Vitro's one view shows "Open · 5 min.…". No
+     * part is found alone, since a part is looked for only inside a run with no ellipsis (a cut run's text is gone past
+     * the cut). So the web runs that aren't paired yet, one after another on one line, are put back together, with a
+     * space where the web's boxes leave one between them, and they pair with an unclaimed one-line Vitro run that shows
+     * exactly that line: the same characters, with the ellipsis in the same place. Anything else is left to the other
+     * checks, which report it as before.
+     */
+    private fun cutLines(web: List<Run>, vitro: List<Run>, shown: List<String>, left: MutableList<String>, out: Array<TextPair?>) {
+        fun sameLine(a: IntArray?, b: IntArray?): Boolean {
+            if (a == null || b == null) return true
+            return abs((a[1] + a[3] / 2.0) - (b[1] + b[3] / 2.0)) <= minOf(a[3], b[3]) / 2.0 && b[0] >= a[0]
+        }
+        // The gap between two runs' boxes, as a share of the line's height: a space (a quarter of an em, the line's
+        // height being 1.2 em or more) leaves a gap; two nodes with nothing between them, none past rounding.
+        fun gap(a: IntArray?, b: IntArray?): String {
+            if (a == null || b == null) return " "
+            return if (b[0] - (a[0] + a[2]) >= 0.15 * minOf(a[3], b[3])) " " else ""
+        }
+        for (k in vitro.indices) {
+            val target = shown[k]
+            if (left[k] != target || vitro[k].lines != 1 || !target.endsWith('…')) continue
+            var i = 0
+            while (i < web.size) {
+                if (out[i] != null || web[i].lines != 1) { i++; continue }
+                var line = norm(web[i].visible)
+                var j = i
+                while (line.length < target.length && target.startsWith(line) && j + 1 < web.size && out[j + 1] == null &&
+                    web[j + 1].lines == 1 && sameLine(web[j].box, web[j + 1].box)) {
+                    j++
+                    line += gap(web[j - 1].box, web[j].box) + norm(web[j].visible)
+                }
+                if (j > i && line == target) {
+                    for (n in i..j) out[n] = TextPair(web[n], vitro[k], emptyList())
+                    left[k] = " ".repeat(left[k].length)
+                    break
+                }
+                i++
+            }
+        }
+    }
+
+    /**
+     * The parts of [run]'s box (x, y, w, h px) that show text the web shows too, for the ink and shape gates' text mask:
+     * the box less [extra] ([TextPair.extra], the characters only Vitro shows), which stays in those gates. On one line
+     * each part is the box's slice by character share (an estimate: glyphs differ in width), widened by half a
+     * character on each side so the shared glyphs' edges stay masked. A run on more lines keeps its whole box (where its
+     * lines break isn't in the dump); a run whose every word is extra has no part.
+     */
+    fun matchedBoxes(run: Run, extra: List<IntRange>): List<IntArray> {
+        val box = run.box ?: return emptyList()
+        val shown = norm(run.visible)
+        if (extra.isEmpty()) return listOf(box)
+        val isExtra = BooleanArray(shown.length).also { e -> for (r in extra) for (c in r) if (c in e.indices) e[c] = true }
+        // The matched characters: each stretch with no extra character in it, whitespace at its ends dropped.
+        val parts = ArrayList<IntRange>()
+        var c = 0
+        while (c < shown.length) {
+            if (isExtra[c] || shown[c].isWhitespace()) { c++; continue }
+            var e = c
+            while (e + 1 < shown.length && !isExtra[e + 1]) e++
+            val next = e + 1
+            while (shown[e].isWhitespace()) e--
+            parts += c..e
+            c = next
+        }
+        if (parts.isEmpty()) return emptyList()
+        if (run.lines > 1) return listOf(box)
+        val per = box[2].toDouble() / shown.length
+        return parts.map { r ->
+            val x0 = max(0.0, (r.first - 0.5) * per).toInt(); val x1 = min(box[2].toDouble(), (r.last + 1.5) * per).roundToInt()
+            intArrayOf(box[0] + x0, box[1], x1 - x0, box[3])
+        }
+    }
+
+    /** The start of the problem [matchTexts] gives a Vitro run (its [TextPair.web] is the run itself) with text the web doesn't show. */
+    const val EXTRA = "extra in Vitro: "
+
+    /** Box-filters [px] ([w] x [h]) to [sw] x [sh] luma samples. */
+    private fun lumaGrid(px: IntArray, w: Int, h: Int, sw: Int, sh: Int): DoubleArray {
+        val out = DoubleArray(sw * sh)
+        val sx = w.toDouble() / sw; val sy = h.toDouble() / sh
+        for (y in 0 until sh) for (x in 0 until sw) {
+            val x0 = (x * sx).toInt(); val x1 = max(x0 + 1, min(w, ((x + 1) * sx).roundToInt()))
+            val y0 = (y * sy).toInt(); val y1 = max(y0 + 1, min(h, ((y + 1) * sy).roundToInt()))
+            var s = 0.0; var n = 0
+            for (yy in y0 until y1) for (xx in x0 until x1) { s += luma(px[yy * w + xx]); n++ }
+            out[y * sw + x] = s / n
+        }
+        return out
+    }
+
+    /** The worst square: its SSIM and where it is (x, y, side, in the crop's px). */
+    data class Shape(val ssim: Double, val at: IntArray?)
+
+    /**
+     * The lowest SSIM over [SSIM_SQUARE] CSS px squares of [a] and [b] (same size, [w] x [h] px, [density] px per CSS
+     * px) that hold ink on either side, with Vitro's square allowed [SSIM_SHIFT] CSS px away. Compared at two samples
+     * per CSS px: fine enough for a stroke, coarse enough that subpixel antialiasing doesn't count.
+     */
+    fun worstSsim(a: IntArray, b: IntArray, w: Int, h: Int, density: Float, exclude: List<IntArray> = emptyList()): Shape {
+        val scale = 2
+        val sw = max(1, (w / density * scale).roundToInt()); val sh = max(1, (h / density * scale).roundToInt())
+        val la = lumaGrid(a, w, h, sw, sh); val lb = lumaGrid(b, w, h, sw, sh)
+        val side = SSIM_SQUARE * scale
+        val shift = SSIM_SHIFT * scale
+        if (sw < side || sh < side) return Shape(1.0, null)
+        val ia = ink(a); val ib = ink(b)
+        fun hasInk(x: Int, y: Int): Boolean {
+            // In the crop's px.
+            val px0 = (x * w / sw); val py0 = (y * h / sh); val px1 = min(w, (x + side) * w / sw); val py1 = min(h, (y + side) * h / sh)
+            // A square over a text run is the text gates' (exact text, weight, width): its glyphs' subpixel placement
+            // isn't a shape difference.
+            if (exclude.any { r -> px0 < r[0] + r[2] && r[0] < px1 && py0 < r[1] + r[3] && r[1] < py1 }) return false
+            var n = 0
+            for (yy in py0 until py1) for (xx in px0 until px1) if (ia[yy * w + xx] || ib[yy * w + xx]) { n++; if (n > 8) return true }
+            return false
+        }
+        val c1 = (0.01 * 255) * (0.01 * 255); val c2 = (0.03 * 255) * (0.03 * 255)
+        fun ssim(x: Int, y: Int, bx: Int, by: Int): Double {
+            var ma = 0.0; var mb = 0.0
+            val n = side * side
+            for (j in 0 until side) for (i in 0 until side) { ma += la[(y + j) * sw + x + i]; mb += lb[(by + j) * sw + bx + i] }
+            ma /= n; mb /= n
+            var va = 0.0; var vb = 0.0; var cov = 0.0
+            for (j in 0 until side) for (i in 0 until side) {
+                val da = la[(y + j) * sw + x + i] - ma; val db = lb[(by + j) * sw + bx + i] - mb
+                va += da * da; vb += db * db; cov += da * db
+            }
+            va /= n; vb /= n; cov /= n
+            // A near-flat square (a faint outline at 5% white) has no shape to compare: its SSIM is noise.
+            if (va < FLAT_VARIANCE && vb < FLAT_VARIANCE) return 1.0
+            return ((2 * ma * mb + c1) * (2 * cov + c2)) / ((ma * ma + mb * mb + c1) * (va + vb + c2))
+        }
+        var worst = 1.0
+        var at: IntArray? = null
+        val step = 4 * scale
+        var y = 0
+        while (y <= sh - side) {
+            var x = 0
+            while (x <= sw - side) {
+                if (hasInk(x, y)) {
+                    var best = -1.0
+                    for (dy in -shift..shift step scale) for (dx in -shift..shift step scale) {
+                        val bx = x + dx; val by = y + dy
+                        if (bx < 0 || by < 0 || bx > sw - side || by > sh - side) continue
+                        best = max(best, ssim(x, y, bx, by))
+                        if (best > 0.99) break
+                    }
+                    if (best < worst) { worst = best; at = intArrayOf(x * w / sw, y * h / sh, side * w / sw) }
+                }
+                x += step
+            }
+            y += step
+        }
+        return Shape(worst, at)
+    }
+
+    /** sqrt for callers that want ParityDiff's 0..1 region scale from [yiq]. */
+    fun distance(a: Int, b: Int): Double = sqrt(yiq(a, b))
+}

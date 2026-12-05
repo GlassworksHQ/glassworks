@@ -20,7 +20,12 @@ Home Assistant shows on the update card.
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
   and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](../../docs/airplay.md).
-
+- **Vitro, an experimental native dashboard renderer, in Labs.** Turn on *Vitro renderer* under *Settings → Labs*, on
+  the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn with the panel's own
+  views instead of a browser, as in the S1 and generic Android apps. Vitro draws a card natively only when it can match
+  Home Assistant's look: a custom card it can't draw shows in a small browser view, and a view it can't draw opens as
+  Home Assistant draws it. It's off by default, and if the app keeps crashing right after it starts with Vitro on, it
+  turns Vitro off by itself.
 
 ## [0.2.0] - 2026-12-03
 

@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /**
  * The settings sections the app has itself, before and after the panes': Home Assistant & dashboard, Screen, Sound, Appearance, Log,
- * Security and About (#63). Network has nothing yet. Durations are picked, the
+ * Security, Labs and About (#63). Network has nothing yet. Durations are picked, the
  * presence range is a slider: nothing on the Screen page is typed (#63 round 2). Values are read when the menu opens; each change
  * applies on its own. The ones Gecko reads at start (the dashboard's address, zoom, secure hosts) ask
  * for a restart, as their adb extras always did.
@@ -49,6 +49,8 @@ class CoreSettings(
     private val volume: MasterVolume? = null,
     /** The Lovelace dashboards known for the panel's Home Assistant, for the Dashboard picker. */
     private val dashboards: () -> List<Dashboard> = { emptyList() },
+    /** How Vitro draws the dashboard now, for Labs ([dev.glassworks.engine.Engine.drawing]); null while Vitro is off. */
+    private val drawing: () -> dev.glassworks.engine.Drawing? = { null },
     /** The frame's Device section ([dev.glassworks.frame.Frame.deviceSection]); [deviceSettings] appends to it. */
     private val device: SettingsSection? = null,
     /** Title for the Device section when [device] is null and only [deviceSettings] is shown. */
@@ -142,6 +144,12 @@ class CoreSettings(
             if (prefs.lanSetupArmed) closeSetup() else null,
             live.factoryReset?.let(::factoryReset),
         )),
+        // Experimental features, off until someone turns them on, the same on the panel and on the Manage page.
+        SettingsPlace.LABS to SettingsSection(LABS, LABS_TITLE, listOfNotNull(
+            SettingsItem.Note { LABS_NOTE },
+            vitroTurnedOff(),
+            vitro(),
+        ) + VitroDrawingRows.items(drawing)),
         SettingsPlace.ABOUT to SettingsSection("about", "About", listOf(
             SettingsItem.Info(title = { "$product $version" }, detail = { "" }),
             licences,
@@ -315,6 +323,23 @@ class CoreSettings(
         run = reset,
     )
 
+    /**
+     * Vitro, the native dashboard renderer: off by default. The app picks its engine once, when it starts (KioskApp,
+     * GenericApp), so the change waits for a restart, as `--ez vitro` always did.
+     */
+    private fun vitro() = SettingsItem.Switch(VITRO_TITLE, VITRO_DETAIL, { prefs.vitroEnabled }, restartsApp = true) { v, done ->
+        prefs.vitroEnabled = v
+        done(null)
+    }
+
+    /**
+     * Why Vitro is off when the app turned it off itself (VitroSentinel: it crashed the app just after it started,
+     * twice in a row), on the panel and on the Manage page alike. Gone once Vitro is turned on again.
+     */
+    private fun vitroTurnedOff(): SettingsItem? = prefs.vitroTurnedOff?.let {
+        SettingsItem.Info(title = { VITRO_OFF_TITLE }, detail = { VITRO_OFF_DETAIL }, fixable = { true })
+    }
+
     /** Where the dashboard loads from when its address is automatic. */
     private fun found(): String = prefs.haBase?.let { b ->
         "${b.substringAfter("://").substringBefore("/").substringBefore(":")} · found automatically"
@@ -480,6 +505,19 @@ class CoreSettings(
             "Remove the lock in Android's settings, or keep the screen always on."
         const val LOCK_ALWAYS_ON = "This panel has a screen lock. If Home Assistant turns the screen off, someone will " +
             "need to unlock it. Remove the lock in Android's settings."
+        /** The Labs page's id: a System page on both surfaces, before About. */
+        const val LABS = "labs"
+        const val LABS_TITLE = "Labs"
+        const val LABS_NOTE = "Experimental features that are still in the works. They may not handle every dashboard " +
+            "yet, and they can change between updates."
+        const val VITRO_TITLE = "Vitro renderer"
+        const val VITRO_DETAIL = "Draws your dashboard with the panel's own views instead of a browser. Cards it can't " +
+            "draw yet show in a small browser view."
+        const val VITRO_OFF_TITLE = "Vitro was turned off"
+        const val VITRO_OFF_DETAIL = "The app stopped twice right after starting while Vitro drew the dashboard, so " +
+            "the panel went back to the browser. Turn Vitro on to try it again."
+        /** What the panel says once, at the first start after VitroSentinel turned Vitro off. */
+        const val VITRO_OFF_NOTICE = "Vitro was turned off because the app kept stopping. Settings → Labs has the details."
         const val LICENCES_TITLE = "Open source licenses"
         const val LICENCES_DETAIL = "Third-party software included with Glassworks"
 

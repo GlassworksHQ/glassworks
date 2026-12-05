@@ -25,6 +25,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import grade as G  # noqa: E402
 import notes as N  # noqa: E402
+import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
 SCHEMA = "glassworks.perf/4"
@@ -345,10 +346,22 @@ def camera_run(line, tier):
     # graders hold the fluid total bar against stalls + that (grade.camera_level).
     left_out = [max(0.0, window - s["span_ms"]) for s in played if s.get("span_ms") is not None and window]
     whole = len(played) == len(streams) and len(streams) >= (line.get("expected") or 0)
+    path = line.get("path") or "hls"
+    # Vitro (VitroClarity): the kind each camera showed at the window's end (web_rtc, hls or mjpeg; null: nothing). The
+    # web harness's lines don't say: its streams are the view's path's by definition. A camera fell back when another
+    # kind was what it showed while the view's path wasn't: the kind showing at the window's end, or, for a camera that
+    # never played on its path, any other kind that showed a picture (an MJPEG fallback that stopped before the end).
+    # Not the hidden player HA's side-by-side start runs beside it (HLS until WebRTC has video): once the path played,
+    # that one was replaced, not fallen back to. One entry per camera (`fallbacks`, beside `transports`).
+    shown_on = [s.get("transport") for s in streams] if any("transport" in s for s in streams) else None
+    fallbacks = [camera_fallback(s, path) for s in streams] if shown_on is not None else None
+    fell_back = sorted({k for k in fallbacks or [] if k})
     return {
         # The path the frontend played the graded streams on: web_rtc since protocol 6, hls before
         # (protocol 5's lines don't say; HLS was the only path then).
-        "path": line.get("path") or "hls",
+        "path": path,
+        **({"transports": shown_on, "fallbacks": fallbacks} if shown_on is not None else {}),
+        **({"fell_back": fell_back} if fell_back else {}),
         "first_frame_ms": max(s["first_frame_ms"] for s in played) if whole and played else None,
         "shown_pct": min(s["shown_pct"] for s in played) if whole and played else None,
         # A stream whose stalls or gaps are n/a (above) makes the run's n/a too, not 0, and its camera
@@ -361,12 +374,26 @@ def camera_run(line, tier):
         "streams": len(streams), "expected": line.get("expected"), "window_ms": line.get("window_ms"),
         "detail": [{k: s.get(k) for k in ("w", "h", "first_frame_ms", "shown_pct", "max_gap_ms", "stall_total_ms", "stall_presented",
                                             "frames", "decoded", "dropped", "waiting", "source", "webrtc", "others",
-                                            "gaps_source", "callback_gaps", "span_ms", "stalls_at")}
+                                            "gaps_source", "callback_gaps", "span_ms", "stalls_at",
+                                            "transport", "errors", "freezes")}
                    for s in streams],
         # Detail, not graded: the streams' HLS fetches in the window (stats.js hlsFetches), and the
         # decoders the view got (reference_run adds `media`, from logcat).
         "fetches": line.get("fetches"),
     }
+
+
+def camera_fallback(stream, path):
+    """The kind a Vitro camera fell back to (camera_run's `fallbacks`), or None: the kind it showed at the window's end
+    when that isn't its view's path; else, when it never played on its path, the other kind that showed a picture."""
+    showing = stream.get("transport")
+    if showing and showing != path:
+        return showing
+    if stream.get("first_frame_ms") is None:
+        other = sorted(o["path"] for o in stream.get("others") or []
+                       if o.get("path") and o["path"] != path and o.get("first_frame_ms") is not None)
+        return " and ".join(other) or None
+    return None
 
 
 def camera_fallback_runs(c):
@@ -1042,7 +1069,10 @@ def task_phrase(task, s_):
         gone = sum(1 for r in runs if r.get("lost"))
         ff = [r["first_frame_ms"] for r in runs if r.get("first_frame_ms") is not None]
         if not ff:
-            return f"the page was lost in {gone} of {len(runs)} run(s)" if gone == len(runs) else "a camera never showed a frame"
+            if gone == len(runs):
+                return f"the page was lost in {gone} of {len(runs)} run(s)"
+            fb = fell_back_words(runs)
+            return f"a camera fell back to {fb} on Vitro (it never played over {path_word(runs)})" if fb else "a camera never showed a frame"
         shown = statistics.median(r["shown_pct"] for r in runs if r.get("shown_pct") is not None)
         failed = len(runs) - len(ff) - gone
         na = sum(1 for r in runs if r.get("stalls_reported") is False)
@@ -1630,6 +1660,17 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     unmeasured = []
     settled = grade["missing"] if "missing_settled_by" in grade else ()
     reasons += coverage_reasons(ref, attempted, touch, settled, unmeasured)
+    if device.get("engine") == "vitro" and ref:
+        # A Vitro build whose cameras don't report to Clarity (before ClarityCameras) logs no camera line: it played a
+        # camera over MJPEG only, and the reference views' cameras are WebRTC, so the task is missing, under the rules for
+        # any missing measurement (docs/perf.md, "Vitro"). Said here, as a reason when it could change the letter, and as
+        # unmeasured when it can't. A build whose cameras report is measured as the web engine is: nothing to say here.
+        cams = [t for t in G.CAMERA_PAGES if f"{t}.camera" in grade["missing"]
+                and not any("path" in r for r in (ref["tiers"].get(t) or {}).get("camera_runs") or [])]
+        if cams:
+            why = (f"{', '.join(cams)}: cameras not measured on Vitro (this build's cameras don't report to Clarity: it "
+                   "plays them over MJPEG, and the reference views' cameras are WebRTC)")
+            (unmeasured if all(f"{t}.camera" in settled for t in cams) else reasons).append(why)
     if unmeasured:
         # Why a measurement is missing that can't change the letter: kept, and said, but not a reason for provisional.
         grade["unmeasured"] = unmeasured
@@ -1660,6 +1701,14 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     if net and net["limited"]:
         # The test rig's network, not the frame's (#649): a real Home Assistant sits on a wired or quiet link.
         reasons.append(net["limited"])
+    comp = device.get("compile") or {}
+    if comp.get("compiled") is False:
+        # Clarity grades the app as users' updates leave it, compiled (run.sh compiles it first). One that wasn't (the
+        # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
+        # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
+        d = comp["dexopt"][0] if comp.get("dexopt") else {}
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
+                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
@@ -1712,6 +1761,10 @@ def build(run_dir, apks=(), budgets=None):
     s = synthetic_summary(syn) if syn else None
     med = lambda x: x and x["median"]  # noqa: E731
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
+    # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
+    split = S.open_split(raw_refs)
+    if split:
+        detail["open_split"] = split
 
     r = real_use_summary(cold, idles, package) if (cold or idles) else None
     real_use = None
@@ -1738,6 +1791,7 @@ def build(run_dir, apks=(), budgets=None):
         "ram": reference_ram(ref_idles, raw_refs, package, budgets, device.get("mem_total_kb")),
         "fake_ha": fake_log,
         "webrtc_transport": transport,
+        **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -1817,17 +1871,31 @@ def webrtc_transport(run_dir, ref):
 def test_network(run_dir, ref, transport):
     """The test computer's own network (#649), from netcheck.py's netcheck.json: its pings to its gateway and to
     the panel, its link, and which graded traffic crossed it: the live updates when adb reaches the panel over the
-    network (the fake's stream goes through `adb reverse`), the cameras when their video went over the LAN.
+    network (the fake's stream goes through `adb reverse`) or the fake itself went over the LAN (ha_over_lan, run.sh
+    --ha-transport lan), the cameras when their video went over the LAN.
     `limited` (a reason for "provisional") when its own link wasn't quiet and carried some. None without the file
-    (runs before #649) or without the reference part."""
+    (runs before #649) or without the reference part; but with the fake over the LAN (ha_transport.json) and no file
+    (netcheck.py failed), `measured` false and `limited`: the fake's traffic crossed a network nothing checked."""
     path = os.path.join(run_dir, "netcheck.json")
-    if not ref or not os.path.exists(path):
+    if not ref:
         return None
+    if not os.path.exists(path):
+        if (ha_transport(run_dir) or {}).get("transport") != "lan":
+            return None
+        cams = any((t or {}).get("camera_runs") for t in (ref.get("tiers") or {}).values())
+        carried = ["live updates"] + (["camera video"] if cams and (transport or {}).get("transport") in ("lan-udp", "lan-turn") else [])
+        return {"gateway": None, "panel": None, "link": None, "adb_over_network": None, "quiet": None, "tail_ms": None,
+                "ha_over_lan": True, "measured": False, "carried": carried,
+                "limited": f"the test computer's network: the network check didn't run (netcheck.py failed), and it "
+                           f"carried the {' and the '.join(carried)} (the fake Home Assistant over the LAN); measure again "
+                           "with the check"}
     with open(path) as f:
         n = json.load(f)
     out = {k: n.get(k) for k in ("gateway", "panel", "link", "adb_over_network", "quiet", "tail_ms")}
+    if n.get("ha_over_lan"):
+        out["ha_over_lan"] = True          # run.sh --ha-transport lan: the fake's traffic went over the network
     cams = any((t or {}).get("camera_runs") for t in (ref.get("tiers") or {}).values())
-    out["carried"] = (["live updates"] if n.get("adb_over_network") else []) + (
+    out["carried"] = (["live updates"] if n.get("adb_over_network") or n.get("ha_over_lan") else []) + (
         ["camera video"] if cams and (transport or {}).get("transport") in ("lan-udp", "lan-turn") else [])
     g = n.get("gateway") or {}
     out["limited"] = (f"the test computer's network: its own link to its gateway reached p95 {g.get('p95_ms')} ms, "
@@ -1837,11 +1905,39 @@ def test_network(run_dir, ref, transport):
     return out
 
 
+def ha_transport(run_dir):
+    """How the panel reached the fake Home Assistant: run.sh's ha_transport.json (transport: adb or lan; chosen_by: flag
+    or auto; reason), written with --ha-transport lan or auto. None without it: through adb reverse, as before."""
+    path = os.path.join(run_dir, "ha_transport.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        t = json.load(f)
+    return {k: t.get(k) for k in ("transport", "chosen_by", "reason")}
+
+
+def ha_transport_line(rep):
+    """report.md, beside the camera video's path: the fake Home Assistant over the LAN, said where it was."""
+    t = rep.get("ha_transport")
+    if not t or t.get("transport") != "lan":
+        return []
+    how = "with --ha-transport auto" if t.get("chosen_by") == "auto" else "with --ha-transport lan"
+    n = rep.get("test_network")
+    check = ("the network check below counts them." if n and n.get("measured", True)
+             else "the network check didn't run, so the grade is provisional.")
+    return [f"**Home Assistant over the LAN:** the fake Home Assistant reached the panel over this computer's network, "
+            f"not through adb reverse ({how}: {t.get('reason')}). Its pages and live updates crossed that network, as a "
+            f"real Home Assistant's do; {check}"]
+
+
 def network_line(rep):
     """report.md, beside the camera video's path: the test computer's own network (#649)."""
     n = rep.get("test_network")
     if not n:
         return []
+    if n.get("measured") is False:
+        return [f"The test computer's network wasn't checked (netcheck.py failed), though it carried the "
+                f"{' and the '.join(n['carried'])}. **Limited by the test:** {n['limited']}."]
     fmt = lambda s: f"p95 {s['p95_ms']} ms, max {s['max_ms']} ms" if s else "no answer"  # noqa: E731
     line = (f"The test computer's network ({n['link'] or 'link unknown'}): to its gateway {fmt(n['gateway'])}; "
             f"to the panel {fmt(n['panel'])}. It carried "
@@ -1909,8 +2005,74 @@ def device_line(dev, app):
     parts = [" ".join(x for x in (dev.get("manufacturer"), dev.get("model")) if x),
              dev.get("android") and f"Android {dev['android']} (API {dev.get('api')})", dev.get("abi"),
              cpu.get("cores") and f"{cpu['cores']} cores", dev.get("mem_total_kb") and f"{round(dev['mem_total_kb'] / 1024)} MB RAM",
-             app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}"]
+             app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}",
+             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Labs)"]
     return ", ".join(p for p in parts if p) + "."
+
+
+# The camera kinds in report.md's words (the page lines' path names, and Vitro's MJPEG).
+KIND_WORDS = {"web_rtc": "WebRTC", "hls": "HLS", "mjpeg": "MJPEG"}
+
+
+def fell_back_words(runs):
+    """What the cameras of these runs fell back to on Vitro (camera_run `fell_back`), in words ("MJPEG"), or ""."""
+    return " and ".join(KIND_WORDS.get(k, k) for k in sorted({k for r in runs for k in r.get("fell_back") or []}))
+
+
+def path_word(runs):
+    """The path the runs' cameras are graded on, in words."""
+    paths = sorted({r.get("path") for r in runs if r.get("path")})
+    return " and ".join(KIND_WORDS.get(p, p) for p in paths) or "its path"
+
+
+def stored_fallbacks(r):
+    """A Vitro camera run's `fallbacks`, one per camera. A run stored before the field (a report.json regrade.py reads
+    again) gets them from its `detail` by the same rule (camera_fallback reads `transport`, `first_frame_ms` and `others`,
+    which detail keeps), so it reads as it did."""
+    if r.get("fallbacks") is not None:
+        return r["fallbacks"]
+    detail = r.get("detail") or []
+    return [camera_fallback(detail[i], r.get("path")) if i < len(detail) else None for i in range(len(r["transports"]))]
+
+
+def per_camera(counts, totals):
+    """How many cameras of each run, in words: "3 of 4 cameras in each of 3 runs", or run by run when they differ
+    ("3 of 4, 4 of 4 and 3 of 4 cameras in runs 1 to 3")."""
+    n = len(counts)
+    noun = "camera" if max(totals) == 1 else "cameras"
+    if len(set(zip(counts, totals))) == 1:
+        return f"{counts[0]} of {totals[0]} {noun} in {'each of ' if n > 1 else ''}{n} run{'s' if n > 1 else ''}"
+    parts = [f"{c} of {t}" for c, t in zip(counts, totals)]
+    return f"{', '.join(parts[:-1])} and {parts[-1]} {noun} in runs 1 to {n}"
+
+
+def camera_transports(ref):
+    """report.md (Vitro): what each camera page's cameras played over, camera by camera, and plainly when they fell back
+    to another kind (an MJPEG fallback): a camera graded on WebRTC that showed something else instead fails the task, as
+    on the web engine a camera that doesn't play over WebRTC does. Web runs don't say (their streams are the path's):
+    nothing."""
+    out = []
+    for t, s_ in ref["tiers"].items():
+        runs = [r for r in s_.get("camera_runs") or [] if r.get("transports") is not None]
+        if not runs:
+            continue
+        path = path_word(runs)
+        totals = [len(r["transports"]) for r in runs]
+        fbs = [stored_fallbacks(r) for r in runs]
+        on = [sum(1 for x in r["transports"] if x == r.get("path")) for r in runs]
+        fell = [sum(1 for k in f if k) for f in fbs]
+        blank = [sum(1 for x, k in zip(r["transports"], f) if x is None and not k) for r, f in zip(runs, fbs)]
+        errors = sorted({e for r, f in zip(runs, fbs) for s, k in zip(r.get("detail") or [], f) if k
+                         for e in s.get("errors") or []})
+        line = f"{t} cameras on Vitro: over {path}, {per_camera(on, totals)}"
+        if any(fell):
+            kinds = " and ".join(KIND_WORDS.get(k, k) for k in sorted({k for f in fbs for k in f if k}))
+            line += (f"; **fell back to {kinds}, {per_camera(fell, totals)}**, graded on {path} as on the web engine"
+                     + (f" ({'; '.join(errors[:3])})" if errors else ""))
+        if any(blank):
+            line += f"; showing nothing at the window's end, {per_camera(blank, totals)}"
+        out.append(line + ".")
+    return out
 
 
 def camera_detail(ref):
@@ -2139,7 +2301,12 @@ def markdown(rep):
     dev = rep["frame"]["device"]
     app = rep["frame"]["app"]
     na = g.get("not_applicable") or {}
+    warning = (dev.get("compile") or {}).get("warning")
+    compiled = S.compile_line(dev.get("compile"))
     out = [f"# {G.NAME} report: {rep['frame']['name']}", "", device_line(dev, app), "",
+           # Which compile state was graded, and an app ART didn't compile (measured slower than it is) said loudly.
+           *([compiled, ""] if compiled else []),
+           *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
@@ -2222,7 +2389,9 @@ def markdown(rep):
             # Not a reason for "provisional": no graded view's stream was late (#205).
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
+        out += ha_transport_line(rep)
         out += transport_line(rep)
+        out += camera_transports(ref)
         out += network_line(rep)
         out += camera_detail(ref)
         out += dialog_detail(ref)
@@ -2265,6 +2434,7 @@ def markdown(rep):
                         f"{fmt_n(x['latency_p95_ms'], ' ms')} ({x['updates_level'] or 'n/a'}), opens in {fmt_n(x['load_ms'], ' ms')}"
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
+    out += S.split_markdown(rep["detail"].get("open_split"))
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:
@@ -2422,6 +2592,9 @@ def main():
     with open(os.path.join(out, "report.md"), "w") as f:
         f.write(md)
     print(md)
+    warning = (rep["frame"]["device"].get("compile") or {}).get("warning")
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
 
 
 def label_app_version(rep, label):

@@ -1,0 +1,73 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import dev.glassworks.engine.vitro.cards.FullCalendarLocale
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** FullCalendar's words in HA's calendar card: its locales, picked by HA's language as FullCalendar 7.1.5 picks them. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class FullCalendarLocaleTest {
+    private val english = FullCalendarLocale.Words("All-day", "No events to display")
+
+    @Test
+    fun germanAndFrenchAreTranslated() {
+        assertEquals(FullCalendarLocale.Words("Ganztägig", "Keine Ereignisse anzuzeigen"), FullCalendarLocale.of("de"))
+        // French's "Toute la\njournée" is two lines in the week grid; the list's time cell runs it on one.
+        assertEquals(FullCalendarLocale.Words("Toute la journée", "Aucun évènement à afficher"), FullCalendarLocale.of("fr"))
+    }
+
+    @Test
+    fun chineseAndArmenianStayEnglishAsInHa() {
+        // FullCalendar has "zh-cn", "zh-tw" and "hy-am"; HA's codes match none of them.
+        for (language in listOf("zh-Hans", "zh-Hant", "hy")) {
+            assertNull(language, FullCalendarLocale.code(language))
+            assertEquals(language, english, FullCalendarLocale.of(language))
+        }
+    }
+
+    @Test
+    fun aLanguageFindsItsLongestLowercasePrefix() {
+        assertEquals("pt-br", FullCalendarLocale.code("pt-BR"))
+        assertEquals("Dia inteiro", FullCalendarLocale.of("pt-BR").allDay)
+        assertEquals("es", FullCalendarLocale.code("es-419"))
+        // HA's Serbian is Cyrillic, but FullCalendar's "sr" is its Latin one, and "sr-Latn" falls back to it too.
+        assertEquals("sr", FullCalendarLocale.code("sr"))
+        assertEquals("sr", FullCalendarLocale.code("sr-Latn"))
+        // en-GB has a locale that sets neither word, so both are English.
+        assertEquals("en-gb", FullCalendarLocale.code("en-GB"))
+        assertEquals(english, FullCalendarLocale.of("en-GB"))
+    }
+
+    @Test
+    fun aLocaleWithoutOneWordGetsEnglishForIt() {
+        assertEquals(FullCalendarLocale.Words("پۈتۈن كۈن", "No events to display"), FullCalendarLocale.of("ug"))
+    }
+
+    @Test
+    fun theWordsComeFromThePinnedFrontend() {
+        // The parity harness's own release (frontend_pin.py's DEFAULT), the HA release Vitro follows.
+        val pin = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/frontend_pin.py").readText()
+        val release = Regex("^DEFAULT = \"([^\"]+)\"", RegexOption.MULTILINE).find(pin)!!.groupValues[1]
+        val frontend = Regex("\"" + Regex.escape(release) + "\": \\(\"([^\"]+)\"").find(pin)!!.groupValues[1]
+        assertEquals("run node tools/vitro-parity/fullcalendar-locales.mjs after moving the pin", frontend, FullCalendarLocale.frontend)
+    }
+
+    @Test
+    fun everyHaLanguageThatFullCalendarDoesNotMatchIsKnown() {
+        val text = javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/locale/languages.json")!!.use { it.readBytes().toString(Charsets.UTF_8) }
+        val languages = JSONObject(text).getJSONArray("languages").let { a -> (0 until a.length()).map { a.getString(it) } }
+        val english = languages.filter { FullCalendarLocale.code(it) == null }.toSet()
+        assertEquals(setOf("fy", "ga", "gsw", "hy", "ml", "no", "ta", "te", "ur", "zh-Hans", "zh-Hant"), english)
+    }
+}

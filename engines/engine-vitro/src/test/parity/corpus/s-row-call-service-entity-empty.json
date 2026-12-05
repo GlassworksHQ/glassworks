@@ -1,0 +1,29 @@
+{
+ "title": "row:call-service: entity = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "entity",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "call-service",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "entity": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

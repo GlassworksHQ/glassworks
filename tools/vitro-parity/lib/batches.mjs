@@ -1,0 +1,473 @@
+// How the device parity run (device.mjs) packs corpus cases into screens: many cards per screenshot, each card in a
+// section of its own, so one app start and one settle draws a whole batch.
+//
+// Touches: nothing (pure functions over parsed corpus cases and their references).
+//
+// The device run is the visual judge, and it isn't tied to any panel: every screen is one canvas ([CANVAS]: one
+// density, as tall as an API 29 emulator draws reliably), and every card is drawn at each of [WIDTHS]. A Sections
+// view does the sizing, as HA's frontend and Vitro both lay it out: a theme pins its six columns to [GRID]
+// (`--ha-view-sections-column-min-width` = max-width), and each width is a section of its own `column_span`, 1 to 4.
+// Its card fills the section (`grid_options.columns: full`), so the card is that wide on both sides. Six columns and
+// four-column sections are as far as Vitro lays out (its compat rule hands a view of more to HA's frontend), so the
+// widths are a series of one column's step, and the canvas is narrow and tall.
+//
+// The rules that keep a batch's cards from changing each other:
+//   - One card per section: a case's four sections, three cases' at a time, fill whole rows of the six columns
+//     ([sectionOrder]), and a section never stretches to its neighbours (HA's grid aligns sections to the top). A case
+//     of another theme, color scheme, profile or user goes to another batch.
+//   - One fixture per batch: the cases' fixtures merged. A case joins a batch only when everything it shares with the
+//     batch is identical (an entity in the same state, a device with the same name); otherwise the next batch.
+//   - A screen holds at most [MAX_ISLANDS] island pages: Vitro draws each in its own GeckoView page, and hands a view
+//     with more than its budget to HA's frontend. And at most [MAX_ISLAND_AREA] of them, by their size: the emulator
+//     composites every island's surface in software, so a screen of twelve tall charts never finished drawing where
+//     twelve small Mushroom cards drew in seconds.
+//   - A transition (`t-*`) shares a screen with transitions only, and an entity its change touches with no other case
+//     on it: the screen draws every case's states before, then the fake pushes the changes of them all at once
+//     ([batch.transition]), and each card is captured after its own. A static case would see the change too.
+//   - A whole view (`view_config`) and a More Info case (`more_info`) are never packed: a view is its own screen, drawn
+//     as written at the canvas's width, and a More Info case's screen draws its card at every width, then opens the
+//     entity's More Info over it on both sides (HA's `ha-more-info-dialog`, Vitro's sheet), and compares the dialog
+//     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
+//     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
+//     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+
+/**
+ * The screen every batch is drawn on, in CSS px at [density] (`wm size`, `wm density`). The width holds [GRID]'s six
+ * columns, their gaps and the view's padding (1068 px, and some slack); the height is the batch budget: 8100 px, as
+ * tall as the emulator's GPU emulation draws a window (a 12000 px one came out black, a 6000 px one drew).
+ */
+export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
+
+/** The Sections grid every card screen uses: six 150 px columns 24 px apart, so a section of span n is 174n − 24 px wide. */
+export const GRID = { column: 150, gap: 24, columns: 6 };
+
+/**
+ * The card widths, CSS px, a section of span 1 to 4 each. Each sits in a different layout band of the cards that change
+ * with their width, at least 20 px from every breakpoint in HA's frontend (2026.12) and the pinned community cards,
+ * and each is wider than its section's own grid needs (a span-n section has 12n columns with 8 px gaps between):
+ *   - 150: a half-width tile in HA's narrowest sections column (156). Under the 300 px where entity rows (fan, number,
+ *     input_number) drop their state and the media control card goes narrow, under the energy period selector's 275,
+ *     the weather forecast's 180 ("very very narrow") and the thermostat dial's 190 (its small size).
+ *   - 324: a full card in HA's narrowest sections column (320): rows show their state, the weather is "narrow"
+ *     (300–375), the media control card is under its 350.
+ *   - 498: a full card in HA's default 500 px column, the width most cards have: every card's wide layout (past the
+ *     weather's 375 and the energy selector's 425).
+ *   - 672: a card two columns wide (a `column_span: 2` section); the calendar card's 870 px desktop toolbar stays out
+ *     of reach, as on every panel but a desktop.
+ */
+export const WIDTHS = [
+  { css: 150, span: 1 },
+  { css: 324, span: 2 },
+  { css: 498, span: 3 },
+  { css: 672, span: 4 },
+];
+
+/**
+ * The widths an island card is drawn at: the narrow layout and the width most cards have. An island draws the card with
+ * the card's own code in a web page, so how its layout follows its width is the card's, not Vitro's: two widths judge
+ * the island (its fonts, HA's variables, its size), and the run skips the other two for a quarter of its screens.
+ */
+export const ISLAND_WIDTHS = WIDTHS.filter((w) => w.css === 150 || w.css === 498);
+
+/** Whether Vitro draws [c] in islands: an island card, or a native card holding one. */
+export const inIslands = (c) => c.route === 'island' || !!c.islands;
+
+/** The widths [c] is drawn at: [ISLAND_WIDTHS] for a case in islands, else all of [WIDTHS]. */
+export const widthsOf = (c) => (inIslands(c) ? ISLAND_WIDTHS : WIDTHS);
+
+/** The share of a screen's six columns [c]'s sections take: its rows, for the height a screen needs. */
+export const rowsOf = (c) => widthsOf(c).reduce((n, w) => n + w.span, 0) / GRID.columns;
+
+/** The width label of a card's key in reports (`w320/tile-light`), or `view` for a whole view drawn on the canvas. */
+export const widthKey = (w) => (w == null ? 'view' : `w${typeof w === 'number' ? w : w.css}`);
+
+/** The key of a More Info case's one comparison in reports (`dialog/more-info-light`): the dialog, at no card width. */
+export const DIALOG_KEY = 'dialog';
+
+/** The theme that pins the Sections grid to [GRID], as theme variables (HA's theme format: no leading `--`). */
+export const GRID_VARS = {
+  'ha-view-sections-column-min-width': `${GRID.column}px`,
+  'ha-view-sections-column-max-width': `${GRID.column}px`,
+  'ha-view-sections-column-gap': `${GRID.gap}px`,
+};
+export const GRID_THEME = 'Device parity grid';
+
+/** The grid theme over [theme] (a case's own named theme, or none): its name and its variables. */
+export function gridTheme(theme, themes = {}) {
+  if (!theme) return { name: GRID_THEME, vars: { ...GRID_VARS } };
+  return { name: `${theme} · ${GRID_THEME}`, vars: { ...(themes[theme] || {}), ...GRID_VARS } };
+}
+
+/** HA's themes (`frontend/get_themes`' `themes`) with the grid theme over each of them added. */
+export function withGridThemes(themes = {}) {
+  const out = { ...themes, [GRID_THEME]: gridTheme(null).vars };
+  for (const name of Object.keys(themes)) out[gridTheme(name, themes).name] = gridTheme(name, themes).vars;
+  return out;
+}
+
+/**
+ * [card] sized to fill a section of [span] columns: `grid_options.columns: full`, the rest of its grid options kept. A
+ * card that sets its own column count keeps the same share of the section (a 3-column tile is a quarter of it).
+ */
+export function sizedCard(card, span) {
+  const g = card.grid_options || {};
+  const c = g.columns;
+  const columns = typeof c === 'number' && c < 12 ? c * span : 'full';
+  const scaled = {};
+  for (const k of ['min_columns', 'max_columns']) if (typeof g[k] === 'number') scaled[k] = Math.min(g[k] * span, 12 * span);
+  return { ...card, grid_options: { ...g, ...scaled, columns } };
+}
+
+/** Fixture keys that hold one value per entity id (merged key by key). */
+const BY_ID = ['states', 'history', 'todo', 'forecast', 'calendar', 'release_notes'];
+/** Registry lists, merged by their id field. */
+const LISTS = { entities: 'ei', devices: 'id', areas: 'area_id', floors: 'floor_id', users: 'id', persons: 'id' };
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Why [c] isn't drawn on the device (yet), or null when it is. */
+export function skipReason(c) {
+  if (c.route === 'frontend') return "HA's frontend draws it with Vitro on too: nothing to compare";
+  if (c.compare === 'route') return 'compared by route only';
+  return null;
+}
+
+/**
+ * The language a screen's user profile sets (its `language` user data), as fakehome.user_data answers it: the batch
+ * fixture's `user_data`, else the home's; null for a user with no profile or no language in it. The device run hands
+ * it to GeckoView's page as the `selectedLanguage` HA itself stores after it applies a profile's language
+ * (parity-extension/content.js): on Gecko, HA's number formats come from an Intl polyfill that only knows the
+ * languages it has loaded, and a page that starts in English formats a German profile's first numbers in English, for
+ * good (docs/research/vitro-device-parity.md, "The German numbers").
+ */
+export function profileLanguage(fixture, home) {
+  for (const src of [fixture?.user_data, home?.user_data]) {
+    if (src && typeof src === 'object' && Object.prototype.hasOwnProperty.call(src, 'language')) {
+      const lang = src.language?.language;
+      return typeof lang === 'string' && lang ? lang : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether the device run holds both sides' clocks still at the fake's instant for [c]: every case, unless it says
+ * `"freeze_clock": false`. HA's page and Vitro's island pages get a `Date` that reads the instant from before their first
+ * script, and Vitro's own cards read it from VitroClock (device.mjs, DeviceParityRun; Vitro writes it into its island
+ * pages). Anything that shows the time then prints the same text on every draw: a clock's digits and seconds, a timer's time left, "5 minutes ago", a graph's time
+ * axis and a playing media player's position (`media_position` plus the time since `media_position_updated_at`). Held
+ * for clock and timer cases only, the media control cards and the home views kept moving between screenshots on both
+ * sides; held for all, nothing that had held still before moved, and those did too (docs/research/vitro-device-parity.md,
+ * "One held clock"). A case that says `false` gets a screen of its own kind, on the emulator's clock.
+ */
+export function holdsClock(c) {
+  return c.freeze_clock !== false;
+}
+
+/**
+ * A case's own stylesheets (`resources`: `type: css` files under the corpus's fixtures/ folder, lib/fixtures.mjs), as
+ * the fake HA lists them in `lovelace/resources` for its screen; [] for none.
+ */
+export function caseResources(c) {
+  return (c.resources || []).map((r) => ({ type: r.type, url: r.url }));
+}
+
+/** What must be equal for two cases to share a screen. */
+export function batchKey(c) {
+  if (c.view_config) return `view:${c.id}`;
+  // A More Info case's dialog opens over its whole screen: a screen of its own.
+  if (c.more_info) return `more-info:${c.id}`;
+  const fx = c.fixture || {};
+  return JSON.stringify({
+    dark: c.dark !== false, theme: c.theme || null,
+    user_data: fx.user_data ?? null, admin: fx.admin ?? null,
+    // A stylesheet reaches every card on its page (a font it declares, a rule it sets): only cases with the same ones
+    // share a screen.
+    ...(c.resources?.length ? { resources: caseResources(c) } : {}),
+    // A transition's screen pushes a change after its first draw: a static case must never be on it.
+    ...(c.transition ? { transition: true } : {}),
+    // A case that keeps the emulator's running clock shares a screen only with others that do (holdsClock).
+    ...(!holdsClock(c) ? { live_clock: true } : {}),
+  });
+}
+
+/**
+ * Merges [fx] into [into] (a merged fixture), or returns false and leaves [into] alone when they disagree on
+ * anything they share. `logbook` (a list of entries the cards filter) must be identical or absent on one side.
+ */
+export function mergeFixture(into, fx) {
+  fx = fx || {};
+  for (const k of Object.keys(fx)) {
+    if (k === 'user_data' || k === 'admin') continue; // in the batch key
+    if (BY_ID.includes(k)) {
+      for (const [id, v] of Object.entries(fx[k] || {})) if (into[k] && id in into[k] && !same(into[k][id], v)) return false;
+    } else if (k in LISTS) {
+      const key = LISTS[k];
+      const have = new Map((into[k] || []).map((e) => [e[key] ?? JSON.stringify(e), e]));
+      for (const e of fx[k] || []) {
+        const id = e[key] ?? JSON.stringify(e);
+        if (have.has(id) && !same(have.get(id), e)) return false;
+      }
+    } else if (k in into && !same(into[k], fx[k])) {
+      return false;
+    }
+  }
+  for (const k of Object.keys(fx)) {
+    if (BY_ID.includes(k)) into[k] = { ...(into[k] || {}), ...fx[k] };
+    else if (k in LISTS) {
+      const key = LISTS[k];
+      const seen = new Set((into[k] || []).map((e) => e[key] ?? JSON.stringify(e)));
+      into[k] = [...(into[k] || []), ...(fx[k] || []).filter((e) => !seen.has(e[key] ?? JSON.stringify(e)))];
+    } else into[k] = fx[k];
+  }
+  return true;
+}
+
+/**
+ * How many community cards (`custom:`) a case draws, nested ones included.
+ */
+export function customCards(c) {
+  return (JSON.stringify(c.card || c.view_config || {}).match(/"type":\s*"custom:/g) || []).length;
+}
+
+/**
+ * How many island pages a case costs on one screen: its community cards when Vitro draws it in islands (`route:
+ * island`, or `islands` for a native card holding one), once per width it's drawn at. Native ports of community cards
+ * (Mushroom, Bubble Card) cost nothing extra.
+ */
+export function islandCards(c) {
+  if (!inIslands(c)) return 0;
+  return Math.max(1, customCards(c)) * (c.view_config ? 1 : widthsOf(c).length);
+}
+
+/**
+ * The entity ids [c]'s card names that its own fixture doesn't have (a case about a missing entity), among [domains]
+ * (the domains any fixture has, so a file name or an icon isn't taken for an entity).
+ */
+export function absentEntities(c, domains) {
+  const own = new Set(Object.keys(c.fixture?.states || {}));
+  const ids = JSON.stringify(c.card || c.view_config || {}).match(/"([a-z_]+\.[a-z0-9_]+)"/g) || [];
+  return new Set(ids.map((q) => q.slice(1, -1)).filter((id) => domains.has(id.split('.')[0]) && !own.has(id)));
+}
+
+/**
+ * The most island pages a screen holds: Vitro's own budget for a view on a device with 2 GiB or more
+ * (`IslandBudget.LARGE`, which the emulator's 4 GB gets). A view with more goes whole to HA's frontend, and the run
+ * would then split the screen in halves until each card is alone: a dozen redraws for one screen.
+ */
+export const MAX_ISLANDS = 12;
+
+/**
+ * The most island surface a screen holds, in CSS px² ([islandArea] of its cases, summed). CI's emulator draws every
+ * GeckoView surface in software (`-gpu swangle_indirect`), and what an island screen costs it goes with those surfaces'
+ * pixels, not their count: twelve apexcharts islands (6 cases at 150 and 498 px, about 1.96 million CSS px² planned, 3.2
+ * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, and four
+ * (1.9 million px drawn) took 55 s, while every island screen of 1.26 million px drawn or less drew within 25 s
+ * (docs/research/vitro-device-parity.md, "A screen of twelve chart islands"). Planned heights run about a third over
+ * what the device draws, so 600,000 is about a million px drawn: two charts a screen, and eight more screens over the
+ * corpus. The size alone isn't what sets the run apart (the S1's whole screen is about a million px, and a tablet could
+ * show three million of chart islands): the canvas shows every card of a tall view at once and composites it in
+ * software, where a panel composites with its GPU and stops drawing islands scrolled off screen. A tablet's case is
+ * untested.
+ */
+export const MAX_ISLAND_AREA = 600_000;
+
+/**
+ * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its
+ * card at each width it's drawn at ([widthsOf]), [cardHeight] tall (the planned height of its card, the same at every
+ * width: an estimate, as the screen's height is); 0 for a native case. A whole view is a screen of its own whatever
+ * its size, so its islands are counted at the canvas's width.
+ */
+export function islandArea(c, cardHeight) {
+  if (!inIslands(c) || !(cardHeight > 0)) return 0;
+  if (c.view_config) return CANVAS.width * cardHeight;
+  return widthsOf(c).reduce((a, w) => a + w.css * cardHeight, 0);
+}
+
+/**
+ * [cases] with each transition case's changed entities its own: the second and later transitions of an entity get it
+ * under another id (`light.desk_tr2`), renamed wherever the case names it (its card, its fixture, its change). A screen
+ * can hold one change of an entity, and most transitions change the same few (one light, in 134 of them): without
+ * this, each would take a screen of its own. Both engines draw the renamed entity, so what they're compared on is the
+ * same; only a text that shows the id itself (HA's "Entity not found" warning) reads the new one. `aliases` records it.
+ */
+export function aliasTransitions(cases) {
+  const seen = new Map();
+  return cases.map((c) => {
+    if (!c.transition) return c;
+    const rename = {};
+    for (const id of Object.keys(c.transition.states || {}).sort()) {
+      const n = (seen.get(id) || 0) + 1;
+      seen.set(id, n);
+      if (n > 1) rename[id] = `${id}_tr${n}`;
+    }
+    if (!Object.keys(rename).length) return c;
+    let text = JSON.stringify({ card: c.card, view_config: c.view_config, fixture: c.fixture, transition: c.transition });
+    for (const [from, to] of Object.entries(rename)) {
+      // The whole id only: not a longer one it starts (`light.desk_lamp`), nor a file name (`light.desk.png`).
+      text = text.replace(new RegExp(`(?<![\\w.])${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`, 'g'), to);
+    }
+    return { ...c, ...JSON.parse(text), aliases: rename };
+  });
+}
+
+/** The entity ids a transition case's change touches (`transition.states`: a new state, or null for one removed). */
+export const changedEntities = (c) => new Set(Object.keys(c.transition?.states || {}));
+
+/**
+ * The batches: [{id, key, cases: [id], fixture, view, height, transition?, live_clock?}], in a stable order (`live_clock`:
+ * this screen's clocks run, where every other screen's stand at the fake's instant, [holdsClock]). A transition batch's
+ * `transition` is its cases' changes merged, entity id to its new state (null: removed), for the run to push after
+ * the screen drew its states before. [heightOf](case) is the CSS height
+ * of the case's row (its tallest width), [budget] the screen's CSS height, [maxCards] the most cases on one screen,
+ * [maxIslands] the most island pages ([islandCards]) and [maxIslandArea] the most island surface ([islandAreaOf]: by
+ * default [islandArea] with the card's height read back from its row's, [heightOf] over [rowsOf]). A case taller than
+ * the budget, or with more island surface than its budget, gets a screen of its own.
+ */
+export function planBatches(cases, {
+  heightOf, budget = CANVAS.height, maxCards = 60, maxIslands = MAX_ISLANDS, maxIslandArea = MAX_ISLAND_AREA,
+  islandAreaOf = (c) => islandArea(c, heightOf(c) / rowsOf(c)), gap = 24, prefix = 'b',
+}) {
+  // A limit that isn't a number would compare false with everything and let every case through.
+  for (const [k, v] of Object.entries({ budget, maxCards, maxIslands, maxIslandArea })) {
+    if (!(v > 0)) throw new Error(`planBatches: ${k} ${v} isn't a number above 0`);
+  }
+  const open = []; // {key, cases, fixture, height, islands, area, absent, transition, changed}
+  const out = [];
+  const domains = new Set(cases.flatMap((c) => Object.keys(c.fixture?.states || {}).map((id) => id.split('.')[0])));
+  const sorted = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const c of sorted) {
+    const key = batchKey(c);
+    const h = heightOf(c) + gap;
+    const area = islandAreaOf(c);
+    if (c.view_config || c.more_info) {
+      out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, transition: c.transition ? { ...c.transition.states } : null });
+      continue;
+    }
+    let placed = false;
+    for (const b of open) {
+      if (b.key !== key || b.cases.length >= maxCards || (b.height + h > budget && b.cases.length)) continue;
+      if (b.islands + islandCards(c) > maxIslands && b.cases.length) continue;
+      if (area > 0 && b.area + area > maxIslandArea && b.cases.length) continue;
+      // A case that leaves an entity out must not find it in another case's fixture, either way round.
+      const absent = absentEntities(c, domains);
+      if ([...absent].some((id) => id in (b.fixture.states || {})) || Object.keys(c.fixture?.states || {}).some((id) => b.absent.has(id))) continue;
+      // A transition changes its entities for every card on the screen: one it changes is no other case's, either way
+      // round (in a fixture, left out, or changed by another case).
+      const changed = changedEntities(c);
+      const own = new Set([...Object.keys(c.fixture?.states || {}), ...absent, ...changed]);
+      if ([...changed].some((id) => id in (b.fixture.states || {}) || b.absent.has(id) || b.changed.has(id)) || [...b.changed].some((id) => own.has(id))) continue;
+      const trial = structuredClone(b.fixture);
+      if (!mergeFixture(trial, c.fixture)) continue;
+      b.fixture = trial;
+      if (c.transition) b.transition = { ...(b.transition || {}), ...c.transition.states };
+      for (const id of changed) b.changed.add(id);
+      b.cases.push(c);
+      b.height += h;
+      b.islands += islandCards(c);
+      b.area += area;
+      for (const id of absentEntities(c, domains)) b.absent.add(id);
+      placed = true;
+      break;
+    }
+    if (!placed) {
+      const b = { key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, islands: islandCards(c), area, absent: absentEntities(c, domains),
+        transition: c.transition ? { ...c.transition.states } : null, changed: changedEntities(c) };
+      open.push(b);
+      out.push(b);
+    }
+  }
+  // Each batch's fixture keeps the profile and user its key holds.
+  return out.map((b, i) => {
+    const first = b.cases[0];
+    const fx = b.fixture;
+    if (first.fixture && 'user_data' in first.fixture) fx.user_data = first.fixture.user_data;
+    if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
+    const id = `${prefix}${String(i).padStart(3, '0')}`;
+    return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx, view: batchView(id, b.cases), height: b.height, ...(b.transition ? { transition: b.transition } : {}),
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...screenExtras(first) };
+  });
+}
+
+/**
+ * What a screen takes from its first case beyond its fixture (the batch key makes it every case's): its stylesheets
+ * (`resources`, which the fake lists as Lovelace resources while it draws) and a More Info case's entity (`more_info`,
+ * whose dialog the run opens once the cards have drawn).
+ */
+export function screenExtras(c) {
+  return { ...(c.resources?.length ? { resources: caseResources(c) } : {}), ...(c.more_info ? { more_info: c.more_info } : {}) };
+}
+
+function mergeIn(into, fx) {
+  mergeFixture(into, fx);
+  return into;
+}
+
+/** The columns one row of [WIDTHS] takes: the view's `max_columns`. */
+export const ROW_COLUMNS = GRID.columns;
+
+/**
+ * The sections of [cases] ([widthsOf] each), in the order that fills rows of six columns: first fit, widest first. HA
+ * places a section after the one before it when it fits there and on the next row when it doesn't, and first fit never
+ * leaves room in a row for a later section, so the rows are these. Three cases at every width fill five whole rows.
+ * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
+ */
+export function sectionOrder(cases) {
+  const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span })));
+  const rows = [];
+  for (const it of [...items].sort((a, b) => b.span - a.span)) {
+    const row = rows.find((r) => r.used + it.span <= GRID.columns);
+    if (row) { row.items.push(it); row.used += it.span; } else rows.push({ used: it.span, items: [it] });
+  }
+  return rows.flatMap((r) => r.items);
+}
+
+/**
+ * The cases of [cases] (corpus cases) a reason Vitro logged for handing a screen to HA's frontend names: every card
+ * type in backticks (`custom:auto-entities`, `picture-elements`: a community card, or a built-in one with a hyphen, never
+ * a word that is also an option's name) that a case's card config holds. Empty when it names
+ * none of them, or all of them (nothing to split out).
+ */
+export function culprits(reason, cases) {
+  const types = [...String(reason || '').matchAll(/`([a-z][a-z0-9_:-]*)`/g)].map((m) => m[1]).filter((t) => /^custom:|-/.test(t));
+  if (!types.length) return [];
+  const hit = cases.filter((c) => types.some((t) => JSON.stringify(c.card || c.view_config || {}).includes(`"type":"${t}"`)));
+  return hit.length && hit.length < cases.length ? hit.map((c) => c.id) : [];
+}
+
+/**
+ * The batch's view: a whole view case as written; otherwise one Sections view on the grid theme ([gridTheme] over the
+ * cases' own theme) with a row per case, a section per width, its card filling the section ([sizedCard]).
+ */
+export function batchView(id, cases) {
+  if (cases.length === 1 && cases[0].view_config) return { ...cases[0].view_config, title: id, path: id };
+  const c0 = cases[0];
+  return {
+    title: id,
+    path: id,
+    type: 'sections',
+    max_columns: ROW_COLUMNS,
+    theme: gridTheme(c0.theme).name,
+    sections: sectionOrder(cases).map((s) => ({ type: 'grid', column_span: s.span, cards: [sizedCard(cases.find((c) => c.id === s.case).card, s.span)] })),
+  };
+}
+
+/**
+ * What each section of [batch]'s view holds, in order: [{case, width}] (width in CSS px, null for a whole view's).
+ * DeviceParityReportTest pairs each side's slots by it.
+ */
+export function batchSections(cases) {
+  if (cases.length === 1 && cases[0].view_config) return null;
+  return sectionOrder(cases).map(({ case: id, width }) => ({ case: id, width }));
+}
+
+/** Splits [cases] in two halves for a retry (a crash or a timeout): the culprit ends up alone. */
+export function halves(cases) {
+  const m = Math.ceil(cases.length / 2);
+  return [cases.slice(0, m), cases.slice(m)].filter((h) => h.length);
+}
+
+/** Shard [i] of [n] (0-based): every n-th batch, so each shard gets a mix of light and heavy screens. */
+export function shard(batches, i, n) {
+  return batches.filter((_, k) => k % n === i);
+}

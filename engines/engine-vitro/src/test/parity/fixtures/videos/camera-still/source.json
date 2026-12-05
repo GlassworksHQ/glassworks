@@ -1,0 +1,10 @@
+{
+ "picture": "images/camera.png",
+ "sha256": "e7016589195edea19c3c234e729018bf76bd78510d770529775da76326a4b975",
+ "size": "512x288",
+ "loop_s": 4,
+ "fps": 15,
+ "frame_sha256": "294d39858754b15282649999dbf6116d0f478579c94665d96afa7b533b7003f2",
+ "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+ "x264": "x264 - core 164 r3108 31e19f9"
+}

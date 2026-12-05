@@ -1,8 +1,9 @@
 # CI
 
-`.github/workflows/pr.yml` checks every pull request, every push to `main` and, once a night, the whole
-repo. It needs no secrets, so it runs the same on forks. This page says which jobs run for which change,
-and why. The emulator tests run apart from it, on `main` and nightly only ([Emulator tests](#emulator-tests)).
+`.github/workflows/pr.yml` checks every pull request, every push to `main` and to `exp/vitro` (Vitro's
+branch) and, once a night, the whole repo. It needs no secrets, so it runs the same on forks. This page
+says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run
+([Emulator tests](#emulator-tests)).
 
 ## Only what a change needs
 
@@ -11,16 +12,20 @@ of that was jobs waiting for a runner (run 44246997798: 14 jobs queued at 05:50,
 06:36, none longer than 10 minutes). A job that doesn't run frees a runner for another PR.
 
 1. The `changes` job lists the files the change touches: for a PR, its merge commit against the base it
-   merges into; for a push to `main`, the push against the commit before it.
+   merges into; for a push to `main` or `exp/vitro`, the push against the commit before it.
 2. `tools/ci/changes.py` maps those files to jobs with the table below.
 3. Every other job `needs: changes` and has a job-level `if:`. A job skipped this way takes no runner, and
    GitHub reports a skipped job as a success, so the required checks (`app`, `web`, `scripts`, `root`,
-   `wake-word`) still pass the merge gate.
+   `wake-word`) still pass the merge gate. One job also waits for others: `vitro-parity-issues`, which runs
+   only on pushes to `main` and `exp/vitro` and the nightly, needs the parity jobs whose reports it files as issues
+   ([Filing issues](../tools/vitro-parity/README.md#filing-issues)). It's the only job with `issues: write`.
 
 It fails closed. Without a base commit, when `git diff` fails, or when `changes` itself fails, every job
 runs. A change to a workflow, to this selector or to a file every Gradle module or npm workspace builds
 with runs every job. The nightly run (and a manual run, `workflow_dispatch`) runs every job too, to catch
-anything the map misses.
+anything the map misses. A manual run given a `base` (a commit or branch) checks only what changed since it, as a pull
+request against it would, the device parity run's selection included: a way to try a branch's CI without opening one
+(`gh workflow run pr.yml --ref <branch> -f base=<base>`).
 
 Don't put workflow-level `paths:` on `pr.yml`. A workflow that doesn't start reports no check at all, and a
 missing required check blocks the merge for good.
@@ -45,19 +50,21 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | api23 | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `tools/legacy` |
 | libs-publish | `libs`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/release/check-lib-artifact.sh`, `tools/release/lib-consumer-check.sh` |
 | wake-word | `libs`, `build-logic`, `tools/voice` |
-| web | anything but `**/*.md`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**` |
+| web | anything but `**/*.md`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/{*.kt,*.java}`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/{test,androidTest}/**`, `{libs,core,pane-api,engines,panes,testing,build-logic,frames/*/android,frames/*/panes}/**/src/*/res/**`, `!testing/kotlin/dev/glassworks/testing/RepoFiles.kt`, `!core/src/main/res/font/**`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt`, `!engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt`, `!engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json` |
 | refract | `kiln/workers` |
-| scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md` |
+| scripts: Clarity tests (ffmpeg, fast and slow sets) | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity`, `docs/perf.md`, `tools/vitro-camera-e2e` |
+| scripts: ffmpeg for the parity harness's still video tests | `tools/vitro-parity`, `engines/engine-vitro/src/test/parity/fixtures/images/camera.png`, `engines/engine-vitro/src/test/parity/fixtures/videos` |
 | perf-webrtc | `tools/perf`, `frames/*/budgets.json`, `frames/*/clarity` |
+| vitro-parity: GeckoView and Vitro on an emulator | `engines`, `core/src/main`, `core/build.gradle.kts`, `build-logic`, `tools/vitro-parity`, `tools/perf/fakeha.py`, `tools/perf/hafrontend.py`, `tools/perf/dashboards.py`, `!**/*.md`, `!engines/*/src/test/{java,kotlin}/**`, `!engines/conformance`, `!tools/vitro-parity/test`, `engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt` |
 | root | `frame-agent`, `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio`, `frames/shelly-wall-display-xl/tools/root` |
 | size | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `frame-agent`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
 | size-generic | `frames/generic-android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `testing`, `build-logic`, `LICENSE`, `LICENSES`, `THIRD-PARTY-NOTICES.md`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh` |
 | branding | `branding/boot`, `branding/glass-tile`, `branding/lululemon-mirror`, `branding/bootlogos.json`, `frames/aqara-s1-plus/design/frame.json`, `frames/lululemon-mirror/design/frame.json` |
 | site | `site`, `packages`, `frames`, `docs`, `tools/perf/grade.ts`, `tools/perf/page/rubric.json`, `**/*.md`, `libs/*/build.gradle.kts`, `libs/*/gradle.properties`; or deletes or renames any file |
-<!-- end -->
 
 `scripts` always runs: its install script tests, tool tests, this selector's tests, the docs' link check and the status-label check take seconds. Its
-Clarity tests (ffmpeg, the fast and slow sets) run only on their row.
+Clarity tests (ffmpeg, the fast and slow sets) run only on their row, and ffmpeg is also installed on the parity
+harness's row, whose still video tests decode the committed video and make it again.
 
 Some rows need explaining.
 
@@ -82,10 +89,24 @@ Android PR in a shared pool (see above).
 
 | Job | What | Runs |
 |---|---|---|
-| `conformance (API 23, 26, 29, 34)` | The core's conformance test (`core/src/androidTest`) | push to `main` when Android code changes, nightly at 03:17 UTC (`pr.yml`'s time), by hand |
+| `conformance (API 23, 26, 29, 34)` | The core's conformance test (`core/src/androidTest`), and on API 23 and 34 the [engine contract](engine-contract.md) (`engines/conformance`) on the same emulator | push to `main` when Android code changes, nightly at 03:17 UTC (`pr.yml`'s time), by hand |
 | `libs-api23` | `esphome-api-android` and `improv` androidTest on Android 6 | the same |
 | `legacy-verify` | The generic app's legacy APK (the Mirror's) installed on Android 6: fails when its verifier rejects a Glassworks class (`tools/legacy/verify-api23.sh`, #435). Before a Mirror flash, run the script on the build you flash | the same |
-| `report` | Opens, updates or closes the red-main issue | after those two, on `main` only |
+| `Vitro cameras on API 23, 29` (`vitro-camera`) | Vitro's camera end-to-end test ([tools/vitro-camera-e2e](../tools/vitro-camera-e2e/README.md)): a live camera card over each transport Vitro plays, against Clarity's fake Home Assistant on the runner, checked on screen | the same |
+| `report` | Opens, updates or closes the red-main issue | after the jobs above, on `main` only |
+
+One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's device parity run
+([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
+free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
+card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
+job like every PR job. A PR draws only the cases its change can affect and a smoke set, in as few shards as they need,
+or none when nothing drawn changed (`vitro-parity-select`, [On a pull
+request](../tools/vitro-parity/README.md#on-a-pull-request)): the free plan runs 20 jobs at once, and twelve shards a PR
+kept them queued for up to two hours (2026-11-30). A change every card depends on, and the `device-full` label, draw
+the whole corpus in twelve shards. A shard fails on a card it couldn't compare and on a difference its known
+list (`device-known.json`) doesn't hold. It runs on `main`, `exp/vitro` and nightly with the rest of `pr.yml`, always on
+the whole corpus. Nothing else starts an emulator outside this workflow
+(`tools/ci/test/test_changes.py`).
 
 A PR still gets the fast checks for the same code: the unit tests (`app-tests`, checked as `app`), lint's NewApi at minSdk 23
 (`pr.yml`'s `libs-api23` and `api23`). None of the emulator jobs is a required check, so a PR never waits
@@ -172,7 +193,8 @@ run, a manual run) save them, and a PR only reads them.
 
 | Cache | What | Named by | Why |
 |---|---|---|---|
-| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
+| `apt-<image>-<arch>-<packages>-<version>` | The `.deb` files of Ubuntu packages a job installs (`ffmpeg` in `scripts` and `perf-webrtc`, `libgbm1` for the island end to end's Chromium in the `engine-vitro` shards of `app-tests`), through `.github/actions/apt-install` | The runner image (`ImageOS`, then `ImageVersion`) and the packages. Several image versions serve at once, so without its own version's entry a run restores another's, and apt fetches only what differs | On 2026-11-18 and 19 `apt-get update && apt-get install ffmpeg` took 0.3 to 26 minutes (median 10 in `perf-webrtc`, which then hit its 30-minute limit) and failed twice on a mirror's 503. From the cache there's no `apt-get update` and no download: the files are installed by path, whatever versions the image's lists name. When that fails (another image's files), it tries the image's lists, then updated lists. The cache keeps only the files of the versions installed. It also skips man-db's index rebuild |
+| `vitro-islands-<lock and pins>` | Playwright's Chromium headless shell (`~/.cache/ms-playwright`) and the parity harness's pinned community cards (`~/.cache/glassworks-perf/cards`), in the `engine-vitro` shards of `app-tests`, for the island end to end (`IslandEndToEndTest`) | The parity tools' `package-lock.json` (Playwright's version) and `cards.json` (the cards' pins) | Without it each run downloads the browser and the cards (GitHub releases) before the tests. The cards are checked by SHA-256 either way |
 | `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
 
 Clarity's own cache (`~/.cache/glassworks-perf`) isn't kept between runs: its tests make the camera streams
@@ -187,7 +209,8 @@ What else cut a job's time (#536, measured on the runs of 2026-11-18 and 19):
 | `root` | The 32-bit ARM containers under QEMU on x86: 17 minutes (median), the longest job | On an Arm runner (`ubuntu-24.04-arm`), whose CPU runs them itself: 6 minutes on #630's first run. Its first step runs the image's `uname -m`, and QEMU is set up only when that fails |
 | `perf-webrtc` | Four end-to-end files one after the other, 9.5 minutes | Two halves on two runners, `perf-webrtc (relay)` (the peer, the relay, Chrome and Firefox; 4.6 minutes) and `perf-webrtc (dialogs)` (HA's more-info dialogs; 5.7). `tools/ci/test/test_changes.py` fails when a WebRTC or dialog test file is in neither |
 | `branding` | The S1's frames, then the Mirror's: 2.5 and 5.5 minutes | One frame per runner, `branding (aqara-s1-plus)` and `branding (lululemon-mirror)`. Side by side on one runner they took 4.3 and 7.2 minutes: the generator already uses every core |
-| `app` | One job: every module's unit tests, then the release build, the update check and the aioesphomeapi tests, one after another. 7.3 minutes (median of main's last 10 runs, 2026-11-28 and 29) | Side by side on four runners (#1086's runs, 2026-11-29): `app-tests (kiosk)`, the S1 app's tests (2.9 to 3.3 minutes, the longest), `app-tests (others)`, every other module (2.3 to 2.9), and `app-apk`, the release build, the update check and the aioesphomeapi tests (1.2 to 1.7). Then `app`, the check branch protection requires, in seconds. The runner time in all is about the old job's (7 to 7.5 minutes), so a busy runner pool isn't worse off. The kiosk's tests are 124 s of test classes, so splitting them further would save about a minute for one more runner in the queue |
+| `app` | One job: every module's unit tests, then the release build, the update check and the aioesphomeapi tests, one after another. 7.3 minutes (median of main's last 10 runs, 2026-11-28 and 29) | Side by side on four runners (#1086's runs, 2026-11-29): `app-tests (kiosk)`, the S1 app's tests (2.9 to 3.3 minutes, the longest), `app-tests (others)`, every other module (2.3 to 2.9), and `app-apk`, the release build, the update check and the aioesphomeapi tests (1.2 to 1.7). Then `app`, the check branch protection requires, in seconds. The runner time in all is about the old job's (7 to 7.5 minutes), so a busy runner pool isn't worse off. The kiosk's tests are 124 s of test classes, so splitting them further would save about a minute for one more runner in the queue. The times are main's layout: on exp/vitro, Vitro's tests have three shards of their own, `app-tests (engine-vitro-parity)` (the parity harness), `app-tests (engine-vitro-transitions)` (`TransitionConsistencyTest`, every transition case drawn through its change and fresh, about 9 minutes) and `app-tests (engine-vitro)` (the rest), and `others` runs without them |
+| `vitro-parity-generated` (exp/vitro) | Every generated parity case (`s-*`, `x-*`, `t-*`, about 1,480) in one job: 35 to 37 minutes, up to about 50 while the island cases waited for each card to settle, and 30 to 32 on exp/vitro's last three green runs (2026-12-02: about 80 s of setup, the rest the Gradle step) | Three shards side by side, `vitro-parity-generated (0 of 3)` to `(2 of 3)`, each the cases whose id's CRC-32 is its number mod 3 (`-PvitroParityShard`, 467 to 509 cases a shard, 63 to 71 of them island cases), with a 30-minute limit. The count is the workflow's `VITRO_GENERATED_SHARDS`, which the shards' command, `vitro-parity-coverage`'s count of their reports and `ParityShardTest` read; the matrix lists `0` to one less, and `tools/ci/test/test_changes.py` checks the two agree. Expected about 12 to 14 minutes a shard at today's 30 (a third of the cases, plus the compile and setup every shard repeats), about 19 if the one job's time went back to 50; not measured yet. Each uploads `vitro-parity-generated-report-<shard>` where the one job uploaded `vitro-parity-generated-report`, and `vitro-parity-issues` reads them all with its `vitro-parity-*` pattern. The branch coverage table moved to `vitro-parity-coverage`, a Python-only job after the shards that merges their results (`vitro-generated-results-<shard>`, uploaded on every run) |
 
 **The site's prerender.** `/blueprints` reads GitHub's API while the site builds, and a dropped connection
 (`fetch failed`) failed about one `site` run in seven. The build runs once more after that error only (it did on #630's first run, and passed).

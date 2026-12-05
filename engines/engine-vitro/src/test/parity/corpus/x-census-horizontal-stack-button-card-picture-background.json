@@ -1,0 +1,129 @@
+{
+ "title": "Census shape: a horizontal stack of button-cards with pictures as their backgrounds (10 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "light.light_on_color": "on",
+  "switch.switch_outlet_on": "on"
+ },
+ "route": "island",
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "entity": "light.light_on_color",
+    "name": "Lounge",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "switch.switch_outlet_on",
+    "name": "Heater",
+    "styles": {
+     "card": [
+      {
+       "background": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "100% 100%"
+      },
+      {
+       "background-repeat": "no-repeat"
+      },
+      {
+       "border-radius": "10px"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_color": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "min_mireds": 153,
+     "max_mireds": 500,
+     "supported_features": 40,
+     "color_mode": "hs",
+     "brightness": 204,
+     "hs_color": [
+      24.0,
+      84.0
+     ],
+     "rgb_color": [
+      255,
+      129,
+      40
+     ],
+     "xy_color": [
+      0.594,
+      0.371
+     ],
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "switch.switch_outlet_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "outlet",
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_color",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_outlet_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

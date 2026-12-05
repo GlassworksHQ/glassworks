@@ -1,0 +1,171 @@
+{
+ "title": "Census shape: a horizontal stack of two vertical stacks, each a card_mod header over a card_mod glance (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_number.house_target_humidity": "45.0",
+  "input_number.house_boost_minutes": "20.0"
+ },
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Humidity**",
+      "card_mod": {
+       "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+      }
+     },
+     {
+      "type": "glance",
+      "show_name": true,
+      "show_state": true,
+      "columns": 2,
+      "entities": [
+       {
+        "entity": "input_number.house_target_humidity",
+        "name": "Target"
+       },
+       {
+        "entity": "sensor.house_humidity",
+        "name": "Now"
+       }
+      ],
+      "card_mod": {
+       "style": "ha-card { margin-top: 0; }\n"
+      }
+     }
+    ]
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "**Boost**",
+      "card_mod": {
+       "style": "ha-card {\n  background: var(--secondary-background-color);\n  border-left: 4px solid var(--accent-color);\n  padding: 4px 12px;\n  font-size: 13px;\n  font-weight: bold;\n  margin-bottom: 0;\n}\n"
+      }
+     },
+     {
+      "type": "glance",
+      "show_name": true,
+      "show_state": true,
+      "columns": 2,
+      "entities": [
+       {
+        "entity": "input_number.house_boost_minutes",
+        "name": "Target"
+       },
+       {
+        "entity": "sensor.sensor_power",
+        "name": "Now"
+       }
+      ],
+      "card_mod": {
+       "style": "ha-card { margin-top: 0; }\n"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_power": {
+    "state": "1234.5",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "input_number.house_target_humidity": {
+    "state": "45.0",
+    "last_changed": "-1d",
+    "attributes": {
+     "editable": true,
+     "min": 30.0,
+     "max": 70.0,
+     "step": 1.0,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "icon": "mdi:water-percent",
+     "friendly_name": "House Target Humidity"
+    }
+   },
+   "sensor.house_humidity": {
+    "state": "72",
+    "last_changed": "-3m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "House Humidity"
+    }
+   },
+   "input_number.house_boost_minutes": {
+    "state": "20.0",
+    "last_changed": "-4h",
+    "attributes": {
+     "editable": true,
+     "min": 0.0,
+     "max": 120.0,
+     "step": 5.0,
+     "mode": "box",
+     "unit_of_measurement": "min",
+     "icon": "mdi:timer-outline",
+     "friendly_name": "House Boost Minutes"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   },
+   {
+    "ei": "input_number.house_target_humidity",
+    "pl": "input_number",
+    "di": "dev-house",
+    "en": "Target Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "input_number.house_boost_minutes",
+    "pl": "input_number",
+    "di": "dev-house",
+    "en": "Boost Minutes",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

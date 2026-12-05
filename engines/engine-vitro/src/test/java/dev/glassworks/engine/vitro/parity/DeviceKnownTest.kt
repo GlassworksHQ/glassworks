@@ -1,0 +1,227 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import dev.glassworks.engine.vitro.parity.DeviceParityReportTest.Card
+import dev.glassworks.engine.vitro.parity.DeviceParityReportTest.DeviceKnown
+import dev.glassworks.engine.vitro.parity.DeviceParityReportTest.Gates
+import dev.glassworks.testing.RepoFiles
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
+class DeviceKnownTest {
+    private fun gates(ink: Double = 0.0, weight: Double? = null, text: String? = null, problems: List<String> = emptyList()) = Gates(
+        0.0, ink, 0.0, 0.95, weight, text, null, null, problems, 0.0,
+        text?.let { DeviceParityReportTest.weightTolerance(it) } ?: ParityGates.MAX_WEIGHT,
+    )
+
+    private fun card(case: String, width: Int?, g: Gates?, finding: String? = null, error: String? = null) =
+        Card(case, width, "b000", g, null, emptyList(), error, finding)
+
+    private fun file(vararg entries: Pair<String, Map<String, String>>) = File.createTempFile("device-known", ".json").apply {
+        writeText(JSONObject().put("_comment", "x").apply { entries.forEach { (k, v) -> put(k, JSONObject(v as Map<*, *>)) } }.toString())
+    }
+
+    @Test
+    fun aCardTheListHoldsIsOpenAndANewOneFailsOnlyClearlyPastAGate() {
+        val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071")))
+        // Listed: open whatever it fails today (its card type's issue covers every check).
+        assertEquals("open", known.judge(card("tile-a", 150, gates(ink = 0.2))).status)
+        val both = known.judge(card("tile-a", 150, gates(ink = 0.2, problems = listOf("not in Vitro: “On”"))))
+        assertEquals("open", both.status)
+        assertEquals("#1071", both.issues["text-missing"])
+        // Not listed: past a gate by the clear margin fails the run; nearer it is borderline, never a failure.
+        assertEquals("regression", known.judge(card("tile-a", 324, gates(ink = 0.25))).status)
+        assertEquals("borderline", known.judge(card("tile-a", 324, gates(ink = 0.17))).status)
+        assertEquals("regression", known.judge(card("tile-a", 324, gates(problems = listOf("not in Vitro: “On”")))).status)  // text is exact
+        // Fixed: a match, with the stale entry noted (not failed).
+        val fixed = known.judge(card("tile-a", 150, gates()))
+        assertEquals("match", fixed.status)
+        assertEquals(listOf("ink"), fixed.stale)
+        // A card one side doesn't draw is the `cards` check; a card that couldn't be drawn is an error, never open; a card
+        // that moved or whose island never drew is unsettled, not judged.
+        assertEquals(setOf("cards"), card("tile-b", 498, null, finding = "the web draws a card Vitro doesn't").checks)
+        assertEquals("error", known.judge(card("tile-a", 150, null, error = "the web side never became ready")).status)
+        assertEquals("unsettled", known.judge(Card("tile-c", 324, "b000", gates(ink = 0.9), null, emptyList(), unsettled = "it moved in Vitro")).status)
+    }
+
+    @Test
+    fun theListNamesAnIssueForEveryCheckAndOnlyRealWidthsAndCases() {
+        val known = DeviceKnown(file(
+            "w150/tile-a" to mapOf("ink" to "#1071"), "w150/tile-b" to mapOf("ink" to ""), "w999/tile-a" to mapOf("ink" to "#1"),
+            "view/gone" to mapOf("ink" to "#1"), "w324/tile-a" to mapOf("pixels" to "#1"),
+        ))
+        val problems = known.problems(setOf("tile-a", "tile-b"))
+        assertEquals(problems.toString(), 4, problems.size)
+        // "pending": known until CI files the card type's issue.
+        val pending = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending")))
+        assertTrue(pending.problems(setOf("tile-a")).isEmpty())
+        assertEquals(1, pending.pending)
+        assertEquals("open", pending.judge(card("tile-a", 150, gates(ink = 0.2))).status)
+        assertTrue(problems.any { "w150/tile-b" in it && "issue" in it })
+        assertTrue(problems.any { "w999" in it })
+        assertTrue(problems.any { "gone" in it })
+        assertTrue(problems.any { "`pixels` isn't a check" in it })
+    }
+
+    @Test
+    fun aMoreInfoDialogIsKeyedDialogAndTheListTakesIt() {
+        // A More Info case's one comparison is its dialog, at no card width: `dialog/<case>` in reports and in the list.
+        val dialog = Card("mi-a", null, "b000", gates(ink = 0.2), null, emptyList(), dialog = true)
+        assertEquals("dialog/mi-a", dialog.key)
+        assertEquals("view/mi-a", card("mi-a", null, gates()).key)
+        val known = DeviceKnown(file("dialog/mi-a" to mapOf("ink" to "#1012"), "dialog/gone" to mapOf("ink" to "#1")))
+        assertEquals(listOf("device-known.json lists dialog/gone: no case `gone` in the corpus"), known.problems(setOf("mi-a")))
+        assertEquals("open", known.judge(dialog).status)
+        // The same case's cards at a width aren't the dialog's entry.
+        assertEquals("regression", known.judge(card("mi-a", 150, gates(ink = 0.25))).status)
+    }
+
+    @Test
+    fun anUpdateKeepsIssuesDropsMatchesAndLeavesNewOnesUnlinked() {
+        val f = file("w150/tile-a" to mapOf("ink" to "#1071"), "w498/other" to mapOf("shape" to "#1083"))
+        DeviceKnown(f).write(listOf(
+            card("tile-a", 150, gates()), // fixed: dropped
+            card("tile-a", 672, gates(ink = 0.2)), // a sibling width: takes the case's issue for the same check
+            card("tile-c", 324, gates(problems = listOf("cut differently: web “Hall…”, Vitro “Hallw…”"))), // new: unlinked
+        ))
+        val o = JSONObject(f.readText())
+        assertTrue(!o.has("w150/tile-a"))
+        assertEquals("#1071", o.getJSONObject("w672/tile-a").getString("ink"))
+        assertEquals("", o.getJSONObject("w324/tile-c").getString("text-cut"))
+        assertEquals("#1083", o.getJSONObject("w498/other").getString("shape")) // not drawn this run: kept
+        assertTrue(f.readText().lines().any { it.startsWith(" \"w672/tile-a\": {") })
+    }
+
+    @Test
+    fun aListedCheckIsStaleOnlyWhenItPassesByAClearMargin() {
+        val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071", "shape" to "#1071"), "w324/tile-a" to mapOf("ink" to "#1071")))
+        // Every listed check well inside its gate (ink ≤ 11.5%, SSIM ≥ 0.65): the whole entry is stale.
+        val fixed = known.judge(card("tile-a", 150, gates(ink = 0.10)))
+        assertEquals("match", fixed.status)
+        assertEquals(listOf("ink", "shape"), fixed.stale)
+        assertTrue(fixed.staleEntry)
+        // Inside the gate but not by the margin (ink 13%, gate 15%): a match, and the entry stays (the next run can land
+        // on the gate's other side).
+        val near = known.judge(card("tile-a", 324, gates(ink = 0.13)))
+        assertEquals("match", near.status)
+        assertEquals(emptyList<String>(), near.stale)
+        assertTrue(!near.staleEntry)
+        // A card that still fails one listed check: open, and only the check it passes clearly is stale.
+        val half = known.judge(card("tile-a", 150, gates(ink = 0.30)))
+        assertEquals("open", half.status)
+        assertEquals(listOf("shape"), half.stale)
+        assertTrue(!half.staleEntry)
+        // A card that passes every check it lists clearly but fails one the list doesn't name keeps its entry whole:
+        // dropping them all would leave the card unlisted, a regression.
+        val other = known.judge(card("tile-a", 150, gates(problems = listOf("shows other characters: web “On”, Vitro “Off”"))))
+        assertEquals("open", other.status)
+        assertEquals(emptyList<String>(), other.stale)
+        // An unsettled or broken card says nothing either way.
+        assertEquals(emptyList<String>(), known.judge(Card("tile-a", 150, "b000", gates(), null, emptyList(), unsettled = "it moved in Vitro")).stale)
+        assertEquals(emptyList<String>(), known.judge(card("tile-a", 150, null, error = "the web side never became ready")).stale)
+    }
+
+    @Test
+    fun eachGatesClearPassMirrorsTheClearFail() {
+        fun g(ink: Double = 0.0, region: Double = 0.0, ssim: Double = 0.95, weight: Double? = null, width: Double? = null, size: Double? = 0.0,
+              problems: List<String> = emptyList(), text: String = "Kitchen") =
+            Gates(0.0, ink, region, ssim, weight, weight?.let { text }, width, width?.let { text }, problems, size, DeviceParityReportTest.weightTolerance(text))
+        assertTrue(g(ink = 0.115).clearlyPasses("ink")); assertTrue(!g(ink = 0.12).clearlyPasses("ink"))
+        assertTrue(g(ssim = 0.66).clearlyPasses("shape")); assertTrue(!g(ssim = 0.6).clearlyPasses("shape"))
+        assertTrue(g(region = 0.07).clearlyPasses("region")); assertTrue(!g(region = 0.09).clearlyPasses("region"))
+        assertTrue(g(weight = -0.04).clearlyPasses("weight")); assertTrue(!g(weight = -0.05).clearlyPasses("weight"))
+        // A short run's own wider gate: "°C" is ±12%, so 9% is clear of it.
+        assertTrue(g(weight = 0.09, text = "°C").clearlyPasses("weight"))
+        assertTrue(g(width = 0.02).clearlyPasses("width")); assertTrue(!g(width = 0.025).clearlyPasses("width"))
+        assertTrue(g(size = 1.5).clearlyPasses("size")); assertTrue(!g(size = 1.6).clearlyPasses("size")); assertTrue(!g(size = null).clearlyPasses("size"))
+        // No run weighed: clear only when the texts match (else the runs weren't compared at all).
+        assertTrue(g().clearlyPasses("weight"))
+        assertTrue(!g(problems = listOf("not in Vitro: “On”")).clearlyPasses("weight"))
+        // Text is exact: it passes when the card shows none of that kind.
+        assertTrue(!g(problems = listOf("not in Vitro: “On”")).clearlyPasses("text-missing"))
+        assertTrue(g(problems = listOf("not in Vitro: “On”")).clearlyPasses("text-cut"))
+        // A card one side doesn't draw fails `cards`; a card with nothing compared passes nothing.
+        assertTrue(!card("tile-a", 150, null, finding = "the web draws a card Vitro doesn't").clearlyPasses("cards"))
+        assertTrue(card("tile-a", 150, g()).clearlyPasses("cards"))
+        assertTrue(!card("tile-a", 150, null).clearlyPasses("cards"))
+        assertTrue(!card("tile-a", 150, null).clearlyPasses("ink"))
+    }
+
+    @Test
+    fun aStaleCheckFailsOnlyAPullRequestsOwnCases() {
+        val known = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "#1071"), "w150/glance-a" to mapOf("ink" to "#1072")))
+        val tile = card("tile-a", 150, gates()); val glance = card("glance-a", 150, gates())
+        val verdicts = listOf(tile, glance).associateWith { known.judge(it) }
+        // A push, the nightly or a run by hand: reported only.
+        assertEquals(emptySet<Card>(), DeviceKnown.staleFailing(verdicts, null))
+        // A pull request that can affect tiles (glance-a came with the smoke set): only the tile fails.
+        assertEquals(setOf(tile), DeviceKnown.staleFailing(verdicts, setOf("tile-a")))
+    }
+
+    @Test
+    fun aPruneDropsOnlyStaleChecksAndAddsNothing() {
+        val f = file(
+            "w150/tile-a" to mapOf("ink" to "#1071", "shape" to "#1071"), // fixed: the entry goes
+            "w324/tile-a" to mapOf("ink" to "#1071", "shape" to "#1071"), // still fails ink: shape goes
+            "w498/tile-a" to mapOf("ink" to "#1071"), // near the gate: stays
+            "w672/tile-a" to mapOf("ink" to "#1071"), // unsettled: stays
+            "w150/other" to mapOf("shape" to "#1083"), // still fails another check: stays
+        )
+        val known = DeviceKnown(f)
+        val cards = listOf(
+            card("tile-a", 150, gates()), card("tile-a", 324, gates(ink = 0.3)), card("tile-a", 498, gates(ink = 0.13)),
+            Card("tile-a", 672, "b000", gates(), null, emptyList(), unsettled = "it moved in Vitro"),
+            card("tile-b", 150, gates(ink = 0.4)), // new: never added by a prune
+            card("other", 150, gates(problems = listOf("not in Vitro: “On”"))), // passes shape, fails text: stays whole
+        )
+        assertEquals(3 to 1, known.prune(cards.associateWith { known.judge(it) }))
+        val o = JSONObject(f.readText())
+        assertTrue(!o.has("w150/tile-a"))
+        assertEquals(setOf("ink"), o.getJSONObject("w324/tile-a").keys().asSequence().toSet())
+        assertEquals("#1071", o.getJSONObject("w498/tile-a").getString("ink"))
+        assertEquals("#1071", o.getJSONObject("w672/tile-a").getString("ink"))
+        assertEquals("#1083", o.getJSONObject("w150/other").getString("shape"))
+        assertTrue(!o.has("w150/tile-b"))
+        assertEquals("x", o.getString("_comment"))
+        assertTrue(f.readText().lines().any { it == " \"w324/tile-a\": {\"ink\": \"#1071\"}," })
+    }
+
+    @Test
+    fun aShortRunHasAWeightGateThatFitsItsSize() {
+        assertEquals(0.24, DeviceParityReportTest.weightTolerance("3"), 1e-9)
+        assertEquals(0.12, DeviceParityReportTest.weightTolerance("°C"), 1e-9)
+        assertEquals(0.08, DeviceParityReportTest.weightTolerance("74%"), 1e-9)
+        assertEquals(ParityGates.MAX_WEIGHT, DeviceParityReportTest.weightTolerance("Kitchen"), 1e-9)
+        assertTrue(gates(weight = 0.10, text = "°C").checks().isEmpty())
+        assertEquals(setOf("weight"), gates(weight = 0.10, text = "Kitchen").checks())
+    }
+
+    @Test
+    fun aCardsSizeGateReadsTheCardsSizeNotTheCountOfItsFailures() {
+        // Three gates failing and boxes 0.7 px apart: no size failure (a bare `size` inside buildList once read the
+        // list's own size, 3, and failed every card with three other failures as "size Δ3.0 px").
+        val g = Gates(0.0, 0.5, 0.5, 0.0, null, null, null, null, emptyList(), 0.67)
+        assertEquals(setOf("ink", "region", "shape"), g.checks())
+        assertTrue(g.failures().none { it.startsWith("size") })
+        // A box 2.7 px off fails on its own, and only by the clear margin when it must.
+        val off = Gates(0.0, 0.0, 0.0, 0.95, null, null, null, null, emptyList(), 2.7)
+        assertEquals(setOf("size"), off.checks())
+        assertEquals(setOf("size"), off.checks(clear = true))
+        assertEquals(listOf("size Δ2.7 px"), off.failures())
+    }
+
+    @Test
+    fun theCommittedListIsWellFormed() {
+        val corpus = File(RepoFiles.root, "engines/engine-vitro/src/test/parity")
+        val cases = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
+        val problems = DeviceKnown(File(corpus, "device-known.json")).problems(cases)
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+}

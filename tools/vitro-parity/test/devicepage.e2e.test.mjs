@@ -1,0 +1,771 @@
+// The device probe's visible text, in headless Chromium on a made-up page: what the reader sees, ellipsis and
+// clamped lines included. Needs Chromium, so it runs only with GW_VITRO_DEVICEPAGE_E2E=1 (CI's Node step skips it).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { probeSource } from '../lib/devicepage.mjs';
+import { topLevelViewCards } from '../lib/slots.mjs';
+
+const run = process.env.GW_VITRO_DEVICEPAGE_E2E === '1';
+
+test('visible text: ellipsis, clamp and clip as the browser draws them', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{width:120px;overflow:hidden;white-space:nowrap}
+      .e{text-overflow:ellipsis}.l{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:normal}</style>
+      <masonry-layout><hui-card id="a"><div><div class="c e">Hallway Ceiling Light Ring</div><div class="c">Hallway Ceiling Light Ring</div>
+      <div class="c l">one two three four five six seven eight nine ten eleven twelve</div><div>Short</div>
+      <div class="c e" style="width:9px;padding-right:4px">Rumpus Room</div></div></hui-card></masonry-layout>`);
+    // A view the probe recognizes: lib/slots.mjs looks for its views by name.
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 1);
+    // No HA view drawn: a page still loading, as far as the run can tell.
+    assert.equal(r.loaded, false);
+    const [ell, clip, clamp, short, narrow] = r.texts;
+    assert.match(ell.visible, /^Hallway Ceil.*…$/);
+    assert.equal(ell.ellipsized, true);
+    assert.equal(ell.lines, 1);
+    // The run's box takes the ellipsis in, as Vitro's dump does: it ends where the ellipsis does, at most the
+    // container's edge (120 px), and past the last character kept.
+    const kept = await page.evaluate(() => {
+      const n = document.querySelector('.c.e').firstChild;
+      const r = document.createRange();
+      const t = n.textContent;
+      let right = 0;
+      for (let i = 0; i < t.length; i++) { r.setStart(n, i); r.setEnd(n, i + 1); const b = r.getBoundingClientRect(); if (b.right <= 120 && t[i] !== ' ') right = Math.max(right, b.right); }
+      return right;
+    });
+    assert.ok(ell.box.x + ell.box.w > kept + 4, `box ends at ${ell.box.x + ell.box.w}, last kept character at ${kept}`);
+    assert.ok(ell.box.x + ell.box.w <= 120.5, `box ends at ${ell.box.x + ell.box.w}`);
+    assert.ok(!clip.visible.includes('…') && clip.visible.length < clip.text.length, clip.visible);
+    assert.equal(clamp.lines, 2);
+    assert.ok(clamp.visible.endsWith('…'), clamp.visible);
+    assert.equal(short.visible, 'Short');
+    assert.equal(short.ellipsized, false);
+    // No room for one letter before the "…": GeckoView draws the letters clipped at the padding box, no ellipsis.
+    assert.ok(!narrow.visible.includes('…') && narrow.visible.startsWith('R'), narrow.visible);
+    assert.equal(narrow.ellipsized, false);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: the space before an ellipsis, and text straight in a shadow root', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="space">Front Door Lock</div><div class="c" id="word">Front Door Lock</div>
+      <stamp-display></stamp-display></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // Widths where the cut falls just after the space (its box fits before the ellipsis), and just before it.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '16px sans-serif';
+      const ell = c.measureText('…').width;
+      document.getElementById('space').style.width = `${Math.ceil(c.measureText('Front Door ').width + ell) + 1}px`;
+      document.getElementById('word').style.width = `${Math.ceil(c.measureText('Front Door').width + ell) + 1}px`;
+      // As hui-timestamp-display draws a relative time: a text node right in its shadow root, no element around it.
+      document.querySelector('stamp-display').attachShadow({ mode: 'open' }).appendChild(document.createTextNode(' In 3 hours '));
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [space, word, stamp] = r.texts;
+    assert.equal(space.visible, 'Front Door …');
+    assert.equal(word.visible, 'Front Door…');
+    assert.ok(space.box.w > word.box.w, `${space.box.w} > ${word.box.w}`);
+    assert.equal(stamp && stamp.visible, 'In 3 hours');
+  } finally {
+    await browser.close();
+  }
+});
+
+test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A large clock's digits (`line-height: 0.8`) over the date: the characters' rects are the font's content area, which
+    // reaches into the date's line, so the digits' ink in that box held the date's tops (the device run's "08" read 105
+    // device px wide against Vitro's 101, the digits alone). Normal and 1.2 lines keep the content area as before.
+    await page.setContent(`<style>body{margin:0;font:64px/0.8 sans-serif}.d{font:24px/1.1 sans-serif}.n{font:16px/1.2 sans-serif}.o{font:16px/1 sans-serif}.s{font:16px/0.85 sans-serif}
+      /* A face with Roboto's 1.2 em content area, whatever the host's own font is (the emulator's Gecko: 19.33 px at 16 px). */
+      @font-face{font-family:T;src:local(Arial),local("Liberation Sans"),local("DejaVu Sans");ascent-override:98%;descent-override:22%;line-gap-override:0%}
+      .t{font:16px/1 T,sans-serif}</style>
+      <masonry-layout><hui-card><div><div id="digits">08</div><div class="d">Thursday</div><div class="n">Normal</div><div id="one" class="o">One</div><div class="s">Short</div><div id="tall" class="t">Tall</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [digits, , normal, one, short, tall] = r.texts;
+    assert.ok(Math.abs(digits.box.h - 51.2) < 0.01, `the digits' box is their ${digits.box.h} px tall, the line box is 51.2`);
+    const content = await page.evaluate(() => {
+      const n = document.getElementById('digits').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect();
+    });
+    assert.ok(content.height > 60, `the characters' own rect is the font's ${content.height} px`);
+    assert.ok(Math.abs((digits.box.y + digits.box.h / 2) - (content.top + content.height / 2)) < 0.01, 'about the same center');
+    assert.ok(normal.box.h > 16.5, `a 1.2 line keeps its content area (${normal.box.h})`);
+    assert.ok(one.box.h > 16.5, `a line-height of 1 at 16 px is within a tenth of the content area and keeps it (${one.box.h})`);
+    // Whatever the font's content area is (Roboto's on the emulator's Gecko is 1.2 em, 19.33 px at 16 px): a line-height of
+    // 1 is not "well under the font's size", so the box is the characters' own rect, never cut to the 16 px line. A card's
+    // "+1", "Accent" and "Away" read 1 to 3 px shorter than the green run's, and Vitro's dump doesn't cut them.
+    const oneRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('one').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(Math.abs(one.box.h - oneRect) < 0.01, `a line-height of 1 keeps the characters' ${oneRect} px (${one.box.h})`);
+    // The same at a content area of 1.2 em, where "a tenth taller than the line" held: still the characters' own rect.
+    const tallRect = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('tall').firstChild);
+      return r.getBoundingClientRect().height;
+    });
+    assert.ok(tallRect > 19, `the test face's content area is ${tallRect} px at 16 px`);
+    assert.ok(Math.abs(tall.box.h - tallRect) < 0.01, `a line-height of 1 over a 1.2 em content area keeps the ${tallRect} px (${tall.box.h})`);
+    // A line shorter than the font's size (0.85 em) is the clock digits' case, and is cut to its line box.
+    assert.ok(Math.abs(short.box.h - 13.6) < 0.01, `a 0.85 line is cut to its 13.6 px line box (${short.box.h})`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("visible text: a ::first-letter text-transform, as HA's logbook capitalizes a raw state", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `.primary-text:first-letter { text-transform: capitalize }` on a span its flex row blockifies; an inline
+    // span with the same rule (no first letter: not a block container); a block whose first letter is in an inline
+    // child, and the text after it (not its first).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.f::first-letter{text-transform:capitalize}.row{display:flex}</style>
+      <masonry-layout><hui-card><div><div class="row"><span class="f">off</span></div><div><span class="f">on</span></div>
+      <div class="f"><b>idle</b> then on</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const read = r.texts.map((t) => t.visible);
+    assert.deepEqual(read, ['Off', 'on', 'Idle', 'then on']);
+    assert.equal(r.texts[0].text, 'Off');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a line of several text nodes is cut as one line (a tile\'s state parts, #1309)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 500, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:12px/14px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="cut"></div><div class="c" id="whole"></div><div class="c" id="inner"></div></div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      // As state-display draws a tile's state: one text node per part, joined by " · " nodes of their own.
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = '12px sans-serif';
+      const ell = c.measureText('…').width;
+      const cut = document.getElementById('cut');
+      cut.append('Partly cloudy', ' · ', '12.2 °C', ' · ', '76 %');
+      // Room for the first part and the "…", not for the " · " after it.
+      cut.style.width = `${Math.ceil(c.measureText('Partly cloudy').width + ell) + 1}px`;
+      const whole = document.getElementById('whole');
+      whole.append('On', ' · ', '65 %');
+      whole.style.width = '300px';
+      // The cut falls inside the first node: one node, as before.
+      const inner = document.getElementById('inner');
+      inner.append('Partly cloudy and windy', ' · ', '12.2 °C');
+      inner.style.width = '90px';
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const cut = r.texts.filter((t) => t.text.startsWith('Partly cloudy · '));
+    assert.equal(cut.length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    assert.equal(cut[0].visible, 'Partly cloudy…');
+    assert.equal(cut[0].ellipsized, true);
+    // The only " · " read is the one in the line that fits: the cut line's is under its "…".
+    assert.equal(r.texts.filter((t) => t.visible === '·').length, 1, JSON.stringify(r.texts.map((t) => t.visible)));
+    // A line that fits reads node by node, the " · " as a text of its own.
+    assert.deepEqual(r.texts.filter((t) => ['On', '·', '65 %'].includes(t.visible)).map((t) => t.visible), ['On', '·', '65 %']);
+    const inner = r.texts.filter((t) => t.text.startsWith('Partly cloudy and windy'));
+    assert.equal(inner.length, 1);
+    assert.match(inner[0].visible, /^Partly cloudy.*…$/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: cut on any overflow, only on its own block\'s lines, and read once where drawn twice', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="over">Bins go out tonight</div><div class="c" id="fits">Bins go out tonight</div>
+      <div class="c" style="display:flex;width:90px">Hallway Ceiling Light</div><div class="c" style="width:90px"><div>Hallway Ceiling Light</div></div>
+      <div style="position:relative"><h4 style="margin:8px 0 0">Today</h4><h4 style="position:absolute;top:0;left:0;right:0;margin:0;padding-bottom:8px;background:#fff">Today</h4></div>
+      </div></hui-card></masonry-layout>`);
+    await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('over').firstChild);
+      const w = r.getBoundingClientRect().width;
+      // A tenth of a pixel too narrow, which the probe's half-pixel slack used to read as whole; then wide enough.
+      document.getElementById('over').style.width = `${w - 0.1}px`;
+      document.getElementById('fits').style.width = `${w}px`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [over, fits, flex, nested, ...today] = r.texts;
+    assert.ok(over.visible.endsWith('…') && over.ellipsized, over.visible);
+    assert.equal(fits.visible, 'Bins go out tonight');
+    assert.equal(fits.ellipsized, false);
+    // A flex container has no lines of its own, and a block inside the cutting box has its own: clipped, no "…".
+    assert.ok(!flex.visible.includes('…') && flex.visible.length < flex.text.length, flex.visible);
+    assert.ok(!nested.visible.includes('…') && nested.visible.length < nested.text.length, nested.visible);
+    // The floating copy on top is the one read; the probe's measuring span is gone.
+    assert.equal(today.length, 1, JSON.stringify(today));
+    const top = await page.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.querySelectorAll('h4')[1].firstChild);
+      return r.getBoundingClientRect().top;
+    });
+    assert.ok(Math.abs(today[0].box.y - top) < 0.5, `${today[0].box.y} against ${top}`);
+    assert.equal(await page.evaluate(() => document.body.lastElementChild.localName), 'masonry-layout');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: an inline element clips nothing, whatever its overflow says', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's entities card: `#states > div > * { overflow: clip visible }` on a row that is an inline custom element,
+    // around a flex row whose button runs past it. The browser draws the whole word; a block with the same style
+    // cuts it.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{overflow:clip visible}
+      .box{width:60px}.flex{display:flex}.flex span{flex:none;white-space:nowrap}</style>
+      <masonry-layout><hui-card><div><div class="box"><script-row class="row"><div class="flex"><span>Cancel everything</span></div></script-row></div>
+      <div class="box"><div class="row"><div class="flex"><span>Cancel everything</span></div></div></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Cancel everything');
+    assert.ok(block.visible.length < block.text.length && !block.visible.includes('…'), block.visible);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("slots: a 0 px grid cell is read by its card's own box; card-mod pending", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<hui-grid-section></hui-grid-section>');
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.evaluate(() => {
+      // A section's cell that asks for 0 rows, holding a card whose 2 px frame still draws over it.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      root.innerHTML = '<div class="container"><div class="card" style="height:0"><hui-card><empty-card></empty-card></hui-card></div></div>';
+      const card = root.querySelector('empty-card');
+      card.style.display = 'block';
+      card.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:150px;height:2px;border:0"></ha-card>';
+    });
+    let r = await page.evaluate(probe);
+    assert.equal(r.slots.length, 1);
+    assert.equal(Math.round(r.slots[0].h), 2);
+    assert.equal(r.slots[0].type, 'empty-card');
+    assert.equal(r.cardModPending, 0);
+    // A card with card-mod in its config and no card-mod element attached yet: pending, until one is, and has
+    // rendered what it was given.
+    await page.evaluate(() => {
+      const hui = document.querySelector('hui-grid-section').shadowRoot.querySelector('hui-card');
+      hui._element = hui.querySelector('empty-card');
+      hui._element.config = { type: 'custom:empty-card', card_mod: { style: 'ha-card { position: fixed; }' } };
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 1);
+    await page.evaluate(() => {
+      const card = document.querySelector('hui-grid-section').shadowRoot.querySelector('empty-card');
+      const mod = document.createElement('card-mod');
+      mod.card_mod_input = 'ha-card { position: fixed; }';
+      mod._styles = '';
+      mod._rendered_styles = '';
+      card._cardMod = [mod];
+      card.shadowRoot.appendChild(mod);
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 1, 'attached, nothing rendered yet');
+    await page.evaluate(() => {
+      const mod = document.querySelector('hui-grid-section').shadowRoot.querySelector('empty-card').shadowRoot.querySelector('card-mod');
+      mod._styles = mod.card_mod_input;
+      mod._rendered_styles = mod.card_mod_input;
+    });
+    r = await page.evaluate(probe);
+    assert.equal(r.cardModPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('align: every card moved to a whole device pixel, and nothing else', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    // The canvas's density, with two sections' cells below spacers whose heights put them at fractional device px.
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1.5 });
+    await page.setContent('<style>body{margin:0}</style><div style="height:10.3px"></div><hui-grid-section></hui-grid-section><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      document.querySelectorAll('hui-grid-section').forEach((sec, i) => {
+        const root = sec.attachShadow({ mode: 'open' });
+        root.innerHTML = `<style>.card{position:relative;display:block}</style><div class="container"><div style="height:${i ? 7.9 : 0}px"></div>
+          <div class="card"><hui-card><x-card style="display:block;height:${i ? 40.2 : 55.4}px"></x-card></hui-card></div></div>`;
+      });
+    });
+    const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+    // Whole within Blink's layout unit (1/64 CSS px), which can't hit every device pixel at 1.5; Gecko's 1/60 can.
+    const frac = (v) => Math.abs(v * 1.5 - Math.round(v * 1.5));
+    const before = await probe({});
+    assert.equal(before.slots.length, 2);
+    assert.ok(before.slots.every((s) => frac(s.y) > 0.01), `fractional before: ${before.slots.map((s) => s.y * 1.5)}`);
+    assert.equal(before.alignedCards, 0, 'no align, nothing moved');
+    const heights = before.slots.map((s) => s.h);
+    const after = await probe({ align: true });
+    assert.ok(after.slots.every((s) => frac(s.y) < 0.02 && frac(s.x) < 0.02), `whole after: ${after.slots.map((s) => s.y * 1.5)}`);
+    assert.equal(after.alignedCards, 2);
+    // Under a device pixel each, the cards' sizes as they were, and the second section where it was: the offsets move
+    // a card's paint, not the layout around it.
+    after.slots.forEach((s, i) => assert.ok(Math.abs(s.y - before.slots[i].y) * 1.5 <= 0.5 + 1e-6, `moved ${(s.y - before.slots[i].y) * 1.5} px`));
+    assert.deepEqual(after.slots.map((s) => s.h), heights);
+    const spacer = await page.evaluate(() => document.querySelectorAll('hui-grid-section')[1].getBoundingClientRect().y);
+    assert.equal(spacer, before.slots[0].y + heights[0]);
+    // Probed again: already whole, nothing moves; then a layout above changes, and the next probe aligns again.
+    const again = await probe({ align: true });
+    assert.deepEqual(again.slots.map((s) => s.y), after.slots.map((s) => s.y));
+    await page.evaluate(() => { document.querySelector('div').style.height = '11.1px'; });
+    const moved = await probe({ align: true });
+    assert.ok(moved.slots.every((s) => frac(s.y) < 0.02), `whole after a change: ${moved.slots.map((s) => s.y * 1.5)}`);
+    // A cell pinned out of the flow (card-mod's position: fixed) isn't moved.
+    await page.evaluate(() => { document.querySelector('hui-grid-section').shadowRoot.querySelector('.card').style.position = 'fixed'; });
+    const pinned = await probe({ align: true });
+    assert.equal(pinned.alignedCards, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("formatsPending: HA's number formatter against its own locale", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<home-assistant></home-assistant>');
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    // A German profile whose formatter was built for English, as HA's page kept it: pending. Then rebuilt: not.
+    const set = (fmt) => page.evaluate((f) => {
+      document.querySelector('home-assistant').hass = {
+        locale: { language: 'de', number_format: 'decimal_comma' },
+        formatEntityState: (s) => `${new Intl.NumberFormat(f, { minimumFractionDigits: 1 }).format(+s.state)} ${s.attributes.unit_of_measurement}`,
+      };
+    }, fmt);
+    await set('en-US');
+    let r = await page.evaluate(probe);
+    assert.equal(r.formatsPending, 1);
+    assert.equal(r.formatLocale.language, 'de');
+    await set('de');
+    r = await page.evaluate(probe);
+    assert.equal(r.formatsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("loaded: HA's view drawn, with or without cards", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<home-assistant></home-assistant>');
+    assert.equal((await page.evaluate(probe)).loaded, false);
+    // A masonry view that has rendered (its shadow root) and shows no card: loaded, no slots.
+    await page.evaluate(() => {
+      const view = document.createElement('hui-view');
+      view.appendChild(document.createElement('hui-masonry-view')).attachShadow({ mode: 'open' });
+      document.querySelector('home-assistant').attachShadow({ mode: 'open' }).appendChild(view);
+    });
+    const r = await page.evaluate(probe);
+    assert.equal(r.loaded, true);
+    assert.equal(r.slots.length, 0);
+    // A custom view's layout (layout-card's) under hui-view counts too.
+    await page.setContent('<hui-view><grid-layout></grid-layout></hui-view>');
+    await page.evaluate(() => document.querySelector('grid-layout').attachShadow({ mode: 'open' }));
+    assert.equal((await page.evaluate(probe)).loaded, true);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("iconsPending: an ha-icon with no path yet, and an ha-state-icon still waiting on HA's icon data", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<ha-state-icon id="s"></ha-state-icon><ha-state-icon id="none"></ha-state-icon>');
+    // HA's ha-state-icon (frontend 20261125.1) with a state and no icon of its own: rendered, and nothing in its
+    // shadow root while its icon task runs. One with no state draws nothing for good: not pending.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.stateObj = { entity_id: 'alarm_control_panel.house', state: 'disarmed', attributes: {} };
+      s.hasUpdated = true;
+      s.attachShadow({ mode: 'open' });
+      const none = document.getElementById('none');
+      none.hasUpdated = true;
+      none.attachShadow({ mode: 'open' });
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The task resolved: its ha-icon is in, and that ha-icon's path isn't yet.
+    await page.evaluate(() => {
+      const icon = document.createElement('ha-icon');
+      icon.icon = 'mdi:shield-off';
+      icon.attachShadow({ mode: 'open' }).appendChild(document.createElement('ha-svg-icon'));
+      document.getElementById('s').shadowRoot.appendChild(icon);
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 1);
+    // The path is in: nothing pending.
+    await page.evaluate(() => { document.querySelector('#s').shadowRoot.querySelector('ha-icon').shadowRoot.querySelector('ha-svg-icon').path = 'M0 0'; });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+    // The fallback HA draws with no icon data: an ha-svg-icon straight in the shadow root.
+    await page.evaluate(() => {
+      const s = document.getElementById('s');
+      s.shadowRoot.replaceChildren(document.createElement('ha-svg-icon'));
+    });
+    assert.equal((await page.evaluate(probe)).iconsPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("mediaPending: a media control card's measure against the card it draws", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+    const probe = `(${probeSource(topLevelViewCards)})({})`;
+    await page.setContent('<hui-media-control-card></hui-media-control-card>');
+    // As hui-media-control-card's _measureCard leaves it after measuring a 200 px card: 498 px wide now.
+    await page.evaluate(() => {
+      const el = document.querySelector('hui-media-control-card');
+      el.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:498px;height:150px"></ha-card>';
+      Object.assign(el, { _narrow: true, _veryNarrow: true, _cardHeight: 210 });
+    });
+    assert.equal((await page.evaluate(probe)).mediaPending, 1);
+    // Measured again: 498 x 150, neither narrow nor very narrow.
+    await page.evaluate(() => Object.assign(document.querySelector('hui-media-control-card'), { _narrow: false, _veryNarrow: false, _cardHeight: 150 }));
+    assert.equal((await page.evaluate(probe)).mediaPending, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("slots: a text belongs to the cell that holds it, wherever it starts", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 600, height: 200 } });
+    await page.setContent('<style>body{margin:0;font:64px/64px sans-serif}</style><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // Two 150 px cells 24 px apart, as a Sections view's narrowest columns. Each card centers text wider than
+      // itself, as HA's large clock does there: it spills past both edges, the second's into the first's cell, and
+      // the first's left of every cell.
+      const root = document.querySelector('hui-grid-section').attachShadow({ mode: 'open' });
+      const card = (text) => `<div class="card" style="width:150px;height:80px"><hui-card><spill-card style="display:flex;justify-content:center;width:150px">
+        <div style="white-space:nowrap">${text}</div></spill-card></hui-card></div>`;
+      root.innerHTML = `<div class="container" style="display:flex;gap:24px;padding-left:60px">${card('10:08:42')}${card('11:42:07')}</div>`;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.slots.length, 2);
+    const first = r.texts.find((t) => t.text === '10:08:42');
+    const second = r.texts.find((t) => t.text === '11:42:07');
+    assert.ok(first && first.box.x < r.slots[0].x, `the first card's text starts left of it: ${JSON.stringify(first)}`);
+    assert.equal(first.slot, 0);
+    assert.ok(second && second.box.x < r.slots[0].x + r.slots[0].w, `the second card's text starts in the first's cell: ${JSON.stringify(second)}`);
+    assert.equal(second.slot, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+
+test('visible text: a negative letter-spacing leaves the glyph its box, not the shortened advance', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // markdown-cardmod's `h1 { font-size: 56px; letter-spacing: -0.02em }`, with one run spaced the other way: each
+    // character's range is its advance plus the spacing, so under -0.04em the last glyph ends 2.24 px past its range.
+    await page.setContent(`<style>body{margin:0;font:56px/1 sans-serif}.n{letter-spacing:-0.04em}.p{letter-spacing:0.04em}</style>
+      <masonry-layout><hui-card><div><div class="n">21.4</div><div class="p">21.4</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [neg, pos] = r.texts;
+    const last = await page.evaluate(() => {
+      const out = {};
+      for (const k of ['n', 'p']) {
+        const t = document.querySelector(`.${k}`).firstChild;
+        const rg = document.createRange();
+        rg.setStart(t, t.textContent.length - 1);
+        rg.setEnd(t, t.textContent.length);
+        out[k] = rg.getBoundingClientRect().right;
+      }
+      return out;
+    });
+    const spacing = 56 * 0.04;
+    assert.ok(Math.abs(neg.box.x + neg.box.w - (last.n + spacing)) < 0.05, `${neg.box.x + neg.box.w} against ${last.n + spacing}`);
+    // A positive spacing adds to the range, which already holds the glyph: the box is as it was.
+    assert.ok(Math.abs(pos.box.x + pos.box.w - last.p) < 0.05, `${pos.box.x + pos.box.w} against ${last.p}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: one line cut across nodes, where no character of the last node fits before the "…", reads as one run', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's alert card: its state, " · " and an ha-relative-time in one `white-space: nowrap; text-overflow: ellipsis`
+    // span (hui-alert-card.ts, frontend 20261125.1). The box ends where the space after "·" fits before the "…" and
+    // the time's first character doesn't: the line keeps "Unavailable · " and the "…" follows it, as GeckoView
+    // draws `w150/t-alert-available-to-unavailable`. A line whose first node can't keep a character still shows that
+    // node's letters clipped, no "…" (the rule `narrow` checks above).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.c{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div><div class="c" id="alert"><span>Unavailable</span> · <rel-time>1 min. ago</rel-time></div>
+      </div></hui-card></masonry-layout>`);
+    const want = await page.evaluate(() => {
+      const box = document.getElementById('alert');
+      const span = box.firstElementChild;
+      const sep = span.nextSibling;
+      const r = document.createRange();
+      r.setStart(span.firstChild, 0);
+      r.setEnd(sep, sep.textContent.length);
+      const lineEnd = r.getBoundingClientRect().right;
+      const m = document.createElement('span');
+      m.textContent = '…';
+      box.appendChild(m);
+      const ell = m.getBoundingClientRect().width;
+      m.remove();
+      const one = document.createRange();
+      one.setStart(document.querySelector('rel-time').firstChild, 0);
+      one.setEnd(document.querySelector('rel-time').firstChild, 1);
+      // The space fits before the "…", the "1" doesn't: half way between.
+      const firstEnd = one.getBoundingClientRect().right;
+      box.style.width = `${(lineEnd + firstEnd) / 2 + ell}px`;
+      return { lineEnd, ell };
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    // One line, read as one run (the nodes of a cut line are, `group` in the probe): "Unavailable · …", the "…" after
+    // the kept space, where the report's line join read three runs before (ParityGates.cutLines still joins those).
+    assert.deepEqual(r.texts.map((t) => t.visible), ['Unavailable · …']);
+    const [line] = r.texts;
+    assert.equal(line.ellipsized, true);
+    assert.equal(line.lines, 1);
+    // Its box ends where the "…" does: right after the space that fits, the time's "1" not kept.
+    assert.ok(Math.abs(line.box.x + line.box.w - (want.lineEnd + want.ell)) < 0.5, `${line.box.x + line.box.w} against ${want.lineEnd + want.ell}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: `overflow` clips a block host and not an inline one', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // HA's `#states > div > * { overflow: clip visible }` on an entity row's host: `hui-input-number-entity-row` is
+    // `display: block` and clips at its box; `hui-sensor-entity-row` and the script, scene and lock rows have no
+    // `:host { display }`, stay inline, and `overflow` doesn't apply to them: their state and button run past the card's
+    // padding (the device run draws "Unavailable" and "Activate" whole, a clip would read "Unavaila" and "Activa").
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.row{width:60px}.row > *{overflow:clip visible}.block{display:block}</style>
+      <masonry-layout><hui-card><div class="row"><span class="inline"><span style="white-space:nowrap">Unavailable state</span></span></div>
+      <div class="row"><div class="block"><span style="white-space:nowrap">Unavailable state</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const [inline, block] = r.texts;
+    assert.equal(inline.visible, 'Unavailable state');
+    assert.ok(block.visible.length < 'Unavailable state'.length, block.visible);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('visible text: a text that runs past the screen is read whole, up to its card, as the Vitro dump reads it', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A card in the screen's last column whose content spills past it (layout-card's `1fr` track at a tile's
+    // min-content): the name runs on past the viewport's right edge. VitroDump reads it whole (SlotClip), so the probe
+    // does too: with the screen as a clip the web read "Bedroom Strip Acc" against Vitro's whole name (CI, batch 6).
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style>
+      <masonry-layout><hui-card style="position:absolute;left:300px;top:0;width:90px"><div style="white-space:nowrap">Bedroom Strip Accent</div>
+      </hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const right = await page.evaluate(() => {
+      const n = document.querySelector('hui-card div').firstChild;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      return range.getBoundingClientRect().right;
+    });
+    assert.ok(right > 400, `the name runs past the viewport (${right})`);
+    assert.equal(r.texts[0].visible, 'Bedroom Strip Accent');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('freeze: endless animations cancelled, the rest finished, and the clock left to the parity extension', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>@keyframes s{to{transform:translateX(-50%)}}#m{animation:s 4s linear infinite}</style>
+      <masonry-layout><hui-card><div><span id="m">Kitchen Pendant | Kitchen Pendant |</span></div></hui-card></masonry-layout>`);
+    // A probe that doesn't freeze leaves the marquee alone.
+    await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 1);
+    const before = await page.evaluate(() => Date.now());
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true, align: true })})`);
+    // The marquee stands at its start (Bubble Card's, as Vitro's BubbleTextLine holds it), and stays there.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('m')).transform), 'none');
+    // The probe holds no clock: the parity extension holds the page's Date from document start (holdClock), so a
+    // capture's probe never moves the time a page already drew.
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(await page.evaluate(() => Date.now()) > before);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("freeze: HA's ha-marquee-text, which steps by animation frames, stops at its start", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<masonry-layout><hui-card><ha-marquee-text style="display:block;width:80px;overflow:hidden">jeudi 12 novembre 2026</ha-marquee-text></hui-card></masonry-layout>');
+    // A stand-in with HA's fields and loop (frontend 20261125.1's `_animate`): a step each frame, a pause at either end.
+    await page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      m.attachShadow({ mode: 'open' }).innerHTML = '<div class="marquee-container" style="white-space:nowrap;overflow:hidden"><span class="marquee-text" style="display:inline-block"><slot></slot></span></div>';
+      m._textSpan = m.shadowRoot.querySelector('.marquee-text');
+      m._position = 0; m._direction = 'left'; m._maxOffset = 100;
+      m._animate = () => {
+        m._position -= 1;
+        m._textSpan.style.transform = `translateX(${m._position}px)`;
+        m._animationFrame = requestAnimationFrame(m._animate);
+      };
+      m._animate();
+    });
+    await page.waitForFunction(() => document.querySelector('ha-marquee-text')._position < -3);
+    // No CSS animation for `freeze` to find: the old probe left it scrolling.
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ freeze: true })})`);
+    const at = () => page.evaluate(() => {
+      const m = document.querySelector('ha-marquee-text');
+      return [m._position, m._textSpan.style.transform];
+    });
+    assert.deepEqual(await at(), [0, 'translateX(0px)']);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(await at(), [0, 'translateX(0px)'], 'and it stays there');
+  } finally {
+    await browser.close();
+  }
+});
+
+test("calendars: a month grid's weeks, its \"+N\" links and its scroll, by HA's class names", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent('<hui-grid-section></hui-grid-section><hui-grid-section></hui-grid-section>');
+    await page.evaluate(() => {
+      // The second section holds the card, as HA nests it: the card's shadow root, ha-full-calendar's own, then
+      // FullCalendar's hashed classes beside the ones HA names (`dayRowClass`, `dayCellTopClass`, `moreLinkClass`).
+      const root = document.querySelectorAll('hui-grid-section')[1].attachShadow({ mode: 'open' });
+      root.innerHTML = '<div class="container"><div class="card"><hui-card><hui-calendar-card></hui-calendar-card></hui-card></div></div>';
+      const card = root.querySelector('hui-calendar-card');
+      card.attachShadow({ mode: 'open' }).innerHTML = '<ha-card style="display:block;width:200px"><ha-full-calendar></ha-full-calendar></ha-card>';
+      const cal = card.shadowRoot.querySelector('ha-full-calendar');
+      cal.style.display = 'block';
+      const week = (n, link) => `<div class="fc-classic-C1x ha-fc-day-row" style="height:60.4px;overflow:hidden">
+          <div class="ha-fc-day-top" style="height:${n}px"></div><div class="ha-fc-day-top" style="height:${n + 1.5}px"></div>
+          <div class="ha-fc-day-events"><div class="ha-fc-event ha-fc-dot-event" style="height:3px"></div></div>
+          ${link ? '<a class="fc-classic-wsy ha-fc-more-link" style="display:block;margin-top:7px;height:12px"> +1 </a>' : ''}</div>`;
+      cal.attachShadow({ mode: 'open' }).innerHTML = `<div class="fc-classic-9yp" style="height:100px;overflow-y:auto">
+        ${week(25.19, true)}${week(30.19, false)}${week(30.19, true)}</div>`;
+      cal.shadowRoot.querySelector('.fc-classic-9yp').scrollTop = 61;
+    });
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.calendars.length, 1);
+    const [c] = r.calendars;
+    assert.equal(c.section, 1);
+    assert.equal(c.rows.length, 3);
+    // Each week's box (unrounded) and the bottom of its tallest day top, both in the viewport, as the run reads them.
+    assert.ok(Math.abs(c.rows[1].y - c.rows[0].y - 60.4) < 0.02, `${c.rows[1].y - c.rows[0].y}`);
+    assert.ok(Math.abs(c.rows[0].dayTop - c.rows[0].y - 25.19 - 26.69) < 0.02, `${c.rows[0].dayTop - c.rows[0].y}`);
+    assert.deepEqual(c.links.map((l) => [l.row, l.text]), [[0, '+1'], [2, '+1']]);
+    assert.ok(Math.abs(c.links[1].y - c.rows[2].dayTop - 3 - 7) < 0.02, `${c.links[1].y - c.rows[2].dayTop}`);
+    assert.deepEqual(c.days.map((d) => d.row), [0, 1, 2]);
+    assert.deepEqual(c.events.map((v) => [v.row, v.dot, Math.round(v.h)]), [[0, true, 3], [1, true, 3], [2, true, 3]]);
+    assert.ok(Math.abs(c.events[2].y - c.rows[2].dayTop) < 0.02, `${c.events[2].y - c.rows[2].dayTop}`);
+    assert.equal(c.scrollers.length, 1);
+    assert.equal(c.scrollers[0].top, 61);
+    assert.equal(c.scrollers[0].client, 100);
+    assert.ok(Math.abs(c.scrollers[0].height - 181.2) < 1, `${c.scrollers[0].height}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("moreInfo: the probe opens HA's More Info as a card's tap does and reads its dialog as the one slot", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+    // A Sections view with one card, and a made-up `home-assistant` that answers `hass-more-info` as HA's does: an
+    // `ha-more-info-dialog` whose shadow tree holds a `wa-dialog` with its `<dialog>`, the content slotted into it.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}</style><home-assistant><hui-sections-view></hui-sections-view></home-assistant>`);
+    await page.evaluate(() => {
+      const view = document.querySelector('hui-sections-view');
+      const sec = document.createElement('hui-grid-section');
+      view.appendChild(sec);
+      sec.attachShadow({ mode: 'open' }).innerHTML = '<div class="container"><div class="card" style="width:300px;height:80px"><hui-card><div>Kitchen Light</div></hui-card></div></div>';
+      document.querySelector('home-assistant').addEventListener('hass-more-info', (e) => {
+        window.asked = (window.asked || 0) + 1;
+        const mi = document.createElement('ha-more-info-dialog');
+        mi.attachShadow({ mode: 'open' }).innerHTML = '<wa-dialog><ha-more-info-info><div>Kitchen Light</div><div>Brightness 80 %</div></ha-more-info-info></wa-dialog>';
+        const wa = mi.shadowRoot.querySelector('wa-dialog');
+        wa.attachShadow({ mode: 'open' }).innerHTML = '<dialog open style="position:fixed;left:110px;top:40px;width:580px;height:300px;margin:0;padding:0;border:0"><slot></slot></dialog>';
+        document.body.appendChild(mi);
+        window.entity = e.detail.entityId;
+      });
+    });
+    const probe = (opts) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(opts)})`);
+    // Without it, the card is the slot.
+    const plain = await probe({});
+    assert.equal(plain.slots.length, 1);
+    assert.equal(plain.slots[0].w, 300);
+    // The first ask opens the dialog, and has no slot yet: HA builds the dialog after the event. The next ask reads it.
+    const asking = await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(await page.evaluate(() => window.entity), 'light.kitchen');
+    assert.equal(asking.slots.length, 0);
+    const first = await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(first.slots.length, 1);
+    assert.deepEqual([first.slots[0].x, first.slots[0].y, first.slots[0].w, first.slots[0].h], [110, 40, 580, 300]);
+    assert.equal(first.slots[0].type, 'ha-more-info-dialog');
+    assert.equal(first.slots[0].mode, 'dialog');
+    // Only the dialog's texts: the card's "Kitchen Light" under it isn't the dialog's.
+    assert.deepEqual(first.texts.map((t) => [t.slot, t.visible]), [[0, 'Kitchen Light'], [0, 'Brightness 80 %']]);
+    // Open: asked again, it isn't opened again.
+    await probe({ moreInfo: 'light.kitchen' });
+    assert.equal(await page.evaluate(() => window.asked), 1);
+  } finally {
+    await browser.close();
+  }
+});

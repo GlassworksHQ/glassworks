@@ -1,0 +1,121 @@
+{
+ "title": "Census shape: an entities card of named helper rows (toggles, a slider, a box) with a card_mod stripe (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_boolean.house_guest_mode": "on",
+  "input_number.house_target_humidity": "45.0",
+  "input_boolean.house_quiet_hours": "on",
+  "input_number.house_boost_minutes": "20.0"
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "input_boolean.house_guest_mode",
+    "name": "Guests"
+   },
+   {
+    "entity": "input_number.house_target_humidity",
+    "name": "Target humidity"
+   },
+   {
+    "entity": "input_boolean.house_quiet_hours",
+    "name": "Quiet"
+   },
+   {
+    "entity": "input_number.house_boost_minutes",
+    "name": "Boost for"
+   }
+  ],
+  "card_mod": {
+   "style": "ha-card { border-left: 4px solid var(--primary-color); }\n"
+  }
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   },
+   "input_number.house_target_humidity": {
+    "state": "45.0",
+    "last_changed": "-1d",
+    "attributes": {
+     "editable": true,
+     "min": 30.0,
+     "max": 70.0,
+     "step": 1.0,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "icon": "mdi:water-percent",
+     "friendly_name": "House Target Humidity"
+    }
+   },
+   "input_boolean.house_quiet_hours": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "icon": "mdi:volume-off",
+     "friendly_name": "House Quiet Hours"
+    }
+   },
+   "input_number.house_boost_minutes": {
+    "state": "20.0",
+    "last_changed": "-4h",
+    "attributes": {
+     "editable": true,
+     "min": 0.0,
+     "max": 120.0,
+     "step": 5.0,
+     "mode": "box",
+     "unit_of_measurement": "min",
+     "icon": "mdi:timer-outline",
+     "friendly_name": "House Boost Minutes"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   },
+   {
+    "ei": "input_number.house_target_humidity",
+    "pl": "input_number",
+    "di": "dev-house",
+    "en": "Target Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_quiet_hours",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Quiet Hours",
+    "np": "device"
+   },
+   {
+    "ei": "input_number.house_boost_minutes",
+    "pl": "input_number",
+    "di": "dev-house",
+    "en": "Boost Minutes",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

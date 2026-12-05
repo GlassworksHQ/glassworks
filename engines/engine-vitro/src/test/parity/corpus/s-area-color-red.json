@@ -1,0 +1,29 @@
+{
+ "title": "card:area: color = \"red\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "color",
+   "arm": "red"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "color": "red"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

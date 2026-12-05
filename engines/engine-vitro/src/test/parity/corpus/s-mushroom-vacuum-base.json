@@ -1,0 +1,93 @@
+{
+ "title": "card:custom:mushroom-vacuum-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "commands",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "vacuum-vacuum-docked"
+  },
+  {
+   "field": "fill_container",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_animation",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_type",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "primary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "vacuum.vacuum_docked": "docked"
+ },
+ "card": {
+  "type": "custom:mushroom-vacuum-card",
+  "entity": "vacuum.vacuum_docked"
+ },
+ "fixture": {
+  "states": {
+   "vacuum.vacuum_docked": {
+    "state": "docked",
+    "last_changed": "-3h",
+    "attributes": {
+     "fan_speed_list": [
+      "silent",
+      "standard"
+     ],
+     "fan_speed": "standard",
+     "battery_level": 100,
+     "supported_features": 14204,
+     "friendly_name": "Ground Floor Robot"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "vacuum.vacuum_docked",
+    "pl": "demo",
+    "di": "dev-ground-floor",
+    "en": "Robot",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ground-floor",
+    "name": "Ground Floor"
+   }
+  ]
+ }
+}

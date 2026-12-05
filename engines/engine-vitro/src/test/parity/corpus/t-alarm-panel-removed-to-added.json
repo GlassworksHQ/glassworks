@@ -1,0 +1,50 @@
+{
+ "title": "card:alarm-panel: alarm_control_panel.alarm_control_panel_disarmed appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_disarmed": "disarmed"
+ },
+ "transition": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/cards/hui-alarm-panel-card.ts:350 disabled",
+   "src/panels/lovelace/cards/hui-alarm-panel-card.ts:380 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "alarm-panel",
+  "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_disarmed",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

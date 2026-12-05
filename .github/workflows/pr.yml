@@ -3,7 +3,9 @@
 # release.yml makes releases. The changes job picks which jobs a change needs (tools/ci/changes.py; the map
 # is in docs/ci.md), and the nightly run runs them all.
 #
-#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk, others)
+#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
+#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro,
+#            Vitro's other tests; others, every other module)
 #   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
 #            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
 #            aioesphomeapi client
@@ -58,12 +60,21 @@ name: PR checks
 
 on:
   pull_request:
+  # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
+  # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
-    branches: [main]
+    branches: [main, exp/vitro]
   # Every job once a night, whatever changed: the net under the changes job's map.
   schedule:
     - cron: '17 3 * * *'
+  # A manual run checks every job, or with `base` only what changed since that commit or branch, as a pull request
+  # against it would (the device parity run draws only its selection): to try a branch's CI without a pull request.
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Check only what changed since this commit or branch, as a pull request would (empty: everything)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -76,6 +87,10 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # How many shards vitro-parity-generated splits the generated parity cases into: its command and
+  # vitro-parity-coverage's count of their reports read it. Its matrix can't (a matrix reads no env), so it lists
+  # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
+  VITRO_GENERATED_SHARDS: 3
 
 # A new push to a PR cancels the PR's older run, and a new push to a branch (main, exp/vitro) cancels that branch's
 # older push run: only the newest commit's results count, and the runners go to it. The nightly run and a manual run
@@ -107,7 +122,9 @@ jobs:
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
       perf: ${{ steps.pick.outputs.perf }}
+      parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
+      vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
       size_generic: ${{ steps.pick.outputs.size_generic }}
@@ -131,6 +148,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
           base=""
           if [ "$EVENT" = push ]; then
@@ -138,9 +156,13 @@ jobs:
               -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
             if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then base="$BEFORE"; fi
           fi
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
+            EVENT=dispatch-base
+            if git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then base=$(git rev-parse FETCH_HEAD); fi
+          fi
           case "$EVENT" in
             pull_request) set -- --base HEAD^1 ;;
-            push) if git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
+            push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
@@ -172,14 +194,25 @@ jobs:
     name: app-tests (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
     strategy:
       fail-fast: false
       matrix:
         include:
           - shard: kiosk
             tasks: ':kiosk:test'
+          - shard: engine-vitro-parity
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
+          # Every transition case drawn through its change and drawn fresh, both ways (about 9 minutes): a shard of its own.
+          - shard: engine-vitro-transitions
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
+          - shard: engine-vitro
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest'
           - shard: others
-            tasks: 'test -x :kiosk:test'
+            tasks: 'test -x :kiosk:test -x :engine-vitro:testDebugUnitTest'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -221,13 +254,69 @@ jobs:
           key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
 
+      # The island end to end (IslandEndToEndTest, in engine-vitro) and the parity harness's islands (ParityIslands, in
+      # engine-vitro-parity): community cards drawn in island pages by headless Chromium, from Vitro's own store and
+      # bridge. Playwright's headless shell (by the parity tools' pinned playwright-core) and the parity harness's pinned
+      # cards (checked by SHA-256), both cached. Only the two engine-vitro shards draw islands.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: vitro-islands
+        if: startsWith(matrix.shard, 'engine-vitro')
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+      # The headless shell's one library the runner image lacks (Playwright's --with-deps also pulled fonts and Mesa
+      # through a fresh apt-get, about 97 s a run; the cards draw Latin text in the runner's own fonts).
+      - name: libgbm1
+        if: startsWith(matrix.shard, 'engine-vitro')
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgbm1
+      - name: The island end to end's browser and cards
+        if: startsWith(matrix.shard, 'engine-vitro')
+        run: |
+          npm ci --prefix tools/vitro-parity
+          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          python3 tools/vitro-parity/cards.py fetch
+
       # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
+      # The parity harness's generated cases run in vitro-parity-generated's three shards, beside this job.
       - name: Unit tests
         env:
+          GW_VITRO_ISLAND_E2E: '1'
           TASKS: ${{ matrix.tasks }}
         run: |
           read -ra tasks <<< "$TASKS"
           ./gradlew --no-daemon --parallel "${tasks[@]}"
+
+      # When the Vitro parity harness fails, its report says which card drifted and how (HA, Vitro and the diff side
+      # by side), and the test's XML lists every failing case: the log only shows the assertion's line.
+      # On main and the nightly the report goes up whatever the result: vitro-parity-issues files from it.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
+        if: startsWith(matrix.shard, 'engine-vitro') && (failure() || (!cancelled() && github.event_name != 'pull_request'))
+        with:
+          name: vitro-parity-report-${{ matrix.shard }}
+          path: |
+            engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      # Whoever reads the failed check sees which cases fail and where each one's HA | Vitro | diff strip is, without
+      # opening the log (tools/vitro-parity/summary.py, shared with the device parity run).
+      - name: Vitro parity summary
+        if: failure() && startsWith(matrix.shard, 'engine-vitro') && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      # What the parity issue reporter would file or comment for this report (tools/vitro-parity/report_issues.py),
+      # a dry run: on a PR it never writes. On main and the nightly vitro-parity-issues files them.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'engine-vitro') && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
 
       # Saved only when the tests fetched a jar the restored copy didn't have, and never by a PR.
       - name: Robolectric's jars, what changed
@@ -246,6 +335,13 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: startsWith(matrix.shard, 'engine-vitro') && steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -371,6 +467,163 @@ jobs:
           jq -e '.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
             || { echo "::error::Gate: a unit test shard or the release build didn't pass."; exit 1; }
 
+  # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
+  # transitions t-*), beside app-tests, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188): in one
+  # job they took 30 minutes, and up to 50 while island cases waited for each card to settle (#1185). A case's shard is
+  # the CRC-32 of its id mod the shard count (-PvitroParityShard, ParityFiles.shardOf), so each case runs in exactly one
+  # and a new case never moves another; about 490 cases a shard in three. Each shard uploads its own report
+  # (vitro-parity-generated-report-<shard>), which vitro-parity-issues reads with every other parity report;
+  # vitro-parity-coverage merges the shards' branch coverage.
+  vitro-parity-generated:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 0 .. VITRO_GENERATED_SHARDS - 1 (tools/ci/test/test_changes.py)
+        shard: [0, 1, 2]
+    name: vitro-parity-generated (${{ matrix.shard }} of ${{ strategy.job-total }})
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Same toolchain as release.yml. setup-gradle restores Gradle's caches, the build cache among them, from
+      # what runs on main saved (a PR only reads them), so a PR rebuilds and retests only what it changed: every
+      # test declares the repo files it reads (build-logic, readsRepoFiles).
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      # ContentScriptReadyTest runs the web extension's content.js under node; on CI it fails without it.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      # Robolectric fetches its Android jars (android-all-instrumented, one per SDK a test runs on) from Maven Central
+      # while the tests run, outside Gradle's caches. A failed fetch fails the whole test class: 6 of the 13 red app
+      # runs on 2026-11-18 and 19. Named by Robolectric's version; runs that aren't for a PR save what they fetched.
+      - name: Robolectric's version
+        id: robolectric
+        run: |
+          v=$(git grep -h -oE 'org\.robolectric:robolectric:[0-9][0-9A-Za-z.-]*' -- '*.gradle.kts' | cut -d: -f3 | sort -u | paste -sd+ -)
+          echo "version=${v:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: robolectric-jars
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
+
+      # The generated parity cases' islands (ParityIslands) are drawn by headless Chromium, as the island end to end's: from
+      # Vitro's own store and bridge. Playwright's headless shell (by the parity tools' pinned playwright-core) and the
+      # parity harness's pinned cards (checked by SHA-256), both cached.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: vitro-islands
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+      # The headless shell's one library the runner image lacks (Playwright's --with-deps also pulled fonts and Mesa
+      # through a fresh apt-get, about 97 s a run; the cards draw Latin text in the runner's own fonts).
+      - name: libgbm1
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgbm1
+      - name: The island end to end's browser and cards
+        run: |
+          npm ci --prefix tools/vitro-parity
+          node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          python3 tools/vitro-parity/cards.py fetch
+
+      # This shard's generated cases: Vitro against HA's references, islands drawn, and the a11y walk over the same
+      # cases. app-tests' engine-vitro-parity shard runs every other case.
+      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
+        env:
+          GW_VITRO_ISLAND_E2E: '1'
+          SHARD: ${{ matrix.shard }}
+        run: >-
+          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
+          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"
+
+      # Every run, so vitro-parity-coverage can merge the shards' branch coverage: the report's results alone, without
+      # its strips. Named outside vitro-parity-*, so vitro-parity-issues doesn't read this report twice.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        with:
+          name: vitro-generated-results-${{ matrix.shard }}
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 3
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
+        if: failure() || (!cancelled() && github.event_name != 'pull_request')
+        with:
+          name: vitro-parity-generated-report-${{ matrix.shard }}
+          path: |
+            engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Vitro parity summary
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      # What the parity issue reporter would file or comment for this report (tools/vitro-parity/report_issues.py),
+      # a dry run: on a PR it never writes. On main and the nightly vitro-parity-issues files them.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over every vitro-parity-generated shard's
+  # results, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA. The "pass %
+  # of drawn" column is the number to watch. Python alone, in seconds; it runs when a shard failed too.
+  vitro-parity-coverage:
+    needs: [changes, vitro-parity-generated]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-generated-results-*
+          path: ${{ runner.temp }}/generated-results
+      - name: Vitro branch coverage
+        env:
+          RESULTS: ${{ runner.temp }}/generated-results
+          GENERATED: ${{ needs.vitro-parity-generated.result }}
+        run: |
+          n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
+          if [ "$n" -ne "$VITRO_GENERATED_SHARDS" ]; then
+            echo "Coverage from $n of $VITRO_GENERATED_SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$n" -gt 0 ] || exit 0
+          python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
   libs-api23:
     needs: changes
@@ -392,7 +645,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :ha-webrtc:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -440,6 +693,72 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+
+  # Files the parity runs' differences as issues, one per family of cases with one cause
+  # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
+  # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
+  # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated's shards, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
+  vitro-parity-issues:
+    needs: [changes, app, vitro-parity-generated, vitro-parity]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) || github.event_name == 'schedule') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One reporter at a time across branches and the nightly, so two runs can't read the same issues and both file
+    # one family. Never cancelled: GitHub keeps one waiting run per group, so a newer one can replace a waiting older
+    # one, whose differences the next run's reports carry again.
+    concurrency:
+      group: vitro-parity-issues
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # The app's ID isn't a secret, but it's kept beside its key; here only to tell whether the app is set up.
+      REPORT_APP_ID: ${{ secrets.REPORT_APP_ID }}
+    steps:
+      # The whole history: the reporter closes a "Vitro parity" issue that open.json pointed at in an earlier commit and
+      # no longer does (tools/vitro-parity/report_issues.py), and a shallow checkout has no earlier commit to read.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The glassworks-reports app's token pushes the HA | Vitro | diff strips the issues show to the images-only
+      # parity-strips branch (one commit under <run id>/, never a force-push, never a new branch), which this job's
+      # GITHUB_TOKEN can't: it has contents: read. The issues embed them by a raw URL pinned to that commit. gh's
+      # --attach is no use here: gh checks a user's write access, and neither token has a user. The token is scoped to
+      # this repository, to issues and contents, and revoked when the job ends. Without the app's secrets (or if the
+      # token can't be had, or the push fails) the reporter files with GITHUB_TOKEN and names each strip by its file
+      # in the run's report artifact.
+      - name: The reports app's token
+        id: app-token
+        if: ${{ env.REPORT_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.REPORT_APP_ID }}
+          private-key: ${{ secrets.REPORT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-contents: write
+      # Every parity report this run uploaded, each artifact in its own folder; none when the jobs were skipped.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-parity-*
+          path: ${{ runner.temp }}/parity-reports
+      - name: File the parity issues
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          # Empty without the app: the strips then stay in the report artifact.
+          STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORTS: ${{ runner.temp }}/parity-reports
+        run: |
+          mkdir -p "$REPORTS"
+          python3 tools/vitro-parity/report_issues.py "$REPORTS" --apply --run-url "$RUN_URL" \
+            --strips-branch parity-strips --run-id "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
   libs-publish:
     needs: changes
@@ -637,10 +956,11 @@ jobs:
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         with:
           node-version: '24'
-      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. From the cache
-      # of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
+      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. The parity harness's
+      # tests decode its committed camera still video and make it again (still_video.py), and fail on CI without it.
+      # From the cache of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
       - name: ffmpeg
-        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
+        if: needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' || needs.changes.outputs.perf != 'false'
         uses: ./.github/actions/apt-install
         with:
           packages: ffmpeg
@@ -656,6 +976,10 @@ jobs:
       - name: Perf test runner and fakes, end to end (slow set)
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         run: python3 tools/perf/test/parallel.py --set slow
+      # Its device side runs in core-emulators.yml (vitro-camera): here its fake HA's home and its checks, off-device.
+      - name: Vitro camera end-to-end test's home and checks
+        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
+        run: python3 -m unittest discover -s tools/vitro-camera-e2e/test -v
       - name: APK size tool
         run: python3 -m unittest discover -s tools/size/test -v
       - name: Release scripts and the publish steps' beta path (#605)
@@ -666,6 +990,20 @@ jobs:
         run: python3 -m unittest discover -s branding/boot/test -v
       - name: The S1's stock fastboot tools (fastboot-usb.py, wrap-ram-boot.py)
         run: python3 -m unittest discover -s frames/aqara-s1-plus/tools/fel/test -v
+      # The parity harness's capture tools and its fake HA's home (#793): the corpus's fixtures resolve, and each
+      # committed reference still holds what its fixture serves (tools/vitro-parity/test/test_fakehome.py). The still
+      # video's two ffmpeg tests fail without ffmpeg when this says they must run (the ffmpeg step's own rule), and
+      # skip on a change that can't reach them.
+      - name: Vitro parity capture tools and fixtures
+        env:
+          GW_PARITY_FFMPEG: ${{ needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vitro-parity-venv"
+          "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro-parity/requirements.txt
+          "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/vitro-parity/test -v
+          # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
+          npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
+          node --test tools/vitro-parity/test/*.test.mjs
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data
@@ -679,6 +1017,213 @@ jobs:
         run: python3 tools/check-brand-images.py
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
+
+  # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). On a
+  # pull request: the cases its change can affect, picked from what changed (Vitro's code by the card types it reaches,
+  # the corpus case by case), plus a fixed smoke set, in as few shards as they need (about 120 cases a shard); none
+  # when nothing drawn changed. The whole corpus in 12 shards when the change reaches every card (Vitro's view, the
+  # device harness, the fake HA, the core, the workflow) or the pull request has the `device-full` label (add it, then
+  # push or re-run all jobs). Pushes to main and exp/vitro and the nightly always draw the whole corpus: the issue
+  # reporter files and closes from those. It fails closed: unless this job succeeds, the whole corpus runs. No required
+  # check waits on it or on the device run (app, web, scripts, root and wake-word are main's).
+  vitro-parity-select:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # pull-requests: read for the PR's labels as they are now (a re-run's event still holds the labels of its push).
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+      shards: ${{ steps.pick.outputs.shards }}
+      count: ${{ steps.pick.outputs.count }}
+      cases: ${{ steps.pick.outputs.cases }}
+      affected: ${{ steps.pick.outputs.affected }}
+      smoke: ${{ steps.pick.outputs.smoke }}
+      affected_cases: ${{ steps.pick.outputs.affected_cases }}
+    steps:
+      # A pull request checks out its merge commit: its first parent is the base it merges into.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        if: github.event_name == 'pull_request' || inputs.base != ''
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Pick the cases
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          DISPATCH_BASE: ${{ inputs.base }}
+        run: |
+          full() { printf 'mode=full\nshards=[0,1,2,3,4,5,6,7,8,9,10,11]\ncount=12\ncases=\naffected=0\nsmoke=0\naffected_cases=\n'; }
+          base=HEAD^1
+          set --
+          if [ "$EVENT" = pull_request ]; then
+            labels=$(gh api "repos/$REPO/issues/$PR/labels" -q '.[].name' 2>/dev/null | paste -sd, - || true)
+            case ",${labels:-$LABELS}," in *,device-full,*) set -- --full-label ;; esac
+          elif [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ] && git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then
+            base=$(git rev-parse FETCH_HEAD)
+          else
+            full >> "$GITHUB_OUTPUT"
+            echo "Device parity: the whole corpus in 12 shards (a $EVENT run)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          out="$RUNNER_TEMP/select.out"
+          if python3 tools/vitro-parity/affected.py --base "$base" --head HEAD "$@" --github-output "$out" --summary "$GITHUB_STEP_SUMMARY"; then
+            cat "$out" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Device parity::the case selection failed: the whole corpus runs"
+            full >> "$GITHUB_OUTPUT"
+          fi
+
+  # Vitro's device parity run (tools/vitro-parity/README.md, "On the device"): every corpus card drawn on an API 29
+  # emulator (Android 10, the S1's) by HA's frontend in GeckoView, the web engine panels run, and by Vitro, many
+  # cards per screenshot, then compared with the strict gates (ink share, the visible text exactly, each text's
+  # weight and width, the worst ink square's shape). The one emulator job on pull requests: the maintainer's call
+  # (2026-11-29), CI minutes are free. Twelve shards on pushes and the nightly, each building its APK, drawing a twelfth
+  # of the corpus' screens and comparing them, so no shard waits on another; a pull request draws only the cases
+  # vitro-parity-select picks, in its shards. API 29 with SwiftShader: the panel's HWUI, Skia, Minikin and Roboto, and
+  # text is rasterized on the CPU either way. A difference past a gate is reported (each shard's summary and report
+  # artifact), not failed; a card the run couldn't draw or compare fails its shard.
+  vitro-parity:
+    needs: [changes, vitro-parity-select]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    runs-on: ubuntu-24.04
+    # 60: a batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a shard, #1318), and
+    # a shard can hold a dozen such screens at about 90 s each.
+    timeout-minutes: 60
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The whole corpus' 12 when the selection didn't succeed (it fails closed).
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11]') }}
+    name: vitro-parity (${{ matrix.shard }} of ${{ needs.vitro-parity-select.outputs.count || 12 }})
+    env:
+      SHARDS: ${{ needs.vitro-parity-select.outputs.count || 12 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - name: The device parity APK
+        run: ./gradlew :engine-vitro:assembleDebugAndroidTest -PvitroDeviceAbi=x86_64
+      # HA's pinned frontend and the pinned community cards, fetched once (SHA-256 checked) and cached.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/cards.json') }}
+      - name: The fake Home Assistant
+        run: |
+          python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
+          python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/cards.py fetch
+      # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
+      - name: The selected cases
+        if: needs.vitro-parity-select.outputs.mode == 'selected'
+        env:
+          CASES: ${{ needs.vitro-parity-select.outputs.cases }}
+          AFFECTED: ${{ needs.vitro-parity-select.outputs.affected }}
+          AFFECTED_CASES: ${{ needs.vitro-parity-select.outputs.affected_cases }}
+          SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
+        run: |
+          printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
+          echo "DEVICE_CASES=--cases-file $RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
+          # passes by a clear margin now fails Compare (README.md, "Stale known checks").
+          printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
+          echo "DEVICE_AFFECTED=-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt" >> "$GITHUB_ENV"
+          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). Pushes and the nightly draw the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Draw the shard
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          disk-size: 4096M
+          ram-size: 4096M
+          # A panel's Java heap, not the AVD default's 16 MB: with 16 MB the test app ran out of memory on most shards
+          # (one screen's 1440x3600 screenshot alone is 20 MB), and a card drawn after that could crash or hang alone.
+          heap-size: 512M
+          # The device run's canvas, no panel's: 1080x5400 CSS px at 1.5 (tools/vitro-parity/lib/batches.mjs, CANVAS),
+          # so a batch of cards at every width fits one screenshot (device.mjs sets the same with wm size/density); the
+          # fake HA's time zone. swangle_indirect, as conformance's API 34 job: with
+          # swiftshader_indirect, screens of Bubble Cards wedged the emulator's GPU emulation (its screen grabber stuck,
+          # even `adb reboot` unanswered) on three shards of #1064's first full runs.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago
+          # EMULATOR_CMD: how device.mjs starts the AVD again if a screen wedges it for good (the runner's AVD is `test`).
+          script: EMULATOR_CMD="$ANDROID_HOME/emulator/emulator -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -skin 1620x8100 -timezone America/Chicago" node tools/vitro-parity/device.mjs --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk $DEVICE_CASES --shard ${{ matrix.shard }}/$SHARDS --out build/vitro-parity-device
+      - name: Compare
+        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
+      # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
+      # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
+      # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
+      # files every shard's differences from the uploaded reports (tools/vitro-parity/report_issues.py).
+      - name: Summary
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - build/vitro-parity-device/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          for path in sys.argv[1:]:
+              d = json.load(open(path))
+              p = d.get("partial")
+              of = " (a pull request's selection: %d of the corpus's %d cases)" % (p["cases"], p["corpus"]) if p else ""
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of))
+          PY
+          d=engines/engine-vitro/build/reports/vitro-parity-device
+          if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
+      # Over this shard's cards only, and on a pull request's selection only the cases it picked: the reporter reads the
+      # report alone here (no manifest), so it closes nothing either way.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.vitro-parity-select.outputs.mode }}
+        run: |
+          if [ "$MODE" = selected ]; then
+            echo "The dry run below covers this shard's share of the pull request's selected cases, not the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vitro-parity-${{ matrix.shard }}
+          path: |
+            build/vitro-parity-device/
+            engines/engine-vitro/build/reports/vitro-parity-device/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   perf-webrtc:
     needs: changes

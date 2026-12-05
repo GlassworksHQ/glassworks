@@ -14,7 +14,8 @@ rules now in tools/perf/page/rubric.json:
 Either way the earlier Clarity v3's pages (protocol 3) read as v1's: they measured exactly what v1 measures. Pages
 of other versions, or the first v1's (2026-11-14), come out "re-measure".
 
-Then the summary: clarity.json when the directory has one (a frame's published folder: its report URL is kept),
+Then the summary: clarity.json when the directory has one (a frame's published folder, frames/<id>/clarity/<engine>/ or the
+top-level web copy: its report URL is kept, and an engine's folder takes only that engine's summary),
 else summary.json. As summary.py, it refuses incomplete or not comparable measurements unless --allow-provisional, or
 the summary there was itself published incomplete (complete: false);
 in a run folder the report is written either way and a summary it refuses is removed, so none is left with the
@@ -73,7 +74,7 @@ def regrade(run_dir):
         # What the stored report took from other raw files must still be there: a rebuild without them would put
         # "not measured" in place of what was (the network's limit, the camera video's path, the runs attempted).
         lost = [f"{name} (report.json has {key})" for key, name in
-                (("test_network", "netcheck.json"), ("webrtc_transport", "transport.json"))
+                (("test_network", "netcheck.json"), ("webrtc_transport", "transport.json"), ("ha_transport", "ha_transport.json"))
                 if (old or {}).get(key) and not os.path.exists(os.path.join(run_dir, name))]
         # Without plan.json the runs attempted are the files there: only fewer than the report counted is a loss.
         if ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(os.path.join(run_dir, "plan.json")):
@@ -123,6 +124,7 @@ def main():
     print(f"  {now['headline']}")
     try:
         summary = S.summarise(rep, report_url, allow)
+        S.check_publishable(summary, summary_path)
     except S.Refused as e:
         summary = None
         print(f"  summary not written: {e}")
