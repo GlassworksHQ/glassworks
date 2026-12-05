@@ -15,7 +15,7 @@ class VideoPrefs(private val sp: SharedPreferences) {
     var fit: String
         get() = sp.getString(KEY_FIT, FIT).takeIf { it == FIT || it == FILL } ?: FIT
         // commit(), not apply(): the app can exit right after (#185).
-        set(v) { require(v == FIT || v == FILL) { "fit is $FIT or $FILL" }; sp.edit().putString(KEY_FIT, v).commit() }
+        set(v) { sp.edit().putString(KEY_FIT, if (v == FILL) FILL else FIT).commit() }
 
     companion object {
         /** Panels keep these keys: never rename them. */

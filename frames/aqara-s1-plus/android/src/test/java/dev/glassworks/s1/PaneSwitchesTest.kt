@@ -31,7 +31,7 @@ class PaneSwitchesTest {
         val sections = paneSections(definitions)
         // The S1 has no camera: no camera section (#23).
         assertEquals(listOf("assist", "sendspin", "notifications", "video", "radio", "bluetooth-proxy", "wall-base", "time-zone", "diagnostics"), sections.map { it.id })
-        assertEquals(listOf("Voice", "Music", "Notifications", "Zigbee / Thread radio", "Bluetooth proxy", "Wall base", "Time zone", "Diagnostics"), sections.map { it.master?.title })
+        assertEquals(listOf("Voice", "Music", "Notifications", "Video", "Zigbee / Thread radio", "Bluetooth proxy", "Wall base", "Time zone", "Diagnostics"), sections.map { it.master?.title })
         // No device runs here: a page that shows the running pane says so (#212); the radio, the Bluetooth proxy
         // (off by default, so its page is its off note) and notifications (its page reads the hub) have their own.
         val waiting = sections.filter { s -> s.items.singleOrNull().let { it is SettingsItem.Note && it.text() == NOT_RUNNING } }
@@ -72,10 +72,10 @@ class PaneSwitchesTest {
         val s = definitions.mapNotNull { it.switch }.map { it.entity() }
         assertEquals(listOf("voice", "music", "notifications", "video", "bluetooth_proxy", "wall_base", "keep_time_zone", "diagnostics"), s.map { it.objectId })
         assertEquals("Music", s[1].name)
-        assertEquals(List(7) { true }, s.map { it.disabledByDefault })
+        assertEquals(List(8) { true }, s.map { it.disabledByDefault })
         assertEquals(setOf(dev.glassworks.esphome.EntityCategory.CONFIG), s.map { it.category }.toSet())
         // #210 verifier: turned on, a pane opens the microphone or a port; a keyless LAN client may not.
-        assertEquals("only an authenticated connection changes a pane's on/off", List(7) { true }, s.map { it.authOnly })
+        assertEquals("only an authenticated connection changes a pane's on/off", List(8) { true }, s.map { it.authOnly })
     }
 
     /** The device info's voice features follow the voice pane's switch, which says so: the shell names no pane. */
