@@ -66,7 +66,11 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                 })
                 "volume_set" -> {
                     val s = HaHorizontalSliderView(ctx, ctx.theme.activeColor("media_player")) { frac ->
-                        call("media_player", "volume_set") { it.put("volume_level", (frac * 100f).roundToInt() / 100.0) }
+                        // media-player-volume-control.ts: mushroom-slider keeps the dropped volume (callShowing).
+                        val vol = (frac * 100f).roundToInt() / 100.0
+                        callShowing({ it.copy(attributes = it.attributes + ("volume_level" to vol)) }, "media_player", "volume_set") {
+                            it.put("volume_level", vol)
+                        }
                     }
                     slider = s
                     addCell(row, s, 3f, fill = true)

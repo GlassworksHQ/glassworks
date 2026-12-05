@@ -26,7 +26,9 @@ class MushroomHumidifierCardView(ctx: VitroCardContext, config: CardConfig) : Mu
             val s = HaHorizontalSliderView(ctx, ctx.theme.activeColor("humidifier")) { frac ->
                 val st = eid?.let { ctx.store[it] }
                 val (min, max) = range(st)
-                call("humidifier", "set_humidity") { it.put("humidity", (min + frac * (max - min)).roundToInt()) }
+                // humidifier-humidity-control.ts: mushroom-slider keeps the dropped humidity (callShowing).
+                val h = (min + frac * (max - min)).roundToInt()
+                callShowing({ it.copy(attributes = it.attributes + ("humidity" to h)) }, "humidifier", "set_humidity") { it.put("humidity", h) }
             }
             slider = s
             addCell(row, s, fill = true)

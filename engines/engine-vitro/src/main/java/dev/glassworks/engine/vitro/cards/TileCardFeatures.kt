@@ -121,8 +121,16 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
             accentColor = ctx.theme.activeColor("light"),
             haGeometry = true,
             onCommit = { frac ->
+                // hui-light-brightness-card-feature.ts: ha-control-slider keeps the value it was dropped on until the
+                // light's state brings another, so it shows at once (and goes back if HA turns the call down). HA
+                // makes brightness_pct round(pct * 255 / 100), Python's round: half to even. A light gone unavailable
+                // meanwhile gets nothing, as HA's disabled slider sends nothing.
                 val pct = (1f + frac * 99f).roundToInt().coerceIn(1, 100)
-                ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("brightness_pct", pct), null)
+                if (ctx.store[entityId]?.state != "unavailable") {
+                    val bri = Math.rint(pct * 255.0 / 100.0).toInt()
+                    ctx.callOptimistic(ctx.proposed(entityId, "on", "brightness" to bri), "light", "turn_on",
+                        JSONObject().put("entity_id", entityId).put("brightness_pct", pct))
+                }
             },
         )
         brightnessSlider.tag = FEATURE_TAG + "light-brightness"
@@ -178,7 +186,8 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
                 applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
                 contentDescription = HaText.ui(label)
                 addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
-                // A disabled ha-control-button sends nothing.
+                // A disabled ha-control-button sends nothing. The buttons hold no value: they wait for the cover's
+                // state (hui-cover-open-close-card-feature.ts).
                 setOnClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, JSONObject().put("entity_id", entityId), null) }
             }
             coverRow.addView(btn, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
@@ -390,7 +399,12 @@ private fun TileCardView.addExtraFeatures(
                                 VitroAccess.role(this, A11yRole.RADIO) { ctx.store[entityId]?.state == mode }
                                 addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
                                 setOnClickListener {
-                                    ctx.callService("climate", "set_hvac_mode", data().put("hvac_mode", mode), null)
+                                    // hui-mode-select-card-feature-base.ts `_valueChanged`: nothing for the mode it
+                                    // has; otherwise `_currentValue` shows the tapped mode at once and goes back to
+                                    // the old one if the call fails. A disabled (unavailable) select sends nothing.
+                                    val st = ctx.store[entityId] ?: return@setOnClickListener
+                                    if (st.state == mode || st.state == "unavailable") return@setOnClickListener
+                                    ctx.callOptimistic(st.copy(state = mode), "climate", "set_hvac_mode", data().put("hvac_mode", mode))
                                 }
                             }
                             bar.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
@@ -513,7 +527,11 @@ private fun TileCardView.addExtraFeatures(
                 fun step(st: EntityState?) = num(st, "percentage_step")?.takeIf { it > 0 } ?: 1.0
                 fun setPercentage(pct: Double) {
                     val v: Any = if (pct % 1.0 == 0.0) pct.toLong() else pct
-                    ctx.callService("fan", "set_percentage", data().put("percentage", v), null)
+                    // hui-fan-speed-card-feature.ts: ha-control-slider and ha-control-select keep the value they were
+                    // set to until the fan's state brings another, so it shows at once. HA's set_percentage of 0
+                    // turns the fan off.
+                    ctx.callOptimistic(ctx.proposed(entityId, if (pct > 0.0) "on" else "off", "percentage" to v),
+                        "fan", "set_percentage", data().put("percentage", v))
                 }
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("fan"), haGeometry = true) { frac ->
                     // ha-control-slider's steppedValue: snapped to the step, then kept in 0..100. A fan that went
@@ -590,8 +608,12 @@ private fun TileCardView.addExtraFeatures(
             }
             "cover-position" -> {
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("cover")) { frac ->
+                    // hui-cover-position-card-feature.ts: ha-control-slider keeps the dropped position until the
+                    // cover reports another, so it shows at once. The state (opening, closing) is the cover's to say.
+                    if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
                     val pos = (frac * 100f).roundToInt().coerceIn(0, 100)
-                    ctx.callService("cover", "set_cover_position", data().put("position", pos), null)
+                    ctx.callOptimistic(ctx.proposed(entityId, null, "current_position" to pos),
+                        "cover", "set_cover_position", data().put("position", pos))
                 }
                 rootCol.addView(slider, lp())
                 featureBinders += { s ->
@@ -601,7 +623,11 @@ private fun TileCardView.addExtraFeatures(
             }
             "light-color-temp" -> {
                 val bar = HaColorTempBarView(ctx) { kelvin ->
-                    ctx.callService("light", "turn_on", data().put("color_temp_kelvin", kelvin), null)
+                    // hui-light-color-temp-card-feature.ts: ha-control-slider keeps the dropped temperature until the
+                    // light's state brings another, so it shows at once (turn_on lights it).
+                    if (ctx.store[entityId]?.state == "unavailable") return@HaColorTempBarView
+                    ctx.callOptimistic(ctx.proposed(entityId, "on", "color_temp_kelvin" to kelvin, "color_mode" to "color_temp"),
+                        "light", "turn_on", data().put("color_temp_kelvin", kelvin))
                 }
                 rootCol.addView(bar, lp())
                 featureBinders += { s ->
@@ -613,8 +639,12 @@ private fun TileCardView.addExtraFeatures(
             "media-player-volume-slider" -> {
                 // HA's feature: the slider in the player's state color, then a 36 px mute button 12 px after it.
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("media_player"), haGeometry = true) { frac ->
+                    // hui-media-player-volume-slider-card-feature.ts: ha-control-slider keeps the dropped volume until
+                    // the player reports another, so it shows at once. The mute button below waits for the state.
+                    if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
                     val vol = (frac * 100f).roundToInt() / 100.0
-                    ctx.callService("media_player", "volume_set", data().put("volume_level", vol), null)
+                    ctx.callOptimistic(ctx.proposed(entityId, null, "volume_level" to vol),
+                        "media_player", "volume_set", data().put("volume_level", vol))
                 }
                 val muteIcon = MdiIconView(ctx.context)
                 val mute = FrameLayout(ctx.context).apply {
@@ -623,6 +653,8 @@ private fun TileCardView.addExtraFeatures(
                     isClickable = true
                     contentDescription = HaText.ui("ui.card.media_player.volume_mute")
                     addView(muteIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
+                    // common/media-player-mute-button.ts `toggleMediaPlayerMute`: a plain call; the icon waits for the
+                    // player's state.
                     setOnClickListener {
                         val muted = ctx.store[entityId]?.attributes?.get("is_volume_muted") == true
                         ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", !muted), null)
@@ -711,7 +743,10 @@ private fun TileCardView.addExtraFeatures(
                     half.setOnClickListener {
                         // A tap that reaches a switch gone unavailable since: HA's disabled switch sends nothing.
                         if (ctx.store[entityId]?.state == "unavailable") return@setOnClickListener
-                        paint(on)
+                        // hui-toggle-card-feature.ts: ha-control-switch flips its own `checked` at once and keeps it
+                        // until the state brings another. HA draws no toggle for a lock, so a lock's switch here
+                        // never shows a result HA hasn't reported: it waits for the lock's state.
+                        if (domain != "lock") paint(on)
                         val (d, svc) = service(on)
                         ctx.callService(d, svc, data(), null)
                     }
@@ -768,6 +803,8 @@ private fun TileCardView.addExtraFeatures(
                                 isClickable = true
                                 applyHaRipple(this, 999f, ctx.theme.dark)
                                 contentDescription = "Favorite color ${i + 1}"
+                                // hui-light-color-favorites-card-feature.ts `_handleColorAction`: a plain call; the
+                                // light's color follows its state.
                                 setOnClickListener {
                                     val d = data()
                                     for (key in FAVORITE_KEYS) if (fav.has(key)) d.put(key, fav.get(key))
@@ -807,12 +844,17 @@ private fun TileCardView.addExtraFeatures(
                     // language puts one ("40%", "40 %" in German).
                     return st?.unit?.let { "$n${HaFormat.blankBeforeUnit(it)}$it" } ?: n
                 }
+                // hui-numeric-input-card-feature.ts: ha-control-slider and ha-control-number-buttons keep the value
+                // they were set to until the entity reports another, so it shows at once.
                 fun setValue(v: Double) {
-                    ctx.callService(domain, "set_value", data().put("value", if (v % 1.0 == 0.0) v.toLong() else v), null)
+                    ctx.callOptimistic(ctx.proposed(entityId, EntityRowControls.jsNumberText(v)),
+                        domain, "set_value", data().put("value", if (v % 1.0 == 0.0) v.toLong() else v))
                 }
                 if (featureConfig(type)?.optString("style") == "slider" && !isCounter) {
                     val slider = HaHorizontalSliderView(ctx, ctx.theme.primaryColor) { frac ->
                         val st = ctx.store[entityId]
+                        // HA's slider is disabled while the entity is unavailable: nothing is sent.
+                        if (st?.state == "unavailable") return@HaHorizontalSliderView
                         val lo = lowOf(st) ?: 0.0
                         val hi = highOf(st) ?: 100.0
                         val step = stepOf(st)
@@ -992,8 +1034,14 @@ private fun TileCardView.showSelectMenu(anchor: View, entityId: String) {
     opts.forEachIndexed { i, opt -> menu.menu.add(0, i, i, opt) }
     menu.setOnMenuItemClickListener { item ->
         val opt = opts.getOrNull(item.itemId) ?: return@setOnMenuItemClickListener false
-        // `input_select.select_option` for an input_select, `select.select_option` for a select, as HA's feature does.
-        ctx.callService(entityId.substringBefore('.'), "select_option", JSONObject().put("entity_id", entityId).put("option", opt), null)
+        // hui-select-options-card-feature.ts on hui-mode-select-card-feature-base.ts `_valueChanged`: nothing for the
+        // option it has or one no longer offered; otherwise `_currentValue` shows the picked one at once and goes back
+        // if the call fails. `input_select.select_option` for an input_select, `select.select_option` for a select.
+        val st = ctx.store[entityId] ?: return@setOnMenuItemClickListener true
+        val now = (st.attributes["options"] as? List<*>)?.map { it?.toString() }.orEmpty()
+        if (opt == st.state || opt !in now) return@setOnMenuItemClickListener true
+        ctx.callOptimistic(st.copy(state = opt), entityId.substringBefore('.'), "select_option",
+            JSONObject().put("entity_id", entityId).put("option", opt))
         true
     }
     menu.show()

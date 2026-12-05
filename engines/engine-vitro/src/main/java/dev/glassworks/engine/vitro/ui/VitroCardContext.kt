@@ -337,6 +337,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
+    /**
+     * [entityId]'s state with [state] (when given) and [attributes] laid over its own: what a control shows through
+     * [callOptimistic] while HA hasn't answered. Null for an entity the store doesn't have, so the write only calls.
+     */
+    fun proposed(entityId: String, state: String? = null, vararg attributes: Pair<String, Any?>): EntityState? =
+        store[entityId]?.let { it.copy(state = state ?: it.state, attributes = it.attributes + attributes) }
+
     /** HA's `toggle` for one entity: the domain's own service, with an optimistic flip for plain on/off states. */
     fun toggleEntity(entityId: String) {
         val domain = entityId.substringBefore('.')
