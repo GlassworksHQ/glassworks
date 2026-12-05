@@ -42,7 +42,7 @@ internal abstract class CardSpec(
     val gridMinimums: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
     /** HA_CARD_FULL_HEIGHT: the type's own `ha-card` is `height: 100%`, so a pinned card of this type fills its slot's height. */
     val fullHeight: Boolean = false,
-    /** A card that starts a build chunk of its own (VitroView.isHeavyCard). Null: its children decide. */
+    /** A card that starts a build chunk of its own (BuildScheduler.isHeavyCard). Null: its children decide. */
     val heavy: ((CardConfig) -> Boolean)? = null,
     /**
      * HA's setConfig throw ([HaConfigErrors]), which HA's layouts size as `hui-error-card`. The error cards some types

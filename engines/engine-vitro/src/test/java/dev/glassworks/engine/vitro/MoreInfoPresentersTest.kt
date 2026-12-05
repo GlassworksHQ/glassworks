@@ -55,10 +55,10 @@ class MoreInfoPresentersTest {
 
     @Test
     fun theRouteDecidesAsItDid() {
-        for (domain in DOMAINS) for ((what, attrs) in STATES) for (version in VERSIONS) {
+        for (domain in DOMAINS) for ((what, attrs) in STATES) {
             val id = "$domain.thing"
             val s = attrs?.let { EntityState(id, "on", it) }
-            assertEquals("$id, $what, HA $version", oldHandOff(id, s, version), MoreInfoRoute.handOff(id, s, version))
+            assertEquals("$id, $what", oldHandOff(id, s), MoreInfoRoute.handOff(id, s))
         }
     }
 
@@ -66,14 +66,14 @@ class MoreInfoPresentersTest {
     fun aDomainWithAPresenterGoesToHaOnlyWithAReason() {
         for (domain in MoreInfoPresenters.domains) {
             val id = "$domain.thing"
-            for ((what, attrs) in STATES) for (version in VERSIONS) {
-                val reason = MoreInfoRoute.handOff(id, attrs?.let { EntityState(id, "on", it) }, version)
-                assertTrue("$id, $what, HA $version: \"$reason\"", reason == null || reason.isNotBlank())
+            for ((what, attrs) in STATES) {
+                val reason = MoreInfoRoute.handOff(id, attrs?.let { EntityState(id, "on", it) })
+                assertTrue("$id, $what: \"$reason\"", reason == null || reason.isNotBlank())
             }
             // A custom more-info element goes to HA's frontend whatever the presenter.
-            assertNotNull(id, MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf("custom_ui_more_info" to "x")), "2026.11.3"))
+            assertNotNull(id, MoreInfoRoute.handOff(id, EntityState(id, "on", mapOf("custom_ui_more_info" to "x"))))
             // A plain entity is the sheet's, but for the dialogs HA always draws itself.
-            val plain = MoreInfoRoute.handOff(id, EntityState(id, "on", emptyMap()), "2026.11.3")
+            val plain = MoreInfoRoute.handOff(id, EntityState(id, "on", emptyMap()))
             if (domain == "humidifier") assertEquals("$domain's dialog", plain) else assertEquals(id, null, plain)
         }
     }
@@ -171,7 +171,6 @@ class MoreInfoPresentersTest {
             else -> MoreInfoPadding.CONTROL
         }
 
-        val VERSIONS = listOf("2026.11.3", "2026.12.0", null)
 
         /** No state yet, then states that touch each of the old route's checks. */
         val STATES: List<Pair<String, Map<String, Any?>?>> = listOf(
@@ -192,7 +191,7 @@ class MoreInfoPresentersTest {
         )
 
         /** MoreInfoRoute.handOff as it was, before the presenters (HaDisplay's registry empty: no Supervisor update). */
-        fun oldHandOff(entityId: String, s: EntityState?, haVersion: String?): String? {
+        fun oldHandOff(entityId: String, s: EntityState?): String? {
             val domain = entityId.substringBefore('.')
             if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
             val members = when (val v = s?.attributes?.get("entity_id")) {

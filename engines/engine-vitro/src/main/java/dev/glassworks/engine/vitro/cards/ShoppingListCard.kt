@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
 import org.json.JSONObject
 
 /**
@@ -30,6 +31,8 @@ class ShoppingListCardView(private val ctx: VitroCardContext, private val config
 
     init {
         watch()
+        // Watching from the build: a view dropped without ever being attached (never detached) stops it then.
+        endOnDrop(::stopWatching)
     }
 
     /**

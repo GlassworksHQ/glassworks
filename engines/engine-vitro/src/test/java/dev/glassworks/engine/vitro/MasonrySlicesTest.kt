@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,8 +34,8 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * A masonry view builds its first screen in one pass, so its first frame shows that screen whole, then adds the cards
- * below it in chunks that don't wait for frames ([VitroView.postSlice]); the finished view is the one a build in one go
- * makes. Chunks are counted on a clock the test moves ([VitroView.sliceClock]): 5 ms per look.
+ * below it in chunks that don't wait for frames ([BuildScheduler.postSlice]); the finished view is the one a build in one go
+ * makes. Chunks are counted on a clock the test moves ([BuildScheduler.sliceClock]): 5 ms per look.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-mdpi")
@@ -53,7 +54,7 @@ class MasonrySlicesTest {
         },
     ).toString()
 
-    /** The chunks waiting for the main thread ([VitroView.postSlice]), oldest first. */
+    /** The chunks waiting for the main thread ([BuildScheduler.postSlice]), oldest first. */
     private val queued = ArrayDeque<Runnable>()
 
     /** For each chunk posted, whether it waits for the next frame. */
@@ -64,7 +65,7 @@ class MasonrySlicesTest {
         dashboard: String,
         sliced: Boolean,
         metrics: MutableList<VitroMetrics> = ArrayList(),
-        layers: VitroView.CardLayers? = null,
+        layers: LayerPool.CardLayers? = null,
         store: EntityStore = EntityStore(),
         islands: Pair<dev.glassworks.engine.vitro.island.VitroIslandServer, (String) -> dev.glassworks.engine.Page?>? = null,
         realScheduler: Boolean = false,
@@ -72,11 +73,11 @@ class MasonrySlicesTest {
         beforeLoad: (VitroView) -> Unit = {},
     ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        layers?.let { vv.cardLayers = it }
+        layers?.let { vv.layerPool.cardLayers = it }
         if (sliced) {
             var t = 0L
-            vv.sliceClock = { t += 5; t }
-            if (!realScheduler) vv.postSlice = { task, afterFrame ->
+            vv.scheduler.sliceClock = { t += 5; t }
+            if (!realScheduler) vv.scheduler.postSlice = { task, afterFrame ->
                 firstAfterFrame += afterFrame
                 queued += task
                 val cancel = { queued.remove(task); Unit }
@@ -208,7 +209,7 @@ class MasonrySlicesTest {
         val vv = vitroView(dashboard("heavy" to 80), sliced = true, metrics = metrics, beforeLoad = { it.onFirstScreenDrawn = { i -> drawn += i } })
         assertTrue(vv.buildInProgress)
         assertEquals("not before its frames have been drawn", emptyList<Int>(), drawn)
-        // The first chunk runs once the first screen has been drawn twice ([VitroView.postSlice]).
+        // The first chunk runs once the first screen has been drawn twice ([BuildScheduler.postSlice]).
         chunk()
         assertEquals(listOf(0), drawn)
         assertTrue("the build goes on", vv.buildInProgress)
@@ -257,7 +258,7 @@ class MasonrySlicesTest {
         drain(vv)
         vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1440, 720)
-        assertTrue("the second view was built in chunks", vv.chunksRun > chunks)
+        assertTrue("the second view was built in chunks", vv.scheduler.chunksRun > chunks)
         assertEquals("not one look at the clock once let go", before, looks)
         assertEquals(chunks, split.chunks)
     }
@@ -345,7 +346,7 @@ class MasonrySlicesTest {
             put(JSONObject().put("type", "markdown").put("content", "Last"))
         }
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", cards))).toString()
-        val vv = vitroView(config, sliced = true, layers = VitroView.CardLayers.ALL)
+        val vv = vitroView(config, sliced = true, layers = LayerPool.CardLayers.ALL)
         assertTrue("no island in the first pass: they're below the first screen", all(vv).filterIsInstance<IframeCardView>().isEmpty())
         repeat(20) { chunk() }
         assertFalse(vv.buildInProgress)
@@ -371,7 +372,7 @@ class MasonrySlicesTest {
     fun cardsALaterChunkAddsCountAgainstTheViewsLayerBudget() {
         val big = JSONObject().put("type", "markdown").put("content", "# Big\n\nA\n\nB\n\nC\n\nD\n\nE\n\nF\n\nG\n\nH\n\nI")
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", JSONArray().apply { repeat(80) { put(big) } }))).toString()
-        for (mode in VitroView.CardLayers.values()) {
+        for (mode in LayerPool.CardLayers.values()) {
             val vv = vitroView(config, sliced = true, layers = mode)
             layOut(vv)
             val firstScreen = cardViews(columns(vv)).toSet()
@@ -379,17 +380,17 @@ class MasonrySlicesTest {
             drain(vv) { layOut(vv) }
             val cards = cardViews(columns(vv))
             assertEquals(80, cards.size)
-            assertTrue("$mode: every card is big", cards.all { VitroView.isBigCard(it.width, it.height, 1440, 720) })
+            assertTrue("$mode: every card is big", cards.all { LayerPool.isBigCard(it.width, it.height, 1440, 720) })
             val layered = cards.filter { it.layerType == View.LAYER_TYPE_HARDWARE }
-            val limit = if (mode == VitroView.CardLayers.BIG) VitroView.BIG_LAYER_BUDGET_BYTES else 1440L * 720 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2
-            val used = layered.sumOf { VitroView.layerBytes(it.width, it.height) }
+            val limit = if (mode == LayerPool.CardLayers.BIG) LayerPool.BIG_LAYER_BUDGET_BYTES else 1440L * 720 * LayerPool.HWUI_CACHE_BYTES_PER_PIXEL / 2
+            val used = layered.sumOf { LayerPool.layerBytes(it.width, it.height) }
             assertTrue("$mode: $used bytes of layers within $limit", used <= limit)
             assertTrue("$mode: not every card has one", layered.size < cards.size)
-            assertTrue("$mode: the next card wouldn't have fit", used + VitroView.layerBytes(cards[0].width, cards[0].height) > limit)
+            assertTrue("$mode: the next card wouldn't have fit", used + LayerPool.layerBytes(cards[0].width, cards[0].height) > limit)
             // Laid out first, the first screen's cards claimed first: every one of them that the budget allows has its
             // layer before any card a chunk added.
             val firstLayered = firstScreen.count { it.layerType == View.LAYER_TYPE_HARDWARE }
-            val firstFit = (limit / VitroView.layerBytes(cards[0].width, cards[0].height)).toInt().coerceAtMost(firstScreen.size)
+            val firstFit = (limit / LayerPool.layerBytes(cards[0].width, cards[0].height)).toInt().coerceAtMost(firstScreen.size)
             assertEquals("$mode: the first screen's cards hold the first layers", firstFit, firstLayered)
         }
     }
@@ -498,19 +499,19 @@ class MasonrySlicesTest {
         layOut(vv)
         chunk()
         val sizes = ArrayList<Int>()
-        vv.onChunk = { sizes += it.size }
+        vv.scheduler.onChunk = { sizes += it.size }
         var now = 0L
-        val clock = vv.sliceClock
-        vv.sliceClock = { clock().also { now = it } }
+        val clock = vv.scheduler.sliceClock
+        vv.scheduler.sliceClock = { clock().also { now = it } }
         fun after(frameMs: Long) {
-            vv.sliceClock()
-            vv.frameWorkStartedAt = now - frameMs
+            vv.scheduler.sliceClock()
+            vv.scheduler.frameWorkStartedAt = now - frameMs
             chunk()
         }
         after(2)
         after(30)
         after(60)
-        vv.frameWorkStartedAt = -1L
+        vv.scheduler.frameWorkStartedAt = -1L
         chunk()
         assertEquals(4, sizes.size)
         val (short, long, veryLong, unknown) = sizes
@@ -584,8 +585,8 @@ class MasonrySlicesTest {
         var chunks = 0
         var withoutFrame = 0
         val vv = vitroView(dashboard("heavy" to 80), sliced = true, realScheduler = true) { v ->
-            val real = v.postSlice
-            v.postSlice = { task, afterFrames ->
+            val real = v.scheduler.postSlice
+            v.scheduler.postSlice = { task, afterFrames ->
                 real(Runnable {
                     chunks++
                     if (!framed) withoutFrame++
@@ -595,7 +596,7 @@ class MasonrySlicesTest {
                 }, afterFrames)
             }
         }
-        assertFalse("a chunk is an ordinary message", vv.chunkMessage(Runnable {}).isAsynchronous)
+        assertFalse("a chunk is an ordinary message", vv.scheduler.chunkMessage(Runnable {}).isAsynchronous)
         assertTrue(vv.buildInProgress)
         var guard = 0
         while (vv.buildInProgress && guard++ < 500) ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -616,7 +617,7 @@ class MasonrySlicesTest {
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", heavy))).toString()
         val vv = vitroView(config, sliced = true)
         var checked = 0
-        vv.onChunk = { made ->
+        vv.scheduler.onChunk = { made ->
             val heavyAt = made.indices.filter { made[it] is dev.glassworks.engine.vitro.cards.EntitiesCardView }
             // A big entities card is the first card of its chunk, and the only big one in it.
             assertTrue("chunk ${made.map { it.javaClass.simpleName }}", heavyAt.isEmpty() || heavyAt == listOf(0))
