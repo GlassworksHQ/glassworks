@@ -33,12 +33,12 @@ class LockOrderTest {
     @Before
     fun on() {
         LockOrder.reset()
-        LockOrder.checking = true
+        OrderedLock.checking = true
     }
 
     @After
     fun off() {
-        LockOrder.checking = false
+        OrderedLock.checking = false
         LockOrder.reset()
     }
 
@@ -102,7 +102,7 @@ class LockOrderTest {
 
     @Test
     fun offChecksNothing() {
-        LockOrder.checking = false
+        OrderedLock.checking = false
         queue.locked { path.locked {} }
         LockOrder.assertNotHeld("a callback", listOf(queue))
         assertEquals(emptyList<String>(), LockOrder.violations.toList())

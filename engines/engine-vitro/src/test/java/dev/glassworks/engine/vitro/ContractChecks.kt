@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.LockOrder
+import dev.glassworks.engine.vitro.data.OrderedLock
 import dev.glassworks.engine.vitro.ui.VitroThreads
 import org.junit.rules.ExternalResource
 import org.junit.runner.Description
@@ -33,11 +34,11 @@ class LockOrderChecks : org.junit.rules.TestRule {
     override fun apply(base: Statement, description: Description): Statement = object : Statement() {
         override fun evaluate() {
             LockOrder.reset()
-            LockOrder.checking = true
+            OrderedLock.checking = true
             try {
                 base.evaluate()
             } finally {
-                LockOrder.checking = false
+                OrderedLock.checking = false
             }
             val seen = LockOrder.violations.toList()
             LockOrder.reset()

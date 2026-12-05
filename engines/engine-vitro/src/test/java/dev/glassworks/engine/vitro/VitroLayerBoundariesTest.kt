@@ -100,6 +100,20 @@ class VitroLayerBoundariesTest {
     }
 
     @Test
+    fun anImportUnderAnotherNameAWildcardOrATemplateIsAUse() {
+        fun internals(src: String) = Rules.dataInternals(mapOf("ui/Fake.kt" to KotlinComments.code(src))).map { it.second }.toSet()
+        assertEquals(setOf("data.HaWsTransport"), internals("import dev.glassworks.engine.vitro.data.HaWsTransport as T\nval t = T()"))
+        assertEquals(setOf("data.*"), internals("import dev.glassworks.engine.vitro.data.*\nval t = HaEntitySyncLike()"))
+        assertEquals(setOf("HaDashboardClient"), internals("import dev.glassworks.engine.vitro.data.HaDashboardClient as C\nval l = C.Listener::class"))
+        assertEquals(setOf("VitroEngine"), internals("import dev.glassworks.engine.vitro.VitroEngine\nval s = \"tag \$VitroEngine\""))
+        assertEquals(setOf("VitroEngine"), internals("val s = \"tag \$VitroEngine and \${x}\""))
+        // The plain import the error codes need, and a code imported from the companion, are the codes' use.
+        assertEquals(setOf(CLIENT_CODE), internals("import dev.glassworks.engine.vitro.data.HaDashboardClient\nval c = HaDashboardClient.SEND_FAILED"))
+        assertEquals(setOf(CLIENT_CODE), internals("import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DISCONNECTED"))
+        assertEquals(setOf("HaDashboardClient"), internals("import dev.glassworks.engine.vitro.data.HaDashboardClient.Listener"))
+    }
+
+    @Test
     fun aNameInACommentOrAStringIsNoUse() {
         val src = KotlinComments.code(
             """
@@ -126,7 +140,13 @@ class VitroLayerBoundariesTest {
         private val VIEWS = Regex("""\bandroid\s*\.\s*(view|widget)\b""")
         private val UP = Regex("""\bdev\.glassworks\.engine\.vitro\.(cards|ui)\.(\w+|\*)""")
         private val INTERNALS = Regex("""\b(HaWsTransport|HaEntitySync|HaBootstrapMetadata|VitroEngine|HaDashboardClient)\b(\s*\.\s*(DISCONNECTED|SEND_FAILED)\b)?""")
-        private val IMPORT = Regex("""^\s*import\s""")
+        private val IMPORT = Regex("""^\s*import\s+([\w.]*\w(?:\.\*)?)(\s+as\s+\w+)?""")
+
+        /** The imports cards/ and ui/ may not have: the WebSocket's parts, the engine, and data/ whole. */
+        private val INTERNAL_IMPORT = Regex("""^dev\.glassworks\.engine\.vitro\.(data\.(HaWsTransport|HaEntitySync|HaBootstrapMetadata)\b|VitroEngine\b|data\.\*$)""")
+
+        /** The client imported for its error codes alone: the class, or a code from its companion, never under another name. */
+        private val CLIENT_IMPORT = Regex("""^dev\.glassworks\.engine\.vitro\.data\.HaDashboardClient(\.Companion\.(DISCONNECTED|SEND_FAILED))?$""")
 
         fun viewsInModel(src: Map<String, String>): List<String> = src.filterKeys { f -> MODEL_LAYERS.any(f::startsWith) }
             .flatMap { (f, code) -> code.lines().withIndex().filter { VIEWS.containsMatchIn(it.value) }.map { "$f:${it.index + 1}: ${it.value.trim()}" } }
@@ -134,11 +154,26 @@ class VitroLayerBoundariesTest {
         fun upwardRefs(src: Map<String, String>): Set<Pair<String, String>> = src.filterKeys { f -> MODEL_LAYERS.any(f::startsWith) }
             .flatMap { (f, code) -> UP.findAll(code).map { f to "${it.groupValues[1]}.${it.groupValues[2]}" } }.toSet()
 
-        /** Each name of the WebSocket's parts, the client or the engine in cards/ and ui/; the client's error codes as [CLIENT_CODE]. */
+        /**
+         * Each name of the WebSocket's parts, the client or the engine in cards/ and ui/, in code and in imports (an import
+         * under another name, `as X`, is caught there); the client's error codes, and the import they need, as [CLIENT_CODE].
+         */
         fun dataInternals(src: Map<String, String>): Set<Pair<String, String>> = src.filterKeys { it.startsWith("cards/") || it.startsWith("ui/") }
             .flatMap { (f, code) ->
-                code.lines().filterNot { IMPORT.containsMatchIn(it) }.flatMap { line ->
-                    INTERNALS.findAll(line).map { m -> f to if (m.groupValues[3].isNotEmpty()) CLIENT_CODE else m.groupValues[1] }
+                code.lines().flatMap { line ->
+                    val import = IMPORT.find(line)
+                    when {
+                        import == null -> INTERNALS.findAll(line).map { m -> f to if (m.groupValues[3].isNotEmpty()) CLIENT_CODE else m.groupValues[1] }.toList()
+                        else -> {
+                            val (fqn, alias) = import.groupValues[1] to import.groupValues[2]
+                            when {
+                                INTERNAL_IMPORT.containsMatchIn(fqn) -> listOf(f to fqn.removePrefix("dev.glassworks.engine.vitro."))
+                                fqn.startsWith("dev.glassworks.engine.vitro.data.HaDashboardClient") ->
+                                    listOf(f to if (alias.isEmpty() && CLIENT_IMPORT.matches(fqn)) CLIENT_CODE else "HaDashboardClient")
+                                else -> emptyList()
+                            }
+                        }
+                    }
                 }
             }.toSet()
 

@@ -41,6 +41,26 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
         trees.clear()
     }
 
+    // The live views, through which the trees can change too (an iterator's remove, retainAll): checked as they are
+    // handed out. A lookup ([get], [containsKey]) isn't checked.
+    override val keys: MutableSet<Int>
+        get() {
+            VitroThreads.assertMain("ViewCache.keys")
+            return trees.keys
+        }
+
+    override val values: MutableCollection<View>
+        get() {
+            VitroThreads.assertMain("ViewCache.values")
+            return trees.values
+        }
+
+    override val entries: MutableSet<MutableMap.MutableEntry<Int, View>>
+        get() {
+            VitroThreads.assertMain("ViewCache.entries")
+            return trees.entries
+        }
+
     /**
      * Cached views that hold a dead island ([islandPagesGone]): built again, not shown from the cache, next time.
      */

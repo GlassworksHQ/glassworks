@@ -29,9 +29,16 @@ internal class OrderedLock(val rank: Int, val name: String, val leaf: Boolean = 
 
     companion object {
         /**
-         * The client's locks: `pathLock`, `accessLock` (a leaf), `registryLock`, `storeWriteLock` ([HaBootstrapMetadata]),
-         * `entitySubLock` ([HaEntitySync]) and a held subscription's monitor ([HaDashboardClient]). None is taken inside
-         * another; each is taken before [QUEUE].
+         * Whether [locked] checks the order ([LockOrder]). Set by tests before the threads they check start; off in the
+         * app. It lives here, not on [LockOrder], so the app never loads the checker: reading it loads only this class,
+         * which every lock has loaded already.
+         */
+        @JvmField var checking = false
+
+        /**
+         * The client's locks: `pathLock`, `registryLock`, `storeWriteLock` ([HaBootstrapMetadata]), `entitySubLock`
+         * ([HaEntitySync]) and a held subscription's monitor ([HaDashboardClient]), each taken before [QUEUE]; and
+         * `accessLock`, a leaf, with nothing taken inside it. None is taken inside another.
          */
         const val CLIENT = 1
 
@@ -53,7 +60,7 @@ internal class OrderedLock(val rank: Int, val name: String, val leaf: Boolean = 
 @OptIn(ExperimentalContracts::class)
 internal inline fun <T> OrderedLock.locked(block: () -> T): T {
     contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
-    if (!LockOrder.checking) return synchronized(this, block)
+    if (!OrderedLock.checking) return synchronized(this, block)
     LockOrder.enter(this)
     try {
         return synchronized(this, block)
@@ -63,24 +70,27 @@ internal inline fun <T> OrderedLock.locked(block: () -> T): T {
 }
 
 /**
- * Checks [OrderedLock]s as they are taken, per thread, when [checking] is on (tests: HaDashboardClientTest,
+ * Checks [OrderedLock]s as they are taken, per thread, when [OrderedLock.checking] is on (tests: HaDashboardClientTest,
  * HaDashboardClientLockTest, DashboardSubscriptionTest). A lock taken out of order throws on that thread, before it
  * waits for the lock (so a would-be deadlock fails rather than hangs), and is kept in [violations], which a test reads
  * after: the socket's threads catch what their callbacks throw.
  */
 internal object LockOrder {
-    /** Whether [locked] checks. Set by tests before the threads they check start; off in the app. */
-    @JvmField var checking = false
-
     /** Every out-of-order acquisition and lock held into a callback seen since [reset]. */
     val violations = CopyOnWriteArrayList<String>()
 
-    private val held = ThreadLocal.withInitial { ArrayList<OrderedLock>() }
+    /**
+     * The locks each thread holds, in the order taken. A subclass rather than `ThreadLocal.withInitial`, which is API 26:
+     * Vitro's legacy build runs on Android 6.
+     */
+    private val held = object : ThreadLocal<ArrayList<OrderedLock>>() {
+        override fun initialValue() = ArrayList<OrderedLock>()
+    }
 
     fun reset() = violations.clear()
 
     fun enter(lock: OrderedLock) {
-        val stack = held.get()
+        val stack = held.get()!!
         if (stack.none { it === lock }) {
             val blocking = stack.firstOrNull { it.leaf || it.rank >= lock.rank }
             if (blocking != null) {
@@ -91,15 +101,15 @@ internal object LockOrder {
     }
 
     fun exit(lock: OrderedLock) {
-        val stack = held.get()
+        val stack = held.get()!!
         val i = stack.indexOfLast { it === lock }
         if (i >= 0) stack.removeAt(i)
     }
 
-    /** Fails when this thread holds any of [locks] as a callback ([where]) is about to run. Checked only when [checking]. */
+    /** Fails when this thread holds any of [locks] as a callback ([where]) is about to run. Checked only when [OrderedLock.checking]. */
     fun assertNotHeld(where: String, locks: List<OrderedLock>) {
-        if (!checking) return
-        val stack = held.get()
+        if (!OrderedLock.checking) return
+        val stack = held.get()!!
         val inside = locks.filter { l -> stack.any { it === l } }
         if (inside.isNotEmpty()) fail("$where runs a callback while holding ${inside.joinToString { it.name }}")
     }

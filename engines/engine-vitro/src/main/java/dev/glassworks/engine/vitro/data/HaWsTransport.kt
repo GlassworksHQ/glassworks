@@ -508,7 +508,7 @@ internal class HaWsTransport(
 
     /** A callback of the client's ([where]) is about to run: no transport lock may be held ([LockOrder], tests only). */
     private fun callingOut(where: String) {
-        if (LockOrder.checking) LockOrder.assertNotHeld(where, listOf(queueLock, sendLock, backoffLock, timerLock))
+        if (OrderedLock.checking) LockOrder.assertNotHeld(where, listOf(queueLock, sendLock, backoffLock, timerLock))
     }
 
     /**

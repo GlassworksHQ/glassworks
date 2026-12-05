@@ -24,9 +24,12 @@ import java.util.jar.JarFile
  * - A class in ui/ or cards/ takes at most [MAX_PARAMS] constructor parameters, read from the compiled classes (so a
  *   default-argument bridge isn't counted). One that needs more is doing several things: give it collaborators, or a
  *   value class to carry what's shared. [WIDE_CONSTRUCTORS] lists the ones that do today, and why.
- * - [VitroView] exposes no mutable collection of its own (a `java.util` or `kotlin.collections` map, set, list or
- *   deque, as a non-private property): state like that belongs in a collaborator (ViewCache, LayerPool,
- *   BuildScheduler, IslandCoordinator) with its own threading rule. [VIEW_COLLECTIONS] lists those left, and why.
+ * - [VitroView] exposes no mutable collection of its own: no field (a property's backing field or a `@JvmField`) that
+ *   is reachable from outside and holds a `java.util` or `kotlin.collections` class, a `java.util` interface with no
+ *   read-only form (`Deque`), or a `MutableMap`, `MutableList`, `MutableSet` or `MutableCollection` as VitroView.kt
+ *   declares it. State like that belongs in a collaborator (ViewCache, LayerPool, BuildScheduler, IslandCoordinator)
+ *   with its own threading rule. [VIEW_COLLECTIONS] lists those left, and why. A collaborator that is itself a map
+ *   (ViewCache) is its own class, and passes.
  *
  * Every list fails on an entry that no longer applies, so they only shrink.
  */
@@ -61,7 +64,8 @@ class VitroGodFileRatchetTest {
 
     @Test
     fun vitroViewHoldsNoMutableCollectionsOfItsOwn() {
-        val found = ExposedCollections.exposed(VitroView::class.java)
+        val source = KotlinComments.code(RepoFiles.source("dev/glassworks/engine/vitro/ui/VitroView.kt").readText())
+        val found = ExposedCollections.exposed(VitroView::class.java, source)
         val unlisted = found - VIEW_COLLECTIONS.keys
         assertTrue(
             "VitroView exposes mutable collections $unlisted: keep them in a collaborator (ViewCache, LayerPool, BuildScheduler, " +
@@ -91,8 +95,12 @@ class VitroGodFileRatchetTest {
     }
 
     @Test
-    fun theCollectionCheckSeesExposedJdkCollectionsOnly() {
-        assertEquals(setOf("cache", "queue", "byId"), ExposedCollections.exposed(HolderForTest::class.java))
+    fun theCollectionCheckSeesExposedMutableCollectionsOnly() {
+        val source = KotlinComments.code(RepoFiles.source("dev/glassworks/engine/vitro/VitroGodFileRatchetTest.kt", sourceSet = "test").readText())
+        assertEquals(
+            setOf("cache", "queue", "byId", "mutable", "jvm", "deque"),
+            ExposedCollections.exposed(HolderForTest::class.java, source),
+        )
     }
 
     /** Thirteen parameters: one past the ceiling. */
@@ -116,7 +124,12 @@ class VitroGodFileRatchetTest {
         var byId = java.util.concurrent.ConcurrentHashMap<Int, String>()
         private val hidden = HashSet<String>()
         val readOnly: List<String> = emptyList()
+        val readOnlyMap: Map<String, Int> = HashMap()
         val own = Owned()
+        internal val mutable: MutableMap<String, Int> = HashMap()
+        @JvmField val jvm = ArrayList<Int>()
+        val deque: java.util.Deque<Int> = java.util.ArrayDeque()
+        private val hiddenMutable: MutableList<Int> = ArrayList()
     }
 
     /** A collaborator that is itself a map: its own class, not a JDK collection. */
@@ -152,16 +165,60 @@ class VitroGodFileRatchetTest {
     }
 
     private object ExposedCollections {
-        /** Properties of [c] with a non-private getter whose type is a mutable JDK or Kotlin collection class. */
-        fun exposed(c: Class<*>): Set<String> = c.declaredMethods
-            .filter { m -> !m.isSynthetic && !Modifier.isPrivate(m.modifiers) && !Modifier.isStatic(m.modifiers) && m.parameterCount == 0 }
-            .filter { m -> m.name.startsWith("get") && mutableCollection(m.returnType) }
-            .map { m -> m.name.substringBefore('$').removePrefix("get").replaceFirstChar { it.lowercaseChar() } }
-            .toSet()
+        /** The interfaces Kotlin's read-only and mutable collection types both compile to: only the source tells which. */
+        private val MAPPED = setOf(java.util.Collection::class.java, java.util.List::class.java, java.util.Set::class.java, java.util.Map::class.java)
 
-        private fun mutableCollection(t: Class<*>) = !t.isInterface &&
-            (java.util.Collection::class.java.isAssignableFrom(t) || java.util.Map::class.java.isAssignableFrom(t)) &&
-            (t.name.startsWith("java.util.") || t.name.startsWith("kotlin.collections."))
+        /**
+         * The properties of [c] that hand out a mutable collection of its own: a field ([c]'s declared fields, so a
+         * property's backing field and a `@JvmField` both) reachable from outside (the field itself or its getter isn't
+         * private) whose type is a mutable collection: a `java.util` or `kotlin.collections` class (`HashMap`,
+         * `ArrayDeque`), a `java.util` interface Kotlin has no read-only form of (`Deque`), or `Collection`, `List`, `Set`
+         * or `Map` declared in [c]'s class body in [code] as Kotlin's `Mutable…` (or by its `java.util` name).
+         */
+        fun exposed(c: Class<*>, code: String): Set<String> {
+            val body = classBody(code, c.simpleName)
+            val getters = c.declaredMethods
+                .filter { m -> !m.isSynthetic && !Modifier.isPrivate(m.modifiers) && !Modifier.isStatic(m.modifiers) && m.parameterCount == 0 }
+                .map { m -> m.name.substringBefore('$') }
+                .filter { it.startsWith("get") }
+                .map { it.removePrefix("get").replaceFirstChar { ch -> ch.lowercaseChar() } }
+                .toSet()
+            return c.declaredFields
+                .filter { f -> !f.isSynthetic && !Modifier.isStatic(f.modifiers) && collection(f.type) }
+                .filter { f -> !Modifier.isPrivate(f.modifiers) || f.name in getters }
+                .filter { f -> mutable(f.type, declaredType(body, f.name)) }
+                .map { it.name }
+                .toSet()
+        }
+
+        private fun collection(t: Class<*>) =
+            java.util.Collection::class.java.isAssignableFrom(t) || java.util.Map::class.java.isAssignableFrom(t)
+
+        private fun mutable(t: Class<*>, declared: String?): Boolean = when {
+            !t.isInterface -> t.name.startsWith("java.util.") || t.name.startsWith("kotlin.collections.")
+            t !in MAPPED -> true
+            else -> declared != null && (declared.startsWith("Mutable") || declared.startsWith("java.util."))
+        }
+
+        /** The type [name] is declared with in [body] (`MutableMap` for `val x: MutableMap<…>`), or null when inferred. */
+        private fun declaredType(body: String, name: String): String? =
+            Regex("""\b(?:val|var)\s+$name\s*:\s*([\w.]+)""").find(body)?.groupValues?.get(1)
+
+        /** The body of class [name] in [code] (comments and strings out), from its first brace to its match. */
+        fun classBody(code: String, name: String): String {
+            val at = Regex("""\bclass\s+$name\b""").find(code)?.range?.last ?: error("no class $name in the source")
+            var parens = 0
+            var i = at
+            while (i < code.length && !(code[i] == '{' && parens == 0)) {
+                if (code[i] == '(') parens++ else if (code[i] == ')') parens--
+                i++
+            }
+            var depth = 0
+            for (j in i until code.length) {
+                if (code[j] == '{') depth++ else if (code[j] == '}' && --depth == 0) return code.substring(i, j + 1)
+            }
+            error("class $name's body never closes")
+        }
     }
 
     /** Every top-level and nested class compiled from the engine's main sources (the folder or jar its classes load from). */
@@ -209,6 +266,9 @@ class VitroGodFileRatchetTest {
             "cards/WebIslandCardView.kt" to 1258,
             "ui/VitroView.kt" to 1230,
             "cards/MoreInfoControls.kt" to 1215,
+            // HA 2026.12's cover dialog (#1494), which landed over the line.
+            "cards/MoreInfoCover.kt" to 1130,
+            "cards/MoreInfoCoverDrawing.kt" to 864,
             "ui/CardSurface.kt" to 1192,
             "cards/MediaControlCard.kt" to 1160,
             "cards/ClockCard.kt" to 1137,

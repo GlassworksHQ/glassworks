@@ -10,7 +10,7 @@ package dev.glassworks.engine.vitro
  * their escapes and `${…}` templates (code again, strings inside them included), raw `"""` strings, char literals and
  * backticked names.
  * Block comments nest, as Kotlin's do. [code] also blanks what strings hold, for a scan of names the code uses
- * (VitroLayerBoundariesTest, VitroGodFileRatchetTest): their quotes and templates' code stay.
+ * (VitroLayerBoundariesTest, VitroGodFileRatchetTest): their quotes and templates' code (`${'$'}{…}` and `${'$'}name`) stay.
  */
 internal object KotlinComments {
     private enum class Mode { CODE, STRING, RAW }
@@ -38,6 +38,12 @@ internal object KotlinComments {
         }
         // A string's own text: kept, or blanked for [code].
         fun text(to: Int) = if (blankStrings) blank(to) else copy(to)
+        // The end of a `${'$'}name` template's name: code, kept like a `${'$'}{…}` template's.
+        fun identifierEnd(from: Int): Int {
+            var j = from
+            while (j < src.length && (src[j].isLetterOrDigit() || src[j] == '_')) j++
+            return j
+        }
         while (i < src.length) {
             val c = src[i]
             when (mode) {
@@ -70,6 +76,7 @@ internal object KotlinComments {
                     c == '\\' -> text((i + 2).coerceAtMost(src.length))
                     c == '"' || c == '\n' -> { copy(i + 1); mode = Mode.CODE }
                     src.startsWith("${'$'}{", i) -> { copy(i + 2); templates.addLast(Template(Mode.STRING)); mode = Mode.CODE }
+                    c == '$' && src.getOrNull(i + 1)?.let { it.isLetter() || it == '_' } == true -> copy(identifierEnd(i + 1))
                     else -> text(i + 1)
                 }
                 Mode.RAW -> when {
@@ -80,6 +87,7 @@ internal object KotlinComments {
                         mode = Mode.CODE
                     }
                     src.startsWith("${'$'}{", i) -> { copy(i + 2); templates.addLast(Template(Mode.RAW)); mode = Mode.CODE }
+                    c == '$' && src.getOrNull(i + 1)?.let { it.isLetter() || it == '_' } == true -> copy(identifierEnd(i + 1))
                     else -> text(i + 1)
                 }
             }

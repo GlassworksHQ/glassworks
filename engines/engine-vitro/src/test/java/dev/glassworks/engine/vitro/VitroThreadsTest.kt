@@ -48,6 +48,9 @@ class VitroThreadsTest {
             "ViewCache.put" to { cache[0] = view },
             "ViewCache.remove" to { cache.remove(0) },
             "ViewCache.clear" to { cache.clear() },
+            "ViewCache.keys" to { cache.keys.retainAll(emptySet()) },
+            "ViewCache.entries" to { for (e in cache) e.key },
+            "ViewCache.values" to { cache.values.clear() },
             "CardLayerBudget.claim" to { budget.claim(view, 10, 10) },
         )) {
             val e = offMain(call)
