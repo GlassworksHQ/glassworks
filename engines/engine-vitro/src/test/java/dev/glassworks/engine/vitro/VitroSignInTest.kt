@@ -1,0 +1,238 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.view.ViewGroup
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * The page and the panel's sign-in ([VitroSignIn], [dev.glassworks.engine.vitro.data.HaWsTransport]'s token handling):
+ * a token refresh that fails for a moment after Home Assistant refused the cached token is waited out, never handed to
+ * the sign-in (the panel is still signed in, so its sign-in screen never shows and nothing would load the page again);
+ * a refresh that finds the panel signed out still hands off; a hand-off while still signed in tries again after a wait;
+ * and a new sign-in for the dashboard on screen connects again as that sign-in, rather than running on as the old user.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class VitroSignInTest {
+    @get:Rule val mainThread = MainThreadChecks()
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val base = FakeHaServer.BASE
+    private val living = "$base/wall-test/living"
+    private val authorize = "$base/auth/authorize"
+    private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
+    private lateinit var activity: Activity
+    private val host = RecordingHost()
+    private val fallback = RecordingEngine()
+    private val server = FakeHaServer()
+    private var page: Page? = null
+    private var engine: VitroEngine? = null
+
+    /** What the provider hands out: the plain (cached) answer, and a forced refresh's. */
+    @Volatile private var cached: HaToken = HaToken.Ok(FakeHaServer.TOKEN)
+    @Volatile private var refreshed: HaToken = HaToken.Ok(FakeHaServer.TOKEN)
+    private val forcedCalls = AtomicInteger(0)
+
+    @Before fun setUp() { activity = Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @After fun tearDown() {
+        runCatching { engine?.islandServer?.stop() }
+        page?.let { p -> runCatching { client(p)?.close() } }
+        server.shutdown()
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun awaitMain(message: String, timeoutMs: Long = 10_000, cond: () -> Boolean) =
+        awaitCondition(message, timeoutMs = timeoutMs, tick = { idle() }, cond = cond)
+
+    /** Real time for the socket's threads, with the main thread kept running. */
+    private fun runFor(ms: Long) {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) { idle(); Thread.sleep(50) }
+    }
+
+    private fun client(p: Page): HaDashboardClient? =
+        p.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(p) as HaDashboardClient?
+
+    private fun vitroView(p: Page): VitroView = (p.view as ViewGroup).getChildAt(0) as VitroView
+
+    private fun auths() = server.commands("auth").map { it.optString("access_token") }
+
+    /** Connections that got as far as following the entities: each one HA accepted. */
+    private fun started() = server.commands("subscribe_entities").size
+
+    private fun readyPage(keepAliveMs: Long? = null): Page {
+        val e = VitroEngine(
+            fallback = fallback, settings = { settings },
+            tokenProvider = { force, done -> if (force) { forcedCalls.incrementAndGet(); done(refreshed) } else done(cached) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+        ).also { engine = it }
+        keepAliveMs?.let { e.keepAliveMs = it }
+        val p = e.open(activity, host, Color.BLACK).also { page = it; idle() }
+        p.load(living)
+        awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+        return p
+    }
+
+    // ---- A rejected token, and a refresh that fails ----
+
+    @Test fun aRefreshThatFailsForAMomentAfterARejectedTokenReconnectsAfterABackoff() {
+        val p = readyPage()
+        val connects = server.connectUrls.size
+        val before = started()
+        // The cached token has expired at HA (an HA restart, a clock that stepped back), and the one forced refresh
+        // fails on a network blip or a slow HA; the next one works.
+        server.acceptedTokens = setOf("fresh-token")
+        refreshed = HaToken.Transient("timeout")
+        server.dropConnection()
+        awaitMain("the failed refresh") { forcedCalls.get() >= 1 }
+        refreshed = HaToken.Ok("fresh-token")
+        awaitMain("connected again with the fresh token") { auths().lastOrNull() == "fresh-token" && started() > before }
+        assertFalse("no hand-off to the sign-in: ${host.locations}", host.locations.contains(authorize))
+        assertNotNull("the page keeps a client", client(p))
+        assertTrue("a reconnect, after the drop: ${server.describe()}", server.connectUrls.size > connects)
+        // The refused token isn't sent again: the retry refreshes first.
+        assertEquals("the expired token went once, after the drop: ${auths()}", 1, auths().drop(1).count { it == FakeHaServer.TOKEN })
+    }
+
+    @Test fun aRefreshThatFindsThePanelSignedOutStillHandsOff() {
+        val p = readyPage()
+        server.acceptedTokens = setOf("fresh-token")
+        // HA refused the refresh token (invalid_grant): the core deleted the sign-in, and says so from now on.
+        refreshed = HaToken.SignedOut("invalid_grant")
+        cached = HaToken.SignedOut("not signed in")
+        server.dropConnection()
+        awaitMain("sign-in hand-off") { host.locations.contains(authorize) }
+        val connects = server.connectUrls.size
+        assertNull("the page has no client after the hand-off", client(p))
+        // Signed out: the core's sign-in screen loads the page once the panel is signed in again. No retry meanwhile.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(VitroSignIn.MAX_RETRY_MS * 2))
+        runFor(500)
+        assertEquals("no reconnect while signed out", connects, server.connectUrls.size)
+        assertNull(client(p))
+    }
+
+    @Test fun aHandOffWhileStillSignedInConnectsAgainAfterAWait() {
+        val p = readyPage()
+        // HA refuses even a freshly refreshed token (as the probe's: HA's own view of the sign-in, not the panel's).
+        server.acceptedTokens = emptySet()
+        refreshed = HaToken.Ok("fresh-token")
+        server.dropConnection()
+        awaitMain("sign-in hand-off") { host.locations.contains(authorize) }
+        val connects = server.connectUrls.size
+        val before = started()
+        // The panel is still signed in, so its sign-in screen never shows: the page tries again itself, not at once.
+        runFor(300)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(VitroSignIn.FIRST_RETRY_MS - 1_000))
+        runFor(300)
+        assertEquals("no retry before the wait", connects, server.connectUrls.size)
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "fresh-token")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        awaitMain("connected again") { client(p) != null && started() > before }
+        assertTrue(server.connectUrls.size > connects)
+    }
+
+    // ---- A new sign-in ----
+
+    @Test fun aNewSignInForTheSameDashboardConnectsAgainAsTheNewUser() {
+        server.panelRequireAdmin["wall-test"] = true
+        val fb = fallback
+        val p = readyPage()
+        val connects = server.connectUrls.size
+        assertEquals(listOf(FakeHaServer.TOKEN), auths())
+        // The panel is signed in again from Manage, as another Home Assistant user who isn't an administrator. The core
+        // stores the new sign-in, caches its token, and loads the same dashboard again.
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "kid-token")
+        server.currentUser = JSONObject("""{"id": "kid-user", "name": "Kid", "is_owner": false, "is_admin": false}""")
+        cached = HaToken.Ok("kid-token", signIn = 1)
+        refreshed = HaToken.Ok("kid-token", signIn = 1)
+        p.load(living)
+        awaitMain("connected again as the new sign-in") { auths().lastOrNull() == "kid-token" }
+        assertTrue("a new connection: ${server.describe()}", server.connectUrls.size > connects)
+        // The new user's access decides: the admin-only dashboard is no longer drawn natively, HA's frontend takes it.
+        awaitMain("the admin-only dashboard goes to HA's frontend") { fb.pages.any { it.loads.contains(living) } }
+        assertEquals("kid-user", client(p)?.currentUser?.optString("id"))
+    }
+
+    @Test fun aNewSignInIsFollowedWithoutALoadOnTheNextTokenCheck() {
+        val p = readyPage(keepAliveMs = 100)
+        val connects = server.connectUrls.size
+        val before = started()
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "other-token")
+        cached = HaToken.Ok("other-token", signIn = 7)
+        awaitMain("connected again as the new sign-in") { auths().lastOrNull() == "other-token" && started() > before }
+        assertNotNull(client(p))
+        assertTrue(server.connectUrls.size > connects)
+    }
+
+    @Test fun aRefreshedTokenOfTheSameSignInKeepsTheConnection() {
+        val p = readyPage(keepAliveMs = 100)
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "refreshed-token")
+        cached = HaToken.Ok("refreshed-token")
+        p.load(living)
+        runFor(1_000)
+        assertEquals("no reconnect for a refresh: ${server.describe()}", 1, server.connectUrls.size)
+        assertEquals(listOf(FakeHaServer.TOKEN), auths())
+    }
+
+    // ---- Taps with no connection ----
+
+    @Test fun aTapWithNoClientIsRefusedAndSaysSo() {
+        val p = readyPage()
+        cached = HaToken.SignedOut("not signed in")
+        refreshed = HaToken.SignedOut("not signed in")
+        server.dropConnection()
+        awaitMain("sign-in hand-off") { host.locations.contains(authorize) }
+        assertNull(client(p))
+        val session = vitroView(p).session!!
+        var answered: Boolean? = null
+        session.callServiceThen("light", "toggle", JSONObject().put("entity_id", "light.lounge_lamp"), null) { answered = it }
+        assertEquals("an optimistic write rolls back", false, answered)
+        // The plain hook (a card's own optimistic switch): HA's toast says the call went nowhere, as a client says it.
+        session.callService("light", "turn_on", JSONObject().put("entity_id", "light.lounge_lamp"), null)
+        idle()
+        assertTrue("the toast: ${vitroView(p).toastMessages}", vitroView(p).toastMessages.any { it.contains("light/turn_on") })
+    }
+
+    // ---- The core's answer ----
+
+    @Test fun theCoresAnswerMapsToTheThreeStates() {
+        val ok = HaToken.of(dev.glassworks.auth.HaAuth.Access.Ok("made-up", 1800, signIn = 3)) as HaToken.Ok
+        assertEquals("made-up", ok.token)
+        assertEquals(3L, ok.signIn)
+        assertFalse("never logged", ok.toString().contains("made-up"))
+        // A sign-in the core deleted (HA answered `invalid_grant`), or none at all: the sign-in.
+        assertEquals(HaToken.SignedOut("invalid_grant"), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("invalid_grant", signedOut = true)))
+        // Anything else (a timeout, no network, a 5xx) may pass: tried again.
+        assertEquals(HaToken.Transient("network"), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("network", signedOut = false)))
+    }
+}

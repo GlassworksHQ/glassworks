@@ -126,6 +126,18 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro stays connected when a sign-in refresh fails for a moment.** With Vitro on, a dashboard whose Home Assistant
+  sign-in needed refreshing (after Home Assistant restarted, or the clock was corrected) could freeze on its last
+  states for good with "Connection lost. Reconnecting…" if that one refresh failed on a network blip or a slow Home
+  Assistant. Vitro now waits and tries again, as after any lost connection, and only shows the sign-in when the panel
+  really is signed out.
+- **Signing the panel in as another user takes effect at once in Vitro.** With Vitro on, signing the panel in again
+  from the Manage page, as another Home Assistant user, kept the dashboard connected as the old user until the
+  connection next dropped, with the old user's dashboards and admin rights. Vitro now reconnects as the new user right
+  away, and the panel tells Home Assistant to forget the sign-in it replaced.
+- **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
+  dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
+  action" message.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

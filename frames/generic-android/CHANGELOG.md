@@ -107,6 +107,18 @@ line of each version is what Home Assistant shows on the update card. A change o
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 ### Fixed
+- **Vitro stays connected when a sign-in refresh fails for a moment.** With Vitro on, a dashboard whose Home Assistant
+  sign-in needed refreshing (after Home Assistant restarted, or the clock was corrected) could freeze on its last
+  states for good with "Connection lost. Reconnecting…" if that one refresh failed on a network blip or a slow Home
+  Assistant. Vitro now waits and tries again, as after any lost connection, and only shows the sign-in when the panel
+  really is signed out.
+- **Signing the panel in as another user takes effect at once in Vitro.** With Vitro on, signing the panel in again
+  from the Manage page, as another Home Assistant user, kept the dashboard connected as the old user until the
+  connection next dropped, with the old user's dashboards and admin rights. Vitro now reconnects as the new user right
+  away, and the panel tells Home Assistant to forget the sign-in it replaced.
+- **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
+  dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
+  action" message.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller

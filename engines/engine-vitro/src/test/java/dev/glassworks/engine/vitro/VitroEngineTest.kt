@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -115,7 +116,7 @@ class VitroEngineTest {
         fallback = fb,
         settings = { onSettings(); settings },
         enabled = enabled,
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
         socketFactory = server::connect,
         testDashboard = testDashboard,
     ).also { engines += it }
@@ -841,7 +842,7 @@ class VitroEngineTest {
             fallback = fallback,
             settings = { settings },
             enabled = { true },
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = { attempts.incrementAndGet(); throw java.io.IOException("Connection refused") },
         ).also { engines += it }
         val page = openPage(engine)
@@ -1970,9 +1971,10 @@ class VitroEngineTest {
         ).also { engines += it }
         val page = openPage(engine)
         page.load("$base/wall-test/living")
-        awaitMain("auth sent") { server.commands("auth").isNotEmpty() }
-        // The client got no token: the auth carries none, and nothing serves it to images or the island proxy.
-        assertEquals("", server.commands("auth").first().optString("access_token"))
+        // The client got no token: it hands off without a login at either Home Assistant, and nothing serves the token
+        // to images or the island proxy.
+        awaitMain("handed off") { host.locations.contains("$base/auth/authorize") }
+        assertTrue("no login: ${server.commands("auth")}", server.commands("auth").isEmpty())
         assertEquals(null, engine.islandServer.let { _ ->
             val f = page.javaClass.getDeclaredMethod("tokenFor", String::class.java)
             f.invoke(page, base) as String?

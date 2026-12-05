@@ -245,4 +245,16 @@ class OAuthTest {
         assertEquals("the fourth pushes out the first and takes its slot", listOf(0, 1, 2, 0), slots)
         assertEquals("a QR sign-in has none", -1, s.create("c", "r", "h").slot)
     }
+
+    @Test
+    fun aReplacedSignInIsRevokedOnlyAtItsOwnHomeAssistant() {
+        val old = StoredAuth("http://192.0.2.10:8123", "cid", "old-refresh")
+        val next = StoredAuth("http://192.0.2.10:8123", "cid", "new-refresh")
+        // Another sign-in (Manage's, maybe as another user): Home Assistant drops the old one and its connections.
+        assertTrue(old.revokeWhenReplacedBy(next, "http://192.0.2.10:8123/lovelace/0"))
+        // The same refresh token again revokes nothing: it is the sign-in that goes on.
+        assertFalse(old.revokeWhenReplacedBy(old.copy(), "http://192.0.2.10:8123"))
+        // Home Assistant moved: the old address may be another device now, so the token never goes there.
+        assertFalse(old.revokeWhenReplacedBy(next.copy(haBase = "http://192.0.2.20:8123"), "http://192.0.2.20:8123"))
+    }
 }

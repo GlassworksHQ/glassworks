@@ -372,6 +372,13 @@ data class StoredAuth(val haBase: String, val clientId: String, val refreshToken
      * there (discovery trusts the LAN, and HA's mDNS uuid is public), so the token goes to neither address.
      */
     fun isFor(base: String?): Boolean = base == null || FrontendUrls.sameOrigin(base, haBase)
+
+    /**
+     * Whether this sign-in, replaced by [next], is to be revoked at Home Assistant: it is another refresh token, and
+     * still for the dashboard's Home Assistant ([base]). A sign-in for an address the panel has moved away from is
+     * never sent there ([isFor]).
+     */
+    fun revokeWhenReplacedBy(next: StoredAuth, base: String?): Boolean = next.refreshToken != refreshToken && isFor(base)
 }
 
 /**
