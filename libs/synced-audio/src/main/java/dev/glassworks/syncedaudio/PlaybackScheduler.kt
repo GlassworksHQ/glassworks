@@ -27,10 +27,16 @@ public interface AudioSink {
     /** A gain from 0 to 1. */
     public fun setGain(gain: Float)
 
+    /** Stops the output and frees it. */
     public fun close()
 }
 
-/** The format the output plays: 16-bit PCM at [sampleRate] with [channels] interleaved. */
+/**
+ * The format the output plays: 16-bit PCM.
+ *
+ * @property sampleRate Frames per second.
+ * @property channels Interleaved channels: 1 or 2.
+ */
 public data class PcmFormat(val sampleRate: Int, val channels: Int)
 
 /**
@@ -48,6 +54,7 @@ public interface StreamClock {
     /** Stream microseconds per local microsecond: 1 without drift. */
     public val rate: Double get() = 1.0
 
+    /** The clocks every source can use. */
     public companion object {
         /** Stream time is local time already ([System.nanoTime] / 1000): for a source that times each chunk itself. */
         public val LOCAL: StreamClock = object : StreamClock {
@@ -58,8 +65,14 @@ public interface StreamClock {
 }
 
 /**
- * One chunk of 16-bit PCM, [frames] frames interleaved in [pcm], whose first frame is heard at stream
- * time [streamUs]. [wireBytes] is what it cost on the network, for the buffer statistics only.
+ * One chunk of 16-bit PCM.
+ *
+ * @property streamUs The stream time its first frame is heard at, in microseconds.
+ * @property pcm The samples, interleaved.
+ * @property frames How many frames of [pcm] to play.
+ * @property sampleRate Frames per second.
+ * @property channels Interleaved channels.
+ * @property wireBytes What it cost on the network, for the buffer statistics only.
  */
 public class PcmChunk(
     public val streamUs: Long,
@@ -69,7 +82,10 @@ public class PcmChunk(
     public val channels: Int,
     public val wireBytes: Int = 0,
 ) {
+    /** How long it plays, in microseconds. */
     public val durationUs: Double get() = frames * 1e6 / sampleRate
+
+    /** The stream time just after its last frame. */
     public val endUs: Double get() = streamUs + durationUs
 }
 
@@ -207,17 +223,29 @@ public class PlaybackScheduler(
 
     /** What the scheduler has done so far: corrections, silence, late audio, and the last sync error. */
     public class Stats internal constructor() {
+        /** Frames repeated once to play later (the output ran early). */
         public var duplicated: Long = 0L; internal set
+        /** Frames dropped once to play earlier (the output ran late). */
         public var dropped: Long = 0L; internal set
+        /** Jumps forward by writing silence, for an error over 3 ms. */
         public var snapsEarly: Long = 0L; internal set
+        /** Jumps by dropping audio, for an error over 3 ms. */
         public var snapsLate: Long = 0L; internal set
+        /** Blocks of silence written before audio that wasn't due yet. */
         public var silenceBlocks: Long = 0L; internal set
+        /** Blocks of silence written because nothing was buffered. */
         public var underrunBlocks: Long = 0L; internal set
+        /** Chunks dropped because they arrived after their time. */
         public var lateChunks: Long = 0L; internal set
+        /** Chunks pushed while a stream was started. */
         public var chunks: Long = 0L; internal set
+        /** The last sync error, in microseconds; positive means early. */
         public var lastErrUs: Double = 0.0; internal set
+        /** The smoothed sync error the frame corrections follow, in microseconds. */
         public var smoothErrUs: Double = 0.0; internal set
+        /** How much audio is buffered, in milliseconds. */
         public var bufferedMs: Double = 0.0; internal set
+        /** Frames written to the output, silence included. */
         public var framesPlayed: Long = 0L; internal set
         internal fun copy() = Stats().also {
             it.duplicated = duplicated; it.dropped = dropped; it.snapsEarly = snapsEarly; it.snapsLate = snapsLate
@@ -250,6 +278,7 @@ public class PlaybackScheduler(
     /** Between [start] and [end]. */
     public val isActive: Boolean get() = synchronized(lock) { active }
 
+    /** A snapshot of the counters, from any thread. */
     public fun stats(): Stats = synchronized(lock) { stats.copy() }
 
     /** Begins a stream, or, with the same format, continues it. Another format drops what's buffered. */

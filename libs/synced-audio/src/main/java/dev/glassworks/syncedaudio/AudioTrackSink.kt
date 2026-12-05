@@ -16,6 +16,7 @@ public interface PcmTrack {
     /** Like [AudioSink.timestamp]. */
     public fun timestamp(out: LongArray): Boolean
 
+    /** A gain from 0 to 1. Called from any thread, also while another thread writes. */
     public fun setVolume(gain: Float)
 
     /** Stops the output, drops what it still holds and frees it. */

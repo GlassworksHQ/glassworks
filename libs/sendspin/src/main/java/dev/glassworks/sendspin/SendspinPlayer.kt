@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
  * - Pairing: the server pairs with the [pairingToken] (Home Assistant hands it to Music Assistant), or
  *   plays without pairing when [Settings.unpairedAccess] allows it.
  * - Audio: FLAC (preferred, decoded by MediaCodec) or PCM, 48 kHz stereo, scheduled against the
- *   server's clock onto an [AudioTrack] (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
+ *   server's clock onto an `AudioTrack` (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
  *   offering PCM only (see [statusText]).
  *
  * Its secrets, volume and pairings are in the [SsStore] it is given. Logs use the tag `Glassworks.Sendspin`

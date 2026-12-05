@@ -50,7 +50,8 @@ The scheduler needs to know when a stream time is heard on this device. Give it 
 use `StreamClock.LOCAL` when your source already times each chunk on `System.nanoTime()`:
 
 ```kotlin
-val scheduler = PlaybackScheduler(AudioTrackSink(), { StreamClock.LOCAL })
+val sink = AudioTrackSink()
+val scheduler = PlaybackScheduler(sink, { StreamClock.LOCAL })
 thread(name = "audio", isDaemon = true) {
     while (playing) if (!scheduler.step()) scheduler.awaitWork(200)
 }
