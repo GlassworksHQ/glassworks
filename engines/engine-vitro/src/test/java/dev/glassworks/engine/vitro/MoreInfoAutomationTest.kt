@@ -35,9 +35,10 @@ class MoreInfoAutomationTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val calls = ArrayList<Pair<String, JSONObject?>>()
     private val store = EntityStore()
-    private val now = 1_800_000_000_000L
+    private var now = 1_800_000_000_000L
 
-    private fun sheet(state: String, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+    /** [attachFirst] false: VitroView's order, show() and then the sheet is added. */
+    private fun sheet(state: String, vararg attrs: Pair<String, Any?>, attachFirst: Boolean = true): MoreInfoSheet {
         store.putLocal(EntityState(ID, state, mapOf("friendly_name" to "Porch lights") + attrs))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -46,8 +47,9 @@ class MoreInfoAutomationTest {
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { now },
         )
         val sheet = MoreInfoSheet(ctx) {}
-        activity.setContentView(sheet)
+        if (attachFirst) activity.setContentView(sheet)
         sheet.show(ID)
+        if (!attachFirst) activity.setContentView(sheet)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         return sheet
     }
@@ -73,6 +75,33 @@ class MoreInfoAutomationTest {
         val s = sheet("unavailable")
         assertFalse(s.view().runButton.isEnabled)
         assertTrue("the row reads the state", all(s).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "Unavailable" })
+    }
+
+    @Test
+    fun aDisabledAutomationStillShowsItsToggleWhichTurnsItOn() {
+        // state-card-toggle: ha-entity-toggle whatever the state (the alert's row hides it while inactive).
+        val s = sheet("off", "last_triggered" to EntityStore.formatHaIso((now - 93_600_000L) / 1000.0))
+        val toggle = all(s).filterIsInstance<HaSwitchView>().single()
+        assertTrue(toggle.isShown)
+        assertFalse("Off" in all(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() })
+        toggle.performClick()
+        assertEquals(listOf("automation.turn_on"), calls.map { it.first })
+    }
+
+    @Test
+    fun lastTriggeredKeepsUpWhileTheSheetIsOpen() {
+        // `ha-relative-time` updates every minute; the sheet binds every 30 s, shown before it is on screen or not.
+        val s = sheet("on", "last_triggered" to EntityStore.formatHaIso((now - 300_000L) / 1000.0), attachFirst = false)
+        assertEquals("5 minutes ago", s.view().lastTriggered)
+        now += 60_000L
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
+        assertEquals("6 minutes ago", s.view().lastTriggered)
+    }
+
+    @Test
+    fun theRelativeTimeIsCapitalized() {
+        // `ha-relative-time capitalize`: a time a little ahead of the panel's clock reads "In 5 minutes".
+        assertEquals("In 5 minutes", sheet("on", "last_triggered" to EntityStore.formatHaIso((now + 300_000L) / 1000.0)).view().lastTriggered)
     }
 
     private companion object {
