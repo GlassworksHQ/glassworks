@@ -9,6 +9,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Timers follow your Assist look and theme surfaces.** With **Edge glow** picked on the **Appearance** page (the
+  default), running timers now show a single-edge countdown beam alongside compact theme-tinted glass pills, break out
+  around all four edges in amber for the last 10 seconds, and finish with a full-perimeter theme glow and floating
+  caption that keeps your dashboard in view. Switching **Assist** to **Orb** keeps the circular rings and full-screen
+  orb completion stage, now with glass tinted to each theme's background.
+- **Timers start at the top center by default.** New panels dock running timers at the top center so the top edge
+  belongs to timers and the bottom edge stays clear. If you already dragged your timers somewhere else, they stay
+  where you put them.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
