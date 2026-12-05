@@ -3,6 +3,7 @@ auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|null
+kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
 kiosk|assist_look|String|null
@@ -42,6 +43,8 @@ kiosk|max_brightness|Float|1.0
 kiosk|mic_gain|Float|1.0
 kiosk|mic_muted|Boolean|false
 kiosk|min_brightness|Float|0.1
+kiosk|music_airplay|Boolean|false
+kiosk|music_sendspin|Boolean|true
 kiosk|notifications_dnd|Boolean|false
 kiosk|notifications_enabled|Boolean|true
 kiosk|onvif_stream|Boolean|false

@@ -652,6 +652,20 @@ Every published release is posted to the Glassworks Discord server by
   one and run `gh secret set DISCORD_RELEASES_WEBHOOK -R GlassworksHQ/glassworks` with the new URL.
 - With no secret set, the job prints "not posted" and passes.
 
+### Blog posts
+
+A blog post is posted to `#blog` (secret `DISCORD_BLOG_WEBHOOK`) once it is live on glassworks.dev. Nothing to do
+but publish it: set `draft: false` and merge.
+
+- `.github/workflows/web-deploy.yml`'s `blog` job runs after each successful glassworks.dev deploy
+  (`tools/ci/discord_blog.py`). It posts every post that isn't a draft at the deployed commit and wasn't at the
+  deploy before it. Posts match by slug, so moving the folder to the publish day doesn't post it twice, and edits
+  to a published post never repost it.
+- It checks the page answers on glassworks.dev before it posts. A page that isn't live fails the job without
+  posting: rerun the job once it is.
+- The post is the title, the summary, the author and the post's preview card. It never pings anyone.
+- With no earlier deploy on record it posts nothing, rather than the whole blog.
+
 ## Raising targetSdk
 
 `targetSdk` is in `frames/aqara-s1-plus/android/build.gradle.kts`, and only there. It opts the app
@@ -736,7 +750,7 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
-`esphome-api-android`, `improv`, `sendspin`, `voice` and `ha-webrtc` (AARs). Each has its own semver version, in `version=` in
+`esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
 developer) and a `.asc` signature for each. The licence is in the jar as `META-INF/LICENSE`. Their

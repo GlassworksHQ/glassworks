@@ -497,11 +497,54 @@ class Published(unittest.TestCase):
                       f"(docs/perf.md, Published results)\n{''.join(diff)}")
 
     def test_each_published_summary_is_generated_from_its_report(self):
-        folders = sorted(glob.glob(os.path.join(REPO, "frames", "*", "clarity")))
+        # The top-level folder (the web engine's copy, when the frame has a web result) and each engine's folder
+        # (docs/perf.md "Published results").
+        folders = sorted([d for d in glob.glob(os.path.join(REPO, "frames", "*", "clarity"))
+                          if os.path.exists(os.path.join(d, "clarity.json"))] +
+                         glob.glob(os.path.join(REPO, "frames", "*", "clarity", "*", "")))
         self.assertTrue(folders, "no frames/*/clarity to check")
         for folder in folders:
-            with self.subTest(frame=os.path.basename(os.path.dirname(folder))):
+            with self.subTest(folder=os.path.relpath(folder, REPO)):
                 self.assertGenerated(folder)
+
+    def test_each_engines_folder_holds_that_engines_result(self):
+        """frames/<id>/clarity/<engine>/: clarity.json, report.json and report.md, the summary of that engine's run, for
+        an engine the frame's frame.json lists. A web summary has no `engine`; a Vitro one says so (summary.py)."""
+        folders = sorted(glob.glob(os.path.join(REPO, "frames", "*", "clarity", "*", "")))
+        self.assertTrue(folders, "no frames/*/clarity/<engine> to check")
+        for folder in folders:
+            engine = os.path.basename(os.path.dirname(folder))
+            frame = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(folder))))
+            with self.subTest(frame=frame, engine=engine):
+                self.assertIn(engine, S.ENGINES)
+                self.assertEqual(sorted(os.listdir(folder)), ["clarity.json", "report.json", "report.md"])
+                with open(os.path.join(folder, "clarity.json"), encoding="utf-8") as f:
+                    summ = json.load(f)
+                with open(os.path.join(folder, "report.json"), encoding="utf-8") as f:
+                    rep = json.load(f)
+                self.assertEqual(S.engine_of(summ), engine)
+                self.assertEqual((rep["frame"]["device"].get("engine") or "web"), engine)
+                self.assertEqual(summ["frame"]["id"], frame)
+                S.check_publishable(summ, os.path.join(folder, "clarity.json"))
+                with open(os.path.join(REPO, "frames", frame, "design", "frame.json"), encoding="utf-8") as f:
+                    listed = [e["id"] for e in json.load(f).get("engines") or []]
+                self.assertIn(engine, listed, f"frames/{frame}/design/frame.json doesn't list {engine} in engines")
+
+    def test_the_top_level_result_is_the_web_engines_copy(self):
+        """Until glassworks.dev reads the engine folders, the site and the README's Clarity badge read the top-level
+        frames/<id>/clarity/clarity.json: it is web/'s, byte for byte, with its report, and never another engine's. A frame
+        with no web result yet (only vitro/) has no top-level copy, so the site shows it no grade, as before."""
+        folders = sorted(glob.glob(os.path.join(REPO, "frames", "*", "clarity")))
+        for folder in folders:
+            with self.subTest(frame=os.path.basename(os.path.dirname(folder))):
+                web = os.path.join(folder, "web")
+                top = [n for n in ("clarity.json", "report.json", "report.md") if os.path.exists(os.path.join(folder, n))]
+                if not os.path.isdir(web):
+                    self.assertEqual(top, [], f"{os.path.relpath(folder, REPO)} has a top-level result but no web/ folder")
+                    continue
+                for name in ("clarity.json", "report.json", "report.md"):
+                    with open(os.path.join(folder, name), "rb") as a, open(os.path.join(web, name), "rb") as b:
+                        self.assertEqual(a.read(), b.read(), f"{name} isn't web/{name}: copy web/ over it")
 
     def test_a_hand_edited_summary_fails(self):
         src = os.path.join(REPO, "frames", "aqara-s1-plus", "clarity")

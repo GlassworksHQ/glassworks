@@ -5,6 +5,13 @@ What changed in each release of `dev.glassworks:sendspin` on Maven Central. Vers
 cut from `libs/sendspin/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
 publish the matching section below as the release notes.
 
+## [Unreleased]
+
+### Changed
+- **Playback moved to `dev.glassworks:synced-audio`.** The jitter buffer, the playback scheduler and the
+  `AudioTrack` output are now their own library, for other sources to share. The player plays as
+  before. `synced-audio` is a new runtime dependency, and it isn't part of the API.
+
 ## [0.2.0] - 2026-11-26
 
 ### Added

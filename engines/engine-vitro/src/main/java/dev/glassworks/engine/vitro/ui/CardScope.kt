@@ -30,8 +30,9 @@ data class ViewBuildTag(
  * enclosing cards hand down ([cardVars], [cardLayout], [viewType]). Everything else a card reaches is the page's
  * ([VitroSession]).
  *
- * [cardVars], [cardLayout] and [viewType] are set in place around each card's construction (the view build saves
- * and restores them), so they stay `var`s; [forChild] is the copy that will take their place.
+ * The view build never changes a scope: each card gets its own copy ([forChild], [withTheme], [withFontFamily]), which
+ * the card keeps for as long as it lives. [cardVars], [cardLayout] and [viewType] stay `var`s only for tests that set
+ * them on a context they built.
  */
 data class CardScope(
     val context: Context,
@@ -39,19 +40,18 @@ data class CardScope(
     val build: ViewBuildTag,
     /**
      * CSS custom properties in force for the card being built: the ones its enclosing cards and its own `card_mod`
-     * set on `ha-card` (names without `--`). The view sets them around each card's construction, so a card reads
-     * them in its constructor, the way a browser inherits them through the card's shadow roots.
+     * set on `ha-card` (names without `--`), the way a browser inherits them through the card's shadow roots.
      */
     var cardVars: Map<String, String> = emptyMap(),
     /**
      * HA's `layout` property on the card being built (hui-card's): `"grid"` for a card placed straight in a sections
-     * view's grid section, null anywhere else (inside a stack, a grid card, masonry). Set around each card's
-     * construction like [cardVars]; Mushroom 5 sizes its vertical info differently in a grid.
+     * view's grid section, null anywhere else (inside a stack, a grid card, masonry). Mushroom 5 sizes its vertical
+     * info differently in a grid.
      */
     var cardLayout: String? = null,
     /**
      * The type of the view being built (`masonry`, `sections`, `panel`, `sidebar`, a layout-card view's `custom:` type),
-     * null outside a view (More Info, tests). Set once per view build; Bubble Card picks its layout from it.
+     * null outside a view (More Info, tests). Bubble Card picks its layout from it.
      */
     var viewType: String? = null,
 ) {

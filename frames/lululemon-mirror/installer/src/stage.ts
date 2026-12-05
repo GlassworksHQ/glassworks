@@ -23,7 +23,7 @@ export const STAGE_SECRET_BYTES = 32;
 export const DEFAULT_PROBE_APP_PACKAGE = 'dev.glassworks.stockprobe';
 export const DEFAULT_PROBE_APP_UID = 10099;
 
-/** Standard Android 6 wpa_supplicant header (same lines as Glass Panes /etc/wifi/wpa_supplicant.conf). */
+/** Standard Android 6 wpa_supplicant header (same lines as Lemon Glass Panes /etc/wifi/wpa_supplicant.conf). */
 export const DEFAULT_WIFI_TEMPLATE = [
   'update_config=1',
   'eapol_version=1',
@@ -124,7 +124,7 @@ export function buildPackagesXml(o: {
 export function validateStockAdbKey(adbKey: string, forbiddenFingerprint = GLASS_PANES_KEY_FINGERPRINT): string {
   const keyLines = adbKeyLines(adbKey);
   if (keyLines.some((l) => adbFingerprint(l) === forbiddenFingerprint)) {
-    throw new Error('refusing the published Glass Panes project key; pass your own --adb-key');
+    throw new Error('refusing the published Lemon Glass Panes project key; pass your own --adb-key');
   }
   return adbFingerprint(keyLines[0]!);
 }
