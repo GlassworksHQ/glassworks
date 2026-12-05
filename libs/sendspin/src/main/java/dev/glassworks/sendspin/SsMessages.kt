@@ -121,6 +121,29 @@ internal object SsMessages {
 
     fun pairAbort(reason: String): String = envelope("pair/abort", JSONObject().put("reason", reason))
 
+    /**
+     * `server/state`'s metadata object (spec "Metadata") as a track whose position was its `track_progress` at [atNanos].
+     * Text fields that are absent, null or empty are null; a cover link that isn't http or https is dropped.
+     */
+    fun track(md: JSONObject, atNanos: Long): SendspinPlayer.Track {
+        fun text(k: String): String? = if (md.isNull(k)) null else md.optString(k).takeIf { it.isNotEmpty() }
+        val progress = md.optJSONObject("progress")?.let { p ->
+            SendspinPlayer.Progress(
+                positionMs = p.optLong("track_progress").coerceAtLeast(0),
+                durationMs = p.optLong("track_duration").coerceAtLeast(0),
+                speed = p.optInt("playback_speed", 1000).coerceAtLeast(0) / 1000f,
+                atNanos = atNanos,
+            )
+        }
+        return SendspinPlayer.Track(
+            title = text("title"),
+            artist = text("artist"),
+            album = text("album"),
+            artworkUrl = text("artwork_url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+            progress = progress,
+        )
+    }
+
     /** Parses a JSON message; null unless it is an object with a string `type` and an object `payload`. */
     fun parse(text: String): SsJson? = try {
         val o = JSONObject(text)
