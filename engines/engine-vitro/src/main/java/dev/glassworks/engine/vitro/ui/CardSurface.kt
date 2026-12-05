@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -996,21 +995,31 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (this.culled == culled) return
         this.culled = culled
         applyHidden()
-        onCulledChanged(culled)
     }
 
-    /** The card stopped being drawn ([culled]) or is drawn again: a card with a timer of its own pauses it. */
-    protected open fun onCulledChanged(culled: Boolean) {}
+    /**
+     * True while the card's live changes wait: its view is hidden ([setViewHidden]: another view shown, HA's frontend
+     * in front, the activity behind or the screen off) or it isn't drawn ([culled]). Main thread.
+     */
+    internal val paused: Boolean get() = hiddenByView || culled
+
+    /**
+     * The card started waiting ([paused]) or stopped: a card with a timer of its own (a clock, a relative time, a
+     * progress bar, a pulse) stops it, and on resume brings what it shows up to date at once, before the card draws,
+     * then runs it again. Called after the card's stale renders caught up.
+     */
+    protected open fun onPausedChanged(paused: Boolean) {}
 
     private fun applyHidden() {
         val hidden = hiddenByView || culled
         if (viewHidden == hidden) return
         val due = synchronized(renderLock) {
             viewHidden = hidden
-            if (hidden) return
-            subscriptions.filter { it.stale }.onEach { it.stale = false }
+            if (hidden) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
         }
         for (s in due) if (s.handle != null) s.catchUp?.invoke()
+        if (!hidden) TimestampText.resume(this)
+        onPausedChanged(hidden)
     }
 
     /**

@@ -3030,14 +3030,51 @@ class Vitro(unittest.TestCase):
         self.assertFalse([f for f in outs if f.startswith(("synthetic-", "coldstart-"))], outs)
         self.assertIn("Vitro: skipping the animation test page", self.proc.stderr)
 
-    def test_the_summary_says_vitro_and_is_never_a_frames_published_grade(self):
+    def test_the_summary_says_vitro_and_is_published_only_as_vitros(self):
+        """docs/perf.md, "Published results": a frame's results sit in one folder per engine. A Vitro summary goes to
+        clarity/vitro/clarity.json, never to the top-level clarity.json (the web engine's copy) or web/'s."""
         s_ = summary.measurements(self.rep)
         self.assertEqual(s_["engine"], "vitro")
-        with self.assertRaisesRegex(summary.Refused, "not the web engine's"):
-            summary.check_publishable(s_, os.path.join("frames", "aqara-s1-plus", "clarity", "clarity.json"))
+        clarity = os.path.join("frames", "aqara-s1-plus", "clarity")
+        with self.assertRaisesRegex(summary.Refused, "not the web engine's.*clarity/vitro/clarity.json"):
+            summary.check_publishable(s_, os.path.join(clarity, "clarity.json"))
+        with self.assertRaisesRegex(summary.Refused, "web/clarity.json is the web engine's.*vitro/clarity.json"):
+            summary.check_publishable(s_, os.path.join(clarity, "web", "clarity.json"))
+        summary.check_publishable(s_, os.path.join(clarity, "vitro", "clarity.json"))      # its engine's folder
         summary.check_publishable(s_, os.path.join(self.tmp, "vitro-summary.json"))        # elsewhere: written
+        web = {k: v for k, v in s_.items() if k != "engine"}
+        summary.check_publishable(web, os.path.join(clarity, "clarity.json"))
+        summary.check_publishable(web, os.path.join(clarity, "web", "clarity.json"))
         summary.check_publishable(dict(s_, engine="web"), "clarity.json")
-        summary.check_publishable({k: v for k, v in s_.items() if k != "engine"}, "clarity.json")
+        with self.assertRaisesRegex(summary.Refused, "vitro/clarity.json is the vitro engine's"):
+            summary.check_publishable(web, os.path.join(clarity, "vitro", "clarity.json"))
+
+    def test_given_a_frames_clarity_folder_the_summary_goes_to_its_engines_folder(self):
+        folder = os.path.join(self.tmp, "frames", "x", "clarity")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(self.tmp, "vitro-report.json"), "w") as f:
+            json.dump(self.rep, f)
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), os.path.join(self.tmp, "vitro-report.json"), folder,
+                            "--allow-provisional"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        written = os.path.join(folder, "vitro", "clarity.json")
+        self.assertIn(written, p.stdout)
+        with open(written) as f:
+            self.assertEqual(json.load(f)["engine"], "vitro")
+        self.assertFalse(os.path.exists(os.path.join(folder, "clarity.json")))
+        # An engine's own folder: its clarity.json.
+        self.assertEqual(summary.out_path({"engine": "vitro"}, os.path.join(folder, "vitro")), written)
+        self.assertEqual(summary.out_path({}, os.path.join(folder, "nope.json")), os.path.join(folder, "nope.json"))
+        # Any other folder (a run's, perf-s1/) is refused, not filled with a web/ or vitro/ folder.
+        run = os.path.join(self.tmp, "perf-s1")
+        os.makedirs(run, exist_ok=True)
+        with self.assertRaisesRegex(summary.Refused, "not a frame's clarity folder"):
+            summary.out_path({}, run)
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), os.path.join(self.tmp, "vitro-report.json"), run,
+                            "--allow-provisional"], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("summary not written", p.stderr)
+        self.assertEqual(os.listdir(run), [])
 
 
 class VitroCameras(unittest.TestCase):

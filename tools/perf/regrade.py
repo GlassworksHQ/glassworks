@@ -14,7 +14,8 @@ rules now in tools/perf/page/rubric.json:
 Either way the earlier Clarity v3's pages (protocol 3) read as v1's: they measured exactly what v1 measures. Pages
 of other versions, or the first v1's (2026-11-14), come out "re-measure".
 
-Then the summary: clarity.json when the directory has one (a frame's published folder: its report URL is kept),
+Then the summary: clarity.json when the directory has one (a frame's published folder, frames/<id>/clarity/<engine>/ or the
+top-level web copy: its report URL is kept, and an engine's folder takes only that engine's summary),
 else summary.json. As summary.py, it refuses incomplete or not comparable measurements unless --allow-provisional, or
 the summary there was itself published incomplete (complete: false);
 in a run folder the report is written either way and a summary it refuses is removed, so none is left with the

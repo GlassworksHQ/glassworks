@@ -294,11 +294,17 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /**
-     * An optimistic write: shows [next] at once and calls the service. If HA turns the call down, the entity goes back
-     * to its last confirmed state (what HA reported, or what it accepted since), unless a newer state replaced the
-     * optimistic one meanwhile (that one is the truth): an entity HA didn't change sends no event that would correct
-     * it. Overlapping writes to one entity share that confirmed state, so a refused write never restores another
-     * write's refused value. With no [next] (nothing to show) it only calls. Main thread only.
+     * An optimistic write: shows [next] at once and calls the service. The store holds [next] until HA's own state for
+     * the entity arrives (a `state_changed` diff, applied to HA's own last state behind the proposal, or a reconnect's
+     * snapshot), which replaces it. Otherwise the entity goes back to the last state HA delivered
+     * ([EntityStore.revertLocal], atomic with the socket's writes):
+     * - at once, when HA turns the call down;
+     * - [OPTIMISTIC_SETTLE_MS] after HA accepted it, when HA still hasn't reported the entity: a call HA takes but the
+     *   device never acts on (a jammed cover, a number or select that doesn't report back, a device that clamps the
+     *   value) sends no event that would correct it.
+     * Overlapping writes to one entity share that delivered state, so neither a refused write nor an accepted one HA
+     * never confirmed is ever what another write goes back to. Only the newest write settles; a newer write supersedes
+     * an older one's wait. With no [next] (nothing to show) it only calls. Main thread only.
      */
     fun callOptimistic(next: EntityState?, domain: String, service: String, data: JSONObject?, target: JSONObject? = null) {
         if (next == null) {
@@ -306,39 +312,49 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             return
         }
         val id = next.entityId
+        val store = store
         val writes = optimisticWrites.getOrPut(store) { HashMap() }
         val current = store[id]
         val pending = writes[id] ?: current?.let { PendingWrites(it).also { p -> writes[id] = p } }
-        val seq = pending?.let { p ->
-            // The store holds something other than our last proposal: HA reported it meanwhile, so it is the
-            // confirmed state now, newer than every write issued so far.
-            if (current != null && p.latest != null && current !== p.latest) {
-                p.confirmed = current
-                p.confirmedSeq = p.issued
-            }
+        pending?.let { p ->
+            p.noteDelivered(current)
+            // A newer write takes over the wait: it settles on its own answer.
+            p.settle?.let { main.removeCallbacks(it) }
+            p.settle = null
             p.latest = next
             p.outstanding++
-            ++p.issued
-        } ?: 0
+        }
         store.putLocal(next)
         callServiceThen(domain, service, data, target) { ok ->
             main.post {
                 val p = pending ?: return@post
-                if (ok) {
-                    // HA accepted it: this is what the entity becomes, the state a later refusal goes back to (unless
-                    // HA has already reported something newer than this write).
-                    if (seq > p.confirmedSeq) {
-                        p.confirmed = next
-                        p.confirmedSeq = seq
+                p.noteDelivered(store[id])
+                if (p.latest === next && store[id] === next) {
+                    if (!ok) {
+                        // The newest write was refused and nothing newer replaced it: back to what HA delivered.
+                        store.revertLocal(id, next, p.confirmed)
+                    } else {
+                        // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
+                        val settle = Runnable {
+                            p.settle = null
+                            store.revertLocal(id, next, p.confirmed)
+                            if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
+                        }
+                        p.settle = settle
+                        main.postDelayed(settle, OPTIMISTIC_SETTLE_MS)
                     }
-                } else if (p.latest === next && store[id] === next) {
-                    // The newest write was refused and nothing newer replaced it: back to the confirmed state.
-                    store.putLocal(p.confirmed)
                 }
-                if (--p.outstanding == 0) writes.remove(id)
+                if (--p.outstanding == 0 && p.settle == null && writes[id] === p) writes.remove(id)
             }
         }
     }
+
+    /**
+     * [entityId]'s state with [state] (when given) and [attributes] laid over its own: what a control shows through
+     * [callOptimistic] while HA hasn't answered. Null for an entity the store doesn't have, so the write only calls.
+     */
+    fun proposed(entityId: String, state: String? = null, vararg attributes: Pair<String, Any?>): EntityState? =
+        store[entityId]?.let { it.copy(state = state ?: it.state, attributes = it.attributes + attributes) }
 
     /** HA's `toggle` for one entity: the domain's own service, with an optimistic flip for plain on/off states. */
     fun toggleEntity(entityId: String) {
@@ -421,7 +437,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card.
         val generation = cacheGeneration
-        val deliver = { bmp: Bitmap? ->
+        val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
                     done(bmp?.takeIf { generation == cacheGeneration })
@@ -430,32 +446,57 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
+        // A picture already on its way (ten cards with the same avatar on a cold view) isn't fetched or decoded again:
+        // this load waits for that one, and each caller still gets its own delivery. A live picture is always fetched.
+        val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
-            IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled }?.let { hit ->
+            val hit = synchronized(IMAGES_IN_FLIGHT) {
+                IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled } ?: run {
+                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
+                    null
+                }
+            }
+            if (hit != null) {
                 deliver(hit)
                 return
             }
         }
         IMAGE_POOL.execute {
-            val bmp = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            var bmp: Bitmap? = null
+            try {
+                bmp = fetchBitmap(fullUrl, public, fullColor)
+            } finally {
+                if (cacheable) {
+                    // The cache is filled under the same lock a new request checks it under: none starts a second fetch
+                    // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
+                    val got = bmp
+                    val waiters = synchronized(IMAGES_IN_FLIGHT) {
+                        if (got != null) synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, got) }
+                        IMAGES_IN_FLIGHT.finish(key)
+                    }
+                    waiters.forEach { it(got) }
+                } else {
+                    deliver(bmp)
                 }
-                try {
-                    // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-            if (bmp != null && cacheable) {
-                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, bmp) }
             }
-            deliver(bmp)
         }
     }
+
+    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+        runCatching {
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            }
+            try {
+                // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
+                if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -465,31 +506,57 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      */
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
         val fullUrl = absoluteUrl(rawUrl)
-        synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] }?.let { hit -> done(hit); return }
-        pendingImageLoads.incrementAndGet()
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = cacheGeneration
-        IMAGE_POOL.execute {
-            val svg = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-                }
-                try {
-                    if (conn.responseCode in 200..299) {
-                        dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
-                    } else {
-                        null
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-            if (svg != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = svg }
+        val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
             main.post { try { done(svg?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() } }
         }
+        // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
+        val key = InFlight.Key(generation, fullUrl)
+        val hit = synchronized(SVG_IN_FLIGHT) {
+            synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] } ?: run {
+                pendingImageLoads.incrementAndGet()
+                if (!SVG_IN_FLIGHT.join(key, deliver)) return
+                null
+            }
+        }
+        if (hit != null) {
+            done(hit)
+            return
+        }
+        IMAGE_POOL.execute {
+            var svg: dev.glassworks.engine.vitro.cards.MdSvg? = null
+            try {
+                svg = fetchSvg(fullUrl)
+            } finally {
+                val got = svg
+                val waiters = synchronized(SVG_IN_FLIGHT) {
+                    if (got != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = got }
+                    SVG_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            }
+        }
     }
+
+    /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
+    private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
+        runCatching {
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
+                } else {
+                    null
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
 
     /** An embedded picture: the decoded [bitmap] (maybe sampled down) and the image's own [width] and [height]. */
     class Embedded(val bitmap: Bitmap, val width: Int, val height: Int)
@@ -586,6 +653,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         private const val IMAGE_CACHE_KB = 12 * 1024
         private val LIVE_PARAM = Regex("[?&]t=")
 
+        /** [fetchImage]'s cacheable loads on their way, by cache generation and cache key. */
+        internal val IMAGES_IN_FLIGHT = InFlight<Bitmap>()
+
+        /** [loadSvg]'s loads on their way, by cache generation and address. */
+        internal val SVG_IN_FLIGHT = InFlight<dev.glassworks.engine.vitro.cards.MdSvg>()
+
         private val IMAGE_CACHE = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
             override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
         }
@@ -600,14 +673,31 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         @Volatile private var cacheGeneration = 0
 
-        /** The optimistic writes still waiting for HA, per store and entity ([callOptimistic]); main thread only. */
+        /**
+         * How long an optimistic value HA accepted may stand without HA's state for the entity ([callOptimistic]):
+         * long enough for a slow Zigbee, Z-Wave or cloud device to report back. One time for every control; HA's
+         * select row waits 2 s, and its other controls keep the value in the control until the state changes.
+         */
+        const val OPTIMISTIC_SETTLE_MS = 5_000L
+
+        /**
+         * The optimistic writes to one entity still waiting for HA, per store ([callOptimistic]); main thread only.
+         * Going back takes [EntityStore.delivered], what HA last delivered. [confirmed] is only the fallback for an entity
+         * HA never delivered (one only ever put locally): the state seen before the writes, or one seen since that
+         * wasn't ours. Never one of our proposals.
+         */
         private class PendingWrites(var confirmed: EntityState) {
+            /** The newest proposal shown. */
             var latest: EntityState? = null
             var outstanding = 0
 
-            /** Writes issued so far (each gets the next number), and the newest one [confirmed] reflects. */
-            var issued = 0
-            var confirmedSeq = 0
+            /** The newest write's settle check, while it waits ([OPTIMISTIC_SETTLE_MS]). */
+            var settle: Runnable? = null
+
+            /** [now] is what the store holds: anything but our newest proposal came from HA. */
+            fun noteDelivered(now: EntityState?) {
+                if (now != null && latest != null && now !== latest) confirmed = now
+            }
         }
 
         private val optimisticWrites = java.util.WeakHashMap<EntityStore, HashMap<String, PendingWrites>>()

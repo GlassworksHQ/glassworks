@@ -40,11 +40,11 @@ describe('the Mirror\'s images', () => {
       expect([a!.size, a!.sha256]).toEqual([f.size, f.sha256]);
     }
     expect(GLASS_PANES_IMAGE.files).toEqual([
-      { ...GLASS_PANES.system, refract: 'glass-panes/mirror-android-3/system.img' },
-      { ...GLASS_PANES_USERDATA, refract: 'glass-panes/mirror-android-3/userdata.sparse' },
+      { ...GLASS_PANES.system, refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img' },
+      { ...GLASS_PANES_USERDATA, refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse' },
     ]);
     // both options are on the same release
-    expect(GLASSWORKS_IMAGE.files.map((f) => f.refract)).toEqual(['glass-panes/mirror-android-3/system.img']);
+    expect(GLASSWORKS_IMAGE.files.map((f) => f.refract)).toEqual(['glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img']);
   });
 
   it('Glass Panes: both files downloaded and checked, fastboot and Kiln\'s checks, the warning, this browser\'s key in its system and its userdata, written, restart', () => {

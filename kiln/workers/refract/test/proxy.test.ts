@@ -135,7 +135,7 @@ describe('the allowlist', () => {
 
   it("pins both images to the release's own SHA256SUMS", () => {
     expect(SUMS_TEXT).toContain(`${allowlist[IMG].sha256}  system.img`);
-    // Kiln's Glass Panes install (#579) downloads userdata.sparse too
+    // Kiln's Lemon Glass Panes install (#579) downloads userdata.sparse too
     expect(SUMS_TEXT).toContain(`${allowlist[USERDATA].sha256}  userdata.sparse`);
     expect(allowlist[USERDATA].size).toBe(154944572);
   });
@@ -148,6 +148,16 @@ describe('the allowlist', () => {
     expect(sums3).toContain(`${at('system.img').sha256}  system.img`);
     expect(sums3).toContain(`${at('userdata.sparse').sha256}  userdata.sparse`);
     expect([at('system.img').size, at('userdata.sparse').size, at('SHA256SUMS').size]).toEqual([1074051108, 154952764, 159]);
+  });
+
+  it("pins lemonglass-panes-2ao-v1.0.1226's files to its own SHA256SUMS (read 2026-12-03), whose own hash is pinned too", () => {
+    const sums = '7f5fcb462c90a0aba0a94756996e739e8774ae9dce1572aa9acae2ee16aabd65  system.img\n' +
+      '81eb5648ec0b5ed13d520e90c597c9ff50f3ea57524e9d9554c2a71dc94c521d  userdata.sparse\n';
+    const at = (n: string) => allowlist[`glass-panes/lemonglass-panes-2ao-v1.0.1226/${n}` as keyof typeof allowlist];
+    expect(createHash('sha256').update(sums).digest('hex')).toBe(at('SHA256SUMS').sha256);
+    expect(sums).toContain(`${at('system.img').sha256}  system.img`);
+    expect(sums).toContain(`${at('userdata.sparse').sha256}  userdata.sparse`);
+    expect([at('system.img').size, at('userdata.sparse').size, at('SHA256SUMS').size]).toEqual([1087125540, 154952764, 159]);
   });
 
   it.each(['nope', 'glass-panes/mirror-android-1/system.img', 'glass-panes/mirror-android-2/boot.img', 'https://example.com/x', '__proto__', 'toString', `${IMG}/`, IMG.toUpperCase()])(
@@ -569,7 +579,7 @@ describe('credit', () => {
       source: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-2/system.img',
       size: 850905808,
       sha256: allowlist[IMG].sha256,
-      credit: { name: 'git-nimrod', project: 'Glass Panes', line: 'Built by git-nimrod as part of Glass Panes.' },
+      credit: { name: 'git-nimrod', project: 'Lemon Glass Panes', line: 'Built by git-nimrod as part of Lemon Glass Panes.' },
     });
     expect(seen).toEqual([]);
   });

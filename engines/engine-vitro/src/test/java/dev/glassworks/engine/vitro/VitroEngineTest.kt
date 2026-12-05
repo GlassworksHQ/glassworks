@@ -40,6 +40,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -57,6 +58,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroEngineTest {
+    /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
+    @get:Rule val mainThread = MainThreadChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 
@@ -1396,10 +1400,10 @@ class VitroEngineTest {
         // Each hass keeps the registries it was made with: a card comparing old and new sees a change.
         assertTrue(html.contains("const snapshot = Object.assign({}, registries);"))
         assertTrue(html.contains("return snapshot[key];"))
-        assertTrue(html.contains("sendBridge({ type: 'registries' });"))
+        assertTrue(html.contains("sendIfOpen({ type: 'registries' });"))
         assertTrue(html.contains("m.type === 'registries' && m.registries"))
         assertTrue(html.contains("ownKeys(target) {"))
-        assertTrue(html.contains("sendBridge({ type: 'watchAll' });"))
+        assertTrue(html.contains("sendIfOpen({ type: 'watchAll' });"))
         assertTrue("no lookup watch once it follows all", html.contains("if (!walksAll && typeof prop === 'string' && prop.includes('.'))"))
         assertTrue(html.contains("data: { get access_token() { return accessToken; }, hassUrl: location.origin },"))
         // Navigation and actions go back over the bridge.
@@ -1443,8 +1447,8 @@ class VitroEngineTest {
         // createCardElement shows its error card. The page reports it, and the card becomes that error card.
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
         assertTrue(html.contains("if (!customElements.get(tag)) {"))
-        assertTrue(html.contains("sendBridge({ type: 'cardError', message: \"Custom element doesn't exist: \" + tag + '.', waiting: true });"))
-        assertTrue("a setConfig that throws is reported too", html.contains("sendBridge({ type: 'cardError', message: String((e && e.message) || e) });"))
+        assertTrue(html.contains("vitroSay({ type: 'cardError', message: \"Custom element doesn't exist: \" + tag + '.', waiting: true });"))
+        assertTrue("a setConfig that throws is reported too", html.contains("vitroSay({ type: 'cardError', message: String((e && e.message) || e) });"))
 
         // An administrator: HA's error card is titled for one.
         val island = WebIslandCardView(cardContext(user = JSONObject().put("id", "u1").put("is_admin", true)), islandCard())
@@ -1551,7 +1555,7 @@ class VitroEngineTest {
         assertTrue(html.contains("const VITRO_FRONTEND_TAG = /^(?:ha|hui|state|more-info)-"))
         // The report goes over the bridge, and the page says so on `window.__vitroIsland` (the parity harness's shot
         // waits for it there).
-        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; sendBridge({ type: 'needsFrontend', tags, cards }); } });"))
+        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; vitroSay({ type: 'needsFrontend', tags, cards }); } });"))
         assertTrue(html.contains("const vitroIslandState = window.__vitroIsland = {"))
         assertTrue("the watch is defined before the card's scripts run", html.indexOf("function vitroWatchFrontend") < html.indexOf("<div id=\"mount\">"))
         assertFalse("nothing in it ends the script element", WebIslandCardView.FRONTEND_WATCH_JS.contains("</script", ignoreCase = true))

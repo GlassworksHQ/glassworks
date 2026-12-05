@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -53,12 +54,30 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
                 val s = eid?.let { ctx.store[it] }
                 val min = (s?.attributes?.get("min_color_temp_kelvin") as? Number)?.toDouble() ?: 2700.0
                 val max = (s?.attributes?.get("max_color_temp_kelvin") as? Number)?.toDouble() ?: 6500.0
-                call("light", "turn_on") { it.put("color_temp_kelvin", (min + frac * (max - min)).roundToInt()) }
+                val k = (min + frac * (max - min)).roundToInt()
+                // light-color-temp-control.ts: the slider keeps the dropped temperature (callShowing), with the matching
+                // `rgb_color` so the light's tint follows.
+                callShowing({ it.on("color_temp_kelvin" to k, "color_mode" to "color_temp", "rgb_color" to rgbList(LightColor.kelvinToArgb(k))) },
+                    "light", "turn_on") { it.put("color_temp_kelvin", k) }
             }
-            "color_control" -> call("light", "turn_on") { it.put("hs_color", JSONArray().put((frac * 360f).roundToInt()).put(100)) }
+            "color_control" -> {
+                // light-color-control.ts `onChange`: the slider's percent (step 1) as a fully saturated hue, sent as
+                // `rgb_color` (`_percentToRGB`), and kept in its own `_percent` (callShowing, which shows the matching
+                // `hs_color` too).
+                val hue = Math.round(frac * 100f) * 3.6f
+                val rgb = rgbList(LightColor.hsvToArgb(hue, 1f, 1f))
+                callShowing({ it.on("rgb_color" to rgb, "hs_color" to listOf(hue.toDouble(), 100.0), "color_mode" to "rgb") }, "light", "turn_on") {
+                    it.put("rgb_color", JSONArray(rgb))
+                }
+            }
             // mushroom-light-brightness-control's slider runs from 1 to 100 (`min=1`, mushroom-slider's
-            // `percentageToValue`, rounded to its step of 1): it never turns the light off.
-            else -> call("light", "turn_on") { it.put("brightness_pct", BRIGHTNESS.toValue(frac).roundToInt()) }
+            // `percentageToValue`, rounded to its step of 1): it never turns the light off. It keeps the dropped level
+            // (callShowing); HA makes brightness_pct round(pct * 255 / 100), half to even.
+            else -> {
+                val pct = BRIGHTNESS.toValue(frac).roundToInt()
+                val bri = Math.rint(pct * 255.0 / 100.0).toInt()
+                callShowing({ it.on("brightness" to bri) }, "light", "turn_on") { it.put("brightness_pct", pct) }
+            }
         }
     }
 
@@ -71,6 +90,8 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         setSecondary(s?.let { mushroomStateLine(config.type, it) } ?: "…")
         val available = controlsFor(s)
         if (activeControl !in available) activeControl = available.firstOrNull()
+        // mushroom-slider `.disabled=${!isAvailable(entity)}`: no drag, nothing sent.
+        slider.isEnabled = s != null && s.state != "unavailable"
         // The other controls as buttons beside the active one.
         if (switchButtons.keys != available.toSet()) {
             switchButtons.values.forEach { row.removeView(it) }
@@ -92,7 +113,9 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             }
             "color_control" -> {
                 slider.trackGradient = IntArray(7) { i -> dev.glassworks.engine.vitro.data.LightColor.hsvToArgb(i * 60f, 1f, 1f) }
-                val hue = ((s?.attributes?.get("hs_color") as? List<*>)?.firstOrNull() as? Number)?.toFloat()
+                // `_rgbToPercent(rgb_color)`: the hue of the light's `rgb_color` (0 for a grey).
+                val rgb = (s?.attributes?.get("rgb_color") as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.takeIf { it.size >= 3 }
+                val hue = rgb?.let { (r, g, b) -> FloatArray(3).also { hsv -> android.graphics.Color.RGBToHSV(r, g, b, hsv) }[0] }
                 slider.setValue((hue ?: 0f) / 360f, active = on && hue != null)
             }
             else -> {
@@ -107,6 +130,9 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         collapseWhen(!on)
         if (available.isEmpty()) controls.visibility = GONE
     }
+
+    /** This light on, with [attributes] laid over its own. */
+    private fun EntityState.on(vararg attributes: Pair<String, Any?>) = copy(state = "on", attributes = this.attributes + attributes)
 
     private companion object {
         /** `--rgb-state-light`: Mushroom's orange. */

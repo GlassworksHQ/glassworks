@@ -7,7 +7,7 @@ Node's WebUSB (the `usb` package), and adb goes through the computer's adb serve
 
 **It writes the Mirror's system and userdata partitions.** The Mirror's bootloader can't read
 anything back, so lululemon's software can't be backed up or restored. The way back is the plain
-Glass Panes image (`--way-back`).
+Lemon Glass Panes image (`--way-back`).
 
 ## Steps
 
@@ -17,7 +17,7 @@ Each step is printed and waits for `y`. `--yes` answers every question.
    (`dev.glassworks.generic_android.legacy`, or the probe with `--probe`) for Android 6, ask for
    `INSTALL_PACKAGES`, `REBOOT` and `WRITE_SECURE_SETTINGS`, and have a home screen Android can open
    (an enabled activity or alias with MAIN, HOME and DEFAULT in one intent filter). Every
-   `--adb-key` line must be an adb key, and none the published Glass Panes project key. Then over adb the
+   `--adb-key` line must be an adb key, and none the published Lemon Glass Panes project key. Then over adb the
    board must be `msm8916`.
 2. The warning above.
 3. Load `system.img` (a local file, or `--refract`), and check its size and SHA-256.
@@ -123,7 +123,7 @@ stock firmware. It **never** writes `system`, `boot`, `recovery`, `modem`, or `p
 step, it updates `<out>/report.md` (a redacted Markdown progress report safe to paste into an issue
 or chat) and prints a checkpoint so you can report progress at any stage.
 
-1. **Preflight (read-only):** checks your `--adb-key` (refuses the published Glass Panes project key)
+1. **Preflight (read-only):** checks your `--adb-key` (refuses the published Lemon Glass Panes project key)
    and checks whether stock already answers on USB adb.
 2. **Fastboot checks (read-only):** runs `fastboot oem device-info` and individual `getvar` queries
    (`product`, `variant`, `secure`, `version-bootloader`, `max-download-size`, partition sizes).

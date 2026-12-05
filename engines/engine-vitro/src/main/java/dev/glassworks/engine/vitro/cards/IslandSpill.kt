@@ -193,9 +193,10 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     /**
      * Where the page's card is opaque, CSS px from the page's top left corner ([x], [y], [w], [h], and the corners'
      * radii [radii], top left first, clockwise), or null when it isn't (or the page can't tell). Rounded inwards to
-     * device px, so a pixel the card only partly covers counts as open. Main thread.
+     * device px, so a pixel the card only partly covers counts as open. True when that changed it. Main thread.
      */
-    fun setCover(x: Float, y: Float, w: Float, h: Float, radii: FloatArray?, dp: Float) {
+    fun setCover(x: Float, y: Float, w: Float, h: Float, radii: FloatArray?, dp: Float): Boolean {
+        val before = cover
         cover = if (radii == null || radii.size != 4 || !(w > 0f) || !(h > 0f)) {
             null
         } else {
@@ -210,6 +211,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
                 for (k in 0 until 4) c[4 + k] = if (radii[k] > 0f) Math.ceil(radii[k] * dp.toDouble()).toInt() + 1 else 0
             }
         }
+        return !java.util.Arrays.equals(before, cover)
     }
 
     /** The page no longer has this island's spill, and no bitmap of it is kept (but [scratch]). Main thread. */
