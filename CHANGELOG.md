@@ -9,6 +9,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws a weather entity's details itself.** With Vitro on, tapping a weather entity opens Vitro's own details
+  instead of waiting for Home Assistant's: the condition, the temperature with today's high and low, the pressure,
+  humidity, wind and visibility it reports, the forecast with a tab for each kind it offers, and its attribution.
 - **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
   instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
 - **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
