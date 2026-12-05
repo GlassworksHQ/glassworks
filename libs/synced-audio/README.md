@@ -53,7 +53,12 @@ use `StreamClock.LOCAL` when your source already times each chunk on `System.nan
 val sink = AudioTrackSink()
 val scheduler = PlaybackScheduler(sink, { StreamClock.LOCAL })
 thread(name = "audio", isDaemon = true) {
-    while (playing) if (!scheduler.step()) scheduler.awaitWork(200)
+    try {
+        while (playing) if (!scheduler.step()) scheduler.awaitWork(200)
+    } finally {
+        scheduler.end()
+        sink.close() // the audio thread owns the output: it releases the AudioTrack when it stops
+    }
 }
 
 scheduler.start(PcmFormat(sampleRate = 44_100, channels = 2))
