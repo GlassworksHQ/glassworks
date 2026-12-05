@@ -78,6 +78,17 @@ class MoreInfoAutomationTest {
     }
 
     @Test
+    fun aDisabledAutomationStillShowsItsToggleWhichTurnsItOn() {
+        // state-card-toggle: ha-entity-toggle whatever the state (the alert's row hides it while inactive).
+        val s = sheet("off", "last_triggered" to EntityStore.formatHaIso((now - 93_600_000L) / 1000.0))
+        val toggle = all(s).filterIsInstance<HaSwitchView>().single()
+        assertTrue(toggle.isShown)
+        assertFalse("Off" in all(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() })
+        toggle.performClick()
+        assertEquals(listOf("automation.turn_on"), calls.map { it.first })
+    }
+
+    @Test
     fun lastTriggeredKeepsUpWhileTheSheetIsOpen() {
         // `ha-relative-time` updates every minute; the sheet binds every 30 s, shown before it is on screen or not.
         val s = sheet("on", "last_triggered" to EntityStore.formatHaIso((now - 300_000L) / 1000.0), attachFirst = false)
