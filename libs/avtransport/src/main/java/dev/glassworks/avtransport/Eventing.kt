@@ -1,0 +1,124 @@
+package dev.glassworks.avtransport
+
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URI
+import java.util.Locale
+
+/** Where a GENA subscriber wants its events: an `http://` URL's host, port and path. */
+internal class Callback(val host: String, val port: Int, val path: String) {
+    val hostHeader: String get() = (if (':' in host) "[$host]" else host) + if (port == 80) "" else ":$port"
+
+    companion object {
+        /** The URLs of a CALLBACK header, `<http://…><http://…>`, in order. Anything but plain http is skipped. */
+        fun parseHeader(header: String): List<Callback> =
+            Regex("<([^>]*)>").findAll(header).mapNotNull { parse(it.groupValues[1].trim()) }.take(4).toList()
+
+        fun parse(url: String): Callback? = try {
+            val u = URI(url)
+            if (!u.scheme.equals("http", ignoreCase = true) || u.host.isNullOrEmpty() || u.userInfo != null) null
+            else Callback(u.host.trim('[', ']'), if (u.port == -1) 80 else u.port, (u.rawPath ?: "").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: ""))
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+/** One GENA subscription to one service. Guarded by the renderer's lock, but [seq] and [failures] by the notifier. */
+internal class Subscription(
+    val sid: String,
+    val service: Service,
+    val callbacks: List<Callback>,
+    var expiresAtNanos: Long,
+) {
+    var seq: Long = 0
+    var failures: Int = 0
+}
+
+/** GENA's event bodies, and sending them. */
+internal object Gena {
+    /** A propertyset of [properties], each a state variable's name and its (unescaped) value. */
+    fun propertySet(properties: List<Pair<String, String>>): String = buildString {
+        append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<e:propertyset xmlns:e=\"urn:schemas-upnp-org:event-1-0\">")
+        for ((name, value) in properties) {
+            append("<e:property><").append(name).append('>').append(Xml.escape(value)).append("</").append(name).append("></e:property>")
+        }
+        append("</e:propertyset>")
+    }
+
+    /**
+     * A LastChange document for [service]'s instance 0, from its variables: `<Event><InstanceID val="0"><Volume
+     * channel="Master" val="40"/>…`. Values are escaped once here; [propertySet] escapes the whole document again.
+     */
+    fun lastChange(service: Service, vars: Map<String, String>): String = buildString {
+        val ns = if (service == Service.AV_TRANSPORT) "urn:schemas-upnp-org:metadata-1-0/AVT/" else "urn:schemas-upnp-org:metadata-1-0/RCS/"
+        append("<Event xmlns=\"").append(ns).append("\"><InstanceID val=\"0\">")
+        for ((name, value) in vars) {
+            val channel = service == Service.RENDERING_CONTROL && (name == "Volume" || name == "Mute")
+            append('<').append(name)
+            if (channel) append(" channel=\"Master\"")
+            append(" val=\"").append(Xml.escape(value)).append("\"/>")
+        }
+        append("</InstanceID></Event>")
+    }
+
+    /** GENA's TIMEOUT header, `Second-1800` or `infinite`, as seconds within [min]..[max]; [max] when absent. */
+    fun timeout(header: String?, min: Int, max: Int): Int {
+        val v = header?.trim()?.lowercase(Locale.ROOT) ?: return max
+        if (!v.startsWith("second-")) return max
+        return v.removePrefix("second-").toLongOrNull()?.coerceIn(min.toLong(), max.toLong())?.toInt() ?: max
+    }
+
+    /** The outcome of one NOTIFY. */
+    enum class Delivery { OK, GONE, FAILED }
+
+    /** Sends one NOTIFY to [callback] and reads the status line. 412 means the subscriber forgot the SID. */
+    fun notify(callback: Callback, sid: String, seq: Long, body: String, server: String): Delivery {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        return try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress(callback.host, callback.port), CONNECT_TIMEOUT_MS)
+                s.soTimeout = READ_TIMEOUT_MS
+                val head = "NOTIFY ${callback.path} HTTP/1.1\r\n" +
+                    "HOST: ${callback.hostHeader}\r\n" +
+                    "CONTENT-TYPE: text/xml; charset=\"utf-8\"\r\n" +
+                    "NT: upnp:event\r\n" +
+                    "NTS: upnp:propchange\r\n" +
+                    "SID: $sid\r\n" +
+                    "SEQ: $seq\r\n" +
+                    "SERVER: $server\r\n" +
+                    "CONTENT-LENGTH: ${bytes.size}\r\n" +
+                    "CONNECTION: close\r\n\r\n"
+                val out = s.getOutputStream()
+                out.write(head.toByteArray(Charsets.ISO_8859_1))
+                out.write(bytes)
+                out.flush()
+                val status = StringBuilder()
+                val input = s.getInputStream()
+                while (status.length < 256) {
+                    val b = input.read()
+                    if (b == -1 || b == '\n'.code) break
+                    status.append(b.toChar())
+                }
+                val code = status.split(' ').getOrNull(1)?.trim()?.toIntOrNull()
+                when {
+                    code == null -> Delivery.FAILED
+                    code in 200..299 -> Delivery.OK
+                    code == 412 -> Delivery.GONE
+                    else -> Delivery.FAILED
+                }
+            }
+        } catch (_: IOException) {
+            Delivery.FAILED
+        } catch (_: IllegalArgumentException) {
+            Delivery.FAILED
+        }
+    }
+
+    /** The SEQ after [seq]: it wraps from 4294967295 to 1, never back to 0. */
+    fun nextSeq(seq: Long): Long = if (seq >= 4294967295L) 1 else seq + 1
+
+    const val CONNECT_TIMEOUT_MS = 2_000
+    const val READ_TIMEOUT_MS = 3_000
+}
