@@ -38,6 +38,9 @@ import kotlin.random.Random
  *   client stressed but not closed still answers afterwards.
  */
 class HaDashboardClientLockTest {
+    /** The data layer's lock order, checked as the client runs ([LockOrderChecks]). */
+    @get:Rule val lockOrder = LockOrderChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
