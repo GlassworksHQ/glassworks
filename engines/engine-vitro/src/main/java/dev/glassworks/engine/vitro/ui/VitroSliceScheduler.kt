@@ -137,7 +137,11 @@ internal fun VitroView.runSlice(b: SlicedBuild, start: Long? = null, budgetMs: L
         split.chunks++
         split.chunkMakeNs += placeFrom - madeFrom
     }
-    if (building !== b) return
+    // A card whose build ended this one: the cards this chunk made are never placed, so never attached or detached.
+    if (building !== b) {
+        made.forEach { releaseBuildListeners(it.second) }
+        return
+    }
     // Into their columns, in config order: the next frame lays out and draws these.
     android.os.Trace.beginSection("Vitro place")
     try {

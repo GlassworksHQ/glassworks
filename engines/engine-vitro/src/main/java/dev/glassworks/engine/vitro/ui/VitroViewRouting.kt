@@ -335,6 +335,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     var stepLayers: CardLayerBudget? = null
     val clockAtStart = sliceClock()
     val viewRoot = if (cached != null) {
+        // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.
+        viewCache.remove(index)
+        viewCache[index] = cached
         cached
     } else {
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
@@ -432,24 +435,23 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     updateCardsHidden()
 
     val elapsed = SystemClock.elapsedRealtime() - t0
-    // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with.
+    // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and
+    // scripts are the ones it was built with, so a tab shown again from the cache reports what its build worked out.
     val scripts = builtScripts[index] ?: IslandScripts.of(resourcesList)
-    val pages = CompatChecker.islands(viewCfg, scripts, iframes = true)
-    val islands = pages.filter { it.verdict.type != "iframe" || !it.verdict.isNative }
-    val tiers = CardRouter.tierCounts(viewCfg, scripts)
-    val entities = CardRouter.referencedEntities(viewCfg)
+    val report = builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
+        ?: BuiltViewReport(viewCfg, scripts).also { if (viewCache[index] != null) builtReports[index] = it }
     val metrics = VitroMetrics(
         viewTitle = viewCfg.title,
         viewType = viewCfg.type,
         buildTimeMs = elapsed,
-        nativeCoreCards = tiers[CardTier.NATIVE_CORE] ?: 0,
-        nativeHacsCards = tiers[CardTier.NATIVE_HACS] ?: 0,
-        webIslandCards = tiers[CardTier.WEB_ISLAND] ?: 0,
-        subscribedEntities = entities.size,
+        nativeCoreCards = report.tiers[CardTier.NATIVE_CORE] ?: 0,
+        nativeHacsCards = report.tiers[CardTier.NATIVE_HACS] ?: 0,
+        webIslandCards = report.tiers[CardTier.WEB_ISLAND] ?: 0,
+        subscribedEntities = CardRouter.referencedEntities(viewCfg).size,
         cacheHit = cached,
-        islands = islands.map { "${it.path}: ${it.verdict.reasons.joinToString("; ")}" },
+        islands = report.islands,
         viewIndex = index,
-        islandCards = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) },
+        islandCards = report.islandCards,
     )
     lastMetrics = metrics
     val sliced = if (slices > 1) ", slices=$slices, longest slice=$longestSliceMs ms" else ""
@@ -464,7 +466,27 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     onMetrics?.invoke(metrics)
 }
 
-/** Keeps at most [MAX_CACHED_VIEWS] built views alive, evicting the oldest one that is not [keep]. */
+/**
+ * What [finishBuild] reports about [view] built with [scripts]: its cards by tier, and those that run in an island
+ * page, with why. Both are the config's and the scripts' alone, so one is kept for each cached view
+ * ([VitroView.builtReports]).
+ */
+internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts) {
+    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts)
+    private val pages = CompatChecker.islands(view, scripts, iframes = true)
+
+    /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
+    val islands: List<String> = pages.filter { it.verdict.type != "iframe" || !it.verdict.isNative }
+        .map { "${it.path}: ${it.verdict.reasons.joinToString("; ")}" }
+
+    /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
+    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) }
+}
+
+/**
+ * Keeps at most [MAX_CACHED_VIEWS] built views alive, evicting the one shown longest ago that is not [keep]:
+ * [viewCache] is in the order the views were last shown ([renderView] moves a view shown from it to the end).
+ */
 internal fun VitroView.trimViewCache(keep: Int) {
     while (viewCache.size > MAX_CACHED_VIEWS) {
         val oldest = viewCache.keys.firstOrNull { it != keep } ?: return

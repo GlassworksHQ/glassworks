@@ -131,6 +131,17 @@ data class ViewConfig(
     }
 
     /**
+     * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
+     * changes (a new config is a new ViewConfig), and opening a view asks for both several times (its first build's
+     * wait, the page's subscription, the build's report), on the main thread and the socket's.
+     */
+    internal val referencedEntities: Set<String> by lazy { CardRouter.scanReferencedEntities(this) }
+    internal val followsAllEntities: Boolean by lazy { CardRouter.scanFollowsAllEntities(this) }
+
+    /** How many times this config has been walked for those two (tests): once each. */
+    internal val scans = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
      * What HA's `hui-root` puts in this view's tab (frontend 20261125.1): a view with an icon shows the icon alone, or
      * the icon and its title when the view sets `show_icon_and_title` and has a title; a view with no icon shows its
      * title, or [unnamed] (HA's "Unnamed view") when it has none.
@@ -1106,9 +1117,13 @@ object CardRouter {
 
     /**
      * True when a card in [view] chooses its entities at runtime (`custom:auto-entities`), so the view must follow
-     * every entity rather than only the ones [referencedEntities] names.
+     * every entity rather than only the ones [referencedEntities] names. Walked once per view
+     * ([ViewConfig.followsAllEntities]).
      */
-    fun followsAllEntities(view: ViewConfig): Boolean {
+    fun followsAllEntities(view: ViewConfig): Boolean = view.followsAllEntities
+
+    internal fun scanFollowsAllEntities(view: ViewConfig): Boolean {
+        view.scans.incrementAndGet()
         // An area card's sensors, alerts and camera are its area's entities, known only from HA's registries.
         // A shopping list card without an entity shows the first to-do list it finds.
         fun walk(c: CardConfig): Boolean = c.type in FOLLOWS_ALL_TYPES || c.childCards.any(::walk) ||
@@ -1144,13 +1159,17 @@ object CardRouter {
         }
     }
 
-    /**
-     * Every `entity_id` referenced anywhere in [view]: the view's own, which its first build waits for, and with every
-     * other view's the dashboard's `subscribe_entities` (VitroEngine's dashboardEntities).
-     */
     private val ACTION_KEYS = listOf("tap_action", "hold_action", "double_tap_action")
 
-    fun referencedEntities(view: ViewConfig): Set<String> {
+    /**
+     * Every `entity_id` referenced anywhere in [view]: the view's own, which its first build waits for, and with every
+     * other view's the dashboard's `subscribe_entities` (VitroEngine's dashboardEntities). Walked once per view
+     * ([ViewConfig.referencedEntities]).
+     */
+    fun referencedEntities(view: ViewConfig): Set<String> = view.referencedEntities
+
+    internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
+        view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
         fun scanJson(v: Any?) {
             when (v) {

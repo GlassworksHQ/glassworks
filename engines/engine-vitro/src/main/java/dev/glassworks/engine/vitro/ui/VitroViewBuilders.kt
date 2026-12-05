@@ -160,26 +160,42 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
         pill.contentDescription = if (name == null && state == null) s?.displayName ?: eid else null
         if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), badgeIconColor(theme, s))
     }
-    render(store[eid])
+    // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).
+    var rendered = store[eid]
+    var renderedDisplay = store.displayGeneration
+    render(rendered)
     val tap = ActionConfig.parse(badge.raw.optJSONObject("tap_action"), "more-info")
     pill.setOnClickListener { ctx.performAction(tap, eid) }
     pill.bindHoldAction(ctx, ActionConfig.parse(badge.raw.optJSONObject("hold_action"), "none"), eid)
     pill.bindDoubleTapAction(ctx, ActionConfig.doubleTap(badge.raw), eid)
-    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { render(store[eid]) } }
+    fun redraw() {
+        rendered = store[eid]
+        renderedDisplay = store.displayGeneration
+        render(rendered)
+    }
+    fun subscribe() = store.subscribe(eid) { _ -> ctx.main.post { redraw() } }
+    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
-    pill.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+    pill.endOnDrop {
+        unsub?.invoke()
+        unsub = null
+    }
+    object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
-            // Back after a detach: listen again, and show what changed meanwhile.
-            if (unsub == null) {
-                unsub = subscribe()
-                render(store[eid])
-            }
+            // Back after a detach: listen again. Show what changed since it last drew, if anything did: its state, or
+            // HA's names and icons for the same state (a renotify that came while it heard nothing).
+            if (unsub == null) unsub = subscribe()
+            if (store[eid] !== rendered || store.displayGeneration != renderedDisplay) redraw()
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsub?.invoke()
             unsub = null
         }
-    })
+    }.let { l ->
+        pill.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (pill.isAttachedToWindow) l.onViewAttachedToWindow(pill)
+    }
     return pill
 }
 
@@ -273,6 +289,7 @@ internal fun VitroView.buildSection(section: SectionConfig, ctx: VitroCardContex
         if (card != null && i >= 0) {
             val lp = child.layoutParams
             grid.removeViewAt(i)
+            releaseBuildListeners(child)
             // Its visibility conditions still hold: a hidden card stays hidden as the error card.
             grid.addView(wrapVisibility(card, errorCard(card, ctx), ctx), i, lp)
             grid.childVisibilityChanged()
@@ -363,8 +380,13 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
         slot.layoutParams = HaGridLayout.LayoutParams(span, next?.let(height), next ?: 1, full)
     }
     fun subscribe() = store.subscribe(eid) { _ -> post { update() } }
+    // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
-    slot.addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+    slot.endOnDrop {
+        unsub?.invoke()
+        unsub = null
+    }
+    object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             // Back after a detach: listen again, and take the rows of what changed meanwhile.
             if (unsub == null) {
@@ -376,7 +398,11 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
             unsub?.invoke()
             unsub = null
         }
-    })
+    }.let { l ->
+        slot.addOnAttachStateChangeListener(l)
+        // Already in the window (wrapped where it stands): it listens now.
+        if (slot.isAttachedToWindow) l.onViewAttachedToWindow(slot)
+    }
 }
 
 /**

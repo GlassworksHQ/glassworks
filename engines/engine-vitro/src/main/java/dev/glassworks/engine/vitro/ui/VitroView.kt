@@ -140,7 +140,10 @@ class VitroView(
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
     private var moreInfoEntityId: String? = null
-    /** Internal so VitroViewRouting.kt, VitroSliceScheduler.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
+    /**
+     * The built views, in the order they were last shown, the one shown last at the end ([trimViewCache]). Internal
+     * so VitroViewRouting.kt, VitroSliceScheduler.kt and VitroIslandHost.kt can reach it; VitroView owns it.
+     */
     internal val viewCache = LinkedHashMap<Int, View>()
 
     /**
@@ -154,6 +157,12 @@ class VitroView(
      * Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it.
      */
     internal val builtScripts = HashMap<Int, IslandScripts>()
+
+    /**
+     * For each cached view, what [finishBuild] reports about its config and scripts, worked out at its build, not
+     * again each time its tab is shown. Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it.
+     */
+    internal val builtReports = HashMap<Int, BuiltViewReport>()
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].

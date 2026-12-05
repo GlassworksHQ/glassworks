@@ -94,10 +94,12 @@ abstract class WebIslandBridge internal constructor(
     private fun islandIcon(state: dev.glassworks.engine.vitro.data.EntityState): String? =
         if (state.attributes["icon"] != null) null else dev.glassworks.engine.vitro.ui.MdiIcons.resolveIconName(null, state)
 
-    private fun referencedEntities(): Set<String> {
-        val syntheticView = ViewConfig(0, "", null, null, "panel", null, null, 1, emptyList(), listOf(config), emptyList())
-        return CardRouter.referencedEntities(syntheticView)
+    /** The entities [config] names, worked out once: the config never changes for the bridge's life. */
+    private val configEntities: Set<String> by lazy {
+        CardRouter.referencedEntities(ViewConfig(0, "", null, null, "panel", null, null, 1, emptyList(), listOf(config), emptyList()))
     }
+
+    private fun referencedEntities(): Set<String> = configEntities
 
     /**
      * The `snapshot` an island gets when its socket connects, empty too: every entity in the store, as HA's own

@@ -432,8 +432,16 @@ class EntityStore {
         return true
     }
 
+    /**
+     * Bumped by each [renotifyAll]: HA's names, icons and translations changed without a new state object, so a view
+     * that wasn't listening then (detached) tells it from the state alone by this ([buildBadge]).
+     */
+    @Volatile var displayGeneration = 0
+        private set
+
     /** Calls every listener again with its entity's current state (HA's display data arrived: re-render). */
     fun renotifyAll() {
+        displayGeneration++
         // Listeners of [DISPLAY_KEY] (no entity has that id) hear only this: a card that reads HA's registries alone.
         for ((id, list) in listeners) {
             val st = states[id]
