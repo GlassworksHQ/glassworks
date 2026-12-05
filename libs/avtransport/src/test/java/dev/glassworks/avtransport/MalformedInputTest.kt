@@ -90,12 +90,12 @@ class MalformedInputTest {
         }
     }
 
-    @Test fun slowAndSilentClientsTimeOutWithoutBlockingOthers() {
+    @Test fun aFloodIsShedAndTheServerRecoversOnceItsClientsLeave() {
         fun connect() = Socket().also { it.connect(InetSocketAddress(Loopback.HOST, port), 2_000) }
         val silent = (1..HttpServer.WORKERS).map { connect() }
         try {
-            // Every worker is busy waiting on a silent client; the next ones queue and are served once they time out,
-            // and the queue's overflow is closed at once instead of piling up.
+            // Every worker is busy waiting on a silent client and the queue fills up behind them; the overflow is
+            // closed at once instead of piling up.
             val extra = (1..HttpServer.QUEUE + 4).map { connect() }
             Thread.sleep(300)
             val closedAtOnce = extra.count { s -> s.soTimeout = 200; try { s.getInputStream().read() == -1 } catch (_: Exception) { false } }
@@ -104,6 +104,18 @@ class MalformedInputTest {
         } finally {
             silent.forEach { it.close() }
         }
+        // Right after the clients leave, the workers may not have cleared the queue of their closed connections yet,
+        // so the next request can still be shed (seen on 1 and 2 CPU Linux runners). It must be served soon, and
+        // well before a read timeout: a client that closes frees its worker at once.
+        val start = System.nanoTime()
+        var status = -1
+        while (status != 200 && System.nanoTime() - start < 15_000_000_000L) {
+            status = try { Loopback.http(port, "GET", "/description.xml").status } catch (_: java.io.IOException) { -1 }
+            if (status != 200) Thread.sleep(50)
+        }
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals("served again after $ms ms", 200, status)
+        assertTrue("took $ms ms to serve again: a worker waited out its read timeout", ms < HttpServer.READ_TIMEOUT_MS)
     }
 
     @Test fun readerLimits() {
