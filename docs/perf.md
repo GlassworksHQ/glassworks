@@ -2348,7 +2348,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 |---|---|
 | `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
-| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
 
 Each engine's folder holds:
 
