@@ -60,6 +60,29 @@ def stream_context(kind, gen, k, late_ms=0):
     return f"01JC1ARITY{kind}{gen:05d}{k:06d}{max(0, min(9999, round(late_ms))):04d}"
 
 
+class Slot:
+    """One live change's context id (stream_context), stamped once, when the fake sends the change: when the
+    first websocket it goes to writes it (fakeha.py Conn), or at once when no frontend is subscribed. Its
+    lateness is from its fixed time `due` (the fake's monotonic clock) to then, so whatever held the change in
+    the fake counts, and a change two connections carry has the same id on both (the harness drops the second).
+    `on_stamp(slot)` runs once, right after the stamp: the stream logs the change's lateness there."""
+
+    def __init__(self, kind, gen, k, due, on_stamp=None):
+        import threading
+        self.kind, self.gen, self.k, self.due, self.on_stamp = kind, gen, k, due, on_stamp
+        self.lock, self.id, self.late_ms = threading.Lock(), None, None
+
+    def stamp(self):
+        with self.lock:
+            if self.id is not None:
+                return self.id
+            self.late_ms = (time.monotonic() - self.due) * 1000
+            self.id = stream_context(self.kind, self.gen, self.k, self.late_ms)
+        if self.on_stamp:
+            self.on_stamp(self)
+        return self.id
+
+
 # ---- the entities
 
 UNITS = {"power": "W", "energy": "kWh", "temperature": "°C", "humidity": "%"}
@@ -460,6 +483,8 @@ class Stream:
         self.start = time.monotonic()
         self.thread = None
         self.record = record or (lambda entry: None)
+        # Changes handed to the fake but not yet sent (stamped): settle() waits for them.
+        self.unsent, self.sent_cv = 0, threading.Condition()
         h = head()
         self.targets, self.switches = h["sensors"] + h["rows"], h["switches"]
 
@@ -470,6 +495,26 @@ class Stream:
         v = float(self.states[e]["state"]) + (((k * 13) % 6) + 1) / 10 * (1 if k % 2 else -1)
         return e, f"{v:.1f}"
 
+    def slot(self, kind, k, due):
+        """Change k's context (Slot), stamped when the fake sends it; the stamp logs how late that was."""
+        def stamped(slot):
+            # How late the fake itself sent it (also in the context): the report shows the rhythm.
+            self.record({"stream": kind, "k": k, "late_ms": round(slot.late_ms, 1)})
+            with self.sent_cv:
+                self.unsent -= 1
+                self.sent_cv.notify_all()
+        with self.sent_cv:
+            self.unsent += 1
+        return Slot(kind, self.gen, k, due, stamped)
+
+    def settle(self, timeout):
+        """Waits up to `timeout` s until every change this stream handed over has gone out (and is logged)."""
+        end = time.monotonic() + timeout
+        with self.sent_cv:
+            while self.unsent > 0 and self.sent_cv.wait(max(0.0, end - time.monotonic())):
+                pass
+            return self.unsent == 0
+
     def run(self):
         import time
         start, every, flip = self.start, 1 / TIERS["LIVE"]["updatesPerS"], TIERS["LIVE"]["flipEveryMs"] / 1000
@@ -479,16 +524,13 @@ class Stream:
             wait = min(nxt_k, nxt_f) - time.monotonic()
             if wait > 0 and self.stop.wait(wait):
                 return
+            # Each change's lateness is stamped when it is sent (Slot), from its fixed time: set_state
+            # only hands it to each frontend's connection, so a slow one can't hold back the next change.
             if time.monotonic() >= nxt_k:
                 k += 1
                 e, v = self.sensor_change(k)
-                late = (time.monotonic() - nxt_k) * 1000
-                self.set_state(e, v, context=stream_context("S", self.gen, k, late))
-                # How late the fake itself sent it (also in the context): the report shows the rhythm.
-                self.record({"stream": "S", "k": k, "late_ms": round(late, 1)})
+                self.set_state(e, v, context=self.slot("S", k, nxt_k))
             if time.monotonic() >= nxt_f:
                 f += 1
                 e = self.switches[f % len(self.switches)]
-                late = (time.monotonic() - nxt_f) * 1000
-                self.set_state(e, "off" if self.states[e]["state"] == "on" else "on", context=stream_context("F", self.gen, f, late))
-                self.record({"stream": "F", "k": f, "late_ms": round(late, 1)})
+                self.set_state(e, "off" if self.states[e]["state"] == "on" else "on", context=self.slot("F", f, nxt_f))
