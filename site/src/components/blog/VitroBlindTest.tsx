@@ -86,7 +86,7 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
     let startMs: number | null = null;
     let lastPaintMs = 0;
     let tickCount = 0;
-    let nextStepMs = 175;
+    let nextStepMs = 200;
 
     const frame = (now: number) => {
       if (startMs === null) {
@@ -104,7 +104,8 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
       } else if (now - lastPaintMs >= nextStepMs) {
         lastPaintMs = now;
         tickCount += 1;
-        nextStepMs = tickCount % 4 === 0 ? 350 : 175;
+        // ~3.5 fps average (~288 ms/frame) with 550 ms p95 stalls, matching the S1 Plus Clarity run
+        nextStepMs = tickCount % 4 === 0 ? 550 : 200;
         if (trackRef.current) {
           trackRef.current.style.transform = `translate3d(0, ${-Math.round(y)}px, 0)`;
         }
@@ -323,8 +324,8 @@ export function VitroBlindTest() {
                       <span className={data.isVitro ? s.badgeVitro : s.badgeWeb}>
                         {isBonus
                           ? data.isVitro
-                            ? "Vitro · 57.8 fps"
-                            : "Browser · 5.7 fps"
+                            ? "Vitro · 58.6 fps"
+                            : "Browser · 3.5 fps"
                           : data.isVitro
                             ? "Vitro"
                             : "Browser"}
@@ -343,13 +344,13 @@ export function VitroBlindTest() {
                   {isBonus
                     ? currentCorrect
                       ? "Okay, you got that one. You can tell the second you scroll."
-                      : "You picked the 5.7 fps slideshow? Respect the chaos."
+                      : "You picked the 3.5 fps slideshow? Respect the chaos."
                     : currentCorrect
                       ? "Nice catch."
                       : "Fooled you."}
                 </span>
                 <span className={s.stat}>
-                  {isBonus ? "57.8 fps vs. 5.7 fps (S1 Plus)" : round!.matchPct}
+                  {isBonus ? "58.6 fps vs. 3.5 fps (S1 Plus)" : round!.matchPct}
                 </span>
               </div>
 

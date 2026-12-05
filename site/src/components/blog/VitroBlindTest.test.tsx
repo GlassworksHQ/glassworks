@@ -54,7 +54,8 @@ describe("VitroBlindTest", () => {
     click(buttonByText("Bonus round"));
     expect(host.textContent).toContain("Okay, here’s an easy one");
     click(buttonByText("Option B"));
-    expect(host.textContent).toContain("57.8 fps");
+    expect(host.textContent).toContain("58.6 fps");
+    expect(host.textContent).toContain("3.5 fps");
 
     click(buttonByText("Score"));
     expect(host.textContent).toContain("3/5");
