@@ -475,8 +475,9 @@ class WebFontsTest {
 
     @Test
     fun aCardsFontContextKeepsEverythingElse() {
-        // withFontFamily copies the context: every field but the Android context must be the very same object, so a
-        // parameter added to VitroCardContext later (with a default) can't be dropped silently for cards with a font.
+        // withFontFamily copies the context: the very same session, and a scope where every field but the Android
+        // context (and the density read from it) is the very same object, so a field added to either later can't be
+        // dropped silently for cards with a font.
         val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
             context = activity,
             haBase = base,
@@ -490,14 +491,17 @@ class WebFontsTest {
             openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
             subscribeTemplate = { _, _ -> {} },
-        ).apply { cardVars = mapOf("x" to "1"); cardLayout = "grid" }
+        ).apply { cardVars = mapOf("x" to "1"); cardLayout = "grid"; viewType = "sections" }
         val copy = ctx.withFontFamily("Pacifico")
         assertEquals("Pacifico", (copy.context as VitroFontContext).fontFamily)
-        val own = setOf("context", "main", "dp")
-        for (f in ctx.javaClass.declaredFields) {
-            if (java.lang.reflect.Modifier.isStatic(f.modifiers) || f.name in own) continue
+        assertSame("the session is shared", ctx.session, copy.session)
+        val own = setOf("context", "dp")
+        val scopeFields = ctx.scope.javaClass.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        assertTrue(scopeFields.any { it.name == "cardVars" } && scopeFields.any { it.name == "build" })
+        for (f in scopeFields) {
+            if (f.name in own) continue
             f.isAccessible = true
-            assertSame("VitroCardContext.${f.name} is copied", f.get(ctx), f.get(copy))
+            assertSame("CardScope.${f.name} is copied", f.get(ctx.scope), f.get(copy.scope))
         }
     }
 

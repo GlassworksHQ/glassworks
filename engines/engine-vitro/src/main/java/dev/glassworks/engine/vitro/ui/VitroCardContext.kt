@@ -9,7 +9,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.util.LruCache
-import android.os.Looper
 import android.view.View
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.Page
@@ -34,254 +33,205 @@ import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.max
 
-/** Shared context passed to every Vitro card renderer on the active view. */
-class VitroCardContext(
-    val context: Context,
-    val haBase: String,
-    val store: EntityStore,
-    val theme: ResolvedTheme,
-    val resources: List<LovelaceResource>,
-    val accessToken: () -> String?,
-    val haConfig: () -> JSONObject = { JSONObject() },
-    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
+/**
+ * Shared context passed to every Vitro card renderer on the active view: the page's [session] (one per page and Home
+ * Assistant) and the card's [scope] (where in the dashboard it is being built).
+ *
+ * Every property here reads through to one of the two; this class holds no state of its own (VitroCardContextShapeTest
+ * fails on a field added here). A session-wide thing goes in [VitroSession], a per-card one in [CardScope], so a copy
+ * for a card ([withFontFamily]) can't leave one behind.
+ */
+class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     /**
-     * [callService] that reports whether Home Assistant accepted the call (false too when it never reached HA).
-     * Without one (tests) it calls [callService] and reports nothing.
+     * Today's parameter list: a [VitroSession] and a [CardScope] made from it. The per-view hooks given here are
+     * already bound to their view, so the session's ignore the [ViewBuildTag]. Each parameter is documented on
+     * [VitroSession] (or [CardScope]). Superseded by `VitroCardContext(session, scope)`: the engine moves to one
+     * session per page in the next step, and this constructor is deprecated once its callers have moved.
      */
-    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
-        { domain, service, data, target, _ -> callService(domain, service, data, target) },
-    val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
-    val navigate: (path: String) -> Unit,
-    val openMoreInfo: (entityId: String) -> Unit,
-    val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
-    val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
-    /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
-    val islandServer: VitroIslandServer? = null,
-    val openIslandPage: ((url: String) -> Page?)? = null,
-    /**
-     * `weather/subscribe_forecast` (`daily`, `hourly` or `twice_daily`), held open as HA's weather card holds it: every
-     * list the integration pushes reaches `onForecast` (any thread), across reconnects, until the returned handle is
-     * called. The default (tests, no engine) never delivers.
-     */
-    val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
-    /** HA's `auth/current_user` result (`id`, `name`, `is_admin`, `is_owner`), empty until it arrives. */
-    val haUser: () -> JSONObject = { JSONObject() },
-    /**
-     * The players a live camera can use ([CameraPlayers]: HLS and MJPEG, and WebRTC once its player registers).
-     * Null (tests, no engine): no player, so live cameras poll snapshots.
-     */
-    val cameraPlayers: CameraPlayers? = null,
-    /**
-     * A WebSocket subscription (`todo/item/subscribe`, say): every event of [msg]'s subscription reaches `onEvent`, on
-     * any thread, until the returned handle is called. It is held across connections, as HA's frontend holds its own:
-     * asked for while the connection is down it goes out once it is back, and a new connection sends it again.
-     * `onError` runs once, on any thread, if Home Assistant rejects it, or with null when there is no connection to
-     * Home Assistant at all. A delivery already under way when the handle is called may still finish, so a consumer
-     * checks on its own thread that the subscription is still its current one before using an event. The default
-     * (tests, no engine) never delivers anything.
-     */
-    val subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit = { _, _, _ -> {} },
-    /**
-     * [subscribeWs] whose message is built again by `message` for every connection (a `history/stream` window that
-     * follows the clock): `onEvent` hears with `first` the first event of each, after which a stream starts over. The
-     * default hands the message built now to [subscribeWs].
-     */
+    constructor(
+        context: Context,
+        haBase: String,
+        store: EntityStore,
+        theme: ResolvedTheme,
+        resources: List<LovelaceResource>,
+        accessToken: () -> String?,
+        haConfig: () -> JSONObject = { JSONObject() },
+        callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit,
+        callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
+            { domain, service, data, target, _ -> callService(domain, service, data, target) },
+        callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+        navigate: (path: String) -> Unit,
+        openMoreInfo: (entityId: String) -> Unit,
+        fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit,
+        subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
+        islandServer: VitroIslandServer? = null,
+        openIslandPage: ((url: String) -> Page?)? = null,
+        subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit = { _, _, _ -> {} },
+        haUser: () -> JSONObject = { JSONObject() },
+        cameraPlayers: CameraPlayers? = null,
+        subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit = { _, _, _ -> {} },
+        subscribeWsFresh: (
+            message: () -> JSONObject,
+            onEvent: (event: JSONObject, first: Boolean) -> Unit,
+            onError: (JSONObject?) -> Unit,
+        ) -> () -> Unit = { message, onEvent, onError -> subscribeWs(message(), { onEvent(it, false) }, onError) },
+        subscribeWsStarted: (
+            msg: JSONObject,
+            onStarted: () -> Unit,
+            onEvent: (JSONObject) -> Unit,
+            onError: (JSONObject?) -> Unit,
+        ) -> () -> Unit = { msg, onStarted, onEvent, onError ->
+            var failed = false
+            subscribeWs(msg, onEvent) { e -> failed = true; onError(e) }.also { if (!failed) onStarted() }
+        },
+        now: () -> Long = VitroClock::now,
+        pageUrl: () -> String? = { null },
+        watchEntity: (entityId: String) -> Unit = {},
+        watchAllEntities: () -> Unit = {},
+        watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
+        watchToken: (onChange: () -> Unit) -> () -> Unit = { { } },
+        touch: Boolean = true,
+        needsFrontend: (card: CardConfig, tags: List<String>, owners: List<String>) -> Unit = { _, _, _ -> },
+        islandCardSize: (card: CardConfig, size: Double) -> Unit = { card, size ->
+            dev.glassworks.engine.vitro.compat.IslandCardSizes.record(card.raw, size)
+        },
+        islandFailed: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
+        matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
+        haConnected: () -> Boolean = { true },
+        haConnectionEpoch: () -> Long = { 0L },
+        watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
+        watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
+        pageStorage: () -> JSONObject? = { null },
+        showToast: (HaToast) -> Unit = {},
+        navigateReplace: (path: String) -> Unit = navigate,
+        moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
+    ) : this(
+        VitroSession(
+            haBase = haBase,
+            store = store,
+            accessToken = accessToken,
+            haConfig = haConfig,
+            callService = callService,
+            callServiceThen = callServiceThen,
+            callWs = callWs,
+            navigate = navigate,
+            openMoreInfo = openMoreInfo,
+            fetchHistory = fetchHistory,
+            subscribeTemplate = subscribeTemplate,
+            islandServer = islandServer,
+            openIslandPage = openIslandPage,
+            subscribeForecast = subscribeForecast,
+            haUser = haUser,
+            cameraPlayers = cameraPlayers,
+            subscribeWs = subscribeWs,
+            subscribeWsFresh = subscribeWsFresh,
+            subscribeWsStarted = subscribeWsStarted,
+            now = now,
+            pageUrl = pageUrl,
+            watchEntity = watchEntity,
+            watchAllEntities = { _ -> watchAllEntities() },
+            watchRegistries = watchRegistries,
+            watchToken = watchToken,
+            touch = touch,
+            needsFrontend = { _, card, tags, owners -> needsFrontend(card, tags, owners) },
+            islandCardSize = { _, card, size -> islandCardSize(card, size) },
+            islandFailed = { _, card, reason -> islandFailed(card, reason) },
+            matchedNeedFrontend = matchedNeedFrontend,
+            haConnected = haConnected,
+            haConnectionEpoch = haConnectionEpoch,
+            watchConnection = watchConnection,
+            watchConfig = watchConfig,
+            pageStorage = pageStorage,
+            showToast = showToast,
+            navigateReplace = navigateReplace,
+            moreInfoInFrontend = moreInfoInFrontend,
+        ),
+        CardScope(context = context, theme = theme, build = ViewBuildTag(resources)),
+    )
+
+    // The card's scope.
+    val context: Context get() = scope.context
+    val theme: ResolvedTheme get() = scope.theme
+    val dp: Float get() = scope.dp
+    /** The dashboard's resources when the card's view was built ([ViewBuildTag.resources]). */
+    val resources: List<LovelaceResource> get() = scope.build.resources
+    /** [CardScope.cardVars]: set in place around each card's construction. */
+    var cardVars: Map<String, String>
+        get() = scope.cardVars
+        set(value) { scope.cardVars = value }
+    /** [CardScope.cardLayout]: set in place around each card's construction. */
+    var cardLayout: String?
+        get() = scope.cardLayout
+        set(value) { scope.cardLayout = value }
+    /** [CardScope.viewType]: set once per view build. */
+    var viewType: String?
+        get() = scope.viewType
+        set(value) { scope.viewType = value }
+
+    // The page's session.
+    val haBase: String get() = session.haBase
+    val store: EntityStore get() = session.store
+    val accessToken: () -> String? get() = session.accessToken
+    val haConfig: () -> JSONObject get() = session.haConfig
+    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit get() = session.callService
+    val callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit
+        get() = session.callServiceThen
+    val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
+    val navigate: (path: String) -> Unit get() = session.navigate
+    val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
+    val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
+    val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit get() = session.subscribeTemplate
+    val islandServer: VitroIslandServer? get() = session.islandServer
+    val openIslandPage: ((url: String) -> Page?)? get() = session.openIslandPage
+    val subscribeForecast: (entityId: String, forecastType: String, onForecast: (List<ForecastDay>) -> Unit) -> () -> Unit
+        get() = session.subscribeForecast
+    val haUser: () -> JSONObject get() = session.haUser
+    val cameraPlayers: CameraPlayers? get() = session.cameraPlayers
+    val subscribeWs: (msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit) -> () -> Unit get() = session.subscribeWs
     val subscribeWsFresh: (
         message: () -> JSONObject,
         onEvent: (event: JSONObject, first: Boolean) -> Unit,
         onError: (JSONObject?) -> Unit,
-    ) -> () -> Unit = { message, onEvent, onError -> subscribeWs(message(), { onEvent(it, false) }, onError) },
-    /**
-     * A subscription on the connection of now only, which also says when Home Assistant accepted it (`onStarted`, on
-     * any thread): what a web island's `subscribeMessage` resolves on. The island starts it again itself after a
-     * reconnect. `onError` also runs (its `error`) if the connection drops before HA answered. The default (tests, no
-     * engine) is [subscribeWs], and says it started as soon as it's asked.
-     */
+    ) -> () -> Unit get() = session.subscribeWsFresh
     val subscribeWsStarted: (
         msg: JSONObject,
         onStarted: () -> Unit,
         onEvent: (JSONObject) -> Unit,
         onError: (JSONObject?) -> Unit,
-    ) -> () -> Unit = { msg, onStarted, onEvent, onError ->
-        var failed = false
-        subscribeWs(msg, onEvent) { e -> failed = true; onError(e) }.also { if (!failed) onStarted() }
-    },
-    /** The wall clock, ms since the epoch: what HA's frontend reads as `new Date()` for its time windows. */
-    val now: () -> Long = VitroClock::now,
-    /** The dashboard's own URL (HA's page `location`), which relative links resolve against; null when unknown. */
-    val pageUrl: () -> String? = { null },
-    /**
-     * A web island looked up [entityId] at runtime: the entity subscription takes it in, so its changes reach the
-     * island. Any thread. The default (tests, no engine) does nothing.
-     */
-    val watchEntity: (entityId: String) -> Unit = {},
-    /**
-     * A web island walked `hass.states` (`Object.values`, `for…in`): HA's frontend hands a card every state, so the
-     * view it sits on follows every entity from now on. Any thread. The default (tests, no engine) does nothing.
-     */
-    val watchAllEntities: () -> Unit = {},
-    /**
-     * HA's registries for a web island's `hass` ([dev.glassworks.engine.vitro.data.HassRegistries]), shared by every
-     * island: `onChange` gets the whole set (now when one is known, again on each change) on any thread until the
-     * returned handle is called. Any thread. The default (tests, no engine) never delivers.
-     */
-    val watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
-    /**
-     * [onChange] runs (on any thread) each time the page gets a new Home Assistant token or learns the signed-in user
-     * ([haUser]), until the returned handle is called: a web island whose page stays sends it the new sign-in. The
-     * default (tests, no engine) never calls it.
-     */
-    val watchToken: (onChange: () -> Unit) -> () -> Unit = { { } },
-    /**
-     * Whether the screen takes a tap (the frame's `input`), which is what HA's page reads as `(pointer: coarse)` in
-     * the browser on that device. False on a frame without touch (the Mirror): HA there styles for a fine pointer.
-     */
-    val touch: Boolean = true,
-    /**
-     * A web island found its card drawing with elements of Home Assistant's frontend that an island page doesn't have
-     * ([tags], e.g. `ha-control-circular-slider`), in the custom cards [owners] (`custom:` types; the island's own
-     * card, or one inside it): the card's view goes to HA's frontend
-     * ([dev.glassworks.engine.vitro.compat.IslandFrontend]). Main thread. The default (tests, no engine) does nothing.
-     */
-    val needsFrontend: (card: CardConfig, tags: List<String>, owners: List<String>) -> Unit = { _, _, _ -> },
-    /** An island's card answered `getCardSize()` with [size] (main thread): HA's masonry view weighs it by that. */
-    val islandCardSize: (card: CardConfig, size: Double) -> Unit = { card, size ->
-        dev.glassworks.engine.vitro.compat.IslandCardSizes.record(card.raw, size)
-    },
-    /**
-     * A web island's [card] threw on something an island page doesn't have and drew nothing ([reason] names it): its
-     * view goes to HA's frontend, as for [needsFrontend]. Main thread. The default (tests, no engine) does nothing.
-     */
-    val islandFailed: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
-    /**
-     * A native `custom:auto-entities` [card] matched a row (or card) Vitro doesn't draw natively ([reason] names it,
-     * [dev.glassworks.engine.vitro.compat.WebFallback.matchedReason]): its view goes to HA's frontend, as for
-     * [needsFrontend]. Main thread. The default (tests, no engine) does nothing.
-     */
-    val matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit = { _, _ -> },
-    /**
-     * Whether the page's connection to Home Assistant is up now: what a web island's `hass.connected` says. The
-     * default (tests, no engine) is up.
-     */
-    val haConnected: () -> Boolean = { true },
-    /**
-     * Counts the connections to Home Assistant that came up: a web island page whose bridge was down learns from it
-     * whether HA's connection changed meanwhile (its `resubscribe: false` subscriptions then ended). The default
-     * (tests, no engine) never changes.
-     */
-    val haConnectionEpoch: () -> Long = { 0L },
-    /**
-     * [onChange] runs (on any thread) each time the connection to Home Assistant goes down (false) or is up again
-     * (true), until the returned handle is called: a web island's `hass.connection` fires `disconnected` and `ready`,
-     * and its subscriptions start again. HA drops a connection's subscriptions with it. The default (tests, no engine)
-     * never calls it.
-     */
-    val watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit = { { } },
-    /**
-     * [onChange] gets Home Assistant's config ([haConfig], `get_config`) each time a connection reads it, on any
-     * thread, until the returned handle is called: a web island's `hass.config` follows it (a page made before it
-     * arrived has none, and HA's cards read its `version`). The default (tests, no engine) never calls it.
-     */
-    val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit = { { } },
-    /**
-     * What Home Assistant's web UI keeps in `localStorage` on this panel ([dev.glassworks.web.HaPageStorage]), or null
-     * when the panel has no copy for this Home Assistant: a web island starts its card's storage from it (#881).
-     */
-    val pageStorage: () -> JSONObject? = { null },
-    /**
-     * HA's `showToast`: a toast over the page ([HaToast]), which outlives the card or sheet that showed it (an update
-     * that failed after its dialog closed). Main thread. The default (tests, no engine) shows nothing.
-     */
-    val showToast: (HaToast) -> Unit = {},
-    /**
-     * [navigate] for a `navigate` action with `navigation_replace: true` (HA's `navigate(path, {replace: true})`): the
-     * page it leaves is no step in the history. The default (tests, no engine) is [navigate].
-     */
-    val navigateReplace: (path: String) -> Unit = navigate,
-    /**
-     * Opens HA's own More Info dialog for an entity in HA's frontend, over the view on screen, on its `more-info-view`
-     * ([view], null for its default), for what only HA's frontend has ([reason]): a logbook entry's detail dialog.
-     * False when there's no page to open it in (tests, no engine): the caller does what it would without HA's frontend.
-     */
-    val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
-) {
-    val dp: Float = context.resources.displayMetrics.density
+    ) -> () -> Unit get() = session.subscribeWsStarted
+    val now: () -> Long get() = session.now
+    val pageUrl: () -> String? get() = session.pageUrl
+    val watchEntity: (entityId: String) -> Unit get() = session.watchEntity
+    val watchRegistries: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchRegistries
+    val watchToken: (onChange: () -> Unit) -> () -> Unit get() = session.watchToken
+    val touch: Boolean get() = session.touch
+    val matchedNeedFrontend: (card: CardConfig, reason: String) -> Unit get() = session.matchedNeedFrontend
+    val haConnected: () -> Boolean get() = session.haConnected
+    val haConnectionEpoch: () -> Long get() = session.haConnectionEpoch
+    val watchConnection: (onChange: (connected: Boolean) -> Unit) -> () -> Unit get() = session.watchConnection
+    val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchConfig
+    val pageStorage: () -> JSONObject? get() = session.pageStorage
+    val showToast: (HaToast) -> Unit get() = session.showToast
+    val navigateReplace: (path: String) -> Unit get() = session.navigateReplace
+    val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean get() = session.moreInfoInFrontend
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
-    val main: Handler = GuardedHandler(Looper.getMainLooper())
+    val main: Handler get() = session.main
 
-    /**
-     * CSS custom properties in force for the card being built: the ones its enclosing cards and its own `card_mod`
-     * set on `ha-card` (names without `--`). The view sets them around each card's construction, so a card reads
-     * them in its constructor, the way a browser inherits them through the card's shadow roots.
-     */
-    var cardVars: Map<String, String> = emptyMap()
-
-    /**
-     * HA's `layout` property on the card being built (hui-card's): `"grid"` for a card placed straight in a sections
-     * view's grid section, null anywhere else (inside a stack, a grid card, masonry). Set around each card's
-     * construction like [cardVars]; Mushroom 5 sizes its vertical info differently in a grid.
-     */
-    var cardLayout: String? = null
-
-    /**
-     * The type of the view being built (`masonry`, `sections`, `panel`, `sidebar`, a layout-card view's `custom:` type),
-     * null outside a view (More Info, tests). Set once per view build; Bubble Card picks its layout from it.
-     */
-    var viewType: String? = null
+    // The session's per-view hooks, for the view this card was built in ([CardScope.build]).
+    val watchAllEntities: () -> Unit get() = { session.watchAllEntities(scope.build) }
+    val needsFrontend: (card: CardConfig, tags: List<String>, owners: List<String>) -> Unit
+        get() = { card, tags, owners -> session.needsFrontend(scope.build, card, tags, owners) }
+    val islandCardSize: (card: CardConfig, size: Double) -> Unit get() = { card, size -> session.islandCardSize(scope.build, card, size) }
+    val islandFailed: (card: CardConfig, reason: String) -> Unit get() = { card, reason -> session.islandFailed(scope.build, card, reason) }
 
     fun px(dpVal: Float): Int = (dpVal * dp).toInt()
 
     /**
-     * This context for a card that sets its own `font-family` (card-mod): the same in every way, but its views are
-     * built on a [VitroFontContext], so every text the card draws (and the cards inside it) uses [fontFamily].
+     * This context for a card that sets its own `font-family` (card-mod): the same session and the same scope, but
+     * its views are built on a [VitroFontContext], so every text the card draws (and the cards inside it) uses
+     * [fontFamily].
      */
-    fun withFontFamily(fontFamily: String): VitroCardContext = VitroCardContext(
-        context = VitroFontContext(context, fontFamily),
-        haBase = haBase,
-        store = store,
-        theme = theme,
-        resources = resources,
-        accessToken = accessToken,
-        haConfig = haConfig,
-        callService = callService,
-        callServiceThen = callServiceThen,
-        callWs = callWs,
-        navigate = navigate,
-        openMoreInfo = openMoreInfo,
-        fetchHistory = fetchHistory,
-        subscribeTemplate = subscribeTemplate,
-        islandServer = islandServer,
-        openIslandPage = openIslandPage,
-        subscribeForecast = subscribeForecast,
-        haUser = haUser,
-        cameraPlayers = cameraPlayers,
-        subscribeWs = subscribeWs,
-        subscribeWsFresh = subscribeWsFresh,
-        subscribeWsStarted = subscribeWsStarted,
-        now = now,
-        pageUrl = pageUrl,
-        watchEntity = watchEntity,
-        watchAllEntities = watchAllEntities,
-        watchRegistries = watchRegistries,
-        watchToken = watchToken,
-        touch = touch,
-        needsFrontend = needsFrontend,
-        islandFailed = islandFailed,
-        islandCardSize = islandCardSize,
-        matchedNeedFrontend = matchedNeedFrontend,
-        haConnected = haConnected,
-        haConnectionEpoch = haConnectionEpoch,
-        watchConnection = watchConnection,
-        watchConfig = watchConfig,
-        pageStorage = pageStorage,
-        showToast = showToast,
-        navigateReplace = navigateReplace,
-        moreInfoInFrontend = moreInfoInFrontend,
-    ).also {
-        it.cardVars = cardVars
-        it.cardLayout = cardLayout
-        it.viewType = viewType
-    }
+    fun withFontFamily(fontFamily: String): VitroCardContext = VitroCardContext(session, scope.withFontFamily(fontFamily))
 
     /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
     fun scaledSp(sp: Float): Float = sp * theme.fontScale
