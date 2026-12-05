@@ -1,37 +1,77 @@
 package dev.glassworks.avtransport
 
 import java.io.IOException
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.util.Locale
 
-/** Where a GENA subscriber wants its events: an `http://` URL's host, port and path. */
-internal class Callback(val host: String, val port: Int, val path: String) {
-    val hostHeader: String get() = (if (':' in host) "[$host]" else host) + if (port == 80) "" else ":$port"
+/** Where a GENA subscriber wants its events: an `http://` URL whose host is an IP address, never a name. */
+internal class Callback(val address: InetAddress, val port: Int, val path: String) {
+    val host: String get() = address.hostAddress.substringBefore('%')
+    val hostHeader: String get() = (if (address is Inet6Address) "[$host]" else host) + if (port == 80) "" else ":$port"
 
     companion object {
+        private val IPV4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+
         /** The URLs of a CALLBACK header, `<http://…><http://…>`, in order. Anything but plain http is skipped. */
         fun parseHeader(header: String): List<Callback> =
             Regex("<([^>]*)>").findAll(header).mapNotNull { parse(it.groupValues[1].trim()) }.take(4).toList()
 
+        /** An `http://` URL with an IP literal for its host, or null. Names are refused: no DNS lookups here. */
         fun parse(url: String): Callback? = try {
             val u = URI(url)
-            if (!u.scheme.equals("http", ignoreCase = true) || u.host.isNullOrEmpty() || u.userInfo != null) null
-            else Callback(u.host.trim('[', ']'), if (u.port == -1) 80 else u.port, (u.rawPath ?: "").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: ""))
+            val host = u.host?.trim('[', ']')
+            when {
+                !u.scheme.equals("http", ignoreCase = true) || host.isNullOrEmpty() || u.userInfo != null -> null
+                !IPV4.matches(host) && ':' !in host -> null // a name, not an address
+                else -> Callback(
+                    InetAddress.getByName(host), // a literal: parsed, never looked up
+                    if (u.port == -1) 80 else u.port,
+                    (u.rawPath ?: "").ifEmpty { "/" } + (u.rawQuery?.let { "?$it" } ?: ""),
+                )
+            }
         } catch (_: Exception) {
             null
+        }
+
+        /**
+         * Whether events for a subscriber at [peer] may go to [callback]. The subscriber's own address always may.
+         * Another address may only with [otherHosts], and never a loopback, link-local, wildcard or multicast one:
+         * those would let anyone on the network make the device send requests to its own local services.
+         */
+        fun allowed(callback: Callback, peer: InetAddress?, otherHosts: Boolean): Boolean {
+            val a = callback.address
+            if (peer != null && a == peer) return true
+            if (!otherHosts) return false
+            return !(a.isLoopbackAddress || a.isLinkLocalAddress || a.isAnyLocalAddress || a.isMulticastAddress)
         }
     }
 }
 
-/** One GENA subscription to one service. Guarded by the renderer's lock, but [seq] and [failures] by the notifier. */
+/**
+ * One GENA subscription to one service. Events for it go out one at a time, in order, from at most one delivery task
+ * at once ([busy]); what changes meanwhile is merged into [pending], so a slow subscriber gets fewer, newer events
+ * instead of a growing backlog. Guarded by the renderer's lock, except [seq] and [failures], which only its delivery
+ * task touches.
+ */
 internal class Subscription(
     val sid: String,
     val service: Service,
     val callbacks: List<Callback>,
     var expiresAtNanos: Long,
 ) {
+    /** The first event, every variable, hasn't gone out yet. */
+    var initialPending: Boolean = true
+
+    /** LastChange variables changed since the last event went out, newest values. */
+    val pending: LinkedHashMap<String, String> = LinkedHashMap()
+
+    /** A delivery task is running for it. */
+    var busy: Boolean = false
+
     var seq: Long = 0
     var failures: Int = 0
 }
@@ -78,7 +118,7 @@ internal object Gena {
         val bytes = body.toByteArray(Charsets.UTF_8)
         return try {
             Socket().use { s ->
-                s.connect(InetSocketAddress(callback.host, callback.port), CONNECT_TIMEOUT_MS)
+                s.connect(InetSocketAddress(callback.address, callback.port), CONNECT_TIMEOUT_MS)
                 s.soTimeout = READ_TIMEOUT_MS
                 val head = "NOTIFY ${callback.path} HTTP/1.1\r\n" +
                     "HOST: ${callback.hostHeader}\r\n" +

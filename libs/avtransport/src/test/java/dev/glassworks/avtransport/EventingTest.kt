@@ -20,7 +20,7 @@ class EventingTest {
     @Before fun start() { port = renderer.start(Loopback.HOST, httpPort = 0, ssdpPort = 0) }
     @After fun stop() { renderer.stop(); subscribers.forEach { it.close() } }
 
-    private fun subscriber(status: Int = 200) = Subscriber(status).also { subscribers += it }
+    private fun subscriber(status: Int = 200, delayMs: Long = 0) = Subscriber(status, delayMs).also { subscribers += it }
 
     private fun subscribe(service: Service, sub: Subscriber, timeout: String = "Second-300"): Loopback.Response =
         Loopback.http(port, "SUBSCRIBE", service.eventPath, mapOf("CALLBACK" to "<${sub.url}>", "NT" to "upnp:event", "TIMEOUT" to timeout))
@@ -197,9 +197,81 @@ class EventingTest {
 
     @Test fun callbackUrls() {
         val cbs = Callback.parseHeader("<http://192.0.2.5:8080/a/b?x=1><https://192.0.2.5/><http://[2001:db8::1]:9000/c><http://user@192.0.2.5/>")
-        assertEquals(listOf("192.0.2.5:8080 /a/b?x=1", "2001:db8::1:9000 /c"), cbs.map { "${it.host}:${it.port} ${it.path}" })
-        assertEquals("[2001:db8::1]:9000", cbs[1].hostHeader)
+        assertEquals(listOf("192.0.2.5:8080 /a/b?x=1", "2001:db8:0:0:0:0:0:1:9000 /c"), cbs.map { "${it.host}:${it.port} ${it.path}" })
+        assertEquals("[2001:db8:0:0:0:0:0:1]:9000", cbs[1].hostHeader)
         assertEquals("192.0.2.5", Callback.parse("http://192.0.2.5")!!.hostHeader)
         assertEquals("/", Callback.parse("http://192.0.2.5")!!.path)
+        // Names are refused: the renderer never looks one up.
+        assertEquals(null, Callback.parse("http://localhost:8080/"))
+        assertEquals(null, Callback.parse("http://homeassistant.local:8123/"))
+        assertEquals(null, Callback.parse("http://192.0.2/"))
+    }
+
+    @Test fun callbackPolicy() {
+        val peer = java.net.InetAddress.getByName("192.0.2.20")
+        fun allowed(url: String, other: Boolean) = Callback.allowed(Callback.parse(url)!!, peer, other)
+        assertTrue(allowed("http://192.0.2.20:8000/", other = false)) // the subscriber itself
+        assertFalse(allowed("http://192.0.2.21:8000/", other = false))
+        assertFalse(allowed("http://127.0.0.1:8000/", other = false))
+        assertTrue(allowed("http://192.0.2.21:8000/", other = true)) // NAT or a container's callback override
+        for (local in listOf("127.0.0.1", "127.0.0.2", "0.0.0.0", "169.254.10.1", "239.255.255.250", "[::1]", "[fe80::1]")) {
+            assertFalse(local, allowed("http://$local:8000/", other = true))
+        }
+        // A subscriber on loopback may have its events on loopback, its own address.
+        val lo = java.net.InetAddress.getByName("127.0.0.1")
+        assertTrue(Callback.allowed(Callback.parse("http://127.0.0.1:9/")!!, lo, otherHosts = false))
+        assertFalse(Callback.allowed(Callback.parse("http://127.0.0.2:9/")!!, lo, otherHosts = false))
+    }
+
+    @Test fun eventsGoOnlyToTheSubscribersOwnAddress() {
+        fun sub(callback: String, p: Int = port) =
+            Loopback.http(p, "SUBSCRIBE", Service.AV_TRANSPORT.eventPath, mapOf("CALLBACK" to callback, "NT" to "upnp:event")).status
+        // The subscriber is 127.0.0.1: other hosts, names and the device's other loopback addresses are refused.
+        assertEquals(412, sub("<http://192.0.2.10:8000/notify>"))
+        assertEquals(412, sub("<http://localhost:8000/notify>"))
+        assertEquals(412, sub("<http://127.0.0.2:8000/notify>"))
+        // Only the allowed URL of a list is kept.
+        val own = subscriber()
+        assertEquals(200, sub("<http://192.0.2.10:8000/notify><${own.url}>"))
+        assertEquals(0L, own.next().seq)
+
+        val open = AvTransportRenderer("Open", "4a6f8a3e-0c5d-4b1e-9f00-000000000006", NoopListener(), allowCallbacksToOtherHosts = true)
+            .apply { joinGroup = false }
+        val p = open.start(Loopback.HOST, httpPort = 0, ssdpPort = 0)
+        try {
+            assertEquals(200, sub("<http://192.0.2.10:8000/notify>", p)) // another host: allowed now
+            assertEquals(412, sub("<http://127.0.0.2:8000/notify>", p)) // never the device's own loopback
+            assertEquals(412, sub("<http://169.254.1.1:8000/notify>", p))
+            assertEquals(412, sub("<http://localhost:8000/notify>", p))
+        } finally {
+            open.stop()
+        }
+    }
+
+    @Test fun aSlowSubscriberDoesntHoldUpTheOthers() {
+        val slow = subscriber(delayMs = 1_500)
+        val fast = subscriber()
+        subscribe(Service.AV_TRANSPORT, slow)
+        subscribe(Service.AV_TRANSPORT, fast)
+        fast.next()
+        slow.next()
+        val changedAt = ArrayList<Long>()
+        for (i in 1..4) {
+            changedAt += System.nanoTime()
+            renderer.transportChanged(TransportState.STOPPED, durationMs = i * 60_000L)
+            Thread.sleep(300)
+        }
+        // The fast one hears every change about as it happens, while the slow one is still answering its first.
+        val got = (1..4).map { fast.next(2_000) }
+        assertEquals((1..4).map { "0:0$it:00" }, got.map { it.lastChange["CurrentTrackDuration"] })
+        for ((i, e) in got.withIndex()) {
+            val lag = (e.receivedAtNanos - changedAt[i]) / 1_000_000
+            assertTrue("event ${i + 1} came $lag ms after its change", lag < 1_000)
+        }
+        // The slow one gets what changed merged into fewer events, in order, ending on the latest state.
+        val slowEvents = generateSequence { slow.events.poll(4_000, java.util.concurrent.TimeUnit.MILLISECONDS) }.toList()
+        assertTrue("slow got ${slowEvents.size} events", slowEvents.size in 1..3)
+        assertEquals(slowEvents.indices.map { it + 1L }, slowEvents.map { it.seq })
+        assertEquals("0:04:00", slowEvents.last().lastChange["CurrentTrackDuration"])
     }
 }

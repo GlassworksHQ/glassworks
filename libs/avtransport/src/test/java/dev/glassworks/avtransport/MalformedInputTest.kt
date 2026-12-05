@@ -118,6 +118,36 @@ class MalformedInputTest {
         assertTrue("took $ms ms to serve again: a worker waited out its read timeout", ms < HttpServer.READ_TIMEOUT_MS)
     }
 
+    @Test fun aClientThatDripsItsRequestIsCutOffAtTheDeadline() {
+        val slow = AvTransportRenderer("Slow", "4a6f8a3e-0c5d-4b1e-9f00-000000000005", NoopListener()).apply {
+            joinGroup = false
+            requestDeadlineMs = 1_000
+        }
+        val p = slow.start(Loopback.HOST, httpPort = 0, ssdpPort = 0)
+        try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress(Loopback.HOST, p), 2_000)
+                s.soTimeout = 50
+                val out = s.getOutputStream()
+                out.write("GET /description.xml HTTP/1.1\r\nX-Slow: ".toByteArray())
+                // One byte every 200 ms: each read is quick, so only the deadline for the whole request ends it.
+                val start = System.nanoTime()
+                var closed = false
+                while (!closed && System.nanoTime() - start < 8_000_000_000L) {
+                    try { out.write('a'.code); out.flush() } catch (_: java.io.IOException) { closed = true; break }
+                    closed = try { s.getInputStream().read() == -1 } catch (_: java.net.SocketTimeoutException) { false } catch (_: java.io.IOException) { true }
+                    if (!closed) Thread.sleep(200)
+                }
+                val ms = (System.nanoTime() - start) / 1_000_000
+                assertTrue("still open after $ms ms of dripping", closed)
+                assertTrue("closed after $ms ms, deadline 1000 ms", ms in 800..4_000)
+            }
+            assertEquals(200, Loopback.http(p, "GET", "/description.xml").status)
+        } finally {
+            slow.stop()
+        }
+    }
+
     @Test fun readerLimits() {
         fun read(text: String) = HttpServer.read(ByteArrayInputStream(text.toByteArray(Charsets.ISO_8859_1)))
         val r = read("SUBSCRIBE http://127.0.0.1:1/AVTransport/event?x=1 HTTP/1.1\r\nSid: a\r\nX: 1\r\nx: 2\r\n\r\n")
@@ -130,5 +160,10 @@ class MalformedInputTest {
         assertEquals(413, big.status)
         val short = runCatching { read("POST / HTTP/1.1\r\nCONTENT-LENGTH: 10\r\n\r\nabc") }.exceptionOrNull() as HttpError
         assertEquals(400, short.status)
+        // One byte in, then a chunk of 0x7fffffff: the limit check must not overflow into a 2 GiB allocation.
+        val overflow = runCatching { read("POST / HTTP/1.1\r\nTRANSFER-ENCODING: chunked\r\n\r\n1\r\na\r\n7fffffff\r\n") }.exceptionOrNull() as HttpError
+        assertEquals(413, overflow.status)
+        val exact = runCatching { read("POST / HTTP/1.1\r\nTRANSFER-ENCODING: chunked\r\n\r\n1\r\na\r\n${Integer.toHexString(HttpServer.MAX_BODY)}\r\n") }.exceptionOrNull() as HttpError
+        assertEquals(413, exact.status)
     }
 }

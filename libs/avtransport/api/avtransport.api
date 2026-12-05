@@ -2,8 +2,8 @@ public final class dev/glassworks/avtransport/AvTransportRenderer {
 	public static final field Companion Ldev/glassworks/avtransport/AvTransportRenderer$Companion;
 	public static final field DEVICE_TYPE Ljava/lang/String;
 	public static final field SSDP_PORT I
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/avtransport/AvTransportRenderer$Listener;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/avtransport/AvTransportRenderer$Listener;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/avtransport/AvTransportRenderer$Listener;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/avtransport/AvTransportRenderer$Listener;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun error ()V
 	public final fun getLocation ()Ljava/lang/String;
 	public final fun getMuted ()Z

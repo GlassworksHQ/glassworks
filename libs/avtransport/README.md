@@ -51,6 +51,12 @@ licensed, minSdk 23.
 > device can play something on it. Decide in `onSetUri` what you're willing to play, and offer a way to
 > turn the renderer off.
 
+Event subscriptions are kept on a short leash too. A control point gets its events at its own address
+only, given as an IP address rather than a name, so nobody on the network can point the device at its
+own local services. If a control point sits behind NAT or in a container that names the host's address
+for its events, pass `allowCallbacksToOtherHosts = true`. Events can then go to another address on the
+network, but still never to a loopback, link-local, wildcard or multicast one.
+
 ## Use it in your own app
 
 ```kotlin
@@ -107,9 +113,12 @@ network, so control points drop the device right away.
 | `MediaMetadata` | What a control point said about the media: title, artist, album, album art, UPnP class, MIME type and duration, read from its DIDL-Lite. |
 | `TransportState` | Where playback is: no media, stopped, transitioning, playing or paused. |
 
-The library doesn't log. It keeps up to 32 event subscriptions (one more replaces the oldest), drops a
-subscriber after three deliveries in a row fail, and answers at most a few requests at a time: a
-connection beyond that is closed at once instead of piling up.
+The library doesn't log. It keeps up to 32 event subscriptions (one more replaces the oldest) and drops a
+subscriber after three deliveries in a row fail. Each subscriber gets its events in order, one at a
+time. While one is on its way, newer changes merge into the next, so a slow subscriber falls behind by
+one event at most and never holds up the others. The server answers a few requests at a time, gives
+each client 15 seconds to send its whole request, and closes a connection beyond that at once instead
+of letting it pile up. `stop()` closes every connection, including those still waiting.
 
 ## How it works
 
@@ -133,8 +142,8 @@ A MediaRenderer is a UPnP device with three services. In the order a control poi
    `LastChange`, an XML document of what changed. Changes within 200 ms go out together. The position
    isn't evented: control points ask for it with `GetPositionInfo`.
 
-Every request is size-limited and timed out, and XML that declares a DTD or an entity is refused before
-it's parsed.
+Every request is size-limited and has a deadline, and XML that declares a DTD or an entity is refused
+before it's parsed.
 
 ## Gradle
 
@@ -145,9 +154,11 @@ library (AAR), minSdk 23 (Android 6), with no dependencies beyond the Kotlin sta
 
 `./gradlew :avtransport:testDebugUnitTest`.
 
-- `SsdpTest`, `ControlTest`, `EventingTest` and `MalformedInputTest` run the renderer over loopback:
-  search answers and announcements, every action and its errors, subscriptions and their events,
-  and broken, oversized and hostile requests (DTDs, entity expansion, slow clients).
+- `SsdpTest`, `ControlTest`, `EventingTest`, `MalformedInputTest` and `LifecycleTest` run the renderer
+  over loopback. They cover search answers and announcements, every action and its errors,
+  subscriptions, their events and where those may go, and slow subscribers. They also send broken,
+  oversized and hostile requests (DTDs, entity expansion, slow and trickling clients), and check that
+  starting and stopping are clean.
 - `XmlAndDidlTest` reads DIDL-Lite as control points really send it, and UPnP's time strings.
 - `ControlPointInteropTest` drives the renderer with `async_upnp_client`, the library Home Assistant's
   DLNA integration uses: discovery, the descriptions, play, pause, seek, volume and mute, with the
