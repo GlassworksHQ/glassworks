@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.LockOrder
 import dev.glassworks.engine.vitro.data.OrderedLock
 import dev.glassworks.engine.vitro.data.locked
+import dev.glassworks.testing.RepoFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +137,41 @@ class LockOrderTest {
         } finally {
             c.close()
         }
+    }
+
+    /**
+     * Every [OrderedLock] is taken with `locked {}`, never with a plain `synchronized`, which compiles (an OrderedLock is a
+     * monitor) but skips the check. Per file: a name declared there as an OrderedLock (`val x = OrderedLock(…)` or
+     * `x: OrderedLock`) must not be `synchronized(x)` or `synchronized(….x)`.
+     */
+    @Test
+    fun everyOrderedLockIsTakenWithLocked() {
+        val engine = RepoFiles.modules.single { RepoFiles.rel(it) == "engines/engine-vitro" }
+        val code = RepoFiles.code(atLeast = 200, inModules = listOf(engine)).associate { RepoFiles.rel(it) to KotlinComments.code(it.readText()) }
+        val found = plainSynchronized(code)
+        assertTrue("OrderedLocks taken with synchronized(…) instead of locked {}:\n${found.joinToString("\n")}", found.isEmpty())
+        assertTrue("the scan sees the data layer's locks", code.values.count { ORDERED_DECL.containsMatchIn(it) } >= 6)
+    }
+
+    @Test
+    fun aPlainSynchronizedOnAnOrderedLockIsCaught() {
+        val fake = mapOf(
+            "a.kt" to KotlinComments.code("private val orderLock = OrderedLock(3, \"x\", leaf = true)\nfun f() = synchronized(orderLock) { 1 }"),
+            "b.kt" to KotlinComments.code("class S { val monitor = OrderedLock(3, \"s\") }\nfun g(st: S) = synchronized(st.monitor) {}"),
+            "c.kt" to KotlinComments.code("private val storeWriteLock: OrderedLock = o\nfun h() = storeWriteLock.locked { synchronized(other) {} }"),
+            "d.kt" to KotlinComments.code("val lock = Any()\nfun i() = synchronized(lock) {}\n// synchronized(orderLock)"),
+        )
+        assertEquals(listOf("a.kt: synchronized(orderLock)", "b.kt: synchronized(st.monitor)"), plainSynchronized(fake))
+    }
+
+    private fun plainSynchronized(code: Map<String, String>): List<String> = code.flatMap { (file, src) ->
+        val names = ORDERED_DECL.findAll(src).map { it.groupValues[1] }.toSet()
+        SYNCHRONIZED.findAll(src).map { it.groupValues[1] }.filter { it.substringAfterLast('.') in names }.map { "$file: synchronized($it)" }.toList()
+    }.sorted()
+
+    private companion object {
+        val ORDERED_DECL = Regex("""\b(?:val|var)\s+(\w+)\s*(?::\s*OrderedLock\b|=\s*OrderedLock\s*\()""")
+        val SYNCHRONIZED = Regex("""\bsynchronized\s*\(\s*([\w.]+)\s*\)""")
     }
 
     private fun field(o: Any, name: String): Any = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o)!!

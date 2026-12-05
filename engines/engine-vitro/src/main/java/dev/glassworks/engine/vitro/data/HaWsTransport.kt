@@ -459,7 +459,7 @@ internal class HaWsTransport(
         pending[id] = { res ->
             // The result and a cancel decide under the subscription's own lock, so neither can slip past the other.
             var started = false
-            val report = state.lock.locked {
+            val report = state.monitor.locked {
                 state.settled = true
                 subscriptionStates.remove(id)
                 if (res.optBoolean("success", false)) {
@@ -487,7 +487,7 @@ internal class HaWsTransport(
     /** One subscription until its result: whether it was cancelled first, and whether the result has settled it. */
     private class SubscriptionState {
         /** Its monitor: a leaf ([OrderedLock.LEAF]). */
-        val lock = OrderedLock(OrderedLock.LEAF, "subscription state", leaf = true)
+        val monitor = OrderedLock(OrderedLock.LEAF, "subscription state", leaf = true)
         var cancelled = false
         var settled = false
     }
@@ -497,7 +497,7 @@ internal class HaWsTransport(
 
     /** Ends subscription [subscriptionId]: no more events, and its error (if its result is still to come) stays quiet. */
     fun unsubscribe(subscriptionId: Int) {
-        subscriptionStates[subscriptionId]?.let { st -> st.lock.locked { if (!st.settled) st.cancelled = true } }
+        subscriptionStates[subscriptionId]?.let { st -> st.monitor.locked { if (!st.settled) st.cancelled = true } }
         subscriptions.remove(subscriptionId)
         val msg = JSONObject().put("type", "unsubscribe_events").put("subscription", subscriptionId)
         request(msg) {}

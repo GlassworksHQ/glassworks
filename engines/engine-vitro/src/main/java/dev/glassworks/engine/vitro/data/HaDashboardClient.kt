@@ -494,7 +494,7 @@ class HaDashboardClient(
         val onError: (JSONObject?) -> Unit,
     ) {
         /** Its monitor: one of the client's locks ([OrderedLock.CLIENT]), taken before the transport's queue lock. */
-        val lock = OrderedLock(OrderedLock.CLIENT, "held subscription")
+        val monitor = OrderedLock(OrderedLock.CLIENT, "held subscription")
         var wireId = -1
         var gen = -1
         var ended = false
@@ -517,7 +517,7 @@ class HaDashboardClient(
 
     /** Sends [h] on the connection there is now, unless it is already on it; without one it waits for the next. */
     private fun sendHeld(h: Held) {
-        h.lock.locked {
+        h.monitor.locked {
             if (h.ended || closed.get() || !transport.isAuthenticated) return
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
@@ -538,7 +538,7 @@ class HaDashboardClient(
     /** Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. */
     private fun heldFailed(h: Held, error: JSONObject?) {
         if (error?.optString("code") in setOf(DISCONNECTED, SEND_FAILED)) return
-        h.lock.locked {
+        h.monitor.locked {
             if (h.ended) return
             h.ended = true
         }
@@ -547,7 +547,7 @@ class HaDashboardClient(
     }
 
     private fun endHeld(h: Held) {
-        val wire = h.lock.locked {
+        val wire = h.monitor.locked {
             h.ended = true
             h.wireId.takeIf { it > 0 && h.gen == transport.generation }
         }

@@ -265,7 +265,7 @@ class VitroGodFileRatchetTest {
             "clarity/VitroClarity.kt" to 1354,
             "cards/EntityRowControls.kt" to 1285,
             "cards/WebIslandCardView.kt" to 1258,
-            "ui/VitroView.kt" to 1230,
+            "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1215,
             // HA 2026.12's cover dialog (#1494), which landed over the line.
             "cards/MoreInfoCover.kt" to 1130,
@@ -276,10 +276,11 @@ class VitroGodFileRatchetTest {
             "cards/MarkdownCss.kt" to 1078,
             "cards/LiveCameraFeed.kt" to 1073,
             "cards/BubbleCard.kt" to 1060,
-            "cards/TileCardFeatures.kt" to 1058,
+            "cards/TileCardFeatures.kt" to 1122, // raised from 1058: #1519 (sliders show their value at once) took it to 1072
             "ui/MdiIcons.kt" to 1006,
             "cards/EntitiesCard.kt" to 967,
             "data/HaBootstrapMetadata.kt" to 965,
+            "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841
             "cards/HaChart.kt" to 958,
             "island/VitroIslandServer.kt" to 914,
             "cards/EntityRowView.kt" to 892,

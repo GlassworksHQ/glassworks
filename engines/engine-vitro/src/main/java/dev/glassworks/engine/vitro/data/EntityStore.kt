@@ -334,7 +334,7 @@ class EntityStore {
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
 
     /** Stores HA's [entity] as [id]'s state, shown and delivered (the same reference). Returns the shown one before. */
-    private fun putDelivered(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
+    private fun putDelivered(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
         if (prev == null) arrival[id] = ++arrivals
         delivered[id] = entity
@@ -342,7 +342,7 @@ class EntityStore {
     }
 
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
-    private fun removeDelivered(id: String): EntityState? = synchronized(orderLock) {
+    private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
         states.remove(id)?.also { arrival.remove(id) }
     }
@@ -354,8 +354,8 @@ class EntityStore {
      * removed (or a store cleared for another server) never comes back. Returns whether it took it back.
      */
     internal fun revertLocal(id: String, expected: EntityState, fallback: EntityState? = null): Boolean {
-        val reverted = synchronized(orderLock) {
-            if (states[id] !== expected) return@synchronized false
+        val reverted = orderLock.locked {
+            if (states[id] !== expected) return@locked false
             val back = delivered[id] ?: fallback
             if (back != null) {
                 states[id] = back
@@ -636,7 +636,7 @@ class EntityStore {
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
         // Delivered first: a revertLocal in between finds nothing to go back to, so nothing comes back.
-        synchronized(orderLock) { delivered.clear() }
+        orderLock.locked { delivered.clear() }
         val gone = LinkedHashSet(states.keys)
         orderLock.locked {
             states.clear()
