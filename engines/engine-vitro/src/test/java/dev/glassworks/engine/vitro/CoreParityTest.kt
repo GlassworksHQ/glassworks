@@ -123,6 +123,8 @@ class CoreParityTest {
         answers.removeAt(0)(true)
         ShadowLooper.idleMainLooper()
         assertEquals("off", store["switch.locked_out"]!!.state)
+        // HA reports the switch off: that is what later writes go back to (an accepted write HA never reports isn't).
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState("switch.locked_out", "off", mapOf("by" to "ha")))
 
         // Two overlapping writes, both refused: back to the state HA confirmed, not the first write's "on".
         ctx.toggleEntity("switch.locked_out") // on
@@ -144,14 +146,15 @@ class CoreParityTest {
         assertTrue(store["switch.locked_out"] === reported)
         store.putLocal(dev.glassworks.engine.vitro.data.EntityState("switch.locked_out", "off", emptyMap()))
 
-        // The first accepted, the second refused: the accepted one stands.
+        // The first accepted, the second refused: back to what HA delivered, never to a write HA hasn't confirmed.
+        // HA's own state for the accepted one, if the switch took it, follows as an event.
         ctx.toggleEntity("switch.locked_out") // on
         ctx.toggleEntity("switch.locked_out") // off
         answers.removeAt(0)(true)
         ShadowLooper.idleMainLooper()
         answers.removeAt(0)(false)
         ShadowLooper.idleMainLooper()
-        assertEquals("on", store["switch.locked_out"]!!.state)
+        assertEquals("off", store["switch.locked_out"]!!.state)
     }
 
     private fun ViewGroup.all(): List<View> {

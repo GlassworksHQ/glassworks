@@ -524,6 +524,7 @@ internal class HaColorTempBarView(
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Disabled (an unavailable light): no drag and nothing sent, as HA's disabled slider.
         if (!isEnabled) return false
         val w = width.toFloat().coerceAtLeast(1f)
         when (event.actionMasked) {
@@ -541,6 +542,7 @@ internal class HaColorTempBarView(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                // A drag cancelled meanwhile (disabled mid-drag) sends nothing.
                 if (!dragging) return false
                 fraction = (event.x / w).coerceIn(0f, 1f)
                 dragging = false

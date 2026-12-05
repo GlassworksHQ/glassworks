@@ -10,17 +10,30 @@ import dev.glassworks.engine.vitro.net.MjpegStreamPlayer
 /**
  * The players a dashboard's cameras use, one [CameraStreamFactory] per kind: what [CameraStreamFactories] has
  * registered for a kind, else Vitro's own HLS and MJPEG players. WebRTC has none until its player registers.
+ *
+ * Which factory a kind uses is looked up each time it's asked ([supports], [create], [prewarm]), so one set of players
+ * for a page's Home Assistant also takes a player registered after it was made (WebRTC registers lazily).
  */
-class CameraPlayers(private val factories: Map<CameraStreamKind, CameraStreamFactory>) : CameraStreamFactory {
-    /** True when [kind] has a player here. */
-    fun supports(kind: CameraStreamKind): Boolean = factories.containsKey(kind)
+class CameraPlayers private constructor(private val resolve: (CameraStreamKind) -> CameraStreamFactory?) : CameraStreamFactory {
+    /** Fixed players, one per kind (tests). */
+    constructor(factories: Map<CameraStreamKind, CameraStreamFactory>) : this({ kind -> factories[kind] })
 
-    override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = factories[kind]?.create(entityId, kind)
+    /** True when [kind] has a player here. */
+    fun supports(kind: CameraStreamKind): Boolean = resolve(kind) != null
+
+    override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = resolve(kind)?.create(entityId, kind)
 
     /** [kind]'s player gets ready ([CameraStreamFactory.prewarm]): a camera is about to play it. */
     fun prewarm(kind: CameraStreamKind) {
-        factories[kind]?.prewarm()
+        resolve(kind)?.prewarm()
     }
+
+    /**
+     * The factory a registered provider made for this host, kept as long as that provider stays registered for its
+     * kind: asked again, the same provider gives the same factory; a provider registered (or replaced) since makes a
+     * new one. [factory] null: the provider threw, and the kind uses Vitro's own player.
+     */
+    private class Made(val provider: (CameraStreamHost) -> CameraStreamFactory, val factory: CameraStreamFactory?)
 
     companion object {
         /**
@@ -28,23 +41,30 @@ class CameraPlayers(private val factories: Map<CameraStreamKind, CameraStreamFac
          * signed token the MJPEG stream carries (HA's `computeMJPEGStreamUrl` uses the same `access_token`).
          */
         fun forHost(host: CameraStreamHost, entityPicture: (String) -> String?): CameraPlayers {
-            val builtIn = mapOf(
-                CameraStreamKind.HLS to object : CameraStreamFactory {
+            val builtIn = java.util.EnumMap<CameraStreamKind, CameraStreamFactory>(CameraStreamKind::class.java).apply {
+                put(CameraStreamKind.HLS, measured(object : CameraStreamFactory {
                     override fun create(entityId: String, kind: CameraStreamKind): CameraStream = HlsCameraStream(host, entityId)
-                },
-                CameraStreamKind.MJPEG to object : CameraStreamFactory {
+                }))
+                put(CameraStreamKind.MJPEG, measured(object : CameraStreamFactory {
                     override fun create(entityId: String, kind: CameraStreamKind): CameraStream? {
                         val url = MjpegStreamPlayer.streamUrl(host.haBase, entityId, entityPicture(entityId)) ?: return null
                         return MjpegCameraStream(host.context, url, host.accessToken)
                     }
-                },
-            )
-            val out = java.util.EnumMap<CameraStreamKind, CameraStreamFactory>(CameraStreamKind::class.java)
-            for (kind in CameraStreamKind.values()) {
-                val registered = CameraStreamFactories.provider(kind)?.let { provider -> runCatching { provider(host) }.getOrNull() }
-                (registered ?: builtIn[kind])?.let { out[kind] = measured(it) }
+                }))
             }
-            return CameraPlayers(out)
+            val made = java.util.EnumMap<CameraStreamKind, Made>(CameraStreamKind::class.java)
+            return CameraPlayers { kind ->
+                val provider = CameraStreamFactories.provider(kind)
+                val registered = if (provider == null) {
+                    null
+                } else {
+                    synchronized(made) {
+                        made[kind]?.takeIf { it.provider === provider }
+                            ?: Made(provider, runCatching { provider(host) }.getOrNull()?.let(::measured)).also { made[kind] = it }
+                    }.factory
+                }
+                registered ?: builtIn[kind]
+            }
         }
 
         /** Every kind's factory reports its streams to Clarity's camera task while a run measures. */
