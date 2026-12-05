@@ -653,15 +653,36 @@ count against the panel. The report is provisional only if a send was more than 
 interval (200 ms) late, when the stream's own rhythm wasn't the protocol's.
 
 A change's lateness is stamped when the fake writes it to a frontend's websocket (`dashboards.Slot`),
-from its fixed time, so whatever held it in the fake counts. Nothing slow sits on the stream's way:
-each frontend's connection sends from a queue on a thread of its own, as HA queues each connection's
-messages (a frontend that stops reading holds back only its own changes, and one 4,096 messages
-behind is given up, as HA does), and the log is written by a thread of its own (`LogWriter`), so a
-stalled disk holds back no change. Before, the stream wrote the log itself, under the lock every
-change takes: on METIS (2026-12-05, Windows) disk stalls of 100–600 ms sent 1–2 changes in about
-5,000 out 219–416 ms late, and both engines' grades were provisional.
-`tools/perf/debug/fakeha_load.py` loads the fake the way a run can (a stalled log, a slow frontend,
-HTTP and history requests) and prints how late it sent each change.
+from its fixed time, so whatever held it in the fake counts. The stamp is taken as the frame is made,
+right before the send: time spent blocked inside the send itself (the frontend isn't reading, or its
+TCP path is full) counts against the frontend, as it does with HA, and was the rule before too. Time
+the change waited in the fake (the stream, a lock, the queue behind earlier frames) counts as late.
+
+Nothing slow sits on the stream's way. Each frontend's connection sends from a queue on a thread of
+its own, as HA queues each connection's messages, so a frontend that stops reading holds back only
+its own changes. One 4,096 messages (or 64 MB) behind is given up, as HA does, and its changes count
+as dropped, not sent. The log is written by a thread of its own (`LogWriter`), so a stalled disk
+holds back no change; before, the stream wrote the log itself under the lock every change takes, and
+a disk stall of a few hundred milliseconds on the computer running the fake sent a change out late
+enough to make a grade provisional. `tools/perf/debug/fakeha_load.py` loads the fake the way a run
+can (a stalled log, a slow frontend, HTTP and history requests) and prints how late it sent each
+change.
+
+Because changes now wait in queues, the report also checks that each one arrived where it belongs:
+
+| In `fakeha.jsonl` | What it means | Report |
+|---|---|---|
+| `live` | A stream generation started; each change goes to the view open then, even when its line comes after the next view's `open` | |
+| `stream` with `dropped` | A graded view's change reached no frontend: the fake gave up the connection | Provisional |
+| `unsettled` | A graded view's last changes hadn't reached every frontend 5 s after it ended | Provisional |
+| `reset_unsent` | The states going back between views hadn't reached every frontend 5 s later | Provisional |
+| `ws_closed: backlog` | The fake gave up a frontend that far behind | Provisional |
+| `seq` | Every line's number; a gap is a lost line. `fakeha-flush.json` (run.sh asks the fake to write everything before the report) says whether it caught up | Provisional when lines are missing |
+
+The fake trusts whoever reaches it: it has no real sign-in. It listens on 127.0.0.1, or with
+`--ha-transport lan` on this computer's LAN address for the run only, so use a network you trust.
+Even there, at most 16 websockets wait to sign in, each for 10 s, and a connection gets its sending
+thread only once it has.
 
 **The order.** Each graded run starts with a restart: the kiosk comes back to the start view, which
 is the restart's measurement and also takes the cold caches, the first JIT and every card type's

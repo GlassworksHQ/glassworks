@@ -287,7 +287,9 @@ class FakeHA(unittest.TestCase):
         panel.call({"type": "subscribe_entities"})
         stalled = self.connect(rcvbuf=4096)
         stalled.call({"type": "subscribe_entities"})
-        for n in range(4):          # about 1 MB of states it never reads: the fake's send to it blocks
+        # About 6 MB of states it never reads, more than any TCP send buffer takes (Linux autotunes up to 4 MB): the
+        # fake's send to it blocks. Checked below, so the test can't pass on a platform that absorbs it all.
+        for n in range(24):
             stalled.send({"id": 100 + n, "type": "get_states"})
         time.sleep(0.5)
         status, _, body, _ = self.http("GET", "/clarity/live?nonce=stall")
@@ -303,12 +305,39 @@ class FakeHA(unittest.TestCase):
         except (socket.timeout, TimeoutError):
             pass
         finally:
+            backed_up = [c.pending for c in list(fakeha.Handler.hub.conns) if c.pending > 0]
             stalled.sock.close()
             self.http("GET", "/clarity/still?nonce=stall")
+        self.assertTrue(backed_up, "the stalled frontend's connection never backed up: the test proves nothing")
         sensors = [k for kind, k, _ in got if kind == "S"]
         self.assertGreaterEqual(len(sensors), 8, got)                    # 5 a second: about 12 in 2.5 s
         self.assertEqual(sensors, list(range(1, len(sensors) + 1)))
         self.assertLess(max(late for *_, late in got), R.STREAM_LATE_MS, got)
+
+    def test_websockets_not_signed_in_are_capped_and_timed_out(self):
+        """Sourcery on #1569: with --bind on the LAN, anyone there could open websockets and never sign in, each
+        holding threads. At most PREAUTH_MAX wait to sign in, each for AUTH_TIMEOUT_S; a writer thread only
+        comes with sign-in."""
+        def upgrade():
+            sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+            self.addCleanup(sock.close)
+            key = base64.b64encode(os.urandom(16)).decode()
+            sock.sendall((f"GET /api/websocket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+            head = b""
+            while b"\r\n" not in head:
+                head += sock.recv(1)
+            return head.split(b" ")[1], sock
+        writers = lambda: sum(t.name == "fakeha-ws-out" for t in threading.enumerate())   # noqa: E731
+        before = writers()
+        with mock.patch.object(fakeha, "_preauth", threading.BoundedSemaphore(2)), \
+                mock.patch.object(fakeha, "AUTH_TIMEOUT_S", 1.0):
+            self.assertEqual(upgrade()[0], b"101")
+            self.assertEqual(upgrade()[0], b"101")
+            self.assertEqual(upgrade()[0], b"503")          # a third waits for no one
+            self.assertLessEqual(writers(), before)        # no writer thread before sign-in (an earlier one may end)
+            time.sleep(1.5)                                 # the first two timed out and gave their places back
+            self.assertEqual(upgrade()[0], b"101")
 
     def test_a_late_send_says_how_late(self):
         self.assertEqual(D.stream_context("S", 3, 17, 92.4), "01JC1ARITYS000030000170092")
@@ -647,6 +676,30 @@ def frame_text(data):
     return json.loads(data[at:at + n])
 
 
+class ListLog:
+    """A log file in memory: its JSON lines as entries."""
+
+    def __init__(self):
+        self.text = ""
+
+    def write(self, s):
+        self.text += s
+
+    def flush(self):
+        pass
+
+    def entries(self):
+        return [json.loads(line) for line in self.text.splitlines()]
+
+
+def held_conn(hub):
+    """A signed-in connection whose socket sends wait for its gate."""
+    sock = HeldSocket()
+    c = fakeha.Conn(hub, sock)
+    c.writer.start()
+    return c, sock
+
+
 class LiveStreamOnTime(unittest.TestCase):
     """The live stream sends each change at its time, whatever the log's disk or a frontend's socket does
     (METIS, 2026-12-05: 1-2 changes in about 5,000 went out 219-416 ms late, and the grade was provisional)."""
@@ -779,8 +832,8 @@ class LiveStreamOnTime(unittest.TestCase):
         """A change held in a backed-up connection is as late as it went out, not as it was queued: the
         stamp is when the fake writes it (so the harness times the panel from then, and the report still
         sees a stream the fake couldn't send on time)."""
-        hub, sock = fakeha.Hub(), HeldSocket()
-        c = fakeha.Conn(hub, sock)
+        hub = fakeha.Hub()
+        c, sock = held_conn(hub)
         c.entity_subs.append(7)
         c.send({"type": "ahead"})                   # its write waits for the gate
         stamped = []
@@ -805,21 +858,141 @@ class LiveStreamOnTime(unittest.TestCase):
         self.assertLess(alone.late_ms, 50)
         c.close()
 
-    def test_a_frontend_far_behind_is_given_up_as_ha_does(self):
-        hub, sock = fakeha.Hub(), HeldSocket()
-        c = fakeha.Conn(hub, sock)
-        slots = [D.Slot("S", 1, k, time.monotonic()) for k in range(6)]
+    def test_a_frontend_far_behind_is_given_up_and_its_changes_dont_count_as_sent(self):
+        """Sourcery on #1569: changes queued on a connection the fake gives up (too far behind, as HA's
+        MAX_PENDING_MSG) were stamped, so the log counted them as sent on time. They reach no frontend: logged
+        as dropped, and the report is provisional for them (report.py)."""
+        log = ListLog()
+        hub = fakeha.Hub(log)
+        stream = D.Stream(None, hub.states, record=hub.record, gen=1)
+        c, sock = held_conn(hub)
+        slots = [stream.slot("S", k, time.monotonic()) for k in range(1, 7)]
         with mock.patch.object(fakeha, "PENDING_MAX", 3):
             c.send({"type": "ahead"})               # taken by the writer, which waits on the gate
             time.sleep(0.1)
             for s in slots:
                 c._queue(b"x", (s,))
-        self.assertTrue(c.closed)
+                s.let_go()                          # the hand-over (set_state's)
+        self.assertTrue(c.closed and c.gave_up)
         sock.gate.set()
+        self.assertTrue(stream.settle(5))           # every change ended: none waits on the closed connection
+        self.assertTrue(hub.log_writer.flush(5))
+        lines = log.entries()
+        self.assertEqual(sorted(e["k"] for e in lines if e.get("dropped")), [1, 2, 3, 4, 5, 6])
+        self.assertEqual([e for e in lines if "late_ms" in e], [])
+        self.assertEqual([e["ws_closed"] for e in lines if "ws_closed" in e], ["backlog"])
+        # And by bytes: one large answer too many gives the connection up too.
+        c2, sock2 = held_conn(hub)
+        with mock.patch.object(fakeha, "PENDING_BYTES_MAX", 1000):
+            c2._queue(b"y" * 600)
+            time.sleep(0.1)                         # the writer holds the first one
+            c2._queue(b"y" * 600)
+            self.assertFalse(c2.closed)
+            c2._queue(b"y" * 600)
+        self.assertTrue(c2.closed and c2.gave_up)
+        sock2.gate.set()
+
+    def test_a_stopped_stream_waits_for_every_frontend_not_the_first(self):
+        """Sourcery on #1569: a change's first stamp ended its wait, so a stream stopped while a slower frontend
+        still had its changes queued; they reached it in the next view. Each connection's frame now holds the
+        change until it is sent or dropped."""
+        hub = fakeha.Hub()
+        stream = D.Stream(None, hub.states, gen=1)
+        fast, fast_sock = held_conn(hub)
+        slow, slow_sock = held_conn(hub)
+        fast_sock.gate.set()
+        for c in (fast, slow):
+            c.entity_subs.append(1)
+        slot = stream.slot("S", 1, time.monotonic())
+        change = {"sensor.clarity_1": {"+": {"s": "1.0", "lc": 0, "c": slot, "lu": 0}}}
+        self.assertEqual(fast.entities_changed(change) + slow.entities_changed(change), 2)
+        slot.let_go()
         deadline = time.time() + 5
-        while not all(s.id for s in slots) and time.time() < deadline:
+        while not fast_sock.sent and time.time() < deadline:
             time.sleep(0.01)
-        self.assertTrue(all(s.id for s in slots))   # every change still stamped (and so logged)
+        self.assertIsNotNone(slot.id)               # stamped by the first frontend to get it
+        self.assertFalse(stream.settle(0.3))        # the slow one still has it
+        slow_sock.gate.set()
+        self.assertTrue(stream.settle(5))
+        self.assertEqual(frame_text(slow_sock.sent[0])["event"]["c"]["sensor.clarity_1"]["+"]["c"], slot.id)
+
+    def test_a_stream_that_cant_settle_is_logged(self):
+        log = ListLog()
+        hub = fakeha.Hub(log)
+        c, sock = held_conn(hub)
+        c.entity_subs.append(1)
+        hub.conns.add(c)
+        with mock.patch.object(fakeha, "SETTLE_S", 0.5):
+            gen = hub.stream(True)["gen"]
+            time.sleep(0.5)
+            hub.stream(False)
+        sock.gate.set()
+        hub.conns.discard(c)
+        self.assertTrue(hub.log_writer.flush(5))
+        self.assertEqual([e["unsettled"] for e in log.entries() if "unsettled" in e], [gen])
+
+    def test_a_reset_reaches_every_frontend_before_the_next_view(self):
+        """Sourcery on #1569: the reset's states were only queued, so a backed-up frontend could get them in the
+        next view's measurement. The reset waits for every connection's queue (RESET_WAIT_S), and says so in the
+        log when one didn't empty in time (the report is then provisional)."""
+        log = ListLog()
+        hub = fakeha.Hub(log)
+        c, sock = held_conn(hub)
+        c.entity_subs.append(1)
+        hub.conns.add(c)
+        e = next(iter(D.states()))
+        hub.states[e]["state"] = "changed"
+        t0 = time.monotonic()
+        threading.Timer(0.4, sock.gate.set).start()
+        self.assertEqual(hub.reset(), 1)
+        self.assertGreaterEqual(time.monotonic() - t0, 0.35)    # it waited for the frontend
+        self.assertEqual(len(sock.sent), 1)
+        hub.states[e]["state"] = "changed again"
+        sock.gate.clear()
+        with mock.patch.object(fakeha, "RESET_WAIT_S", 0.3):
+            hub.reset()
+        sock.gate.set()
+        hub.conns.discard(c)
+        self.assertTrue(hub.log_writer.flush(5))
+        self.assertEqual([x.get("reset_unsent") for x in log.entries() if "reset" in x], [None, 1])
+
+    def test_log_lines_are_numbered_and_a_full_queue_loses_counted_lines(self):
+        import contextlib
+        import io
+
+        class Slow(ListLog):
+            def flush(self):
+                time.sleep(0.3)
+        log = Slow()
+        w = fakeha.LogWriter(log)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), mock.patch.object(fakeha, "LOG_PENDING_MAX", 3):
+            for i in range(20):
+                w.entry({"i": i})
+            self.assertFalse(w.flush(10))
+        self.assertGreater(w.lost, 0)
+        got = log.entries()
+        self.assertEqual(len(got) + w.lost, 20)
+        self.assertEqual(sorted(e["seq"] for e in got), [e["seq"] for e in got])     # in order, with gaps
+        self.assertEqual(max(e["seq"] for e in got) <= 20, True)
+        self.assertIn("more than 3 lines waiting", err.getvalue())
+
+    def test_flush_says_whether_the_log_caught_up(self):
+        d = tempfile.mkdtemp()
+        srv = fakeha.serve(0, os.path.join(d, "fakeha.jsonl"))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            srv.RequestHandlerClass.hub.record({"x": 1})
+            conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
+            conn.request("GET", "/clarity/flush?timeout=5")
+            out = json.loads(conn.getresponse().read())
+            conn.close()
+            self.assertEqual((out["ok"], out["lost"]), (True, 0))
+            with open(os.path.join(d, "fakeha.jsonl")) as f:
+                self.assertEqual(max(json.loads(line)["seq"] for line in f), out["seq"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

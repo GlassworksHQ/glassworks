@@ -65,12 +65,31 @@ class Slot:
     first websocket it goes to writes it (fakeha.py Conn), or at once when no frontend is subscribed. Its
     lateness is from its fixed time `due` (the fake's monotonic clock) to then, so whatever held the change in
     the fake counts, and a change two connections carry has the same id on both (the harness drops the second).
-    `on_stamp(slot)` runs once, right after the stamp: the stream logs the change's lateness there."""
+    `on_stamp(slot)` runs once, right after the stamp: the stream logs the change's lateness there.
 
-    def __init__(self, kind, gen, k, due, on_stamp=None):
+    The stamp is taken as the frame is made, right before the connection's `sendall`: time spent blocked inside
+    that send (the frontend isn't reading, its TCP path is full) counts against the frontend, as before the
+    queues, and as in HA; time the change waited in the fake (the stream, a lock, the queue behind earlier
+    frames) counts as late. Each holder (the hand-over in set_state, each connection's queued frame) lets go of
+    the slot once its frame is sent or discarded; `on_end(slot)` runs when the last one has, so a stream knows
+    when every frontend has its changes. A slot that ends never stamped reached no frontend (`dropped`)."""
+
+    def __init__(self, kind, gen, k, due, on_stamp=None, on_end=None):
         import threading
-        self.kind, self.gen, self.k, self.due, self.on_stamp = kind, gen, k, due, on_stamp
+        self.kind, self.gen, self.k, self.due, self.on_stamp, self.on_end = kind, gen, k, due, on_stamp, on_end
         self.lock, self.id, self.late_ms = threading.Lock(), None, None
+        self.held = 1                   # the hand-over: set_state lets go once the change is queued everywhere
+
+    def hold(self):
+        with self.lock:
+            self.held += 1
+
+    def let_go(self):
+        with self.lock:
+            self.held -= 1
+            ended = self.held == 0
+        if ended and self.on_end:
+            self.on_end(self)
 
     def stamp(self):
         with self.lock:
@@ -500,15 +519,20 @@ class Stream:
         def stamped(slot):
             # How late the fake itself sent it (also in the context): the report shows the rhythm.
             self.record({"stream": kind, "k": k, "late_ms": round(slot.late_ms, 1)})
+
+        def ended(slot):
+            if slot.id is None:         # no frontend got it: the fake gave up the connection(s) it was queued on
+                self.record({"stream": kind, "k": k, "dropped": True})
             with self.sent_cv:
                 self.unsent -= 1
                 self.sent_cv.notify_all()
         with self.sent_cv:
             self.unsent += 1
-        return Slot(kind, self.gen, k, due, stamped)
+        return Slot(kind, self.gen, k, due, stamped, ended)
 
     def settle(self, timeout):
-        """Waits up to `timeout` s until every change this stream handed over has gone out (and is logged)."""
+        """Waits up to `timeout` s until every change this stream handed over has gone out to every frontend it was
+        queued for, or been dropped (and is logged). False if some hadn't by then."""
         end = time.monotonic() + timeout
         with self.sent_cv:
             while self.unsent > 0 and self.sent_cv.wait(max(0.0, end - time.monotonic())):

@@ -2276,6 +2276,52 @@ class FakeLog(unittest.TestCase):
         self.assertEqual((log["stream_late_max_ms"], log["stream_late_detail_max_ms"]), (6100.0, 30.0))
         self.assertIn("the fake Home Assistant sent a live change 6100 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
 
+    def test_an_incomplete_log_is_provisional(self):
+        """Sourcery on #1569: a log short of lines passed as a whole one. Lines are numbered (seq): a gap, an
+        unreadable line, or a flush the fake couldn't finish before the report (fakeha-flush.json) is a reason."""
+        whole = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 4, "x": 3, "seq": 3})
+        self.assertEqual(R.fake_ha_reasons(whole, True), [])
+        gap = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 4, "x": 3, "seq": 3})
+        self.assertIn("1 line(s) missing", " ".join(R.fake_ha_reasons(gap, True)))
+        # The fake started again (seq from 1): each run of it is checked on its own.
+        again = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 9, "x": 1, "seq": 1})
+        self.assertEqual(R.fake_ha_reasons(again, True), [])
+        d = tempfile.mkdtemp()
+        write_fake_log(d, [{"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}])
+        path = os.path.join(d, "fakeha.jsonl")
+        for flushed, why in (({"ok": True, "seq": 2, "lost": 0}, None),
+                             ({"ok": True, "seq": 5, "lost": 0}, "3 line(s) missing"),       # numbered, never written
+                             ({"ok": False, "seq": 2, "lost": 0}, "couldn't write everything"),
+                             ({"ok": False, "seq": 2, "lost": 4}, "4 lost")):
+            with open(os.path.join(d, "fakeha-flush.json"), "w") as f:
+                json.dump(flushed, f)
+            reasons = R.fake_ha_reasons(R.fake_ha_log(path), True)
+            if why is None:
+                self.assertEqual(reasons, [])
+            else:
+                self.assertIn(why, " ".join(reasons))
+        with open(path, "a") as f:
+            f.write('{"t": 4, "half')
+        self.assertIn("1 unreadable", " ".join(R.fake_ha_reasons(R.fake_ha_log(path), True)))
+
+    def test_changes_that_reached_no_frontend_or_came_too_late_are_provisional(self):
+        """Sourcery on #1569: a graded view's dropped changes, a stream that couldn't settle, a reset that didn't
+        reach every frontend before the next view, and a connection given up: each is a reason. An ungraded
+        view's dropped or unsettled changes aren't."""
+        graded = [{"t": 2, "open": {"view": "heavy", "nonce": "d1"}}, {"t": 2.1, "live": 7}]
+        for extra, why in (([{"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7}], "1 live change(s) of a graded view reached no frontend"),
+                           ([{"t": 3, "unsettled": 7, "unsent": 2}], "within 5 s of its end"),
+                           ([{"t": 3, "reset": 2, "reset_unsent": 1}], "reset between views"),
+                           ([{"t": 3, "ws_closed": "backlog", "pending": 4096}], "gave up 1 frontend connection")):
+            log = self.log(*graded, *extra)
+            self.assertIn(why, " ".join(R.fake_ha_reasons(log, True)))
+        ungraded = [{"t": 2, "open": {"view": "typical-hls", "nonce": "d2"}}, {"t": 2.1, "live": 8},
+                    {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 8}, {"t": 3, "unsettled": 8, "unsent": 2}]
+        self.assertEqual(R.fake_ha_reasons(self.log(*ungraded), True), [])
+        # A dropped change isn't a sent one: it counts in no lateness.
+        log = self.log(*graded, {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7})
+        self.assertEqual(log["stream_sent"], 1)                 # the fixture's own on-time change only
+
     def test_protocol_4_without_the_log_is_provisional(self):
         self.assertEqual(R.fake_ha_reasons(None, True), ["the fake Home Assistant's log (fakeha.jsonl) is missing"])
         self.assertEqual(R.fake_ha_reasons(None, False), [])

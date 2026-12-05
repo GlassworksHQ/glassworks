@@ -1531,12 +1531,20 @@ def fake_ha_log(path):
     # it sends it, so one held behind a backed-up frontend can come after the next view's `open`. Older logs have no
     # `live` lines: a change goes to the view open before its line, as before.
     gen_view = {}
+    dropped, unsettled, reset_unsent, gave_up = [], [], 0, 0
+    # The lines' numbers (`seq`, 2026-12-05 on), per run of the fake (each starts at 1): a gap is a lost line.
+    runs, broken = [], 0
     with open(path) as f:
         for line in f:
             try:
                 e = json.loads(line)
             except ValueError:
+                broken += 1
                 continue
+            if isinstance(e.get("seq"), int):
+                if e["seq"] == 1 or not runs:
+                    runs.append(set())
+                runs[-1].add(e["seq"])
             if "type" in e and "msg" in e:
                 commands += 1
             if "unknown" in e:
@@ -1548,17 +1556,45 @@ def fake_ha_log(path):
                 view = "warmup" if str(cmd.get("warmup", "0")) not in ("0", "") else cmd.get("view")
             if "live" in e:
                 gen_view[e["live"]] = view
-            if "stream" in e:
-                own = gen_view.get(e["gen"], view) if "gen" in e else view
-                # Before any view opened (nothing should stream then), it counts as graded.
-                (late if own is None or own in G.TIERS else detail).append(e.get("late_ms") or 0)
+            own = gen_view.get(e["gen"], view) if "gen" in e else view
+            # Before any view opened (nothing should stream then), it counts as graded.
+            graded = own is None or own in G.TIERS
+            if e.get("stream") in ("S", "F"):       # (an MJPEG stream's lines have a number there)
+                if e.get("dropped"):
+                    if graded:
+                        dropped.append(e)
+                else:
+                    (late if graded else detail).append(e.get("late_ms") or 0)
+            if "unsettled" in e and (gen_view.get(e["unsettled"], view) is None or gen_view.get(e["unsettled"], view) in G.TIERS):
+                unsettled.append(e)
+            reset_unsent += e.get("reset_unsent") or 0
+            gave_up += e.get("ws_closed") == "backlog"
+    missing = sum(max(r) - len(r) for r in runs)
+    # What the fake said when the runner asked it to write everything before the report (run.sh, /clarity/flush).
+    flushed = None
+    fp = os.path.join(os.path.dirname(path), "fakeha-flush.json")
+    if os.path.exists(fp):
+        try:
+            with open(fp) as f:
+                flushed = json.load(f)
+        except ValueError:
+            flushed = {"ok": False, "error": "unreadable"}
+    if flushed is not None:
+        last = max(runs[-1]) if runs else 0
+        if isinstance(flushed.get("seq"), int) and flushed["seq"] > last:
+            missing += flushed["seq"] - last             # lines it had numbered that never reached the file
     return {"commands": commands, "unknown": unknown, "failed": failed, "stream_sent": len(late) + len(detail),
             "stream_late_max_ms": max(late) if late else None,
-            "stream_late_detail_max_ms": max(detail) if detail else None}
+            "stream_late_detail_max_ms": max(detail) if detail else None,
+            "stream_dropped": len(dropped), "stream_unsettled": len(unsettled), "reset_unsent": reset_unsent,
+            "gave_up": gave_up, "log_missing": missing, "log_broken": broken,
+            "log_flush": flushed}
 
 
 def fake_ha_reasons(log, protocol4):
-    """Provisional reasons from the fake's log. Protocol 4 needs it: without it nobody can tell."""
+    """Provisional reasons from the fake's log. Protocol 4 needs it: without it nobody can tell. A log that is
+    short of lines, or a fake that couldn't get a graded view's changes (or a reset) to a frontend in time, makes
+    the result provisional too: the grade would rest on changes nobody can account for."""
     if log is None:
         return ["the fake Home Assistant's log (fakeha.jsonl) is missing"] if protocol4 else []
     out = []
@@ -1569,6 +1605,21 @@ def fake_ha_reasons(log, protocol4):
         out.append("command(s) failed in the fake Home Assistant: " + ", ".join(f"{k} ({n})" for k, n in sorted(log["failed"].items())))
     if (log["stream_late_max_ms"] or 0) > STREAM_LATE_MS:
         out.append(f"the fake Home Assistant sent a live change {log['stream_late_max_ms']:.0f} ms late (more than {STREAM_LATE_MS} ms)")
+    if log.get("stream_dropped"):
+        out.append(f"{log['stream_dropped']} live change(s) of a graded view reached no frontend (the fake Home Assistant gave up a connection that far behind)")
+    if log.get("stream_unsettled"):
+        out.append("the fake Home Assistant couldn't send a graded view's last live changes within 5 s of its end")
+    if log.get("reset_unsent"):
+        out.append("the fake Home Assistant's reset between views didn't reach every frontend before the next view")
+    if log.get("gave_up"):
+        out.append(f"the fake Home Assistant gave up {log['gave_up']} frontend connection(s) too far behind")
+    flushed = log.get("log_flush")
+    if log.get("log_missing") or log.get("log_broken") or (flushed is not None and (not flushed.get("ok") or flushed.get("lost"))):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) is incomplete: "
+                   + ", ".join(x for x in (f"{log['log_missing']} line(s) missing" if log.get("log_missing") else "",
+                                           f"{log['log_broken']} unreadable" if log.get("log_broken") else "",
+                                           "it couldn't write everything before the report" if flushed is not None and not flushed.get("ok") else "",
+                                           f"{flushed.get('lost')} lost" if flushed is not None and flushed.get("lost") else "") if x))
     return out
 
 
