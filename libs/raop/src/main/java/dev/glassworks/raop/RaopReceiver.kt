@@ -77,6 +77,11 @@ public class RaopReceiver(
         public fun onArtwork(image: ByteArray?, mimeType: String?) {}
         /** Where the track is, and how long it is, in milliseconds. */
         public fun onProgress(positionMs: Long, durationMs: Long) {}
+        /**
+         * The sender named its remote control ([DacpRemote]): how to pause or skip it. Comes after [onSessionStarted],
+         * from a sender that sends `DACP-ID` and `Active-Remote` on its ANNOUNCE; the session's end drops it.
+         */
+        public fun onRemote(remote: DacpRemote) {}
     }
 
     /**
@@ -244,6 +249,7 @@ public class RaopReceiver(
                 val sdp = SdpAudio.parse(req.bodyText)
                 if (sdp == null) { resp.code = 415; resp.reason = "Unsupported Media Type"; return false }
                 val s = Session(conn, sdp)
+                s.remote = DacpRemote.of(req.header("DACP-ID"), req.header("Active-Remote"), conn.socket.inetAddress)
                 // A connection stop() already closed doesn't start a session.
                 val old = synchronized(lock) {
                     if (conn.socket !in connections) return true
@@ -353,6 +359,8 @@ public class RaopReceiver(
         private val clock = ClockSync()
         private val decodeLock = Any()
         @Volatile var volumeDb = 0f; private set
+        /** The sender's remote control, from its ANNOUNCE's headers, or null when it named none. */
+        @Volatile var remote: DacpRemote? = null
 
         private var audio: DatagramSocket? = null
         private var control: DatagramSocket? = null
@@ -424,6 +432,7 @@ public class RaopReceiver(
                 outputOwner = this
                 started = true
                 emit { onSessionStarted(senderAddress) } // in the lock: in order with the end of the session before
+                remote?.let { r -> emit { onRemote(r) } }
                 true
             }
             if (now) flushPending()

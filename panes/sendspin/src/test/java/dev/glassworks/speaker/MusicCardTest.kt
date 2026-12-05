@@ -130,6 +130,8 @@ class MusicCardTest {
         val ap = airplayNow(status, playing = true)
         assertEquals("Low Tide", ap.title)
         assertEquals("airplay:3", ap.cover?.id)
+        assertEquals("no remote control found: nothing to ask", emptySet<MusicNow.Command>(), ap.commands)
+        assertEquals(AIRPLAY_COMMANDS, airplayNow(status, playing = true, controllable = true).commands)
         assertEquals(31_000, ap.positionAt(3_000))
         // Paused: the card holds the line where the music stopped.
         val card = MusicCard()

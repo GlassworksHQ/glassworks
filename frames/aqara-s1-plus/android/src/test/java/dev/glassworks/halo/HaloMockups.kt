@@ -248,6 +248,9 @@ class HaloMockups {
         }
         // Music Assistant without the controller role (an older server): the sheet says where to pause and skip.
         scene(music = sendspin.copy(commands = emptySet())).also { openSheet(it); save("halo-15-sheet-music-assistant-no-controller", it.root, it.w, it.h) }
+        // AirPlay once the sender's remote control (DACP) answers.
+        scene(music = sendspin.copy(source = MusicNow.Source.AIRPLAY, title = "Paper Lanterns", artist = "The Quiet Rooms", album = null, cover = null))
+            .also { openSheet(it); save("halo-16-sheet-airplay-remote", it.root, it.w, it.h) }
     }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")

@@ -119,10 +119,29 @@ yourself and start each one when `System.nanoTime()` reaches it, less the output
 | `RaopReceiver` | The receiver: RTSP (`OPTIONS`, `ANNOUNCE`, `SETUP`, `RECORD`, `FLUSH`, `PAUSE`, `SET_PARAMETER`, `GET_PARAMETER`, `TEARDOWN`), the `Apple-Challenge`, the audio, control and timing sockets, resend requests, and the track's volume, metadata, cover and progress. |
 | `RaopReceiver.Output`, `RaopReceiver.Listener` | Where the audio and the track details go. Output calls come one at a time; listener calls come in order on their own thread, so a listener may call `stop()`. |
 | `RaopReceiver.gainOf` | AirPlay's volume (-30 to 0 dB, -144 for mute) as a gain from 0 to 1. |
+| `DacpRemote` | The sender's remote control (DACP), as `Listener.onRemote` hands it over: pause, play or skip the device that plays. |
 | internal | The ALAC decoder (a port of Apple's), RSA and AES, the SDP and DMAP parsers, and the clock sync with the sender. |
 | internal, off | AirPlay 2 groundwork: binary plists, HomeKit transient pairing and the encrypted RTSP channel. |
 
 The manifest adds `INTERNET`. The library doesn't log.
+
+## Pause and skip the sender
+
+A sender that can be controlled names its remote control in its requests, and `Listener.onRemote` hands it to you
+as a `DacpRemote` after `onSessionStarted`. The sender announces the remote over mDNS as `remote.serviceName`
+(`iTunes_Ctrl_<DACP-ID>`) under `_dacp._tcp`. Find it, as you announce the receiver, then send commands to the port
+it gives. `send` blocks for a network round trip, so call it off the main thread:
+
+```kotlin
+override fun onRemote(remote: DacpRemote) {
+    // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve its port.
+    val port = findDacpPort(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+    executor.execute { remote.send(DacpRemote.Command.NEXT, port) } // GET /ctrl-int/1/nextitem, Active-Remote: …
+}
+```
+
+`send` returns false when the sender refuses or doesn't answer. Then the remote is gone; stop offering its buttons.
+The `Active-Remote` token is the session's credential: `DacpRemote.toString()` leaves it out, so don't log it either.
 
 ## How AirPlay 1 works
 
@@ -190,7 +209,9 @@ Not on Maven Central yet. In this repository: `implementation(project(":raop"))`
 - `AirPlay2GroundworkTest` pairs with the receiver over loopback, reads `/info` on the encrypted channel, and checks
   that with the switch off nothing of it answers.
 - `PyatvInteropTest` streams a WAV from pyatv 0.18.0, an AirPlay sender we didn't write, and checks
-  every sample. Then pyatv pairs with the receiver the way it pairs with an Apple TV (transient pair-setup, PIN 3939),
-  checks the receiver's M4 proof, and reads `/info` over the encrypted channel; with the wrong PIN the receiver
-  refuses it. It skips unless `RAOP_ATVREMOTE` points at pyatv's `atvremote`; CI installs it from
-  `test-requirements.txt`.
+  every sample, and that the receiver reads pyatv's `DACP-ID` and `Active-Remote`. Then pyatv pairs with the
+  receiver the way it pairs with an Apple TV (transient pair-setup, PIN 3939), checks the receiver's M4 proof, and
+  reads `/info` over the encrypted channel; with the wrong PIN the receiver refuses it. It skips unless
+  `RAOP_ATVREMOTE` points at pyatv's `atvremote`; CI installs it from `test-requirements.txt`.
+- `DacpRemoteTest` sends each DACP command to a fake remote that answers as iOS does, and checks a refusal, a
+  closed port and a remote that never answers.
