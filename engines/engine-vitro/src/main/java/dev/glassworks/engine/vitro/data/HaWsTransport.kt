@@ -58,7 +58,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Every other order is the client's and unchanged: `registryLock`, `pathLock`, `entitySubLock`, `storeWriteLock` and
  * a held subscription's own monitor are each taken before [queueLock] (they send), never inside it; `accessLock` and a
- * subscription's state monitor are leaves. So [queueLock] stays the innermost lock and there is no cycle.
+ * subscription's state monitor are leaves. So [queueLock] stays the innermost lock and there is no cycle. Since the
+ * client's later split, `registryLock`, `pathLock` and `accessLock` are [HaBootstrapMetadata]'s and `entitySubLock` is
+ * [HaEntitySync]'s, the order unchanged; [HaBootstrapMetadata]'s KDoc has it whole.
  *
  * What the old nesting guaranteed still holds: a registry refetch can't raise the client's `displayPending` after the
  * connection it was for has ended. The refetch checks the generation and sends (with `expectedGen`) while it holds
