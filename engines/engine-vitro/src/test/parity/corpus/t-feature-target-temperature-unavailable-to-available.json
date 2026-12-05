@@ -1,0 +1,87 @@
+{
+ "title": "feature:target-temperature: climate.climate_heat comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "climate.climate_heat": "heat"
+ },
+ "transition": {
+  "states": {
+   "climate.climate_heat": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:278 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:320 disabled",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:320 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:332 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:396 disabled",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:396 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:419 disabled",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:419 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:447 disabled",
+   "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:447 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "climate.climate_heat",
+  "features": [
+   {
+    "type": "target-temperature"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.climate_heat": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_heat",
+    "pl": "demo",
+    "di": "dev-hallway",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}
