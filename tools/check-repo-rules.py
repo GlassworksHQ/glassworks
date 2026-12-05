@@ -64,7 +64,10 @@ BRAND_LIGHT_RE = re.compile(r'brand/([A-Za-z0-9._-]+)-on-light\.svg')
 SHIELDS_IMG_RE = re.compile(r'img\.shields\.io', re.I)
 PR_REF_RE = re.compile(r'(?<![A-Za-z0-9/])#\d{2,5}\b')
 LAB_DATE_RE = re.compile(r'\bmeasured\s+\d{4}-\d{2}-\d{2}\b', re.I)
-HARDCODED_TEST_PATH_RE = re.compile(r'"(\.\./\.\./|frames/aqara-s1-plus/android/src/main)')
+HARDCODED_TEST_PATH_RE = re.compile(
+    r'(?:File|Path\.of|Paths\.get)\s*\([^)]*"(?:\.\./\.\./|frames/aqara-s1-plus/android/src/main)'
+    r'|"frames/aqara-s1-plus/android/src/main'
+)
 KILN_BINARY_PROXY_RE = re.compile(r'application/(?:vnd\.android\.package-archive|octet-stream|zip)', re.I)
 
 

@@ -58,9 +58,13 @@ class CheckRepoRulesTest(unittest.TestCase):
             root = Path(td)
             p = root / 'core/src/test/java/dev/glassworks/FooTest.kt'
             p.parent.mkdir(parents=True)
-            p.write_text('val f = File("frames/aqara-s1-plus/android/src/main/Foo.kt")\n')
+            p.write_text(
+                'val url = "../../evil.example"\n'
+                'val f = File("frames/aqara-s1-plus/android/src/main/Foo.kt")\n'
+                'val g = File("../../core/src/main/Bar.kt")\n'
+            )
             hits = MOD.check_kotlin_test_paths(root, ['core/src/test/java/dev/glassworks/FooTest.kt'])
-            self.assertEqual(len(hits), 1)
+            self.assertEqual(len(hits), 2)
 
     def test_catches_binary_download_proxy_in_kiln_api(self):
         with tempfile.TemporaryDirectory() as td:
