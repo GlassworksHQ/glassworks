@@ -1,0 +1,189 @@
+<!doctype html>
+<!--
+  Source of ../performance-comparison.webp (1200×700). Render with `node render.mjs` in this folder.
+  Self-contained: inline CSS and SVG, no network. Fonts: Inter and JetBrains Mono when installed
+  (the site's fonts), else the system stacks below.
+  Every number comes from the Clarity table in ../index.md: Aqara S1 Plus, Clarity 1 protocol 1, the
+  four reference dashboards, all cameras over WebRTC on both engines. Web engine run 2026-12-03,
+  Vitro run 2026-12-04. Bars are linear within each panel.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web engine vs. Vitro on the S1 Plus</title>
+<style>
+  :root {
+    --bg: #0e0f15;
+    --panel: #11141c;
+    --panel-line: #252a37;
+    --track: #1c212d;
+    --text: #f4f5f7;
+    --dim: #c3c8d2;
+    --muted: #7d8494;
+    --faint: #5c6272;
+    --good: #34d399;
+    --good-line: #3fae8c;
+    --web-a: #8b3f50;
+    --web-b: #ad5466;
+    --lit-a: #38bdf8;
+    --lit-b: #a78bfa;
+    --badge-bg: #0c1f30;
+    --badge-line: #31688c;
+    --badge-text: #8ccdf7;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 700px; overflow: hidden; }
+  body {
+    position: relative;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 620px 300px at 1010px 70px, rgba(45, 212, 191, 0.07), transparent 70%),
+      radial-gradient(circle at 9px 9px, rgba(255, 255, 255, 0.055) 1.1px, transparent 1.6px);
+    background-size: auto, 18px 18px;
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--mono); }
+
+  /* header */
+  .kicker { position: absolute; left: 40px; top: 26px; font: 500 12px/16px var(--mono); letter-spacing: 1.1px; color: var(--muted); }
+  h1 { position: absolute; left: 40px; top: 48px; font: 700 26px/34px var(--sans); letter-spacing: -0.4px; }
+  h1 .v { background: linear-gradient(90deg, #a78bfa, #9a8cf0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .legend { position: absolute; left: 40px; top: 91px; display: flex; gap: 22px; align-items: center; font: 400 12px/16px var(--mono); color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .sw { width: 18px; height: 6px; border-radius: 3px; display: inline-block; }
+  .sw.web { background: linear-gradient(90deg, var(--web-a), var(--web-b)); }
+  .sw.vit { background: linear-gradient(90deg, var(--lit-a), var(--lit-b)); }
+  .legend .goodkey { color: #5fd3aa; }
+  .goodkey i { width: 0; height: 14px; border-left: 1.5px dashed var(--good-line); display: inline-block; }
+
+  .grade {
+    position: absolute; left: 756px; top: 24px; width: 404px; height: 82px;
+    border: 1px solid var(--panel-line); border-radius: 16px; background: rgba(18, 21, 29, 0.92);
+    display: flex; align-items: center; padding: 0 16px 0 16px; gap: 10px; white-space: nowrap;
+  }
+  .grade svg.icon { width: 48px; height: 36px; flex: none; margin-right: -2px; }
+  .grade .dev { display: flex; flex-direction: column; gap: 3px; margin-right: 2px; flex: none; }
+  .grade .dev b { font: 600 14px/18px var(--sans); }
+  .grade .dev small { font: 400 10.5px/14px var(--mono); letter-spacing: 1.6px; color: var(--muted); }
+  .chip { display: grid; place-items: center; border-radius: 10px; font-family: var(--sans); font-weight: 700; flex: none; }
+  .chip.d { width: 46px; height: 46px; border: 1.5px solid #b4561d; background: #231813; color: #f59e42; font-size: 22px; }
+  .chip.a { width: 56px; height: 56px; border: 2px solid #34d399; background: #00332a; color: #6ee7b7; font-size: 24px; box-shadow: 0 0 18px rgba(52, 211, 153, 0.18); }
+  .arrow { color: #6b7280; font-size: 18px; }
+  .premium { border: 1.5px solid #2f8f70; background: #062a22; color: #6ee7b7; border-radius: 999px; padding: 5px 12px; font: 700 10.5px/14px var(--mono); letter-spacing: 1.2px; }
+
+  /* panels */
+  .grid { position: absolute; left: 40px; top: 132px; width: 1120px; display: grid; grid-template-columns: 550px 550px; gap: 16px 20px; }
+  .panel { position: relative; height: 158px; border: 1px solid var(--panel-line); border-radius: 14px; background: var(--panel); padding: 13px 20px 0; }
+  .panel h2 { font: 600 16px/22px var(--sans); letter-spacing: -0.1px; }
+  .panel .sub { margin-top: 1px; font: 400 11.5px/16px var(--mono); color: var(--faint); white-space: nowrap; }
+  .badge {
+    position: absolute; right: 18px; top: 14px; height: 25px; padding: 0 16px; border-radius: 999px;
+    border: 1px solid var(--badge-line); background: var(--badge-bg); color: var(--badge-text);
+    font: 600 12.5px/23px var(--sans); white-space: nowrap;
+  }
+  .rows { position: absolute; left: 20px; right: 20px; top: 72px; height: 60px; }
+  .row { position: absolute; left: 0; right: 0; height: 18px; display: flex; align-items: center; }
+  .row.web { top: 3px; }
+  .row.vit { top: 31px; }
+  .row .label { width: 88px; flex: none; font: 400 12.5px/18px var(--mono); color: var(--dim); }
+  .row.vit .label { font: 600 13.5px/18px var(--sans); color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
+  .row.vit .label svg { width: 17px; height: 13px; }
+  .track { position: relative; width: 258px; height: 12px; border-radius: 6px; background: var(--track); flex: none; }
+  .bar { position: absolute; left: 0; top: 0; height: 12px; border-radius: 6px; }
+  .row.web .bar { background: linear-gradient(90deg, var(--web-a), var(--web-b)); }
+  .row.vit .bar { background: linear-gradient(90deg, var(--lit-a), var(--lit-b)); }
+  .val { margin-left: 22px; white-space: nowrap; font: 400 14px/18px var(--mono); color: var(--dim); }
+  .row.vit .val { font-weight: 700; color: var(--text); }
+  .val small { font: 400 11px/18px var(--mono); color: var(--muted); margin-left: 3px; }
+  .zone { position: absolute; top: -4px; height: 58px; background: rgba(52, 211, 153, 0.05); }
+  .gline { position: absolute; top: -11px; height: 66px; border-left: 1.5px dashed var(--good-line); }
+  .glabel { position: absolute; top: -11px; font: 500 11px/14px var(--mono); color: #5fd3aa; white-space: nowrap; }
+  .foot { position: absolute; left: 20px; bottom: 12px; font: 400 11.5px/16px var(--mono); color: var(--muted); white-space: nowrap; }
+
+  .note { position: absolute; left: 40px; top: 655px; font: 400 11px/17px var(--mono); color: var(--faint); }
+  .note b { font-weight: 400; color: #7d8494; }
+  .site { position: absolute; right: 40px; top: 672px; font: 400 11px/17px var(--mono); color: #8b92a2; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="vitro" viewBox="6 20 108 80"><defs><linearGradient id="vLit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs><defs><linearGradient id="vEdge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0e7490"/><stop offset=".5" stop-color="#4c3d99"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs><path d="M7.92 53.50L8.15 52.12L8.85 50.79L9.98 49.57L11.50 48.50L51.34 25.50L53.20 24.62L55.31 23.97L57.61 23.56L60.00 23.43L62.39 23.56L64.69 23.97L66.80 24.62L68.66 25.50L108.50 48.50L110.02 49.57L111.15 50.79L111.85 52.12L112.08 53.50L112.08 66.50L111.85 67.88L111.15 69.21L110.02 70.43L108.50 71.50L68.66 94.50L66.80 95.38L64.69 96.03L62.39 96.44L60.00 96.57L57.61 96.44L55.31 96.03L53.20 95.38L51.34 94.50L11.50 71.50L9.98 70.43L8.85 69.21L8.15 67.88L7.92 66.50Z" fill="url(#vEdge)"/><path d="M108.50 48.50L110.02 49.57L111.15 50.79L111.85 52.12L112.08 53.50L111.85 54.88L111.15 56.21L110.02 57.43L108.50 58.50L68.66 81.50L66.80 82.38L64.69 83.03L62.39 83.44L60.00 83.57L57.61 83.44L55.31 83.03L53.20 82.38L51.34 81.50L11.50 58.50L9.98 57.43L8.85 56.21L8.15 54.88L7.92 53.50L8.15 52.12L8.85 50.79L9.98 49.57L11.50 48.50L51.34 25.50L53.20 24.62L55.31 23.97L57.61 23.56L60.00 23.43L62.39 23.56L64.69 23.97L66.80 24.62L68.66 25.50Z" fill="url(#vLit)"/><path d="M75.16 38.25L75.84 38.76L76.26 39.36L76.41 40.00L76.26 40.64L75.84 41.24L75.16 41.75L39.65 62.25L38.76 62.64L37.73 62.89L36.62 62.97L35.51 62.89L34.47 62.64L33.59 62.25L21.46 55.25L20.78 54.74L20.35 54.14L20.21 53.50L20.35 52.86L20.78 52.26L21.46 51.75L56.97 31.25L57.86 30.86L58.89 30.61L60.00 30.53L61.11 30.61L62.14 30.86L63.03 31.25Z" fill="#fff" fill-opacity="0.42"/><path d="M98.54 51.75L99.22 52.26L99.65 52.86L99.79 53.50L99.65 54.14L99.22 54.74L98.54 55.25L86.41 62.25L85.53 62.64L84.49 62.89L83.38 62.97L82.27 62.89L81.24 62.64L80.35 62.25L68.23 55.25L67.55 54.74L67.12 54.14L66.97 53.50L67.12 52.86L67.55 52.26L68.23 51.75L80.35 44.75L81.24 44.36L82.27 44.11L83.38 44.03L84.49 44.11L85.53 44.36L86.41 44.75Z" fill="#fff" fill-opacity="0.26"/><path d="M75.16 65.25L75.84 65.76L76.26 66.36L76.41 67.00L76.26 67.64L75.84 68.24L75.16 68.75L63.03 75.75L62.14 76.14L61.11 76.39L60.00 76.47L58.89 76.39L57.86 76.14L56.97 75.75L44.84 68.75L44.16 68.24L43.74 67.64L43.59 67.00L43.74 66.36L44.16 65.76L44.84 65.25L56.97 58.25L57.86 57.86L58.89 57.61L60.00 57.53L61.11 57.61L62.14 57.86L63.03 58.25Z" fill="#fff" fill-opacity="0.26"/></symbol></svg>
+
+<div class="kicker">CLARITY · AQARA S1 PLUS · HEAVY (120 CARDS, 4 CAMERAS) &amp; TYPICAL</div>
+<h1>Same panel, same dashboards: Web engine vs. <span class="v">Vitro</span></h1>
+<div class="legend">
+  <span><i class="sw web"></i>Web engine (GeckoView)</span>
+  <span><i class="sw vit"></i>Vitro (Settings → Labs)</span>
+  <span class="goodkey"><i></i>Clarity's good bar</span>
+</div>
+
+<div class="grade">
+  <svg class="icon"><use href="#vitro"/></svg>
+  <div class="dev"><b>Aqara S1 Plus</b><small>CLARITY GRADE</small></div>
+  <div class="chip d">D</div>
+  <div class="arrow">→</div>
+  <div class="chip a">A+</div>
+  <div class="premium">PREMIUM</div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="note">Measured on the same Aqara S1 Plus (Allwinner A133 1.5 GHz quad-core A53, 2 GB RAM, Android 10) with Clarity's reference dashboards, cameras over WebRTC in both.<br><b>Web engine: GeckoView. Vitro: Labs build.</b></div>
+<div class="site">glassworks.dev/clarity</div>
+
+<script>
+  // One entry per panel. `max` is the right end of the track (linear scale); `good` draws Clarity's
+  // good bar: `dir` "below" shades 0..good (lower is better), "above" shades good..max.
+  const PANELS = [
+    { title: "Heavy dashboard: ready to use", sub: "view requested → drawn and responding · lower is better",
+      badge: "95% less time", web: [42.3, "42.3 s"], vit: [2.3, "2.3 s"],
+      foot: "drawn 1.42 s → 0.28 s · blocked frames after 36.3 s → 0.23 s" },
+    { title: "Heavy dashboard: scrolling", sub: "average fps with 4 live cameras · higher is better",
+      badge: "+1,574% fps", max: 60, good: { at: 50, dir: "above", label: "good ≥ 50" },
+      web: [3.5, "3.5 fps", "p95 550 ms"], vit: [58.6, "58.6 fps", "p95 16.7 ms"],
+      foot: "typical scroll: 23.6 → 59.5 fps" },
+    { title: "Heavy dashboard: tap latency", sub: "tap on a control → visual response · lower is better",
+      badge: "87% less time", good: { at: 200, dir: "below", label: "good ≤ 200 ms" },
+      web: [440, "440 ms"], vit: [56, "56 ms"],
+      foot: "web: Event Timing to next paint · Vitro: first frame after handlers" },
+    { title: "Heavy dashboard: live state change", sub: "state change in HA → shown on screen (p95)",
+      badge: "97% less time", good: { at: 150, dir: "below", label: "good ≤ 150 ms" },
+      web: [1945, "1,945 ms"], vit: [49, "49 ms"],
+      foot: "only the cards showing that entity redraw" },
+    { title: "Heavy dashboard: first camera frame", sub: "view opened → first live camera frame · lower is better",
+      badge: "78% less time", web: [5.8, "5.8 s"], vit: [1.3, "1.3 s"],
+      foot: "both engines play the four cameras over WebRTC" },
+    { title: "Heavy dashboard: idle memory", sub: "app memory at idle (PSS) · lower is better",
+      badge: "72% less memory", web: [956, "956 MB"], vit: [264, "264 MB"],
+      foot: "restart: 15.2 s → 2.6 s" },
+  ];
+  const TRACK = 258;
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const row = (cls, label, [v, text, small], max) => `
+    <div class="row ${cls}"><div class="label">${label}</div>
+      <div class="track"><div class="bar" style="width:${Math.round((v / max) * TRACK)}px"></div></div>
+      <div class="val">${esc(text)}${small ? `<small>${esc(small)}</small>` : ""}</div></div>`;
+  const vitroLabel = `<svg><use href="#vitro"/></svg>Vitro`;
+  document.getElementById("grid").innerHTML = PANELS.map((p) => {
+    const max = p.max ?? Math.max(p.web[0], p.vit[0]) / 0.985;
+    let good = "";
+    if (p.good) {
+      const x = 88 + (p.good.at / max) * TRACK;
+      const [zl, zw] = p.good.dir === "below" ? [88, x - 88] : [x, 88 + TRACK - x];
+      // the label sits right of the line unless the line is near the end of the track
+      const right = x - 88 > TRACK * 0.7;
+      good = `<div class="zone" style="left:${zl}px;width:${zw}px"></div>
+        <div class="gline" style="left:${x}px"></div>
+        <div class="glabel" style="${right ? `right:calc(100% - ${x - 6}px)` : `left:${x + 6}px`}">${esc(p.good.label)}</div>`;
+    }
+    return `<div class="panel"><h2>${esc(p.title)}</h2><div class="sub">${esc(p.sub)}</div>
+      <div class="badge">${esc(p.badge)}</div>
+      <div class="rows">${good}${row("web", "Web engine", p.web, max)}${row("vit", vitroLabel, p.vit, max)}</div>
+      <div class="foot">${esc(p.foot)}</div></div>`;
+  }).join("");
+</script>
+</body>
+</html>
