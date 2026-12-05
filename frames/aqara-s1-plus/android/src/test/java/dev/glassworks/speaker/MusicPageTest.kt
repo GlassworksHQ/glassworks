@@ -33,7 +33,7 @@ class MusicPageTest {
         pane.player.setVolume(40)
         val queued = ArrayList<Runnable>()
         val page = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { queued += it }.settings(pane).single()
-        val volume = page.items.filterIsInstance<SettingsItem.Slider>().single()
+        val volume = page.items.flatMap { (it as? SettingsItem.Group)?.items ?: listOf(it) }.filterIsInstance<SettingsItem.Slider>().single()
         var answered: String? = "not yet"
         volume.save(25f) { answered = it }
         assertEquals("nothing ran on the caller's thread", 40, pane.player.volume)
@@ -55,7 +55,7 @@ class MusicPageTest {
         val pane = SendspinPane(ctx, haBase = { null })
         // The app's own definition, with the runtime's settings worker.
         val definition = dev.glassworks.s1.KioskApp.runtime(dev.glassworks.s1.frame.AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app).single { it.id == "sendspin" }
-        val volume = definition.settings(pane).single().items.filterIsInstance<SettingsItem.Slider>().single()
+        val volume = definition.settings(pane).single().items.flatMap { (it as? SettingsItem.Group)?.items ?: listOf(it) }.filterIsInstance<SettingsItem.Slider>().single()
         val answered = java.util.Collections.synchronizedList(ArrayList<Int>())
         val all = java.util.concurrent.CountDownLatch(50)
         repeat(50) { n -> volume.save(n.toFloat()) { answered += n; all.countDown() } }

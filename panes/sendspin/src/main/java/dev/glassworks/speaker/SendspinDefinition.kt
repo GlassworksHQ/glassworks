@@ -40,36 +40,43 @@ class SendspinDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? SendspinPane ?: return emptyList()
         val player = p.view
-        val sendspin = if (!player.sendspinOn) emptyList() else listOf(
-            SettingsItem.Status(text = { status(player.status, player.serverUrl) }, ok = { connected(player.status.phase) }),
-            SettingsItem.Info({ "Now playing" }, { player.nowPlayingText ?: "Nothing" }),
-            SettingsItem.Slider(MUSIC_VOLUME, { player.volume.toFloat() }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done ->
-                background { player.setVolume(v.toInt()); done(null) }
-            },
-            SettingsItem.Info({ "Audio" }, { audio(player.status) }),
-        )
-        val airplay = if (!player.airplayOn) emptyList() else listOf(
-            SettingsItem.Info({ "AirPlay" }, { airplayText(player.airplay) }),
-        )
-        // The sources are the line under the heading; Home Assistant's own sensors are listed too.
+        val sendspinOn = player.sendspinOn
+        // The Music Assistant player's status is the line under the heading, while it's on; Home Assistant's own
+        // sensors are listed too. Each source is a card with its switch first.
         return listOf(SettingsSection(
             id, "Music", covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH),
             status = { PaneState(PaneState.Kind.RUNNING, sources(player.sendspinOn, player.airplayOn)) },
-            items = listOf(
-                SettingsItem.Switch("Sendspin", "Music Assistant plays to the panel, in sync with its other speakers", { player.sendspinOn }) { on, done ->
-                    player.setSendspin(on); done(null)
-                },
-            ) + sendspin + listOf(
-                SettingsItem.Switch("AirPlay", "iPhones, iPads and Macs play to the panel from their AirPlay menu", { player.airplayOn }) { on, done ->
-                    player.setAirplay(on); done(null)
-                },
-            ) + airplay,
+            items = listOfNotNull(
+                if (!sendspinOn) null else SettingsItem.Status(text = { status(player.status, player.serverUrl) }, ok = { connected(player.status.phase) }),
+                SettingsItem.Group(MUSIC_ASSISTANT, listOf(
+                    SettingsItem.Switch("Sendspin", "Music Assistant plays to the panel, in sync with its other speakers", { player.sendspinOn }) { on, done ->
+                        player.setSendspin(on); done(null)
+                    },
+                ) + if (!sendspinOn) emptyList() else listOf(
+                    SettingsItem.Info({ "Now playing" }, { player.nowPlayingText ?: "Nothing" }),
+                    SettingsItem.Slider(MUSIC_VOLUME, { player.volume.toFloat() }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done ->
+                        background { player.setVolume(v.toInt()); done(null) }
+                    },
+                    SettingsItem.Info({ "Audio" }, { audio(player.status) }),
+                )),
+                SettingsItem.Group(AIRPLAY, listOf(
+                    SettingsItem.Switch("AirPlay", "iPhones, iPads and Macs play to the panel from their AirPlay menu", { player.airplayOn }) { on, done ->
+                        player.setAirplay(on); done(null)
+                    },
+                ) + if (!player.airplayOn) emptyList() else listOf(
+                    SettingsItem.Info({ "Now playing" }, { airplayText(player.airplay) }),
+                )),
+            ),
         ))
     }
 
     companion object {
         /** Music Assistant's volume for this player, under the panel's master volume (the Sound page). */
         const val MUSIC_VOLUME = "Music volume"
+
+        /** The cards on the Music page, one per source. */
+        const val MUSIC_ASSISTANT = "Music Assistant"
+        const val AIRPLAY = "AirPlay"
 
         private fun connected(phase: SendspinPlayer.Phase) = phase == SendspinPlayer.Phase.READY || phase == SendspinPlayer.Phase.PLAYING
 
@@ -94,11 +101,11 @@ class SendspinDefinition(
             else -> "No source on"
         }
 
-        /** AirPlay's line: ready under which name, or what plays. */
+        /** AirPlay's line: what plays, or how to start. */
         fun airplayText(s: AirPlaySpeaker.Status): String = when {
             !s.running -> "Starting"
-            s.sender == null -> "Ready. Pick this panel in the AirPlay menu"
-            else -> AirPlaySpeaker.statusText(s)
+            s.sender == null -> "Nothing. Pick this panel in an AirPlay menu"
+            else -> s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").ifEmpty { null } } ?: "A track from AirPlay"
         }
 
         /** The stream's format. The player offers only 48 kHz stereo, so the server sends that: the codec is the choice. */
