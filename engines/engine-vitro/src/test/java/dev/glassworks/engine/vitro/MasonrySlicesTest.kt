@@ -68,6 +68,7 @@ class MasonrySlicesTest {
         store: EntityStore = EntityStore(),
         islands: Pair<dev.glassworks.engine.vitro.island.VitroIslandServer, (String) -> dev.glassworks.engine.Page?>? = null,
         realScheduler: Boolean = false,
+        haUser: () -> JSONObject = { JSONObject() },
         beforeLoad: (VitroView) -> Unit = {},
     ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
@@ -88,7 +89,7 @@ class MasonrySlicesTest {
                 context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
                 accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
                 fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                islandServer = islands?.first, openIslandPage = islands?.second,
+                islandServer = islands?.first, openIslandPage = islands?.second, haUser = haUser,
             )
         }
         activity.setContentView(vv)
@@ -423,6 +424,38 @@ class MasonrySlicesTest {
         } finally {
             server.stop()
         }
+    }
+
+    // A card whose own build ends the build (a re-entrant render) leaves the cards its chunk made unplaced: never
+    // attached, so never detached. What they listen to from their build (a conditional's condition) ends with them.
+    @Test
+    fun aChunkACardsBuildCutShortLeavesNoListenerBehind() {
+        val store = EntityStore()
+        store.putLocal(dev.glassworks.engine.vitro.data.EntityState("input_boolean.guest", "on", emptyMap()))
+        val conditional = JSONObject().put("type", "markdown").put("content", "guests")
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.guest").put("state", "on")))
+        val heavy = cards("heavy", 60).put(conditional).apply { for (i in 0 until 10) put(JSONObject().put("type", "markdown").put("content", "after $i")) }
+        val config = JSONObject().put("views", JSONArray()
+            .put(JSONObject().put("path", "heavy").put("title", "HEAVY").put("cards", heavy))
+            .put(JSONObject().put("path", "light").put("title", "LIGHT").put("cards", cards("light", 2)))).toString()
+        var page: VitroView? = null
+        var cut = false
+        // The conditional's first check asks for HA's user: there, the build is ended by a switch to another view.
+        val vv = vitroView(config, sliced = true, store = store, beforeLoad = { page = it }, haUser = {
+            val v = page
+            if (!cut && v != null && v.buildInProgress) {
+                cut = true
+                v.navigateToView("light")
+            }
+            JSONObject()
+        })
+        assertTrue("the conditional waits for a chunk", vv.buildInProgress && !cut)
+        assertEquals("not made yet", 0, store.listenerCount("input_boolean.guest"))
+        while (!cut && queued.isNotEmpty()) chunk()
+        assertTrue("the conditional's build ended the build", cut)
+        ShadowLooper.idleMainLooper()
+        assertFalse(vv.buildInProgress)
+        assertEquals("nothing follows the condition of the card never placed", 0, store.listenerCount("input_boolean.guest"))
     }
 
     // A card hidden now takes no room on the first screen (Greptile on #950): conditionals whose conditions don't hold,

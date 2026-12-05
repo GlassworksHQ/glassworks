@@ -39,6 +39,38 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
+ * The update's dialog ([MoreInfoUpdateView]): its state row and notes in the body, Skip and Update in the sheet's
+ * sticky footer.
+ */
+internal object MoreInfoUpdatePresenter : MoreInfoPresenter {
+    override val domains = setOf("update")
+    override val padding = MoreInfoPadding.UPDATE
+
+    /**
+     * `more-info-update`: everything but the backup switch (`BACKUP`, which reads the Supervisor's and the backup
+     * integration's settings), what only the Supervisor's updates have (a backup running holds them back, their
+     * failures link to its logs: `platform: hassio`), and Skip on an update that updates itself, which asks first.
+     */
+    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? = MoreInfoRoute.customUi(state) ?: when {
+        UpdateFeatures.has(state, UpdateFeatures.BACKUP) -> "update's backup option"
+        HaDisplay.registry[entityId]?.platform == "hassio" -> "a Supervisor update"
+        state?.attributes?.get("auto_update") == true -> "an update that installs itself (Skip asks first)"
+        else -> null
+    }
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val view = MoreInfoUpdateView(host.ctx, entityId) { url ->
+            // The release announcement: HA opens it in a new tab; the page goes there, as a `url` action does.
+            host.dismiss()
+            host.ctx.navigate(url)
+        }
+        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        host.setFooter(view.footer)
+        return MoreInfoBinding(view::update)
+    }
+}
+
+/**
  * `more-info-update` (HA 20261125.1) under the dialog's state row (`state-card-content`, as HA's dialog shows it for
  * a domain without its newer design): the update's title, its installed and latest versions, the release
  * announcement link, then its release notes (`update/release_notes`: from HA 2026.12 the entity's messages, each an

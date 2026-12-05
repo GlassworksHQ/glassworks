@@ -156,9 +156,11 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
     // A view still adding its cards adds none once it's dropped.
     if (building?.index == index) cancelBuild(dropPartial = false)
     staleViews -= index
-    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it) }
-    overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it) }
+    // A tree built while the page was out of the window was never attached: what it listens to ends here.
+    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
+    overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
     builtScripts.remove(index)
+    builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
 }
 
@@ -168,11 +170,14 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     staleViews.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     overlayFrames.values.forEach { retireIslands(it, keepIslands) }
+    val dropped = viewCache.values + overlayFrames.values
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
     builtScripts.clear()
+    builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()
+    dropped.forEach(::releaseBuildListeners)
 }
 
 /** The island an earlier build of [card] gave up, for its new build to take, or null. */

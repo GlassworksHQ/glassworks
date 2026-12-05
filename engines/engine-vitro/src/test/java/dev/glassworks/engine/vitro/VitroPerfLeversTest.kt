@@ -21,15 +21,21 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.cardLayerBudgetBytes
+import dev.glassworks.engine.vitro.ui.wrapVisibility
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,10 +61,19 @@ class VitroPerfLeversTest {
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
-    private fun vitroView(store: EntityStore, dashboard: String, holdMs: Long = 0, builds: MutableList<Boolean>? = null): VitroView {
+    private fun vitroView(
+        store: EntityStore,
+        dashboard: String,
+        holdMs: Long = 0,
+        builds: MutableList<Boolean>? = null,
+        metrics: MutableList<VitroMetrics>? = null,
+    ): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = holdMs
-        builds?.let { b -> vv.onMetrics = { m -> b += m.cacheHit } }
+        vv.onMetrics = { m ->
+            builds?.add(m.cacheHit)
+            metrics?.add(m)
+        }
         vv.contextFactory = { theme ->
             VitroCardContext(
                 context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
@@ -534,6 +549,147 @@ class VitroPerfLeversTest {
         assertTrue(row.isAttachedToWindow)
         (row.parent as ViewGroup).removeView(row)
         assertFalse("the detached row no longer spills its card", graph.contentSpills)
+    }
+
+    // ---- The keep-alive cache keeps the views shown last
+
+    @Test
+    fun theViewCacheEvictsTheViewShownLongestAgoNotTheOneBuiltFirst() {
+        val store = EntityStore()
+        fun view(path: String) = """{"title": "$path", "path": "$path", "cards": [{"type": "markdown", "content": "$path"}]}"""
+        val vv = vitroView(store, """{"views": [${listOf("home", "a", "b", "c").joinToString(",", transform = ::view)}]}""")
+        activity.setContentView(vv)
+        idle()
+        assertEquals(3, VitroView.MAX_CACHED_VIEWS)
+        // Home, A, B, back to Home (from the cache), then C: a fourth view, so one goes. A was shown longest ago.
+        for (path in listOf("a", "b", "home", "c")) {
+            assertTrue(vv.navigateToView(path))
+            idle()
+        }
+        assertEquals("home, revisited, stays; A goes", setOf(0, 2, 3), vv.viewCache.keys)
+        val builds = ArrayList<Boolean>()
+        vv.onMetrics = { m -> builds += m.cacheHit }
+        assertTrue(vv.navigateToView("home"))
+        idle()
+        assertEquals("home is shown from the cache", listOf(true), builds)
+    }
+
+    // ---- A view's config is walked once, and a tab shown again from the cache reports what its build worked out
+
+    @Test
+    fun aViewsEntitiesAreWorkedOutOnceAndACachedTabReusesItsReport() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        put(store, "sensor.hall", "15.0")
+        val metrics = ArrayList<VitroMetrics>()
+        // Waiting for states (they're all in): the first build of each view asks which entities it names, and whether
+        // it follows them all, before it builds; the build's report asks again.
+        val vv = vitroView(store, """{"views": [
+            {"title": "One", "path": "one", "cards": [{"type": "entities", "entities": ["sensor.kitchen"]}]},
+            {"title": "Two", "path": "two", "cards": [{"type": "entities", "entities": ["sensor.hall"]}]}]}""",
+            holdMs = 1_000, metrics = metrics)
+        activity.setContentView(vv)
+        idle()
+        for (path in listOf("two", "one", "two", "one")) {
+            assertTrue(vv.navigateToView(path))
+            idle()
+        }
+        assertEquals(listOf(false, false, true, true, true), metrics.map { it.cacheHit })
+        // Counted on each view's own config, so nothing else walking other configs meanwhile counts.
+        assertEquals("one walk for each answer (its entities, whether it follows all) per view", listOf(2, 2), vv.dashboard!!.views.map { it.scans.get() })
+        val (built, shownAgain) = metrics.filter { it.viewIndex == 0 }.let { it.first() to it.last() }
+        assertTrue(shownAgain.cacheHit)
+        assertEquals(1, shownAgain.subscribedEntities)
+        assertEquals(built.nativeCoreCards, shownAgain.nativeCoreCards)
+        assertSame("the cached tab's report is its build's", built.islandCards, shownAgain.islandCards)
+        assertSame(built.islands, shownAgain.islands)
+    }
+
+    // ---- What a view's build listens to ends when the view is dropped, attached or not
+
+    /**
+     * A view built while the page is out of the window follows its conditions, badges, Mushroom rows and cards from
+     * its build (it's never attached, so never detached): dropping it ends those listeners, as a detach would.
+     */
+    @Test
+    fun aViewDroppedWithoutEverBeingAttachedKeepsNoListener() {
+        val store = EntityStore()
+        put(store, "input_boolean.guest", "on")
+        put(store, "sensor.hall", "15.0")
+        put(store, "light.porch", "on")
+        put(store, "light.desk", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "type": "sections",
+            "badges": [{"type": "entity", "entity": "sensor.hall"}],
+            "sections": [{"type": "grid", "cards": [
+              {"type": "tile", "entity": "light.desk", "visibility": [{"condition": "state", "entity": "input_boolean.guest", "state": "on"}]},
+              {"type": "custom:mushroom-light-card", "entity": "light.porch", "collapsible_controls": true}]}]}]}""")
+        idle()
+        assertFalse("built out of the window", vv.isAttachedToWindow)
+        assertTrue("the conditional follows its condition", store.listenerCount("input_boolean.guest") > 0)
+        assertTrue("the badge follows its entity", store.listenerCount("sensor.hall") > 0)
+        assertTrue("the Mushroom slot follows its entity", store.listenerCount("light.porch") > 0)
+
+        // Another dashboard: the view goes without a detach.
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Other", "cards": []}]}""")), null)
+        idle()
+        assertEquals("nothing follows the condition", 0, store.listenerCount("input_boolean.guest"))
+        assertEquals("nor the badge's entity", 0, store.listenerCount("sensor.hall"))
+        assertEquals("nor the Mushroom card's and its slot's", 0, store.listenerCount("light.porch"))
+        assertEquals("nor the tile's own, from its setup", 0, store.listenerCount("light.desk"))
+    }
+
+    /**
+     * HA's names and icons landing ([EntityStore.renotifyAll]) re-send the same state objects: a badge detached then
+     * heard nothing, and draws them once it's attached again.
+     */
+    @Test
+    fun aBadgeDetachedWhenHasNamesLandDrawsThemOnAttach() {
+        val store = EntityStore()
+        put(store, "sensor.hall", "15.0")
+        val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val badge = vv.buildBadge(LovelaceParser.parseCard(JSONObject("""{"type": "entity", "entity": "sensor.hall", "show_name": true}""")), ctx(store))!!
+        val host = FrameLayout(activity).apply { addView(badge) }
+        activity.setContentView(host)
+        idle()
+        assertTrue(texts(badge).toString(), "Kitchen" in texts(badge))
+        host.removeView(badge)
+        try {
+            HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Hallway"}]"""))
+            HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.hall", "di": "d1"}]}"""))
+            store.renotifyAll()
+            idle()
+            host.addView(badge)
+            assertTrue(texts(badge).toString(), "Hallway" in texts(badge))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    /**
+     * A conditional whose condition stopped holding between its build and its first attach takes no room from the
+     * attach on: the catch-up snaps it, with no fade that would hold its room and then move the cards under it.
+     */
+    @Test
+    fun aConditionalHiddenBeforeItsFirstAttachTakesNoRoomAtOnce() {
+        val store = EntityStore()
+        put(store, "sensor.kitchen", "20.0")
+        val vv = vitroView(store, """{"views": [{"title": "One", "cards": []}]}""")
+        activity.setContentView(vv)
+        idle()
+        val conditional = vv.wrapVisibility(
+            LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "x", "visibility": [{"condition": "state", "entity": "sensor.kitchen", "state": "20.0"}]}""")),
+            TextView(activity).apply { text = "shown" }, ctx(store),
+        )
+        assertEquals(View.VISIBLE, conditional.visibility)
+        put(store, "sensor.kitchen", "21.0")
+        activity.setContentView(FrameLayout(activity).apply { addView(conditional) })
+        assertEquals("gone at the attach, not after a fade", View.GONE, conditional.visibility)
+        // Once on screen, a change fades as before.
+        put(store, "sensor.kitchen", "20.0")
+        idle()
+        assertEquals(View.VISIBLE, conditional.visibility)
     }
 
     @Test

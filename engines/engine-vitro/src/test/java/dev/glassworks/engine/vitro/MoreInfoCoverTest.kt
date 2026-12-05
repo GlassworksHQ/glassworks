@@ -59,7 +59,6 @@ class MoreInfoCoverTest {
             },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haUser = { JSONObject().put("is_admin", admin) },
-            moreInfoInFrontend = { id, _, reason -> frontend += "$id $reason"; true },
         )
 
     private fun cover(state: String, features: Int, vararg attrs: Pair<String, Any?>) =
@@ -68,6 +67,8 @@ class MoreInfoCoverTest {
     private fun sheet(s: EntityState, context: VitroCardContext = ctx()): MoreInfoSheet {
         store.putLocal(s)
         val sheet = MoreInfoSheet(context) {}
+        // HA's dialog in its frontend: VitroView sets this on a panel.
+        sheet.inFrontend = { id, view, reason -> frontend += "$id $view $reason" }
         activity.setContentView(sheet)
         sheet.show(ID)
         shadowOf(android.os.Looper.getMainLooper()).idle()

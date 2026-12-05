@@ -184,6 +184,15 @@ internal class ActionGestures private constructor(private val view: View) : View
         main.removeCallbacks(holdTimer)
     }
 
+    /** Nothing this handler timed runs any more: the press in progress ends, and Bubble's tap waiting for a second one goes. */
+    private fun stop() {
+        cancel()
+        touching = false
+        held = false
+        bubbleTap?.let(main::removeCallbacks)
+        bubbleTap = null
+    }
+
     /** A hold or double tap runs unless the card has put its actions away (HA's warning in its place, a lock). */
     private fun fire(action: () -> Unit) {
         if ((view as? CardSurface)?.actionsBlocked == true) return
@@ -293,17 +302,27 @@ internal class ActionGestures private constructor(private val view: View) : View
             of(view).observers[name] = listener
         }
 
-        /** Takes [view]'s handler away, its touch listener with it (a card that turned into HA's error card). */
+        /**
+         * Takes [view]'s handler away, its touch listener with it (a card that turned into HA's error card). Nothing
+         * [view] or a view inside it was timing runs after: a press held down (its long-press haptic), a Bubble tap
+         * or a tap in the shared window waiting for a second one (a row's, whose click would still run its action).
+         */
         fun clear(view: View) {
+            stopWithin(view)
             if (find(view) != null) {
                 view.setTag(R.id.vitro_action_gestures, null)
                 view.setOnTouchListener(null)
             }
+        }
+
+        private fun stopWithin(view: View) {
+            find(view)?.stop()
             if (pendingView === view) {
                 pendingTap?.let(main::removeCallbacks)
                 pendingTap = null
                 pendingView = null
             }
+            if (view is android.view.ViewGroup) for (i in 0 until view.childCount) stopWithin(view.getChildAt(i))
         }
     }
 }

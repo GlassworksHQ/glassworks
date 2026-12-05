@@ -42,6 +42,32 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /**
+ * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
+ * the older one before it, the sheet's own ([MoreInfoSheet.Presenters.COVER], in its control padding). Neither goes
+ * to HA's frontend, but for what every dialog leaves there (a custom more-info element, a group's member list).
+ */
+internal object MoreInfoCoverPresenter : MoreInfoPresenter {
+    override val domains = setOf("cover")
+    override val padding = MoreInfoPadding.CONTENT
+
+    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+        MoreInfoRoute.entityGap("cover", state)
+
+    override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+        val ctx = host.ctx
+        if (!MoreInfoCoverView.redesigned(ctx)) {
+            // The sheet set HA's `.content` (this presenter's padding); the older dialog keeps its control layout's.
+            val compact = host.compact
+            host.body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+            return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
+        }
+        val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
+        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return MoreInfoBinding(view::update)
+    }
+}
+
+/**
  * `more-info-cover` from HA 2026.12 (frontend 20261125.1): the state header (the state and the position or tilt, what
  * a drag will set, what was asked for), `ha-state-control-cover`'s drawing of the cover ([CoverControlView]), the
  * position/tilt toggle for a cover that has both, `ha-more-info-cover-buttons` (Open, Stop and Close as the cover
