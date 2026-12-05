@@ -159,22 +159,31 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
 /**
  * HA's dialog shadow under a centred dialog's surface (`box-shadow: var(--wa-shadow-l)`, `--ha-box-shadow-l`): `0 6px
  * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), each a shadow layer on
- * the surface inset by its spread. It follows [panel] as it moves, scales and fades. Android 9 and later (a
- * hardware canvas draws a shape's shadow layer from then on); a software canvas always.
+ * the surface inset by its spread. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing
+ * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
+ * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
  */
 internal class DialogShadow(private val dark: Boolean, private val dp: Float, private val radiusPx: Float, private val surface: Int) {
     private class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val outside = Path()
     private val layers = if (dark) listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
     else listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
 
     fun draw(canvas: Canvas, panel: View) {
-        if (panel.width <= 0 || (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows)) return
+        if (panel.width <= 0 || panel.alpha <= 0f) return
+        if (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
         canvas.save()
         canvas.translate(panel.left + panel.translationX, panel.top + panel.translationY)
         canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
+        // Everything but the dialog's own rounded rect: the shadow shows around it, never under it.
+        outside.reset()
+        rect.set(0f, 0f, panel.width.toFloat(), panel.height.toFloat())
+        outside.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
+        outside.fillType = Path.FillType.INVERSE_WINDING
+        canvas.clipPath(outside)
         for (l in layers) {
             // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
             val sigma = l.blur / 2f * dp
