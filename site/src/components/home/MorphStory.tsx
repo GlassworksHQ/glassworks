@@ -1385,7 +1385,7 @@ export function MorphStory({
           )}
           <h1 className={s.h1}>Your home, on the wall</h1>
           <p className={s.lede}>
-            Your own Home Assistant dashboard, full screen. Local voice, synced music, and native ESPHome control—open source and local only.
+            Boots straight into your Home Assistant dashboard—full screen, with local Assist voice, synced music, AirPlay, and native ESPHome control. Open source and local only.
           </p>
           <div className={s.ctas}>
             <a href={KILN} className={s.install}>
@@ -1406,7 +1406,7 @@ export function MorphStory({
           <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
           <h2 className={s.h2}>A screen that listens locally</h2>
           <p className={s.lede}>
-            Wake word detection runs right on the panel and sends your request straight to Home Assistant Assist. No cloud service listening in.
+            On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the loop.
           </p>
           <div className={s.ctas}>
             <Link href="/panes/assist" className={s.quietLink}>
@@ -1442,7 +1442,7 @@ export function MorphStory({
           <span className={s.eyebrow}>PRESENCE DETECTION</span>
           <h2 className={s.h2}>A mirror that gets out of your way</h2>
           <p className={s.lede}>
-            Glassworks tells Home Assistant when someone walks up, without false triggers from light switches. Your dashboard can tuck to the side and leave you a real mirror.
+            Glassworks tells Home Assistant when someone walks up, without false triggers from light switches, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
           </p>
           <div className={s.ctas}>
             <Link href="/frames/lululemon-mirror" className={s.quietLink}>
@@ -1460,7 +1460,7 @@ export function MorphStory({
           <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
           <h2 className={s.h2}>A native Home Assistant device</h2>
           <p className={s.lede}>
-            Timers, updates, and sensors like dock state appear right in Home Assistant over ESPHome. Synced audio streams from Music Assistant over Sendspin. No custom integrations, no HACS, no cloud.
+            Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio from Music Assistant over Sendspin or play via AirPlay, with an optional Now playing card. No HACS, no cloud.
           </p>
           <div className={s.ctas}>
             <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
@@ -1589,7 +1589,7 @@ export function MorphStory({
             )}
             <h1 className={s.h1}>Your home, on the wall</h1>
             <p className={s.lede}>
-              Your own Home Assistant dashboard, full screen. Local voice, synced music, and native ESPHome control—open source and local only.
+              Boots straight into your Home Assistant dashboard—full screen, with local Assist voice, synced music, AirPlay, and native ESPHome control. Open source and local only.
             </p>
             <div className={s.ctas}>
               <a href={KILN} className={s.install}>
@@ -1616,7 +1616,7 @@ export function MorphStory({
             <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
             <h2 className={s.h2}>A screen that listens locally</h2>
             <p className={s.lede}>
-              Wake word detection runs right on the panel and sends your request straight to Home Assistant Assist. No cloud service listening in.
+              On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the loop.
             </p>
             <div className={s.ctas}>
               <Link href="/panes/assist" className={s.quietLink}>
@@ -1664,7 +1664,7 @@ export function MorphStory({
             <span className={s.eyebrow}>PRESENCE DETECTION</span>
             <h2 className={s.h2}>A mirror that gets out of your way</h2>
             <p className={s.lede}>
-              Glassworks tells Home Assistant when someone walks up, without false triggers from light switches. Your dashboard can tuck to the side and leave you a real mirror.
+              Glassworks tells Home Assistant when someone walks up, without false triggers from light switches, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
             </p>
             <div className={s.ctas}>
               <Link href="/frames/lululemon-mirror" className={s.quietLink}>
@@ -1688,7 +1688,7 @@ export function MorphStory({
             <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
             <h2 className={s.h2}>A native Home Assistant device</h2>
             <p className={s.lede}>
-              Timers, updates, and sensors like dock state appear right in Home Assistant over ESPHome. Synced audio streams from Music Assistant over Sendspin. No custom integrations, no HACS, no cloud.
+              Timers, updates, battery, and dock sensors appear natively over ESPHome. Stream synced multi-room audio from Music Assistant over Sendspin or play via AirPlay, with an optional Now playing card. No HACS, no cloud.
             </p>
             <div className={s.ctas}>
               <Link href="/frames/google-pixel-tablet" className={s.quietLink}>

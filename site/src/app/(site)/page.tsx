@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MorphStory } from "@/components/home/MorphStory";
-import { ListCard, manage as m } from "@/components/Manage";
+import { ListCard, Tile, Tiles, manage as m } from "@/components/Manage";
 import { FrameGrid } from "@/components/FrameGrid";
 import { PaneRows } from "@/components/PaneRows";
 import { KilnGlyph } from "@/components/Glyphs";
@@ -88,7 +88,7 @@ export default async function Home() {
               Real wall hardware—and the tablet in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Turn wall switches, full-length mirrors, and everyday Android tablets into dedicated, local Home Assistant panels.
+              Turn wall switches, full-length mirrors, and Android 6+ tablets (no root required) into dedicated Home Assistant panels. Glassworks runs as a full-screen kiosk launcher with its own browser engine, even where stock WebView is too old.
             </p>
           </div>
           <FrameGrid
@@ -192,7 +192,7 @@ export default async function Home() {
               Updates, sensors, and settings right where they belong
             </h2>
             <p className={s.sectionLede}>
-              Glassworks speaks the native ESPHome API directly to Home Assistant. There&rsquo;s nothing to install in HACS, no custom integration to maintain, and no cloud account in the middle. Even updates appear right under <em>Settings → Updates</em>.
+              Home Assistant discovers each panel automatically over the encrypted native ESPHome API—no HACS, no custom integration, and no cloud. Automate brightness, volume, dashboards, spoken TTS announcements, and sensors like presence and battery. Even updates appear under <em>Settings → Updates</em>.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
@@ -270,14 +270,31 @@ export default async function Home() {
         {/* 5. Everything Your Panel Can Do */}
         <section className={s.band} aria-labelledby="panes-heading">
           <div className={s.sectionIntro}>
-            <span className={s.eyebrow}>PANES &amp; BLUEPRINTS</span>
+            <span className={s.eyebrow}>CORE, PANES &amp; BLUEPRINTS</span>
             <h2 id="panes-heading" className={s.sectionH2}>
               Everything your panel can do
             </h2>
             <p className={s.sectionLede}>
-              Features ship as modular panes matched to your hardware. Optional panes like the Bluetooth proxy stay off until you turn them on, so unused features never waste memory. Ready-to-import blueprints cover common automations.
+              Every panel includes kiosk mode, display controls, and remote browser management. Hardware features ship as modular panes—optional ones like the active Bluetooth proxy (for sensors, beacons, locks, and buttons) stay off until you turn them on. Ready-to-import blueprints cover common automations.
             </p>
           </div>
+          <Tiles className={m.trio}>
+            <Tile
+              href="/docs/getting-started"
+              value="Kiosk & home launcher"
+              sub="Boots straight into your dashboard as the Android home launcher, hides system bars (and optionally the HA header), pauses hidden dashboards, and keeps settings behind a 5-tap corner."
+            />
+            <Tile
+              href="/docs/manage"
+              value="Browser Manage & multi-panel"
+              sub="Change settings, read 7-day logs, and export redacted diagnostics from any browser via Home Assistant sign-in. View all panels in one tab and copy settings between them—no central server."
+            />
+            <Tile
+              href="/docs/esphome"
+              value="Bundled engine & display"
+              sub="Bundles its own GeckoView browser engine—no broken stock WebView and no root on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
+            />
+          </Tiles>
           <ListCard
             id="panes"
             title="Built-in panes"
