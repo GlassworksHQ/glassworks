@@ -154,7 +154,7 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 /** Drops built view [index] and its pinned cards. */
 internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
     // A view still adding its cards adds none once it's dropped.
-    if (building?.index == index) cancelBuild(dropPartial = false)
+    if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
     staleViews -= index
     // A tree built while the page was out of the window was never attached: what it listens to ends here.
     viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
@@ -166,7 +166,7 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
-    cancelBuild(dropPartial = false)
+    scheduler.cancelBuild(dropPartial = false)
     staleViews.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     overlayFrames.values.forEach { retireIslands(it, keepIslands) }

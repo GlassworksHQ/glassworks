@@ -782,7 +782,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val deadline = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
         // Web fonts too: the view draws again in a font once it has arrived, as HA's page swaps it in. And graph
         // data, which statistics charts build and down-sample off the main thread. And a masonry view's cards, which
-        // a slow build adds a slice per frame (VitroView.SlicedBuild): the shot is of the finished view.
+        // a slow build adds a slice per frame (SlicedBuild): the shot is of the finished view.
         while (VitroCardContext.pendingImageLoads.get() > imagesAtStart || WebFonts.pending.get() > 0 || GraphWork.pending.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
         ) {

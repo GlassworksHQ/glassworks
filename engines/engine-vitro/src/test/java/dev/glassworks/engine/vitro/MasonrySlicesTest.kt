@@ -34,8 +34,8 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * A masonry view builds its first screen in one pass, so its first frame shows that screen whole, then adds the cards
- * below it in chunks that don't wait for frames ([VitroView.postSlice]); the finished view is the one a build in one go
- * makes. Chunks are counted on a clock the test moves ([VitroView.sliceClock]): 5 ms per look.
+ * below it in chunks that don't wait for frames ([BuildScheduler.postSlice]); the finished view is the one a build in one go
+ * makes. Chunks are counted on a clock the test moves ([BuildScheduler.sliceClock]): 5 ms per look.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp-mdpi")
@@ -54,7 +54,7 @@ class MasonrySlicesTest {
         },
     ).toString()
 
-    /** The chunks waiting for the main thread ([VitroView.postSlice]), oldest first. */
+    /** The chunks waiting for the main thread ([BuildScheduler.postSlice]), oldest first. */
     private val queued = ArrayDeque<Runnable>()
 
     /** For each chunk posted, whether it waits for the next frame. */
@@ -76,8 +76,8 @@ class MasonrySlicesTest {
         layers?.let { vv.layerPool.cardLayers = it }
         if (sliced) {
             var t = 0L
-            vv.sliceClock = { t += 5; t }
-            if (!realScheduler) vv.postSlice = { task, afterFrame ->
+            vv.scheduler.sliceClock = { t += 5; t }
+            if (!realScheduler) vv.scheduler.postSlice = { task, afterFrame ->
                 firstAfterFrame += afterFrame
                 queued += task
                 val cancel = { queued.remove(task); Unit }
@@ -209,7 +209,7 @@ class MasonrySlicesTest {
         val vv = vitroView(dashboard("heavy" to 80), sliced = true, metrics = metrics, beforeLoad = { it.onFirstScreenDrawn = { i -> drawn += i } })
         assertTrue(vv.buildInProgress)
         assertEquals("not before its frames have been drawn", emptyList<Int>(), drawn)
-        // The first chunk runs once the first screen has been drawn twice ([VitroView.postSlice]).
+        // The first chunk runs once the first screen has been drawn twice ([BuildScheduler.postSlice]).
         chunk()
         assertEquals(listOf(0), drawn)
         assertTrue("the build goes on", vv.buildInProgress)
@@ -258,7 +258,7 @@ class MasonrySlicesTest {
         drain(vv)
         vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1440, 720)
-        assertTrue("the second view was built in chunks", vv.chunksRun > chunks)
+        assertTrue("the second view was built in chunks", vv.scheduler.chunksRun > chunks)
         assertEquals("not one look at the clock once let go", before, looks)
         assertEquals(chunks, split.chunks)
     }
@@ -499,19 +499,19 @@ class MasonrySlicesTest {
         layOut(vv)
         chunk()
         val sizes = ArrayList<Int>()
-        vv.onChunk = { sizes += it.size }
+        vv.scheduler.onChunk = { sizes += it.size }
         var now = 0L
-        val clock = vv.sliceClock
-        vv.sliceClock = { clock().also { now = it } }
+        val clock = vv.scheduler.sliceClock
+        vv.scheduler.sliceClock = { clock().also { now = it } }
         fun after(frameMs: Long) {
-            vv.sliceClock()
-            vv.frameWorkStartedAt = now - frameMs
+            vv.scheduler.sliceClock()
+            vv.scheduler.frameWorkStartedAt = now - frameMs
             chunk()
         }
         after(2)
         after(30)
         after(60)
-        vv.frameWorkStartedAt = -1L
+        vv.scheduler.frameWorkStartedAt = -1L
         chunk()
         assertEquals(4, sizes.size)
         val (short, long, veryLong, unknown) = sizes
@@ -585,8 +585,8 @@ class MasonrySlicesTest {
         var chunks = 0
         var withoutFrame = 0
         val vv = vitroView(dashboard("heavy" to 80), sliced = true, realScheduler = true) { v ->
-            val real = v.postSlice
-            v.postSlice = { task, afterFrames ->
+            val real = v.scheduler.postSlice
+            v.scheduler.postSlice = { task, afterFrames ->
                 real(Runnable {
                     chunks++
                     if (!framed) withoutFrame++
@@ -596,7 +596,7 @@ class MasonrySlicesTest {
                 }, afterFrames)
             }
         }
-        assertFalse("a chunk is an ordinary message", vv.chunkMessage(Runnable {}).isAsynchronous)
+        assertFalse("a chunk is an ordinary message", vv.scheduler.chunkMessage(Runnable {}).isAsynchronous)
         assertTrue(vv.buildInProgress)
         var guard = 0
         while (vv.buildInProgress && guard++ < 500) ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -617,7 +617,7 @@ class MasonrySlicesTest {
         val config = JSONObject().put("views", JSONArray().put(JSONObject().put("path", "heavy").put("cards", heavy))).toString()
         val vv = vitroView(config, sliced = true)
         var checked = 0
-        vv.onChunk = { made ->
+        vv.scheduler.onChunk = { made ->
             val heavyAt = made.indices.filter { made[it] is dev.glassworks.engine.vitro.cards.EntitiesCardView }
             // A big entities card is the first card of its chunk, and the only big one in it.
             assertTrue("chunk ${made.map { it.javaClass.simpleName }}", heavyAt.isEmpty() || heavyAt == listOf(0))

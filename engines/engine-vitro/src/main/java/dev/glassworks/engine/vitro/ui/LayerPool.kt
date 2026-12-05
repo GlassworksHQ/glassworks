@@ -27,7 +27,7 @@ internal class LayerPool(context: Context) {
 
     /**
      * The card layers of the view being built ([cacheCardAsLayer]); null outside a build.
-     * Set by VitroViewRouting.kt and VitroSliceScheduler.kt, read by VitroCardBuilder.kt.
+     * Set by VitroViewRouting.kt and BuildScheduler.kt, read by VitroCardBuilder.kt.
      */
     var buildingLayers: CardLayerBudget? = null
 

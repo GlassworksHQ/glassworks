@@ -98,8 +98,8 @@ class HeavyViewGuardrailsTest {
         }
         if (chunked) {
             var t = 0L
-            vv.sliceClock = { t += 5; t }
-            vv.postSlice = { task, _ -> queued += task; { queued.remove(task); Unit } }
+            vv.scheduler.sliceClock = { t += 5; t }
+            vv.scheduler.postSlice = { task, _ -> queued += task; { queued.remove(task); Unit } }
         }
         activity.setContentView(vv)
         // A window's first traversal can measure its views twice before it lays them out (ViewRootImpl.performTraversals:

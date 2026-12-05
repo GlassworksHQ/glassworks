@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
-import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -39,37 +38,10 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_CACHED_VIEWS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.SLICE_BUDGET_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
-import dev.glassworks.engine.vitro.ui.VitroView.ResourceHold
-import dev.glassworks.engine.vitro.ui.VitroView.Wait
 import kotlin.math.hypot
 import org.json.JSONArray
 import org.json.JSONObject
-
-/**
- * True when view [index]'s first build waits for the resources' answer: none yet for this server, and the view
- * isn't built. Past [holdFirstBuildForResourcesMs] it builds without them.
- */
-internal fun VitroView.holdForResources(index: Int, cfg: DashboardConfig): Boolean {
-    if (resourcesKnown || holdFirstBuildForResourcesMs <= 0 || viewCache[index] != null) return false
-    resourceHold?.let { h ->
-        if (h.index == index && h.config === cfg) return true
-        mainHandler.removeCallbacks(h.timeout)
-    }
-    lateinit var hold: ResourceHold
-    hold = ResourceHold(index, cfg, Runnable {
-        if (resourceHold !== hold) return@Runnable
-        resourceHold = null
-        // No answer in time (a Home Assistant that never sends one): built as if it had none, from now on.
-        resourcesKnown = true
-        Log.w(TAG, "No Lovelace resources after $holdFirstBuildForResourcesMs ms: building without them")
-        if (dashboard === cfg) renderView(index, forceRebuild = false, pushHistory = false)
-    })
-    resourceHold = hold
-    mainHandler.postDelayed(hold.timeout, holdFirstBuildForResourcesMs)
-    return true
-}
 
 internal fun VitroView.redrawForFonts() {
     // Only the view on screen redraws (and so asks for fonts), and only for its own dashboard's fonts: a redraw
@@ -183,105 +155,18 @@ internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
 }
 
-/**
- * True when the first build of view [index] waits: one of its entities isn't known yet (no state, and HA hasn't
- * said it doesn't exist). Views share entities (a dashboard's header cards), so one known entity says little: a
- * view built with most of its states missing renders, and lays out, every card again as they land. It's built
- * once every entity is known (HA's first event for the subscription that asked for them), or after
- * [holdFirstBuildForStatesMs].
- */
-internal fun VitroView.holdForStates(index: Int, viewCfg: ViewConfig): Boolean {
-    if (holdFirstBuildForStatesMs <= 0 || index in waited) return false
-    holding?.let { if (it.index == index) return true }
-    holding?.cancel?.invoke()
-    holding = null
-    val refs = CardRouter.referencedEntities(viewCfg)
-    // A view that picks its entities at run time (auto-entities) names none of them: it waits for HA's answer for
-    // every entity, as HA's frontend draws a view once hass has every state. Built before, it matches nothing.
-    val all = CardRouter.followsAllEntities(viewCfg)
-    fun known() = refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll)
-    if ((refs.isEmpty() && !all) || known()) return false
-    val config = dashboard
-    lateinit var timeout: Runnable
-    lateinit var mine: Wait
-    fun release() {
-        if (holding !== mine) return
-        holding = null
-        mine.cancel()
-        waited += index
-        if (dashboard === config && currentViewIndex == index && viewCache[index] == null) {
-            renderView(index, forceRebuild = false, pushHistory = false)
-        }
-    }
-    timeout = Runnable { release() }
-    // One check queued at a time: a snapshot tells hundreds of entities at once, on the socket's thread.
-    val checkQueued = java.util.concurrent.atomic.AtomicBoolean(false)
-    val check = Runnable {
-        checkQueued.set(false)
-        if (known()) release()
-    }
-    fun queueCheck() {
-        if (checkQueued.compareAndSet(false, true)) mainHandler.post(check)
-    }
-    // Each unknown entity's listener hears its state land, and HA's answer that it doesn't exist (markSnapshot).
-    val unsubs = refs.filter { store[it] == null }.map { id -> store.subscribe(id) { queueCheck() } } +
-        listOfNotNull(if (all) store.subscribeSnapshot { queueCheck() } else null)
-    mine = Wait(index) {
-        unsubs.forEach { it() }
-        mainHandler.removeCallbacks(timeout)
-        mainHandler.removeCallbacks(check)
-    }
-    holding = mine
-    mainHandler.postDelayed(timeout, holdFirstBuildForStatesMs)
-    // States that landed between the check above and the listeners (the store is written on another thread).
-    queueCheck()
-    return true
-}
-
-/**
- * HA re-renders when hass updates; a Mushroom card's class and grid rows follow its entity's features, which a
- * view's first build can come before (its states hadn't landed, or the wait ran out). When any of [ids] lands, the
- * view [index] is built again, once: now if it's on screen, else its cached tree is dropped for the next visit.
- */
-internal fun VitroView.rebuildWhenStatesLand(index: Int, ids: Set<String>) {
-    stateRebuilds.remove(index)?.invoke()
-    if (ids.isEmpty()) return
-    val config = dashboard
-    var unsub: (() -> Unit)? = null
-    fun rebuild() {
-        val mine = unsub ?: return
-        if (stateRebuilds[index] !== mine) return
-        stateRebuilds.remove(index)
-        mine()
-        if (dashboard !== config) return
-        if (currentViewIndex == index) {
-            renderView(index, forceRebuild = true, pushHistory = false)
-        } else {
-            dropView(index, keepIslands = false)
-        }
-    }
-    unsub = store.subscribeAny { changed ->
-        if (changed.none { it in ids }) return@subscribeAny
-        mainHandler.post { rebuild() }
-    }
-    stateRebuilds[index] = unsub
-    // A state that landed while the view was being built (the store is written on the reader thread) reached
-    // no listener: it counts as landing now.
-    if (ids.any { store[it] != null }) mainHandler.post { rebuild() }
-}
-
 internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true) {
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
     val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
     // A view still adding its cards stops unless it's the one shown again as it is: no card is added to a view
     // that's left. Another view's half-built tree goes; a rebuild of the same view takes its islands back below.
-    building?.let { b ->
-        if (b.index != index || forceRebuild || index in staleViews) cancelBuild(dropPartial = b.index != index)
+    scheduler.building?.let { b ->
+        if (b.index != index || forceRebuild || index in staleViews) scheduler.cancelBuild(dropPartial = b.index != index)
     }
     // Whether the view goes to HA's frontend, and which of its cards go to islands, is decided once the resources
     // are known: the decision made then is the one that stands. The connecting screen stays meanwhile.
-    if (holdForResources(index, cfg)) {
+    if (scheduler.holdForResources(index, cfg)) {
         // The view the page waits on is the current one: a rebuild meanwhile (the user's light or dark choice, a
         // theme, the header) renders it, not the index before, which would take the wait over (Greptile on #952).
         // Whether it goes to HA's frontend is still decided once the resources are known.
@@ -296,7 +181,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // build follows, so no island a rebuild gave up waits for one.
     onWebView?.let { show ->
         fallbackReason(viewCfg)?.let { reason ->
-            cancelBuild(dropPartial = true)
+            scheduler.cancelBuild(dropPartial = true)
             closePooledIslands()
             webViewIndex = index
             show(viewCfg, reason)
@@ -323,7 +208,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val cached = if (!forceRebuild && index !in staleViews) viewCache[index] else null
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
-    if (cached == null && viewCache[index] == null && holdForStates(index, viewCfg)) {
+    if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
@@ -333,7 +218,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     }
     var steps: List<CardStep> = emptyList()
     var stepLayers: CardLayerBudget? = null
-    val clockAtStart = sliceClock()
+    val clockAtStart = scheduler.sliceClock()
     val viewRoot = if (cached != null) {
         // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.
         viewCache.remove(index)
@@ -348,14 +233,14 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         WebFonts.configure(cardCtx.haBase, cardCtx.resources, context.cacheDir)
         fontsFor = cardCtx.haBase to cardCtx.resources
         val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
-        pendingPinned = pinned
+        scheduler.pendingPinned = pinned
         val deferred = ArrayList<CardStep>()
-        pendingSteps = deferred
+        scheduler.pendingSteps = deferred
         guessedStates.clear()
         // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
         dropView(index, keepIslands = true)
         staleViews -= index
-        buildingIndex = index
+        scheduler.buildingIndex = index
         val layers = CardLayerBudget(layerPool.budgetBytes())
         layerPool.buildingLayers = layers
         clarity?.buildStarted(index)
@@ -367,9 +252,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         } finally {
             android.os.Trace.endSection()
             if (split != null) split.firstPassNs += split.now() - passFrom
-            pendingPinned = null
-            pendingSteps = null
-            buildingIndex = -1
+            scheduler.pendingPinned = null
+            scheduler.pendingSteps = null
+            scheduler.buildingIndex = -1
             layerPool.buildingLayers = null
         }
         layers.roots += built
@@ -403,7 +288,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         child.visibility = if (child === activeOverlay) VISIBLE else GONE
     }
     // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
-    if (cached != null && building?.index == index) {
+    if (cached != null && scheduler.building?.index == index) {
         updateIslandsShown()
         updateCardsHidden()
         return
@@ -416,19 +301,17 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // now, the rest once that screen is drawn.
     updateIslandsShown()
     updateCardsHidden()
-    val b = SlicedBuild(this, index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(layerPool.budgetBytes()))
-    building = b
-    runSlice(b, start = clockAtStart, budgetMs = SLICE_BUDGET_MS)
+    scheduler.startSliced(index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(layerPool.budgetBytes()), firstSliceFrom = clockAtStart)
 }
 
 /**
  * The view [index] is built (or shown from the cache, [cached]): the islands no card took back close, only its
  * islands run, and its metrics are reported, which is when the page counts it ready. A first build also listens
- * for the states it guessed at ([rebuildWhenStatesLand]). [slices]: how many slices a masonry build took
+ * for the states it guessed at ([BuildScheduler.rebuildWhenStatesLand]). [slices]: how many slices a masonry build took
  * ([SlicedBuild]), and the longest of them.
  */
 internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, cached: Boolean, slices: Int = 1, longestSliceMs: Long = -1) {
-    if (!cached) rebuildWhenStatesLand(index, guessedStates.toSet())
+    if (!cached) scheduler.rebuildWhenStatesLand(index, guessedStates.toSet())
     // Islands the build didn't take back (their card is gone or changed) close; only this view's islands run.
     closePooledIslands()
     updateIslandsShown()
