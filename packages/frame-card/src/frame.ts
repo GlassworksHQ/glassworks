@@ -206,7 +206,7 @@ export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
 /**
  * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
  * `maturity`: `labs` for one behind Settings → Labs; left out, stable. `published: false` keeps its Clarity grade off
- * glassworks.dev until a release ships the engine to the frame's panels (Vitro: #799, 1.1); left out, it is shown.
+ * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
  */
 export interface FrameEngine {
   id: EngineId;
