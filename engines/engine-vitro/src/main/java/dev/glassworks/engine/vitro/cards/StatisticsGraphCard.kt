@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.view.Gravity
 import android.view.View
@@ -223,7 +224,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             minYAxis = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() },
             maxYAxis = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() },
             fitYData = config.raw.optBoolean("fit_y_data", false),
-            since202612 = HaRelease.is202612(ctx.haConfig()),
+            since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
         )
         preparedWidth = Float.NaN
         prepare()

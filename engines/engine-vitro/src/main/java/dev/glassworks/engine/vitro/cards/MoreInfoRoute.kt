@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONArray
@@ -27,7 +28,7 @@ internal object MoreInfoRoute {
         val domain = entityId.substringBefore('.')
         // HA 2026.12 redrew the cover dialog (ha-state-control-cover: the cover's own shape, drag to move it, a
         // position and tilt mode); the sheet draws the one before it.
-        if (domain == "cover" && HaRelease.atLeast(haVersion, 2026, 12)) return "cover's dialog (HA 2026.12's design)"
+        if (domain == "cover" && HaRelease.has(HaChange.COVER_MORE_INFO, haVersion)) return "cover's dialog (HA 2026.12's design)"
         if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
         // more-info-content lists a group entity's members under its control (`attributes.entity_id`).
         if (domain in NATIVE_CONTROLS && memberCount(s) > 0) return "a group's member list in $domain's dialog"

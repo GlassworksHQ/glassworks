@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.content.Context
@@ -195,7 +196,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             }
             // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
             // leaves it out, so HA's frontend draws a gauge that sets it).
-            else -> listOf(GaugeLevel(if (HaRelease.is202612(ctx.haConfig())) minVal else 0.0,
+            else -> listOf(GaugeLevel(if (HaRelease.has(HaChange.GAUGE_LEVEL_FROM_MIN, ctx.haConfig())) minVal else 0.0,
                 raw.optString("color", "").ifEmpty { null }?.let(::cssColor) ?: info, null))
         }.sortedBy { it.level }
         // ha-gauge: a first level that doesn't start at min gets one in `--info-color` before it.
