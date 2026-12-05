@@ -13,16 +13,8 @@
  "expect": {
   "cover.living_room_shade": "open"
  },
- "masks": [
-  {
-   "x": -108,
-   "y": 6,
-   "w": 108,
-   "h": 56,
-   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
-  }
- ],
  "fixture": {
+  "admin": false,
   "states": {
    "cover.living_room_shade": {
     "state": "open",

@@ -37,10 +37,10 @@
    "text": "Garage",
    "x": 60,
    "y": 18,
-   "w": 46,
+   "w": 47,
    "h": 16,
    "size": 14,
-   "weight": 400,
+   "weight": 500,
    "color": "rgb(155, 155, 155)",
    "transform": "none"
   },
@@ -184,6 +184,9 @@
    },
    "entity": {}
   }
+ },
+ "user": {
+  "is_admin": false
  },
  "ws": [
   {

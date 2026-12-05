@@ -60,10 +60,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "20 seconds ago",
-   "x": 417.8,
+   "text": "10 minutes ago",
+   "x": 418.8,
    "y": 142.19,
-   "w": 114.41,
+   "w": 112.41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -80,8 +80,8 @@
     "supported_features": 15,
     "friendly_name": "Lounge Curtain"
    },
-   "lc": 1794499660,
-   "lu": 1794499660
+   "lc": 1794499080,
+   "lu": 1794499080
   }
  },
  "templates": {},
@@ -133,6 +133,9 @@
    },
    "entity": {}
   }
+ },
+ "user": {
+  "is_admin": false
  },
  "ws": [
   {

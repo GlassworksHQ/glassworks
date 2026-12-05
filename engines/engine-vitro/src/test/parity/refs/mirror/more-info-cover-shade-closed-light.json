@@ -36,10 +36,10 @@
    "text": "Office",
    "x": 60,
    "y": 18,
-   "w": 36,
+   "w": 37,
    "h": 16,
    "size": 14,
-   "weight": 400,
+   "weight": 500,
    "color": "rgb(94, 94, 94)",
    "transform": "none"
   },
@@ -301,6 +301,9 @@
    },
    "entity": {}
   }
+ },
+ "user": {
+  "is_admin": false
  },
  "ws": [
   {

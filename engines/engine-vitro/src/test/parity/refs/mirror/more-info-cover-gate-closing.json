@@ -36,10 +36,10 @@
    "text": "Driveway",
    "x": 60,
    "y": 18,
-   "w": 57,
+   "w": 58,
    "h": 16,
    "size": 14,
-   "weight": 400,
+   "weight": 500,
    "color": "rgb(155, 155, 155)",
    "transform": "none"
   },
@@ -72,10 +72,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "15 seconds ago",
-   "x": 297.8,
+   "text": "10 minutes ago",
+   "x": 298.8,
    "y": 142.19,
-   "w": 114.41,
+   "w": 112.41,
    "h": 19,
    "size": 16,
    "weight": 500,
@@ -209,8 +209,8 @@
     "supported_features": 15,
     "friendly_name": "Driveway Gate"
    },
-   "lc": 1794499665,
-   "lu": 1794499665
+   "lc": 1794499080,
+   "lu": 1794499080
   }
  },
  "templates": {},
@@ -275,6 +275,9 @@
    },
    "entity": {}
   }
+ },
+ "user": {
+  "is_admin": false
  },
  "ws": [
   {

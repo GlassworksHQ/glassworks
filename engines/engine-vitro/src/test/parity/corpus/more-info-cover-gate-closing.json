@@ -13,20 +13,12 @@
  "expect": {
   "cover.driveway_gate": "closing"
  },
- "masks": [
-  {
-   "x": -108,
-   "y": 6,
-   "w": 108,
-   "h": 56,
-   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
-  }
- ],
  "fixture": {
+  "admin": false,
   "states": {
    "cover.driveway_gate": {
     "state": "closing",
-    "last_changed": -15,
+    "last_changed": -600,
     "attributes": {
      "device_class": "gate",
      "current_position": 70,

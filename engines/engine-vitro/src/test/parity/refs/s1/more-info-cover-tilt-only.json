@@ -37,10 +37,10 @@
    "text": "Patio",
    "x": 56,
    "y": 18,
-   "w": 33,
+   "w": 34,
    "h": 16,
    "size": 14,
-   "weight": 400,
+   "weight": 500,
    "color": "rgb(155, 155, 155)",
    "transform": "none"
   },
@@ -150,6 +150,9 @@
    },
    "entity": {}
   }
+ },
+ "user": {
+  "is_admin": false
  },
  "ws": [
   {
