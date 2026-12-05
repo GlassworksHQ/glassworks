@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Assets, REFRACT, releaseFileUrl, toHex } from '@glassworks/kiln-core';
 import { INSTALLERS } from '@glassworks/frames/catalog';
+import { KILN } from '@glassworks/frames/kiln';
 import { frameAssets, pinKey } from '../src/wizard/assets';
 import { frame as s1 } from './s1-frame';
 
@@ -73,6 +74,15 @@ describe('the app from its release', () => {
       const downloads = Object.values((i as unknown as { flows: Record<string, { steps: { downloads?: string[] }[] }> }).flows)
         .flatMap((f) => f.steps.flatMap((s) => s.downloads ?? []));
       expect(downloads, id).toContain(apk.asset);
+    }
+  });
+
+  it('every wizard frame passes its installer.json `apk` through to KilnFrame', async () => {
+    for (const [id, load] of Object.entries(KILN)) {
+      const entry = await load();
+      if (entry.kind !== 'wizard') continue;
+      const declared = (INSTALLERS[id] as { apk?: { line: string; asset: string } } | undefined)?.apk;
+      expect(entry.frame.apk, id).toEqual(declared ? { line: declared.line, asset: declared.asset } : undefined);
     }
   });
 
