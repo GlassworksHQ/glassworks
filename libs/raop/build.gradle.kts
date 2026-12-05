@@ -16,4 +16,5 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation(project(":synced-audio")) // the README's example plays through it (ReadmeExamples)
 }

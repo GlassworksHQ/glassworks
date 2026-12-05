@@ -62,15 +62,25 @@ public class RaopReceiver(
     public interface Listener {
         /** A sender started playing; [sender] is its address. */
         public fun onSessionStarted(sender: String) {}
+        /** The sender stopped (TEARDOWN), went away, or another sender took over. */
         public fun onSessionEnded() {}
         /** AirPlay volume in dB: -30 (quietest) to 0, or -144 for mute. [gainOf] turns it into a gain. */
         public fun onVolume(db: Float) {}
+        /** The track the sender is playing now. */
         public fun onMetadata(metadata: Metadata) {}
         /** The cover image (JPEG or PNG bytes), or null when the track has none. */
         public fun onArtwork(image: ByteArray?, mimeType: String?) {}
+        /** Where the track is, and how long it is, in milliseconds. */
         public fun onProgress(positionMs: Long, durationMs: Long) {}
     }
 
+    /**
+     * The track the sender is playing, from its DMAP metadata. Each field is null when the sender didn't send it.
+     *
+     * @property title The track's title.
+     * @property artist The track's artist.
+     * @property album The track's album.
+     */
     public data class Metadata(public val title: String?, public val artist: String?, public val album: String?)
 
     /** The `_raop._tcp` instance name senders expect: the hardware id in hex, `@`, then the name. */
@@ -439,6 +449,7 @@ public class RaopReceiver(
         }
     }
 
+    /** Helpers for what the receiver reports. */
     public companion object {
         private const val SEEN = 1024
         private const val MAX_RESEND = 256
