@@ -66,6 +66,7 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `recovery` | Optional. The recovery drawing data's file, next to this one |
 | `render` | The screen's render, a `.webp` next to this one: Home Assistant's real frontend drawing the shared showcase dashboard at the frame's screen size ([below](#the-render)) |
 | `abis` | The ABIs the device's userspace runs, preferred first, as Android names them (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`). The app's release builds one APK for every ABI some frame lists (below) |
+| `engines` | The engines its app carries, each `{ id, default?, maturity?, published? }`: `web` and `vitro`, exactly one the `default` ([below](#engines)) |
 | `display` | `{ width, height }`: the screen in pixels, upright, as people see it (the Mirror: 1080x1920). On a panel that stands turned, the boot animation plays in the panel's own framebuffer instead: say so with `boot.rotate`, not here. With `name`, it is all the [boot generator](../branding/boot/README.md) needs |
 | `dock` | Optional. `true` when the device sits on a dock (the Pixel Tablet's charging speaker dock): the app gives Home Assistant its *Docked* sensor from the start ([docs/esphome.md](../docs/esphome.md#docked)). The app's `GenericAndroid.KNOWN` follows it, and `GenericAndroidKnownTest` checks that it does. Leave it out otherwise |
 | `camera` | Optional. `maxPixels`: the most pixels the camera and its stream may run at, for a device whose memory can't hold more next to the page (the Mirror: 921600, 1280 × 720); leave it out for the camera pane's own limit, 1080p. `sensorDegrees` (0, 90, 180 or 270): how the camera's sensor really sits, for a device whose camera reports it wrong, so stills come out upright (the Mirror's says 0 and sits at 180); leave it out to go by Android's. The app's `DeviceFrame` follows both, and `DeviceFrameTest` checks that it does |
@@ -153,7 +154,7 @@ it as ours. **A frame that uses someone else's image, exploit, tool or research 
 | `licence` | Optional. The licence as the project states it. Leave it out when it states none; don't guess one |
 | `uses` | One plain sentence: what Glassworks uses from it, and where (a step, a research note) |
 | `quote` | Optional. `{ text, href }`: their own words for the work, copied exactly, and the page they're from |
-| `card` | Optional. `true` names it on the frame's card ("Built on Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
+| `card` | Optional. `true` names it on the frame's card ("Built on Lemon Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
 
 Where it shows:
 
@@ -161,7 +162,7 @@ Where it shows:
 |---|---|
 | glassworks.dev, the frame's page | **Built on community work**, under the header: every credit, with its links, licence, use and quote |
 | The frame's card (site and Kiln's picker) | The `card` credit, as one line under the summary |
-| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
+| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Lemon Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
 | `frames/<id>/README.md` | A **Credits** section near the top, in words, with what the project itself credits in turn |
 
 **Checked.** `creditProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) fails a
@@ -174,7 +175,7 @@ GitLab or Codeberg (a release to download, say) without a credit that a recipe u
 Credits are not licence notices. Code we ship is listed in
 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md); a credit is for the work a frame stands on,
 shipped by us or not. The Mirror's image is credited even though it isn't our code: Kiln fetches it
-from Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
+from Lemon Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
 storing it.
 
 Each frame's credits are in its `frame.json`. The site shows them on the frame's page, and Kiln at the step that uses them.
@@ -187,6 +188,28 @@ way), so today: `armeabi-v7a` and `arm64-v8a`. `ApkAbiListsTest` checks that the
 (`ApkAbi`) knows exactly that list.
 
 Each frame gives its own list, with where the list came from, in its `frame.json`.
+
+### `engines`
+
+The engines the frame's app draws a dashboard with (maintainer, 2026-12-04: Clarity
+per engine). Every app carries both today, so every frame lists both:
+
+```json
+"engines": [
+  { "id": "web", "default": true },
+  { "id": "vitro", "maturity": "labs", "published": false }
+]
+```
+
+| Field | What |
+|---|---|
+| `id` | `web` (Home Assistant's own frontend in GeckoView) or `vitro` (the native renderer, [docs/vitro.md](../docs/vitro.md)) |
+| `default` | `true` on the one the app runs out of the box. Its Clarity grade is the frame's grade, so it is stable and published |
+| `maturity` | `labs` for an engine behind *Settings → Labs*; left out, stable |
+| `published` | `false` keeps the engine's Clarity grade off glassworks.dev, for an engine no release has shipped to the frame's panels yet (Vitro, until #799 ships it in 1.1). Left out, the site may show it |
+
+Clarity grades each engine on its own and publishes it in `clarity/<engine>/` ([docs/perf.md](../docs/perf.md#published-results)),
+only for an engine listed here. `engineProblems()` checks the list, and Kiln's `frame-designs.test.ts` runs it on every frame.
 
 ### `release`
 

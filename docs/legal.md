@@ -43,9 +43,9 @@ lists them.
 
 The project doesn't distribute lululemon's software. On the Mirror, Kiln installs Glassworks in one of
 two ways. The Glassworks image is built in your browser from the community
-[Glass Panes](https://github.com/git-nimrod/glass-panes) image, which Kiln downloads from Glass Panes' own
+[Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) image, which Kiln downloads from Lemon Glass Panes' own
 GitHub release through Refract, our pass-through proxy at `refract.glassworks.dev`. Refract streams the
-files and stores nothing, and Kiln checks each file's SHA-256 before it uses it. Glass Panes' own code is
+files and stores nothing, and Kiln checks each file's SHA-256 before it uses it. Lemon Glass Panes' own code is
 MIT; the Android and kernel sources in the image keep their own licences, and its vendor binaries belong
 to their owners ([why Kiln downloads it this way](../frames/lululemon-mirror/research/community-image-terms.md)).
 The install on the stock software keeps lululemon's system on the Mirror and changes only

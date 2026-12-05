@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
+import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
@@ -40,6 +42,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * generic commands, history and templates. The client runs its real reader thread; tests wait on the wire.
  */
 class HaDashboardClientTest {
+    /** The data layer's lock order, checked as the client runs ([LockOrderChecks]). */
+    @get:Rule val lockOrder = LockOrderChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 
@@ -1891,7 +1896,10 @@ class HaDashboardClientTest {
         server.pushEvent(sub, JSONObject().put("event_type", "floor_registry_updated").put("data", JSONObject()))
         // The registry feed is HaBootstrapMetadata's, behind the client.
         val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        awaitCondition("the event is in") { metadata.javaClass.getDeclaredField("registryBursts").apply { isAccessible = true }.let { f -> synchronized(f.get(metadata)!!) { (f.get(metadata) as Map<*, *>).isNotEmpty() } } }
+        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        awaitCondition("the event is in") {
+            (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked { (field("registryBursts") as Map<*, *>).isNotEmpty() }
+        }
         release()
         Thread.sleep(HaDashboardClient.REGISTRY_DEBOUNCE_MS + 300)
         assertEquals(floorsAsked, server.commands("config/floor_registry/list").size)

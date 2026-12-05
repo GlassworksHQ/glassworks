@@ -83,7 +83,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
   {
     "id": "sendspin",
     "name": "Sendspin",
-    "does": "Synced Music Assistant player.",
+    "does": "Synced Music Assistant player, and an AirPlay speaker.",
     "requires": [
       "speaker"
     ],

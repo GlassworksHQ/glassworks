@@ -721,7 +721,7 @@ export interface PatchStockServicesJarOptions {
   /**
    * Also let an app holding `USB_ALLOW_PERMISSION` answer "Allow USB debugging?" (`UsbService.allowUsbDebugging`
    * checks it in place of MANAGE_USB), so Glassworks, installed over adb, can let in the computers its Manage page
-   * lists, as the privileged app does on the Glass Panes image. Every other UsbService call keeps MANAGE_USB.
+   * lists, as the privileged app does on the Lemon Glass Panes image. Every other UsbService call keeps MANAGE_USB.
    * Default `true`; the Node surgical-ADB tool passes `false`.
    */
   appApprovesUsbDebugging?: boolean;
@@ -736,12 +736,12 @@ export interface PatchStockServicesJarOptions {
   forbiddenFingerprint?: string;
 }
 
-/** Validates an adb_keys line and returns its Android-6 MD5 fingerprint, refusing the Glass Panes key. */
+/** Validates an adb_keys line and returns its Android-6 MD5 fingerprint, refusing the Lemon Glass Panes key. */
 function stockKeyFingerprint(adbKey: string, forbiddenFingerprint = GLASS_PANES_KEY_FINGERPRINT): string {
   const lines = adbKeyLines(adbKey, [forbiddenFingerprint]); // throws on a published/forbidden key or a malformed line
   const fp = adbFingerprint(lines[0]!);
   if (fp === forbiddenFingerprint) {
-    throw new Error('refusing to patch services.jar with the published Glass Panes project key');
+    throw new Error('refusing to patch services.jar with the published Lemon Glass Panes project key');
   }
   return fp;
 }

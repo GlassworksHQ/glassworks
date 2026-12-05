@@ -1,4 +1,4 @@
-// Glass Panes' real files (the pinned release, mirror-android-3) through Kiln's userdata code (#579 follow-up). Skipped
+// Glass Panes' real files (the pinned release, lemonglass-panes-2ao-v1.0.1226) through Kiln's userdata code (#579 follow-up). Skipped
 // unless GP_DIR names a folder with system.img and userdata.sparse downloaded from the release
 // (the files can't be in the repo: hard rule 3). Reads those two, checks them against the pins first,
 // and writes only GP_DIR/with-wifi.sparse, GP_DIR/system-key.sparse and its scratch GP_DIR/system-key.scratch

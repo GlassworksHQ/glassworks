@@ -58,10 +58,14 @@ internal const val REGISTRY_DEBOUNCE_MAX_MS = 2_000L
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, registryBursts: leaves
+ * accessLock, sendLock, backoffLock, timerLock, burstLock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
+ *
+ * The ranks of their [OrderedLock]s say the same: the client's six [OrderedLock.CLIENT] (none inside another, `accessLock`
+ * a leaf), `queueLock` [OrderedLock.QUEUE] (a leaf), and the rest [OrderedLock.LEAF] leaves, [EntityStore]'s, [HaDisplay]'s
+ * and [HaLocale]'s included. The client's tests check it as they run ([LockOrder]).
  *
  * What [HaWsTransport]'s KDoc promises still holds: a registry refetch checks the generation and sends while it holds
  * [registryLock], and [connectionEnded] takes it after the bump, so no refetch can leave [displayPending] raised for
@@ -75,7 +79,7 @@ internal class HaBootstrapMetadata(
     /** The client's: true once it is closed. */
     private val closed: AtomicBoolean,
     /** The client's close fence ([HaDashboardClient]'s `storeWriteLock`). */
-    private val storeWriteLock: Any,
+    private val storeWriteLock: OrderedLock,
     /**
      * How many display reads are still out on this connection: counted and settled here alone. The client holds it,
      * where its lock test reads it.
@@ -148,7 +152,7 @@ internal class HaBootstrapMetadata(
     @Volatile private var hasDelivered = false
 
     /** Guards [heldForAccess]; never held while a held answer runs. */
-    private val accessLock = Any()
+    private val accessLock = OrderedLock(OrderedLock.CLIENT, "accessLock", leaf = true)
 
     /** Answers that wait for HA to say who the user is and which panels they have ([afterAccessKnown]). */
     private val heldForAccess = ArrayList<() -> Unit>()
@@ -161,7 +165,7 @@ internal class HaBootstrapMetadata(
      * built knowing whether the user is an administrator (HA's error cards show them more).
      */
     private fun afterAccessKnown(block: () -> Unit) {
-        synchronized(accessLock) {
+        accessLock.locked {
             if (!accessKnown()) {
                 heldForAccess += block
                 return
@@ -172,7 +176,7 @@ internal class HaBootstrapMetadata(
 
     /** Runs what [afterAccessKnown] held, once both answers are in. */
     private fun releaseHeldForAccess() {
-        val ready = synchronized(accessLock) {
+        val ready = accessLock.locked {
             if (!accessKnown()) return
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
@@ -198,7 +202,7 @@ internal class HaBootstrapMetadata(
      * Until the answer, configs wait ([afterAccessKnown]); then the dashboard already handed on is checked again.
      */
     private fun fetchPanels() {
-        val generation = synchronized(accessLock) {
+        val generation = accessLock.locked {
             panelsAnswered = false
             panelsGeneration.incrementAndGet()
         }
@@ -207,7 +211,7 @@ internal class HaBootstrapMetadata(
             if (isTransportError(res)) return@request
             val result = res.optJSONObject("result")
             val got = if (res.optBoolean("success", false) && result != null) result.keys().asSequence().toSet() else null
-            synchronized(accessLock) {
+            accessLock.locked {
                 if (generation != panelsGeneration.get()) return@request
                 panels = got
                 panelsAnswered = true
@@ -225,7 +229,7 @@ internal class HaBootstrapMetadata(
     private fun recheckDelivered() = afterAccessKnown {
         // Read, check and clear as one, under [pathLock] like every write of the claim: a [claimDashboard] on the main
         // thread can't land between them and have its claim cleared. The listener is called after, outside the lock.
-        val refused = synchronized(pathLock) {
+        val refused = pathLock.locked {
             if (closed.get() || !dashboardActive || !hasDelivered) return@afterAccessKnown
             val path = deliveredDashboard
             if (path != requestedDashboardPath || mayOpen(path)) return@afterAccessKnown
@@ -268,7 +272,7 @@ internal class HaBootstrapMetadata(
      * path A can't land after a navigation to B and make A the requested one again. Taken before the transport's
      * queue lock, never inside it (no result callback runs under it).
      */
-    private val pathLock = Any()
+    private val pathLock = OrderedLock(OrderedLock.CLIENT, "pathLock")
 
     /**
      * The page shows [urlPath] again without asking: an answer still on its way for another path is dropped. The
@@ -276,7 +280,7 @@ internal class HaBootstrapMetadata(
      * may have changed while the fallback showed, and a check waits for panels being asked for again.
      */
     fun claimDashboard(urlPath: String?) {
-        synchronized(pathLock) {
+        pathLock.locked {
             requestedDashboardPath = urlPath
             dashboardActive = true
             deliveredDashboard = urlPath
@@ -294,18 +298,18 @@ internal class HaBootstrapMetadata(
     @Volatile private var missedRefetch = false
 
     /** The page put the config it got on screen: nothing skipped is owed any more. */
-    fun dashboardShown() = synchronized(pathLock) {
+    fun dashboardShown() = pathLock.locked {
         missedRefetch = false
     }
 
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
-    fun releaseDashboard() = synchronized(pathLock) {
+    fun releaseDashboard() = pathLock.locked {
         dashboardActive = false
         hasDelivered = false
     }
 
     /** Fetches the requested dashboard again (reconnect, `lovelace_updated`), unless the page has left the dashboards. */
-    private fun refetchDashboard() = synchronized(pathLock) {
+    private fun refetchDashboard() = pathLock.locked {
         if (dashboardActive) fetchDashboard(requestedDashboardPath) else missedRefetch = true
     }
 
@@ -313,7 +317,7 @@ internal class HaBootstrapMetadata(
     private var dashboardFetch = 0
 
     /** Loads a different Lovelace dashboard config over the live socket. */
-    fun fetchDashboard(urlPath: String?) = synchronized(pathLock) {
+    fun fetchDashboard(urlPath: String?) = pathLock.locked {
         requestedDashboardPath = urlPath
         dashboardActive = true
         requestDashboard(urlPath, ++dashboardFetch, attempt = 0)
@@ -333,10 +337,10 @@ internal class HaBootstrapMetadata(
             val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
             if (!res.optBoolean("success", false) && code != CONFIG_NOT_FOUND && attempt < configRetryMs.size) {
                 val due = transport.schedule(configRetryMs[attempt]) {
-                    synchronized(pathLock) {
+                    pathLock.locked {
                         // Only while it is still the fetch the page waits for: a newer one (a reconnect, another
                         // dashboard, lovelace_updated) or a page gone to the fallback ends the retries.
-                        if (closed.get() || !dashboardActive || dashboardFetch != fetch || urlPath != requestedDashboardPath) return@synchronized
+                        if (closed.get() || !dashboardActive || dashboardFetch != fetch || urlPath != requestedDashboardPath) return@locked
                         requestDashboard(urlPath, fetch, attempt + 1)
                     }
                 }
@@ -348,7 +352,7 @@ internal class HaBootstrapMetadata(
                 // Whether the answer is still the page's, whether the user may open it, and the claim it makes are one
                 // decision under [pathLock]: a [claimDashboard] or [fetchDashboard] for another path on the main thread
                 // can't land between them and have its claim overwritten by this stale answer. Listeners run after.
-                val allowed = synchronized(pathLock) {
+                val allowed = pathLock.locked {
                     // An answer for a dashboard the page has since moved away from must not replace the current one.
                     if (closed.get() || !dashboardActive || urlPath != requestedDashboardPath) return@afterAccessKnown
                     // A retry's answer is its fetch's alone: a newer fetch of the same dashboard, started while this
@@ -378,7 +382,7 @@ internal class HaBootstrapMetadata(
      * inside it; the transport never takes it. The end of a connection takes it on its own, after the generation is
      * bumped ([connectionEnded], and the client's `generationEnded`).
      */
-    val registryLock = Any()
+    val registryLock = OrderedLock(OrderedLock.CLIENT, "registryLock")
     private val registryWatchers = ArrayList<(JSONObject) -> Unit>()
 
     /** The connection ([HaWsTransport.generation]) the feed runs on, -1 when it doesn't run. */
@@ -403,14 +407,14 @@ internal class HaBootstrapMetadata(
      * change; the returned handle stops it.
      */
     fun watchRegistries(onChange: (JSONObject) -> Unit): () -> Unit {
-        val now = synchronized(registryLock) {
+        val now = registryLock.locked {
             registryWatchers += onChange
             startRegistries()
             registriesNow
         }
         now?.let(onChange)
         return {
-            synchronized(registryLock) {
+            registryLock.locked {
                 if (registryWatchers.remove(onChange) && registryWatchers.isEmpty()) stopRegistries()
             }
         }
@@ -455,7 +459,7 @@ internal class HaBootstrapMetadata(
      */
     private fun followFloorsIfNeeded(gen: Int) {
         if (HaDisplay.areas.values.none { it.floorId != null }) return
-        synchronized(registryLock) {
+        registryLock.locked {
             if (gen != transport.generation || floorsFollowedGen == gen) return
             floorsFollowedGen = gen
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
@@ -500,7 +504,7 @@ internal class HaBootstrapMetadata(
                 settleDisplay()
             }
             if (epoch < 0) return@request
-            val (set, watchers) = synchronized(registryLock) {
+            val (set, watchers) = registryLock.locked {
                 if (gen != transport.generation || registryGen != gen || registryEpoch != epoch) return@request
                 // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
                 // last answer.
@@ -519,7 +523,7 @@ internal class HaBootstrapMetadata(
 
     /**
      * A burst of one registry's update events on one connection ([refetchRegistry]): [events] counts them, so only the
-     * timer of the last one reads the registry. Guarded by [registryBursts].
+     * timer of the last one reads the registry. Guarded by [burstLock].
      */
     private class RegistryBurst {
         var events = 0
@@ -527,9 +531,12 @@ internal class HaBootstrapMetadata(
 
     /**
      * The bursts waiting to be read, by registry and the connection they're for: one still waiting for a connection that
-     * dropped doesn't swallow the next connection's. The map is its own lock, a leaf.
+     * dropped doesn't swallow the next connection's. Guarded by [burstLock].
      */
     private val registryBursts = HashMap<Pair<HassRegistries.Kind, Int>, RegistryBurst>()
+
+    /** Guards [registryBursts]: a leaf, taken alone or inside [registryLock], with nothing taken or called inside it. */
+    private val burstLock = OrderedLock(OrderedLock.LEAF, "burstLock", leaf = true)
 
     /**
      * A registry changed: read it again once its burst of events is over (an integration reload sends dozens), a
@@ -539,7 +546,7 @@ internal class HaBootstrapMetadata(
      */
     private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
         val due = kind to gen
-        val (burst, event) = synchronized(registryBursts) {
+        val (burst, event) = burstLock.locked {
             val b = registryBursts.getOrPut(due) { RegistryBurst() }
             b to ++b.events
         }
@@ -547,12 +554,12 @@ internal class HaBootstrapMetadata(
             // The burst's first event also sets its cap.
             (event > 1 || transport.schedule(REGISTRY_DEBOUNCE_MAX_MS) { settleRegistry(due, burst) { true } })
         // Not scheduled: the client is closed, and nothing will read it.
-        if (!scheduled) synchronized(registryBursts) { if (registryBursts[due] === burst) dropBurst(due) }
+        if (!scheduled) burstLock.locked { if (registryBursts[due] === burst) dropBurst(due) }
     }
 
     /** [burst] is over when [over] says so and it's still the one waiting: its registry is read once, for it. */
     private fun settleRegistry(due: Pair<HassRegistries.Kind, Int>, burst: RegistryBurst, over: (RegistryBurst) -> Boolean) {
-        synchronized(registryBursts) {
+        burstLock.locked {
             if (registryBursts[due] !== burst || !over(burst)) return
             dropBurst(due)
         }
@@ -560,7 +567,7 @@ internal class HaBootstrapMetadata(
         // For the connection still up: native cards' registries always, the islands' feed only while it still runs
         // (the last watcher may have gone meanwhile). Checked and sent under one lock, which stopRegistries() takes
         // too: a stop can't slip in between.
-        synchronized(registryLock) {
+        registryLock.locked {
             if (gen != transport.generation) return
             val epoch = if (registryGen == gen) registryEpoch else -1
             val display = kind in DISPLAY_REGISTRIES || (kind == HassRegistries.Kind.FLOORS && floorsFollowedGen == gen)
@@ -568,7 +575,7 @@ internal class HaBootstrapMetadata(
         }
     }
 
-    /** Under [registryBursts]. */
+    /** Under [burstLock]. */
     private fun dropBurst(due: Pair<HassRegistries.Kind, Int>) {
         registryBursts.remove(due)
     }
@@ -582,7 +589,7 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayPending] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        synchronized(registryLock) {
+        registryLock.locked {
             displayRequested.clear()
             displayPending.set(0)
             displayChanged.set(false)
@@ -600,7 +607,7 @@ internal class HaBootstrapMetadata(
      * Writes display data ([HaDisplay] is shared by every client) only while this client is open, under the lock
      * close() takes: a client retired mid-callback can't put its server's names into the next one's.
      */
-    private fun applyDisplay(write: () -> Unit) = synchronized(storeWriteLock) {
+    private fun applyDisplay(write: () -> Unit) = storeWriteLock.locked {
         if (closed.get()) return
         write()
         displayChanged.set(true)
@@ -667,7 +674,7 @@ internal class HaBootstrapMetadata(
     private fun applyLocale(update: () -> Any?) {
         // Under the lock close() takes: an update that passed the check finishes before close() returns, so a
         // retired client can't write its user's locale over the next client's.
-        val languageChanged = synchronized(storeWriteLock) {
+        val languageChanged = storeWriteLock.locked {
             if (closed.get()) return
             val before = HaLocale.current
             val zone = HaLocale.timeZone().id
@@ -682,7 +689,7 @@ internal class HaBootstrapMetadata(
 
     /** The words of a language the user just picked: HA's backend translations again, and its frontend strings. */
     private fun languageChanged() {
-        synchronized(storeWriteLock) {
+        storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
             displayRequested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
@@ -710,7 +717,7 @@ internal class HaBootstrapMetadata(
 
     /** The dashboard the client's start asks for first. */
     fun startWith(dashboardUrlPath: String?) {
-        synchronized(pathLock) { requestedDashboardPath = dashboardUrlPath }
+        pathLock.locked { requestedDashboardPath = dashboardUrlPath }
     }
 
     /** Before the client's first connection: the browser's language and formats, and HA's strings as cached. */
@@ -731,13 +738,13 @@ internal class HaBootstrapMetadata(
     fun onAuthenticatedBeforeEntities() {
         // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
         // one's answers. What a dropped connection held goes too: this one asks for it again, and decides afresh.
-        synchronized(accessLock) {
+        accessLock.locked {
             heldForAccess.clear()
             userKnown = false
             panels = null
             panelsAnswered = false
         }
-        synchronized(pathLock) { hasDelivered = false }
+        pathLock.locked { hasDelivered = false }
         displayRequested.clear()
         displayPending.set(0)
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -870,7 +877,7 @@ internal class HaBootstrapMetadata(
         // ... and each of the three read again when it changes.
         watchDisplayRegistries()
         // 8. The registries web islands read, when one does (they ask on first read): again on every connection.
-        synchronized(registryLock) { startRegistries() }
+        registryLock.locked { startRegistries() }
     }
 
     /** Reads `selectedTheme` (a theme name, or `{theme, dark}`) out of the `core` user data and tells the listener. */

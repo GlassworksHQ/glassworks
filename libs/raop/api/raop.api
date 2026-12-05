@@ -1,0 +1,55 @@
+public final class dev/glassworks/raop/RaopReceiver {
+	public static final field Companion Ldev/glassworks/raop/RaopReceiver$Companion;
+	public fun <init> (Ljava/lang/String;[BLdev/glassworks/raop/RaopReceiver$Output;Ldev/glassworks/raop/RaopReceiver$Listener;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;[BLdev/glassworks/raop/RaopReceiver$Output;Ldev/glassworks/raop/RaopReceiver$Listener;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getServiceName ()Ljava/lang/String;
+	public final fun getTxtRecord ()Ljava/util/Map;
+	public final fun start (ILjava/net/InetAddress;)I
+	public static synthetic fun start$default (Ldev/glassworks/raop/RaopReceiver;ILjava/net/InetAddress;ILjava/lang/Object;)I
+	public final fun stop ()V
+}
+
+public final class dev/glassworks/raop/RaopReceiver$Companion {
+	public final fun gainOf (F)F
+}
+
+public abstract interface class dev/glassworks/raop/RaopReceiver$Listener {
+	public abstract fun onArtwork ([BLjava/lang/String;)V
+	public abstract fun onMetadata (Ldev/glassworks/raop/RaopReceiver$Metadata;)V
+	public abstract fun onProgress (JJ)V
+	public abstract fun onSessionEnded ()V
+	public abstract fun onSessionStarted (Ljava/lang/String;)V
+	public abstract fun onVolume (F)V
+}
+
+public final class dev/glassworks/raop/RaopReceiver$Listener$DefaultImpls {
+	public static fun onArtwork (Ldev/glassworks/raop/RaopReceiver$Listener;[BLjava/lang/String;)V
+	public static fun onMetadata (Ldev/glassworks/raop/RaopReceiver$Listener;Ldev/glassworks/raop/RaopReceiver$Metadata;)V
+	public static fun onProgress (Ldev/glassworks/raop/RaopReceiver$Listener;JJ)V
+	public static fun onSessionEnded (Ldev/glassworks/raop/RaopReceiver$Listener;)V
+	public static fun onSessionStarted (Ldev/glassworks/raop/RaopReceiver$Listener;Ljava/lang/String;)V
+	public static fun onVolume (Ldev/glassworks/raop/RaopReceiver$Listener;F)V
+}
+
+public final class dev/glassworks/raop/RaopReceiver$Metadata {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/glassworks/raop/RaopReceiver$Metadata;
+	public static synthetic fun copy$default (Ldev/glassworks/raop/RaopReceiver$Metadata;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/glassworks/raop/RaopReceiver$Metadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlbum ()Ljava/lang/String;
+	public final fun getArtist ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/glassworks/raop/RaopReceiver$Output {
+	public abstract fun flush ()V
+	public abstract fun start (II)V
+	public abstract fun stop ()V
+	public abstract fun write ([SIJ)V
+}
+

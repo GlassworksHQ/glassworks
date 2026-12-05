@@ -96,10 +96,10 @@ You still need a human at the bench reviewing assumptions, checking safety rules
 
 ## Try it, or help bring up the next Rockchip panel
 
-The Shelly Wall Display XL is available now [as beta / stable] in **[Kiln](https://kiln.glassworks.dev)**.
+The Shelly Wall Display XL is available now as a stable frame in **[Kiln](https://kiln.glassworks.dev)**.
 
-- **Frame page & install steps:** [link to `/frames/shelly-wall-display-xl` once live]
-- **Hardware research notes:** [link to `frames/shelly-wall-display-xl/research/` once merged]
+- **Frame page & install steps:** [Shelly Wall Display XL](../../../frames/shelly-wall-display-xl/README.md)
+- **Hardware research notes:** [Shelly Wall Display XL research notes](../../../frames/shelly-wall-display-xl/README.md#research-notes)
 - **Hardware bring-up playbook:** [docs/research/bringup.md](../../../docs/research/bringup.md)
 - **Community & testing:** [Glassworks Discord](https://discord.gg/hHpf77fBMj)
 

@@ -1,4 +1,4 @@
-// services.jar's adb key: the Glass Panes image lets one key in without asking, by its fingerprint in
+// services.jar's adb key: the Lemon Glass Panes image lets one key in without asking, by its fingerprint in
 // UsbDebuggingManager. Kiln moves that string to the installer's key fingerprint, keeping the dex's
 // string table sorted. Checked here on d8's output (test/fixtures/dex) and minimal dexes, and against
 // the SDK's dexdump, which verifies as ART does, when it is installed.
@@ -55,8 +55,8 @@ describe('the key fingerprint Android 6 makes', () => {
   it('adbKeyLines refuses a published key on any line, not only the first (the framework lets in every listed key)', () => {
     const [a, b] = [fakeAdbKey(1), fakeAdbKey(2)];
     // the real project key can't be in the repo: the same check, with a made-up key in its place
-    expect(() => adbKeyLines(`${a}\n${b}`, [adbFingerprint(b)])).toThrow(/^adb key 2 of 2: that adb key is the Glass Panes project key.*Nothing was changed/);
-    expect(() => adbKeyLines(`${b}\n${a}`, [adbFingerprint(b)])).toThrow(/^adb key 1 of 2: that adb key is the Glass Panes project key/);
+    expect(() => adbKeyLines(`${a}\n${b}`, [adbFingerprint(b)])).toThrow(/^adb key 2 of 2: that adb key is the Lemon Glass Panes project key.*Nothing was changed/);
+    expect(() => adbKeyLines(`${b}\n${a}`, [adbFingerprint(b)])).toThrow(/^adb key 1 of 2: that adb key is the Lemon Glass Panes project key/);
     expect(adbKeyLines(`${a}\n${b}`)).toEqual([a, b]);
   });
   it('refuses a line that isn\'t a 524-byte adb key', () => {
@@ -160,7 +160,7 @@ describe('trustAdbKey: services.jar that lets in the installer\'s key, not the p
   });
 
   it('refuses the published project key itself', async () => {
-    await expect(trustFingerprint(await fakeServicesJar(), GLASS_PANES_KEY_FINGERPRINT)).rejects.toThrow(/is the Glass Panes project key, published with its private half.*Nothing was changed/);
+    await expect(trustFingerprint(await fakeServicesJar(), GLASS_PANES_KEY_FINGERPRINT)).rejects.toThrow(/is the Lemon Glass Panes project key, published with its private half.*Nothing was changed/);
   });
 
   it('refuses a jar with the fingerprint twice, a second dex, or a classes.dex that fails its CRC', async () => {

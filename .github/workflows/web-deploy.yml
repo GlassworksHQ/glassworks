@@ -19,6 +19,9 @@
 # from .next/server/app before Pagefind reads it ("no html files"). The CLI is pinned to the one this build
 # works with. Kiln builds on Vercel as before (vercel deploy, kiln/apps/kiln/vercel.json's commands).
 #
+# After glassworks.dev deploys, the blog job posts any blog post that just went live to Discord (tools/ci/discord_blog.py,
+# secret DISCORD_BLOG_WEBHOOK, docs/releasing.md#blog-posts).
+#
 # What triggers each project:
 #   - site: tools/ci/changes.py's `site` rule, the same one pr.yml's site job runs on (or every job's paths);
 #   - kiln: KILN in tools/ci/web_deploy.py, the app's npm workspaces and the repo files its build stages.
@@ -88,6 +91,10 @@ jobs:
   site:
     needs: changes
     if: needs.changes.outputs.site == 'true'
+    outputs:   # for the blog job: what went live, and the deploy before it
+      deployed: ${{ steps.check.outputs.deploy }}
+      commit: ${{ steps.check.outputs.commit }}
+      base: ${{ steps.check.outputs.base }}
     # One deploy per project at a time, and a running one is never cancelled: Vercel counts it against the free
     # plan's daily cap even then. A newer run waits (GitHub keeps only the newest waiting one), then checks out the
     # newest main and deploys only if something it builds from changed since the deploy before it.
@@ -194,6 +201,30 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ID: ${{ steps.start.outputs.id }}
         run: python3 tools/ci/web_deploy.py finish site --id "$ID" --state failure
+
+  # A blog post that just went live goes to the Discord server's #blog channel (docs/releasing.md#discord): each post
+  # published at the deployed commit and not at the deploy before it (tools/ci/discord_blog.py). Its own job, so a
+  # failed post never touches the deploy's record, and a rerun of it posts again.
+  blog:
+    needs: site
+    if: needs.site.result == 'success' && needs.site.outputs.deployed == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.site.outputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0   # the deploy before it's commit, to compare the blog with
+
+      - name: Post new blog posts to Discord
+        env:
+          DISCORD_BLOG_WEBHOOK: ${{ secrets.DISCORD_BLOG_WEBHOOK }}
+          BASE: ${{ needs.site.outputs.base }}
+          COMMIT: ${{ needs.site.outputs.commit }}
+        run: python3 tools/ci/discord_blog.py --base "$BASE" --commit "$COMMIT"
 
   # Refract, the Cloudflare Worker at refract.glassworks.dev: kiln/workers/refract/deploy.sh (its typecheck, its
   # tests, then wrangler deploy, with the wrangler its own lockfile pins). A deploy replaces the Worker at once, and
