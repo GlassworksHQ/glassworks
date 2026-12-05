@@ -25,9 +25,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ### Added
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
-  **AirPlay** switch in Home Assistant, and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
-  default. While AirPlay plays, the Music Assistant player goes quiet and stays in sync with its group. AirPlay 1 for
-  now; see the [AirPlay guide](docs/airplay.md).
+  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](docs/airplay.md).
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
