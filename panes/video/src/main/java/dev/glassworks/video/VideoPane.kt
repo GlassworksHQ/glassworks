@@ -11,7 +11,9 @@ import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** What the pane asks of the screen. The app runs these on the main thread ([dev.glassworks.screen.ScreenPolicy]). */
 interface VideoScreen {
@@ -56,8 +58,14 @@ class VideoPane(
     private val prefs = VideoPrefs(ctx.prefs(ID))
     @Volatile private var running = false
 
-    /** Starts and stops the FCast receiver in the order they were asked for, off the caller's thread. */
-    private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "video-pane").apply { isDaemon = true } }
+    /**
+     * Starts and stops the FCast receiver in the order they were asked for, off the caller's thread. One thread at
+     * most, and none while idle: it ends 30 s after its last task, so a pane the shell dropped (the service restarted)
+     * leaves no thread behind.
+     */
+    private val work = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
+        Thread(r, "video-pane").apply { isDaemon = true }
+    }
 
     /** The FCast receiver, under the panel's name in senders' lists. Public for tests and the settings page. */
     val fcast: FcastSource = newFcast({ controller?.cast }, ctx.publishStates)
