@@ -4,11 +4,23 @@
 
 package dev.glassworks.engine.vitro
 
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.auth.HaSocket
+import dev.glassworks.engine.vitro.data.BubbleModules
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.testing.RepoFiles
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -22,7 +34,8 @@ import java.lang.reflect.Modifier
  *
  * Read with Java reflection, so a Kotlin `internal` member's module suffix (`heldCount$engine_vitro_debug`) is cut
  * off: the same list holds for every build variant. Each line is a member's kind, owner, name, and generic parameter
- * and return types; synthetic members (default-argument bridges, lambdas) are left out.
+ * and return types; synthetic members (default-argument bridges, lambdas) are left out. The list can't see which
+ * constructor parameters have defaults, nor their values: [theConstructorDefaultsStay] holds those.
  */
 class HaDashboardClientApiTest {
     @Test
@@ -30,17 +43,90 @@ class HaDashboardClientApiTest {
         val actual = surface()
         val file = File(RepoFiles.root, SNAPSHOT)
         val expected = file.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
-        // The list as it is now, for a deliberate change: copy it over the snapshot.
-        File("build/api").apply { mkdirs() }.resolve("HaDashboardClient.api").writeText(actual.joinToString("\n", postfix = "\n"))
+        if (actual == expected) return
+        // The list as it is now, for a deliberate change: written only when it differs, to copy over the snapshot.
+        val now = File.createTempFile("HaDashboardClient", ".api").apply { writeText(actual.joinToString("\n", postfix = "\n")) }
         val added = actual - expected.toSet()
         val removed = expected - actual.toSet()
         assertEquals(
             "HaDashboardClient's surface changed (added: $added, removed: $removed). If that is meant, update $SNAPSHOT " +
-                "from engines/engine-vitro/build/api/HaDashboardClient.api.",
+                "from $now (keep its header comment).",
             expected,
             actual,
         )
     }
+
+    /**
+     * The constructor's defaults, which the snapshot can't see. That each parameter below has one is checked by the
+     * compiler (the client is built with the required ones alone); their values are read back from the client and its
+     * transport. The two function defaults are checked by what they do: `connect` opens a real WebSocket upgrade to
+     * `/api/websocket` (connectLongLived), and `fileProbe` answers as BubbleModules.probe does.
+     */
+    @Test
+    fun theConstructorDefaultsStay() {
+        val c = HaDashboardClient(
+            haBase = "http://192.0.2.10:8123",
+            tokenProvider = { _, done -> done(null) },
+            store = EntityStore(),
+            listener = object : HaDashboardClient.Listener {},
+        )
+        try {
+            val transport = field(c, "transport")!!
+            assertEquals(HaDashboardClient.AUTH_TIMEOUT_MS, field(transport, "authTimeoutMs"))
+            assertEquals(HaDashboardClient.KEEP_ALIVE_MS, field(transport, "keepAliveMs"))
+            assertEquals(HaDashboardClient.PONG_TIMEOUT_MS, field(transport, "pongTimeoutMs"))
+            assertNull("no scheduler: the client's own timer", field(transport, "scheduler"))
+            assertSame(HaDashboardClient.CONFIG_RETRY_MS, field(c, "configRetryMs"))
+            // The values the defaults stand for.
+            assertEquals(20_000L, HaDashboardClient.AUTH_TIMEOUT_MS)
+            assertEquals(30_000L, HaDashboardClient.KEEP_ALIVE_MS)
+            assertEquals(10_000L, HaDashboardClient.PONG_TIMEOUT_MS)
+            assertEquals(20_000, HaDashboardClient.UPGRADE_TIMEOUT_MS)
+            assertArrayEquals(longArrayOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L), HaDashboardClient.CONFIG_RETRY_MS)
+
+            @Suppress("UNCHECKED_CAST")
+            val connect = field(transport, "connect") as (String) -> HaSocket
+            @Suppress("UNCHECKED_CAST")
+            val fileProbe = field(c, "fileProbe") as (String) -> BubbleModules.FileProbe?
+            withLocalServer { base, requests ->
+                // A real WebSocket upgrade over TCP; the server refuses it, so the connect fails.
+                try {
+                    connect(base.replace("http://", "ws://") + "/api/websocket").close()
+                    fail("the upgrade was refused, but connect returned a socket")
+                } catch (_: IOException) {
+                }
+                val upgrade = requests.single { it.first == "/api/websocket" }
+                assertEquals("websocket", upgrade.second?.lowercase())
+                // The legacy Bubble file, read as BubbleModules.probe reads it.
+                val probed = fileProbe("$base/local/file.yaml")
+                assertEquals(BubbleModules.FileProbe(200, "modules:"), probed)
+                assertEquals(BubbleModules.probe("$base/local/file.yaml"), probed)
+            }
+        } finally {
+            c.close()
+        }
+    }
+
+    /** A local HTTP server: `/api/websocket` refused (400), anything else a YAML body; [block] gets its base URL and each request's path and Upgrade header. */
+    private fun withLocalServer(block: (base: String, requests: List<Pair<String, String?>>) -> Unit) {
+        val requests = CopyOnWriteArrayList<Pair<String, String?>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            requests += ex.requestURI.path to ex.requestHeaders.getFirst("Upgrade")
+            val body = if (ex.requestURI.path == "/api/websocket") ByteArray(0) else "modules:\n  x: {}\n".toByteArray()
+            ex.sendResponseHeaders(if (body.isEmpty()) 400 else 200, if (body.isEmpty()) -1 else body.size.toLong())
+            if (body.isNotEmpty()) ex.responseBody.use { it.write(body) }
+            ex.close()
+        }
+        server.start()
+        try {
+            block("http://127.0.0.1:${server.address.port}", requests)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    private fun field(o: Any, name: String): Any? = o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o)
 
     private fun surface(): List<String> {
         val classes = listOf(

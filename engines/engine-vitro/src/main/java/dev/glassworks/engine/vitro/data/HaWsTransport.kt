@@ -50,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *                           registryLock               (display counters reset)
  *         schedule:         registryLock               (the timer made; close() stopped it under registryLock too)
  * after:  failOutstanding:  queueLock                  (generation bumped, socket dropped)
+ *                           [Events.onGenerationEnded, no lock] → registryLock  (client: entity subscriptions dropped)
  *                           [callbacks fail with `disconnected`, no lock]
  *                           [Events.onConnectionEnded, no lock] → registryLock  (client: display counters reset)
  *         schedule:         timerLock                  (a leaf; close() stops the timer under it)
@@ -97,8 +98,18 @@ internal class HaWsTransport(
         fun onDisconnected(reason: String)
 
         /**
-         * Connection [gen] has ended: the generation is bumped, and every request still waiting has failed with
-         * `disconnected`. Runs with no transport lock held, before the reader connects again.
+         * Connection [gen] has ended: the generation is bumped ([generation] is `gen + 1`) and the socket is gone, and
+         * the requests still waiting haven't heard yet. Runs on the reader thread, right after the transport's queue lock
+         * is released and before any of their failure callbacks, so the client drops what it held for [gen] before a
+         * callback can see it (as it did when this was one locked step). No new connection, and so no `auth_ok`, can
+         * come before it returns.
+         */
+        fun onGenerationEnded(gen: Int)
+
+        /**
+         * Connection [gen] has ended, and every request it left waiting has failed with `disconnected`
+         * ([onGenerationEnded] ran first). Runs on the reader thread with no transport lock held, before the reader
+         * connects again: no `auth_ok` of the next connection can come before it returns.
          */
         fun onConnectionEnded(gen: Int)
     }
@@ -274,8 +285,9 @@ internal class HaWsTransport(
 
     /**
      * Ends the connection's state. Every request still waiting for its result fails once, with `disconnected`, so a
-     * caller (an island's `callWS` promise) settles. Nothing is replayed: HA may have run it already. Then the client
-     * hears the generation that ended ([Events.onConnectionEnded]), with no lock held.
+     * caller (an island's `callWS` promise) settles. Nothing is replayed: HA may have run it already. The client hears
+     * the generation that ended twice, with no transport lock held: before the callbacks ([Events.onGenerationEnded])
+     * and after them ([Events.onConnectionEnded]). Both on the reader thread, before it can connect again.
      */
     private fun failOutstanding() {
         val orphaned: List<Int>
@@ -292,6 +304,8 @@ internal class HaWsTransport(
             orphaned = ArrayList(pending.keys)
             subscriptions.clear()
         }
+        // Outside queueLock, before the callbacks: what the client held for the ended connection goes first.
+        events.onGenerationEnded(ended)
         for (id in orphaned) {
             // Claimed with remove: the writer's send_failed path may have taken it already, and only one may call it.
             val cb = pending.remove(id) ?: continue
@@ -528,7 +542,7 @@ internal class HaWsTransport(
          * is that callback's alone: it is reported ([VitroFailures]) and the connection carries on. Left to the reader's
          * loop, it would drop the connection, and a config that throws every time would reconnect forever.
          */
-        inline fun contained(where: String, block: () -> Unit) {
+        internal inline fun contained(where: String, block: () -> Unit) {
             try {
                 block()
             } catch (e: Exception) {

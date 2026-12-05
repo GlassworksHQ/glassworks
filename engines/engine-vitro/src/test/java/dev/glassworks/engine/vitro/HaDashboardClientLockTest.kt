@@ -16,9 +16,11 @@ import org.junit.Rule
 import org.junit.Test
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /**
@@ -32,6 +34,8 @@ import kotlin.random.Random
  *   in time, or the test fails with the JVM's deadlock report and the client's threads.
  * - No count left behind: a registry refetch racing the end of its connection can't leave `displayPending` raised
  *   for the next connection.
+ * - Recovery: an entity scope change racing the end of a connection is what the next connection subscribes, and a
+ *   client stressed but not closed still answers afterwards.
  */
 class HaDashboardClientLockTest {
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
@@ -123,6 +127,60 @@ class HaDashboardClientLockTest {
     }
 
     @Test
+    fun anEntityScopeChangeRacingADisconnectIsWhatTheNextConnectionSubscribes() {
+        val server = FakeHaServer().also { servers += it }
+        val listener = Connections()
+        val clock = ManualClock()
+        // Each reconnect waits for the round's race to be over: the new connection then subscribes the scope as the
+        // race left it, which is the last one asked for.
+        val gate = AtomicReference(CountDownLatch(0))
+        val connects = AtomicInteger(0)
+        val c = client(server, listener, clock, connect = { url ->
+            if (connects.incrementAndGet() > 1) gate.get().await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            server.connect(url)
+        })
+        val ids = listOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door", "sensor.unreferenced_power")
+        c.subscribeViewEntities(setOf(ids[0]))
+        c.start(null)
+        val random = Random(7)
+        repeat(ROUNDS) { round ->
+            val n = round + 1
+            server.awaitReconnect("connection $n subscribed") {
+                listener.connected.get() == n && server.sockets.size == n &&
+                    server.sockets.last().received.any { it.optString("type") == "subscribe_entities" }
+            }
+            val scope = ids.filter { random.nextBoolean() }.ifEmpty { listOf(ids[n % ids.size]) }.toSet()
+            val additive = random.nextBoolean()
+            val roundGate = CountDownLatch(1).also(gate::set)
+            val start = CyclicBarrier(2)
+            val follow = Thread {
+                start.await()
+                c.followEntities(scope, additive = additive)
+            }
+            val drop = Thread {
+                start.await()
+                server.dropConnection()
+                c.networkAvailable()
+            }
+            follow.start()
+            drop.start()
+            follow.join(TIMEOUT_MS)
+            drop.join(TIMEOUT_MS)
+            if (follow.isAlive || drop.isAlive) fail("round $n hung:\n${threadReport()}")
+            roundGate.countDown()
+            // The next connection asks for exactly the scope the page follows now, in one subscribe_entities.
+            server.awaitReconnect("connection ${n + 1} subscribes $scope") {
+                listener.connected.get() == n + 1 && server.sockets.size == n + 1 &&
+                    server.sockets.last().received.any { it.optString("type") == "subscribe_entities" }
+            }
+            val subscribed = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }.map { m ->
+                m.getJSONArray("entity_ids").let { a -> (0 until a.length()).map(a::getString).toSet() }
+            }
+            assertEquals("round $n (additive $additive): connection ${n + 1}'s subscribe_entities", listOf(scope), subscribed)
+        }
+    }
+
+    @Test
     fun closeDropsRefetchesAndRequestsTogetherNeverDeadlock() {
         repeat(STRESS_ROUNDS) { round ->
             val server = FakeHaServer().also { servers += it }
@@ -138,12 +196,18 @@ class HaDashboardClientLockTest {
             }
             val errors = CopyOnWriteArrayList<Throwable>()
             val start = CyclicBarrier(5)
+            // Most rounds keep the client live through it all, close it only once the rest is done, and check it still
+            // answers; every fifth closes it in the middle instead.
+            val closeEarly = round % 5 == 0
+            val othersDone = CountDownLatch(4)
             fun worker(name: String, body: () -> Unit) = Thread({
                 try {
                     start.await()
                     body()
                 } catch (t: Throwable) {
                     errors += t
+                } finally {
+                    if (name != "close") othersDone.countDown()
                 }
             }, "lock-test-$name").apply { isDaemon = true }
             val workers = listOf(
@@ -186,9 +250,19 @@ class HaDashboardClientLockTest {
                         c.followEntities(ids.filter { random.nextBoolean() }.toSet(), additive = random.nextBoolean())
                     }
                 },
-                // close() lands somewhere in the middle of it all.
+                // close() lands somewhere in the middle of it all, or once it's over, after the client has shown it recovered.
                 worker("close") {
-                    Thread.sleep(Random(round).nextLong(0, 40))
+                    if (closeEarly) {
+                        Thread.sleep(Random(round).nextLong(0, 40))
+                    } else {
+                        othersDone.await()
+                        // A request on the connection the drops left: the client reconnected and still answers.
+                        awaitCondition("round $round: the client answers again", timeoutMs = TIMEOUT_MS) {
+                            val answered = CountDownLatch(1)
+                            c.callWs(JSONObject().put("type", "ping")) { ok, _, _ -> if (ok) answered.countDown() }
+                            answered.await(200, TimeUnit.MILLISECONDS)
+                        }
+                    }
                     c.close()
                 },
             )

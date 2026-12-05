@@ -168,7 +168,9 @@ class HaDashboardClient(
 
             override fun onDisconnected(reason: String) = listener.onDisconnected(reason)
 
-            override fun onConnectionEnded(gen: Int) = connectionEnded()
+            override fun onGenerationEnded(gen: Int) = generationEnded(gen)
+
+            override fun onConnectionEnded(gen: Int) = connectionEnded(gen)
         },
     )
 
@@ -1034,16 +1036,27 @@ class HaDashboardClient(
     fun networkAvailable() = transport.networkAvailable()
 
     /**
-     * The end of connection [HaWsTransport.generation] (on the reader thread, after its requests failed with
-     * `disconnected`, no transport lock held): what this client counted for it goes. The generation is already bumped,
-     * so the display requests of the old connection settle no more, and the next connection asks for its display data
-     * afresh. Under [registryLock], which a registry refetch holds from its generation check through its count and
-     * send: a refetch that saw the old generation is done before the reset, and one after sees the new one, so none
-     * can raise [displayPending] after it.
+     * Connection [gen] just ended ([HaWsTransport.Events.onGenerationEnded]: on the reader thread, the generation
+     * bumped, before the requests it left waiting fail): its entity subscriptions go, under [registryLock] as when this
+     * was one step with the bump. An entity subscription's failure callback, which runs after, finds none, as before.
+     * Ignored for any generation but the one that just ended (only the reader calls it, so it always is).
      */
-    private fun connectionEnded() {
-        // Stale since the bump either way (every reader checks its generation); dropped as the old connection's.
-        entitySubs = null
+    private fun generationEnded(gen: Int) {
+        if (gen != transport.generation - 1) return
+        synchronized(registryLock) { entitySubs = null }
+    }
+
+    /**
+     * The end of connection [gen] (on the reader thread, after its requests failed with `disconnected`, no transport
+     * lock held, before the next connection can authenticate): what this client counted for it goes. The generation
+     * is already bumped, so the display requests of the old connection settle no more, and the next connection asks
+     * for its display data afresh. Under [registryLock], which a registry refetch holds from its generation check
+     * through its count and send: a refetch that saw the old generation is done before the reset, and one after sees
+     * the new one, so none can raise [displayPending] after it. Ignored for any generation but the one that just
+     * ended, as [generationEnded].
+     */
+    private fun connectionEnded(gen: Int) {
+        if (gen != transport.generation - 1) return
         synchronized(registryLock) {
             displayRequested.clear()
             displayPending.set(0)
