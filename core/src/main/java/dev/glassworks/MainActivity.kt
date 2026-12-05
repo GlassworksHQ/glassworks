@@ -46,6 +46,7 @@ import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.dashboard.HomeOnWake
 import dev.glassworks.settings.CornerHint
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PanelBlueprints
@@ -345,9 +346,11 @@ open class MainActivity : Activity() {
                 screenBrightness = if (b < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b
             }
         }
+        screenWasOn = glassworks.screen.screenOn
         glassworks.screen.onStateChanged = {
             pushState()
             overlays.forEach { it.screenChanged() }
+            screenTurnedOn()
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onBlackout = ::showBlackout
@@ -399,6 +402,9 @@ open class MainActivity : Activity() {
         }
         dashboardLoadAt = SystemClock.elapsedRealtime()
         authRedirectGuard.onDashboardLoad()
+        // Where the frontend takes the dashboard by itself counts as the dashboard (HomeOnWake.lands): a new one now.
+        homeLanded = null
+        landing = true
         page?.load(externalize(url))
     }
 
@@ -441,9 +447,14 @@ open class MainActivity : Activity() {
     /** Where the page was before a notification opened a view full screen. */
     private var beforeNotificationPage: String? = null
 
-    /** A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. */
+    /**
+     * A notification's view, on the panel's own HA: in place when the frontend is already up, else loaded. After a wake
+     * that sent the page home ([wokeHome]), its way back is the dashboard, not the page that was up before the wake:
+     * the wake can come first, its navigation not yet reported in [currentUrl].
+     */
     private fun openInPage(url: String) {
-        if (beforeNotificationPage == null) beforeNotificationPage = currentUrl
+        if (beforeNotificationPage == null) beforeNotificationPage = if (wokeHome && prefs.homeOnWake) prefs.url else currentUrl
+        landing = false // the view isn't where the frontend took the dashboard
         Log.i(TAG, "Notification: opening a view")
         if (FrontendUrls.sameOrigin(currentUrl, url)) page?.post(navigate(url))
         else page?.load(externalize(url))
@@ -453,8 +464,58 @@ open class MainActivity : Activity() {
     private fun backToDashboard() {
         val back = beforeNotificationPage ?: return
         beforeNotificationPage = null
+        if (back == prefs.url) landing = true // a way home: where the frontend takes it counts as the dashboard
         if (FrontendUrls.sameOrigin(currentUrl, back)) page?.post(navigate(back))
         else loadDashboard()
+    }
+
+    // ---- return to the dashboard on wake (KioskPrefs.homeOnWake)
+
+    /** Whether the screen was on at the last state change, so [screenTurnedOn] acts once on off → on. */
+    private var screenWasOn = true
+
+    /**
+     * Where Home Assistant's frontend took the dashboard by itself after the app loaded it or sent the page home
+     * (`/lovelace/0` for `/`, a dashboard's first view): the dashboard too, for [screenTurnedOn] ([HomeOnWake.lands]).
+     */
+    private var homeLanded: String? = null
+
+    /**
+     * The page's location changes are the frontend's own way to the dashboard ([homeLanded]): from a load or a way home
+     * until someone touches the screen or a notification opens a view.
+     */
+    private var landing = false
+
+    /**
+     * A wake asked for the dashboard and nobody has touched the screen since: a notification's view, open already or
+     * opening now, goes back to the dashboard when it closes, not to the page left open before the wake.
+     */
+    private var wokeHome = false
+
+    /**
+     * The screen came back on (the idle timeout, Home Assistant or the power key had turned it off): with
+     * [KioskPrefs.homeOnWake], back to the dashboard from any other page ([HomeOnWake]). Not while something woke the
+     * screen to show itself: an urgent notification holding it, a notification's view (it stays, and goes back to the
+     * dashboard when it closes), or a test's dashboard.
+     * In place and replacing the history entry, as a notification's view goes back, so wakes don't pile up history.
+     */
+    private fun screenTurnedOn() {
+        val on = glassworks.screen.screenOn
+        val woke = on && !screenWasOn
+        screenWasOn = on
+        if (!woke || !prefs.homeOnWake || glassworks.screen.testDashboard != null) return
+        val home = HomeOnWake.target(beforeNotificationPage ?: currentUrl, prefs.url, prefs.haBase, homeLanded) ?: return
+        wokeHome = true
+        if (beforeNotificationPage != null) {
+            // A notification's view woke the screen, or came up before Android said so (the S1): it stays.
+            beforeNotificationPage = home
+            return
+        }
+        // An urgent notification holds the screen: its page stays, and a view it opens goes back home (openInPage).
+        if (glassworks.screen.held) return
+        Log.i(TAG, "Screen on: back to the dashboard")
+        landing = true
+        page?.post(navigate(home))
     }
 
     /** In place, replacing the history entry: dashboard → view → dashboard leaves one entry, not three. */
@@ -962,6 +1023,7 @@ open class MainActivity : Activity() {
                 needsRestart = true
             }
         }
+        if (intent.hasExtra(KioskPrefs.KEY_HOME_ON_WAKE)) prefs.homeOnWake = intent.getBooleanExtra(KioskPrefs.KEY_HOME_ON_WAKE, false)
         if (intent.hasExtra("hide_header") || intent.hasExtra("hide_sidebar")) {
             if (intent.hasExtra("hide_header")) prefs.hideHeader = intent.getBooleanExtra("hide_header", true)
             if (intent.hasExtra("hide_sidebar")) prefs.hideSidebar = intent.getBooleanExtra("hide_sidebar", true)
@@ -1096,6 +1158,9 @@ open class MainActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             glassworks.screen.userActivity()
+            // Someone is at the panel: where the page goes from now on is theirs (homeLanded, wokeHome).
+            landing = false
+            wokeHome = false
             val corner = SettingsMenu.CORNER_DP * resources.displayMetrics.density
             if (ev.x < corner && ev.y < corner) {
                 val now = SystemClock.uptimeMillis()
@@ -1330,6 +1395,7 @@ open class MainActivity : Activity() {
 
         override fun onLocationChange(url: String?) {
             currentUrl = url
+            if (landing && HomeOnWake.lands(url, prefs.url, prefs.haBase)) homeLanded = url
             // An unauthenticated HA frontend redirects to /auth/authorize: the setup screen covers it
             // with the QR code (unless the user asked for the panel's own login page).
             handler.post { refreshSetup() }

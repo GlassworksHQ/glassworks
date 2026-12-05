@@ -173,6 +173,7 @@ $A --ez remote_debug true  # Gecko remote debugging. Restarts the app.
 $A --ez reload true
 $A --ez settings true      # open the settings dialog
 $A --ez hide_header false  # show HA header/sidebar
+$A --ez home_on_wake true  # back to the dashboard each time the screen turns back on (default false)
 $A --es screen_mode presence # or always (default)
 $A --es screen_rotation default # default | auto (with accelerometer) | landscape | landscape_flipped | portrait | portrait_flipped
 $A --ei idle_off_sec 120    # screen off after 120 s idle (0 = never)

@@ -9,6 +9,13 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+### Added
+- **Return to the dashboard on wake.** Turn on **Return to the dashboard on wake** under **Home Assistant &
+  dashboard**, on the panel or the Manage page, and the panel goes back to its dashboard each time the screen turns
+  back on, so the next person doesn't find Home Assistant's history, settings or another view someone left open. A
+  notification's view that wakes the screen stays up until it closes, and then the dashboard comes back. Off by
+  default.
+
 ## [0.2.0] - 2026-12-03
 
 **Over-the-air frame updates with post-quantum hybrid signing, first-install overlays in Kiln, and factory-reset Undo.**
