@@ -9,8 +9,8 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 /**
  * A subview's way back, as HA's back arrow takes it (frontend 20261125.1 `hui-root.ts` `_goBack`): to the view's
  * `back_path` in place of the subview; else back through the page's history; else, with no history (the panel started
- * on the subview), to the dashboard's root in place of the subview, or to `/` when the dashboard's first view is a
- * subview itself.
+ * on the subview), to the dashboard's root in place of the subview, or, when the dashboard's first view is a subview
+ * itself, to HA's root, which Vitro opens as the Home panel (`/home`, see [subviewRoot]).
  *
  * The arrow and the host's Back key both go this way (#1001). A kiosk hides HA's header, and the arrow with it, so the
  * Back key or gesture is then the only way out of a subview, and it must never do nothing there.
