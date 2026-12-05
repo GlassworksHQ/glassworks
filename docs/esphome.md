@@ -338,6 +338,17 @@ Available only on camera-equipped devices (hidden automatically on the Aqara S1 
 
 The Camera settings page also offers two ready-made [blueprints](blueprints.md): **Lights on at the panel** and **Snapshot when away**. For adb automation, camera settings are isolated behind an adb-only activity (`<package>/dev.glassworks.camera.CameraAdbActivity`, accepting `--es camera_use snapshots`, `--ez onvif_stream true`, and `--es camera_stream_sign_in 'user:password'`).
 
+### Video entities
+
+Available on devices with a speaker. The pane starts turned off until you enable it ([Video](video.md)):
+
+| Entity | `object_id` | Category / default | Behavior |
+|---|---|---|---|
+| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or in the Now playing card. Encrypted connections only |
+| Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
+| `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
+| `switch` **Video** | `video` | Config / Off | Pane on/off switch |
+
 ### App updates
 
 Managed by `update/UpdateManager.kt` (see [Updates and restoring stock software](updates.md) for the user walkthrough and [releasing.md](releasing.md) for release mechanics):

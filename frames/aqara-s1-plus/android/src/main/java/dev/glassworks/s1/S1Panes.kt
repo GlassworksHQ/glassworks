@@ -20,6 +20,8 @@ import dev.glassworks.notifications.NotificationSounds
 import dev.glassworks.notifications.NotificationsDefinition
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.NotificationsPane
+import dev.glassworks.video.VideoHub
+import dev.glassworks.video.VideoWiring
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import java.util.concurrent.CountDownLatch
@@ -70,6 +72,9 @@ class S1Panes : AppParts {
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
 
+    /** The video pane's state, for the player over the dashboard and the settings page. */
+    val video = VideoHub()
+
     /** What the voice overlay shows (state, heard text, reply). Main thread. */
     var voiceUi = VoiceUi()
 
@@ -105,7 +110,7 @@ class S1Panes : AppParts {
             panePrefs.paneFile("bluetooth-proxy"), AndroidProxyRadio(context),
             readAdapterMac = runtime.frame.agent::bluetoothAddress, page = ::BluetoothProxyPage,
         )
-        return listOf(AssistDefinition(panePrefs.paneFile("assist")), SendspinDefinition(panePrefs.paneFile("sendspin"), settingsWorker::execute), notify, radio, bluetoothProxy) +
+        return listOf(AssistDefinition(panePrefs.paneFile("assist")), SendspinDefinition(panePrefs.paneFile("sendspin"), settingsWorker::execute), notify, VideoWiring.definition(panePrefs.paneFile("video"), video) { runtime.device?.nodeName }, radio, bluetoothProxy) +
             frameDefinitions + camera + DiagnosticsDefinition(panePrefs.paneFile("diagnostics"))
     }
 
@@ -151,6 +156,8 @@ class S1Panes : AppParts {
             glow.update(voiceUi, enabled && edge)
         }
         return listOf(
+            // The player at the bottom: the timers, a notification and the voice orb show over it.
+            VideoWiring.overlay(runtime, host, video, panePrefs.paneFile("video")),
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -290,6 +297,7 @@ class S1Panes : AppParts {
                 // A critical alert plays at full volume, even muted, and the volume comes back after each sound.
                 fullVolume = runtime.volume(ctx)::full,
             ),
+            VideoWiring.pane(runtime, host, video, haBase = { prefs.haBase }),
         ) + runtime.frame.panes(paneContext, exec) +
             runtime.paneDefinitions(ctx).filterIsInstance<RadioDefinition>().map { it.pane(paneContext, panelIp = host::ipAddress) } +
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +

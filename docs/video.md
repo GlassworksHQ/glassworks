@@ -1,0 +1,116 @@
+# Video
+
+The Video pane plays a video or audio link on your panel when Home Assistant sends one. A video plays full screen, with touch controls in one glass dock at the bottom. A link with no picture, such as a podcast or a radio stream, plays in a small Now playing card in the corner, so your dashboard stays usable around it. The player takes its colors from the theme you picked on the Appearance page.
+
+Everything runs over the panel's native ESPHome connection, with nothing extra to install in Home Assistant.
+
+> [!NOTE]
+> **Feature status:** Video is in alpha. It plays progressive files (MP4, WebM, MP3, AAC, FLAC and more) and HLS streams. Casting from a phone app (FCast) and from Home Assistant's media browser (DLNA) come later, each behind its own switch.
+
+## Turn it on
+
+The Video pane is off by default, because it takes over the screen when something plays. Turn it on in either of these places:
+
+- On the panel or [Manage page](manage.md) under **Settings → Panes → Video** (using the switch at the top right)
+- In Home Assistant, by enabling and toggling the panel's **Video** switch on its ESPHome device page
+
+The pane needs a speaker, so it shows only on devices that have one.
+
+## Play something
+
+Each panel adds two ESPHome actions to Home Assistant, named after the panel's ESPHome node name with hyphens replaced by underscores (see [Names](esphome.md#names)):
+
+| Action | What it does |
+|---|---|
+| `esphome.<node_name>_play_media` | Plays a link, in place of anything already playing |
+| `esphome.<node_name>_stop_media` | Stops playback and closes the player |
+
+You can copy your panel's exact action names from **Settings → Panes → Video → In Home Assistant**. The examples below use `a1b2c3` as a placeholder.
+
+> [!IMPORTANT]
+> **Encryption required:** The panel accepts these actions only from a Home Assistant that holds its ESPHome encryption key, so nobody else on your network can put something on your screen. Home Assistant 2026.11 and newer set up encryption automatically when you add the panel.
+
+`play_media` takes three fields. Home Assistant requires every ESPHome action field, so always include all three: use `""` for no title and `"{}"` when you don't need anything in `data`.
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_play_media
+data:
+  url: https://example.com/videos/garden-timelapse.mp4
+  title: Garden time-lapse
+  data: "{}"
+```
+
+The `url` can be any `http://` or `https://` link the panel can reach. A link that starts with `/` points at your Home Assistant, which is handy for files in its `www` folder, served at `/local/`:
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_play_media
+data:
+  url: /local/doorbell-clip.mp4
+  title: Front door
+  data: '{"subtitle": "Recorded 2 minutes ago"}'
+```
+
+The panel sends no Home Assistant token with the request, so it plays only what Home Assistant serves without a sign-in. Files in the media folder (`/media/local/…`) need a signed link that scripts can't create yet, so copy clips you want to play into the `www` folder in your configuration folder instead. If you create `www` for the first time, restart Home Assistant once so it starts serving it.
+
+> [!WARNING]
+> Anything in `www` can be opened without signing in by anyone who can reach your Home Assistant and knows the path, and that includes the internet if your Home Assistant is reachable from outside. Don't put private recordings there.
+
+### The `data` fields
+
+Pass extra options inside `data` as a JSON string:
+
+| Key | Description |
+|---|---|
+| `subtitle` | A second line under the title |
+| `artwork` | A picture for the Now playing card when the link has no video, as a full link or a path on Home Assistant |
+| `start` | Where to start, in seconds |
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_play_media
+data:
+  url: https://example.com/podcasts/episode-12.mp3
+  title: Episode 12
+  data: '{"subtitle": "Home Automation Weekly", "artwork": "https://example.com/podcasts/cover.jpg"}'
+```
+
+## On the panel
+
+- **Tap** the picture to show or hide the controls. They hide by themselves 4 seconds after your last touch while the video plays, and a thin progress line stays at the bottom.
+- **Double-tap** the left or right side of the picture to skip back or forward 10 seconds.
+- The dock has **Play/Pause**, skip back and forward, the **timeline** (drag it to jump), the **speed** (0.5× to 2×) and the **volume**, which is the panel's own volume.
+- **Close** stops playback, and the panel's **Video** sensor in Home Assistant goes back to `idle`.
+- A live stream shows a **Live** tag instead of the timeline and speed.
+- If a link won't play, the panel says why and offers **Try again**. The message closes by itself after 8 seconds.
+- **Picture shape:** under **Settings → Panes → Video**, choose **Whole picture** (black bars where the shape differs, the default) or **Fill the screen** (crops the edges).
+
+On a frame without a touchscreen, such as the lululemon Mirror, the title and progress show for a few seconds when something starts and stay up while it's paused. Stop it from Home Assistant.
+
+While something plays, the Music pane goes quiet, and it comes back when playback stops. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
+
+## In Home Assistant
+
+| Entity | Type | What it does |
+|---|---|---|
+| **Video** switch | Switch | Turns the pane on or off |
+| **Video** sensor | Text sensor | What the player is doing: `idle`, `loading`, `playing`, `paused` or `error` |
+
+Use the sensor to react when the player closes. It goes back to `idle` whenever playback ends: someone pressed Close, the item finished, an error closed it, `stop_media` ran or the pane turned off. Copy the sensor's entity ID from its page in Home Assistant, since it follows the device's name there; the one below is only an example:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.living_room_panel_video
+    to: idle
+```
+
+## What plays
+
+The panel plays with Media3, the same player its announcements use, and decodes with the device's own hardware.
+
+| Works | Doesn't work yet |
+|---|---|
+| MP4, WebM, MKV, MP3, AAC, FLAC, Ogg, Opus and WAV over http or https | DASH and RTSP streams (the panel says it can't play them) |
+| HLS streams (`.m3u8`), live or not | Links that need a Home Assistant token |
+| Links that redirect, including from http to https | DRM-protected video |
+
+Older and smaller devices decode less. If a 4K or HEVC video fails with "This panel can't decode it", try a 1080p H.264 version.

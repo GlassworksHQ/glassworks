@@ -23,8 +23,13 @@ interface PanelEvent {
     /** A panel setting changed (the SharedPreferences key). */
     data class SettingChanged(val key: String?) : PanelEvent
 
-    /** Voice or an announcement holds the speaker (true) or let it go (false): other audio goes quiet locally. */
-    data class SpeakerClaimed(val claimed: Boolean) : PanelEvent
+    /**
+     * Voice, an announcement, a sound or a video holds the speaker (true) or let it go (false): other audio goes quiet
+     * locally. Each [owner] claims and lets go on its own, so the speaker stays held while any owner still holds it: a
+     * video that stops doesn't bring the music back under an announcement. Voice, announcements and notification
+     * sounds share the default owner, as they always have.
+     */
+    data class SpeakerClaimed(val claimed: Boolean, val owner: String = "") : PanelEvent
 
     /**
      * The gain, 0 to 1, a pane's own audio players apply under the panel's master volume: 1 while Android's media

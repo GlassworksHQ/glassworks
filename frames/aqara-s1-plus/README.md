@@ -324,6 +324,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Diagnostics | Stable | System and app health sensors |
 | Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
+| Video | Alpha | Plays a link from Home Assistant: video full screen, audio in a Now playing card; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
 | Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
 | Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |

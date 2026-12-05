@@ -1,0 +1,114 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.video
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+
+/**
+ * The player's glyphs, drawn on a 24-unit grid centered on (cx, cy) at [size] px: drawn for Glassworks, nothing
+ * taken from another player. Strokes are 1.8 units, as the panel's other icons.
+ */
+internal object VideoGlyphs {
+    private val path = Path()
+    private val rect = RectF()
+
+    private inline fun grid(c: Canvas, cx: Float, cy: Float, size: Float, block: () -> Unit) {
+        c.save()
+        c.translate(cx - size / 2, cy - size / 2)
+        c.scale(size / 24f, size / 24f)
+        block()
+        c.restore()
+    }
+
+    private fun stroke(p: Paint, color: Int) = p.apply {
+        reset(); isAntiAlias = true; style = Paint.Style.STROKE; strokeWidth = 1.8f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color
+    }
+
+    private fun fill(p: Paint, color: Int) = p.apply { reset(); isAntiAlias = true; style = Paint.Style.FILL; this.color = color }
+
+    fun play(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        path.reset(); path.moveTo(7.5f, 4.8f); path.lineTo(19.5f, 12f); path.lineTo(7.5f, 19.2f); path.close()
+        fill(p, color); p.pathEffect = android.graphics.CornerPathEffect(1.6f)
+        c.drawPath(path, p)
+        p.pathEffect = null
+    }
+
+    fun pause(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        fill(p, color)
+        rect.set(6f, 5f, 10f, 19f); c.drawRoundRect(rect, 1.4f, 1.4f, p)
+        rect.set(14f, 5f, 18f, 19f); c.drawRoundRect(rect, 1.4f, 1.4f, p)
+    }
+
+    /** A round arrow with 10 in it: back ([forward] false) or forward. */
+    fun skip(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, forward: Boolean, p: Paint, text: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color)
+        if (!forward) { c.save(); c.scale(-1f, 1f, 12f, 12f) }
+        rect.set(3.5f, 3.5f, 20.5f, 20.5f)
+        c.drawArc(rect, -60f, 300f, false, p)
+        path.reset(); path.moveTo(16.2f, 1.6f); path.lineTo(16.3f, 5.1f); path.lineTo(12.9f, 5.6f)
+        c.drawPath(path, p)
+        if (!forward) c.restore()
+        text.color = color
+        text.textSize = 8.2f
+        text.textAlign = Paint.Align.CENTER
+        c.drawText("10", 12f, 12f - (text.ascent() + text.descent()) / 2, text)
+    }
+
+    fun volume(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, level: Float, muted: Boolean, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color)
+        path.reset(); path.moveTo(3.5f, 9.5f); path.lineTo(7f, 9.5f); path.lineTo(11.5f, 5.5f); path.lineTo(11.5f, 18.5f)
+        path.lineTo(7f, 14.5f); path.lineTo(3.5f, 14.5f); path.close()
+        c.drawPath(path, p)
+        if (muted || level <= 0f) {
+            c.drawLine(15.5f, 9.5f, 20.5f, 14.5f, p); c.drawLine(20.5f, 9.5f, 15.5f, 14.5f, p)
+            return@grid
+        }
+        rect.set(10.5f, 8.5f, 17.5f, 15.5f); c.drawArc(rect, -50f, 100f, false, p)
+        if (level > 0.5f) { rect.set(9f, 5f, 21f, 19f); c.drawArc(rect, -50f, 100f, false, p) }
+    }
+
+    fun close(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color); p.strokeWidth = 2f
+        c.drawLine(6.5f, 6.5f, 17.5f, 17.5f, p); c.drawLine(17.5f, 6.5f, 6.5f, 17.5f, p)
+    }
+
+    /** Home Assistant as a source: a house. */
+    fun home(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color)
+        path.reset(); path.moveTo(4f, 11f); path.lineTo(12f, 4f); path.lineTo(20f, 11f)
+        path.moveTo(6.5f, 9.5f); path.lineTo(6.5f, 19.5f); path.lineTo(17.5f, 19.5f); path.lineTo(17.5f, 9.5f)
+        c.drawPath(path, p)
+        rect.set(10f, 13.5f, 14f, 19.5f); c.drawRect(rect, p)
+    }
+
+    /** Something cast to the panel: a screen with waves at its corner. */
+    fun cast(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color)
+        path.reset(); path.moveTo(3.5f, 8f); path.lineTo(3.5f, 6.5f); path.quadTo(3.5f, 5f, 5f, 5f); path.lineTo(19f, 5f)
+        path.quadTo(20.5f, 5f, 20.5f, 6.5f); path.lineTo(20.5f, 17.5f); path.quadTo(20.5f, 19f, 19f, 19f); path.lineTo(14f, 19f)
+        c.drawPath(path, p)
+        rect.set(-0.5f, 11f, 12.5f, 24f); c.drawArc(rect, 270f, 90f, false, p)
+        rect.set(-0.5f, 15f, 8.5f, 24f); c.drawArc(rect, 270f, 90f, false, p)
+        fill(p, color); c.drawCircle(3.8f, 19.2f, 1.2f, p)
+    }
+
+    fun error(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color); p.strokeWidth = 2.2f
+        c.drawLine(12f, 6.5f, 12f, 13.5f, p)
+        fill(p, color); c.drawCircle(12f, 17.5f, 1.4f, p)
+    }
+
+    /** The card's picture when the item has none: a note. */
+    fun note(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
+        stroke(p, color)
+        c.drawLine(9f, 17f, 9f, 5.5f, p); path.reset(); path.moveTo(9f, 5.5f); path.lineTo(19f, 4f); path.lineTo(19f, 15.5f)
+        c.drawPath(path, p)
+        fill(p, color); c.drawCircle(6.6f, 17.2f, 2.6f, p); c.drawCircle(16.6f, 15.7f, 2.6f, p)
+    }
+}

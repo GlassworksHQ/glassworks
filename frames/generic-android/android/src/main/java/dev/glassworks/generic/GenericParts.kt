@@ -51,6 +51,8 @@ import dev.glassworks.notifications.NotificationSounds
 import dev.glassworks.notifications.NotificationsDefinition
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.NotificationsPane
+import dev.glassworks.video.VideoHub
+import dev.glassworks.video.VideoWiring
 import dev.glassworks.notifications.NotificationsPrefs
 import dev.glassworks.speaker.SendspinDefinition
 import dev.glassworks.speaker.SendspinPane
@@ -79,6 +81,9 @@ class GenericParts : AppParts {
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
 
+    /** The video pane's state, for the player over the dashboard and the settings page. */
+    val video = VideoHub()
+
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
 
@@ -101,7 +106,7 @@ class GenericParts : AppParts {
             paneFile(context, "bluetooth-proxy"), AndroidProxyRadio(context),
             readAdapterMac = runtime.frame.agent::bluetoothAddress, page = ::BluetoothProxyPage,
         )
-        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, bluetoothProxy) +
+        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, VideoWiring.definition(paneFile(context, "video"), video) { runtime.device?.nodeName }, bluetoothProxy) +
             frameDefinitions + CameraWiring.definition(context, runtime, paneFile(context, "camera")) +
             DiagnosticsDefinition(paneFile(context, "diagnostics"))
     }
@@ -147,6 +152,8 @@ class GenericParts : AppParts {
             glow.update(voiceUi, enabled && edge)
         }
         return listOf(
+            // The player at the bottom: the timers, a notification and the voice orb show over it.
+            VideoWiring.overlay(runtime, host, video, paneFile(activity, "video")),
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -284,6 +291,7 @@ class GenericParts : AppParts {
                 // A critical alert plays at full volume, even muted, and the volume comes back after each sound.
                 fullVolume = runtime.volume(ctx)::full,
             ),
+            VideoWiring.pane(runtime, host, video, haBase = { prefs.haBase }),
         ) + runtime.frame.panes(paneContext, exec) +
             // Without Bluetooth LE the definition is CantRun, so there is no BluetoothProxyDefinition and no pane.
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +
@@ -301,6 +309,6 @@ class GenericParts : AppParts {
         const val LAUNCHER = "dev.glassworks.generic.Launcher"
 
         /** The panes this app has settings for. */
-        val PANES = setOf("assist", "sendspin", "timers", "notifications", "bluetooth-proxy", "camera", "diagnostics")
+        val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics")
     }
 }

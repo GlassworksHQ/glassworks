@@ -38,6 +38,11 @@
       "size_max_bytes": 100000,
       "note": "0.01 MB in the arm64-v8a release build on 2026-11-20 (#706's size comment). Its RAM is the other panes' 48 MB until a --pane-ram run measures it"
     },
+    "video": {
+      "not_switched": "off by default, and idle it only waits for a play call; Clarity's pane fixtures (tools/perf) don't switch it",
+      "size_max_bytes": 400000,
+      "note": "an estimate until the size job measures it: the pane, its overlay and Media3's HLS module"
+    },
     "notifications": {
       "not_switched": "it only waits for a notify call; Clarity's pane fixtures (tools/perf, #205) don't switch it yet",
       "size_max_bytes": 130000,

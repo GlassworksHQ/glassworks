@@ -12,6 +12,11 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
+  **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
+  full screen with touch controls in the colors of your theme, and a link with no picture plays in a small Now
+  playing card in the corner. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
+  default and in alpha; see the [Video guide](../../docs/video.md).
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet

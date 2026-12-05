@@ -55,9 +55,9 @@ class PanesOnBothSurfacesTest {
 
     private fun frames() = listOf(
         Frame("S1", KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)),
-            listOf("assist", "sendspin", "notifications", "radio", "bluetooth-proxy", "wall-base", "time-zone", "diagnostics"), listOf("camera")),
+            listOf("assist", "sendspin", "notifications", "video", "radio", "bluetooth-proxy", "wall-base", "time-zone", "diagnostics"), listOf("camera")),
         Frame("Pixel Tablet", KioskApp.runtime(GenericAndroid(app), build = AppBuild("1.0.0", 10000, debug = false)),
-            listOf("assist", "sendspin", "notifications", "bluetooth-proxy", "camera", "diagnostics"), listOf("radio")),
+            listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), listOf("radio")),
     )
 
     @Before fun aPixelTablet() {

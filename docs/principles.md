@@ -63,7 +63,7 @@ Glassworks turns a wall panel into a clean, dependable Home Assistant device. Be
 | An on-panel automation engine | Home Assistant already handles automations | Home Assistant automations, scripts, and blueprints |
 | A separate fleet manager that bypasses Home Assistant | Panel settings are ESPHome entities, so Home Assistant can already manage them across rooms | Home Assistant scenes and scripts, or the Manage page (which authenticates through Home Assistant) |
 | A standalone voice assistant | Home Assistant Assist handles speech and intent | The panel acting as an Assist satellite |
-| A standalone media center | Music Assistant already solves multi-room audio | The panel acting as a Sendspin player |
+| A standalone media center (a library, a browser of your files, an app for streaming services) | Music Assistant already solves multi-room audio, and Home Assistant decides what plays where | The panel as a Sendspin or AirPlay speaker, and the Video pane playing a link Home Assistant sends |
 | A security system or NVR | Security systems require dedicated storage and reliability guarantees | The panel acting as a camera or presence sensor feeding Home Assistant or an NVR |
 | A cloud service | Conflicts with Principle 6 (local only) | Local network operation |
 | A Home Assistant custom integration | Conflicts with Principle 4 (nothing to install in HA) | Native ESPHome integration |

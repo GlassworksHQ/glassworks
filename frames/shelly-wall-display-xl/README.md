@@ -98,6 +98,7 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Diagnostics | Beta | System and app health sensors |
 | Bluetooth proxy | Beta | Runs on the built-in AIC8800 Bluetooth LE adapter |
 | Notifications | Beta | Rich alerts, snapshots, buttons and dashboard views |
+| Video | Alpha | Plays a link from Home Assistant: video full screen, audio in a Now playing card; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
 | Relay | Beta | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |
