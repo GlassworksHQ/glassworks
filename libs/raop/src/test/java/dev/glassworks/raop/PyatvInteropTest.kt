@@ -1,0 +1,68 @@
+package dev.glassworks.raop
+
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.net.InetAddress
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * pyatv (MIT, a Python AirPlay sender) streams a WAV to the receiver, and every sample must come out as
+ * sent. It's the receiver's check against a sender we didn't write, the way `sendspin` runs against
+ * aiosendspin. Skipped unless `RAOP_ATVREMOTE` points at pyatv's `atvremote`:
+ *
+ *     uv venv /tmp/pyatv && VIRTUAL_ENV=/tmp/pyatv uv pip install pyatv==0.18.0
+ *     RAOP_ATVREMOTE=/tmp/pyatv/bin/atvremote ./gradlew :raop:testDebugUnitTest --tests '*PyatvInteropTest*'
+ */
+class PyatvInteropTest {
+    private val atvremote = System.getenv("RAOP_ATVREMOTE")
+    private val chunks = CopyOnWriteArrayList<Pair<ShortArray, Long>>()
+    private val stopped = CountDownLatch(1)
+    private val receiver = RaopReceiver("Interop", byteArrayOf(0x02, 0x11, 0x22, 0x33, 0x44, 0x55), object : RaopReceiver.Output {
+        override fun start(sampleRate: Int, channels: Int) { assertEquals(44100, sampleRate); assertEquals(2, channels) }
+        override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) { chunks += pcm.copyOf() to presentAtNanos }
+        override fun flush() {}
+        override fun stop() = stopped.countDown()
+    })
+
+    @After fun stop() = receiver.stop()
+
+    @Test fun pyatvStreamsAWavSampleForSample() {
+        assumeTrue("RAOP_ATVREMOTE not set", atvremote != null)
+        val source = javaClass.classLoader!!.getResourceAsStream("alac-source-stereo.s16le")!!.readBytes()
+        val wav = File.createTempFile("raop", ".wav").apply { deleteOnExit(); writeBytes(wavOf(source)) }
+        val port = receiver.start(0, InetAddress.getLoopbackAddress())
+        val props = ";" + receiver.txtRecord.entries.joinToString(";") { "${it.key}=${it.value}" }
+        val p = ProcessBuilder(
+            atvremote, "--storage", "none", "--manual", "--address", "127.0.0.1", "--port", port.toString(),
+            "--protocol", "raop", "--id", "021122334455", "--service-properties", props, "stream_file=${wav.path}",
+        ).redirectErrorStream(true).start()
+        val log = p.inputStream.bufferedReader().readText()
+        assertTrue("atvremote timed out", p.waitFor(60, TimeUnit.SECONDS))
+        assertEquals("atvremote failed:\n$log", 0, p.exitValue())
+        assertTrue(stopped.await(10, TimeUnit.SECONDS))
+
+        val want = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().let { b -> ShortArray(b.remaining()).also { b.get(it) } }
+        val got = chunks.sortedBy { it.second }.flatMap { it.first.asList() }.toShortArray()
+        // pyatv pads the last packet with silence: everything sent is there, in order, then only zeros.
+        assertTrue("got ${got.size} samples, sent ${want.size}", got.size >= want.size)
+        assertArrayEquals(want, got.copyOf(want.size))
+        assertTrue(got.drop(want.size).all { it == 0.toShort() })
+    }
+
+    private fun wavOf(pcm: ByteArray): ByteArray {
+        val b = ByteBuffer.allocate(44 + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + pcm.size).put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(44100).putInt(44100 * 4).putShort(4).putShort(16)
+        b.put("data".toByteArray()).putInt(pcm.size).put(pcm)
+        return b.array()
+    }
+}

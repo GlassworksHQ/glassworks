@@ -153,7 +153,7 @@ it as ours. **A frame that uses someone else's image, exploit, tool or research 
 | `licence` | Optional. The licence as the project states it. Leave it out when it states none; don't guess one |
 | `uses` | One plain sentence: what Glassworks uses from it, and where (a step, a research note) |
 | `quote` | Optional. `{ text, href }`: their own words for the work, copied exactly, and the page they're from |
-| `card` | Optional. `true` names it on the frame's card ("Built on Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
+| `card` | Optional. `true` names it on the frame's card ("Built on Lemon Glass Panes by git-nimrod"). For the work the device can't run without, such as its image |
 
 Where it shows:
 
@@ -161,7 +161,7 @@ Where it shows:
 |---|---|
 | glassworks.dev, the frame's page | **Built on community work**, under the header: every credit, with its links, licence, use and quote |
 | The frame's card (site and Kiln's picker) | The `card` credit, as one line under the summary |
-| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
+| Kiln | Next to each step that uses the work (`Credit`, e.g. "This image is built by git-nimrod as part of Lemon Glass Panes."), and on the frame's start page and done screen (`BuiltOn`), from `kiln/apps/kiln/src/components/Credit.tsx` |
 | `frames/<id>/README.md` | A **Credits** section near the top, in words, with what the project itself credits in turn |
 
 **Checked.** `creditProblems()` ([`packages/frame-card`](../packages/frame-card/README.md)) fails a
@@ -174,7 +174,7 @@ GitLab or Codeberg (a release to download, say) without a credit that a recipe u
 Credits are not licence notices. Code we ship is listed in
 [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md); a credit is for the work a frame stands on,
 shipped by us or not. The Mirror's image is credited even though it isn't our code: Kiln fetches it
-from Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
+from Lemon Glass Panes' GitHub release through Refract, our download proxy, which passes it through without
 storing it.
 
 Each frame's credits are in its `frame.json`. The site shows them on the frame's page, and Kiln at the step that uses them.

@@ -61,8 +61,8 @@ describe('the card\'s credit', () => {
   };
 
   it('names the Mirror\'s community image and who built it', () => {
-    expect(cardCredit(read('lululemon-mirror'))).toBe('Built on Glass Panes by git-nimrod');
-    expect(card(read('lululemon-mirror'))).toContain('Built on Glass Panes by git-nimrod');
+    expect(cardCredit(read('lululemon-mirror'))).toBe('Built on Lemon Glass Panes by git-nimrod');
+    expect(card(read('lululemon-mirror'))).toContain('Built on Lemon Glass Panes by git-nimrod');
   });
 
   it('says nothing on a frame whose credits aren\'t marked for the card', () => {
