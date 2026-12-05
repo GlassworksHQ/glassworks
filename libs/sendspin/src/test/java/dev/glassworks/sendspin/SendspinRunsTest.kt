@@ -1,12 +1,13 @@
 package dev.glassworks.sendspin
 
 import dev.glassworks.sendspin.AudioPipeline
-import dev.glassworks.sendspin.PcmChunk
-import dev.glassworks.sendspin.PlaybackScheduler
+import dev.glassworks.syncedaudio.PcmChunk
 import dev.glassworks.sendspin.SendspinSession
 import dev.glassworks.sendspin.TimeFilter
 import dev.glassworks.sendspin.SsFormat
-import dev.glassworks.sendspin.AudioSink
+import dev.glassworks.syncedaudio.AudioSink
+import dev.glassworks.syncedaudio.AudioTrackSink
+import dev.glassworks.syncedaudio.PcmTrack
 import dev.glassworks.sendspin.PcmOutput
 import dev.glassworks.sendspin.SsConnection
 import dev.glassworks.sendspin.SsPlayerHooks
@@ -478,9 +479,9 @@ class SendspinRunsTest {
         conns.awaitAt(0)
         // A write means the sink has published the track (the factory adds it to [tracks] just before).
         val first = awaitTrack { it.writers.isNotEmpty() }
-        assertEquals("the first run's track", PlaybackScheduler.amplitude(40), first.gain)
+        assertEquals("the first run's track", amplitude(40), first.gain)
         player.setVolume(20)
-        assertEquals("a change reaches the playing track", PlaybackScheduler.amplitude(20), first.gain)
+        assertEquals("a change reaches the playing track", amplitude(20), first.gain)
         player.stop()
         player.setMuted(true)
         player.start()

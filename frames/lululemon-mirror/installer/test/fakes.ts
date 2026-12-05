@@ -44,8 +44,8 @@ export async function fakeDex(strings: string[]): Promise<Uint8Array> {
   return out;
 }
 
-/** Strings around the fingerprint as in image 3 (its neighbours there, read 2026-11-22), and on both sides of every slot a key can move it to. */
-export const SERVICES_STRINGS = ['0', '9 lives', 'A package name must be specified.', IMAGE_OWNER_FINGERPRINT, 'A2dpSuspended=false', 'Authorizing the Mirror owner\'s ADB key', 'D', 'D: ', 'DATA', 'Fingerprints do not match', 'G', 'Ljava/lang/String;', 'adb_keys'];
+/** Strings around the fingerprint as in the pinned image (image 3's neighbours, read 2026-11-22), and on both sides of every slot a key can move it to. */
+export const SERVICES_STRINGS = ['0', '9 lives', IMAGE_OWNER_FINGERPRINT, 'A package name must be specified.', 'A2dpSuspended=false', 'Authorizing the Mirror owner\'s ADB key', 'D', 'D: ', 'DATA', 'Fingerprints do not match', 'G', 'Ljava/lang/String;', 'adb_keys'];
 
 /** A services.jar like the image's: META-INF/MANIFEST.MF and classes.dex, deflated (the image's way) or stored, with real CRCs. */
 export async function fakeServicesJar(o: { dex?: Uint8Array; stored?: boolean; extra?: [string, Uint8Array][] } = {}): Promise<Uint8Array> {
@@ -80,7 +80,7 @@ export async function fakeServicesJar(o: { dex?: Uint8Array; stored?: boolean; e
 export const MIRROR_KIOSK = 'com.nimrod.mirrorkiosk/.MainActivity';
 export const LAUNCHER3 = 'com.android.launcher3/.Launcher';
 /** The Glass Panes image's build fingerprint (image.ts GLASS_PANES). */
-const FINGERPRINT = 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys';
+const FINGERPRINT = 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys';
 
 /**
  * A stand-in for the legacy build of Glassworks for generic Android (#408), as its manifest is: the

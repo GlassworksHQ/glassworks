@@ -12,15 +12,15 @@ import { adbKeyLines } from './services';
 import type { Check } from './recipe';
 import { describeMirrorUpdates, readMirrorUpdates, type MirrorUpdates } from './updates';
 
-/** The Mirror's LK in fastboot, as the Glass Panes install guide reads it on a Mac (not yet seen by Kiln). */
+/** The Mirror's LK in fastboot, as the Lemon Glass Panes install guide reads it on a Mac (not yet seen by Kiln). */
 export const MIRROR_FASTBOOT: USBDeviceFilter = { vendorId: 0x18d1, productId: 0xd00d };
 
 /**
- * The Glass Panes `system.img`'s size: 314,554 blocks of 4 KiB (images 2 and 3). The partition must be at least this:
+ * The Lemon Glass Panes `system.img`'s size: 314,554 blocks of 4 KiB (images 2 and 3). The partition must be at least this:
  * the real Mirror's is 314,573 blocks (1,288,491,008 bytes, read 2026-11-16).
  */
 export const SYSTEM_BYTES = 1_288_413_184;
-/** The Glass Panes `userdata.sparse` fills this; a unit with another size still gets a fresh one its size. */
+/** The Lemon Glass Panes `userdata.sparse` fills this; a unit with another size still gets a fresh one its size. */
 export const USERDATA_BYTES = 5_583_458_304;
 
 /** What the recipe needs of @glassworks/fastboot. */
@@ -57,7 +57,7 @@ export async function checkFastboot(fb: FastbootLike): Promise<FastbootReport> {
   // hex, a decimal answer would look several times bigger than the real buffer.
   const maxBytes = max !== undefined && /^0x[0-9a-f]+$/i.test(max.trim()) ? Number.parseInt(max.trim(), 16) : undefined;
   const checks: Check[] = [
-    { what: 'System partition', found: mb(system), ok: !!system && system >= SYSTEM_BYTES, need: `at least ${SYSTEM_BYTES} bytes, the Glass Panes image's size` },
+    { what: 'System partition', found: mb(system), ok: !!system && system >= SYSTEM_BYTES, need: `at least ${SYSTEM_BYTES} bytes, the Lemon Glass Panes image's size` },
     { what: 'Userdata partition', found: mb(userdata), ok: !!userdata && userdata >= 1024 ** 3 && userdata % 4096 === 0, need: 'at least 1 GiB, whole 4 KiB blocks' },
     { what: 'Download size', found: mb(maxBytes), ok: !!maxBytes && maxBytes >= 4096, need: 'max-download-size reported in hex (0x…), at least one 4 KiB block' },
   ];
@@ -87,14 +87,14 @@ export interface Loaded { disk: Disk; sha256: string }
 
 /**
  * Reads `system.img` into `store`, hashing every byte on the way, and refuses it unless it is the
- * Glass Panes one: the size first (instant), then the SHA-256 (as it is read). `file` is the person's
+ * Lemon Glass Panes one: the size first (instant), then the SHA-256 (as it is read). `file` is the person's
  * file, or the proxy's resumable stream (resumableBody), whose failures come through as ProxyError.
  * `store` should read unwritten bytes as zeros (a new OPFS file).
  */
 export async function loadSystem(file: { size: number; stream(): ReadableStream<Uint8Array> }, store: Store, onProgress: (x: number) => void = () => {},
   want: { name: string; size: number; sha256: string } = GLASS_PANES.system): Promise<Loaded> {
-  const again = `Download ${want.name} again from the Glass Panes release, then select the new file.`;
-  if (file.size !== want.size) throw new WrongImage(`This file is ${file.size.toLocaleString('en')} bytes; the Glass Panes ${want.name} is ${want.size.toLocaleString('en')}. It's another file, or the download stopped early. ${again}`);
+  const again = `Download ${want.name} again from the Lemon Glass Panes release, then select the new file.`;
+  if (file.size !== want.size) throw new WrongImage(`This file is ${file.size.toLocaleString('en')} bytes; the Lemon Glass Panes ${want.name} is ${want.size.toLocaleString('en')}. It's another file, or the download stopped early. ${again}`);
   const sha = new Sha256();
   let loaded: Disk;
   try {
@@ -105,7 +105,7 @@ export async function loadSystem(file: { size: number; stream(): ReadableStream<
     throw new WrongImage(`This file isn't a readable ${want.name} (${(e as Error).message}). ${again}`);
   }
   const sha256 = hex(sha.digest());
-  if (sha256 !== want.sha256) throw new WrongImage(`This file's SHA-256 is ${sha256}, not the published ${want.sha256}: the file is damaged or isn't the Glass Panes ${want.name}. ${again}`);
+  if (sha256 !== want.sha256) throw new WrongImage(`This file's SHA-256 is ${sha256}, not the published ${want.sha256}: the file is damaged or isn't the Lemon Glass Panes ${want.name}. ${again}`);
   return { disk: loaded, sha256 };
 }
 
@@ -292,17 +292,17 @@ export async function firstBoot(p: PanelShell, o: { haUrl?: string; locale?: str
   return { app, hidden, home, rotation, updates, ...(wifi !== undefined ? { wifi } : {}), ...(apiKey !== undefined ? { apiKey } : {}) };
 }
 
-/** Glass Panes' userdata, as its release publishes it: Kiln's Glass Panes install (choices.ts) and the CLI's way back. */
+/** Lemon Glass Panes' userdata, as its release publishes it: Kiln's Lemon Glass Panes install (choices.ts) and the CLI's way back. */
 export const GLASS_PANES_USERDATA = {
   name: 'userdata.sparse',
-  url: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-3/userdata.sparse',
+  url: 'https://github.com/git-nimrod/glass-panes/releases/download/lemonglass-panes-2ao-v1.0.1226/userdata.sparse',
   size: 154_952_764,
   sha256: '81eb5648ec0b5ed13d520e90c597c9ff50f3ea57524e9d9554c2a71dc94c521d',
 } as const;
 
 /** Checks a downloaded file against its published size and SHA-256, streaming (the CLI, tools/mirror). */
 export async function checkDownload(file: Blob, want: { name: string; size: number; sha256: string }, onProgress: (x: number) => void = () => {}): Promise<void> {
-  const again = `Download ${want.name} again from the Glass Panes release.`;
+  const again = `Download ${want.name} again from the Lemon Glass Panes release.`;
   if (file.size !== want.size) throw new WrongImage(`This file is ${file.size.toLocaleString('en')} bytes, not ${want.size.toLocaleString('en')}: it isn't ${want.name}, or the download stopped early. ${again}`);
   const sha = new Sha256();
   const r = file.stream().getReader();

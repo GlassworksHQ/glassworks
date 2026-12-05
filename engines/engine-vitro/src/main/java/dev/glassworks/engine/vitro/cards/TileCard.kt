@@ -683,9 +683,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         syncPulse()
     }
 
-    /** The pulse runs only while it's drawn: attached, shown (not a hidden cached view) and not culled. */
+    /** The pulse runs only while it's drawn: attached, shown and not waiting ([paused]: culled, its view hidden, the screen off). */
     private fun syncPulse() {
-        if (pulsing && isAttachedToWindow && isShown && !culled) startPulse() else stopPulse()
+        if (pulsing && isAttachedToWindow && isShown && !paused) startPulse() else stopPulse()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -693,8 +693,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (pulsing || pulseAnimator != null) syncPulse()
     }
 
-    override fun onCulledChanged(culled: Boolean) {
-        super.onCulledChanged(culled)
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
         if (pulsing || pulseAnimator != null) syncPulse()
     }
 

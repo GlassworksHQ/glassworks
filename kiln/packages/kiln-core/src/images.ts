@@ -154,7 +154,7 @@ export interface ImageRecipe {
   support: ImageLink;
   /** Whose its vendor files are, when they aren't its maker's: said on its download screen. */
   vendor?: string;
-  /** The release the files come from (a community image). */
+  /** The release the files come from: named on the image's card and download screen, so it's plain which version goes on. */
   release?: ImageLink;
   /** After Done: where the person carries on (a community image's install guide). */
   next?: ImageLink;

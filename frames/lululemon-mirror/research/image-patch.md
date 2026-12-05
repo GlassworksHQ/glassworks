@@ -25,6 +25,10 @@ the only home screen, upright, with no crashes (2026-11-17, #443's run).
 **2026-11-22: Kiln pins image 3 (`mirror-android-3`)** ([Image 3](#image-3-mirror-android-3-2026-11-22)).
 Read from its files and checked offline against the real image.
 
+**2026-12-03: Kiln pins `lemonglass-panes-2ao-v1.0.1226`** ([its section](#lemon-glass-panes-2ao-v101226-2026-12-02)), Glass Panes'
+image after image 3 under the project's new "lemon glass" name. Read from its files and checked offline against the
+real image; not flashed on a unit yet.
+
 **2026-11-23: image 3 installed end to end on the Mirror from kiln.glassworks.dev (verified; the maintainer's
 run, reported in the V1 status pass).** The deployed Kiln (main) took the Mirror through the whole install and the
 standard setup to Done, with nothing done on the Mirror's own screen. Seen with Glassworks after it: the Glassworks
@@ -35,7 +39,8 @@ log wasn't recorded here; `frame.json`'s `facts` now come from it (`panelRuns`, 
 
 Device: lululemon Mirror (MSM8916), community image Glass Panes `mirror-android-1` (the real flash
 below), and since 2026-11-16 `mirror-android-2` (below; on the unit since 2026-11-17), and since
-2026-11-22 `mirror-android-3` in Kiln (below; flashed on the unit from Kiln on 2026-11-23) (Android 6.0.1,
+2026-11-22 `mirror-android-3` in Kiln (below; flashed on the unit from Kiln on 2026-11-23), and since 2026-12-03
+`lemonglass-panes-2ao-v1.0.1226` in Kiln (below; not on the unit yet) (Android 6.0.1,
 `userdebug`, `test-keys`), stock signed `boot` (`IFC-6309-2.0-MIR.S22Q401`). Tools:
 `@glassworks/ext4` (#353), e2fsprogs 1.47.4.
 
@@ -273,6 +278,53 @@ that wasn't kept. Without the fix, the same test stops at `libxul.so` with the e
 `patchSystem` wrote the app before it left anything out, so the kiosk still held its 246 MB when the
 libraries went in. It now leaves out the kiosk and the unused apps first. Image 2 had no kiosk in
 `system` and about 437 MB free, so the order never mattered before.
+
+## lemon glass panes 2AO v1.0.1226 (2026-12-02)
+
+Glass Panes renamed itself Lemon Glass Panes and published the image after image 3 as `lemonglass-panes-2ao-v1.0.1226`, for the
+2AO board (FCC ID `2AOSD-RLSYM1R0`, board `MIR63A0-00-P1`; a separate Linux image now covers the Mirror 1.1's NXP board,
+which Kiln doesn't install). Its notes say what changed: their Mirror app 1.0.0 built in (0.13.0 in image 3) and a
+new boot logo. Kiln pins it for both options on 2026-12-03.
+
+The question was whether Kiln's patch still holds: it depends on the build fingerprint, the owner constant in
+`services.jar`, the kiosk's folder, the unused apps and the Wi-Fi template. Read 2026-12-03 (files downloaded to
+`/tmp` for the tests only, deleted after). Commands:
+
+```sh
+gh api repos/git-nimrod/glass-panes/releases/tags/lemonglass-panes-2ao-v1.0.1226 --jq '.assets[]|"\(.name) \(.size) \(.digest)"'
+npx -y tsx@4.23.15 tools/mirror/image-facts.ts system.img userdata.sparse   # read-only
+npx -y tsx@4.23.15 tools/mirror/list-apps.ts system.img                     # read-only, also on image 3's system.img
+```
+
+| | Image 3 | `lemonglass-panes-2ao-v1.0.1226` |
+|---|---|---|
+| `system.img` | 1,074,051,108 bytes, `bd7f2e33…ec19` | 1,087,125,540 bytes, `7f5fcb46…bd65` |
+| `userdata.sparse` | 154,952,764 bytes, `81eb5648…c521d` | the same file |
+| `SHA256SUMS` | `cf9660a2…7bd87` | `fdc78ef2…0b3`, 159 bytes |
+| `ro.build.fingerprint` | `…/MMB29M/11212248:userdebug/test-keys` | `…/MMB29M/12010416:userdebug/test-keys` |
+| The owner constant in `services.jar` | `A1:EC:24:9E:…` | `9B:D7:32:84:C4:D9:8D:C7:3C:57:94:F4:3E:49:36:9F`, also unpublished |
+| `adb_keys` in userdata | the project key, 0640 1000:2000 `adb_keys_file` | the same |
+| Both log lines (owner key, "listed in adb_keys") | present | present |
+| Their kiosk | `/priv-app/MirrorKiosk`, `com.nimrod.mirrorkiosk`, persistent | the same folder and package |
+| App folders (`list-apps.ts`) | 65 | the same 65, line for line; 12 of Kiln's 36 `UNUSED_APPS` still in it |
+| Wi-Fi template (`/etc/wifi/wpa_supplicant.conf`) | present | present |
+
+The one change that matters is the owner constant: a new key, again one Glass Panes didn't publish (its repository's
+`mirror-app/android/project-key/` still holds only the project key; whose it is: **unknown**). Kiln's retarget looks
+for exactly the pinned constant and refuses an image without it, so `IMAGE_OWNER_FINGERPRINT` is now `9B:D7:…` and the
+dex fixture (`test/fixtures/dex`) was rebuilt with it. The core's `DeviceFrame.GLASS_PANES` names the new fingerprint
+too, for a Mirror flashed with this image outside Kiln.
+
+Checked offline on 2026-12-03 (**verified**, offline):
+
+- `GP_DIR=<lemonglass-panes-2ao-v1.0.1226> npx vitest run test/glass-panes-files.test.ts`: both tests passed (40 s): the Glass Panes
+  option's key goes into `services.jar` in place of `9B:D7:…` and into `adb_keys`, then the network.
+- `GW_MIRROR_SYSTEM_IMG=<its system.img> GW_MIRROR_APK=<generic-android-legacy-v1.0.0 arm64 APK> npx vitest run
+  test/image.test.ts` with e2fsprogs on `PATH`: 36 passed (62 s), the real-image block included: the hash, the kiosk
+  and the 12 unused apps left out, the real 1.0.0 app with its libraries fitting after them, `services.jar` retargeted,
+  and nothing new from e2fsck.
+
+Not checked: a flash of this image on a unit, from Kiln or by hand. **Untested** until the root's Mirror run.
 
 ## The first real flash (2026-11-16, verified by the root)
 

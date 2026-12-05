@@ -22,7 +22,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 object IslandBudget {
     /**
      * Total RAM from which a device runs [LARGE] islands in a view: 2 GiB, as for card layers. `MemTotal` reads below
-     * a device's nominal size, so a 2 GB panel (the S1, the Mirror) stays on [MEDIUM].
+     * a device's nominal size, so a 2 GB panel (the S1) stays on [MEDIUM]; the Mirror (about 1 GB) runs [SMALL].
      */
     const val LARGE_MIN_TOTAL_MEM = 2_147_483_648L
 
@@ -32,7 +32,7 @@ object IslandBudget {
     /** Islands per view on a device with less than [MEDIUM_MIN_TOTAL_MEM]. */
     const val SMALL = 4
 
-    /** Islands per view on a 2 GB panel (the S1, the Mirror). To be measured on the S1 ([islandCount]). */
+    /** Islands per view on a 2 GB panel (the S1). To be measured on the S1 ([islandCount]). */
     const val MEDIUM = 6
 
     /** Islands per view on a device with [LARGE_MIN_TOTAL_MEM] and more (a tablet). */

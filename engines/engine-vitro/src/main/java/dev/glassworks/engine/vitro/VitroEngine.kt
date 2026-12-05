@@ -53,9 +53,12 @@ import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStreamHost
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.VitroSession
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
@@ -741,6 +744,8 @@ class VitroEngine(
             registryWatchers.clear()
             client?.close()
             client = null
+            // Nothing builds on the page's session from now on.
+            vitroView.session = null
             if (activePage === this) activePage = null
         }
         private var pendingViewPath: String? = null
@@ -776,8 +781,99 @@ class VitroEngine(
             cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) }?.second
 
         /**
+         * The page's [VitroSession] for the Home Assistant at [haBase] ("" while none): what every card of every view
+         * shares. Its per-view hooks act on the view a card was built for ([ViewBuildTag]), so one serves them all;
+         * what is bound to the origin (the token, the page storage, the camera players) is why [load] makes a new one
+         * when the origin changes.
+         */
+        private fun sessionFor(haBase: String): VitroSession = VitroSession(
+            haBase = haBase,
+            store = store,
+            accessToken = { tokenFor(haBase) },
+            haConfig = { client?.haConfig ?: JSONObject() },
+            pageUrl = { lastNativeUrl ?: currentUrl },
+            haUser = { client?.currentUser ?: JSONObject() },
+            callService = { domain, service, data, target ->
+                client?.callService(domain, service, data, target)
+            },
+            watchEntity = { id -> main.post { watchRuntimeEntity(id) } },
+            // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
+            // the engine's to drop.
+            watchAllEntities = { view -> main.post { followAllForIsland(view.viewIndex, view.walkGen) } },
+            watchRegistries = { onChange -> watchIslandRegistries(onChange) },
+            watchToken = { onChange ->
+                tokenWatchers += onChange
+                ({ tokenWatchers -= onChange })
+            },
+            callServiceThen = { domain, service, data, target, done ->
+                val c = client
+                if (c != null) c.callService(domain, service, data, target, done) else done(false)
+            },
+            callWs = { msg, done ->
+                val c = client
+                if (c != null) c.callWs(msg, done) else done(false, null, null)
+            },
+            navigate = { path -> navigateInPlace(path) },
+            navigateReplace = { path -> navigateInPlace(path, replace = true) },
+            openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
+            fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
+            subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
+            subscribeWs = { msg, onEvent, onError ->
+                val c = client
+                if (c != null) c.subscribeWs(msg, onEvent, onError) else { onError(null); {} }
+            },
+            subscribeWsFresh = { message, onEvent, onError ->
+                val c = client
+                if (c != null) c.subscribeWsFresh(message, onEvent, onError) else { onError(null); {} }
+            },
+            subscribeTemplate = { tpl, onRendered ->
+                client?.subscribeTemplate(tpl, onRendered) ?: {}
+            },
+            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
+                val c = client
+                // On this connection only: the island starts its subscriptions again itself after a reconnect (each
+                // page's own `resubscribe` and `preCheck`), so the client doesn't hold them.
+                if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false, onStarted = onStarted) else { onError(null); {} }
+            },
+            // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
+            // so WebRTC's counts once it registers.
+            cameraPlayers = cameraPlayersFor(haBase),
+            islandServer = islandServer,
+            openIslandPage = { _ ->
+                // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
+                // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
+                val islandHost = IslandHost()
+                runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
+                    ?.also { islandHost.page = it }
+                    // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
+                    ?.also { if (fallbackInFront()) hideIslandSurfaces(it.view) }
+            },
+            touch = touchScreen,
+            // The resources the card's view was built with: a report that lands after the dashboard changed is about those.
+            needsFrontend = { view, card, tags, owners -> vitroView.cardNeedsFrontend(card, tags, owners, view.resources) },
+            // The Home Assistant the card's view was built for: a size one reports after another took its place is dropped.
+            islandCardSize = { view, card, size -> vitroView.islandCardSize(card, size, view.serverGen) },
+            islandFailed = { view, card, reason -> vitroView.cardFailedInIsland(card, reason, view.resources) },
+            matchedNeedFrontend = { card, reason -> vitroView.matchedNeedFrontend(card, reason) },
+            haConnected = { haConnected },
+            haConnectionEpoch = { connectionEpoch },
+            watchConnection = { onChange ->
+                connectionWatchers += onChange
+                ({ connectionWatchers -= onChange })
+            },
+            watchConfig = { onChange ->
+                configWatchers += onChange
+                ({ configWatchers -= onChange })
+            },
+            pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
+            showToast = { toast -> vitroView.showToast(toast) },
+            moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
+        )
+
+        /**
          * The camera players for the dashboard on [haBase] (HLS and MJPEG, WebRTC once its player registers), on
-         * the dashboard's own WebSocket: built afresh with each context, so a player registered meanwhile counts.
+         * the dashboard's own WebSocket: one for the page's session, which looks each kind's player up as a camera asks
+         * ([CameraPlayers.forHost]), so a player registered meanwhile counts.
          */
         private fun cameraPlayersFor(haBase: String): CameraPlayers? {
             if (haBase.isEmpty()) return null
@@ -915,93 +1011,17 @@ class VitroEngine(
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
+            vitroView.walkGen = { walkGeneration }
+            // Tests that ask the page for a card context (until they move to the session): one on the page's session,
+            // for the view on screen.
             vitroView.contextFactory = { theme ->
-                val haBase = currentOrigin.orEmpty()
-                // The view being built: the context is made for its cards.
-                val viewIndex = vitroView.currentViewIndex
-                val walkGen = walkGeneration
-                val resources = vitroView.resourcesList
-                // The Home Assistant this view's islands are of: a size one reports after another took its place is dropped.
-                val serverGen = vitroView.serverGeneration
                 VitroCardContext(
-                    context = activity,
-                    haBase = haBase,
-                    store = store,
-                    theme = theme,
-                    resources = resources,
-                    accessToken = { tokenFor(haBase) },
-                    haConfig = { client?.haConfig ?: JSONObject() },
-                    pageUrl = { lastNativeUrl ?: currentUrl },
-                    haUser = { client?.currentUser ?: JSONObject() },
-                    callService = { domain, service, data, target ->
-                        client?.callService(domain, service, data, target)
-                    },
-                    watchEntity = { id -> main.post { watchRuntimeEntity(id) } },
-                    watchAllEntities = { main.post { followAllForIsland(viewIndex, walkGen) } },
-                    watchRegistries = { onChange -> watchIslandRegistries(onChange) },
-                    watchToken = { onChange ->
-                        tokenWatchers += onChange
-                        ({ tokenWatchers -= onChange })
-                    },
-                    callServiceThen = { domain, service, data, target, done ->
-                        val c = client
-                        if (c != null) c.callService(domain, service, data, target, done) else done(false)
-                    },
-                    callWs = { msg, done ->
-                        val c = client
-                        if (c != null) c.callWs(msg, done) else done(false, null, null)
-                    },
-                    navigate = { path -> navigateInPlace(path) },
-                    navigateReplace = { path -> navigateInPlace(path, replace = true) },
-                    openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
-                    fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
-                    subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
-                    subscribeWs = { msg, onEvent, onError ->
-                        val c = client
-                        if (c != null) c.subscribeWs(msg, onEvent, onError) else { onError(null); {} }
-                    },
-                    subscribeWsFresh = { message, onEvent, onError ->
-                        val c = client
-                        if (c != null) c.subscribeWsFresh(message, onEvent, onError) else { onError(null); {} }
-                    },
-                    subscribeTemplate = { tpl, onRendered ->
-                        client?.subscribeTemplate(tpl, onRendered) ?: {}
-                    },
-                    subscribeWsStarted = { msg, onStarted, onEvent, onError ->
-                        val c = client
-                        // On this connection only: the island starts its subscriptions again itself after a reconnect
-                        // (each page's own `resubscribe` and `preCheck`), so the client doesn't hold them.
-                        if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false, onStarted = onStarted) else { onError(null); {} }
-                    },
-                    cameraPlayers = cameraPlayersFor(haBase),
-                    islandServer = islandServer,
-                    openIslandPage = { _ ->
-                        // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
-                        // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
-                        val islandHost = IslandHost()
-                        runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
-                            ?.also { islandHost.page = it }
-                            // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
-                            ?.also { if (fallbackInFront()) hideIslandSurfaces(it.view) }
-                    },
-                    touch = touchScreen,
-                    needsFrontend = { card, tags, owners -> vitroView.cardNeedsFrontend(card, tags, owners, resources) },
-                    islandCardSize = { card, size -> vitroView.islandCardSize(card, size, serverGen) },
-                    islandFailed = { card, reason -> vitroView.cardFailedInIsland(card, reason, resources) },
-                    matchedNeedFrontend = { card, reason -> vitroView.matchedNeedFrontend(card, reason) },
-                    haConnected = { haConnected },
-                    haConnectionEpoch = { connectionEpoch },
-                    watchConnection = { onChange ->
-                        connectionWatchers += onChange
-                        ({ connectionWatchers -= onChange })
-                    },
-                    watchConfig = { onChange ->
-                        configWatchers += onChange
-                        ({ configWatchers -= onChange })
-                    },
-                    pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
-                    showToast = { toast -> vitroView.showToast(toast) },
-                    moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
+                    vitroView.session ?: sessionFor(currentOrigin.orEmpty()),
+                    CardScope(
+                        activity,
+                        theme,
+                        ViewBuildTag(vitroView.resourcesList, vitroView.currentViewIndex, walkGeneration, vitroView.serverGeneration),
+                    ),
                 )
             }
             main.post { host.onConnect(port) }
@@ -1092,6 +1112,9 @@ class VitroEngine(
                 failedDashboards.clear()
             }
             currentOrigin = origin
+            // The page's session for this Home Assistant: the cards built from now on share it. One for another origin
+            // (or none yet) is replaced, before the new client starts; the same origin keeps its own (a restart).
+            if (vitroView.session?.haBase != origin) vitroView.session = sessionFor(origin)
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
             IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
             displayedDashboard = null
@@ -1311,7 +1334,8 @@ class VitroEngine(
                 }
                 val bmp = runCatching {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                        container.draw(Canvas(b))
+                        // With the screen off the cards wait: they're brought up to date for this picture alone.
+                        vitroView.drawCurrent { container.draw(Canvas(b)) }
                     }
                 }.getOrNull()
                 done(bmp)
