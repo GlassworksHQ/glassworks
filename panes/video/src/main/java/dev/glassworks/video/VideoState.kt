@@ -21,6 +21,8 @@ enum class Phase(val word: String) {
  * @property hasVideo False once the stream turns out to carry no picture: Now playing shows instead.
  * @property stalled Waiting for data while it should play: the spinner.
  * @property videoWidth The picture's width in pixels, times its pixel aspect ratio; 0 while unknown.
+ * @property volume The stream's own level, 0 to 1, as its sender set it ([VideoCast.setVolume]); under the panel's
+ *   volume, which it never changes. 1 for what Home Assistant plays.
  */
 data class VideoState(
     val item: VideoItem? = null,
@@ -32,6 +34,7 @@ data class VideoState(
     val hasVideo: Boolean = true,
     val stalled: Boolean = false,
     val speed: Float = 1f,
+    val volume: Float = 1f,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val error: String? = null,

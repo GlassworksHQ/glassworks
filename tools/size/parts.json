@@ -37,7 +37,7 @@
   "diagnostics": {"dex": ["dev.glassworks.diagnostics."]},
   "bluetooth-proxy": {"dex": ["dev.glassworks.bluetoothproxy.", "dev.glassworks.esphome.bluetoothproxy."]},
   "notifications": {"dex": ["dev.glassworks.notifications."], "_why": "the pane and its overlay"},
-  "video": {"dex": ["dev.glassworks.video."], "_why": "the pane, its Media3 engine and its overlay"},
+  "video": {"dex": ["dev.glassworks.video.", "dev.glassworks.urlcast."], "_why": "the pane, its Media3 engine, its overlay and its FCast receiver (libs/urlcast)"},
   "camera": {"dex": ["dev.glassworks.camera."],
              "_why": "the camera pane (#117); CameraAdbActivity sets its settings from adb (the app's subclass at its old name, #22); the cards and the privacy dot are used by nothing else"},
   "relay": {"dex": ["dev.glassworks.shellyxl.relay."],

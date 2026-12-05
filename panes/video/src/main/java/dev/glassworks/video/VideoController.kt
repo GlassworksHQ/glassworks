@@ -18,12 +18,16 @@ interface VideoOutputs {
 
 /**
  * Plays one [VideoItem] at a time on [engine] and keeps [hub]'s state (the overlay draws it). Everything runs on the
- * main thread: [main] runs a block there, so [play] and [stop] can come from the action's thread.
+ * main thread: [main] runs a block there, so [play], [stop] and [cast] can come from any thread.
  *
  * - A new item replaces the one playing.
  * - The end of an item closes the player; so does Close, which is a stop the sender hears (the sensor goes idle).
  * - An error stays up for [ERROR_CLOSE_MS], then closes by itself on every frame (maintainer, 2026-12-05).
  * - The speaker is held while it plays, and the screen too while a picture plays.
+ * - An item a cast source sent has its [VideoSession]: it hears every change, where playback is once a second while it
+ *   plays, and that the item went, whatever closed or replaced it. The sender's controls reach the player through
+ *   [cast], and only while its own item plays. Its volume is the stream's ([VideoEngine.setStreamGain]), never the
+ *   panel's.
  */
 class VideoController(
     private val engine: VideoEngine,
@@ -41,7 +45,9 @@ class VideoController(
     private var claimed = false
     private var holding = false
     private var cancelErrorClose: (() -> Unit)? = null
+    private var cancelReport: (() -> Unit)? = null
     private var closed = false
+    private var session: VideoSession? = null
 
     private val listener = object : VideoEngine.Listener {
         override fun changed(s: VideoEngine.Snapshot) = onEngine(s)
@@ -50,16 +56,8 @@ class VideoController(
 
     init { main { if (!closed) engine.listener = listener } }
 
-    /** Plays [item] now, in place of whatever plays. Any thread. */
-    fun play(item: VideoItem) = main {
-        if (closed) return@main
-        cancelError()
-        readyOnce = false
-        pauseIfPicture = false
-        set(VideoState(item = item, phase = Phase.LOADING, generation = state.generation + 1, hasVideo = !item.looksLikeAudio))
-        outputs.wake()
-        engine.load(item.url, item.startMs, item.headers)
-    }
+    /** Plays [item] now, in place of whatever plays. Any thread. Home Assistant's: no sender to tell. */
+    fun play(item: VideoItem) = main { start(item, null, 1f, 1f) }
 
     /** Stops what plays, as Close does. Any thread. */
     fun stop() = main { if (!closed) closeNow() }
@@ -79,6 +77,26 @@ class VideoController(
     fun othersClaim(held: () -> Boolean) = main { engine.setDucked(held()) }
 
     val phase: Phase get() = hub.state.phase
+
+    /** What cast sources (FCast, DLNA) drive the player with. Each call runs on the main thread, and only for the current session. */
+    val cast: VideoCast = object : VideoCast {
+        override fun play(item: VideoItem, session: VideoSession, volume: Float, speed: Float) = main { start(item, session, volume, speed) }
+        override fun pause(session: VideoSession) = whileOwn(session) { if (state.phase == Phase.PLAYING || state.phase == Phase.LOADING) engine.pause() }
+        override fun resume(session: VideoSession) = whileOwn(session) { if (state.phase == Phase.PAUSED) engine.play() }
+        override fun seekTo(session: VideoSession, ms: Long) = whileOwn(session) {
+            if (!state.seekable) return@whileOwn
+            val end = if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE
+            engine.seekTo(ms.coerceIn(0, end))
+            report() // the sender's bar jumps now, not at the next tick
+        }
+        override fun setSpeed(session: VideoSession, speed: Float) = whileOwn(session) { speed(speed) }
+        override fun setVolume(session: VideoSession, volume: Float) = whileOwn(session) {
+            val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else return@whileOwn
+            engine.setStreamGain(v) // before the sender hears it
+            set(state.copy(volume = v))
+        }
+        override fun stop(session: VideoSession) = whileOwn(session) { closeNow() }
+    }
 
     // --- VideoControls, main thread
 
@@ -103,9 +121,14 @@ class VideoController(
         if (!state.seekable) return
         val end = if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE
         engine.seekTo((engine.positionMs() + deltaMs).coerceIn(0, end))
+        report()
     }
 
-    override fun seekTo(ms: Long) { if (state.seekable) engine.seekTo(ms.coerceAtLeast(0)) }
+    override fun seekTo(ms: Long) {
+        if (!state.seekable) return
+        engine.seekTo(ms.coerceAtLeast(0))
+        report()
+    }
 
     override fun setSpeed(speed: Float) {
         if (state.live || speed !in SPEEDS) return
@@ -116,7 +139,8 @@ class VideoController(
     override fun retry() {
         val item = state.item ?: return
         if (state.phase != Phase.ERROR) return
-        play(item)
+        // The same sender's item again: its session carries on.
+        start(item, session, state.volume, 1f)
     }
 
     override fun close() { if (state.phase.shown) closeNow() }
@@ -125,6 +149,36 @@ class VideoController(
     override fun bufferedMs(): Long = if (state.phase.shown) engine.bufferedMs() else 0
 
     // --- main thread
+
+    private fun start(item: VideoItem, by: VideoSession?, volume: Float, speed: Float) {
+        if (closed) { by?.onClosed(); return }
+        cancelError()
+        readyOnce = false
+        pauseIfPicture = false
+        // The item it replaces goes: its sender hears it stopped (a new item from the same sender carries on).
+        val before = session
+        session = by
+        if (before != null && before !== by) before.onClosed()
+        val v = if (volume.isFinite()) volume.coerceIn(0f, 1f) else 1f
+        set(VideoState(
+            item = item, phase = Phase.LOADING, generation = state.generation + 1, hasVideo = !item.looksLikeAudio, volume = v,
+        ))
+        outputs.wake()
+        engine.load(item.url, item.startMs, item.headers, item.mimeType)
+        if (v != 1f) engine.setStreamGain(v) // load sets it back to 1
+        if (speed != 1f) speed(speed)
+    }
+
+    /** Runs [block] on the main thread while [s]'s item plays. */
+    private fun whileOwn(s: VideoSession, block: () -> Unit) = main { if (!closed && session === s && state.phase.shown) block() }
+
+    /** A sender's speed, within the dock's. */
+    private fun speed(speed: Float) {
+        if (state.live || !speed.isFinite()) return
+        val v = speed.coerceIn(SPEEDS.first(), SPEEDS.last())
+        engine.setSpeed(v)
+        set(state.copy(speed = v))
+    }
 
     private fun onEngine(s: VideoEngine.Snapshot) {
         if (state.item == null || state.phase == Phase.ERROR) return
@@ -166,7 +220,11 @@ class VideoController(
         cancelError()
         engine.stop()
         readyOnce = false
+        val gone = session
+        session = null
         set(VideoState(generation = state.generation))
+        stopReports()
+        gone?.onClosed()
     }
 
     private fun cancelError() {
@@ -184,11 +242,31 @@ class VideoController(
         if (hold != holding) { holding = hold; outputs.holdScreen(hold) }
         hub.publish(s)
         if (before.phase != s.phase) outputs.phaseChanged()
+        report()
+    }
+
+    /**
+     * Tells the session where playback is, and keeps telling it once a second while it plays: the tick reports on its
+     * own, since [set] says nothing when only the position moved.
+     */
+    private fun report() {
+        val to = session ?: return stopReports()
+        to.onState(state, positionMs())
+        if (state.phase == Phase.PLAYING) {
+            if (cancelReport == null) cancelReport = schedule(REPORT_MS) { cancelReport = null; if (!closed) report() }
+        } else stopReports()
+    }
+
+    private fun stopReports() {
+        cancelReport?.invoke()
+        cancelReport = null
     }
 
     companion object {
         const val ERROR_CLOSE_MS = 8_000L
         const val SKIP_MS = 10_000L
+        /** How often a sender hears where playback is while it plays. */
+        const val REPORT_MS = 1_000L
         /** The speeds the dock offers: 1 is Normal. */
         val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
     }

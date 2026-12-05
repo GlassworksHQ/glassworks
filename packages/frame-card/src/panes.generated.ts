@@ -120,7 +120,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
   {
     "id": "video",
     "name": "Video",
-    "does": "Plays a video or audio link from Home Assistant full screen, with touch controls.",
+    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
     "requires": [
       "speaker"
     ],

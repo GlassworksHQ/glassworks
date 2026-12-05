@@ -31,7 +31,7 @@ class PaneExtrasTest {
                 "voice_enabled", "wake_model", "wake_threshold", "mic_gain", "mic_muted",
                 "sendspin_enabled", "sendspin_server", "sendspin_unpaired_access", "sendspin_flac", "music_sendspin", "music_airplay",
                 "notifications_enabled",
-                "video_enabled",
+                "video_enabled", "video_fcast",
                 "bluetooth_proxy_enabled",
                 "wall_base_enabled", "base_backend", "base_transport",
                 "time_zone_enabled",
