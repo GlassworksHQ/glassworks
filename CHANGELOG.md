@@ -126,10 +126,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
-- **Vitro's live cameras keep one player each.** With Vitro on, a camera that started on HLS while WebRTC was still
-  getting ready moves to WebRTC and closes the HLS player, instead of leaving it running in the background. A camera
-  whose HLS stream shows nothing for 30 seconds now falls back to the camera's MJPEG stream and tries video again
-  later, instead of waiting on a blank stream.
+- **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream shows nothing
+  for 30 seconds falls back to the camera's MJPEG stream and tries video again later, instead of waiting on a blank
+  picture. A camera playing HLS that tries WebRTC again, after Home Assistant's connection comes back, now moves to
+  WebRTC even while four cameras already play video, instead of dropping to MJPEG.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

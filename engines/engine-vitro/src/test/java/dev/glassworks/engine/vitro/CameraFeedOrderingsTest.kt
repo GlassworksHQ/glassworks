@@ -39,7 +39,8 @@ import java.util.concurrent.TimeUnit
  * Four cameras through random orders of what a cold open can bring (#955): starts and stops, hides and shows, scrolling
  * out of sight, capabilities answered late, WebRTC's player registering late, players drawing or failing, time
  * passing). After every step each player open is one its running camera tracks (none left behind), no more than
- * [CameraVideoBudget.MAX_VIDEO_CAMERAS] video players play, and once the dust settles a camera whose WebRTC has video
+ * [CameraVideoBudget.MAX_VIDEO_CAMERAS] video players play, the budget holds exactly one slot per video player
+ * playing, and once the dust settles a camera whose WebRTC has video
  * runs no HLS beside it. Seeded, so a failure names the seed and the steps that led to it. A late registration's own
  * outcome (the camera moves to WebRTC) is [CameraColdOpenTest]'s.
  */
@@ -82,6 +83,7 @@ class CameraFeedOrderingsTest {
 
     /** One run of [STEPS] random steps: null, or what broke and the steps that led to it. */
     private fun runSeed(seed: Int): String? {
+        LiveCameraFeed.stopAllForTests()
         CameraVideoBudget.reset()
         val rnd = java.util.Random(seed.toLong())
         val made = ArrayList<S>()
@@ -152,6 +154,8 @@ class CameraFeedOrderingsTest {
                 }
                 val video = made.count { !it.closed && it.on && it.kind != MJPEG }
                 if (video > 4) return "video $video > 4 after ${log.joinToString("; ")}"
+                // The budget holds a slot for each video player playing, no more (none leaked), no fewer.
+                if (CameraVideoBudget.inUse != video) return "budget ${CameraVideoBudget.inUse} != $video playing after ${log.joinToString("; ")}"
             }
             // Settle: every WebRTC that has video means HLS is gone.
             idle(20_000)

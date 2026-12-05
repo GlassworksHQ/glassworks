@@ -659,7 +659,7 @@ internal class LiveCameraFeed(
             // The camera's main player until now that loads beside the new one (HLS, once WebRTC can play) holds its slot
             // as an extra from here, before the new one asks: with every slot held, its slot goes over to the camera's
             // new main player rather than the camera dropping to MJPEG, and it gives way to another camera's main player
-            // as any extra does. False: it gave way at once, to a camera that waits.
+            // as any extra does. False: a camera waits for a main player, so it gave its slot back.
             val extraLost = extra != null && extra in held && !acquireSlot(extra, extra = true)
             if (capped || !acquireSlot(main, extra = false)) {
                 capped = true
@@ -922,7 +922,7 @@ internal class LiveCameraFeed(
             // Off screen long enough already: the new slot gives way to a camera on screen too.
             if (parked && !extra) park(kind)
         } else {
-            // A main player demoted to an extra while a camera waits: its slot went to that camera.
+            // A main player demoted to an extra while a camera waits: it gave its slot back.
             held -= kind
         }
         return ok
@@ -1040,6 +1040,9 @@ internal class LiveCameraFeed(
             val main = GuardedHandler()
             CameraStreamFactories.watch { kind -> main.post { for (feed in live.toList()) feed.playersChanged(kind) } }
         }
+
+        /** Tests: every feed still running stops, so none hears what a later test does. */
+        internal fun stopAllForTests() = live.toList().forEach { it.stop() }
 
         /**
          * Home Assistant's connection is back after a drop: every running feed of the engine whose entities are [store]

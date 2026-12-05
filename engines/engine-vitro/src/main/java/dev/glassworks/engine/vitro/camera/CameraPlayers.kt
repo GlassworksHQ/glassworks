@@ -143,8 +143,8 @@ object CameraVideoBudget {
      * - An extra ([extra] true) takes a free slot only while no camera waits for a main player, and gives it up when
      *   one asks ([onYield], which must close the player and must not call [release]).
      * - An extra already held and asked for as a main player becomes a main holder; a main player already held and
-     *   asked for as an extra becomes an extra holder, or gives its slot up at once (false) when a camera waits for
-     *   its main player.
+     *   asked for as an extra becomes an extra holder, or, when a camera waits for its main player, gives its slot
+     *   back (false) and the waiters are told, as [release] tells them.
      */
     fun acquire(
         owner: Any,
@@ -159,7 +159,7 @@ object CameraVideoBudget {
             // it's never taken for another camera's main player.
             if (held.extra && !extra) holders[owner] = Holder(false, null, foreground, onPreempt, onFree)
             // A main player that became its camera's extra (HLS once WebRTC can play) is an extra from now on, and
-            // gives way as one: at once when a camera waits for its main player.
+            // gives way as one: when a camera waits for its main player, its slot goes back and the waiters are told.
             if (!held.extra && extra) {
                 holders.remove(owner)
                 if (waiters.isNotEmpty()) {

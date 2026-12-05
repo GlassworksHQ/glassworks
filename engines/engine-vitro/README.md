@@ -484,8 +484,7 @@ soon as it's paused (a hidden view, or HA's page in front), as the HLS player do
 that was playing drops, and gives up after 20 seconds without video, so the stream choice falls back to HLS. The HLS
 player gives up the same way after 30 seconds without a first picture, so a camera never sits on a stream that shows
 nothing. A camera keeps one player once one has video: HLS that loaded while WebRTC connected stops as soon as WebRTC
-shows its picture. A WebRTC player registered after the cameras chose their streams still reaches them: each one
-that runs chooses again and moves to WebRTC.
+shows its picture, and a camera that moves from HLS to WebRTC hands HLS's video slot to WebRTC.
 
 ## Modules & testing
 
