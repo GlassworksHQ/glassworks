@@ -465,6 +465,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         scrimAnimator = null
     }
 
+    /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
+    private val dialogShadow = if (wide) DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) else null
+
+    override fun dispatchDraw(canvas: Canvas) {
+        dialogShadow?.draw(canvas, panel)
+        super.dispatchDraw(canvas)
+    }
+
     override fun onDetachedFromWindow() {
         cancelMotion()
         release()
