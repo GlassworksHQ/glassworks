@@ -69,8 +69,11 @@ internal class Subscription(
     /** LastChange variables changed since the last event went out, newest values. */
     val pending: LinkedHashMap<String, String> = LinkedHashMap()
 
-    /** A delivery task is running for it. */
+    /** A delivery task is queued or running for it. */
     var busy: Boolean = false
+
+    /** Its delivery task while that waits in the notify queue, so dropping the subscription can take it out. */
+    var task: Runnable? = null
 
     var seq: Long = 0
     var failures: Int = 0

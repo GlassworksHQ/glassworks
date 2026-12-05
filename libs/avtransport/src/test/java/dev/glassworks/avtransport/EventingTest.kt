@@ -22,8 +22,8 @@ class EventingTest {
 
     private fun subscriber(status: Int = 200, delayMs: Long = 0) = Subscriber(status, delayMs).also { subscribers += it }
 
-    private fun subscribe(service: Service, sub: Subscriber, timeout: String = "Second-300"): Loopback.Response =
-        Loopback.http(port, "SUBSCRIBE", service.eventPath, mapOf("CALLBACK" to "<${sub.url}>", "NT" to "upnp:event", "TIMEOUT" to timeout))
+    private fun subscribe(service: Service, sub: Subscriber, timeout: String = "Second-300", p: Int = port): Loopback.Response =
+        Loopback.http(p, "SUBSCRIBE", service.eventPath, mapOf("CALLBACK" to "<${sub.url}>", "NT" to "upnp:event", "TIMEOUT" to timeout))
 
     @Test fun firstEventCarriesEveryVariable() {
         val sub = subscriber()
@@ -245,6 +245,48 @@ class EventingTest {
             assertEquals(412, sub("<http://localhost:8000/notify>", p))
         } finally {
             open.stop()
+        }
+    }
+
+    @Test fun replacedSubscriptionsDontCrowdOutTheFirstEventOfTheNext() {
+        // One notify thread and room for 2 waiting tasks; every new subscription replaces the last one.
+        val r = AvTransportRenderer("Queue", "4a6f8a3e-0c5d-4b1e-9f00-000000000007", NoopListener(), maxSubscriptions = 1)
+            .apply { joinGroup = false; eventDelayMs = 50; notifyThreads = 1 }
+        val p = r.start(Loopback.HOST, httpPort = 0, ssdpPort = 0)
+        try {
+            val slow = subscriber(delayMs = 2_000)
+            assertEquals(200, subscribe(Service.AV_TRANSPORT, slow, p = p).status)
+            slow.next() // its reply takes 2 s, holding the only thread
+            val subs = (1..5).map { subscriber() }
+            for (sub in subs) assertEquals(200, subscribe(Service.AV_TRANSPORT, sub, p = p).status)
+            // The replaced ones' tasks left the queue with them, so the last one's first event still goes out.
+            assertEquals(0L, subs.last().next(6_000).seq)
+            for (sub in subs.dropLast(1)) assertTrue("a replaced subscription got an event", sub.none(200))
+            assertEquals(1, r.subscriptionCount)
+        } finally {
+            r.stop()
+        }
+    }
+
+    @Test fun aFirstEventTheFullQueueTurnedAwayGoesOutOnceAThreadIsFree() {
+        // One notify thread and room for 1 waiting task: the third subscriber finds the queue full.
+        val r = AvTransportRenderer("Full", "4a6f8a3e-0c5d-4b1e-9f00-000000000008", NoopListener())
+            .apply { joinGroup = false; eventDelayMs = 50; notifyThreads = 1; notifyQueue = 1 }
+        val p = r.start(Loopback.HOST, httpPort = 0, ssdpPort = 0)
+        try {
+            val slow = subscriber(delayMs = 1_500)
+            subscribe(Service.AV_TRANSPORT, slow, p = p)
+            slow.next()
+            val queued = subscriber()
+            val turnedAway = subscriber()
+            subscribe(Service.CONNECTION_MANAGER, queued, p = p)
+            subscribe(Service.CONNECTION_MANAGER, turnedAway, p = p) // nothing changes after this: no flush will retry it
+            assertEquals(0L, queued.next(6_000).seq)
+            val e = turnedAway.next(6_000)
+            assertEquals(0L, e.seq)
+            assertEquals("0", e.properties["CurrentConnectionIDs"])
+        } finally {
+            r.stop()
         }
     }
 

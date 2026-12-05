@@ -15,10 +15,12 @@ import java.util.concurrent.TimeUnit
 /** The descriptions and every SOAP action, over loopback. */
 class ControlTest {
     private val calls = LinkedBlockingQueue<String>()
+    private val slowCheck = java.util.concurrent.CountDownLatch(1)
     private val listener = object : AvTransportRenderer.Listener {
         override fun onSetUri(uri: String, metadata: MediaMetadata?) {
             calls += "uri $uri ${metadata?.title}"
             if (uri.endsWith("/refused.mp3")) renderer.error() // what an app does with a URI it won't play
+            if (uri.endsWith("/slow-refused.mp3")) { slowCheck.await(5, TimeUnit.SECONDS); renderer.error() } // decides late
         }
         override fun onSetNextUri(uri: String?, metadata: MediaMetadata?) { calls += "next $uri ${metadata?.title}" }
         override fun onPlay() { calls += "play" }
@@ -184,6 +186,28 @@ class ControlTest {
         ok(avt, "SetAVTransportURI", id, "CurrentURI" to "http://192.0.2.10/fine.mp3", "CurrentURIMetaData" to "")
         assertEquals("uri http://192.0.2.10/fine.mp3 null", call())
         assertEquals("play", call())
+    }
+
+    @Test fun aSlowRefusalDoesntCancelTheUriThatReplacedIt() {
+        val slow = "http://192.0.2.10/slow-refused.mp3"
+        val next = "http://192.0.2.10/next.mp3"
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to song, "CurrentURIMetaData" to "")
+        call()
+        ok(avt, "Play", id)
+        assertEquals("play", call())
+        renderer.transportChanged(TransportState.PLAYING)
+        // A: the app is still deciding about it (onSetUri is busy) when B replaces it, then refuses A.
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to slow, "CurrentURIMetaData" to "")
+        assertEquals("uri $slow null", call())
+        ok(avt, "SetAVTransportURI", id, "CurrentURI" to next, "CurrentURIMetaData" to "")
+        slowCheck.countDown()
+        // A doesn't play, and its late error() doesn't cancel B: B loads and plays on, with no error showing.
+        assertEquals("uri $next null", call())
+        assertEquals("play", call())
+        val info = ok(avt, "GetTransportInfo", id)
+        assertEquals("OK", info["CurrentTransportStatus"])
+        assertEquals("TRANSITIONING", info["CurrentTransportState"])
+        assertEquals(next, ok(avt, "GetMediaInfo", id)["CurrentURI"])
     }
 
     @Test fun theNextUriPlaysWhenTheMediaEnds() {
