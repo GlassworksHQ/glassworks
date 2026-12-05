@@ -19,7 +19,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -89,19 +88,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
-    private val animKeys = HashMap<ValueAnimator, String?>()
-
-    /**
-     * When each animation first ran ([android.os.SystemClock.uptimeMillis], the animators' clock): one that stopped while the card
-     * waited picks up where it would be had it kept running, as a CSS animation follows its document's timeline.
-     */
-    private val animOrigin = HashMap<ValueAnimator, Long>()
-
-    /**
-     * Each blink's view at rest, its alpha before the blink: a blink stopped part way (the card waiting, culled) leaves
-     * its view dimmed, so one replaced or removed puts it back, and the next blink starts from it.
-     */
-    private val animRest = HashMap<ValueAnimator, Pair<View, Float>>()
+    /** Its blinks and turns, which wait while the card does ([paused]). */
+    private val animations = ButtonCardAnimations { paused }
     private var rendered = false
 
     /**
@@ -217,9 +205,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardPadding = sides(cardPadding, cardDecls, "padding", cardVars)
         translate = cardDecls["transform"]?.let { translateOf(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
         surface.visibility = if (cardDecls["display"]?.value?.trim() == "none") GONE else VISIBLE
-        cardAnimator = animate(surface, cardDecls["animation"]?.value, cardAnimator)
+        cardAnimator = animations.animate(surface, cardDecls["animation"]?.value, cardAnimator)
         // A new animation (a state that turns one on, another duration) runs at once on a card that's drawn.
-        cardAnimator?.takeIf { isAttachedToWindow }?.let(::run)
+        cardAnimator?.takeIf { isAttachedToWindow }?.let(animations::run)
         if (blank) {
             requestLayout()
             return
@@ -318,8 +306,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             icon.setIcon(MdiIcons.resolveIconName(iconName, s), iconColor)
         }
         val rotate = truthy(ButtonCardJs.value(configState?.opt("rotate") ?: raw.opt("rotate")))
-        iconAnimator = animate(icon, if (rotate) "rotating 2s linear infinite" else iconDecls["animation"]?.value, iconAnimator)
-        iconAnimator?.takeIf { isAttachedToWindow }?.let(::run)
+        iconAnimator = animations.animate(icon, if (rotate) "rotating 2s linear infinite" else iconDecls["animation"]?.value, iconAnimator)
+        iconAnimator?.takeIf { isAttachedToWindow }?.let(animations::run)
 
         // The texts.
         setText(nameView, nameShown, sheet.items["name"].orEmpty(), ButtonCardCss.part(raw, configState, "name"), cardStyle, cardVars)
@@ -735,46 +723,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
     }
 
-    /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), repeated. */
-    private fun animate(v: View, value: String?, running: ValueAnimator?): ValueAnimator? {
-        val spec = value?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT)) }
-        val key = spec?.let { "${it.first}/${it.second}" }
-        if (running != null && animKeys[running] == key) return running
-        running?.cancel()
-        running?.let {
-            animKeys.remove(it)
-            animOrigin.remove(it)
-            animRest.remove(it)?.let { (view, alpha) -> view.alpha = alpha }
-        }
-        v.rotation = 0f
-        if (spec == null || spec.second <= 0L) return null
-        val anim = when (spec.first) {
-            "rotating" -> ObjectAnimator.ofFloat(v, View.ROTATION, 0f, 360f)
-            else -> ObjectAnimator.ofFloat(v, View.ALPHA, v.alpha, 0f, v.alpha)
-        }.apply {
-            duration = spec.second
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-        }
-        if (spec.first != "rotating") animRest[anim] = v to v.alpha
-        animKeys[anim] = key
-        // It runs from [render] on a card that's attached, else from [onAttachedToWindow]; [run] holds it while the card waits.
-        return anim
-    }
-
-    /**
-     * Runs [anim] unless the card waits ([paused]), in phase with when it first ran: a resumed blink or turn is where it
-     * would be had it never stopped, so two cards blinking together still do.
-     */
-    private fun run(anim: ValueAnimator) {
-        val now = android.os.SystemClock.uptimeMillis()
-        val origin = animOrigin.getOrPut(anim) { now }
-        if (paused || anim.isStarted) return
-        animationStarts++
-        anim.start()
-        if (anim.duration > 0L) anim.currentPlayTime = (now - origin) % anim.duration
-    }
-
     /**
      * The card started or stopped waiting ([paused]): its animations stop where they are (nothing draws them meanwhile)
      * and run again in phase; the minute tick waits, and renders at once if a minute went by meanwhile.
@@ -782,13 +730,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun followPaused(paused: Boolean) {
         lastChangedTick.setPaused(paused)
         for (anim in listOfNotNull(cardAnimator, iconAnimator)) {
-            if (paused) anim.cancel() else if (isAttachedToWindow) run(anim)
+            if (paused) anim.cancel() else if (isAttachedToWindow) animations.run(anim)
         }
     }
 
     /** How many times an animation was started (tests: Robolectric's idle plays one to its end, so `isStarted` can't tell). */
-    internal var animationStarts = 0
-        private set
+    internal val animationStarts: Int get() = animations.starts
 
     /** The card's own animation (`styles: card: animation`), for tests. */
     internal val cardAnimation: ValueAnimator? get() = cardAnimator
@@ -804,14 +751,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardAnimator?.cancel()
         iconAnimator?.cancel()
         // Attached again, they start over, as a re-inserted element's CSS animations do.
-        animOrigin.clear()
+        animations.restart()
         lastChangedTick.cancel()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        cardAnimator?.let(::run)
-        iconAnimator?.let(::run)
+        cardAnimator?.let(animations::run)
+        iconAnimator?.let(animations::run)
         if (raw.optBoolean("show_last_changed", false)) {
             lastChangedTick.setPaused(paused)
             lastChangedTick.schedule(60_000L)
