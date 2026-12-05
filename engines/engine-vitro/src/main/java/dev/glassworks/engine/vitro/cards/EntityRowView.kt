@@ -596,11 +596,10 @@ internal class EntityRowView(
 
         /**
          * The width of the widest unbreakable run, what `min-width: auto` gives a flex item that wraps (the state's
-         * `div`): the text broken at its blanks, never at a no-break space, and after a slash before a letter, where
-         * GeckoView's line breaker breaks too (UAX #14: nothing holds a letter to the `SY` before it). So
-         * "27.6 Mbit/s", its blank a no-break space, wraps as "27.6 Mbit/" over "s" in a narrow row, as HA's does,
-         * where "1/2" (a slash before a digit) stays whole. Measured once per text: every measure of the row asks for
-         * it ([fitState]).
+         * `div`): the text broken at its blanks, never at a no-break space, and after a slash where GeckoView's line
+         * breaker breaks too ([breaksAfterSlash]). So "27.6 Mbit/s", its blank a no-break space, wraps as "27.6 Mbit/"
+         * over "s" in a narrow row, as HA's does, and "6.5 L/100km" as "6.5 L/" over "100km", where "1/2" stays whole.
+         * Measured once per text: every measure of the row asks for it ([fitState]).
          */
         fun minContentWidth(): Int {
             if (minContent < 0) minContent = widestRun()
@@ -786,14 +785,25 @@ internal class EntityRowView(
         }
 
         /**
-         * A line may break after [t]'s char [i]: a slash before a letter ([RowText.minContentWidth]), but a Hebrew one,
-         * which UAX #14 holds to it (LB21b, `SY × HL`).
+         * A line may break after [t]'s char [i], a slash (`SY`), as UAX #14 rev. 53 has it ([RowText.minContentWidth]):
+         * - before a letter, as nothing holds a letter to the `SY` before it, but a Hebrew one (LB21b, `SY × HL`);
+         * - before a digit only when no number comes before the slash: LB25 holds `NU (SY | IS)* × NU`, so "1/2" and
+         *   "1.5/2" stay whole, where "L/100km" and "kWh/100km" break after the slash. (Older revisions held every
+         *   `SY × NU`; Android 6's ICU may still hold "L/100km", but the line Vitro must match is GeckoView's.)
          */
         private fun breaksAfterSlash(t: CharSequence, i: Int): Boolean {
             if (t[i] != '/' || i + 1 >= t.length) return false
             val next = Character.codePointAt(t, i + 1)
+            if (Character.isDigit(next)) return !numberBefore(t, i)
             // Hebrew's letters by their blocks (Character.UnicodeScript is API 24: the engine runs from 23).
             return Character.isLetter(next) && next !in 0x0590..0x05FF && next !in 0xFB1D..0xFB4F
+        }
+
+        /** Whether a digit comes before [t]'s char [i] with only slashes (`SY`) and `IS` punctuation between them. */
+        private fun numberBefore(t: CharSequence, i: Int): Boolean {
+            var j = i
+            while (j > 0 && t[j - 1] in "/.,:;") j--
+            return j > 0 && Character.isDigit(Character.codePointBefore(t, j))
         }
 
         /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */

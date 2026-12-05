@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -421,5 +422,39 @@ class ButtonCardViewTest {
         near("title left", 127f, box(card, text(card, "Studio")).left)
         near("temp right", 403f, box(card, text(card, "8.6")).right.toFloat().toInt())
         assertTrue(all(card).filterIsInstance<TextView>().any { it.text.toString() == "WSW 11 km/h" })
+    }
+
+    /** The card's `ha-card`, the view TalkBack reads. */
+    private fun haCard(card: View) = all(card).first { it.javaClass.simpleName == "Surface" }
+
+    private fun spoken(card: View) = haCard(card).contentDescription?.toString()
+
+    @Test
+    fun aNameAStateStyleHidesIsSpokenWhileHidden() {
+        // `display: none` on the name for one state: `ha-card` shows no text then, so TalkBack reads the card's name.
+        put("switch.coffee", "off", "friendly_name" to "Coffee machine")
+        val card = button("""{"type": "custom:button-card", "entity": "switch.coffee", "name": "Brew", "state": [{"value": "on", "styles": {"name": [{"display": "none"}]}}]}""")
+        assertNull("the name shows while off: TalkBack reads it", spoken(card))
+        put("switch.coffee", "on", "friendly_name" to "Coffee machine")
+        layout(card, 200)
+        assertEquals("Brew", spoken(card))
+    }
+
+    @Test
+    fun aCardShowingNoTextIsSpokenByItsPerStateName() {
+        put("switch.coffee", "on", "friendly_name" to "Coffee machine")
+        val card = button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": "Coffee", "state": [{"value": "on", "name": "Brewing"}]}""")
+        assertEquals("Brewing", spoken(card))
+        put("switch.coffee", "off", "friendly_name" to "Coffee machine")
+        layout(card, 200)
+        assertEquals("Coffee", spoken(card))
+    }
+
+    @Test
+    fun aBlankNameIsNoTextAndNoName() {
+        // A name of blanks draws nothing TalkBack could read: the card is read by its entity's name.
+        put("switch.coffee", "on", "friendly_name" to "Coffee machine")
+        assertEquals("Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "name": "  "}""")))
+        assertEquals("Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": " "}""")))
     }
 }

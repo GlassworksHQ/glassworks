@@ -175,4 +175,27 @@ class AreaCardTest {
         assertEquals(1, shownIcons(dry).size)
         assertTrue(shownTexts(dry).contains("Kitchen"))
     }
+
+    /** The header's own button (`.picture`, role="button"). */
+    private fun header(card: AreaCardView): View =
+        AreaCardView::class.java.getDeclaredField("header").also { it.isAccessible = true }.get(card) as View
+
+    @Test
+    fun theHeadersButtonIsReadByTheCameraItOpensElseTheArea() {
+        kitchen()
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "camera.stove").put("ai", "kitchen"))))
+        store.putLocal(EntityState("camera.stove", "idle", mapOf("friendly_name" to "Stove camera")))
+        assertEquals("Stove camera", header(card("""{"type": "area", "area": "kitchen", "display_type": "camera"}""")).contentDescription?.toString())
+        assertEquals("Kitchen", header(card("""{"type": "area", "area": "kitchen", "navigation_path": "/kitchen"}""")).contentDescription?.toString())
+    }
+
+    @Test
+    fun aHeaderOpeningACameraNotYetKnownIsReadByTheAreaUntilItArrives() {
+        kitchen()
+        val card = card("""{"type": "area", "area": "kitchen", "image_tap_action": {"action": "more-info", "entity": "camera.porch"}}""")
+        assertEquals("the area's name, never the camera's id", "Kitchen", header(card).contentDescription?.toString())
+        store.putLocal(EntityState("camera.porch", "idle", mapOf("friendly_name" to "Porch camera")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Porch camera", header(card).contentDescription?.toString())
+    }
 }

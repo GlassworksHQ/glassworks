@@ -218,18 +218,18 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             renderAlerts(active)
         }
         val camera = cameraEntity()
-        watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId)).toSet()
+        watched = (members + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         if (displayType != "compact") showPicture(camera?.let { ctx.store[it]?.entityPicture } ?: area?.picture)
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
         // The header's own button (`.picture`, role="button") has no name on HA's page: TalkBack reads it after what
-        // it opens, the camera's More Info for a camera area, else the area, as the card does.
+        // it opens, the camera's More Info for a camera area, else (or while that camera isn't known) the area, as
+        // the card does.
         if (header.isClickable) {
             val own = headerTap
             val target = if (own?.action == "more-info") own.entity ?: camera else null
-            header.contentDescription = target?.let { ctx.store[it]?.displayName ?: it } ?: nameView.text
+            header.contentDescription = target?.let { ctx.store[it]?.displayName } ?: nameView.text
         }
     }
-
 
     private fun renderAlerts(active: List<EntityState>) {
         alerts.removeAllViews()

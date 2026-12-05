@@ -351,6 +351,46 @@ class EntityRowViewTest {
     }
 
     @Test
+    fun aSlashBreaksBeforeADigitOnlyWhenNoNumberComesBeforeIt() {
+        // UAX #14 rev. 53's LB25 holds `NU (SY | IS)* × NU` only: "1/2" stays whole, but a unit like HA's "L/100km" or
+        // "kWh/100km" (no number before its slash) breaks after the slash, as GeckoView breaks it.
+        put("sensor.fuel", "6.5", "friendly_name" to "Average Fuel Consumption", "unit_of_measurement" to "L/100km")
+        put("sensor.energy", "17.2", "friendly_name" to "Average Energy Consumption", "unit_of_measurement" to "kWh/100km")
+        put("sensor.ratio", "1/2", "friendly_name" to "Mix Ratio Between Tanks")
+        put("sensor.dose", "1.5/2", "friendly_name" to "Dose Taken Out Of The Daily")
+        put("sensor.odd", "3./4", "friendly_name" to "A Number, A Stop, A Slash")
+        // A slash before a Hebrew letter holds as well (LB21b, `SY × HL`).
+        put("sensor.wan_he", "27.6", "friendly_name" to "WAN Download Speed", "unit_of_measurement" to "Mbit/אב")
+        val d = activity.resources.displayMetrics.density
+        val (card, _) = render(
+            """{"type": "entities", "entities": ["sensor.fuel", "sensor.energy", "sensor.ratio", "sensor.dose", "sensor.odd", "sensor.wan_he"]}""",
+            widthPx = (150 * d).roundToInt(),
+        )
+        val paint = EntityRowView.paint(ctx())
+        fun width(t: CharSequence) = Math.ceil(android.text.Layout.getDesiredWidth(t, paint).toDouble()).toInt()
+        val states = all(card).filterIsInstance<EntityRowView>().map { it.drawnTexts().last() }
+        for (st in states.take(2)) {
+            val text = st.text.toString()
+            val head = text.substring(0, text.indexOf('/') + 1)
+            val tail = text.substring(head.length)
+            // min-width: auto is the wider of the two runs the slash leaves, not the whole state.
+            assertEquals("$text: the state's div shrinks to its widest run", maxOf(width(head), width(tail)), st.clipWidth)
+            assertTrue("$text: narrower than the whole state", st.clipWidth < width(text))
+            assertEquals("$text wraps in two lines", 2, st.layout.lineCount)
+            assertEquals("$text: after its slash", tail, text.substring(st.layout.getLineStart(1), st.layout.getLineEnd(1)))
+            // Android's own line breaker breaks there too, at the same width.
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, st.clipWidth)
+                .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY).setIncludePad(false).build()
+            assertEquals("$text: StaticLayout's lines", listOf(head, tail),
+                (0 until l.lineCount).map { text.substring(l.getLineStart(it), l.getLineEnd(it)) })
+        }
+        for (st in states.drop(2)) {
+            val text = st.text.toString()
+            assertEquals("$text holds after its slash", width(text), st.clipWidth)
+        }
+    }
+
+    @Test
     fun theEndOfANumberRowIsClippedAtTheRowAsHaClipsItsBlockHost() {
         // `#states > div > * { overflow: clip visible }` on `hui-input-number-entity-row` (`display: block`): a slider
         // that runs past the row's end is cut there, so the card's right padding stays the card's color.

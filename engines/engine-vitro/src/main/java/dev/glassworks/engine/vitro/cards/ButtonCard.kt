@@ -135,17 +135,34 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     /**
      * TalkBack's name for a button with no entity: its `name` (HA's `aria-label`, drawn or not), else the words of the
      * icon it shows. HA's page names neither (an empty `aria-label`, an icon with no title). With no name and no icon
-     * the card draws nothing, and when its tap, hold and double tap can only say there's no entity (`toggle`, or
-     * `more-info` with no `entity` of its own: HA's toast), it's left out of TalkBack and keyboard focus, as a blank
-     * space on the page, and still takes a touch.
+     * the card draws nothing, and when its tap, hold and double tap all do nothing or only say in a toast what they
+     * lack ([idleWithoutEntity]), it's left out of TalkBack and keyboard focus, as a blank space on the page, and still
+     * takes a touch.
      */
     private fun nameWithoutEntity(name: String, iconName: String?, actions: List<ActionConfig>) {
         val spoken = name.ifEmpty { VitroAccess.iconWords(iconName) }
         contentDescription = spoken.takeIf { it.isNotEmpty() && !(showName && name.isNotEmpty()) }
-        val idle = actions.all { it.action == "none" || it.action == "toggle" || (it.action == "more-info" && it.entity == null) }
-        if (spoken.isEmpty() && idle) {
+        if (spoken.isEmpty() && actions.all { it.idleWithoutEntity() }) {
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             isFocusable = false
+        }
+    }
+
+    /**
+     * HA's `handleAction` (frontend 20261125.1) on a card with no entity, where this action does nothing or only shows
+     * a toast: `none`; `toggle` (`no_entity_toggle`); `more-info` with no `entity` of its own; `navigate` with no
+     * `navigation_path`; `url` with no `url_path`; `perform-action` / `call-service` with no action. A `confirmation`
+     * asks first, whatever follows, so an action with one isn't idle.
+     */
+    private fun ActionConfig.idleWithoutEntity(): Boolean {
+        if (confirmation != null && action != "none") return false
+        return when (action) {
+            "none", "toggle" -> true
+            "more-info" -> entity == null
+            "navigate" -> navigationPath.isNullOrEmpty()
+            "url" -> urlPath.isNullOrEmpty()
+            "perform-action", "call-service" -> service.isNullOrEmpty()
+            else -> false
         }
     }
 

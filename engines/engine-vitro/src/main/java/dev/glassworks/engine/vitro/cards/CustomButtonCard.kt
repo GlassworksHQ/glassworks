@@ -316,9 +316,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // alone, `show_name: false`) is read by its name, as HA's own button card's `aria-label` names it, else its
         // entity's, else the words of its icon.
         // A text a style hides (`display: none`) shows nothing either.
-        val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrEmpty() }
+        val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrBlank() }
         surface.contentDescription = if (showsText) null else
-            ((configState?.opt("name") as? String)?.takeIf { it.isNotEmpty() } ?: (raw.opt("name") as? String)?.takeIf { it.isNotEmpty() })
+            ((configState?.opt("name") as? String)?.takeIf { it.isNotBlank() } ?: (raw.opt("name") as? String)?.takeIf { it.isNotBlank() })
                 ?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
                 ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
