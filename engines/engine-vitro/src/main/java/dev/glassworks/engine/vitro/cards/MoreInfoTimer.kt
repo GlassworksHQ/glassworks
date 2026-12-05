@@ -10,7 +10,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
-import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -131,6 +130,12 @@ internal class MoreInfoTimerView(
         super.onDetachedFromWindow()
     }
 
+    /** VitroView shows the sheet before it's on screen: the countdown starts ticking once it is. */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refresh()
+    }
+
     private fun refresh() {
         removeCallbacks(tick)
         val s = state
@@ -168,7 +173,12 @@ internal class MoreInfoTimerView(
             b.setOnClickListener {
                 when (a) {
                     // Start (idle) and Set: (re)start with the duration in the field.
-                    "start", "set" -> start(duration)
+                    "start", "set" -> {
+                        // HA's field fires `change` on the blur the tap causes; a tap here takes no focus, so the
+                        // field is read now.
+                        field.commit()
+                        start(duration)
+                    }
                     // A paused timer's Start resumes it.
                     "resume" -> call("start")
                     else -> call(a)
@@ -261,10 +271,12 @@ internal class MoreInfoTimerView(
         finishedPulse = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 500L
             repeatCount = 1
-            interpolator = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
+            interpolator = android.view.animation.LinearInterpolator()
+            // `ease-in-out` applies to each keyframe interval: to the error color over the first half, back over the second.
+            val ease = android.view.animation.PathInterpolator(0.42f, 0f, 0.58f, 1f)
             addUpdateListener {
                 val f = it.animatedValue as Float
-                val k = if (f < 0.5f) f * 2 else (1 - f) * 2
+                val k = if (f < 0.5f) ease.getInterpolation(f * 2) else 1f - ease.getInterpolation((f - 0.5f) * 2)
                 header.setStateColor(blend(base, error, k))
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
@@ -295,9 +307,11 @@ internal class MoreInfoTimerView(
                 val n = p.trim().toDoubleOrNull() ?: Double.NaN
                 if (negative && p.isNotEmpty()) -kotlin.math.abs(n) else n
             }
-            if (parts.size == 1) return JSONObject().put("seconds", jsonNumber(parts[0]))
+            // A part that isn't a finite number (HA's `Number` gives NaN or Infinity) seeds nothing JSON can hold: the
+            // field stays at its zeros, as `ha-duration-input` shows an unreadable duration.
+            if (parts.size == 1) return if (parts[0].isFinite()) JSONObject().put("seconds", jsonNumber(parts[0])) else null
             if (parts.size > 3) return null
-            fun orZero(v: Double?) = if (v == null || v.isNaN() || v == 0.0) 0.0 else v
+            fun orZero(v: Double?) = if (v == null || !v.isFinite() || v == 0.0) 0.0 else v
             val seconds = orZero(parts.getOrNull(2))
             val whole = seconds.toLong().toDouble()
             val ms = (Math.round((seconds - whole) * 10000) / 10000.0 * 1000).toLong()
@@ -307,12 +321,16 @@ internal class MoreInfoTimerView(
 
         private fun jsonNumber(v: Double): Any = if (v == floor(v) && !v.isInfinite()) v.toLong() else v
 
-        /** `normalizeTimerPresets`: whole seconds over zero, each once, in order. */
+        /**
+         * `normalizeTimerPresets`: each as JavaScript's `Number` reads it (`true` is 1, text a number or nothing),
+         * floored, over zero, each once, in order.
+         */
         fun presetsOf(list: JSONArray?): List<Int> {
             val out = LinkedHashSet<Int>()
             if (list != null) for (i in 0 until list.length()) {
                 val n = when (val v = list.opt(i)) {
                     is Number -> v.toDouble()
+                    is Boolean -> if (v) 1.0 else 0.0
                     is String -> v.trim().toDoubleOrNull()
                     else -> null
                 } ?: continue
@@ -458,7 +476,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         setSingleLine(true)
         inputType = InputType.TYPE_CLASS_NUMBER
         imeOptions = if (index < 2) EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE
-        if (index < 2) filters = arrayOf(InputFilter.LengthFilter(if (index == 0) 4 else 2))
+        // `_onFocus` selects the field's value, so a digit typed replaces it ("05" then 1 is "1"); a number input
+        // ignores `maxlength`, so 120 minutes is taken (and carried into hours).
+        setSelectAllOnFocus(true)
         // HA's fields are named by their labels alone.
         contentDescription = listOf("hh", "mm", "ss")[index]
         setOnFocusChangeListener { _, focused ->
@@ -486,6 +506,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
             binding = false
         }
     }
+
+    /** Reads the fields now, as their `change` would: Start and Set send what they show. */
+    fun commit() = changed()
 
     /** A field changed: HA's `normalizeDuration` of the three (seconds and minutes carried up), shown and reported. */
     private fun changed() {
