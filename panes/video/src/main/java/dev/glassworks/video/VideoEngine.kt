@@ -36,14 +36,18 @@ interface VideoEngine {
 
     var listener: Listener?
 
-    /** Opens [url] at [startMs] and plays it when it's ready. */
-    fun load(url: String, startMs: Long)
+    /** Opens [url] at [startMs] (0: the media's default, the live edge for a stream) with [headers], and plays it when ready. */
+    fun load(url: String, startMs: Long, headers: Map<String, String> = emptyMap())
     fun play()
     fun pause()
     fun seekTo(ms: Long)
     fun setSpeed(speed: Float)
-    /** The pane's own level under the master volume ([dev.glassworks.pane.PanelEvent.VolumeGain]). */
-    fun setGain(gain: Float)
+    /** The panel's master level, where the device's own volume is fixed ([dev.glassworks.pane.PanelEvent.VolumeGain]). */
+    fun setMasterGain(gain: Float)
+    /** The sender's level for this stream (an FCast or DLNA sender's volume); back to 1 with each [load]. */
+    fun setStreamGain(gain: Float)
+    /** Quieter while voice, an announcement or a sound holds the speaker. */
+    fun setDucked(ducked: Boolean)
     /** Stops and lets go of the stream and its decoders. A [load] starts again. */
     fun stop()
     fun positionMs(): Long

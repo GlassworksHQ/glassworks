@@ -11,12 +11,14 @@ class VideoControllerTest {
         override var listener: VideoEngine.Listener? = null
         val calls = mutableListOf<String>()
         var position = 0L
-        override fun load(url: String, startMs: Long) { calls += "load $url $startMs" }
+        override fun load(url: String, startMs: Long, headers: Map<String, String>) { calls += "load $url $startMs" }
         override fun play() { calls += "play" }
         override fun pause() { calls += "pause" }
         override fun seekTo(ms: Long) { calls += "seek $ms"; position = ms }
         override fun setSpeed(speed: Float) { calls += "speed $speed" }
-        override fun setGain(gain: Float) { calls += "gain $gain" }
+        override fun setMasterGain(gain: Float) { calls += "master $gain" }
+        override fun setStreamGain(gain: Float) { calls += "stream $gain" }
+        override fun setDucked(ducked: Boolean) { calls += "ducked $ducked" }
         override fun stop() { calls += "stop" }
         override fun positionMs() = position
         override fun bufferedMs() = position
@@ -113,15 +115,37 @@ class VideoControllerTest {
         assertFalse(engine.calls.any { it.startsWith("seek") || it.startsWith("speed") })
     }
 
-    @Test fun takesTheSpeakerBackWhenAChimeLetsItGo() {
+    @Test fun ducksWhileSomeoneElseHoldsTheSpeaker() {
         c.play(clip); engine.report(ready)
-        out.log.clear()
-        c.speakerReleasedElsewhere()
-        assertEquals(listOf("speaker true"), out.log)
-        engine.report(ready.copy(playWhenReady = false))
-        out.log.clear()
-        c.speakerReleasedElsewhere()
-        assertTrue(out.log.isEmpty())
+        c.othersClaim(true)
+        assertEquals("ducked true", engine.calls.last())
+        c.othersClaim(false)
+        assertEquals("ducked false", engine.calls.last())
+    }
+
+    @Test fun pauseWhileLoadingHolds() {
+        c.play(clip)
+        engine.report(VideoEngine.Snapshot(playWhenReady = false, buffering = true))
+        assertEquals(Phase.PAUSED, hub.state.phase)
+        c.toggle()
+        assertEquals("play", engine.calls.last())
+    }
+
+    @Test fun generationsKeepCountingAcrossARestart() {
+        c.play(clip); engine.report(ready)
+        c.shutdown()
+        val again = VideoController(engine, hub, out, main = { it() }, schedule = { _, _ -> {} })
+        again.play(clip)
+        assertEquals(2, hub.state.generation)
+    }
+
+    @Test fun anUnchangedReportPublishesNothing() {
+        c.play(clip); engine.report(ready)
+        var heard = 0
+        hub.addListener { heard++ }
+        engine.report(ready)
+        engine.report(ready)
+        assertEquals(0, heard)
     }
 
     @Test fun afterShutdownNothingPlays() {

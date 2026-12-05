@@ -25,6 +25,8 @@ data class VideoItem(
     val artwork: String? = null,
     val startMs: Long = 0,
     val source: VideoSource = VideoSource.HOME_ASSISTANT,
+    /** Request headers a sender asked for (FCast); none from Home Assistant. */
+    val headers: Map<String, String> = emptyMap(),
 ) {
     /**
      * The link looks like audio (its path ends in an audio file's extension): the player starts as the Now playing card,
@@ -60,9 +62,11 @@ object VideoRequest {
         } catch (_: JSONException) {
             throw IllegalArgumentException("data isn't a JSON object. Pass \"{}\" for none.")
         }
-        val subtitle = o.optString("subtitle", "").trim()
-        val artwork = o.optString("artwork", "").trim().takeIf { it.isNotEmpty() }?.let { resolve(it, haBase, "artwork") }
-        val start = if (o.has("start")) {
+        // A JSON null (Home Assistant's `tojson` writes them) is the same as leaving the field out.
+        fun text(key: String) = if (o.isNull(key)) "" else o.optString(key, "").trim()
+        val subtitle = text("subtitle")
+        val artwork = text("artwork").takeIf { it.isNotEmpty() }?.let { resolve(it, haBase, "artwork") }
+        val start = if (!o.isNull("start")) {
             val s = o.optDouble("start", Double.NaN)
             if (!s.isFinite() || s < 0) throw IllegalArgumentException("start is a number of seconds from 0.")
             (s * 1000).toLong()
@@ -84,7 +88,8 @@ object VideoRequest {
         val u = parse(absolute) ?: throw IllegalArgumentException("$field isn't a valid URL.")
         val scheme = u.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") throw IllegalArgumentException("$field must start with http:// or https://.")
-        if (u.host.isNullOrEmpty()) throw IllegalArgumentException("$field has no host.")
+        // A LAN name with an underscore (my_nas.local) has no host to java.net.URI, but an authority the player resolves.
+        if (u.host.isNullOrEmpty() && u.rawAuthority.isNullOrEmpty()) throw IllegalArgumentException("$field has no host.")
         return absolute
     }
 

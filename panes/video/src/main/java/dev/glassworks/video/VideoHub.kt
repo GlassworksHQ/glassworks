@@ -34,15 +34,20 @@ class VideoHub {
         onSurface?.invoke(v)
     }
 
+    /**
+     * The overlay that showed [v] went away. Only if it is still the one in use: a recreated activity's new overlay
+     * can attach its surface before the old one's goes, and the picture must stay on the new one.
+     */
+    fun detachSurface(v: SurfaceView) { if (surface === v) surface(null) }
+
     fun addListener(l: (VideoState) -> Unit) { listeners += l }
     fun removeListener(l: (VideoState) -> Unit) { listeners -= l }
 
     fun attach(c: VideoControls) { controls = c }
 
+    /** The pane stopped. Its controller publishes the idle state itself, on the main thread. */
     fun detach(c: VideoControls) {
-        if (controls !== c) return
-        controls = null
-        publish(VideoState(generation = state.generation))
+        if (controls === c) controls = null
     }
 
     @Synchronized

@@ -67,6 +67,8 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     var artwork: (url: String, done: (Bitmap?) -> Unit) -> Unit = { _, done -> done(null) }
     /** Where the engine draws the picture: this layer's surface, or null when the layer goes. */
     var attachSurface: (SurfaceView?) -> Unit = {}
+    /** This layer goes: let go of its surface, unless a newer layer's surface took over. */
+    var detachSurface: (SurfaceView) -> Unit = {}
     var now: () -> Long = SystemClock::uptimeMillis
 
     private val surface = SurfaceView(context)
@@ -77,33 +79,58 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     init {
         visibility = GONE
+        // Above the dashboard's own surface (GeckoView draws into a SurfaceView too, and two surfaces at the same layer
+        // stack in no set order), still under this window's views: the controls, a notification and the voice orb.
+        surface.setZOrderMediaOverlay(true)
+        // Under the timers (12 dp), the notifications (14 dp) and the voice orb (16 dp).
+        elevation = 10 * resources.displayMetrics.density
         addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(controls, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     /** Main thread. */
-    fun update(s: VideoState) {
+    fun update(s: VideoState) = update(s, force = false)
+
+    private var palette: Themes.Palette? = null
+    private var laidOut: Any? = null
+
+    private fun update(s: VideoState, force: Boolean) {
         val before = state
         state = s
-        look = VideoLook(theme().palette)
+        val p = theme().palette
+        if (p != palette) { palette = p; look = VideoLook(p) }
+        animate = readAnimate()
         val mode = mode(s)
         visibility = if (mode == Mode.NONE) GONE else VISIBLE
         setBackgroundColor(if (mode == Mode.FULL) Color.BLACK else Color.TRANSPARENT)
         surface.visibility = if (mode == Mode.FULL && s.phase != Phase.ERROR) VISIBLE else GONE
         if (mode != Mode.NONE) attachSurface(surface)
         controls.changed(before, s)
-        requestLayout()
+        // Lay out again only when where the picture goes can change: its size, the shape setting, full screen or not.
+        val layout = listOf(mode, s.videoWidth, s.videoHeight, fit())
+        if (force || layout != laidOut) { laidOut = layout; requestLayout() }
         controls.invalidate()
     }
 
     /** The theme or the screen changed. */
-    fun refresh() = update(state)
+    fun refresh() = update(state, force = true)
+
+    /** Whether animations run (the system's animator scale), read when the state changes, not every frame. */
+    private var animate = true
+    private fun readAnimate() =
+        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f
+
+    /** The screen went off while a picture played: pause it, as a TV does. Sound alone plays on in the dark. */
+    fun screenOff() {
+        val s = state
+        if (s.phase == Phase.PLAYING && s.hasVideo) hub.controls?.toggle()
+    }
 
     /** Back closes a popover, then the full-screen player. */
     fun back(): Boolean = controls.back()
 
     fun release() {
-        attachSurface(null)
+        detachSurface(surface)
         controls.stopTicking()
     }
 
@@ -177,8 +204,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         private fun face(weight: Int, sizeSp: Float): Typeface = runCatching { dev.glassworks.ui.Inter.typeface(context, weight, sizeSp) }.getOrDefault(Typeface.DEFAULT)
 
-        private val animate: Boolean get() =
-            runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) > 0f
+        private val animate: Boolean get() = this@VideoOverlay.animate
 
         fun changed(before: VideoState, s: VideoState) {
             val t = now()
@@ -193,7 +219,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             // Paused keeps the controls (and the Mirror's info) up; playing again starts the 4 s.
             if (s.phase == Phase.PAUSED && before.phase != Phase.PAUSED) show(true)
             if (s.phase == Phase.PLAYING && before.phase != Phase.PLAYING) lastTouch = t
-            if (!s.phase.shown) { popover = Popover.NONE; scrubbing = false; volumeDrag = false }
+            if (!s.phase.shown || mode(s) != Mode.FULL || s.phase == Phase.ERROR) { popover = Popover.NONE; scrubbing = false; volumeDrag = false }
             val art = s.item?.artwork
             if (art != coverUrl) {
                 coverUrl = art
@@ -214,7 +240,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private val ticker = Runnable { tick() }
         private var ticking = false
 
-        fun stopTicking() { removeCallbacks(ticker); ticking = false }
+        fun stopTicking() { removeCallbacks(ticker); ticking = false; anim?.cancel() }
 
         private fun tick() {
             removeCallbacks(ticker)
@@ -224,8 +250,24 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             if (touch && shownTarget && state.phase == Phase.PLAYING && popover == Popover.NONE && !scrubbing && !volumeDrag &&
                 t - lastTouch >= HIDE_MS && mode(state) == Mode.FULL
             ) show(false)
+            // A shape change on the settings page while it plays.
+            if (listOf(mode(state), state.videoWidth, state.videoHeight, fit()) != laidOut) { laidOut = null; update(state) }
             invalidate()
-            postDelayed(ticker, if (spinning()) FRAME_MS else TICK_MS)
+            when {
+                spinning() || (animate && t - startedAt < TOAST_MS) -> postDelayed(ticker, FRAME_MS) // spinner, toast
+                needsTime(t) -> postDelayed(ticker, TICK_MS) // the times and the progress move
+                else -> ticking = false // nothing moves: paused, or a live stream with the controls hidden
+            }
+        }
+
+        /** Whether anything on screen moves with the clock now. */
+        private fun needsTime(t: Long): Boolean {
+            val s = state
+            if (s.phase == Phase.ERROR) return true // the countdown
+            if (s.phase != Phase.PLAYING && s.phase != Phase.LOADING) return feedback != null
+            if (mode(s) == Mode.CARD) return !s.live
+            if (!touch) return !s.live || t - startedAt < INFO_MS
+            return !s.live || shownTarget || shown > 0f || feedback != null
         }
 
         private fun spinning() = animate && (state.phase == Phase.LOADING || state.stalled)
@@ -622,7 +664,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val item = s.item ?: return
             val maxW = min(dp(470f), w - dp(64f))
             val title = textPaint(30f, 300, look.ink).apply { letterSpacing = -0.02f }
-            val body = StaticLayout(s.error ?: "", textPaint(16f, 400, look.mu), maxW.toInt(), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false)
+            val body = StaticLayout(s.error ?: "", textPaint(16f, 400, look.mu), max(1, maxW.toInt()), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false)
             val mono = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(12.5f); typeface = Typeface.MONOSPACE; color = look.fa }
             val detail = s.errorDetail.orEmpty()
             val left = ((ERROR_CLOSE_SECONDS * 1000 - (now() - errorSince(s))) / 1000.0).let { kotlin.math.ceil(it).toInt().coerceAtLeast(1) }
@@ -824,17 +866,24 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             invalidate()
         }
 
+        private fun popoverHit(x: Float, y: Float): Hit? =
+            hits.entries.firstOrNull { (k, v) -> (k.index >= 0 || k == Hit.MUTE || k == Hit.VOLUME_RAIL) && v.contains(x, y) }?.key
+
         private fun hit(x: Float, y: Float): Hit? = hits.entries.firstOrNull { (k, v) -> k != Hit.CARD && k != Hit.POPOVER && v.contains(x, y) }?.key
 
         private fun tap(x: Float, y: Float, s: VideoState, m: Mode, c: VideoControls?) {
             // A popover takes the next tap: one of its own, or anywhere else closes it.
             if (popover != Popover.NONE) {
-                val h = hit(x, y)
+                // Only the popover's own parts: whatever sits under it doesn't take the tap.
+                val h = popoverHit(x, y)
                 if (h != null && h.index >= 0) { c?.setSpeed(VideoController.SPEEDS[h.index]); popover = Popover.NONE }
                 else if (h == Hit.MUTE) volume?.let { it.mute(!it.muted) }
                 else if (hits[Hit.POPOVER]?.contains(x, y) != true) popover = Popover.NONE
                 invalidate(); return
             }
+            // A second tap right after one that revealed the controls is a double tap on the picture, not a press of
+            // whatever button now sits under the finger (Close, a corner of the dock).
+            if (m == Mode.FULL && s.phase != Phase.ERROR && tapToggled && now() - lastTap < DOUBLE_TAP_MS) { tapPicture(x, s, c); invalidate(); return }
             val h = if (m == Mode.FULL && s.phase != Phase.ERROR && shown < 0.5f) null else hit(x, y)
             when (h) {
                 Hit.CLOSE, Hit.ERROR_CLOSE -> c?.close()
@@ -864,6 +913,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             lastTap = t; lastTapSide = side
             tapToggled = true
             show(!shownTarget)
+            tick()
         }
 
         private fun flash(back: Boolean) {
@@ -875,8 +925,13 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         // --- paint helpers
 
-        private fun textPaint(sizeSp: Float, weight: Int, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = sp(sizeSp); typeface = face(weight, sizeSp); this.color = color
+        /** One paint per size and weight, recolored on use: onDraw makes none while it runs at 60 fps. */
+        private val paints = HashMap<Long, TextPaint>()
+        private fun textPaint(sizeSp: Float, weight: Int, color: Int): TextPaint {
+            val key = (sizeSp.toBits().toLong() shl 16) or weight.toLong()
+            val p = paints.getOrPut(key) { TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(sizeSp); typeface = face(weight, sizeSp) } }
+            p.color = color; p.letterSpacing = 0f; p.fontFeatureSettings = null
+            return p
         }
 
         private fun ellipsize(s: String, w: Float) = TextUtils.ellipsize(s, text, max(0f, w), TextUtils.TruncateAt.END).toString()

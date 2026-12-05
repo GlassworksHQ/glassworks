@@ -82,7 +82,7 @@ data:
 
 On a frame without a touchscreen, such as the lululemon Mirror, the title and progress show for a few seconds when something starts and stay up while it's paused. Stop it from Home Assistant.
 
-While something plays, the Music pane goes quiet, and it comes back when playback stops. The screen stays on while a video plays, and follows its usual timeout while audio plays.
+While something plays, the Music pane goes quiet, and it comes back when playback stops. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
 
 ## In Home Assistant
 

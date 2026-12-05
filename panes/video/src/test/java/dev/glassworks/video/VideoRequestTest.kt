@@ -37,6 +37,17 @@ class VideoRequestTest {
         assertEquals(12_500L, i.startMs)
     }
 
+    @Test fun jsonNullsAreLeftOut() {
+        val i = VideoRequest.parse("https://cdn.example.com/a.mp4", "", """{"subtitle":null,"artwork":null,"start":null}""", ha)
+        assertEquals("", i.subtitle)
+        assertNull(i.artwork)
+        assertEquals(0L, i.startMs)
+    }
+
+    @Test fun aLanNameWithAnUnderscorePlays() {
+        assertEquals("http://my_nas.local/a.mp4", VideoRequest.parse("http://my_nas.local/a.mp4", "", "", ha).url)
+    }
+
     @Test fun refusesWhatItCantPlay() {
         assertTrue(refused("").contains("empty"))
         assertTrue(refused("ftp://192.0.2.1/a.mp4").contains("http"))

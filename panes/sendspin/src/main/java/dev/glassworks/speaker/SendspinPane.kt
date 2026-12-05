@@ -34,6 +34,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     // Guarded by speaker: who has the speaker. Only arbitrate() sets the sources' ducking.
     private val speaker = Any()
     private var claimed = false
+    /** Who holds the speaker now ([PanelEvent.SpeakerClaimed.owner]); [claimed] while any does. Under `speaker`. */
+    private val claims = HashSet<String>()
     private val arbiter = SpeakerArbiter()
 
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
@@ -163,7 +165,10 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
             }
             // Sendspin keeps its timeline (the group plays on); the panel just goes quiet locally. So does AirPlay.
             is PanelEvent.SpeakerClaimed -> {
-                synchronized(speaker) { claimed = event.claimed }
+                synchronized(speaker) {
+                    if (event.claimed) claims += event.owner else claims -= event.owner
+                    claimed = claims.isNotEmpty()
+                }
                 arbitrate()
             }
             // The master volume, where the device's own volume is fixed: each source's level stays its own.

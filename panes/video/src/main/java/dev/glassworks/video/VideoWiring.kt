@@ -37,11 +37,11 @@ object VideoWiring {
             // The controller calls these on the main thread, as the screen policy wants.
             screen = object : VideoScreen {
                 override fun wake() = screen.wake(REASON)
-                override fun hold() = screen.hold(REASON)
-                override fun release() = screen.release(REASON)
+                override fun keepOn(on: Boolean) = screen.stayOn(REASON, on)
             },
             haBase = haBase,
-            main = { block -> if (Looper.myLooper() == main.looper) block() else main.post(block) },
+            // Always posted, never run inline: the pane's start and stop then keep their order on the main thread.
+            main = { block -> main.post(block) },
             schedule = { ms, block ->
                 val r = Runnable(block)
                 main.postDelayed(r, ms)
@@ -68,6 +68,7 @@ object VideoWiring {
             }
             artwork = ::fetchArtwork
             attachSurface = hub::surface
+            detachSurface = hub::detachSurface
         }
         val listener: (VideoState) -> Unit = { s -> host.post { view.update(s) } }
         hub.addListener(listener)
@@ -75,7 +76,10 @@ object VideoWiring {
         return object : PaneOverlay {
             override val view = view
             override val layoutParams = FrameLayout.LayoutParams(-1, -1)
-            override fun screenChanged() = view.refresh()
+            override fun screenChanged() {
+                if (!glassworks.screen.screenOn) view.screenOff()
+                view.refresh()
+            }
             override fun back() = view.back()
             override fun destroy() {
                 hub.removeListener(listener)

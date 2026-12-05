@@ -12,7 +12,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -28,8 +27,17 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEngine {
     private val app = context.applicationContext
     private var player: ExoPlayer? = null
+    /** The request headers of the item playing (an FCast sender's), sent with every request for it. */
+    private val headers = HashMap<String, String>()
+    private var http: DefaultHttpDataSource.Factory? = null
     private var surface: SurfaceView? = null
-    private var gain = 1f
+    private var master = 1f
+    private var stream = 1f
+    private var ducked = false
+    /** Live-window recoveries since the stream last played: a broken live manifest fails instead of looping. */
+    private var recoveries = 0
+    /** The item turned out live (no length once ready): it stays live while it buffers. */
+    private var liveSeen = false
 
     override var listener: VideoEngine.Listener? = null
 
@@ -39,7 +47,8 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         override fun onPlayerError(error: PlaybackException) {
             val p = player ?: return
             // A live stream that fell behind its window starts again at the live edge, as every player does.
-            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && recoveries < MAX_RECOVERIES) {
+                recoveries++
                 p.seekToDefaultPosition()
                 p.prepare()
                 return
@@ -50,14 +59,16 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
 
     private fun player(): ExoPlayer = player ?: run {
         check(Looper.myLooper() == Looper.getMainLooper()) { "the video engine runs on the main thread" }
-        val http = DefaultHttpDataSource.Factory()
+        val http = DefaultHttpDataSource.Factory().also { this.http = it }
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true) // a plain-http link that moved to https still plays
             .setConnectTimeoutMs(CONNECT_MS)
             .setReadTimeoutMs(READ_MS)
         ExoPlayer.Builder(app)
             .setLooper(Looper.getMainLooper())
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(app, http)))
+            // HTTP only, never DefaultDataSource: a playlist from a sender on the network could name file:// or
+            // content:// segments, and nothing here may read the panel's own files.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(http))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 /* handleAudioFocus = */ false, // the panel arbitrates its own speaker (SpeakerClaimed)
@@ -65,16 +76,23 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             .build()
             .also { p ->
                 p.addListener(events)
-                p.volume = gain
+                p.volume = volume()
                 surface?.let(p::setVideoSurfaceView)
                 player = p
             }
     }
 
-    override fun load(url: String, startMs: Long) {
+    override fun load(url: String, startMs: Long, headers: Map<String, String>) {
         val p = player()
+        this.headers.clear(); this.headers.putAll(headers)
+        http?.setDefaultRequestProperties(headers)
+        recoveries = 0
+        liveSeen = false
+        stream = 1f
+        p.volume = volume()
         p.setPlaybackSpeed(1f)
-        p.setMediaItem(MediaItem.fromUri(url), startMs)
+        // No start: the media's own default position, which for a live stream is its live edge (0 would be its oldest part).
+        if (startMs > 0) p.setMediaItem(MediaItem.fromUri(url), startMs) else p.setMediaItem(MediaItem.fromUri(url))
         p.playWhenReady = true
         p.prepare()
     }
@@ -84,10 +102,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }
 
-    override fun setGain(gain: Float) {
-        this.gain = gain.coerceIn(0f, 1f)
-        player?.volume = this.gain
-    }
+    override fun setMasterGain(gain: Float) { master = gain.coerceIn(0f, 1f); player?.volume = volume() }
+    override fun setStreamGain(gain: Float) { stream = gain.coerceIn(0f, 1f); player?.volume = volume() }
+    override fun setDucked(ducked: Boolean) { this.ducked = ducked; player?.volume = volume() }
+
+    private fun volume() = master * stream * if (ducked) DUCKED else 1f
 
     override fun stop() {
         player?.run { stop(); clearMediaItems() }
@@ -112,8 +131,11 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     private fun report(p: Player) {
         val tracks = p.currentTracks
         val size = p.videoSize
-        val live = p.isCurrentMediaItemLive
+        val ready = p.playbackState == Player.STATE_READY
         val duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: -1
+        if (ready) recoveries = 0
+        // A stream with no length is live too (an endless radio or camera stream with no live flag), and stays so.
+        if (p.isCurrentMediaItemLive || (ready && duration < 0)) liveSeen = true
         listener?.changed(VideoEngine.Snapshot(
             playWhenReady = p.playWhenReady,
             ready = p.playbackState == Player.STATE_READY,
@@ -121,9 +143,10 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             ended = p.playbackState == Player.STATE_ENDED,
             durationMs = duration,
             // A stream with no length is live too (an endless radio or camera stream with no live flag).
-            live = live || (p.playbackState == Player.STATE_READY && duration < 0),
+            live = liveSeen,
             seekable = p.isCurrentMediaItemSeekable,
-            hasVideo = if (tracks.isEmpty) null else tracks.containsType(C.TRACK_TYPE_VIDEO),
+            // Once ready, whether a picture track is actually playing (an audio-only HLS rendition lists none it plays).
+            hasVideo = if (tracks.isEmpty) null else if (ready) tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) else tracks.containsType(C.TRACK_TYPE_VIDEO),
             width = (size.width * size.pixelWidthHeightRatio).toInt(),
             height = size.height,
         ))
@@ -132,6 +155,9 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     companion object {
         const val CONNECT_MS = 10_000
         const val READ_MS = 15_000
+        const val MAX_RECOVERIES = 3
+        /** The level the picture's sound drops to while voice, an announcement or a sound holds the speaker. */
+        const val DUCKED = 0.15f
 
         /** The error screen's sentence for [e]. */
         fun words(e: PlaybackException): String {

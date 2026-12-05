@@ -33,7 +33,8 @@ class VideoController(
     /** Runs the block on the main thread after the delay; the call it returns cancels it. */
     private val schedule: (delayMs: Long, () -> Unit) -> () -> Unit,
 ) : VideoControls {
-    private var state = VideoState()
+    // Generations keep counting across a pane restart, so the overlay never mistakes a new item for the last one.
+    private var state = VideoState(generation = hub.state.generation)
     private var readyOnce = false
     private var claimed = false
     private var holding = false
@@ -45,7 +46,7 @@ class VideoController(
         override fun failed(message: String, detail: String) = onFailed(message, detail)
     }
 
-    init { engine.listener = listener }
+    init { main { if (!closed) engine.listener = listener } }
 
     /** Plays [item] now, in place of whatever plays. Any thread. */
     fun play(item: VideoItem) = main {
@@ -54,7 +55,7 @@ class VideoController(
         readyOnce = false
         set(VideoState(item = item, phase = Phase.LOADING, generation = state.generation + 1, hasVideo = !item.looksLikeAudio))
         outputs.wake()
-        engine.load(item.url, item.startMs)
+        engine.load(item.url, item.startMs, item.headers)
     }
 
     /** Stops what plays, as Close does. Any thread. */
@@ -68,8 +69,8 @@ class VideoController(
         if (engine.listener === listener) engine.listener = null
     }
 
-    /** Someone else let the speaker go while this plays: music would come back under the picture, so hold it again. */
-    fun speakerReleasedElsewhere() = main { if (claimed) outputs.claimSpeaker(true) }
+    /** Voice, an announcement or a sound holds the speaker (true) or let it go: the picture's sound ducks meanwhile. */
+    fun othersClaim(on: Boolean) = main { engine.setDucked(on) }
 
     val phase: Phase get() = hub.state.phase
 
@@ -115,9 +116,9 @@ class VideoController(
         if (s.ended) { closeNow(); return }
         if (s.ready) readyOnce = true
         val phase = when {
+            !s.playWhenReady -> Phase.PAUSED // also while loading: Pause during the spinner holds, and Play resumes
             !readyOnce -> Phase.LOADING
-            s.playWhenReady -> Phase.PLAYING
-            else -> Phase.PAUSED
+            else -> Phase.PLAYING
         }
         set(state.copy(
             phase = phase,
@@ -153,6 +154,7 @@ class VideoController(
     }
 
     private fun set(s: VideoState) {
+        if (s == state) return // the player reports often (loading changes); nothing to redraw or tell
         val before = state
         state = s
         val playing = s.phase == Phase.PLAYING
