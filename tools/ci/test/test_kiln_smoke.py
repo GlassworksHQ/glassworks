@@ -26,6 +26,17 @@ class CollectExpectations(unittest.TestCase):
         self.assertIn('xl-rc', manifest_assets)
         self.assertIn('uboot', manifest_assets)
         self.assertIn('mirror-bootanimation', manifest_assets)
+        for mirror_in_place in (
+            'mirror-stock-probe-apk',
+            'mirror-stock-probe-fiemap',
+            'mirror-stock-probe-cert',
+            'mirror-bootanimation-compact',
+        ):
+            self.assertIn(mirror_in_place, manifest_assets)
+        for s1_root in ('rc', 'frame-sh', 'agent-sh', 'netwatch-sh', 'bundle-pub', 'verify', 'otbr-agent', 'ot-ctl'):
+            self.assertIn(s1_root, manifest_assets)
+        for xl_rro in ('xl-rro-hotspot-name', 'xl-rro-boot-strings'):
+            self.assertIn(xl_rro, manifest_assets)
         self.assertTrue(all(' ' not in name for name in manifest_assets), sorted(manifest_assets))
         # Dynamic APKs are checked via release routes, never required in manifest.json
         self.assertNotIn('xl-apk', manifest_assets)
@@ -111,6 +122,23 @@ class CheckOnce(unittest.TestCase):
         problems = ks.check_once('https://kiln.example', 'https://refract.example',
                                  frames_dir=self.frames, fetch_json=fetch, head_status=lambda _: 200)
         self.assertTrue(any('missing magisk' in p for p in problems), problems)
+
+    def test_reports_missing_staged_asset_from_stage_assets_mjs(self):
+        stage_file = self.frames / 'stage-assets.mjs'
+        stage_file.write_text(
+            "const assets = [\n"
+            "  { name: 'magisk', file: 'm' },\n"
+            "  { name: 'dev-boot', file: 'b' },\n"
+            "  { name: 'mirror-stock-probe-apk', file: 'p' },\n"
+            "  { name: 'demo-apk', file: 'a' },\n"
+            "];\n"
+        )
+        problems = ks.check_once(
+            'https://kiln.example', 'https://refract.example',
+            frames_dir=self.frames, stage_assets_path=stage_file,
+            fetch_json=self._ok_fetch, head_status=lambda _: 200,
+        )
+        self.assertEqual(problems, ['manifest.json is missing mirror-stock-probe-apk (needed by stage-assets.mjs)'])
 
     def test_reports_missing_digest_and_refract_404(self):
         def fetch(url):

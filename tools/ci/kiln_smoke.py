@@ -21,28 +21,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SHIPPED = frozenset(('alpha', 'beta', 'stable'))
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
+STAGE_ASSET_NAME = re.compile(r"\{\s*name:\s*'([^']+)'")
 UA = 'glassworks-web-deploy'
 
 
-def collect_expectations(frames_dir=None):
-    """Return (required_manifest_assets, required_releases) for all shipped frames.
+def collect_expectations(frames_dir=None, stage_assets_path=...):
+    """Return (required_manifest_assets, required_releases) for all shipped frames and staged assets.
 
-    required_manifest_assets: dict[asset_name, list[frame_id]]
+    required_manifest_assets: dict[asset_name, list[source]]
     required_releases: list[tuple[frame_id, line, abi_or_none]]
     """
     base = Path(frames_dir) if frames_dir is not None else ROOT / 'frames'
+    if stage_assets_path is ...:
+        stage_assets_path = ROOT / 'kiln/scripts/stage-assets.mjs' if frames_dir is None else None
     manifest_assets = {}
     releases = []
+    dynamic_assets = set()
     for installer_path in sorted(base.glob('*/design/installer.json')):
         frame_dir = installer_path.parents[1]
         frame_id = frame_dir.name
+        installer = json.loads(installer_path.read_text())
+        apk_all = installer.get('apk')
+        if isinstance(apk_all, dict) and isinstance(apk_all.get('asset'), str) and apk_all['asset']:
+            dynamic_assets.add(apk_all['asset'])
         frame_json_path = installer_path.parent / 'frame.json'
         if not frame_json_path.exists():
             continue
         frame = json.loads(frame_json_path.read_text())
         if frame.get('status') not in SHIPPED:
             continue
-        installer = json.loads(installer_path.read_text())
         if 'device' in installer:
             dev = installer['device']
             for key, asset_name in (dev.get('assets') or {}).items():
@@ -63,6 +70,11 @@ def collect_expectations(frames_dir=None):
                         if name == dynamic_asset:
                             continue
                         manifest_assets.setdefault(name, []).append(frame_id)
+    if stage_assets_path is not None and Path(stage_assets_path).exists():
+        for name in STAGE_ASSET_NAME.findall(Path(stage_assets_path).read_text()):
+            if name in dynamic_assets:
+                continue
+            manifest_assets.setdefault(name, []).append('stage-assets.mjs')
     return manifest_assets, releases
 
 
@@ -93,11 +105,11 @@ def default_head_status(url):
         return e.code
 
 
-def check_once(kiln_url, refract_url, frames_dir=None, fetch_json=default_fetch_json, head_status=default_head_status):
+def check_once(kiln_url, refract_url, frames_dir=None, stage_assets_path=..., fetch_json=default_fetch_json, head_status=default_head_status):
     """Return list of error strings (empty means everything live checks out)."""
     kiln_url = kiln_url.rstrip('/')
     refract_url = refract_url.rstrip('/')
-    manifest_assets, releases = collect_expectations(frames_dir)
+    manifest_assets, releases = collect_expectations(frames_dir, stage_assets_path=stage_assets_path)
     problems = []
 
     try:
