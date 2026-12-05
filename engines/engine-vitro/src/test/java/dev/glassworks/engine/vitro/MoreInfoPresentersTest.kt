@@ -33,7 +33,8 @@ import org.robolectric.annotation.Config
  * The More Info presenters ([MoreInfoPresenters]) against the four domain sets they replaced: the sheet's
  * CONTROL_DOMAINS, CONTENT_DOMAINS and HISTORY_TOGGLE_DOMAINS and the route's NATIVE_CONTROLS, copied here as they were,
  * with the route's decision as it was. Every domain any of them named pads, shows its History button and hands off as
- * before, reason and all.
+ * before, reason and all, but for the one change since: a cover's HA 2026.12 dialog is the sheet's own
+ * ([MoreInfoCoverPresenter], in HA's `.content`), no longer HA's frontend.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -155,6 +156,8 @@ class MoreInfoPresentersTest {
         /** The sheet's old body padding outside the History tab (buildBody). */
         fun oldPadding(domain: String): MoreInfoPadding = when {
             domain == "update" -> MoreInfoPadding.UPDATE
+            // HA 2026.12's cover dialog sits in HA's `.content` (the older one keeps its control padding, set at mount).
+            domain == "cover" -> MoreInfoPadding.CONTENT
             domain in OLD_CONTENT -> MoreInfoPadding.CONTENT
             domain !in OLD_CONTROL -> MoreInfoPadding.SENSOR
             else -> MoreInfoPadding.CONTROL
@@ -183,9 +186,6 @@ class MoreInfoPresentersTest {
         /** MoreInfoRoute.handOff as it was, before the presenters (HaDisplay's registry empty: no Supervisor update). */
         fun oldHandOff(entityId: String, s: EntityState?, haVersion: String?): String? {
             val domain = entityId.substringBefore('.')
-            if (domain == "cover" && dev.glassworks.engine.vitro.data.HaRelease.has(dev.glassworks.engine.vitro.data.HaChange.COVER_MORE_INFO, haVersion)) {
-                return "cover's dialog (HA 2026.12's design)"
-            }
             if (s?.attributes?.containsKey("custom_ui_more_info") == true) return "a custom more-info element (custom_ui_more_info)"
             val members = when (val v = s?.attributes?.get("entity_id")) {
                 is List<*> -> v.size

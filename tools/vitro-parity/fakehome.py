@@ -337,12 +337,15 @@ _AREA = {"aliases": [], "floor_id": None, "humidity_entity_id": None, "icon": No
 
 
 def registry():
-    return {"entity_categories": {"0": "config", "1": "diagnostic"}, "entities": fixture().get("entities") or []}
+    # `op` (an entry's options) is the full entry's alone: `list_for_display` never lists options.
+    entities = [{k: v for k, v in e.items() if k != "op"} for e in fixture().get("entities") or []]
+    return {"entity_categories": {"0": "config", "1": "diagnostic"}, "entities": entities}
 
 
 def registry_full():
     """config/entity_registry/list (an admin's page asks for it: the calendar card does): each display entry in the
-    full shape, made up from the short one (`ei`, `pl`, `di`, `ai`, `en`, `ic`, `tk`, `hn`, `ec`)."""
+    full shape, made up from the short one (`ei`, `pl`, `di`, `ai`, `en`, `ic`, `tk`, `hn`, `ec`, and `op`: the entry's
+    `options`, by domain, as a cover's favorite positions are kept)."""
     out = []
     for e in fixture().get("entities") or []:
         eid = e["ei"]
@@ -351,7 +354,7 @@ def registry_full():
                     "entity_category": {0: "config", 1: "diagnostic"}.get(e.get("ec")), "entity_id": eid,
                     "has_entity_name": bool(e.get("hn")), "hidden_by": None, "icon": e.get("ic"),
                     "id": "reg-" + eid.replace(".", "-"), "labels": [], "modified_at": 0, "name": None,
-                    "options": {}, "original_name": e.get("en"), "platform": e.get("pl"),
+                    "options": e.get("op") or {}, "original_name": e.get("en"), "platform": e.get("pl"),
                     "translation_key": e.get("tk"), "unique_id": eid})
     return out
 

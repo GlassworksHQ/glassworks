@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
@@ -635,14 +634,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
 
         /**
-         * HA 2026.12 redrew the cover dialog (ha-state-control-cover: the cover's own shape, drag to move it, a position
-         * and tilt mode); the sheet draws the one before it.
+         * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
+         * mounts it for an older release.
          */
-        val COVER: MoreInfoPresenter = object : Adapter(setOf("cover"), build = { id, _, s -> buildCover(id, s) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
-                if (HaRelease.has(HaChange.COVER_MORE_INFO, haVersion)) "cover's dialog (HA 2026.12's design)"
-                else MoreInfoRoute.entityGap("cover", state)
-        }
+        val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
         val LOCK: MoreInfoPresenter = Adapter(setOf("lock")) { id, _, _ -> buildLock(id) }
 

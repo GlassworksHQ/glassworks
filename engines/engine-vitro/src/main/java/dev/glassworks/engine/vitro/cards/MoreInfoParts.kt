@@ -50,9 +50,10 @@ internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float)
     Math.round(sizeCss * lineHeight * ctx.dp * ctx.theme.fontScale)
 
 /**
- * `ha-more-info-state-header`: the state (36 px, `--ha-line-height-condensed`) over the time row: when it last changed
- * (16 px / 500, `ha-relative-time capitalize`; a tap shows `ha-absolute-time` instead, and back), 20 px above what
- * follows, with an optional view at its end (the `after-time` slot, centred on the row).
+ * `ha-more-info-state-header`: the state (36 px, `--ha-line-height-condensed`; in the primary color with
+ * `stateAccent`) over the time row: when it last changed (16 px / 500, `ha-relative-time capitalize`; a tap shows
+ * `ha-absolute-time` instead, and back), or `changedTextOverride` in its place, 20 px above what follows, with an
+ * optional view at its end (the `after-time` slot, centred on the row).
  */
 internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLayout(ctx.context) {
     private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
@@ -60,6 +61,7 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
     private val timeRow = FrameLayout(ctx.context)
     private var absolute = false
     private var changedMs = 0L
+    private var changedText: String? = null
 
     init {
         orientation = VERTICAL
@@ -79,15 +81,23 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         timeRow.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
-    /** Shows [state] and [s]'s last change ([changedOverrideMs] in its place, as HA's `changedOverride`). */
-    fun bind(s: EntityState?, state: String, changedOverrideMs: Long? = null) {
+    /**
+     * Shows [state] and [s]'s last change ([changedOverrideMs] in its place, as HA's `changedOverride`), or
+     * [changedText] instead of the time (`changedTextOverride`: a cover's "Requested 50%"), which a tap doesn't
+     * change. [accent] draws the state in the primary color (`stateAccent`: what a drag will set).
+     */
+    fun bind(s: EntityState?, state: String, changedOverrideMs: Long? = null, changedText: String? = null, accent: Boolean = false) {
         if (stateText.text?.toString() != state) stateText.text = state
+        stateText.setTextColor(if (accent) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
         changedMs = changedOverrideMs ?: ((s?.lastChanged ?: 0.0) * 1000).toLong()
+        this.changedText = changedText
+        timeText.isClickable = changedText == null
         showTime()
     }
 
     private fun showTime() {
         val t = when {
+            changedText != null -> changedText.orEmpty()
             changedMs <= 0L -> if (absolute) HaText.ui("ui.components.absolute_time.never") else ""
             absolute -> absoluteTime(changedMs, ctx.now(), HaLocale.timeZone())
             else -> HaFormat.capitalize(HaFormat.relativeTime(changedMs, ctx.now()))

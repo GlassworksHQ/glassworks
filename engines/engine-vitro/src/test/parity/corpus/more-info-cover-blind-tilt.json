@@ -1,0 +1,47 @@
+{
+ "title": "HA 2026.12: More Info of a venetian blind that moves and tilts: the slats half tilted, the position/tilt mode toggle, Open disabled (fully open), and the position favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.bedroom_blind"
+ },
+ "more_info": "cover.bedroom_blind",
+ "expect": {
+  "cover.bedroom_blind": "open"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.bedroom_blind": {
+    "state": "open",
+    "last_changed": -1800,
+    "attributes": {
+     "device_class": "blind",
+     "current_position": 100,
+     "current_tilt_position": 50,
+     "supported_features": 255,
+     "friendly_name": "Bedroom Blind"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.bedroom_blind",
+    "pl": "zha",
+    "di": "dev-bedroom-blind",
+    "en": "Blind",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-blind",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}
