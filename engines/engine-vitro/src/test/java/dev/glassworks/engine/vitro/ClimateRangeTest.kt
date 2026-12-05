@@ -479,12 +479,39 @@ class ClimateRangeTest {
             """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
         ))
         ShadowLooper.idleMainLooper()
-        assertTrue(tile.all().any { it.visible() && it.contentDescription == "Lower target temperature, 20.0 °C" })
-        tile.byDescription("Decrease upper target temperature").performClick()
-        assertRange(calls.last(), 20.0, 23.5)
-        // Through the shared optimistic write: the store shows it at once, and a second press steps from it.
-        assertEquals(23.5, st["climate.hall"]!!.attributes["target_temp_high"])
-        tile.byDescription("Decrease upper target temperature").performClick()
+        // HA's ha-control-number-buttons: the value is a spin button named by the attribute it sets
+        // (formatEntityAttributeName), with − and + named `ui.components.number-buttons.decrement` / `increment`.
+        val lowName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_low")
+        val highName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_high")
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$lowName, 20.0 °C" })
+        /** The − (0) or + (1) of the buttons whose value is named [name]. */
+        fun button(name: String, plus: Boolean): View {
+            val value = tile.all().single { it.visible() && it.contentDescription?.toString()?.startsWith("$name, ") == true }
+            val b = (value.parent as ViewGroup).getChildAt(if (plus) 2 else 1)
+            assertEquals(if (plus) "Increment" else "Decrement", b.contentDescription)
+            return b
+        }
+        val before = calls.size
+        button(highName, plus = false).performClick()
+        // HA's debounce: the buttons show the new end at once, and nothing is sent until a second after the last press.
+        assertEquals(before, calls.size)
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$highName, 23.5 °C" })
+        button(highName, plus = false).performClick()
+        ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(before, calls.size)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // One call for both presses, through the shared optimistic write: the store shows it at once.
+        assertEquals(before + 1, calls.size)
         assertRange(calls.last(), 20.0, 23.0)
+        assertEquals(23.0, st["climate.hall"]!!.attributes["target_temp_high"])
+        // The low end stops at the high one: its + is disabled there and sends nothing.
+        st.putLocal(heatCool("target_temp_low" to 23.0, "target_temp_high" to 23.0))
+        ShadowLooper.idleMainLooper()
+        val lowPlus = button(lowName, plus = true)
+        assertFalse(lowPlus.isEnabled)
+        lowPlus.performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(before + 1, calls.size)
     }
+
 }
