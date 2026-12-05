@@ -84,6 +84,7 @@ dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Decoder#decode
 dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Encoder#encodeToString
 dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Encoder#withoutPadding
 dev/glassworks/ui/GlassSlider.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
+dev/glassworks/ui/halo/AudioHalo.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#build
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#setStyle
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#setSystemFallback
