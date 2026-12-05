@@ -530,6 +530,17 @@ python3 -m unittest tools/vitro/test_showcase_ha.py   # the parity showcase serv
 tools/vitro-parity/run.sh                             # the parity harness: Vitro vs Home Assistant, card by card
 ```
 
+### Guard tests
+
+A few cheap tests keep the engine's seams where they are. Each one says how to fix what it catches, and each allowlist entry carries its reason:
+
+| Test | What it holds |
+|---|---|
+| `VitroLayerBoundariesTest` | data/, model/, compat/ and theme/ never touch Android's views, and reach cards/ and ui/ only for the card registry and the parsers beside their cards. cards/ and ui/ reach Home Assistant through `VitroSession`, never the client, its WebSocket parts or `VitroEngine`. Only `BuildScheduler` and Clarity use `Choreographer`, and cards/ never reaches Clarity |
+| `VitroGodFileRatchetTest` | No file passes 800 lines, or its ceiling for the larger files of today. A class in ui/ or cards/ takes at most 12 constructor parameters. `VitroView` exposes no mutable collections of its own |
+| `VitroThreadsTest` | `ViewCache`, `LayerPool`, `BuildScheduler` and `IslandCoordinator` change on the main thread only (`VitroThreads`, on in the tests that build views) |
+| `LockOrderTest` | The data layer's locks are taken in the order `HaBootstrapMetadata` documents (`OrderedLock`, checked in the client's tests), and no transport lock is held while a callback runs |
+
 ### Adding a card
 
 Every card type Vitro knows has one `CardSpec`, declared next to its view: `cards/TileCard.kt` ends with `TileCardSpec`. The spec says what Vitro builds for the type, its masonry size (HA's `getCardSize`), its size in a sections grid (`getGridOptions`), the configs its `setConfig` refuses, whether a pinned card fills its slot's height, whether it starts a build chunk of its own, and any checks of its options beyond `native-options.json`. VitroView, the layouts and the compatibility checker all look the type up in `CardSpecs`, so nothing else needs to learn about a new card. To add one:

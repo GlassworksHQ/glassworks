@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
     --affected) affected=$2; shift 2 ;;
     --compare-only) draw=0; shift ;;
     --no-compare) compare=0; shift ;;
-    --cases|--cases-file|--shard|--max-cards|--max-islands|--timeout) pass+=("$1" "$2"); shift 2 ;;
+    --cases|--cases-file|--shard|--max-cards|--max-islands|--max-island-area|--timeout) pass+=("$1" "$2"); shift 2 ;;
     -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac

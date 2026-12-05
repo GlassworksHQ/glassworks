@@ -78,6 +78,9 @@ object HaDisplay {
     private val iconDomains = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
+    /** Held by [connectionTo] and [reset] (which it calls): a leaf ([OrderedLock.LEAF]). */
+    private val connectionLock = OrderedLock(OrderedLock.LEAF, "HaDisplay", leaf = true)
+
     /** The Home Assistant (its origin) whose data this holds, set by [connectionTo]. */
     @Volatile private var origin: String? = null
 
@@ -87,19 +90,17 @@ object HaDisplay {
      * snapshot draws them, and the connection's answers replace it as they arrive: only what was loaded is forgotten,
      * so every domain's and integration's icons and words are asked for again.
      */
-    @Synchronized
-    fun connectionTo(origin: String?) {
+    fun connectionTo(origin: String?) = connectionLock.locked {
         if (origin == null || origin != this.origin) {
             reset()
             this.origin = origin
-            return
+            return@locked
         }
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear()
     }
 
     /** Forgets everything (a new Home Assistant, or tests). */
-    @Synchronized
-    fun reset() {
+    fun reset() = connectionLock.locked {
         origin = null
         registry = emptyMap()
         devices = emptyMap()

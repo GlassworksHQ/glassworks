@@ -78,11 +78,11 @@ object HaLocale {
     @Volatile var deviceTimeZone: () -> TimeZone = {
         // Read and stored under [zoneLock], as [deviceZoneChanged] stores: a read that found nothing kept can't write
         // the old default back over a newer zone the broadcast stored meanwhile (Greptile on #956).
-        deviceZone ?: synchronized(zoneLock) { deviceZone ?: TimeZone.getDefault().also { deviceZone = it } }
+        deviceZone ?: zoneLock.locked { deviceZone ?: TimeZone.getDefault().also { deviceZone = it } }
     }
 
     @Volatile private var deviceZone: TimeZone? = null
-    private val zoneLock = Any()
+    private val zoneLock = OrderedLock(OrderedLock.LEAF, "HaLocale.zoneLock", leaf = true)
 
     /**
      * The device's zone changed (`ACTION_TIMEZONE_CHANGED`, its new zone's [id] when the broadcast names it): the zone
@@ -90,7 +90,7 @@ object HaLocale {
      */
     fun deviceZoneChanged(id: String?) {
         val zone = id?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) }
-        synchronized(zoneLock) { deviceZone = zone }
+        zoneLock.locked { deviceZone = zone }
     }
 
     /** The application the zone receiver is registered with ([watchDeviceZone]). */
@@ -120,8 +120,8 @@ object HaLocale {
 
     /** Back to the browser's defaults: a new connection, or tests. */
     fun reset() {
-        synchronized(zoneLock) { deviceZone = null }
-        synchronized(lock) {
+        zoneLock.locked { deviceZone = null }
+        lock.locked {
             write(FrontendLocale(language = deviceLanguage()))
             serverTimeZone = null
             languageFromProfile = false
@@ -132,7 +132,7 @@ object HaLocale {
      * Guards every read-then-write of the locale (the client's socket thread, HaFrontend's thread, tests): a profile
      * language can't be replaced by a browser language computed before it. Listeners run after it is released.
      */
-    private val lock = Any()
+    private val lock = OrderedLock(OrderedLock.LEAF, "HaLocale.lock", leaf = true)
 
     private fun write(locale: FrontendLocale) {
         current = locale
@@ -149,7 +149,7 @@ object HaLocale {
      * against them again, as `getLocalLanguage` would have on HA's page. Tells the listeners when it changes.
      */
     fun languagesKnown() {
-        val changed = synchronized(lock) {
+        val changed = lock.locked {
             if (languageFromProfile) return
             val lang = deviceLanguage()
             if (lang == current.language) return
@@ -166,7 +166,7 @@ object HaLocale {
      */
     fun applyUserData(value: JSONObject?): Boolean {
         if (value == null) return false
-        val changed = synchronized(lock) { applyLocked(value) }
+        val changed = lock.locked { applyLocked(value) }
         if (changed) notifyListeners()
         return changed
     }
@@ -191,7 +191,7 @@ object HaLocale {
     /** `get_config`'s `time_zone`. */
     fun applyConfig(config: JSONObject?) {
         val tz = config?.optString("time_zone")?.takeIf { it.isNotEmpty() } ?: return
-        val server = synchronized(lock) {
+        val server = lock.locked {
             if (tz == serverTimeZone) return
             serverTimeZone = tz
             version++
@@ -202,7 +202,7 @@ object HaLocale {
 
     /** For tests and tools: use [locale] as it is. */
     fun set(locale: FrontendLocale, notify: Boolean = true) {
-        synchronized(lock) { write(locale) }
+        lock.locked { write(locale) }
         if (notify) notifyListeners()
     }
 

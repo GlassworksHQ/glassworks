@@ -16,9 +16,51 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
  * back to a cached view shows its tree again instead of building it. [VitroView] owns one, for as long as it lives;
  * what adds a tree to it or drops one (VitroViewRouting.kt, VitroIslandHost.kt) keeps the side maps with it.
  *
- * Threading: main thread only, as the trees it holds.
+ * Threading: main thread only, as the trees it holds; its changes check it ([VitroThreads], in tests).
  */
-internal class ViewCache : MutableMap<Int, View> by LinkedHashMap() {
+internal class ViewCache private constructor(private val trees: LinkedHashMap<Int, View>) : MutableMap<Int, View> by trees {
+    constructor() : this(LinkedHashMap())
+
+    override fun put(key: Int, value: View): View? {
+        VitroThreads.assertMain("ViewCache.put")
+        return trees.put(key, value)
+    }
+
+    override fun putAll(from: Map<out Int, View>) {
+        VitroThreads.assertMain("ViewCache.putAll")
+        trees.putAll(from)
+    }
+
+    override fun remove(key: Int): View? {
+        VitroThreads.assertMain("ViewCache.remove")
+        return trees.remove(key)
+    }
+
+    override fun clear() {
+        VitroThreads.assertMain("ViewCache.clear")
+        trees.clear()
+    }
+
+    // The live views, through which the trees can change too (an iterator's remove, retainAll): checked as they are
+    // handed out. A lookup ([get], [containsKey]) isn't checked.
+    override val keys: MutableSet<Int>
+        get() {
+            VitroThreads.assertMain("ViewCache.keys")
+            return trees.keys
+        }
+
+    override val values: MutableCollection<View>
+        get() {
+            VitroThreads.assertMain("ViewCache.values")
+            return trees.values
+        }
+
+    override val entries: MutableSet<MutableMap.MutableEntry<Int, View>>
+        get() {
+            VitroThreads.assertMain("ViewCache.entries")
+            return trees.entries
+        }
+
     /**
      * Cached views that hold a dead island ([islandPagesGone]): built again, not shown from the cache, next time.
      */
@@ -41,6 +83,7 @@ internal class ViewCache : MutableMap<Int, View> by LinkedHashMap() {
 
     /** [tree], view [index]'s cached tree, is shown again: it's now the view shown last ([nextToEvict] keeps it longest). */
     fun shownAgain(index: Int, tree: View) {
+        VitroThreads.assertMain("ViewCache.shownAgain")
         remove(index)
         this[index] = tree
     }

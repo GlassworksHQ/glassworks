@@ -2821,6 +2821,31 @@ class Regrade(unittest.TestCase):
             g = G.grade_summary(json.load(f))
         self.assertEqual((g["status"], g["grade"]), ("graded", "D"))              # the S1 stays D, on blocking
 
+    def test_a_published_engine_folder_from_its_report_json(self):
+        """docs/perf.md "Published results": each engine's folder (frames/<id>/clarity/<engine>/) is regrade.py's output,
+        as the top-level one is. The S1 on Vitro (2026-12-04, compiled) is an A+; its summary says vitro."""
+        src = os.path.join(os.path.dirname(os.path.dirname(self.PERF)), "frames", "aqara-s1-plus", "clarity", "vitro")
+        d = os.path.join(tempfile.mkdtemp(), "vitro")
+        os.makedirs(d)
+        for name in ("report.json", "report.md", "clarity.json"):
+            shutil.copy(os.path.join(src, name), d)
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        for name in ("report.json", "report.md", "clarity.json"):
+            with open(os.path.join(src, name)) as a, open(os.path.join(d, name)) as b:
+                self.assertEqual(a.read(), b.read(), name)
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        g = G.grade_summary(summ)
+        self.assertEqual((summ["engine"], summ["complete"], g["status"], g["grade"], g["provisional"]),
+                         ("vitro", True, "graded", "A+", False))
+        # In the web engine's folder it isn't written: a published folder keeps its report and summary together.
+        w = os.path.join(os.path.dirname(d), "web")
+        shutil.copytree(d, w)
+        p = self.regrade(w)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("web/clarity.json is the web engine's", p.stdout)
+
     def test_a_refused_summary_leaves_no_stale_one(self):
         """CodeRabbit on #656: when the summary is refused now (the first v1's run is re-measure), the old summary
         beside it goes, so the folder never holds a new report with an earlier grade."""
