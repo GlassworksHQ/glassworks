@@ -19,6 +19,7 @@ internal object MoreInfoPresenters {
         MoreInfoSheet.Presenters.CAMERA,
         MoreInfoSheet.Presenters.CLIMATE,
         MoreInfoCoverPresenter,
+        MoreInfoTimerPresenter,
         MoreInfoSheet.Presenters.LOCK,
         MoreInfoSheet.Presenters.MEDIA_PLAYER,
         MoreInfoSheet.Presenters.ALARM,

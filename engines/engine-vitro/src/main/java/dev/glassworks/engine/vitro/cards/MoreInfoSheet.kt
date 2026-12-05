@@ -465,6 +465,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         scrimAnimator = null
     }
 
+    /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
+    private val dialogShadow = if (wide) DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) else null
+
+    override fun dispatchDraw(canvas: Canvas) {
+        dialogShadow?.draw(canvas, panel)
+        super.dispatchDraw(canvas)
+    }
+
     override fun onDetachedFromWindow() {
         cancelMotion()
         release()
@@ -496,6 +504,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releasers.clear()
     }
 
+    /** The body's padding for [padding] (the History tab has its own). */
+    private fun pad(padding: MoreInfoPadding) = when (padding) {
+        MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
+        MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+        MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
+        MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+    }
+
     private fun buildBody() {
         val id = entityId ?: return
         releaseBody()
@@ -511,12 +527,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
-        else when (presenter.padding) {
-            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
-        }
+        else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
@@ -582,6 +593,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override fun relativeTime(s: EntityState?): String = this@MoreInfoSheet.relativeTime(s)
 
         override fun historyLoaded(): Boolean = this@MoreInfoSheet.historyLoaded()
+
+        override fun pad(padding: MoreInfoPadding) = this@MoreInfoSheet.pad(padding)
     }
 
     private val host = SheetHost()
@@ -610,7 +623,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
         val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+            override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.entityGap("siren", state)
                     ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
         }
@@ -622,7 +635,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
          */
         val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("automation", "humidifier"), hasHistoryTab = false,
             build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+            override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
         }
 
@@ -658,8 +671,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** HA's default dialog for a domain without a presenter ([MoreInfoPresenters.fallback]); not registered. */
         val DEFAULT: MoreInfoPresenter = object : Adapter(emptySet(), MoreInfoPadding.SENSOR, hasHistoryTab = false,
             build = { id, _, _ -> buildSensor(id, stateRow = true) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
-                MoreInfoRoute.handOff(entityId, state, haVersion)
+            override fun handOff(entityId: String, state: EntityState?): String? =
+                MoreInfoRoute.handOff(entityId, state)
         }
 
         /** HA's `SirenEntityFeature` bits behind its advanced controls. */

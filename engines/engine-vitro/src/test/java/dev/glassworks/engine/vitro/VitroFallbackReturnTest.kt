@@ -321,17 +321,17 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = readyPage(fb)
         val vv = vitroView(page)
-        // A timer's dialog (its controls and presets) is HA's own: its frontend shows the view with it open.
-        vv.openMoreInfo("timer.tea")
+        // A person's dialog (its map) is HA's own: its frontend shows the view with it open.
+        vv.openMoreInfo("person.alex")
         idle()
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
-        assertEquals(listOf("$living?more-info-entity-id=timer.tea"), fp.loads.toList())
+        assertEquals(listOf("$living?more-info-entity-id=person.alex"), fp.loads.toList())
         assertEquals("no sheet of Vitro's", null, vv.openSheet)
 
         // HA's page reports the dialog's URL: no hand-back while it's open.
         val fpHost = fb.fallbackOpen().host
-        fpHost.onLocationChange("$living?more-info-entity-id=timer.tea")
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex")
         idle()
         assertFallback(page, fp)
 
@@ -974,7 +974,7 @@ class VitroFallbackReturnTest {
     @Test fun backFromADialogThenASidebarTapToItsViewKeepsTheWayBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        vitroView(page).openMoreInfo("timer.tea")
+        vitroView(page).openMoreInfo("person.alex")
         idle()
         val fp = fb.fallbackPage()
         page.goBack()
