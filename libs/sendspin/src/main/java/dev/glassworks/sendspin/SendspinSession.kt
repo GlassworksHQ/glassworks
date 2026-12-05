@@ -209,7 +209,11 @@ internal class SendspinSession(
     override fun command(command: SendspinPlayer.Command): Boolean {
         if (!activated || closing || quiet || !controllerActive || command !in controllerCommands) return false
         return try {
-            sendJson(SsMessages.controllerCommand(command.wire))
+            // A re-handshake can start between the check above and the send: then nothing went out, so say so.
+            if (!sendJson(SsMessages.controllerCommand(command.wire))) {
+                SsLog.i("Controller command '${command.wire}' not sent: re-handshake in progress")
+                return false
+            }
             SsLog.i("Sent controller command '${command.wire}'")
             true
         } catch (e: IOException) {
@@ -617,10 +621,12 @@ internal class SendspinSession(
 
     // ------------------------------------------------------------------ transport
 
-    private fun sendJson(json: String, force: Boolean = false) {
+    /** Sends [json]; false when a re-handshake's quiet period held it back (checked under [sendLock]). */
+    private fun sendJson(json: String, force: Boolean = false): Boolean {
         synchronized(sendLock) {
-            if (quiet && !force) return
+            if (quiet && !force) return false
             sendJsonLocked(json)
+            return true
         }
     }
 
