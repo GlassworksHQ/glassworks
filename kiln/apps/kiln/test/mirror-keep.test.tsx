@@ -45,7 +45,7 @@ describe('keeping the Mirror in Home Assistant over a reflash', () => {
     const d = await imageDemo(mirrorEntry, 'flash-fastboot', true);
     await show(d);
     expect(screen.getByText(/hold VOL− \(SW3\)/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Already running Glassworks or Glass Panes? Restart over USB' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Already running Glassworks or Lemon Glass Panes? Restart over USB' }));
     expect(d.image.state.screen).toBe('keep');
     cleanup();
     await show(await keepDemo(mirrorEntry, 'flash-keep', true));

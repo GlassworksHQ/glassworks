@@ -64,11 +64,14 @@ class PaneSwitchesTest {
         )
     }
 
-    /** Ids are permanent in Home Assistant. Only `sendspin` existed, and keeps its name. Each is off in HA until turned on there (#132, #208). */
+    /**
+     * Ids are permanent in Home Assistant. Each is off in HA until turned on there (#132, #208). The Music pane's is
+     * `music`: `sendspin`, the panel's first switch, stays Sendspin's own, inside the pane.
+     */
     @Test fun eachSwitchIsAConfigEntityHomeAssistantKeeps() {
         val s = definitions.mapNotNull { it.switch }.map { it.entity() }
-        assertEquals(listOf("voice", "sendspin", "notifications", "bluetooth_proxy", "wall_base", "keep_time_zone", "diagnostics"), s.map { it.objectId })
-        assertEquals("Music Assistant player (Sendspin)", s[1].name)
+        assertEquals(listOf("voice", "music", "notifications", "bluetooth_proxy", "wall_base", "keep_time_zone", "diagnostics"), s.map { it.objectId })
+        assertEquals("Music", s[1].name)
         assertEquals(List(7) { true }, s.map { it.disabledByDefault })
         assertEquals(setOf(dev.glassworks.esphome.EntityCategory.CONFIG), s.map { it.category }.toSet())
         // #210 verifier: turned on, a pane opens the microphone or a port; a keyless LAN client may not.

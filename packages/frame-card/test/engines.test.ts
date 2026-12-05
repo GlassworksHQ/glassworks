@@ -1,0 +1,54 @@
+// The engines a frame's app carries (frames/README.md#engines): every frame lists them, one default, and an engine that
+// isn't released to panels yet keeps its Clarity grade off glassworks.dev (`published: false`).
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ENGINE_IDS, engineProblems, enginePublished, keyProblems, type FrameDesign } from '../src';
+
+const FRAMES = join(__dirname, '../../../frames');
+const ids = readdirSync(FRAMES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+const read = (id: string) => JSON.parse(readFileSync(join(FRAMES, id, 'design', 'frame.json'), 'utf8')) as FrameDesign;
+
+describe('engines', () => {
+  it.each(ids)('%s: lists its engines, the web engine by default', (id) => {
+    const f = read(id);
+    expect(engineProblems(f)).toEqual([]);
+    expect(keyProblems(f)).toEqual([]);
+    expect(f.engines?.find((e) => e.default)?.id).toBe('web');
+  });
+
+  it.each(ids)('%s: Vitro is in Labs, and its Clarity grade stays off the site until a release ships it (#799)', (id) => {
+    const f = read(id);
+    expect(f.engines?.find((e) => e.id === 'vitro')).toEqual({ id: 'vitro', maturity: 'labs', published: false });
+    expect(enginePublished(f, 'vitro')).toBe(false);
+    expect(enginePublished(f, 'web')).toBe(true);
+  });
+
+  it.each(ids)('%s: a Clarity result for each engine only in that engine\'s folder, for an engine it lists', (id) => {
+    const folder = join(FRAMES, id, 'clarity');
+    if (!existsSync(folder)) return;
+    const engines = readdirSync(folder, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+    const listed = (read(id).engines ?? []).map((e) => e.id as string);
+    expect(engines.filter((e) => !listed.includes(e)), 'clarity/<engine> folders for engines frame.json doesn\'t list').toEqual([]);
+    expect(engines.filter((e) => !(ENGINE_IDS as readonly string[]).includes(e)), 'clarity/<engine>: not an engine').toEqual([]);
+  });
+
+  it('a frame without engines, or an unknown engine, fails', () => {
+    expect(engineProblems({})).toEqual(['engines: list the engines its app carries, e.g. [{ "id": "web", "default": true }]']);
+    expect(engineProblems({ engines: [] })).toEqual(['engines: list the engines its app carries, e.g. [{ "id": "web", "default": true }]']);
+  });
+
+  it.each([
+    ['no default', [{ id: 'web' }], ['engines: exactly one is the default, not 0']],
+    ['two defaults', [{ id: 'web', default: true }, { id: 'vitro', default: true }], ['engines: exactly one is the default, not 2']],
+    ['an unknown engine', [{ id: 'web', default: true }, { id: 'servo' }], ['engines[1].id: should be one of web, vitro']],
+    ['an engine twice', [{ id: 'web', default: true }, { id: 'web' }], ['engines[1].id: web is listed twice']],
+    ['an unknown maturity', [{ id: 'web', default: true }, { id: 'vitro', maturity: 'beta' }], ['engines[1].maturity: should be labs, or left out for stable']],
+    ['a published that isn\'t a boolean', [{ id: 'web', default: true }, { id: 'vitro', published: 'no' }], ['engines[1].published: should be false, or left out']],
+    ['a default in Labs', [{ id: 'vitro', default: true, maturity: 'labs' }], ["engines[0]: the default engine is the frame's grade, so it is stable and published"]],
+    ['an unpublished default', [{ id: 'web', default: true, published: false }], ["engines[0]: the default engine is the frame's grade, so it is stable and published"]],
+    ['a stray field', [{ id: 'web', default: true, grade: 'A' }], ['engines[0].grade: not an engine field']],
+  ])('fails %s', (_, engines, why) => {
+    expect(engineProblems({ engines } as unknown as FrameDesign)).toEqual(why);
+  });
+});

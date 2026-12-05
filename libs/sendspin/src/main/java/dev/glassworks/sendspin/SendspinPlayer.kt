@@ -1,114 +1,19 @@
 package dev.glassworks.sendspin
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTimestamp
-import android.media.AudioTrack
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Process
+import dev.glassworks.syncedaudio.AudioSink
+import dev.glassworks.syncedaudio.AudioTrackSink
+import dev.glassworks.syncedaudio.PcmChunk
+import dev.glassworks.syncedaudio.PcmFormat
+import dev.glassworks.syncedaudio.PlaybackScheduler
 import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-
-/**
- * The output under an [AudioTrackSink]: an [AudioTrack] on the panel ([openAudioTrack]), a fake in
- * tests. Interleaved 16-bit samples.
- */
-internal interface PcmTrack {
-    /** Blocking write of [samples] samples; returns how many were written, or ≤ 0 on an error. */
-    fun write(buf: ShortArray, samples: Int): Int
-
-    /** Like [AudioSink.timestamp]. */
-    fun timestamp(out: LongArray): Boolean
-
-    fun setVolume(gain: Float)
-
-    /** Stops the output, drops what it still holds and frees it. */
-    fun release()
-}
-
-/**
- * A playing [AudioTrack] (USAGE_MEDIA, PCM 16-bit, streaming, ~100 ms buffer) at [gain]. Creating
- * one is the call that can block (`AudioTrack.Builder.build()`).
- */
-internal fun openAudioTrack(sampleRate: Int, channels: Int, gain: Float): PcmTrack {
-    val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-    val enc = AudioFormat.ENCODING_PCM_16BIT
-    val frame = 2 * channels
-    val minBuf = AudioTrack.getMinBufferSize(sampleRate, mask, enc)
-    val bytes = (maxOf(minBuf, sampleRate * frame / 10) + frame - 1) / frame * frame
-    val t = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(enc).setChannelMask(mask).build())
-        .setTransferMode(AudioTrack.MODE_STREAM)
-        .setBufferSizeInBytes(bytes)
-        .build()
-    t.setVolume(gain)
-    t.play()
-    SsLog.i("AudioTrack open: $sampleRate Hz, $channels ch, buffer ${bytes / frame} frames (min ${minBuf / frame}), latency hint ${bytes * 1000 / (frame * sampleRate)} ms")
-    return object : PcmTrack {
-        private val at = AudioTimestamp()
-        override fun write(buf: ShortArray, samples: Int) = t.write(buf, 0, samples, AudioTrack.WRITE_BLOCKING)
-        override fun timestamp(out: LongArray): Boolean {
-            if (!t.getTimestamp(at)) return false
-            out[0] = at.framePosition
-            out[1] = at.nanoTime
-            return true
-        }
-        // Can race the audio thread's release (a gain change from another thread): nothing to set then.
-        override fun setVolume(gain: Float) { try { t.setVolume(gain) } catch (_: IllegalStateException) {} }
-        override fun release() {
-            try { t.pause(); t.flush() } catch (_: IllegalStateException) {}
-            t.release()
-        }
-    }
-}
-
-/**
- * [AudioSink] on one [PcmTrack] at a time, from [newTrack] (an [AudioTrack] on the panel). Like any
- * sink it serves one run: [SendspinPlayer] makes a new one per run.
- */
-internal class AudioTrackSink(
-    private val newTrack: (sampleRate: Int, channels: Int, gain: Float) -> PcmTrack = ::openAudioTrack,
-) : AudioSink {
-    /** Guards publishing [track] and [gain] together, so no gain change is lost; never held while a track is created. */
-    private val lock = Any()
-    @Volatile private var track: PcmTrack? = null
-    private var gain = 1f
-    private var channels = 2
-
-    override fun open(sampleRate: Int, channels: Int) {
-        close()
-        this.channels = channels
-        val t = newTrack(sampleRate, channels, synchronized(lock) { gain })
-        // A gain change while the track was being created found no track: apply the latest now.
-        synchronized(lock) { track = t; t.setVolume(gain) }
-    }
-
-    override fun write(buf: ShortArray, frames: Int): Int {
-        val t = track ?: return 0
-        val n = t.write(buf, frames * channels)
-        return if (n <= 0) 0 else n / channels
-    }
-
-    override fun timestamp(out: LongArray): Boolean = track?.timestamp(out) ?: false
-
-    override fun setGain(gain: Float) {
-        synchronized(lock) {
-            this.gain = gain
-            track?.setVolume(gain)
-        }
-    }
-
-    override fun close() {
-        val t = synchronized(lock) { track.also { track = null } } ?: return
-        t.release()
-    }
-}
 
 /**
  * A native [Sendspin](https://github.com/Sendspin/spec) player for Music Assistant:
@@ -124,7 +29,7 @@ internal class AudioTrackSink(
  * - Pairing: the server pairs with the [pairingToken] (Home Assistant hands it to Music Assistant), or
  *   plays without pairing when [Settings.unpairedAccess] allows it.
  * - Audio: FLAC (preferred, decoded by MediaCodec) or PCM, 48 kHz stereo, scheduled against the
- *   server's clock onto an [AudioTrack] (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
+ *   server's clock onto an `AudioTrack` (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
  *   offering PCM only (see [statusText]).
  *
  * Its secrets, volume and pairings are in the [SsStore] it is given. Logs use the tag `Glassworks.Sendspin`
@@ -315,7 +220,7 @@ public class SendspinPlayer internal constructor(
 
     /** [r]'s scheduler as its pipeline sees it: a decode thread still busy after [stop] can't start or feed a stream. */
     private fun outputFor(r: Run) = object : PcmOutput {
-        override fun start(f: SsFormat) { ifOutputCurrent(r) { r.scheduler.start(f) } }
+        override fun start(f: SsFormat) { ifOutputCurrent(r) { r.scheduler.start(PcmFormat(f.sampleRate, f.channels)) } }
         override fun push(c: PcmChunk) { ifOutputCurrent(r) { r.scheduler.push(c) } }
         override fun clear(fromUs: Long?) { ifOutputCurrent(r) { r.scheduler.clear(fromUs) } }
         override fun end() { ifOutputCurrent(r) { r.scheduler.end() } }
@@ -440,7 +345,7 @@ public class SendspinPlayer internal constructor(
     }
 
     /** Silences the output while [d] (a voice assistant speaks), and stays in sync with the group. */
-    public fun setDucked(d: Boolean) {
+    public fun setDucked(d: Boolean): Unit = synchronized(gainLock) {
         if (ducked == d) return
         ducked = d
         applyGain()
@@ -455,7 +360,13 @@ public class SendspinPlayer internal constructor(
         applyGain()
     }
 
-    private fun applyGain() {
+    /**
+     * The gain's inputs are read and the sink set in one step, so overlapping changes (a duck and a volume change)
+     * can't leave an older gain on the output last.
+     */
+    private val gainLock = Any()
+
+    private fun applyGain(): Unit = synchronized(gainLock) {
         current?.sink?.setGain(gain(store.volume, store.muted, ducked, outputGain))
     }
 
@@ -697,4 +608,7 @@ public class SendspinPlayer internal constructor(
 
 /** The output's gain: the player's volume on the spec's curve, under the host's [outputGain]; 0 while muted or ducked. */
 internal fun gain(volume: Int, muted: Boolean, ducked: Boolean, outputGain: Float): Float =
-    if (ducked || muted) 0f else PlaybackScheduler.amplitude(volume) * outputGain.coerceIn(0f, 1f)
+    if (ducked || muted) 0f else amplitude(volume) * outputGain.coerceIn(0f, 1f)
+
+/** Sendspin's volume curve (spec): `amplitude = (volume / 100)^1.5`. */
+internal fun amplitude(volume: Int): Float = Math.pow(volume.coerceIn(0, 100) / 100.0, 1.5).toFloat()

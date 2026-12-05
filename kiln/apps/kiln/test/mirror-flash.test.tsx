@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Mirror's Glassworks install over fastboot: the image in one click, the stock warning before any
-// write, the order of the writes, the first start over adb, the credit to Glass Panes, and a download
-// Refract can't serve shown as Kiln's bug. The choice and Glass Panes: image-choice.test.tsx.
+// write, the order of the writes, the first start over adb, the credit to Lemon Glass Panes, and a download
+// Refract can't serve shown as Kiln's bug. The choice and Lemon Glass Panes: image-choice.test.tsx.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { GLASSWORKS } from '@glassworks/lululemon-mirror-installer';
 import { ProxyError, SYSTEM_BYTES, USERDATA_BYTES, WrongImage, type FastbootLike } from '@glassworks/lululemon-mirror-installer';
@@ -97,7 +97,7 @@ describe('installing Glassworks over fastboot', () => {
     await f.connectFastboot();
     expect(f.state.screen).toBe('confirm');
     await f.flash(); // not understood yet: nothing happens
-    const fetched = 'fetch https://proxy.test/glass-panes/mirror-android-3/system.img';
+    const fetched = 'fetch https://proxy.test/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img';
     expect(calls).toEqual([fetched]);
     f.understand(true);
     await f.flash();
@@ -129,7 +129,7 @@ describe('installing Glassworks over fastboot', () => {
     expect(f.state.files[0]).toMatchObject({ state: 'error', error: expect.stringMatching(/answered 502: GitHub answered 503/) });
     expect(f.blocked()).toMatch(/Download system\.img first/);
     await f.download(); // Try again: the same route
-    expect(calls).toEqual(['fetch https://proxy.test/glass-panes/mirror-android-3/system.img', 'fetch https://proxy.test/glass-panes/mirror-android-3/system.img']);
+    expect(calls).toEqual(['fetch https://proxy.test/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img', 'fetch https://proxy.test/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img']);
   });
 
   it('a file that isn\'t the release\'s is refused as Kiln\'s bug too', async () => {
@@ -210,7 +210,7 @@ describe('installing Glassworks over fastboot', () => {
     expect(flash.state.screen).toBe('fastboot');
     render(<ImageFlow image={flash} app={mirror} />);
     expect(embers()).toEqual(['Connect']);
-    expect(screen.getByRole('button', { name: 'Already running Glassworks or Glass Panes? Restart over USB' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Already running Glassworks or Lemon Glass Panes? Restart over USB' })).toBeTruthy();
     expect(screen.getByRole('img', { name: /lululemon Studio Mirror in recovery mode: Unscrew the stand and the back, Lift off the back, Plug in the power cord, Plug in the micro-USB, Hold VOL−, Switch the power on\. VOL− \(SW3\)/ })).toBeTruthy();
     // the by-hand steps, numbered, each one ticked off by the person as they go
     const steps = [...document.querySelectorAll('.isteps li')].map((li) => li.querySelector('.itext')!.textContent);
@@ -304,21 +304,21 @@ describe('every flash demo screen', () => {
     expect(embers()).toEqual(['Try again']);
     const report = new URL(screen.getByText('Report this').closest('a')!.getAttribute('href')!);
     expect(report.origin + report.pathname).toBe('https://github.com/GlassworksHQ/glassworks/issues/new');
-    expect(report.searchParams.get('body')).toMatch(/Image: glassworks\nFile: system\.img \(1074051108 bytes\)\nWhat Kiln saw: the download proxy answered 502/);
+    expect(report.searchParams.get('body')).toMatch(/Image: glassworks\nFile: system\.img \(1087125540 bytes\)\nWhat Kiln saw: the download proxy answered 502/);
     expect(document.querySelector('a[href*="releases/download"]')).toBeNull();
     expect(document.querySelector('input[type="file"][accept*=".img"]')).toBeNull();
     expect(screen.queryByText(/yourself|Select the downloaded/)).toBeNull();
   });
 
-  it('credits Glass Panes and its developer at the download (frame.json credits), and on Done', async () => {
+  it('credits Lemon Glass Panes and its developer at the download (frame.json credits), and on Done', async () => {
     const { image: flash, app: mirror } = await imageDemo(mirrorEntry, 'flash-image', true);
     render(<ImageFlow image={flash} app={mirror} />);
-    const credit = screen.getByText((_, el) => el?.tagName === 'SPAN' && /^This image is built by git-nimrod as part of Glass Panes\.$/.test(el.textContent ?? ''));
+    const credit = screen.getByText((_, el) => el?.tagName === 'SPAN' && /^This image is built by git-nimrod as part of Lemon Glass Panes\.$/.test(el.textContent ?? ''));
     expect([...credit.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://github.com/git-nimrod', 'https://github.com/git-nimrod/glass-panes']);
-    expect(screen.getByText(/vendor files come from Qualcomm and Quectel, via the Glass Panes release/)).toBeTruthy();
+    expect(screen.getByText(/vendor files come from Qualcomm and Quectel, via the Lemon Glass Panes release/)).toBeTruthy();
     cleanup();
     await showImage('flash-done');
-    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && /^Built on Glass Panes by git-nimrod\.$/.test(el.textContent ?? ''))).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && /^Built on Lemon Glass Panes by git-nimrod\.$/.test(el.textContent ?? ''))).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'You\'re all set' })).toBeTruthy();
     expect(screen.getByText("Reversible to the community image, not to lululemon's software.")).toBeTruthy();
   });
@@ -327,7 +327,7 @@ describe('every flash demo screen', () => {
     const { image: flash, app: mirror } = await imageDemo(mirrorEntry, 'flash-confirm', true);
     render(<ImageFlow image={flash} app={mirror} />);
     expect(screen.getByText('This replaces lululemon’s software for good')).toBeTruthy();
-    expect(screen.getByText(/Kiln can't create a backup before replacing it.*return to the plain Glass Panes image.*Reversible to the community image, not to lululemon's software\./s)).toBeTruthy(); // #146
+    expect(screen.getByText(/Kiln can't create a backup before replacing it.*return to the plain Lemon Glass Panes image.*Reversible to the community image, not to lululemon's software\./s)).toBeTruthy(); // #146
     expect((screen.getByText('Install Glassworks') as HTMLButtonElement).disabled).toBe(true);
   });
 });

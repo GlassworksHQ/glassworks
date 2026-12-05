@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -389,6 +390,114 @@ class EntityStoreTest {
         store.putLocal(store["light.lounge_lamp"]!!.copy(state = "off"))
         assertEquals(listOf<String?>("off"), seen)
         assertEquals("off", store["light.lounge_lamp"]!!.state)
+    }
+
+    // ---- HA's delivered state behind a local proposal ----
+
+    private val lamp = "light.lounge_lamp"
+
+    /** A local proposal for the lamp: [brightness] and a made-up attribute HA never sent. */
+    private fun propose(store: EntityStore, brightness: Int): EntityState =
+        store[lamp]!!.let { it.copy(attributes = it.attributes + ("brightness" to brightness) + ("fake" to true)) }
+            .also(store::putLocal)
+
+    @Test
+    fun aDiffAfterAProposalAppliesToHasStateNotTheProposal() {
+        val store = storeWithLamp()
+        val ha = store[lamp]!!
+        propose(store, 200)
+        assertEquals(200, store[lamp]!!.attributes["brightness"])
+        assertSame(ha, store.delivered(lamp)) // a proposal never touches HA's delivered state
+        // HA's next diff bumps last_updated only: it applies to HA's state, so the proposal's values are gone.
+        store.applyCompressedEvent(event("""{"c": {"light.lounge_lamp": {"+": {"lu": 1700000009.0}}}}"""))
+        val now = store[lamp]!!
+        assertEquals(128, now.attributes["brightness"])
+        assertFalse(now.attributes.containsKey("fake"))
+        assertEquals(1700000009.0, now.lastUpdated, 0.0)
+        assertSame(now, store.delivered(lamp))
+    }
+
+    @Test
+    fun aSnapshotAfterAProposalReplacesBothEvenWhenItMatches() {
+        val store = storeWithLamp()
+        val proposal = propose(store, 200)
+        // A reconnect's snapshot with exactly the proposal's values: a fresh object from HA, shown and delivered.
+        store.applyCompressedEvent(event("""{"a": {"light.lounge_lamp": {"s": "on", "a": {"brightness": 200, "fake": true}}}}"""), emptySet())
+        val snap = store[lamp]!!
+        assertNotSame(proposal, snap)
+        assertSame(snap, store.delivered(lamp))
+        assertFalse(store.revertLocal(lamp, proposal))
+        assertSame(snap, store[lamp])
+    }
+
+    @Test
+    fun revertLocalPutsBackHasStateOnlyWhileTheProposalIsShown() {
+        val store = storeWithLamp()
+        val ha = store[lamp]!!
+        val seen = ArrayList<Int?>()
+        store.subscribe(lamp) { seen += (it?.attributes?.get("brightness") as? Number)?.toInt() }
+        val proposal = propose(store, 200)
+        assertTrue(store.revertLocal(lamp, proposal))
+        assertSame(ha, store[lamp])
+        assertEquals(listOf(200, 128), seen)
+        // A newer state from HA meanwhile: the late revert leaves it.
+        val second = propose(store, 50)
+        store.applyCompressedEvent(event("""{"c": {"light.lounge_lamp": {"+": {"a": {"brightness": 90}}}}}"""))
+        val fromHa = store[lamp]!!
+        assertFalse(store.revertLocal(lamp, second))
+        assertSame(fromHa, store[lamp])
+    }
+
+    @Test
+    fun anEntityHaRemovedNeverComesBack() {
+        // `r`, a snapshot that lacks it, and a store cleared for another server: each forgets both states, so a
+        // revert that arrives late (a refusal, a settle) finds nothing to put back.
+        val removed = storeWithLamp()
+        val p1 = propose(removed, 200)
+        removed.applyCompressedEvent(event("""{"r": ["light.lounge_lamp"]}"""))
+        assertNull(removed[lamp])
+        assertNull(removed.delivered(lamp))
+        assertFalse(removed.revertLocal(lamp, p1))
+        assertNull(removed[lamp])
+
+        val dropped = storeWithLamp()
+        val p2 = propose(dropped, 200)
+        dropped.applyCompressedEvent(event("""{"a": {"sensor.other": {"s": "1"}}}"""), emptySet())
+        assertNull(dropped[lamp])
+        assertNull(dropped.delivered(lamp))
+        assertFalse(dropped.revertLocal(lamp, p2))
+        assertNull(dropped[lamp])
+
+        val cleared = storeWithLamp()
+        val p3 = propose(cleared, 200)
+        cleared.clear()
+        assertNull(cleared.delivered(lamp))
+        assertFalse(cleared.revertLocal(lamp, p3))
+        assertNull(cleared[lamp])
+    }
+
+    @Test
+    fun getStatesWritesBothReferences() {
+        val store = storeWithLamp()
+        propose(store, 200)
+        store.applyStatesArray(JSONArray("""[{"entity_id": "light.lounge_lamp", "state": "on", "attributes": {"brightness": 10}}]"""))
+        assertSame(store[lamp], store.delivered(lamp))
+        assertEquals(10, store[lamp]!!.attributes["brightness"])
+    }
+
+    @Test
+    fun anEntityOnlyEverPutLocallyGoesBackToTheFallback() {
+        // No HA state for it at all: the caller's fallback, or nothing.
+        val store = EntityStore()
+        val before = entity("switch.local", "off")
+        store.putLocal(before)
+        val proposal = before.copy(state = "on").also(store::putLocal)
+        assertNull(store.delivered("switch.local"))
+        assertTrue(store.revertLocal("switch.local", proposal, before))
+        assertSame(before, store["switch.local"])
+        val again = before.copy(state = "on").also(store::putLocal)
+        assertTrue(store.revertLocal("switch.local", again))
+        assertNull(store["switch.local"])
     }
 
     // ---- Selective dispatch ----

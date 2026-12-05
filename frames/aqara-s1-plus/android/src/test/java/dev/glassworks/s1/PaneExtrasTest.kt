@@ -29,7 +29,7 @@ class PaneExtrasTest {
         assertEquals(
             listOf(
                 "voice_enabled", "wake_model", "wake_threshold", "mic_gain", "mic_muted",
-                "sendspin_enabled", "sendspin_server", "sendspin_unpaired_access", "sendspin_flac",
+                "sendspin_enabled", "sendspin_server", "sendspin_unpaired_access", "sendspin_flac", "music_sendspin", "music_airplay",
                 "notifications_enabled",
                 "bluetooth_proxy_enabled",
                 "wall_base_enabled", "base_backend", "base_transport",

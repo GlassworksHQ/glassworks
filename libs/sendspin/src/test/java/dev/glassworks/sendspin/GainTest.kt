@@ -15,6 +15,12 @@ class GainTest {
         assertEquals("out of range is clamped", 1f, gain(100, muted = false, ducked = false, outputGain = 3f), 0f)
     }
 
+    @Test fun theCurveEnds() {
+        assertEquals(1f, amplitude(100), 0f)
+        assertEquals(0.3536f, amplitude(50), 1e-4f)
+        assertEquals(0f, amplitude(0), 0f)
+    }
+
     @Test fun mutedOrDuckedIsSilent() {
         assertEquals(0f, gain(100, muted = true, ducked = false, outputGain = 1f), 0f)
         assertEquals(0f, gain(100, muted = false, ducked = true, outputGain = 1f), 0f)

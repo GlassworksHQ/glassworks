@@ -1,4 +1,4 @@
-// The Mirror's images, made in the person's browser (#40, option A). `system` is the Glass Panes
+// The Mirror's images, made in the person's browser (#40, option A). `system` is the Lemon Glass Panes
 // community image the person downloaded themselves. Kiln checks its SHA-256 and adds the legacy build of
 // Glassworks as a privileged system app and the Glassworks boot animation (the screen's rotation is
 // set on the first boot: flash.ts setPortrait), and leaves out the image's own kiosk app (Glassworks is
@@ -14,24 +14,26 @@ import { mkfs, type Attrs, type Disk, type Ext4 } from '@glassworks/ext4';
 import { SERVICES_JAR, adbKeyLines, trustAdbKey } from './services';
 import { UNUSED_APPS } from './unused';
 
-/** The Glass Panes release the person downloads `system.img` from, and what Kiln expects of it. */
+/** The Lemon Glass Panes release the person downloads `system.img` from, and what Kiln expects of it. */
 export const GLASS_PANES = {
   /** The project and its developer: credited where the image is downloaded and on Done. */
-  project: { name: 'Glass Panes', href: 'https://github.com/git-nimrod/glass-panes', developer: 'git-nimrod', developerHref: 'https://github.com/git-nimrod' },
-  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3',
+  project: { name: 'Lemon Glass Panes', href: 'https://github.com/git-nimrod/glass-panes', developer: 'git-nimrod', developerHref: 'https://github.com/git-nimrod' },
+  /** The pinned release's tag (published 2026-12-02): Kiln shows it on both Mirror options, so it's plain which image goes on. */
+  tag: 'lemonglass-panes-2ao-v1.0.1226',
+  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226',
   system: {
     name: 'system.img',
-    url: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-3/system.img',
-    size: 1_074_051_108,
-    sha256: 'bd7f2e33599a2ceaac5e442fabcadf9a0aa5b31f3be4db2d2e1303711f4bec19',
+    url: 'https://github.com/git-nimrod/glass-panes/releases/download/lemonglass-panes-2ao-v1.0.1226/system.img',
+    size: 1_087_125_540,
+    sha256: '7f5fcb462c90a0aba0a94756996e739e8774ae9dce1572aa9acae2ee16aabd65',
   },
-  /** Its build.prop's fingerprint: read from the image on 2026-11-22 (image 2's was …/11120023:…, image 1's …/11041605:…). */
-  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys',
+  /** Its build.prop's fingerprint: read from the image on 2026-12-03 (image 3's was …/11212248:…, image 2's …/11120023:…, image 1's …/11041605:…). */
+  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys',
 } as const;
 
 /**
  * The image's own kiosk app, which image 3 builds in as a persistent privileged app and home screen
- * (Glass Panes' Mirror Kiosk, com.nimrod.mirrorkiosk; read 2026-11-22). Glassworks is the Mirror's app,
+ * (Lemon Glass Panes' Mirror Kiosk, com.nimrod.mirrorkiosk; read 2026-11-22). Glassworks is the Mirror's app,
  * so patchSystem leaves it out: kept, it would run beside Glassworks, as a second home screen, with
  * the camera and microphone the image grants it on first boot. The way back is the plain image.
  */
@@ -214,13 +216,13 @@ async function checkApk(apk: Uint8Array, app: MirrorApp): Promise<ApkInfo> {
 }
 
 /**
- * Changes the Glass Panes system image on `fs` (already checked by SHA-256). Running it twice gives
+ * Changes the Lemon Glass Panes system image on `fs` (already checked by SHA-256). Running it twice gives
  * the same result. Throws, with nothing written, unless it is the expected image and APK.
  */
 export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) => void = () => {}): Promise<void> {
   const time = o.time ?? Math.floor(Date.now() / 1000);
   const prop = new TextDecoder().decode(await fs.readFile('/build.prop'));
-  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
+  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Lemon Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
   if (o.settingsOverlay) {
     const got = await sha256Hex(o.settingsOverlay);
     if (got !== SETTINGS_OVERLAY.sha256) throw new Error(`the settings overlay isn't the one Kiln builds (SHA-256 ${got}). Nothing was changed.`);
@@ -314,7 +316,7 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
 /**
  * A new, empty userdata with /data/misc/adb/adb_keys, owned and labelled as Android 6's init and
  * file_contexts make them. Init creates everything else on first boot. `adbKey`: the line(s) adb_keys
- * takes, e.g. Kiln's AdbKey.publicKey; every line goes in. adbd on the Glass Panes image ignores this file (verified
+ * takes, e.g. Kiln's AdbKey.publicKey; every line goes in. adbd on the Lemon Glass Panes image ignores this file (verified
  * 2026-11-16), but since image 3 its framework lets in a key listed here (services.ts), as it does the one
  * services.jar names (patchSystem).
  */
@@ -345,7 +347,7 @@ export async function buildUserdata(disk: Disk, o: { adbKey: string; time?: numb
  */
 export async function setImageKey(fs: Ext4, adbKey: string, time = Math.floor(Date.now() / 1000)): Promise<void> {
   const prop = new TextDecoder().decode(await fs.readFile('/build.prop'));
-  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
+  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Lemon Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
   if (!(await fs.exists(SERVICES_JAR))) throw new Error(`this image has no /system${SERVICES_JAR}. Nothing was changed.`);
   const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(adbKey)[0]!);
   if (services) await fs.replaceFile(SERVICES_JAR, services, time);

@@ -88,6 +88,7 @@ function load(): Source[] {
     ["manage", "The Manage page"],
     ["voice-and-timers", "Voice and Timers"],
     ["sendspin", "Music Assistant (Sendspin)"],
+    ["airplay", "AirPlay"],
     ["notifications", "Notifications"],
     ["esphome", "ESPHome & Automations"],
     ["updates", "Updates"],

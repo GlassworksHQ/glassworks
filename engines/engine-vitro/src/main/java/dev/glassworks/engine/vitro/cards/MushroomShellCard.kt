@@ -584,6 +584,20 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         ctx.callService(domain, service, JSONObject().put("entity_id", id).also(extra), null)
     }
 
+    /**
+     * [call] from a control that keeps the value it was set to until the entity reports another: `mushroom-slider`
+     * sets its own `value` on release (shared/slider.ts), and the light's color control keeps its `_percent`.
+     * [shown] is the entity's state with that value, shown at once, undone if HA turns the call down, and undone
+     * if HA accepts it but never reports the entity ([VitroCardContext.callOptimistic]).
+     */
+    protected fun callShowing(shown: (EntityState) -> EntityState, domain: String, service: String, extra: (JSONObject) -> Unit = {}) {
+        val id = eid ?: return
+        val cur = ctx.store[id]
+        // Defensive: an unavailable entity's slider is disabled (`.disabled=${!isAvailable}`), but a bind can trail the store.
+        if (cur?.state == "unavailable") return
+        ctx.callOptimistic(cur?.let(shown), domain, service, JSONObject().put("entity_id", id).also(extra))
+    }
+
     /** Hides the controls while the entity is off when `collapsible_controls: true`. */
     protected fun collapseWhen(off: Boolean) {
         val collapse = config.raw.optBoolean("collapsible_controls", false) && off

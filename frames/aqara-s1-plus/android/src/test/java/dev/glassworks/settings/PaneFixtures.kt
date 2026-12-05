@@ -31,6 +31,7 @@ import dev.glassworks.pane.PanelTimer
 import dev.glassworks.speaker.SendspinPane
 import dev.glassworks.sendspin.SendspinPlayer
 import dev.glassworks.speaker.MusicView
+import dev.glassworks.speaker.AirPlaySpeaker
 import dev.glassworks.device.UrlPlayer
 import dev.glassworks.assist.AssistPane
 import dev.glassworks.assist.SpeakerMedia
@@ -181,8 +182,8 @@ class PaneFixtures(private val app: Application) {
         return p
     }
 
-    /** Playing a public-domain piece from Music Assistant at 192.0.2.30. */
-    fun music(): SendspinPane {
+    /** Playing a public-domain piece from Music Assistant at 192.0.2.30; with [airplay], AirPlay is on and ready too. */
+    fun music(airplay: Boolean = false): SendspinPane {
         val p = SendspinPane(ctx, haBase = { "http://homeassistant.local:8123" })
         p.player.setVolume(40)
         p.view = object : MusicView {
@@ -191,6 +192,11 @@ class PaneFixtures(private val app: Application) {
             override val nowPlayingText = "Claude Debussy – Clair de lune"
             override val volume get() = p.player.volume
             override fun setVolume(volume: Int) = p.player.setVolume(volume)
+            override val sendspinOn = true
+            override val airplayOn = airplay
+            override val airplay = AirPlaySpeaker.Status(running = airplay)
+            override fun setSendspin(on: Boolean) {}
+            override fun setAirplay(on: Boolean) {}
         }
         return p
     }
