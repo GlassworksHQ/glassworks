@@ -17,7 +17,7 @@ import b from "@/components/blog/Blog.module.css";
 import s from "./page.module.css";
 
 export const metadata = pageMetadata({
-  title: "Glassworks: your home, on the wall",
+  title: "Glassworks: open-source Home Assistant wall panels",
   absoluteTitle: true,
   description: SITE_DESCRIPTION,
   path: "/",
@@ -27,22 +27,22 @@ const KILN_STAGES = [
   {
     num: "01",
     title: "Backup",
-    detail: "Saves your stock firmware to your computer before a single byte changes on panels that support it. (The Mirror's Glassworks image replaces lululemon's software with no stock backup, while its install on the stock software saves a restore point first.)",
+    detail: "Saves stock firmware to your computer before changing anything on panels that support it. On the Studio Mirror, the stock-software install saves a restore point first; the full image replaces lululemon's software with no stock backup.",
   },
   {
     num: "02",
     title: "Verify",
-    detail: "Checks every download before flashing—and on the S1, reads every written partition back to confirm it matches byte for byte.",
+    detail: "Checks every download before flashing. On supported wall panels, Kiln also reads back every written partition to confirm it matches byte for byte.",
   },
   {
     num: "03",
     title: "Flash",
-    detail: "Installs Glassworks and walks you straight into Wi-Fi and Home Assistant setup from the browser.",
+    detail: "Installs Glassworks and walks you through Wi-Fi and Home Assistant setup right in the browser.",
   },
   {
     num: "04",
     title: "Restore",
-    detail: "Return the S1 to your saved stock backup with a guided restore. Switch the Mirror back to plain Lemon Glass Panes anytime, or to lululemon's system with the restore point its stock-software install saves.",
+    detail: "Return supported wall panels to your saved stock backup with a guided restore. On the Studio Mirror, switch back to Lemon Glass Panes anytime, or use your restore point to return a stock-software install to lululemon's system.",
   },
 ] as const;
 
@@ -88,7 +88,7 @@ export default async function Home() {
               Real wall hardware—and the tablet in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Turn dedicated wall switches, full-length smart mirrors, and everyday Android tablets into fast, local Home Assistant panels.
+              Turn wall switches, full-length mirrors, and everyday Android tablets into dedicated, local Home Assistant panels.
             </p>
           </div>
           <FrameGrid
@@ -107,8 +107,8 @@ export default async function Home() {
               Install from your browser, with a way back
             </h2>
             <p className={s.sectionLede}>
-              Plug in over USB and open Kiln in Chrome or Edge—no terminal commands and no vendor cloud (just a quick{" "}
-              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> for the S1 on Windows). Supported wall switches back up their stock software first so you can return anytime, while the Studio Mirror can always go back to plain Lemon Glass Panes, or to lululemon&rsquo;s system if you installed on the stock software.
+              Plug in over USB and open Kiln in Chrome or Edge. There are no terminal commands and no vendor cloud—just a{" "}
+              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> on Windows for the Aqara S1 Plus. Every install has a tested way back.
             </p>
             <div className={s.actions}>
               <a href={KILN} className={s.kilnBtn}>
@@ -121,7 +121,7 @@ export default async function Home() {
             </div>
           </div>
 
-          <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-stage safety pipeline">
+          <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-step safety process">
             {KILN_STAGES.map((stage) => (
               <li key={stage.num} className={s.pipelineStep}>
                 <span className={s.stepNum}>{stage.num}</span>
@@ -167,7 +167,7 @@ export default async function Home() {
               <div className={s.esphomeRow}>
                 <span>Ambient light</span>
                 <b>142 lx</b>
-                <span className={s.mutedVal}>Auto-dim active</span>
+                <span className={s.mutedVal}>Auto brightness</span>
               </div>
               <div className={s.esphomeRow}>
                 <span>Assist microphone</span>
@@ -187,16 +187,16 @@ export default async function Home() {
           </div>
 
           <div className={s.splitCopy}>
-            <span className={s.eyebrow}>ESPHOME NATIVE</span>
+            <span className={s.eyebrow}>NATIVE ESPHOME</span>
             <h2 id="esphome-heading" className={s.sectionH2}>
               Updates, sensors, and settings right where they belong
             </h2>
             <p className={s.sectionLede}>
-              Glassworks speaks the native ESPHome API straight to Home Assistant. There is nothing to install in HACS, no custom integration to maintain, and no cloud account in the middle—even updates show up right under <em>Settings → Updates</em>.
+              Glassworks speaks the native ESPHome API directly to Home Assistant. There&rsquo;s nothing to install in HACS, no custom integration to maintain, and no cloud account in the middle. Even updates appear right under <em>Settings → Updates</em>.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
-                Explore the ESPHome entities →
+                See the ESPHome entities →
               </Link>
               <Link href="/docs/principles" className={s.textLink}>
                 Read our principles →
@@ -210,10 +210,10 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={s.eyebrow}>CLARITY BENCHMARK</span>
             <h2 id="clarity-heading" className={s.sectionH2}>
-              We&rsquo;d rather show an honest grade than hide it
+              Honest performance grades, nothing hidden
             </h2>
             <p className={s.sectionLede}>
-              We benchmark panels on the real Home Assistant frontend—measuring tap latency, scroll smoothness, live state updates, and camera streams on standardized dashboards so you know what to expect before you buy. Devices without a published run stay marked pending until tested.
+              We test every panel on the real Home Assistant frontend using the same reference dashboards. Clarity measures tap latency, scrolling, live state updates, and camera streams so you know what to expect before you buy. Untested devices stay marked pending.
             </p>
             <div className={s.actions}>
               <Link href={clarityPost ? clarityPost.url : "/docs/clarity"} className={s.textLink}>
@@ -275,7 +275,7 @@ export default async function Home() {
               Everything your panel can do
             </h2>
             <p className={s.sectionLede}>
-              Features ship as modular panes matched to your hardware. Core capabilities work out of the box, optional ones like the Bluetooth proxy can be toggled on whenever you want them, and ready-to-import blueprints make automations effortless.
+              Features ship as modular panes matched to your hardware. Optional panes like the Bluetooth proxy stay off until you turn them on, so unused features never waste memory. Ready-to-import blueprints cover common automations.
             </p>
           </div>
           <ListCard
@@ -314,9 +314,9 @@ export default async function Home() {
           <div className={`glass ${s.devCallout}`}>
             <div className={s.devCopy}>
               <span className={s.eyebrow}>OPEN CORE · MPL-2.0</span>
-              <h2>Port Glassworks to new glass—or build with our MIT libraries</h2>
+              <h2>Port Glassworks to new hardware, or build with our MIT libraries</h2>
               <p>
-                Bringing up a new wall panel or building smart-home software of your own? Explore the 6-layer architecture, browse the Pane API, reuse our standalone MIT libraries, or ship Glassworks on your hardware under MPL-2.0.
+                Bringing up a new wall panel or writing your own smart-home software? Read the 6-layer architecture and Pane API docs, drop our standalone protocol libraries into your project, or ship Glassworks on your hardware under MPL-2.0.
               </p>
             </div>
             <div className={s.devActions}>
@@ -324,7 +324,7 @@ export default async function Home() {
                 For developers →
               </Link>
               <Link href="/docs/frames" className={s.textLink}>
-                Add a device
+                Add a device →
               </Link>
             </div>
           </div>
