@@ -303,6 +303,58 @@ synthetic bodies. The checks before anything is committed:
 - Whether a smaller `audioBufferSize` than shairport-sync's 8 MB keeps iOS happy within the Music
   pane's RAM budget.
 
+## What the groundwork found
+
+Building steps 2 and 3 (2026-12-05, verified on loopback with pyatv 0.18.0 and srptools 1.0.1 as the client, and
+in unit tests):
+
+- **pyatv's transient client doesn't follow RTSP.** `AirPlayHapTransientPairVerifyProcedure` posts
+  `/pair-pin-start` first, then sends both `/pair-setup` messages as `HTTP/1.1` request lines with no `CSeq`, on the
+  same TCP connection as the RTSP session (read: pyatv `protocols/airplay/auth/hap_transient.py`, `support/http.py`).
+  A receiver that takes only `RTSP/1.0` drops it as malformed, so ours takes `HTTP/1.1` too and answers in the
+  request's protocol. `/pair-pin-start` gets a plain 200: a transient pairing's PIN is fixed, so there's nothing to
+  show.
+- **pyatv never checks the M4 proof.** It reads M4's HTTP status and nothing else: `send_and_receive` raises
+  `AuthenticationError` on a 401 or 403 and `HttpError` on any other non-2xx (read: pyatv 0.18.0 `support/http.py`,
+  `send_and_receive`), and `verify_credentials` drops the response body (read: `hap_transient.py`, the last
+  `/pair-setup` post). So it never checks the receiver's proof (its `step2` calls `verify_proof` on its own value),
+  and it doesn't see a HAP error either: a receiver refuses M3 with a 200 and an error TLV, as HAP has it and ours
+  does, so pyatv's pairing "succeeds" with the wrong PIN, turns on encryption with keys the receiver doesn't have,
+  and fails only at the next request (verified 2026-12-05, the run below). A wrong M2 would still fail, because the
+  keys wouldn't match, but a wrong M4 proof wouldn't. Our interop client checks M4 itself with srptools, the SRP
+  library pyatv uses.
+- **The SRP conventions agree.** srptools hashes the salt as sent, pads `k` and `u` to the length of N, and puts `A`,
+  `B`, `S`, `H(I)` and `H(N) xor H(g)` into the proofs without padding (read: srptools 1.0.1 `context.py`). It
+  turns `H(I)` and `H(N) xor H(g)` into numbers first, which would drop a leading zero byte, but for `Pair-Setup` and
+  the 3072-bit group both start with a non-zero byte (`cd3f…` and `b3d6…`), so a writer that hashes the full digests
+  gives the same bytes. Two srptools vectors, one with a salt that starts with zero bytes, pin it.
+- **srptools 2.0 breaks pyatv 0.18.** 2.0 makes `SRPClientSession`'s private key keyword-only, and pyatv passes it
+  positionally: `TypeError` at the first M3. `libs/raop/test-requirements.txt` pins 1.0.1.
+- **Transient pairing needs no pair-verify.** pyatv runs M1 to M4 and then encrypts with keys from the SRP session
+  key; `/pair-verify` is only for paired controllers with stored keys (step 4).
+- **The loopback run** (2026-12-05, verified, macOS on Apple silicon, Python 3.12). `PyatvInteropTest` starts the
+  receiver on `127.0.0.1` with the groundwork on, then runs `src/test/resources/hap/pyatv-transient-client.py` with
+  the venv's Python: pyatv's own `verify_connection` with transient credentials, the M4 check in srptools, then
+  `GET /info` on the encrypted connection. It prints the client's JSON line, once with PIN 3939 and once with 1234:
+  ```sh
+  uv venv /tmp/pyatv && VIRTUAL_ENV=/tmp/pyatv uv pip install pyatv==0.18.0 srptools==1.0.1
+  RAOP_ATVREMOTE=/tmp/pyatv/bin/atvremote ./gradlew --max-workers=2 :raop:test :raop:apiCheck
+  ```
+  ```
+  PyatvInteropTest  tests 3  skipped 0  failures 0
+    aHungClientTimesOutInsteadOfBlocking         1.026 s
+    pyatvStreamsAWavSampleForSample              2.662 s
+    pyatvPairsTransientlyAndReadsInfoEncrypted   0.834 s
+  {"m4": "verified", "info": {"name": "Interop", "deviceID": "02:11:22:33:44:55", "model": "Glassworks", "manufacturer": "Glassworks", "protocolVersion": "1.1"}, "error": null}
+  {"m4": "error 2", "info": null, "error": null}
+  ```
+  The first line is the receiver's proof checked and `/info` read through ChaCha20-Poly1305. The second is the
+  wrong PIN: M4 carries error 2 (authentication), pyatv itself raised nothing (`"error": null`), and the client
+  didn't ask for `/info`. The device ID is the test's made-up one. The other 59 tests in `:raop` passed in the same
+  run, and `apiCheck` too.
+- **Android has no ChaCha20-Poly1305 or X25519 at API 23**, so `libs/raop` now depends on Bouncy Castle 1.80, the
+  artifact `libs/esphome-api` already ships. SRP stays on `BigInteger` and SHA-512 on `MessageDigest`.
+
 ## The plan
 
 Each step is its own PR, in this order:
@@ -312,6 +364,8 @@ Each step is its own PR, in this order:
 3. HAP transient pairing: TLV8, an SRP-6a 3072/SHA-512 server on `BigInteger` (Bouncy Castle's
    `SRP6Server` computes M1 differently), HKDF-SHA-512 and the encrypted RTSP framing. Interop
    tests with pyatv as the client.
+
+   Steps 2 and 3 landed together, switched off ([what the groundwork found](#what-the-groundwork-found)).
 4. Full HomeKit pairing (M5/M6, pair-verify, stored controllers), for the Home app and Macs.
 5. A PTP follower written from IEEE 1588-2008 / 802.1AS, without opening nqptp, with configurable
    ports and a `StreamClock` for `synced-audio`.
