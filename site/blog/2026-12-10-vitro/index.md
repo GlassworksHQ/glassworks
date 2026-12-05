@@ -11,21 +11,22 @@ draft: true
 Draft. Goes out with Glassworks 1.1, the release Vitro lands in (not 1.0), once #799 and #980 are
 on main (which also adds the `/blueprints#vitro-check` compatibility checker referenced below) and
 the official post-#980 S1, Pixel Tablet, and Mirror (#796) Vitro Clarity runs finish.
-Current S1 Vitro numbers below come from run 19 on the #980 test build (WebRTC cameras) compared
-against the committed s1cam3 GeckoView run (HLS cameras); swap in the official same-branch S1
-re-grade + RAM numbers (and Mirror/tablet numbers) and regenerate performance-comparison.webp if
-any digit shifts before publishing.
-Comparisons must be like for like before publishing (external review, 2026-12-05): the same
-dashboards, the same build line and the same camera path for both engines. s1cam3 played heavy's
-cameras over HLS (hls.js on the page's main thread), Vitro over WebRTC, so the heavy rows below lead
-with the web engine's no-camera numbers (s1v7, in parentheses in docs/perf.md's s1cam3 table) as
-the conservative baseline. Best fix: one same-branch S1 run of both engines with WebRTC on both, or
-cameras off on both. The memory line uses the graded run that measured both engines' idle RAM on a
-dashboard with no islands; island memory on the S1 and the Mirror isn't measured yet (owed).
+Comparisons are like for like (external review, 2026-12-05): both columns are the newest S1 Clarity
+runs of each engine, Clarity 1, protocol 1, rubric 2, the same four reference dashboards, cameras
+over WebRTC. Web engine: METIS scratch s1-final/runs/s1-web (build 46587b0, app 1.0.0, GeckoView
+159, Clarity 46587b0, 2026-12-03, not compiled: the step didn't exist yet). Vitro: METIS scratch
+s1-budget16/runs/B (build f4d4c16, the #1488 build, app 1.0.1, 2026-12-04, compiled; its Clarity
+commit wasn't recorded). The earlier draft used s1cam3 (an older protocol, HLS cameras, a different
+"open" metric): don't go back to it. Tap isn't timed the same way on both sides (Event Timing to
+the next paint on the web, the end of the first frame drawn after the handlers on Vitro), and
+"shown" counts decoded frames on the web and drawn pictures on Vitro. Owed before publishing: commit
+both reports to the repo so every number has a source (the published frames/aqara-s1-plus/clarity
+is the 2026-11-17 web run), one re-grade of both engines from the same Clarity commit and build
+line, island memory on the S1 and the Mirror (Clarity's dashboards have no custom cards), and
+regenerate performance-comparison.webp from the table below.
 architecture.webp still says "view-scoped subscribe_entities": regenerate it to say one
 dashboard-wide subscription (view by view above 2,000 entities), as the text below now does.
-performance-comparison.webp still shows the old cameras-on-vs-cameras-on ratios (~100× open,
-~10× scroll): regenerate it from the tables below.
+performance-comparison.webp still shows the old s1cam3 ratios (~100× open, ~10× scroll).
 Text in [brackets] waits on release day. Once `exp/vitro` merges to `main`, update the GitHub links
 to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../docs/vitro.md`,
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
@@ -35,7 +36,7 @@ Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to gra
 
 It scored a **D**.
 
-Watching Glassworks take **35.7 seconds** on our primary test switch to open a heavy dashboard with four live cameras, then scroll it at **5.7 frames per second**, is humbling. Keeping Home Assistant's web frontend alive on the Aqara Panel Hub S1 Plus (a 32-bit quad-core Cortex-A53 with 2 GB of RAM) ate **954 MB of RAM** just sitting there. And the lululemon Studio Mirror, with 930 MB of RAM on Android 6, ran out of memory completely and took home an **E**.
+Watching our primary test switch draw a heavy dashboard and then lock up for **36 seconds** before it would respond, then scroll it at **3.5 frames per second**, is humbling. Keeping Home Assistant's web frontend alive on the Aqara Panel Hub S1 Plus (a 32-bit quad-core Cortex-A53 with 2 GB of RAM) ate **956 MB of RAM** just sitting there. And the lululemon Studio Mirror, with 930 MB of RAM on Android 6, ran out of memory completely and took home an **E**.
 
 At that point, you really only have two choices: tell everyone to go buy a $500 tablet, or ask why a light switch is trying to run a desktop web browser in the first place.
 
@@ -43,9 +44,7 @@ At that point, you really only have two choices: tell everyone to go buy a $500 
 
 In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under **Settings → Labs**. Vitro is a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in somebody else's editor. And you don't need an Aqara S1 Plus or a USB cable to run it: Vitro works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
 
-We ran Clarity again on the exact same Aqara S1 Plus and the exact same 120-card, four-camera heavy dashboard. Instead of 35.7 seconds, it opened in **0.36 seconds**, and instead of 5.7 fps, it scrolled at **57.8 fps**, with all four cameras live. It didn't just move up a letter grade. It hit **A+ premium** and maxed out our own grading scale.
-
-To be fair to the browser, those cameras weren't a like-for-like comparison. The web engine played them over HLS, which decodes on the same thread that draws the dashboard, while Vitro plays them natively over WebRTC. So here's the conservative version: with its cameras switched off entirely, the web engine still took **14.5 seconds** to open that view and scrolled at **23.3 fps**. Vitro, with all four cameras running, is still about 40 times faster to open and more than twice as smooth.
+We ran Clarity again on the exact same Aqara S1 Plus and the exact same 120-card, four-camera heavy dashboard. It drew the view in **0.28 seconds** and was busy for less than a quarter of a second after that, instead of 36. Instead of 3.5 fps, it scrolled at **58.6 fps**. Both engines played all four cameras live over WebRTC the whole time. It didn't just move up a letter grade. It hit **A+ premium** and maxed out our own grading scale.
 
 Before I get into how any of this works, try a quick game. These are real screenshots captured on Android, side by side, one drawn by Home Assistant in GeckoView and one drawn natively by Vitro. See if you can tell which is which:
 
@@ -60,7 +59,7 @@ Neither of those ever felt right to me. You already spent weekends getting your 
 
 Vitro connects straight to Home Assistant's WebSocket API in Kotlin, reads the Lovelace dashboard you already built (layouts, themes, custom fonts, Jinja templates, history, all of it), and draws it directly with native Android views and Canvas. Your dashboard stays in Home Assistant, and nothing gets installed there ([our principles](../../../docs/principles.md)). The only thing that disappears is the browser sitting in the middle.
 
-When the first Clarity run came back on the Aqara S1 Plus and I saw **57.8 fps** next to the old **5.7 fps** and a view opening in a third of a second, I genuinely couldn't stop smiling for the next two or three hours.
+When the first Clarity run came back on the Aqara S1 Plus and I saw **58.6 fps** next to the old **3.5 fps** and a heavy view drawn in a quarter of a second, I genuinely couldn't stop smiling for the next two or three hours.
 
 ## "Okay, but what about my custom cards?"
 
@@ -73,7 +72,7 @@ So Vitro handles cards in three automatic tiers without asking you to configure 
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
 | **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **41 built-in HA cards**, native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
-| **Tier 2: Native HACS** | **30 popular HACS cards**: all 16 Mushroom cards, `custom:button-card` (standard configs), Bubble Card, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
+| **Tier 2: Native HACS** | **30 popular HACS cards**: all 17 Mushroom cards, `custom:button-card` (standard configs), Bubble Card's separator and buttons, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
 | **Tier 3: Micro-Islands** | Any other `custom:*` card, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
 If your view stays in Tier 1 and Tier 2, **GeckoView never even starts**. Not a single browser process boots. And if you do have one exotic chart card in the corner, only that single card spins up an island while the rest of your screen stays native. Vitro never falls back to Android's outdated system WebView.
@@ -116,9 +115,9 @@ As those land in Home Assistant and Mushroom releases, every user benefits, and 
 
 ## D to A+ on the exact same light switch
 
-Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls right away. Getting a 1.5 GHz quad-core Cortex-A53 to hold **57.8 fps (p95 16.7 ms, one 60 Hz frame)** across 120 cards and four live cameras took tightening everything else in the pipeline too:
+Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls right away. Getting a 1.5 GHz quad-core Cortex-A53 to hold **58.6 fps (p95 16.7 ms, one 60 Hz frame)** across 120 cards and four live cameras took tightening everything else in the pipeline too:
 
-- **One subscription, and only the cards that changed.** Like Home Assistant's own frontend, Vitro subscribes once to the entities your dashboard uses, so switching rooms asks Home Assistant for nothing. When a sensor ticks, only the cards showing it update. A dashboard that references more than 2,000 entities subscribes view by view instead.
+- **One subscription, and only the cards that changed.** Like Home Assistant's own frontend, Vitro subscribes once, but only to the entities your dashboard uses, so switching rooms usually asks Home Assistant for nothing. When a sensor ticks, only the cards showing it update. A dashboard that references more than 2,000 entities subscribes view by view instead, and a view that lists entities as they come (an auto-entities card, for example) follows every entity while it's on screen.
 - **Instant tab switches.** Visited views stay alive in memory, so jumping between rooms flips visibility instead of rebuilding cards from scratch.
 - **Skip what isn't on screen.** On a 17-screen dashboard, off-screen cards don't even touch Android's `RenderThread` draw pass while their layout heights and camera surfaces stay intact.
 - **Cheap corners and local updates.** Rounded cards skip expensive hardware outline clipping when their content never reaches the corners, and live text changes don't trigger a full-dashboard relayout.
@@ -131,31 +130,29 @@ C:\Users\Eduardo\scratch\vitro-video\compose\vitro-vs-web-cut-1280.mp4 (76 s, 5.
 
 ![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) across heavy view open, scrolling, tap latency, live updates, camera stalls, and camera frames shown](./performance-comparison.webp)
 
-Both engines ran the same Clarity dashboards on the same panel. The web engine's cameras played over HLS and Vitro's over WebRTC, so the fair baseline is the web engine with its cameras off, and that's what the last column compares against. Vitro's numbers are with every camera running.
+Both engines ran the same version of Clarity on the same four dashboards and the same panel, with every camera playing over WebRTC.
 
-| Metric (Aqara S1 Plus) | Web engine, cameras on (HLS) | Web engine, cameras off | Vitro, cameras on (WebRTC) | Vitro against cameras off |
-|---|---|---|---|---|
-| **Clarity grade** | **D** *(light dashboards)* | – | **A+ premium** *(all four tiers)* | **Top possible grade** |
-| **Heavy: open the view** | 35.7 s | 14.5 s | **0.36 s** | **~40× faster** |
-| **Heavy: scrolling** | 5.7 fps *(p95 350 ms)* | 23.3 fps | **57.8 fps** *(p95 16.7 ms)* | **~2.5× smoother** |
-| **Heavy: tap latency** | 288 ms | 88 ms | **72 ms** | **About the same** |
-| **Heavy: live state change** | 739 ms | 156 ms | **62 ms** *(p95)* | **~2.5× faster** |
-| **Typical: open the view** | 6.6 s | 4.8 s | **0.24 s** | **20× faster** |
-| **Typical: scrolling** | 25.0 fps | 35.1 fps | **59.3 fps** | **1.7× smoother** |
+| Metric (Aqara S1 Plus) | Web engine (GeckoView) | Vitro (Labs) | Improvement |
+|---|---|---|---|
+| **Clarity grade** | **D** *(light dashboards)* | **A+ premium** *(all four tiers)* | **Top possible grade** |
+| **Heavy: view drawn** | 1.42 s | **0.28 s** | **5× faster** |
+| **Heavy: busy after it's drawn** | 36.3 s | **0.23 s** | **~150× less** |
+| **Heavy: usable** | 42.3 s | **2.3 s** | **18× sooner** |
+| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **~17× smoother** |
+| **Heavy: tap latency** | 440 ms | **56 ms** | **~8× faster** |
+| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **~40× faster** |
+| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **~4.5× faster** |
+| **Heavy: camera frames shown** | 100% | **98.2%** | **About the same** |
+| **Typical: view drawn** | 1.34 s | **0.19 s** | **7× faster** |
+| **Typical: usable** | 6.8 s | **0.53 s** | **13× sooner** |
+| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **2.5× smoother** |
+| **Restart** | 15.2 s | **2.6 s** | **~6× faster** |
 
-The camera numbers themselves compare two different ways of playing video, so take them as what each engine's camera path delivered, not as a race:
-
-| Heavy view's four cameras | Web engine (HLS) | Vitro (WebRTC) |
-|---|---|---|
-| **Frames shown** | 35% | **98.4%** |
-| **Stalls** | 26.6 s | **0.67 s** |
-| **First frame** | 3.7 s | **1.4 s** |
-
-Memory is where dropping the browser shows most. In a graded run on the S1, the app sat idle at about **216 MB** with Vitro against **977 MB** with the web engine, roughly 4.5 times less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
+Memory is where dropping the browser shows most. On the same dashboards, the app sat idle at about **264 MB** with Vitro against **956 MB** with the web engine, about 3.6 times less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
 
 *[Add final official post-merge S1 RAM/restart numbers, Pixel Tablet comparison, and lululemon Mirror before/after numbers once the official re-grades finish.]*
 
-Hitting **A+ premium** doesn't mean we're pretending everything is perfect, either. That's the whole point of Clarity publishing raw numbers next to the letter grade: on the 120-card heavy view, the main thread is still busy for **332 ms** right after open, a cold restart takes **3.9 seconds** (down from 14.0 s on GeckoView), and one of the four simultaneous cameras took 4.2 s to draw its first frame. Those are real bottlenecks we can still squeeze down.
+Hitting **A+ premium** doesn't mean we're pretending everything is perfect, either. That's the whole point of Clarity publishing raw numbers next to the letter grade: on the 120-card heavy view, the main thread is still busy for **233 ms** after the view is drawn, the view takes **2.3 seconds** to become fully usable, a restart takes **2.6 seconds** (down from 15.2 s on GeckoView), and the four cameras still stall for about three quarters of a second in total over Clarity's 30-second window, while the web engine shows a few more of their frames. Those are real bottlenecks we can still squeeze down.
 
 ## What's coming next
 
