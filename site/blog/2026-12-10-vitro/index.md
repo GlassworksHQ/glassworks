@@ -134,20 +134,20 @@ Both engines ran the same version of Clarity on the same four dashboards and the
 | Metric (Aqara S1 Plus) | Web engine (GeckoView) | Vitro (Labs) | Improvement |
 |---|---|---|---|
 | **Clarity grade** | **D** *(light dashboards)* | **A+ premium** *(all four tiers)* | **Top possible grade** |
-| **Heavy: view drawn** | 1.42 s | **0.28 s** | **5× faster** |
-| **Heavy: busy after it's drawn** | 36.3 s | **0.23 s** | **~150× less** |
-| **Heavy: usable** | 42.3 s | **2.3 s** | **18× sooner** |
-| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **~17× smoother** |
-| **Heavy: tap latency** | 440 ms | **56 ms** | **~8× faster** |
-| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **~40× faster** |
-| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **~4.5× faster** |
+| **Heavy: view drawn** | 1.42 s | **0.28 s** | **80% less time** |
+| **Heavy: busy after it's drawn** | 36.3 s | **0.23 s** | **99% less time** |
+| **Heavy: usable** | 42.3 s | **2.3 s** | **95% less time** |
+| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **+1,574% fps** |
+| **Heavy: tap latency** | 440 ms | **56 ms** | **87% less time** |
+| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **97% less time** |
+| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **78% less time** |
 | **Heavy: camera frames shown** | 100% | **98.2%** | **About the same** |
-| **Typical: view drawn** | 1.34 s | **0.19 s** | **7× faster** |
-| **Typical: usable** | 6.8 s | **0.53 s** | **13× sooner** |
-| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **2.5× smoother** |
-| **Restart** | 15.2 s | **2.6 s** | **~6× faster** |
+| **Typical: view drawn** | 1.34 s | **0.19 s** | **86% less time** |
+| **Typical: usable** | 6.8 s | **0.53 s** | **92% less time** |
+| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **+152% fps** |
+| **Restart** | 15.2 s | **2.6 s** | **83% less time** |
 
-Memory is where dropping the browser shows most. On the same dashboards, the app sat idle at about **264 MB** with Vitro against **956 MB** with the web engine, about 3.6 times less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
+Memory is where dropping the browser shows most. On the same dashboards, the app sat idle at about **264 MB** with Vitro against **956 MB** with the web engine, about 72% less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
 
 *[Add final official post-merge S1 RAM/restart numbers, Pixel Tablet comparison, and lululemon Mirror before/after numbers once the official re-grades finish.]*
 
