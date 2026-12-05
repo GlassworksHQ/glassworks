@@ -83,6 +83,7 @@ class VideoController(
     // --- VideoControls, main thread
 
     override fun toggle() {
+        pauseIfPicture = false // someone pressed Play or Pause: their choice stands, not the screen's earlier one
         when (state.phase) {
             Phase.PLAYING, Phase.LOADING -> engine.pause()
             Phase.PAUSED -> engine.play()

@@ -151,6 +151,16 @@ class VideoControllerTest {
         assertEquals("pause", engine.calls.last())
     }
 
+    @Test fun aPressAfterTheScreenWentOffWins() {
+        c.play(clip)
+        c.pausePicture() // the screen went off while it loaded
+        c.toggle(); engine.report(VideoEngine.Snapshot(playWhenReady = false, buffering = true)) // Pause
+        c.toggle() // then Play, before it's ready
+        engine.calls.clear()
+        engine.report(ready)
+        assertFalse("the earlier screen-off doesn't pause it again", "pause" in engine.calls)
+    }
+
     @Test fun pauseWhileLoadingHolds() {
         c.play(clip)
         engine.report(VideoEngine.Snapshot(playWhenReady = false, buffering = true))
