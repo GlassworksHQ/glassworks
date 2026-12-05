@@ -347,21 +347,12 @@ class VitroView(
     var walkGen: () -> Int = { 0 }
 
     /**
-     * Makes a context per call, for a view without a [session] (tests that build one). With a session, it's unused.
-     */
-    var contextFactory: ((ResolvedTheme) -> VitroCardContext)? = null
-
-    /**
      * The context the cards of view [viewIndex] (-1: none, as More Info's) are built in, in [theme]: on the [session],
-     * with the view's build tag ([ViewBuildTag]: the resources, the walk and the server now) and its [viewType]. Without
-     * a session, the [contextFactory]'s, and null when there's neither.
+     * with the view's build tag ([ViewBuildTag]: the resources, the walk and the server now) and its [viewType]. Null
+     * without a session (no page, or one that's gone): nothing builds then.
      */
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
-        val s = session
-        if (s == null) {
-            val made = contextFactory?.invoke(theme) ?: return null
-            return if (viewIndex < 0) made else VitroCardContext(made.session, made.scope.copy(viewType = viewType))
-        }
+        val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
     }
@@ -370,11 +361,11 @@ class VitroView(
      * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
      * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
      */
-    internal val periodicChecks = LinkedHashSet<() -> Unit>()
+    internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
     /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
-            periodicChecks.toList().forEach { it() }
+            periodicChecks.toList().forEach { it(false) }
             scheduleTick()
         }
     }
@@ -519,12 +510,28 @@ class VitroView(
         backdropGeneration++
         backdrop.background = null
         setBackgroundColor(neutralBackground)
+        themeBackdropOnly = false
+    }
+
+    /** The user's theme backdrop shows while no dashboard is on screen yet ([showThemeBackdrop]). */
+    private var themeBackdropOnly = false
+
+    /**
+     * Paints the user's theme's backdrop while no dashboard is on screen yet, as a warm start's early frames do from
+     * the themes it kept: a theme or a choice that arrives before the dashboard paints it again. The dashboard's views
+     * paint their own once one is set. Main thread.
+     */
+    fun showThemeBackdrop() {
+        if (dashboard != null) return
+        themeBackdropOnly = true
+        applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
     fun setThemes(catalog: ThemeCatalog) {
         if (catalog == themeCatalog) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A theme the dashboard doesn't use changed (or was added): nothing on it looks different.
         if (before != null && before == themeInputs(catalog, darkMode, userThemeName)) return
         rebuildForTheme()
@@ -538,6 +545,7 @@ class VitroView(
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         userThemeName = nextTheme
         darkMode = nextDark
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // Another name for the theme already in force (a theme Home Assistant doesn't have, and the default): no change.
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
@@ -580,6 +588,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
         dropBuiltViews(keepIslands = true)
@@ -914,6 +923,7 @@ class VitroView(
             field = v
             updateIslandsShown()
             updateCardsHidden()
+            followPeriodicChecks()
         }
 
     /**
@@ -927,6 +937,7 @@ class VitroView(
             field = v
             updateIslandsShown()
             updateCardsHidden()
+            followPeriodicChecks()
         }
 
     /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
@@ -941,6 +952,8 @@ class VitroView(
         if (activityShown || !dashboardShown) return draw()
         drawingCurrent = true
         updateCardsHidden()
+        // The `time` and `user` conditions as they are now, too: their checks wait with the activity behind.
+        periodicChecks.toList().forEach { it(true) }
         try {
             draw()
         } finally {
@@ -1030,13 +1043,13 @@ class VitroView(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
         }
-        // Masonry columns draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
         // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
         if (ScrollPath.cull) {
             val cull = ViewportCull(scroll)
             scroll.cull = cull
             scroll.setOnScrollChangeListener { _, _, _, _, _ -> cull.onScrolled() }
-            // The scroller's size; the columns tell their own layouts ([ViewportCull.columns]).
+            // The scroller's size; the columns and grid sections tell their own layouts ([ViewportCull.columns]).
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
         }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
@@ -1100,19 +1113,13 @@ class VitroView(
     /** Tests: a card of their own for a config (one that throws), before Vitro's; null for Vitro's. */
     internal var testCards: ((CardConfig, VitroCardContext) -> View?)? = null
 
-    /**
-     * Card-scoped custom properties in force while building the current card's children.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
-     */
-    internal var inheritedCardVars: Map<String, String> = emptyMap()
-
     // ---- Periodic visibility re-checks (`time` and `user` conditions) ----
 
     /**
      * Seconds of the day that `time` conditions start or end at off the minute (`08:00:30`), per check.
      * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
      */
-    internal val checkBoundaries = HashMap<() -> Unit, List<Int>>()
+    internal val checkBoundaries = HashMap<PeriodicCheck, List<Int>>()
 
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
@@ -1161,8 +1168,9 @@ class VitroView(
         internal const val RESTORE_SCROLL_MS = 5_000L
 
         /**
-         * How far down a masonry view its first pass builds ([buildMasonryLayout]), as a share of the viewport's height:
-         * HA's card sizes only estimate a card's height, so a little more than the screen, not to leave its foot empty.
+         * How far down a masonry or sections view its first pass builds ([buildMasonryLayout], [sectionSlices]), as a share
+         * of the viewport's height: HA's card sizes only estimate a card's height, so a little more than the screen, not
+         * to leave its foot empty.
          */
         internal const val FIRST_SCREEN_SHARE = 1.25
 

@@ -70,7 +70,15 @@ data class DashboardConfig(
     val source: String? = null,
     /** Saved as a `strategy:`: HA's frontend generates the views, so the config has none ([WebFallback]). */
     val strategy: Boolean = false,
+    /**
+     * The config's JSON text as Home Assistant sent it, when that differs from [source] (button-card templates merged
+     * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
+     */
+    val asSent: String? = null,
 ) {
+    /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
+    val sentText: String? get() = asSent ?: source
+
     /**
      * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
      * then an index; anything else the first view. The renderer and the compat warm-up both read it.
@@ -1149,6 +1157,60 @@ object CardRouter {
         return true
     }
 
+    /** A string that names an entity, not a file: `island.js`, `cover.jpg` and the like are no entities. */
+    private fun entityNotFile(v: String): Boolean =
+        isEntityId(v) && !v.startsWith("http") && !v.endsWith(".js") && !v.endsWith(".png") && !v.endsWith(".jpg") && !v.endsWith(".svg")
+
+    /**
+     * Every entity a custom card's config names, without knowing its schema: each string that is an entity id, each
+     * key that is one (a per-entity map: `{"sensor.x": "red"}`), and each entity id a template inside a string names
+     * ([templateEntities]). `type`, `icon` and the navigation and image keys are never entities.
+     */
+    internal fun scanCustomConfig(v: Any?, out: MutableSet<String>) {
+        when (v) {
+            is String -> if (entityNotFile(v)) out += v else if (v.indexOf('.') >= 0) templateEntities(v, out)
+            is JSONArray -> for (i in 0 until v.length()) scanCustomConfig(v.opt(i), out)
+            is JSONObject -> {
+                val keys = v.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k == "type" || k == "icon" || k == "navigation_path" || k == "url_path" || k == "image") continue
+                    if (entityNotFile(k)) out += k
+                    scanCustomConfig(v.opt(k), out)
+                }
+            }
+        }
+    }
+
+    /**
+     * The entity ids a template inside [s] names: a button-card JS template's `states['sensor.x']`, an apexcharts
+     * `data_generator`'s `hass.states["sensor.x"]`, Jinja's `states('sensor.x')`, `is_state("sensor.x", …)` and
+     * `states.sensor.x`. An id counts when it is quoted on both sides (`'`, `"` or a backtick) or follows `states.`, so
+     * a template's own names (`this._config`, `entity.state`, `x.y`) never reach the entity subscription. Scanned by
+     * hand at each dot, as [isEntityId] is: no pattern match per string.
+     */
+    internal fun templateEntities(s: String, out: MutableSet<String>) {
+        fun word(c: Char) = c in 'a'..'z' || c in '0'..'9' || c == '_'
+        var dot = s.indexOf('.')
+        while (dot >= 0) {
+            var start = dot
+            while (start > 0 && word(s[start - 1])) start--
+            var end = dot + 1
+            while (end < s.length && word(s[end])) end++
+            if (end - start > 2) {
+                val before = if (start > 0) s[start - 1] else ' '
+                val after = if (end < s.length) s[end] else ' '
+                val quoted = (before == '\'' || before == '"' || before == '`') && after == before
+                val dotted = start >= 7 && s.regionMatches(start - 7, "states.", 0, 7) && (start == 7 || !word(s[start - 8]))
+                if (quoted || dotted) {
+                    val id = s.substring(start, end)
+                    if (entityNotFile(id)) out += id
+                }
+            }
+            dot = s.indexOf('.', dot + 1)
+        }
+    }
+
     private fun scanElements(arr: JSONArray?, out: MutableSet<String>) {
         if (arr == null) return
         for (i in 0 until arr.length()) {
@@ -1171,22 +1233,7 @@ object CardRouter {
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
-        fun scanJson(v: Any?) {
-            when (v) {
-                is String -> if (isEntityId(v) && !v.startsWith("http") && !v.endsWith(".js") && !v.endsWith(".png") && !v.endsWith(".jpg") && !v.endsWith(".svg")) {
-                    out += v
-                }
-                is JSONArray -> for (i in 0 until v.length()) scanJson(v.opt(i))
-                is JSONObject -> {
-                    val keys = v.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        if (k == "type" || k == "icon" || k == "navigation_path" || k == "url_path" || k == "image") continue
-                        scanJson(v.opt(k))
-                    }
-                }
-            }
-        }
+        fun scanJson(v: Any?) = scanCustomConfig(v, out)
         // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
         // More Info sheet it opens reads that entity from the store.
         // Trimmed as ActionConfig.parse reads it, so " light.hall " subscribes the entity the tap opens.
@@ -1253,7 +1300,11 @@ object LovelaceParser {
             val v = viewsArr.optJSONObject(i) ?: continue
             views += parseView(i, v)
         }
-        return DashboardConfig(title, views, source = raw.toString(), strategy = hasStrategy(raw))
+        // Without templates, the text HA sent is the source itself: no second copy.
+        return DashboardConfig(
+            title, views, source = raw.toString(), strategy = hasStrategy(raw),
+            asSent = if (raw === dashboard) null else dashboard.toString(),
+        )
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {

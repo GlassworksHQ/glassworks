@@ -484,7 +484,7 @@ class NativeCardsAndRowsTest {
     @Test @Config(qualifiers = "w960dp-h480dp")
     fun aSidebarViewPutsItsSidebarCardsBesideTheMainOnes() {
         val vv = VitroView(activity, store, Color.BLACK)
-        vv.contextFactory = { theme -> ctx().let { VitroCardContext(context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }) } }
+        vv.useTestSession()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sidebar", "cards": [
             {"type": "markdown", "content": "The main column's first card, with a line far wider than either column"},
             {"type": "markdown", "content": "The sidebar's card, with a line far wider than its 380 px", "view_layout": {"position": "sidebar"}},
@@ -506,7 +506,7 @@ class NativeCardsAndRowsTest {
     @Test @Config(qualifiers = "w960dp-h480dp")
     fun aLayoutCardViewIsLaidOutByLayoutCard() {
         val vv = VitroView(activity, store, Color.BLACK)
-        vv.contextFactory = { theme -> VitroCardContext(context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }) }
+        vv.useTestSession()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "custom:grid-layout",
             "layout": {"grid-template-columns": "1fr 1fr", "grid-gap": "8px"},
             "badges": [{"entity": "light.a"}],

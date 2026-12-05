@@ -71,7 +71,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config), IslandCard, CssMinContent {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent {
 
     override val islandConfig: CardConfig get() = config
 
@@ -109,6 +109,11 @@ class WebIslandCardView(
         internal val overflowEndCss: Float = 0f,
         /** How far the card ran past the bottom of its fixed grid slot, CSS px, as the page last reported it (0: none). */
         internal val overflowBottomCss: Float = 0f,
+        /**
+         * The entities the page holds and hears of: its card's and those it read at runtime (a `watch`), which it asks
+         * for once per bridge. The next card seeds and follows them from the start, so the page keeps every state it had.
+         */
+        internal val watchedEntities: Set<String> = emptySet(),
     ) {
         fun close() {
             server.unregisterSlot(slotId)
@@ -422,11 +427,13 @@ class WebIslandCardView(
                         pageSubs.remove(send)?.values?.toList().orEmpty()
                     }
                     ended.forEach { it.cancel() }
-                    synchronized(seedLock) { incompleteSeeds -= send }
+                    synchronized(seedLock) { forgetSeed(send) }
                 }
             }
             // The earlier build's page, if its slot is still there: the slot now answers to this card.
             val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+            // What the page read while it waited for this card (its parked slot kept the ids): this card follows them.
+            kept?.let { carryWatched(it.watchedEntities) }
             if (adopted != null && kept == null) adopted.close()
             val (id, url) = if (kept != null) kept.slotId to kept.url else server.registerSlot(handler)
             idRef = id
@@ -453,12 +460,12 @@ class WebIslandCardView(
                     overflowBottomCss = kept.overflowBottomCss
                     applyOverflow()
                     // The page asked for these once, from the card before this one.
-                    if (kept.walksAllStates) {
-                        walksAllStates = true
-                        ctx.watchAllEntities()
-                    }
-                    if (kept.registriesAsked) askRegistries()
+                    if (kept.walksAllStates) walksAllStates = true
                 }
+                // The page walks `hass.states` (handed over, or a page of this card did before): the view follows
+                // every entity.
+                if (walksAllStates) ctx.watchAllEntities()
+                if (kept?.registriesAsked == true) askRegistries()
 
                 // `send` only queues (the island server writes on the socket's own thread): this runs on HA's event
                 // thread under the store's write lock, where a write to a browser that stopped reading would block.
@@ -715,7 +722,11 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(showCheck)
         releaseRegistries()
         endPageSubs()
-        server.replaceSlot(id, PARKED)
+        // The ids the page reads while it waits for the next build: that build follows them with the ones it read here.
+        val watched: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+        server.replaceSlot(id, parkedFor(PARKED, watched))
+        // After the swap: a watch this card's bridge still handled is in, and a later one reaches the parked slot.
+        watched.addAll(watchedNow())
         val height = pageHeight(page.view)
         removeView(page.view)
         senders.clear()
@@ -724,7 +735,7 @@ class WebIslandCardView(
         // What the page asked for once, and won't ask again: the next card keeps it up.
         return Island(
             keyOf(config, fillViewport, ctx.viewType, grid), page, id, height, server, walksAllStates, registriesAsked.get(), pageActive,
-            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss,
+            islandUrl, documentRan, minContentCss, overflowEndCss, overflowBottomCss, watched,
         )
     }
 

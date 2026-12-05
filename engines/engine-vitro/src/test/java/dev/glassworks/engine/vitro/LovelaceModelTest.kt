@@ -377,6 +377,29 @@ class LovelaceModelTest {
         )
     }
 
+    /**
+     * A custom card's templates name entities inside longer strings (a button-card JS template, an apexcharts
+     * `data_generator`, Jinja): quoted, or after `states.`. A per-entity map's keys are entities too. A template's own
+     * names (`this._config`, `entity.state`) and files never are.
+     */
+    @Test
+    fun referencedEntitiesFindTheEntitiesACustomCardsTemplatesAndKeysName() {
+        val v = view(
+            """{"cards": [{
+                 "type": "custom:button-card",
+                 "name": "[[[ return this._config.entity + states['sensor.x'].state + hass.states[`sensor.tick`]; ]]]",
+                 "label": ["{{ states.light.hall.state }}", "is_state(\"binary_sensor.door_1\", 'on')", "{{ mystates.light.no }}"],
+                 "colors": {"sensor.keyed": "red", "Light.Upper": "blue"},
+                 "e": "Kitchen.Light entity.state x.y 1.5 'card.js' 'sensor.open \"light.mixed'",
+                 "icon": "[[[ return states['sensor.icon_template'].state ]]]"
+               }]}""",
+        )
+        assertEquals(
+            setOf("sensor.x", "sensor.tick", "light.hall", "binary_sensor.door_1", "sensor.keyed"),
+            CardRouter.referencedEntities(v),
+        )
+    }
+
     @Test
     fun builtInCardsAreNotDeepScanned() {
         val v = view("""{"cards": [{"type": "tile", "entity": "light.a", "something_else": "light.hidden"}]}""")

@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -63,7 +64,8 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * the same history. Raw attributes are never printed.
  */
 class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: () -> Unit) : FrameLayout(ctx.context) {
-    private val theme: ResolvedTheme = ctx.theme
+    /** The theme the sheet draws in: the user's, not the view's (HA's dialog sits outside the view). Internal for tests. */
+    internal val theme: ResolvedTheme = ctx.theme
 
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
     private val wide = ctx.context.resources.configuration.let { it.screenWidthDp > SHEET_MAX_WIDTH_DP && it.screenHeightDp > SHEET_MAX_HEIGHT_DP }
@@ -150,14 +152,24 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
-    /** Refreshes "X minutes ago" while the sheet is open. */
-    private val clockTick = object : Runnable {
-        override fun run() {
-            val id = entityId ?: return
-            if (dismissed) return
+    /**
+     * Refreshes "X minutes ago" while the sheet is open. It waits while the sheet isn't shown (the screen off, HA's
+     * frontend in front: [onVisibilityChanged]), and refreshes at once as it shows if it came due meanwhile.
+     */
+    private val clockTick: PausableTimer = PausableTimer(ctx.main) {
+        val id = entityId
+        if (id != null && !dismissed) {
             updater?.invoke(ctx.store[id])
-            ctx.main.postDelayed(this, TIME_REFRESH_MS)
+            clockTick.schedule(TIME_REFRESH_MS)
         }
+    }
+
+    /** Whether the "X minutes ago" refresh is posted (tests: nothing is while the sheet isn't shown). */
+    internal val clockTickPosted: Boolean get() = clockTick.isPosted
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        clockTick.setPaused(!isShown)
     }
 
     init {
@@ -259,8 +271,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
         // "Not home" (device parity run, `more-info-update-*`, `more-info-activity-device-tracker`).
         ctx.watchEntity(entityId)
-        ctx.main.removeCallbacks(clockTick)
-        ctx.main.postDelayed(clockTick, TIME_REFRESH_MS)
+        clockTick.schedule(TIME_REFRESH_MS)
 
         playEnter()
         // A keyboard lands in the sheet, as in HA's dialog, and TalkBack announces it by the entity's name.
@@ -483,7 +494,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
-        ctx.main.removeCallbacks(clockTick)
+        clockTick.cancel()
         unsub?.invoke()
         unsub = null
         unwatchUser?.invoke()

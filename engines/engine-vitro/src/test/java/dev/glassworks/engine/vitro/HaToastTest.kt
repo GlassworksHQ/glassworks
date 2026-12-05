@@ -209,7 +209,7 @@ class HaToastTest {
     fun aToastOnScreenStaysAboveAMoreInfoSheetOpenedAfterIt() {
         val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk"))) }
         val view = VitroView(activity, store, Color.BLACK)
-        view.contextFactory = { context(store, ArrayList(), ArrayList()) }
+        view.useTestSession(context(store, ArrayList(), ArrayList()).session)
         activity.setContentView(view)
         view.showToast(HaToast("Update failed", durationMs = -1L))
         idle()

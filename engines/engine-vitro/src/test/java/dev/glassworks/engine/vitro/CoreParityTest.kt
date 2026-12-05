@@ -472,19 +472,133 @@ class CoreParityTest {
 
     @Test
     fun mediaPlaybackFeatureDrivesThePlayer() {
+        // PAUSE, PREVIOUS_TRACK, NEXT_TRACK, TURN_ON, TURN_OFF and PLAY. Three controls: none dropped however narrow.
+        val features = 1 or 16 or 32 or 128 or 256 or 16384
         val store = EntityStore()
-        store.putLocal(EntityState("media_player.den", "playing", emptyMap()))
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to features)))
         val calls = ArrayList<Call>()
-        val t = tile(store, calls, "media_player.den", """{"type": "media-player-playback"}""")
-        t.byDescription("Previous").performClick()
-        t.byDescription("Pause").performClick() // playing shows pause
-        t.byDescription("Next").performClick()
-        t.byDescription("Stop").performClick()
-        assertEquals(
-            listOf("media_previous_track", "media_play_pause", "media_next_track", "media_stop"),
-            calls.map { it.service },
-        )
+        val three = """{"type": "media-player-playback", "controls": ["media_previous_track", "media_play_pause", "media_next_track"]}"""
+        val t = tile(store, calls, "media_player.den", three)
+        t.byDescription("Previous track").performClick()
+        t.byDescription("Pause").performClick() // playing, and it can pause
+        t.byDescription("Next track").performClick()
+        assertEquals(listOf("media_previous_track", "media_pause", "media_next_track"), calls.map { it.service })
         assertTrue(calls.all { it.domain == "media_player" && it.data?.optString("entity_id") == "media_player.den" })
+
+        // Off: play and the track buttons are disabled and send nothing.
+        store.putLocal(EntityState("media_player.den", "off", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        val before = calls.size
+        t.byDescription("Play").performClick()
+        t.byDescription("Next track").performClick()
+        assertEquals(before, calls.size)
+
+        // HA's defaults (power, previous, play/pause, next), on a feature built with its card: narrow, so the track
+        // buttons go (see playbackDecidesNarrowOnceAtItsFirstRender). The power button turns the player on.
+        val defaults = tile(store, calls, "media_player.den", """{"type": "media-player-playback"}""")
+        assertEquals(listOf("Turn on", "Play"), playbackLabels(defaults).map { it.first })
+        defaults.byDescription("Turn on").performClick()
+        assertEquals("media_player.turn_on media_player.den", calls.last().toString())
+
+        // The card's own controls, those the player supports, and none it can't use with hide_disabled_controls.
+        val own = tile(store, calls, "media_player.den",
+            """{"type": "media-player-playback", "controls": ["media_stop", "media_play", "shuffle"], "hide_disabled_controls": true}""")
+        val described = ArrayList<View>()
+        own.findViewsWithText(described, "Play", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        assertTrue("a player that's off can't play: hidden", described.isEmpty())
+        own.findViewsWithText(described, "Stop", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        assertTrue("no STOP support: left out", described.isEmpty())
+
+        // HA draws the feature for any media player: one that supports none of the controls keeps an empty group.
+        store.putLocal(EntityState("media_player.bare", "playing", emptyMap()))
+        val bare = tile(store, calls, "media_player.bare", """{"type": "media-player-playback"}""").all()
+            .single { it.tag?.toString()?.endsWith("media-player-playback") == true } as ViewGroup
+        assertEquals(View.VISIBLE, bare.visibility)
+        assertEquals(0, bare.childCount)
+    }
+
+    /** The playback feature's buttons, in order: each one's name and whether it's enabled. */
+    private fun playbackLabels(t: ViewGroup): List<Pair<String, Boolean>> {
+        val group = t.all().single { it.tag?.toString()?.endsWith("media-player-playback") == true } as ViewGroup
+        return (0 until group.childCount).map { group.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+            .map { it.contentDescription.toString() to it.isEnabled }
+    }
+
+    private fun layOut(v: View, width: Int) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    @Test
+    fun playbackDecidesNarrowOnceAtItsFirstRender() {
+        // hui-media-player-playback-card-feature's `_measureCard` reads its width once, on its first render. Built with
+        // the card (before any layout, 0 px on the panel's GeckoView) it stays narrow: more than three buttons lose
+        // previous and next, however wide the card is laid out later.
+        val features = 152511
+        val store = EntityStore()
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("supported_features" to features)))
+        val built = tile(store, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+        layOut(built, 498 * 2)
+        store.putLocal(EntityState("media_player.den", "paused", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off" to true, "Play" to true), playbackLabels(built))
+
+        // A player that appears in a card already laid out: the width it has then, wide enough for all four.
+        val later = tile(store, ArrayList(), "media_player.kitchen", """{"type": "media-player-playback"}""")
+        layOut(later, 498 * 2)
+        store.putLocal(EntityState("media_player.kitchen", "paused", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off", "Previous track", "Play", "Next track"), playbackLabels(later).map { it.first })
+    }
+
+    @Test
+    fun playbackTransitionsEndAsAFreshBuild() {
+        // The device run's three playback transitions: updated in place, the feature shows what a card built straight
+        // into the new state shows (the buttons, their order and which are enabled).
+        val features = 152511
+        val playing = EntityState("media_player.den", "playing", mapOf("supported_features" to features, "volume_level" to 0.31))
+        val paused = EntityState("media_player.den", "paused", mapOf("supported_features" to features, "volume_level" to 0.31))
+        val unavailable = EntityState("media_player.den", "unavailable", mapOf("supported_features" to features))
+        for ((from, to) in listOf(playing to unavailable, playing to paused, unavailable to playing)) {
+            val store = EntityStore().also { it.putLocal(from) }
+            val updated = tile(store, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+            layOut(updated, 498 * 2)
+            store.putLocal(to)
+            ShadowLooper.idleMainLooper()
+            val fresh = tile(EntityStore().also { it.putLocal(to) }, ArrayList(), "media_player.den", """{"type": "media-player-playback"}""")
+            layOut(fresh, 498 * 2)
+            assertEquals("${from.state} -> ${to.state}", playbackLabels(fresh), playbackLabels(updated))
+            assertEquals("${from.state} -> ${to.state}", 2, playbackLabels(updated).size)
+        }
+    }
+
+    @Test
+    fun coverPositionFeatureSendsThePositionWhereTheBarIsDropped() {
+        // SET_POSITION (4) with open and close. HA's slider is inverted: its bar, from the left, is the part still covered.
+        val store = EntityStore()
+        store.putLocal(EntityState("cover.blind", "open", mapOf("current_position" to 40, "supported_features" to 15)))
+        val calls = ArrayList<Call>()
+        val t = tile(store, calls, "cover.blind", """{"type": "cover-position"}""")
+        t.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+        val slider = t.all().single { it.tag?.toString()?.endsWith("cover-position") == true }
+        assertTrue(slider.width > 0)
+        fun touch(action: Int, x: Float) {
+            val now = android.os.SystemClock.uptimeMillis()
+            val e = android.view.MotionEvent.obtain(now, now, action, x, slider.height / 2f, 0)
+            slider.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN, slider.width * 0.3f)
+        touch(android.view.MotionEvent.ACTION_UP, slider.width * 0.3f)
+        assertEquals("cover.set_cover_position cover.blind", calls.last().toString())
+        assertEquals(70, calls.last().data!!.getInt("position"))
+
+        // A cover that can't set its position has no slider.
+        store.putLocal(EntityState("cover.garage", "open", mapOf("supported_features" to 3)))
+        val garage = tile(store, calls, "cover.garage", """{"type": "cover-position"}""").all()
+            .single { it.tag?.toString()?.endsWith("cover-position") == true }
+        assertEquals(View.GONE, garage.visibility)
     }
 
     @Test
@@ -586,24 +700,40 @@ class CoreParityTest {
 
     @Test
     fun vacuumCommandsCallTheirServices() {
+        // START, PAUSE, STOP, RETURN_HOME, LOCATE, CLEAN_SPOT and STATE.
+        val features = 8192 or 4 or 8 or 16 or 512 or 1024 or 4096
         val store = EntityStore()
-        store.putLocal(EntityState("vacuum.robo", "docked", emptyMap()))
+        store.putLocal(EntityState("vacuum.robo", "docked", mapOf("supported_features" to features)))
         val calls = ArrayList<Call>()
-        val t = tile(store, calls, "vacuum.robo", """{"type": "vacuum-commands"}""")
+        val all = """{"type": "vacuum-commands", "commands": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}"""
+        val t = tile(store, calls, "vacuum.robo", all)
         for (label in listOf("Start", "Stop", "Clean spot", "Locate", "Return home")) t.byDescription(label).performClick()
-        assertEquals(listOf("start", "stop", "clean_spot", "locate", "return_to_base"), calls.map { it.service })
+        // Docked: HA's stop button is disabled, so it sends nothing.
+        assertEquals(listOf("start", "clean_spot", "locate", "return_to_base"), calls.map { it.service })
         assertTrue(calls.all { it.domain == "vacuum" })
 
-        store.putLocal(EntityState("vacuum.robo", "cleaning", emptyMap()))
+        store.putLocal(EntityState("vacuum.robo", "cleaning", mapOf("supported_features" to features)))
         ShadowLooper.idleMainLooper()
         t.byDescription("Pause").performClick()
         assertEquals("vacuum.pause vacuum.robo", calls.last().toString())
+        t.byDescription("Stop").performClick()
+        assertEquals("vacuum.stop vacuum.robo", calls.last().toString())
 
-        val limited = tile(store, calls, "vacuum.robo", """{"type": "vacuum-commands", "commands": ["return_home"]}""")
+        // HA's default commands: start/pause, stop and return home.
+        val defaults = tile(store, calls, "vacuum.robo", """{"type": "vacuum-commands"}""")
         val described = ArrayList<View>()
-        limited.findViewsWithText(described, "Stop", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        defaults.findViewsWithText(described, "Locate", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
         assertTrue(described.isEmpty())
-        limited.byDescription("Return home").performClick()
+        defaults.byDescription("Return home").performClick()
         assertEquals("vacuum.return_to_base vacuum.robo", calls.last().toString())
+
+        // A command the vacuum doesn't support is left out; with none, the feature is.
+        store.putLocal(EntityState("vacuum.old", "docked", mapOf("supported_features" to 16)))
+        val old = tile(store, calls, "vacuum.old", all)
+        old.findViewsWithText(described, "Start", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        assertTrue(described.isEmpty())
+        store.putLocal(EntityState("vacuum.none", "docked", emptyMap()))
+        val none = tile(store, calls, "vacuum.none", all).all().single { it.tag?.toString()?.endsWith("vacuum-commands") == true }
+        assertEquals(View.GONE, none.visibility)
     }
 }

@@ -9,10 +9,22 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro starts faster after a restart.** Your theme shows right away and your dashboard appears as soon as its
+  states arrive, because Vitro keeps the last layout, theme and custom card list on the device. It never keeps the
+  state of your home or your sign-in.
+- **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
+  temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
+  playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
+  looks and acts as Home Assistant's does: the controls appear only for an entity that supports them, and a button that
+  can't act right now is grayed out. The climate modes as a dropdown, the target temperature as a slider and a light's
+  favorite colors still open in Home Assistant's frontend.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
   entity IDs, so automations and dashboards keep working.
+- **Vitro opens large sections dashboards faster.** With Vitro on, a sections view shows its first screen right away
+  and adds the cards below it a few at a time, as masonry views already did, and it draws only the cards near the
+  screen as you scroll. The first screen stays put while the cards below it fill in.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to

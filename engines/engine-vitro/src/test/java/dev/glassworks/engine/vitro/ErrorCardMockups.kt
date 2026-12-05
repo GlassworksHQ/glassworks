@@ -46,13 +46,9 @@ class ErrorCardMockups {
         store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
         val bg = if (dark) 0xFF111111.toInt() else 0xFFFAFAFA.toInt()
         val vv = VitroView(activity, store, bg)
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        )
         vv.setThemes(ThemeCatalog())
         vv.setUserTheme(null, dark)
         // The card a dashboard holds that can't be built (an exception in its setup).

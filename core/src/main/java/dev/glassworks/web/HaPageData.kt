@@ -15,7 +15,9 @@ import java.io.File
  *   the old one's storage can't be read by the next Home Assistant's cards;
  * - HA's frontend strings, cached per frontend version and language ([FRONTEND_CACHE], in the app's cache folder);
  * - the fonts the dashboard's stylesheets declared, fetched from that Home Assistant ([FONTS_CACHE], in the cache folder);
- * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder).
+ * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
+ * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
+ *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder).
  */
 object HaPageData {
     /** Vitro's island server keeps its port here (VitroEngine). */
@@ -30,6 +32,40 @@ object HaPageData {
     /** Vitro's island card sizes, under the app's cache folder (IslandCardSizes). */
     const val CARD_SIZES_CACHE = "vitro-card-sizes"
 
+    /** Vitro's warm start, under the app's cache folder (WarmDashboardCache). */
+    const val WARM_CACHE = "vitro-warm"
+
+    /**
+     * Held while the warm start's files are written ([WARM_CACHE], WarmDashboardCache) or removed here: a removal never
+     * lands in the middle of a write.
+     */
+    val warmStartLock = Any()
+
+    /**
+     * Bumped by every removal of the warm start ([forgetWarmStart], [forget]). WarmDashboardCache stamps each key with
+     * it when the key is made, and writes nothing for a key from before the last removal: a write a page queued for the
+     * sign-in that just went can't put its files back.
+     */
+    @Volatile var warmStartEpoch: Int = 0
+        private set
+
+    /**
+     * Removes Vitro's warm start alone, from the app's cache folder [cacheDir]: a sign-out does, and a sign-in that
+     * replaces another, so no other account's dashboards stay on the panel. False when a file stayed.
+     */
+    fun forgetWarmStart(cacheDir: File): Boolean = synchronized(warmStartLock) {
+        warmStartEpoch++
+        File(cacheDir, WARM_CACHE).let { !it.exists() || it.deleteRecursively() }
+    }
+
+    /**
+     * A sign-in was stored over [before] (the refresh token the panel had, or null when unknown or none): the warm
+     * start goes unless it's the same sign-in ([after]'s refresh token is [before]), as an installer's handover of the
+     * panel's own sign-in is. False when a file stayed.
+     */
+    fun signInReplaced(cacheDir: File, before: String?, after: String?): Boolean =
+        if (before != null && before == after) true else forgetWarmStart(cacheDir)
+
     /** Removes all of it. False when a file stayed. */
     fun forget(context: Context): Boolean {
         val app = context.applicationContext
@@ -37,6 +73,7 @@ object HaPageData {
         val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
-        return storage && island && cache
+        val warm = forgetWarmStart(app.cacheDir)
+        return storage && island && cache && warm
     }
 }
