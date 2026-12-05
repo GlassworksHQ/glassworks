@@ -84,7 +84,8 @@ public class AudioTrackSink(
     override fun write(buf: ShortArray, frames: Int): Int {
         val t = track ?: return 0
         val n = t.write(buf, frames * channels)
-        return if (n <= 0) 0 else n / channels
+        // An error (a dead track, say) stays negative, so the scheduler replaces the track instead of retrying it.
+        return if (n < 0) n else n / channels
     }
 
     override fun timestamp(out: LongArray): Boolean = track?.timestamp(out) ?: false

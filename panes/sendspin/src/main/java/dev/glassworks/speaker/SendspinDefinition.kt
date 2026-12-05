@@ -104,8 +104,9 @@ class SendspinDefinition(
 
         /** AirPlay's line: what plays, or how to start. */
         fun airplayText(s: AirPlaySpeaker.Status): String = when {
-            !s.running -> "Starting"
-            s.sender == null -> "Nothing. Pick this panel in an AirPlay menu"
+            !s.running -> s.problem?.let { "Stopped: $it" } ?: "Starting"
+            s.sender == null -> if (s.announced) "Nothing. Pick this panel in an AirPlay menu"
+                else "Nothing. The network didn't accept the announcement, so the panel may be missing from AirPlay menus"
             else -> s.track?.let { t -> listOfNotNull(t.artist, t.title).joinToString(" – ").ifEmpty { null } } ?: "A track from AirPlay"
         }
 

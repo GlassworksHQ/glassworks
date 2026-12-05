@@ -171,6 +171,29 @@ class PlaybackSchedulerTest {
         assertTrue(abs(firstB.first / 1000.0 - expected) < 100)
     }
 
+    /** A sink whose writes fail (as a dead AudioTrack's do) while [failing]. */
+    private class Failing(private val sim: AudioSink) : AudioSink by sim {
+        var failing = 0
+        override fun write(buf: ShortArray, frames: Int): Int = if (failing > 0) { failing--; -6 } else sim.write(buf, frames)
+    }
+
+    @Test
+    fun aDeadOutputIsReplacedAndOneThatStaysDeadEndsPlayback() {
+        val sim = SimSink(ppm = 0.0, latencyNs = 40_000_000, jitterNs = 0)
+        val out = Failing(sim)
+        val sched = PlaybackScheduler(out, { snapshot }, { sim.now })
+        sched.start(PcmFormat(48_000, 2))
+        sched.step()
+        assertEquals(1, sim.opens)
+        out.failing = 1
+        sched.step() // fails: the next step opens a new output
+        sched.step()
+        assertEquals("a new output after the failed write", 2, sim.opens)
+        out.failing = Int.MAX_VALUE
+        val thrown = runCatching { repeat(20) { sched.step() } }.exceptionOrNull()
+        assertTrue("gives up instead of spinning: $thrown", thrown is IllegalStateException)
+    }
+
     @Test
     fun clearRestartsTheOutputAndRealigns() {
         val sink = SimSink(ppm = 0.0, latencyNs = 40_000_000, jitterNs = 0)
