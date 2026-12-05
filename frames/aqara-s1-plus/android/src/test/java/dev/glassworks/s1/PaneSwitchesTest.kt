@@ -30,7 +30,7 @@ class PaneSwitchesTest {
     @Test fun everyPaneSectionHasItsOnOffAtTheTop() {
         val sections = paneSections(definitions)
         // The S1 has no camera: no camera section (#23).
-        assertEquals(listOf("assist", "sendspin", "notifications", "radio", "bluetooth-proxy", "wall-base", "time-zone", "diagnostics"), sections.map { it.id })
+        assertEquals(listOf("assist", "sendspin", "notifications", "video", "radio", "bluetooth-proxy", "wall-base", "time-zone", "diagnostics"), sections.map { it.id })
         assertEquals(listOf("Voice", "Music", "Notifications", "Zigbee / Thread radio", "Bluetooth proxy", "Wall base", "Time zone", "Diagnostics"), sections.map { it.master?.title })
         // No device runs here: a page that shows the running pane says so (#212); the radio, the Bluetooth proxy
         // (off by default, so its page is its off note) and notifications (its page reads the hub) have their own.
@@ -70,7 +70,7 @@ class PaneSwitchesTest {
      */
     @Test fun eachSwitchIsAConfigEntityHomeAssistantKeeps() {
         val s = definitions.mapNotNull { it.switch }.map { it.entity() }
-        assertEquals(listOf("voice", "music", "notifications", "bluetooth_proxy", "wall_base", "keep_time_zone", "diagnostics"), s.map { it.objectId })
+        assertEquals(listOf("voice", "music", "notifications", "video", "bluetooth_proxy", "wall_base", "keep_time_zone", "diagnostics"), s.map { it.objectId })
         assertEquals("Music", s[1].name)
         assertEquals(List(7) { true }, s.map { it.disabledByDefault })
         assertEquals(setOf(dev.glassworks.esphome.EntityCategory.CONFIG), s.map { it.category }.toSet())
@@ -90,7 +90,7 @@ class PaneSwitchesTest {
     @Test fun everyPaneButTheBluetoothProxyIsOnUntilTurnedOff() {
         assertEquals(
             listOf(
-                "assist" to true, "sendspin" to true, "notifications" to true, "bluetooth-proxy" to false,
+                "assist" to true, "sendspin" to true, "notifications" to true, "video" to false, "bluetooth-proxy" to false,
                 "wall-base" to true, "time-zone" to true, "diagnostics" to true,
             ),
             definitions.mapNotNull { d -> d.switch?.let { d.id to it.on } },

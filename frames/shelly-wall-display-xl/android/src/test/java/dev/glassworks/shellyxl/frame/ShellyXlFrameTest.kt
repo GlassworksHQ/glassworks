@@ -48,7 +48,7 @@ class ShellyXlFrameTest {
     @Test fun theRuntimeHasTheRelayPaneOnAndEveryStandardPane() {
         app.getSharedPreferences("relay", 0).edit().clear().commit()
         val defs = ShellyXlApp.runtime(ShellyXlFrame(app), AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app)
-        assertEquals(listOf("assist", "sendspin", "notifications", "bluetooth-proxy", "relay", "diagnostics"), defs.map { it.id })
+        assertEquals(listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "relay", "diagnostics"), defs.map { it.id })
         val relay = defs.single { it.id == "relay" } as RelayDefinition
         assertEquals("the relay pane starts on", true, relay.switch.on)
         assertTrue(ShellyXlParts.PANES.containsAll(defs.map { it.id }))

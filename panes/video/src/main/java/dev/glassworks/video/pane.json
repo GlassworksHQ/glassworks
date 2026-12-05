@@ -1,0 +1,10 @@
+{
+  "id": "video",
+  "name": "Video",
+  "does": "Plays a video or audio link from Home Assistant full screen, with touch controls.",
+  "requires": [
+    "speaker"
+  ],
+  "status": "alpha",
+  "docs": "docs/video.md"
+}

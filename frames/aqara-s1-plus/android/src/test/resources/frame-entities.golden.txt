@@ -29,6 +29,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 wall_base
 keep_time_zone
@@ -46,6 +47,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 time_zone
 time_zone_status
 block_aqara_cloud
@@ -107,6 +111,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 diagnostics
 dashboard
@@ -122,6 +127,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -165,6 +173,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 diagnostics
 dashboard
@@ -180,6 +189,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -224,6 +236,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 diagnostics
 dashboard
@@ -239,6 +252,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -279,6 +295,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 diagnostics
 dashboard
@@ -294,6 +311,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 cpu_usage
@@ -337,6 +357,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 camera_pane
 diagnostics
@@ -353,6 +374,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 camera
@@ -400,6 +424,7 @@ sign_out
 voice
 music
 notifications
+video
 bluetooth_proxy
 camera_pane
 diagnostics
@@ -416,6 +441,9 @@ wake_word_threshold
 voice_status
 notify
 do_not_disturb
+play_media
+stop_media
+video_status
 bluetooth_advertisements
 bluetooth_proxy_status
 camera

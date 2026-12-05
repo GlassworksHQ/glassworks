@@ -202,6 +202,7 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
 | Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
 | Notifications | Stable | Included in both builds |
+| Video | Depends on device | Requires a speaker. Plays a video or audio link from Home Assistant full screen; off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |
 | Relay | Not supported | Shelly Wall Display XL only |
