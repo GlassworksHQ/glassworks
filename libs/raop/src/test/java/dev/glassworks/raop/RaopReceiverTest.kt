@@ -319,6 +319,9 @@ class RaopReceiverTest {
 
     @Test fun sdpKeepsThePayloadTypeTheAudioCarries() {
         assertEquals(98, SdpAudio.parse("v=0\r\na=rtpmap:98 L16/44100/2\r\n")!!.payloadType)
+        assertEquals(98, SdpAudio.parse("v=0\r\nm=audio 0 RTP/AVP 98\r\na=rtpmap:98 L16/44100/2\r\n")!!.payloadType)
+        assertEquals("the media line offers 96, the map describes 98", null,
+            SdpAudio.parse("v=0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:98 L16/44100/2\r\n"))
     }
 
     @Test fun dmapSkipsLengthsPastTheEndAndDeepNesting() {

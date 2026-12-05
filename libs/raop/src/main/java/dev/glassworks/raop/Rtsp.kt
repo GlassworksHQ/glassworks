@@ -95,8 +95,10 @@ internal data class SdpAudio(
         /** Reads AirPlay's SDP. Null for a format we don't play (AAC, for one) or broken keys. */
         fun parse(sdp: String): SdpAudio? {
             val attrs = HashMap<String, String>()
+            var formats: List<Int>? = null // from `m=audio <port> RTP/AVP <formats>`, when there is one
             for (raw in sdp.lineSequence()) {
                 val l = raw.trim()
+                if (l.startsWith("m=audio ")) formats = l.split(Regex("\\s+")).drop(3).map { it.toIntOrNull() ?: -1 }
                 if (!l.startsWith("a=")) continue
                 val c = l.indexOf(':')
                 if (c < 0) continue
@@ -104,6 +106,7 @@ internal data class SdpAudio(
             }
             val map = attrs["rtpmap"]?.trim() ?: return null
             val pt = map.substringBefore(' ').toIntOrNull()?.takeIf { it in 0..127 } ?: return null
+            if (formats != null && pt !in formats) return null // the media line offers another payload type
             val rtpmap = map.substringAfter(' ', "").trim()
             val rsaKey = attrs["rsaaeskey"]?.let { Base64.decodeOrNull(it) ?: return null }
             val iv = attrs["aesiv"]?.let { Base64.decodeOrNull(it) ?: return null }

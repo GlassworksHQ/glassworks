@@ -276,7 +276,10 @@ public class RaopReceiver(
         private val ended get() = endOnce.get()
         /** Guards the UDP sockets and timing task, so SETUP and end() agree on who closes them. */
         private val socketLock = Any()
-        /** Bumped by FLUSH, under outputLock: audio taken in before it is never written after it. */
+        /**
+         * Bumped by FLUSH, under `this` and outputLock together; a packet takes it under `this` as it's accepted.
+         * Audio accepted before a FLUSH is never written after it.
+         */
         @Volatile private var generation = 0
         /** Timing requests we sent and haven't had an answer to: their NTP form, and our time then. Guarded by itself. */
         private val sentTimings = LinkedHashMap<Long, Long>()
@@ -319,6 +322,13 @@ public class RaopReceiver(
             // The output knows the format before any audio reaches it: writes wait for ownership, taken here.
             val now = synchronized(outputLock) {
                 if (ended || started) return@synchronized false
+                // A sender whose end hasn't run yet still holds the output: retire it first, so its audio is
+                // dropped and the listener hears it end before this one starts. Its own end() then finds nothing.
+                outputOwner?.let {
+                    outputOwner = null
+                    emit { onSessionEnded() }
+                    output.stop()
+                }
                 output.start(sdp.sampleRate, sdp.channels)
                 outputOwner = this
                 started = true
@@ -329,10 +339,14 @@ public class RaopReceiver(
         }
 
         fun flush() {
-            synchronized(this) { pending.clear(); pendingFrames = 0; highestSeq = -1; seen.fill(-1) }
-            synchronized(outputLock) {
-                generation++
-                if (outputOwner === this) output.flush()
+            // `this` then outputLock (the only place both are held, always in that order): no packet is accepted
+            // between the new generation and the output's flush.
+            synchronized(this) {
+                pending.clear(); pendingFrames = 0; highestSeq = -1; seen.fill(-1)
+                synchronized(outputLock) {
+                    generation++
+                    if (outputOwner === this) output.flush()
+                }
             }
         }
 
@@ -406,7 +420,9 @@ public class RaopReceiver(
             val rtp = u32(b, off + 4)
             val payloadOff = off + 12
             val len = n - payloadOff
-            synchronized(this) {
+            // Accepted with the generation of the moment, under the lock FLUSH bumps it in: a FLUSH from here
+            // on makes this packet stale.
+            val gen = synchronized(this) {
                 if (seen[seq % SEEN] == seq) return // a duplicate (a resend we no longer needed)
                 seen[seq % SEEN] = seq
                 if (highestSeq >= 0) {
@@ -414,8 +430,8 @@ public class RaopReceiver(
                     if (gap in 1 until MAX_RESEND) requestResend((highestSeq + 1) and 0xFFFF, gap)
                     if (((seq - highestSeq) and 0xFFFF) < 0x8000) highestSeq = seq
                 } else highestSeq = seq
+                generation
             }
-            val gen = generation // before decoding: a FLUSH from here on makes this packet stale
             val payload = b.copyOfRange(payloadOff, payloadOff + len)
             // ALAC decodes to at most its frame length; L16 is as long as the packet, whole frames only.
             val pcm = ShortArray(if (sdp.codec == SdpAudio.Codec.PCM) len / 2 / sdp.channels * sdp.channels else frameCapacity)
