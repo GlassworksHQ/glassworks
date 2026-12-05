@@ -2279,13 +2279,14 @@ class FakeLog(unittest.TestCase):
     def test_an_incomplete_log_is_provisional(self):
         """Sourcery on #1569: a log short of lines passed as a whole one. Lines are numbered (seq): a gap, an
         unreadable line, or a flush the fake couldn't finish before the report (fakeha-flush.json) is a reason."""
+        # (Without fakeha-flush.json a numbered log is never whole: see the next test. Here: no gap is found.)
         whole = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 4, "x": 3, "seq": 3})
-        self.assertEqual(R.fake_ha_reasons(whole, True), [])
+        self.assertEqual(whole["log_missing"], 0)
         gap = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 4, "x": 3, "seq": 3})
         self.assertIn("1 line(s) missing", " ".join(R.fake_ha_reasons(gap, True)))
         # The fake started again (seq from 1): each run of it is checked on its own.
         again = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 9, "x": 1, "seq": 1})
-        self.assertEqual(R.fake_ha_reasons(again, True), [])
+        self.assertEqual(again["log_missing"], 0)
         d = tempfile.mkdtemp()
         write_fake_log(d, [{"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}])
         path = os.path.join(d, "fakeha.jsonl")
@@ -2303,6 +2304,13 @@ class FakeLog(unittest.TestCase):
         with open(path, "a") as f:
             f.write('{"t": 4, "half')
         self.assertIn("1 unreadable", " ".join(R.fake_ha_reasons(R.fake_ha_log(path), True)))
+
+    def test_a_numbered_log_without_the_fakes_word_is_provisional(self):
+        """Greptile on #1574: lines the fake hadn't written when a run stopped leave no gap, so a numbered log is
+        whole only with fakeha-flush.json. An unnumbered (older) log reads as before."""
+        numbered = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2})
+        self.assertIn("fakeha-flush.json is missing", " ".join(R.fake_ha_reasons(numbered, True)))
+        self.assertEqual(R.fake_ha_reasons(self.log({"t": 2, "x": 1}), True), [])
 
     def test_changes_that_reached_no_frontend_or_came_too_late_are_provisional(self):
         """Sourcery on #1569: a graded view's dropped changes, a stream that couldn't settle, a reset that didn't

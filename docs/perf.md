@@ -668,6 +668,9 @@ enough to make a grade provisional. `tools/perf/debug/fakeha_load.py` loads the 
 can (a stalled log, a slow frontend, HTTP and history requests) and prints how late it sent each
 change.
 
+A view's stop (`/clarity/still`, which waits for its stream's last changes and its reset) and the next view's
+open take turns, so a stop that is still finishing never clears or resets the view opened after it.
+
 Because changes now wait in queues, the report also checks that each one arrived where it belongs:
 
 | In `fakeha.jsonl` | What it means | Report |
@@ -675,9 +678,9 @@ Because changes now wait in queues, the report also checks that each one arrived
 | `live` | A stream generation started; each change goes to the view open then, even when its line comes after the next view's `open` | |
 | `stream` with `dropped` | A graded view's change reached no frontend: the fake gave up the connection | Provisional |
 | `unsettled` | A graded view's last changes hadn't reached every frontend 5 s after it ended | Provisional |
-| `reset_unsent` | The states going back between views hadn't reached every frontend 5 s later | Provisional |
+| `reset_unsent` | The states going back between views hadn't reached every frontend 3 s later | Provisional |
 | `ws_closed: backlog` | The fake gave up a frontend that far behind | Provisional |
-| `seq` | Every line's number; a gap is a lost line. `fakeha-flush.json` (run.sh asks the fake to write everything before the report) says whether it caught up | Provisional when lines are missing |
+| `seq` | Every line's number; a gap is a lost line. `fakeha-flush.json` (run.sh asks the fake to write everything before the report) says whether it caught up | Provisional when lines are missing, or when a numbered log has no `fakeha-flush.json` |
 
 The fake trusts whoever reaches it: it has no real sign-in. It listens on 127.0.0.1, or with
 `--ha-transport lan` on this computer's LAN address for the run only, so use a network you trust.

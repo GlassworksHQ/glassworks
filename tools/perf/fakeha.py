@@ -55,18 +55,19 @@ def ws_accept(key):
     return base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
 
 
-def ws_read(sock):
-    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks."""
+def ws_read(sock, deadline=None):
+    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks. With `deadline` (monotonic),
+    the whole message must come by then (TimeoutError), however slowly its bytes trickle in."""
     data, op0 = b"", None
     while True:
-        h = _recv(sock, 2)
+        h = _recv(sock, 2, deadline)
         fin, op, masked, n = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x80, h[1] & 0x7F
         if n == 126:
-            n = struct.unpack(">H", _recv(sock, 2))[0]
+            n = struct.unpack(">H", _recv(sock, 2, deadline))[0]
         elif n == 127:
-            n = struct.unpack(">Q", _recv(sock, 8))[0]
-        mask = _recv(sock, 4) if masked else b"\0\0\0\0"
-        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n)))
+            n = struct.unpack(">Q", _recv(sock, 8, deadline))[0]
+        mask = _recv(sock, 4, deadline) if masked else b"\0\0\0\0"
+        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n, deadline)))
         if op in (8, 9, 10):              # control frames come whole, between fragments
             return op, payload
         op0 = op0 if op == 0 else op
@@ -75,9 +76,14 @@ def ws_read(sock):
             return op0, data
 
 
-def _recv(sock, n):
+def _recv(sock, n, deadline=None):
     buf = b""
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("too slow")
+            sock.settimeout(left)
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise ConnectionError("closed")
@@ -199,7 +205,8 @@ class LogWriter:
 
 # How long a reset waits for its states to reach every frontend before the next view (Hub.reset), and a stopped
 # stream for its last changes to (Hub.stream).
-RESET_WAIT_S = 5
+# Together under the runner's 10 s for a request: an open waits for a stop still settling and resetting.
+RESET_WAIT_S = 3
 SETTLE_S = 5
 
 
@@ -218,6 +225,8 @@ class Hub:
         # One start or stop at a time (a cancel can meet a page's still): the join below runs outside
         # self.lock, which the worker's set_state needs, but inside this one.
         self.stream_lock = threading.Lock()
+        # A view's stop (/clarity/still, /clarity/cancel) and the next view's open take turns (Handler.do_GET).
+        self.view_lock = threading.Lock()
         # The runner's current command for the harness (open a view). It stays until that view's
         # stream stops (/clarity/still): a page asks for one other than the last it ran, so a request
         # left behind by a page that died (a force-stopped frontend's long poll) can't use it up.
@@ -441,10 +450,13 @@ class Hub:
             hook = getattr(D, "states_changed", None)
             after = {e: dict(v) for e, v in self.states.items()} if hook else None
             # Queued under the lock, so two changes to one entity reach every frontend in the order they were made.
+            offered = sum(len(getattr(c, "entity_subs", ())) for c in conns)
             taken = sum(c.entities_changed({entity_id: diff}) or 0 for c in conns)
         if hasattr(context, "let_go"):    # a live change: handed over to every connection that takes it
-            if not taken:
+            if not offered:
                 context.stamp()             # no frontend to send it to: sent now, as before the queues
+            # Offered but taken by none: each connection either went (it stamped it, as sent) or was given up (not
+            # stamped: when the hand-over ends, the stream logs it as dropped).
             context.let_go()
         if hook:        # a home that answers more of HA on a change (the parity harness's subscribe_condition)
             hook(conns, after)
@@ -632,9 +644,11 @@ class Conn:
         # A home module that pins its own frontend says which HA serves it (the parity harness's).
         version = getattr(D, "HA_VERSION", HA_VERSION)
         try:
+            # One deadline for the whole sign-in: a client that trickles its bytes can't hold its place longer.
+            deadline = time.monotonic() + AUTH_TIMEOUT_S
             self.sock.settimeout(AUTH_TIMEOUT_S)
             self._send_now({"type": "auth_required", "ha_version": version})
-            op, data = ws_read(self.sock)
+            op, data = ws_read(self.sock, deadline)
             msg = json.loads(data)
             if msg.get("type") != "auth":
                 return
@@ -962,11 +976,16 @@ class Handler(BaseHTTPRequestHandler):
             # A view's stop that comes after the next view opened (a busy page holds it: protocol 8
             # doesn't wait for it; the runner sends one too) mustn't stop or cancel that one.
             nonce = urllib.parse.parse_qs(url.query).get("nonce", [""])[0]
-            cur = Handler.hub.cmd
-            if path.endswith("still") and nonce and cur is not None and cur.get("nonce") != nonce:
-                return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
-            out = Handler.hub.stream(path.endswith("live"))
-            if path.endswith("still"):
+            if path.endswith("live"):
+                return self.send_bytes(200, json.dumps(Handler.hub.stream(True)).encode(), "application/json")
+            # A stop waits for its stream's last changes and its reset (seconds, behind a backed-up frontend), and the
+            # runner may open the next view meanwhile: the two take turns (view_lock), so the stop's checks and its
+            # clearing of the command always apply to its own view, never to the one opened after it.
+            with Handler.hub.view_lock:
+                cur = Handler.hub.cmd
+                if nonce and cur is not None and cur.get("nonce") != nonce:
+                    return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
+                out = Handler.hub.stream(False)
                 Handler.hub.done_view()
                 Handler.hub.reset()
             return self.send_bytes(200, json.dumps(out).encode(), "application/json")
@@ -994,8 +1013,9 @@ class Handler(BaseHTTPRequestHandler):
                   and all(re.fullmatch(r"[0-9.]{1,12}", q.get(k, "0")) for k in ("run", "taps", "swipes", "dialogs", "vsync", "warmup")))
             if not ok:
                 return self.send_bytes(400, b"bad command", "text/plain")
-            Handler.hub.reset()          # a no-op unless something changed after the last view
-            Handler.hub.open_view(q)
+            with Handler.hub.view_lock:     # after a stop still running (its settle and reset), never during it
+                Handler.hub.reset()          # a no-op unless something changed after the last view
+                Handler.hub.open_view(q)
             return self.send_bytes(204, b"", "text/plain")
         if path.startswith("/api/hls/"):
             return self.hls(path)
@@ -1015,9 +1035,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/clarity/cancel":
             # The runner, before each restart: a view that was cut short leaves no command, no stream
             # and no changed state behind, as /clarity/still would have.
-            Handler.hub.done_view()
-            Handler.hub.stream(False)
-            Handler.hub.reset()
+            with Handler.hub.view_lock:
+                Handler.hub.done_view()
+                Handler.hub.stream(False)
+                Handler.hub.reset()
             return self.send_bytes(204, b"", "text/plain")
         if path == "/clarity/next":
             after = urllib.parse.parse_qs(url.query).get("after", [""])[0]

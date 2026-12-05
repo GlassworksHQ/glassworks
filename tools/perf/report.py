@@ -1588,7 +1588,9 @@ def fake_ha_log(path):
             "stream_late_detail_max_ms": max(detail) if detail else None,
             "stream_dropped": len(dropped), "stream_unsettled": len(unsettled), "reset_unsent": reset_unsent,
             "gave_up": gave_up, "log_missing": missing, "log_broken": broken,
-            "log_flush": flushed}
+            # A numbered log (2026-12-05 on) is whole only with the fake's word for it (fakeha-flush.json): lines it
+            # hadn't written when the run stopped leave no gap. Older, unnumbered logs read as before.
+            "log_flush": flushed, "log_unconfirmed": bool(runs) and flushed is None}
 
 
 def fake_ha_reasons(log, protocol4):
@@ -1620,6 +1622,9 @@ def fake_ha_reasons(log, protocol4):
                                            f"{log['log_broken']} unreadable" if log.get("log_broken") else "",
                                            "it couldn't write everything before the report" if flushed is not None and not flushed.get("ok") else "",
                                            f"{flushed.get('lost')} lost" if flushed is not None and flushed.get("lost") else "") if x))
+    elif log.get("log_unconfirmed"):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) may be incomplete: nothing says the fake wrote it in full "
+                   "(fakeha-flush.json is missing)")
     return out
 
 

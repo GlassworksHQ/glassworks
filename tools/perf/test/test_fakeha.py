@@ -339,6 +339,64 @@ class FakeHA(unittest.TestCase):
             time.sleep(1.5)                                 # the first two timed out and gave their places back
             self.assertEqual(upgrade()[0], b"101")
 
+    def test_a_slow_stop_never_clears_the_next_views_command(self):
+        """Greptile on #1574: /clarity/still waits for its stream to settle, and the runner may open the next view
+        meanwhile; the stop then cleared the new view's command, which never opened. A stop and an open take turns."""
+        hub = fakeha.Handler.hub
+        c, sock = held_conn(hub)
+        c.entity_subs.append(1)
+        hub.conns.add(c)
+        try:
+            with mock.patch.object(fakeha, "SETTLE_S", 1.5), mock.patch.object(fakeha, "RESET_WAIT_S", 0.5):
+                self.assertEqual(self.http("GET", "/clarity/open?view=typical&nonce=aaaa1111&run=1")[0], 204)
+                self.http("GET", "/clarity/live?nonce=aaaa1111")
+                time.sleep(0.5)                     # changes queue behind the held frontend
+                stop = threading.Thread(target=self.http, args=("GET", "/clarity/still?nonce=aaaa1111"))
+                stop.start()
+                time.sleep(0.3)                     # the stop is settling
+                self.assertEqual(self.http("GET", "/clarity/open?view=heavy&nonce=bbbb2222&run=1")[0], 204)
+                stop.join(10)
+            self.assertEqual((hub.cmd or {}).get("nonce"), "bbbb2222")
+        finally:
+            sock.gate.set()
+            hub.conns.discard(c)
+            hub.done_view()
+
+    def test_a_sign_in_that_trickles_is_timed_out_as_a_whole(self):
+        """Greptile on #1574: the sign-in's timeout was per read, so a client sending a byte now and then held its
+        place forever. The whole sign-in has one deadline."""
+        with mock.patch.object(fakeha, "AUTH_TIMEOUT_S", 1.0):
+            sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+            self.addCleanup(sock.close)
+            key = base64.b64encode(os.urandom(16)).decode()
+            sock.sendall((f"GET /api/websocket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+            head = b""
+            while b"\r\n\r\n" not in head:     # the 101 first: bytes sent before it would go to the HTTP reader
+                head += sock.recv(1)
+            self.assertIn(b" 101 ", head)
+            t0 = time.monotonic()
+            data = json.dumps({"type": "auth", "access_token": "clarity-access"}).encode()
+            frame = bytes([0x81, 0x80 | len(data)]) + b"\0\0\0\0" + data
+            closed = None
+            sock.settimeout(0.05)
+            for b in frame[:20]:                    # a byte every 0.3 s: each read is quick, the whole isn't
+                try:
+                    sock.sendall(bytes([b]))
+                    while sock.recv(4096):          # auth_required, then nothing until the fake closes
+                        pass
+                    closed = time.monotonic() - t0
+                    break
+                except socket.timeout:
+                    pass
+                except OSError:
+                    closed = time.monotonic() - t0
+                    break
+                time.sleep(0.3)
+        self.assertIsNotNone(closed, "the trickling sign-in was never ended")
+        self.assertGreater(closed, 0.8)             # by the deadline, not by a broken frame
+        self.assertLess(closed, 2.5)
+
     def test_a_late_send_says_how_late(self):
         self.assertEqual(D.stream_context("S", 3, 17, 92.4), "01JC1ARITYS000030000170092")
         self.assertEqual(len(D.stream_context("F", 1, 1, 0)), 26)
@@ -891,6 +949,31 @@ class LiveStreamOnTime(unittest.TestCase):
             c2._queue(b"y" * 600)
         self.assertTrue(c2.closed and c2.gave_up)
         sock2.gate.set()
+
+    def test_a_change_every_frontend_refused_is_dropped_not_sent(self):
+        """Greptile on #1574: through set_state, a change the only subscribed connection refused (too far behind)
+        was stamped as sent, since no connection took it. Offered and refused, it is dropped; with no frontend
+        subscribed at all, it is still sent at once."""
+        log = ListLog()
+        hub = fakeha.Hub(log)
+        stream = D.Stream(None, hub.states, record=hub.record, gen=1)
+        c, sock = held_conn(hub)
+        c.entity_subs.append(1)
+        hub.conns.add(c)
+        with mock.patch.object(fakeha, "PENDING_MAX", 2):
+            c.send({"type": "ahead"})               # taken by the writer, which waits on the gate
+            time.sleep(0.1)
+            c.send({"type": "queued"})              # one waiting: the next is one too many
+            hub.set_state("sensor.clarity_1", "1.0", context=stream.slot("S", 1, time.monotonic()))
+        self.assertTrue(c.gave_up)
+        hub.conns.discard(c)
+        hub.set_state("sensor.clarity_2", "2.0", context=stream.slot("S", 2, time.monotonic()))
+        sock.gate.set()
+        self.assertTrue(stream.settle(5))
+        self.assertTrue(hub.log_writer.flush(5))
+        sent = {e["k"]: e for e in log.entries() if e.get("stream") == "S"}
+        self.assertEqual(sent[1].get("dropped"), True)
+        self.assertIn("late_ms", sent[2])           # nobody subscribed: sent at once, as before
 
     def test_a_stopped_stream_waits_for_every_frontend_not_the_first(self):
         """Sourcery on #1569: a change's first stamp ended its wait, so a stream stopped while a slower frontend
