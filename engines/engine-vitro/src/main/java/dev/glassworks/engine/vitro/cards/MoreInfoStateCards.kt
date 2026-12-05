@@ -98,8 +98,10 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
         /** The badge alone ([withLabels] false: a select's row) or with the name and the time. */
         fun bind(s: EntityState?, withLabels: Boolean = true) {
-            // state-badge (`stateColor`): an active entity in its state's color, anything else in the icon color.
-            val tint = s?.takeIf { it.isActive }?.let { HaStateColor.of(ctx, it) } ?: theme.stateIconColor
+            // state-badge (`stateColor`): `stateColorCss`, so an active entity in its state's color and an unavailable one
+            // in `--state-unavailable-color`; an inactive one in the icon color (the badge's `--state-inactive-color:
+            // initial`).
+            val tint = s?.takeIf { it.isActive || it.state == "unavailable" }?.let { HaStateColor.of(ctx, it) } ?: theme.stateIconColor
             icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
             if (!withLabels) return
             name.text = entityName(s)
