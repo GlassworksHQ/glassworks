@@ -154,6 +154,49 @@ class OptimisticSettleTest {
         assertSame(ha, store["light.desk"])
     }
 
+    /** Seeds the light as HA delivers it: a snapshot, so the store has HA's own state behind any proposal. */
+    private fun deliver(brightness: Int): EntityState {
+        store.applyCompressedEvent(JSONObject("""{"a": {"light.desk": {"s": "on", "a": {"supported_color_modes": ["brightness"], "brightness": $brightness}}}}"""))
+        return store["light.desk"]!!
+    }
+
+    private fun diff(json: String) {
+        store.applyCompressedEvent(JSONObject("""{"c": {"light.desk": $json}}"""))
+        idle()
+    }
+
+    @Test fun anUnrelatedDiffAfterAnIgnoredWriteShowsHasValueAtOnce() {
+        // 100 % -> 60 %, the device ignores it, HA's next diff only bumps last_updated (or power, rssi): it applies to
+        // HA's own state, so HA's brightness shows on that diff, not 5 s later, and stays.
+        deliver(255)
+        dropBrightness(60.0)
+        assertEquals(153, brightness()) // round(60 * 255 / 100)
+        answer(true)
+        diff("""{"+": {"lu": 1700000009.0, "a": {"rssi": -60}}}""")
+        assertEquals(255, brightness())
+        assertEquals(-60, store["light.desk"]!!.attributes["rssi"])
+        later(OPTIMISTIC_SETTLE_MS * 2)
+        assertEquals(255, brightness())
+    }
+
+    @Test fun theFirstWritesDiffShowsUntilTheSecondsArrives() {
+        // Two quick drops: HA's diff for the first arrives while the second shows. A diff names no request, so it
+        // shows (HA's first value) until the second one's diff arrives, as ha-control-slider follows the state between
+        // two separate drops.
+        deliver(255)
+        dropBrightness(50.0)
+        dropBrightness(25.0)
+        assertEquals(66, brightness())
+        answer(true)
+        diff("""{"+": {"a": {"brightness": 130}}}""")
+        assertEquals(130, brightness())
+        answer(true)
+        diff("""{"+": {"a": {"brightness": 66}}}""")
+        assertEquals(66, brightness())
+        later(OPTIMISTIC_SETTLE_MS * 2)
+        assertEquals(66, brightness())
+    }
+
     @Test fun aRefusalStillGoesBackAtOnce() {
         val ha = light(255).also(store::putLocal)
         dropBrightness(50.0)

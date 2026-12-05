@@ -292,8 +292,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     /**
      * An optimistic write: shows [next] at once and calls the service. The store holds [next] until HA's own state for
-     * the entity arrives (a `state_changed` or a reconnect's snapshot), which replaces it. Otherwise the entity goes back
-     * to the last state HA delivered:
+     * the entity arrives (a `state_changed` diff, applied to HA's own last state behind the proposal, or a reconnect's
+     * snapshot), which replaces it. Otherwise the entity goes back to the last state HA delivered
+     * ([EntityStore.revertLocal], atomic with the socket's writes):
      * - at once, when HA turns the call down;
      * - [OPTIMISTIC_SETTLE_MS] after HA accepted it, when HA still hasn't reported the entity: a call HA takes but the
      *   device never acts on (a jammed cover, a number or select that doesn't report back, a device that clamps the
@@ -328,12 +329,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 if (p.latest === next && store[id] === next) {
                     if (!ok) {
                         // The newest write was refused and nothing newer replaced it: back to what HA delivered.
-                        store.putLocal(p.confirmed)
+                        store.revertLocal(id, next, p.confirmed)
                     } else {
                         // Accepted: HA's state for it should follow. If it doesn't, go back to what HA delivered.
                         val settle = Runnable {
                             p.settle = null
-                            if (store[id] === next) store.putLocal(p.confirmed)
+                            store.revertLocal(id, next, p.confirmed)
                             if (p.outstanding == 0 && writes[id] === p) writes.remove(id)
                         }
                         p.settle = settle
@@ -621,7 +622,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
         /**
          * The optimistic writes to one entity still waiting for HA, per store ([callOptimistic]); main thread only.
-         * [confirmed] is the last state HA delivered, never one of our proposals.
+         * Going back takes [EntityStore.delivered], what HA last delivered. [confirmed] is only the fallback for an entity
+         * HA never delivered (one only ever put locally): the state seen before the writes, or one seen since that
+         * wasn't ours. Never one of our proposals.
          */
         private class PendingWrites(var confirmed: EntityState) {
             /** The newest proposal shown. */
