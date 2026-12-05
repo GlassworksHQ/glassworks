@@ -296,7 +296,7 @@ class EntityStore {
      */
     private val arrival = HashMap<String, Long>()
     private var arrivals = 0L
-    private val orderLock = Any()
+    private val orderLock = OrderedLock(OrderedLock.LEAF, "EntityStore.orderLock", leaf = true)
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
 
@@ -334,7 +334,7 @@ class EntityStore {
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
 
     /** Stores HA's [entity] as [id]'s state, shown and delivered (the same reference). Returns the shown one before. */
-    private fun putDelivered(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
+    private fun putDelivered(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
         if (prev == null) arrival[id] = ++arrivals
         delivered[id] = entity
@@ -342,7 +342,7 @@ class EntityStore {
     }
 
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
-    private fun removeDelivered(id: String): EntityState? = synchronized(orderLock) {
+    private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
         states.remove(id)?.also { arrival.remove(id) }
     }
@@ -354,8 +354,8 @@ class EntityStore {
      * removed (or a store cleared for another server) never comes back. Returns whether it took it back.
      */
     internal fun revertLocal(id: String, expected: EntityState, fallback: EntityState? = null): Boolean {
-        val reverted = synchronized(orderLock) {
-            if (states[id] !== expected) return@synchronized false
+        val reverted = orderLock.locked {
+            if (states[id] !== expected) return@locked false
             val back = delivered[id] ?: fallback
             if (back != null) {
                 states[id] = back
@@ -377,26 +377,26 @@ class EntityStore {
      * [orderLock] and the copy sorted, so the socket thread writing meanwhile can't change a key under the sort.
      */
     fun ordered(): List<EntityState> {
-        val keyed = synchronized(orderLock) { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
+        val keyed = orderLock.locked { states.values.map { it to (arrival[it.entityId] ?: Long.MAX_VALUE) } }
         return keyed.sortedWith(compareBy({ it.second }, { it.first.entityId })).map { it.first }
     }
 
     /** Stores [entity] as [id]'s state, noting when an entity new to the store arrived ([ordered]). */
-    private fun put(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
+    private fun put(id: String, entity: EntityState): EntityState? = orderLock.locked {
         val prev = states.put(id, entity)
         if (prev == null) arrival[id] = ++arrivals
         prev
     }
 
     /** Forgets [id]'s state, and when it arrived: back again, it goes last. */
-    private fun remove(id: String): EntityState? = synchronized(orderLock) { states.remove(id)?.also { arrival.remove(id) } }
+    private fun remove(id: String): EntityState? = orderLock.locked { states.remove(id)?.also { arrival.remove(id) } }
 
     /**
      * Numbers [ids] afresh, in their order, after every entity numbered before ([ordered]). HA's frontend takes its
      * whole `hass.states` from a new every-entity subscription's first snapshot, so its order is that snapshot's,
      * whatever order narrower subscriptions brought the entities in before.
      */
-    private fun renumber(ids: Iterator<String>) = synchronized(orderLock) {
+    private fun renumber(ids: Iterator<String>) = orderLock.locked {
         for (id in ids) if (states.containsKey(id)) arrival[id] = ++arrivals
     }
 
@@ -636,9 +636,9 @@ class EntityStore {
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
         // Delivered first: a revertLocal in between finds nothing to go back to, so nothing comes back.
-        synchronized(orderLock) { delivered.clear() }
+        orderLock.locked { delivered.clear() }
         val gone = LinkedHashSet(states.keys)
-        synchronized(orderLock) {
+        orderLock.locked {
             states.clear()
             arrival.clear()
         }

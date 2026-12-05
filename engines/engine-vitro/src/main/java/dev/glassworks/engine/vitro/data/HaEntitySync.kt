@@ -35,7 +35,7 @@ internal class HaEntitySync(
     /** The client's: true once it is closed. */
     private val closed: AtomicBoolean,
     /** The client's close fence ([HaDashboardClient]'s `storeWriteLock`). */
-    private val storeWriteLock: Any,
+    private val storeWriteLock: OrderedLock,
     /** A subscription's first snapshot landed for these entity ids: the client loads their display data. Under [storeWriteLock]. */
     private val onSnapshot: (Collection<String>) -> Unit,
 ) {
@@ -46,7 +46,7 @@ internal class HaEntitySync(
     @Volatile private var entityOwner: Any? = null
 
     /** Guards every change to the entity subscriptions (startup, view changes and config changes race otherwise). */
-    private val entitySubLock = Any()
+    private val entitySubLock = OrderedLock(OrderedLock.CLIENT, "entitySubLock")
 
     /**
      * The `subscribe_entities` live on connection [gen]: their [ids] on the wire, and the entity ids they [cover]
@@ -81,7 +81,7 @@ internal class HaEntitySync(
         // would fail the whole command, the view on screen's entities with it. Only valid ones go on the wire; a list
         // of nothing but invalid ids follows nothing, never every entity.
         val (valid, invalid) = entityIds.partition(::isValidEntityId)
-        synchronized(entitySubLock) {
+        entitySubLock.locked {
             activeEntityFilter = valid.toCollection(LinkedHashSet())
             priorityEntities = first.filterTo(LinkedHashSet(), ::isValidEntityId)
             invalidEntities = invalid.toSet()
@@ -115,7 +115,7 @@ internal class HaEntitySync(
     }
 
     /** See [HaDashboardClient.followEntitiesIfUnscoped]. */
-    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean = synchronized(entitySubLock) {
+    fun followEntitiesIfUnscoped(entityIds: Set<String>, first: Set<String>): Boolean = entitySubLock.locked {
         if (scopeSelected) return false
         followEntities(entityIds, first, additive = true)
         true
@@ -148,7 +148,7 @@ internal class HaEntitySync(
     }
 
     /** A new connection: everything the page follows, asked for again ([replaceEntitySubs]). */
-    private fun resubscribeEntities() = synchronized(entitySubLock) { replaceEntitySubs() }
+    private fun resubscribeEntities() = entitySubLock.locked { replaceEntitySubs() }
 
     /**
      * Replaces the entity subscriptions with new ones for [activeEntityFilter]: the view's own entities
@@ -193,7 +193,7 @@ internal class HaEntitySync(
         val first = AtomicBoolean(true)
         // Refused by HA: its ids are no longer counted as followed, so the next followEntities asks for them again.
         val onError: (JSONObject?) -> Unit = { _ ->
-            synchronized(entitySubLock) {
+            entitySubLock.locked {
                 val live = entitySubs
                 if (live != null && live.gen == gen && live.cover.isNotEmpty() && filter.isNotEmpty()) {
                     val left = live.cover - filter
@@ -202,7 +202,7 @@ internal class HaEntitySync(
                 }
             }
         }
-        return transport.subscribeWithId(msg, onError = onError) { _, ev -> synchronized(storeWriteLock) {
+        return transport.subscribeWithId(msg, onError = onError) { _, ev -> storeWriteLock.locked {
             // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
             if (closed.get() || entityOwner !== owner) return@subscribeWithId
             val isFirst = first.getAndSet(false)

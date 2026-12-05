@@ -32,7 +32,7 @@ import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
  *
  * Threading: main thread, except [gaveUpIslands] and [gaveUpViews] (concurrent maps Settings → Labs reads from any
  * thread, through [VitroView.gaveUpReason]) and [serverGeneration] (volatile, read as the engine builds a card's
- * context).
+ * context). The main-thread members check it ([VitroThreads], in tests).
  */
 internal class IslandCoordinator(private val view: VitroView, islandBudget: Int) {
     /**
@@ -89,6 +89,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** [view]'s [ScriptVerdict] with [resources]' scripts, worked out once per script list. Main thread. */
     fun scriptVerdict(view: ViewConfig, resources: List<LovelaceResource>): ScriptVerdict {
+        VitroThreads.assertMain("IslandCoordinator.scriptVerdict")
         val scripts = IslandScripts.of(resources)
         scriptVerdicts[view]?.let { if (it.scripts == scripts) return it }
         return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts))
@@ -96,7 +97,10 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
     }
 
     /** A new dashboard, or another Home Assistant: its view configs' [ScriptVerdict]s go. */
-    fun forgetVerdicts() = scriptVerdicts.clear()
+    fun forgetVerdicts() {
+        VitroThreads.assertMain("IslandCoordinator.forgetVerdicts")
+        scriptVerdicts.clear()
+    }
 
     /**
      * What this session learned about [card] with [resources]: its island page kept dying ([countIslandLoss]), or,
@@ -110,6 +114,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** Counts a loss of [card]'s page at [now]; the reason when that gives the card up ([gaveUpIslands]), else null. */
     fun countIslandLoss(card: CardConfig, now: Long): String? {
+        VitroThreads.assertMain("IslandCoordinator.countIslandLoss")
         val key = card.raw.toString()
         // Given up already, yet built again (its view's key changed): its view goes now.
         gaveUpIslands[key]?.let { return it }
@@ -130,6 +135,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * islands' losses decided, and a report made under this one is dropped from now on ([serverGeneration]).
      */
     fun forgetServer() {
+        VitroThreads.assertMain("IslandCoordinator.forgetServer")
         islandLosses.clear()
         gaveUpIslands.clear()
         gaveUpViews.clear()
@@ -140,11 +146,13 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** [island], handed over by a tree leaving the view ([retireIslands]), waits for the rebuild under way. */
     fun pool(island: WebIslandCardView.Island) {
+        VitroThreads.assertMain("IslandCoordinator.pool")
         islandPool.getOrPut(island.key) { ArrayDeque() }.addLast(island)
     }
 
     /** The island an earlier build of the card keyed [key] gave up, for its new build to take, or null. */
     fun adopt(key: String): WebIslandCardView.Island? {
+        VitroThreads.assertMain("IslandCoordinator.adopt")
         val queue = islandPool[key] ?: return null
         val island = queue.removeFirstOrNull()
         if (queue.isEmpty()) islandPool.remove(key)
@@ -153,6 +161,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** Closes every pooled island: no build took it back. */
     fun closePooled() {
+        VitroThreads.assertMain("IslandCoordinator.closePooled")
         if (islandPool.isEmpty()) return
         val left = islandPool.values.flatten()
         islandPool.clear()
@@ -161,6 +170,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** Closes the pooled islands whose page is one of [pages] (gone): no build takes a dead page. */
     fun closePooledIn(pages: Set<Page>) {
+        VitroThreads.assertMain("IslandCoordinator.closePooledIn")
         val pooled = islandPool.values.flatten().filter { it.page in pages }
         for (island in pooled) {
             islandPool[island.key]?.remove(island)
@@ -171,6 +181,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** The page is gone ([VitroView.closeIslands]): every island closes, and nothing is built again. */
     fun closeAll() {
+        VitroThreads.assertMain("IslandCoordinator.closeAll")
         view.cancelPendingBuilds()
         view.dropBuiltViews(keepIslands = false)
         closePooled()
@@ -183,6 +194,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * (the island's own card, or one inside it): see [VitroView.cardNeedsFrontend].
      */
     fun cardNeedsFrontend(card: CardConfig, tags: List<String>, owners: List<String>, resources: List<LovelaceResource>) {
+        VitroThreads.assertMain("IslandCoordinator.cardNeedsFrontend")
         var learned = false
         for (type in owners.ifEmpty { listOf(card.type) }) {
             if (IslandFrontend.record(resources, type, tags)) {
@@ -203,6 +215,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      * the session as [cardNeedsFrontend] does, so every view with such a card goes to HA's frontend from now on.
      */
     fun cardFailedInIsland(card: CardConfig, reason: String, resources: List<LovelaceResource>) {
+        VitroThreads.assertMain("IslandCoordinator.cardFailedInIsland")
         // Only what's new: a reason already learned sent its views to HA's frontend then (see [cardNeedsFrontend]).
         if (!IslandFrontend.recordReason(resources, card.type, reason)) return
         Log.w(TAG, "Island ${card.type}: handed to HA's frontend: $reason")
@@ -222,6 +235,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
 
     /** An island's [card] answered `getCardSize()` with [size]: see [VitroView.islandCardSize]. */
     fun islandCardSize(card: CardConfig, size: Double, generation: Int) {
+        VitroThreads.assertMain("IslandCoordinator.islandCardSize")
         // A size an island of another Home Assistant reported, queued before [forgetServer]: not this one's card.
         if (generation != serverGeneration) return
         // The size the views were placed with already (a page that says it again on a new bridge): nothing to place.
