@@ -56,6 +56,8 @@ import dev.glassworks.video.VideoWiring
 import dev.glassworks.notifications.NotificationsPrefs
 import dev.glassworks.speaker.SendspinDefinition
 import dev.glassworks.speaker.SendspinPane
+import dev.glassworks.speaker.MusicHub
+import dev.glassworks.speaker.MusicWiring
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.assist.AssistDefinition
 import dev.glassworks.assist.AssistPane
@@ -83,6 +85,9 @@ class GenericParts : AppParts {
 
     /** The video pane's state, for the player over the dashboard and the settings page. */
     val video = VideoHub()
+
+    /** What the music pane plays, for its Now playing card over the dashboard. */
+    val music = MusicHub()
 
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
@@ -151,9 +156,12 @@ class GenericParts : AppParts {
             voice.update(voiceUi, enabled && !edge)
             glow.update(voiceUi, enabled && edge)
         }
+        // The music card at the bottom, hidden while the video player shows anything.
+        val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin")) { KioskPrefs(activity).overlayPick }
         return listOf(
-            // The player at the bottom: the timers, a notification and the voice orb show over it.
-            VideoWiring.overlay(runtime, host, video, paneFile(activity, "video")),
+            musicCard,
+            // The player over it: the timers, a notification and the voice orb show over both.
+            VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), onShown = musicCard::covered),
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -262,7 +270,7 @@ class GenericParts : AppParts {
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }),
+            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,
             TimersPane(
                 paneContext,

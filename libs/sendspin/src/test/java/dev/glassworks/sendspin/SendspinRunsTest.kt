@@ -362,10 +362,34 @@ class SendspinRunsTest {
     }
 
     @Test
+    fun aScheduledTrackTakesEffectAtItsTime() {
+        player.start()
+        val c = conns.awaitAt(0)
+        c.hooks.onMetadata(SendspinPlayer.Track("First", "An artist"), System.nanoTime())
+        assertEquals("First", player.track?.title)
+        // A gapless change: the next track's metadata arrives ahead of its audio.
+        c.hooks.onMetadata(SendspinPlayer.Track("Second", "An artist"), System.nanoTime() + 300_000_000)
+        assertEquals("still the first until its time", "First", player.track?.title)
+        Thread.sleep(400)
+        assertEquals("Second", player.track?.title)
+        // Nothing reads the track while one update is due and the next arrives: the due one still applies first.
+        c.hooks.onMetadata(SendspinPlayer.Track("Third", "An artist"), System.nanoTime() + 100_000_000)
+        Thread.sleep(200)
+        c.hooks.onMetadata(SendspinPlayer.Track("Fourth", "An artist"), System.nanoTime() + 60_000_000_000)
+        assertEquals("the due update wasn't dropped", "Third", player.track?.title)
+        // A present one drops a held update.
+        c.hooks.onMetadata(SendspinPlayer.Track("Later"), System.nanoTime() + 60_000_000_000)
+        c.hooks.onMetadata(SendspinPlayer.Track("Now"), System.nanoTime())
+        assertEquals("Now", player.track?.title)
+        player.stop()
+        assertEquals("gone with the run", null, player.track)
+    }
+
+    @Test
     fun theNextRunDoesNotShowTheStoppedRunsTitle() {
         player.start()
         val old = conns.awaitAt(0)
-        old.hooks.onMetadata("Old title", "Old artist")
+        old.hooks.onMetadata(SendspinPlayer.Track("Old title", "Old artist"), System.nanoTime())
         old.releaseOnClose = false // its stream/end comes too late to clear the title
         player.stop()
         player.start()
@@ -373,7 +397,7 @@ class SendspinRunsTest {
         new.hooks.onStatus(SendspinPlayer.Status(SendspinPlayer.Phase.PLAYING, serverName = "Music Assistant", paired = true))
         assertFalse(player.statusText(), player.statusText().contains("Old title"))
 
-        new.hooks.onMetadata("New title", "New artist")
+        new.hooks.onMetadata(SendspinPlayer.Track("New title", "New artist"), System.nanoTime())
         assertTrue(player.statusText(), player.statusText().endsWith(": New artist – New title"))
     }
 

@@ -164,4 +164,33 @@ class SsMessagesTest {
     private fun JSONObject.keyNames(): Set<String> = keys().asSequence().toSet()
 
     private fun org.json.JSONArray.toList() = (0 until length()).map { getString(it) }
+
+    /** The metadata role's state, as Music Assistant sends it: the card's title, artist, album, cover and position. */
+    @Test
+    fun metadataTrack() {
+        val md = JSONObject(
+            """{"timestamp": 5000000, "title": "Harbour Lights", "artist": "The Example Trio", "album_artist": null,
+               "album": "Night Ferry", "artwork_url": "http://192.0.2.30:8095/imageproxy?path=cover.jpg", "year": 2024, "track": 3,
+               "progress": {"track_progress": 61000, "track_duration": 245000, "playback_speed": 1000}}""",
+        )
+        val t = SsMessages.track(md, atNanos = 7_000_000_000)
+        assertEquals("Harbour Lights", t.title)
+        assertEquals("The Example Trio", t.artist)
+        assertEquals("Night Ferry", t.album)
+        assertEquals("http://192.0.2.30:8095/imageproxy?path=cover.jpg", t.artworkUrl)
+        val p = t.progress!!
+        assertEquals(61_000, p.positionMs)
+        assertEquals(245_000, p.durationMs)
+        assertEquals(1f, p.speed)
+        assertEquals("two seconds on", 63_000, p.positionAt(9_000_000_000))
+        assertEquals("never past the end", 245_000, p.positionAt(7_000_000_000 + 400_000_000_000))
+
+        val paused = SsMessages.track(JSONObject("""{"title": "x", "progress": {"track_progress": 1000, "track_duration": 0, "playback_speed": 0}}"""), 0)
+        assertEquals("paused: it stays", 1_000, paused.progress!!.positionAt(60_000_000_000))
+        val bare = SsMessages.track(JSONObject("""{"title": "", "artist": null, "artwork_url": "file:///etc/hosts"}"""), 0)
+        assertNull(bare.title)
+        assertNull(bare.artist)
+        assertNull("only http or https covers", bare.artworkUrl)
+        assertNull("no progress object: the position is unknown", bare.progress)
+    }
 }

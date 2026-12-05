@@ -38,6 +38,8 @@ import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.radio.RadioDefinition
 import dev.glassworks.speaker.SendspinDefinition
 import dev.glassworks.speaker.SendspinPane
+import dev.glassworks.speaker.MusicHub
+import dev.glassworks.speaker.MusicWiring
 import dev.glassworks.bluetoothproxy.BluetoothProxyPage
 import dev.glassworks.setup.SetupState
 import dev.glassworks.timers.TimersPane
@@ -74,6 +76,9 @@ class S1Panes : AppParts {
 
     /** The video pane's state, for the player over the dashboard and the settings page. */
     val video = VideoHub()
+
+    /** What the music pane plays, for its Now playing card over the dashboard. */
+    val music = MusicHub()
 
     /** What the voice overlay shows (state, heard text, reply). Main thread. */
     var voiceUi = VoiceUi()
@@ -115,8 +120,9 @@ class S1Panes : AppParts {
     }
 
     /**
-     * The S1 app's layers over the dashboard, bottom first: the timers (12 dp), the notifications (14 dp, over
-     * the timers), the voice orb (16 dp), and the camera's privacy dot above the menus (30 dp).
+     * The S1 app's layers over the dashboard, bottom first: the music card and the video player (10 dp, never both),
+     * the timers (12 dp), the notifications (14 dp, over the timers), the voice orb (16 dp), and the camera's privacy
+     * dot above the menus (30 dp).
      */
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
@@ -155,9 +161,12 @@ class S1Panes : AppParts {
             voice.update(voiceUi, enabled && !edge)
             glow.update(voiceUi, enabled && edge)
         }
+        // The music card at the bottom, hidden while the video player shows anything.
+        val musicCard = MusicWiring.overlay(runtime, host, music, panePrefs.paneFile("sendspin")) { KioskPrefs(activity).overlayPick }
         return listOf(
-            // The player at the bottom: the timers, a notification and the voice orb show over it.
-            VideoWiring.overlay(runtime, host, video, panePrefs.paneFile("video")),
+            musicCard,
+            // The player over it: the timers, a notification and the voice orb show over both.
+            VideoWiring.overlay(runtime, host, video, panePrefs.paneFile("video"), onShown = musicCard::covered),
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -268,7 +277,7 @@ class S1Panes : AppParts {
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
         var panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }),
+            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assistPane,
             // Timers only come from the voice assistant: without it the pane has nothing to do.
             TimersPane(

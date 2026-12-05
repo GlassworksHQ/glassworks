@@ -7,6 +7,11 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **`SendspinPlayer.track`: what plays, in full.** The title, artist and album, the cover's link and the position
+  (`Progress.positionAt`), from the server's metadata. A scheduled update, as Music Assistant sends ahead of a gapless
+  track change, shows once its time comes.
+
 ### Changed
 - **Playback moved to `dev.glassworks:synced-audio`.** The jitter buffer, the playback scheduler and the
   `AudioTrack` output are now their own library, for other sources to share. The player plays as

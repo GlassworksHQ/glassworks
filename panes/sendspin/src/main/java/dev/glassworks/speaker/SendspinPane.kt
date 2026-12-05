@@ -20,8 +20,10 @@ import java.util.concurrent.Executors
  *
  * The newest source has the speaker: while both play, the one that started last is heard, and the other goes quiet
  * locally and keeps its timeline, as both do for voice ([arbitrate]).
+ *
+ * While it runs, [hub] has what plays, for the Now playing card ([MusicOverlay]) when its setting is on.
  */
-class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
+class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: MusicHub = MusicHub()) : Pane {
     override val id = "sendspin"
 
     private val prefs = SendspinPrefs(ctx.prefs(id))
@@ -37,6 +39,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     /** Who holds the speaker now ([PanelEvent.SpeakerClaimed.owner]); [claimed] while any does. Under `speaker`. */
     private val claims = HashSet<String>()
     private val arbiter = SpeakerArbiter()
+    /** What the card showed last while something played, so it can linger after both stop. Under `speaker`. */
+    private val lastPlayed = LastPlayed()
 
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
     val player: SendspinPlayer = SendspinPlayer(
@@ -53,6 +57,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         ctx.context, { ctx.device.friendlyName }, prefs::airplayId,
         onPlaying = { arbitrate() },
         onChanged = ctx.publishStates,
+        onNowPlaying = hub::changed,
     )
 
     /** What the settings page ([SendspinDefinition]) shows and sets: the player's, or a still one in the mock-ups. */
@@ -67,6 +72,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         override val airplay get() = this@SendspinPane.airplay.status
         override fun setSendspin(on: Boolean) = this@SendspinPane.setSendspin(on)
         override fun setAirplay(on: Boolean) = this@SendspinPane.setAirplay(on)
+        override val cardOn get() = prefs.card
+        override fun setCard(on: Boolean) = this@SendspinPane.setCard(on)
     }
 
     // The pane's on/off (`music`) is the core's, from SendspinDefinition.switch. Each source's switch starts or
@@ -81,6 +88,12 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
             AIRPLAY_SWITCH, "AirPlay", "mdi:cast-audio", EntityCategory.CONFIG,
             disabledByDefault = true,
             get = { prefs.airplay }, set = { setAirplay(it) },
+        ).apply { authOnly = true },
+        // Changes what the dashboard shows, as the sources' switches change what plays: an encrypted connection too.
+        SwitchEntity(
+            CARD_SWITCH, "Show what's playing", "mdi:music-box-outline", EntityCategory.CONFIG,
+            disabledByDefault = true,
+            get = { prefs.card }, set = { setCard(it) },
         ).apply { authOnly = true },
         TextSensorEntity(
             "sendspin_status", "Sendspin status", "mdi:speaker-wireless", EntityCategory.DIAGNOSTIC,
@@ -102,6 +115,13 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
     fun setAirplay(on: Boolean) {
         prefs.airplay = on
         reconcile()
+    }
+
+    /** The Now playing card's switch: saved, and the card follows at once. */
+    fun setCard(on: Boolean) {
+        prefs.card = on
+        hub.changed()
+        publishStates()
     }
 
     /**
@@ -130,11 +150,14 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         running = true
         if (prefs.sendspin) player.start()
         if (prefs.airplay) airplay.start()
+        hub.attach(nowPlaying)
     }
 
     // client/goodbye's reason: the person turned the player off, or the panel is stopping.
     override fun stop() = onWork {
         running = false
+        hub.detach(nowPlaying)
+        synchronized(speaker) { lastPlayed.forget() }
         player.stop(if (prefs.enabled) "shutdown" else "user_request")
         airplay.stop()
     }
@@ -148,6 +171,30 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
         val quiet = arbiter.decide(claimed, airplay = airplay.playing, sendspin = player.status.phase == SendspinPlayer.Phase.PLAYING)
         player.setDucked(quiet.sendspin)
         airplay.setDucked(quiet.airplay)
+        hub.changed()
+    }
+
+    /**
+     * What plays now, for the card: the source that has the speaker (the newer while both play), else what played last,
+     * so the card can linger a few seconds after it stops. Any thread; reads only what the sources hold.
+     */
+    private val nowPlaying: () -> MusicNow = {
+        val sendspin = prefs.sendspin && player.status.phase == SendspinPlayer.Phase.PLAYING
+        val ap = airplay.playing
+        val source = synchronized(speaker) {
+            when {
+                sendspin && ap -> if (arbiter.airplayNewest) MusicNow.Source.AIRPLAY else MusicNow.Source.SENDSPIN
+                ap -> MusicNow.Source.AIRPLAY
+                sendspin -> MusicNow.Source.SENDSPIN
+                else -> null
+            }
+        }
+        val playing = when (source) {
+            MusicNow.Source.SENDSPIN -> sendspinNow(player.track, true)
+            MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, true)
+            null -> null
+        }
+        synchronized(speaker) { lastPlayed.next(playing) }
     }
 
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
@@ -162,6 +209,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
                 SendspinPrefs.KEY_UNPAIRED, SendspinPrefs.KEY_SERVER -> player.restartSession()
                 SendspinPrefs.KEY_FLAC -> player.onFlacSettingChanged()
                 SendspinPrefs.KEY_SENDSPIN, SendspinPrefs.KEY_AIRPLAY -> reconcile()
+                SendspinPrefs.KEY_CARD -> { hub.changed(); publishStates() }
             }
             // Sendspin keeps its timeline (the group plays on); the panel just goes quiet locally. So does AirPlay.
             is PanelEvent.SpeakerClaimed -> {
@@ -189,7 +237,9 @@ internal class SpeakerArbiter {
 
     private var airplayWas = false
     private var sendspinWas = false
-    private var airplayNewest = false
+    /** While both play, AirPlay started last and has the speaker. */
+    var airplayNewest = false
+        private set
 
     fun decide(claimed: Boolean, airplay: Boolean, sendspin: Boolean): Quiet {
         if (sendspin && !sendspinWas) airplayNewest = false
@@ -200,6 +250,46 @@ internal class SpeakerArbiter {
         val both = airplay && sendspin
         return Quiet(sendspin = claimed || (both && airplayNewest), airplay = claimed || (both && !airplayNewest))
     }
+}
+
+/** What Music Assistant plays, as the card shows it. */
+internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
+    val p = t?.progress
+    return MusicNow(
+        MusicNow.Source.SENDSPIN, playing, t?.title, t?.artist, t?.album, t?.artworkUrl?.let { Cover.Link(it) },
+        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = p?.speed ?: 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+    )
+}
+
+/**
+ * What played last, for the card's few seconds after the music stops: the track as it was, not playing. A stopped
+ * source has often let go of it already (an AirPlay sender's teardown clears the title and cover), and a different
+ * track would also reopen a card someone closed. Not thread-safe: the pane calls it under its lock.
+ */
+internal class LastPlayed {
+    private var last: MusicNow? = null
+
+    /** What the card shows: [playing] while something plays, else the last track it played, stopped. */
+    fun next(playing: MusicNow?): MusicNow {
+        if (playing != null) { last = playing; return playing }
+        return last?.copy(playing = false) ?: MusicNow()
+    }
+
+    fun forget() { last = null }
+}
+
+/**
+ * What an AirPlay sender plays, as the card shows it. The sender says where the track is when it starts or seeks, and
+ * nothing when it pauses: the speaker stops the position while no audio comes and moves it on from there when it
+ * does ([AirPlaySpeaker.Progress]).
+ */
+internal fun airplayNow(s: AirPlaySpeaker.Status, playing: Boolean): MusicNow {
+    val t = s.track
+    val p = s.progress
+    return MusicNow(
+        MusicNow.Source.AIRPLAY, playing, t?.title, t?.artist, t?.album, s.cover,
+        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = if (p?.paused == true) 0f else 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+    )
 }
 
 /** The pane as the settings page sees it: the Sendspin player ([SendspinPlayer] has its part) and AirPlay. */
@@ -217,6 +307,10 @@ interface MusicView {
 
     fun setSendspin(on: Boolean)
     fun setAirplay(on: Boolean)
+
+    /** The Now playing card's setting ([SendspinPrefs.card]). */
+    val cardOn: Boolean
+    fun setCard(on: Boolean)
 }
 
 /**
@@ -225,6 +319,8 @@ interface MusicView {
  */
 internal const val SENDSPIN_SWITCH = "sendspin"
 internal const val AIRPLAY_SWITCH = "airplay"
+/** The Now playing card's switch: the same as its setting's key. */
+internal const val CARD_SWITCH = "music_card"
 
 // `started` means "started since boot" and is never cleared, so the setting has to be checked first.
 internal fun pairingStatus(enabled: Boolean, started: Boolean, secretsReadable: Boolean = true): Int = when {

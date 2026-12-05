@@ -76,4 +76,26 @@ class MusicPageTest {
         assertEquals("FLAC · 48 kHz · stereo", SendspinDefinition.audio(Status(Phase.PLAYING, codec = "flac")))
         assertEquals("Not playing", SendspinDefinition.audio(Status(Phase.READY, codec = "flac")))
     }
+
+    @Test fun showWhatsPlayingIsOnThePageAndOffByDefault() {
+        val app = RuntimeEnvironment.getApplication()
+        val ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+            publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        )
+        val pane = SendspinPane(ctx, haBase = { null })
+        val page = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { it.run() }.settings(pane).single()
+        assertEquals("Home Assistant's switch is this page's", true, "music_card" in page.covers.orEmpty())
+        val group = page.items.filterIsInstance<SettingsItem.Group>().single { it.title == SendspinDefinition.ON_THE_SCREEN }
+        val card = group.items.filterIsInstance<SettingsItem.Switch>().single()
+        assertEquals("Show what's playing", card.title)
+        assertEquals(false, card.value())
+        var answered: String? = "not yet"
+        card.save(true) { answered = it }
+        assertEquals(null, answered)
+        assertEquals(true, card.value())
+        assertEquals(true, PanePrefs(app).sendspin.card)
+    }
 }
