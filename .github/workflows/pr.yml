@@ -347,6 +347,20 @@ jobs:
             :urlcast:testDebugUnitTest --tests dev.glassworks.urlcast.FcastSenderInteropTest --rerun || { cat "$report"; exit 1; }
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
+      # The DLNA-compatible renderer (libs/avtransport) against async_upnp_client, the control point library Home
+      # Assistant's DLNA integration uses: discovery, the descriptions in strict mode, subscriptions, and play, seek,
+      # volume, mute, pause and stop checked through its events. Same rule and Python as the steps above.
+      # ControlPointInteropTest skips without AVTRANSPORT_PYTHON, so this step fails if it skipped.
+      - name: DLNA-compatible renderer against a real control point (async_upnp_client)
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        run: |
+          python -m venv "$RUNNER_TEMP/upnp-venv"
+          "$RUNNER_TEMP/upnp-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r libs/avtransport/test-requirements.txt
+          report=libs/avtransport/build/test-results/testDebugUnitTest/TEST-dev.glassworks.avtransport.ControlPointInteropTest.xml
+          AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew --no-daemon \
+            :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -392,7 +406,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug :avtransport:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
