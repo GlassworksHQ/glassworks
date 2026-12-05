@@ -187,6 +187,53 @@ class MoreInfoTimerTest {
         assertEquals(10, calls.single().second!!.getJSONObject("duration").getInt("minutes"))
     }
 
+    private fun EditText.key(code: Int) {
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    @Test
+    fun startLeavesTheFieldSoTheNextDigitStartsOver() {
+        // HA's tap on Start blurs the input; tapping back in selects its value. Tap minutes, type 10, Start, tap
+        // minutes, type 5. (A tap's focus puts the window in touch mode.)
+        val s = sheet(timer("idle"))
+        val field = s.view().durationField
+        val minutes = all(field).filterIsInstance<EditText>()[1]
+        minutes.requestFocusFromTouch()
+        minutes.setText("10")
+        s.button("Start").performClick()
+        assertTrue("no input keeps focus after Start", all(field).filterIsInstance<EditText>().none { it.isFocused })
+        minutes.requestFocusFromTouch()
+        looper.idle()
+        minutes.key(KeyEvent.KEYCODE_5)
+        assertEquals(listOf("0", "5", "00"), field.values())
+        s.button("Start").performClick()
+        val d = calls.map { it.second!!.getJSONObject("duration") }
+        assertEquals(listOf(10, 5), d.map { it.getInt("minutes") })
+        assertEquals(listOf(0, 0), d.map { it.getInt("hours") })
+    }
+
+    @Test
+    fun anUntouchedFieldStartsForTheConfiguredDurationToTheMillisecond() {
+        // HA's `_duration` is `createDurationData` of the attribute, milliseconds included, until a field changes.
+        val s = sheet(timer("idle", "duration" to "0:00:30.5"))
+        assertEquals(listOf("0", "00", "30"), s.view().durationField.values())
+        s.button("Start").performClick()
+        val d = calls.single().second!!.getJSONObject("duration")
+        assertEquals(listOf(0L, 0L, 30L, 500L), listOf("hours", "minutes", "seconds", "milliseconds").map { d.getLong(it) })
+    }
+
+    @Test
+    fun hoursTakeNineDigitsAtMost() {
+        // Twenty digits would overflow the total in seconds (a Long) and read as 0.
+        val s = sheet(timer("idle"))
+        val field = s.view().durationField
+        field.type(0, "12345678901234567890")
+        assertEquals("123456789", field.values()[0])
+        s.button("Start").performClick()
+        assertEquals(123_456_789L, calls.single().second!!.getJSONObject("duration").getLong("hours"))
+    }
+
     @Test
     fun aDigitTypedIntoAFocusedFieldReplacesItsValue() {
         // HA selects a field's value on focus: "05", then 1, is "1" (not refused, nor "051").

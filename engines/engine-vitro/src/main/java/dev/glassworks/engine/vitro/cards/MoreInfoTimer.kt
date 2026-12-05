@@ -6,10 +6,12 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -18,6 +20,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -449,12 +452,22 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     }
     private var binding = false
 
+    /** The values [bind] last showed: a field that still shows them hasn't changed (HA fires no `change`). */
+    private var bound: List<String> = emptyList()
+
     init {
         setWillNotDraw(false)
         background = fill
         inputs.forEach { addView(it) }
         labels.forEach { addView(it) }
         separators.forEach { addView(it) }
+        // The field itself holds focus only while [blur] parks it here, so a D-pad never stops on it.
+        setOnFocusChangeListener { _, has ->
+            if (!has) {
+                isFocusableInTouchMode = false
+                isFocusable = false
+            }
+        }
     }
 
     private fun v(name: String) = ThemeResolver.parseColor(ctx.theme.vars[name])
@@ -477,8 +490,10 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         inputType = InputType.TYPE_CLASS_NUMBER
         imeOptions = if (index < 2) EditorInfo.IME_ACTION_NEXT else EditorInfo.IME_ACTION_DONE
         // `_onFocus` selects the field's value, so a digit typed replaces it ("05" then 1 is "1"); a number input
-        // ignores `maxlength`, so 120 minutes is taken (and carried into hours).
+        // ignores `maxlength`, so 120 minutes is taken (and carried into hours). Nine digits at most, so the total
+        // in seconds stays a Long (HA's own limit, a timedelta, is 999,999,999 days).
         setSelectAllOnFocus(true)
+        filters = arrayOf(InputFilter.LengthFilter(MAX_DIGITS))
         // HA's fields are named by their labels alone.
         contentDescription = listOf("hh", "mm", "ss")[index]
         setOnFocusChangeListener { _, focused ->
@@ -502,17 +517,36 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
             inputs[0].setText("$h")
             inputs[1].setText(m.toString().padStart(2, '0'))
             inputs[2].setText(s.toString().padStart(2, '0'))
+            bound = values()
         } finally {
             binding = false
         }
     }
 
-    /** Reads the fields now, as their `change` would: Start and Set send what they show. */
-    fun commit() = changed()
+    /**
+     * Reads the fields now, as the blur HA's tap on Start or Set causes would (a tap here takes no focus): a changed
+     * field reports, and the field it had focus leaves, with the keyboard.
+     */
+    fun commit() {
+        changed()
+        blur()
+    }
+
+    /**
+     * Moves focus off the inputs, so a tap back in selects the value as HA's does. A bare `clearFocus()` hands focus
+     * back to the first focusable view in touch mode below Android 9 (the hours), so the field itself takes it.
+     */
+    private fun blur() {
+        val focused = inputs.firstOrNull { it.isFocused } ?: return
+        isFocusable = true
+        isFocusableInTouchMode = true
+        if (!requestFocus()) focused.clearFocus()
+        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(focused.windowToken, 0)
+    }
 
     /** A field changed: HA's `normalizeDuration` of the three (seconds and minutes carried up), shown and reported. */
     private fun changed() {
-        if (binding) return
+        if (binding || values() == bound) return
         fun n(i: Int) = inputs[i].text?.toString()?.trim()?.toLongOrNull() ?: 0L
         val total = n(0) * 3600 + n(1) * 60 + n(2)
         val d = JSONObject().put("hours", total / 3600).put("minutes", (total % 3600) / 60).put("seconds", total % 60)
@@ -575,5 +609,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     internal fun type(index: Int, text: String) {
         inputs[index].setText(text)
         changed()
+    }
+
+    private companion object {
+        const val MAX_DIGITS = 9
     }
 }
