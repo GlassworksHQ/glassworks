@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
@@ -198,6 +199,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     init {
+        // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
+        endOnDrop {
+            unsubs.forEach { runCatching { it() } }
+            unsubs.clear()
+        }
         orientation = VERTICAL
         // hui-heading-card's `ha-card { min-height: 24px }`: with no heading, icon or badges it still takes its row.
         minimumHeight = ctx.px(24f)

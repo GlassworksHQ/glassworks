@@ -422,6 +422,19 @@ internal fun releaseBuildListeners(root: View) {
 }
 
 /**
+ * [root] was taken out of the tree for good (a card swapped for HA's error card, auto-entities' inner card replaced):
+ * the islands in it close ([IslandCard.release], once), as its detach would close them a turn later. One that was
+ * never attached is never detached, so whoever drops it closes them here.
+ */
+internal fun releaseIslandsIn(root: View) {
+    if (root is IslandCard) {
+        runCatching { root.release() }
+    } else if (root is android.view.ViewGroup) {
+        for (i in 0 until root.childCount) releaseIslandsIn(root.getChildAt(i))
+    }
+}
+
+/**
  * Shows [view] only while every condition holds, re-checking live as the referenced entities change, once a
  * minute for `time` conditions, and until the signed-in user is known for `user` conditions. A [contentShown] that
  * answers false hides it too, at once (a section whose cards are all hidden, [sectionContentHidden]), and
