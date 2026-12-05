@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Check mechanically enforceable repository rules (read-only).
+
+Usage: python3 tools/check-repo-rules.py
+Checks invariants converted from unstructured agent prose into executable CI gates:
+  1. No vendor firmware or binary blobs tracked in git (outside the small open-source allowlist).
+  2. No bashisms ([[, declare, local -a, function foo, source) in on-device mksh root/agent scripts.
+  3. Brand SVGs in Markdown are paired (-on-dark.svg and -on-light.svg) and no shields.io status/license badges.
+  4. Research notes under docs/research/ and frames/<id>/research/ are indexed in their README.
+  5. User-facing docs stay free of bare PR numbers (#123) and dated lab timestamps (measured YYYY-MM-DD).
+  6. Kotlin tests locate source-tree files via RepoFiles rather than hardcoded relative or S1 paths.
+  7. Kiln's Next.js API routes do not stream large binary files (downloads go through Refract).
+
+Exits 1 and lists each violation. Changes nothing.
+"""
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+FORBIDDEN_BIN_EXTS = {
+    '.img', '.elf', '.apk', '.so', '.odex', '.vdex', '.oat',
+    '.mbn', '.fex', '.gbl', '.ota', '.fw',
+}
+# Self-built MIT/open-source binaries intentionally checked in for the Mirror overlay & probe.
+ALLOWED_BINARIES = {
+    'frames/lululemon-mirror/overlay/GlassworksFramework.apk',
+    'frames/lululemon-mirror/overlay/GlassworksSettings.apk',
+    'tools/mirror/stock-probe-app/prebuilt/libfiemap.so',
+    'tools/mirror/stock-probe-app/prebuilt/stock-probe.apk',
+}
+
+# User-facing guide pages (must stay free of internal PR refs and lab dates).
+USER_DOCS = (
+    'docs/getting-started.md',
+    'docs/manage.md',
+    'docs/voice-and-timers.md',
+    'docs/sendspin.md',
+    'docs/airplay.md',
+    'docs/notifications.md',
+    'docs/video.md',
+    'docs/esphome.md',
+    'docs/updates.md',
+    'docs/blueprints.md',
+    'docs/clarity.md',
+    'docs/principles.md',
+)
+
+# Existing Kotlin tests that intentionally mention specific S1 paths (either testing RepoFiles itself or fixed manifests/shims).
+ALLOWED_HARDCODED_TEST_PATHS = {
+    'core/src/test/java/dev/glassworks/OldPackageGuardTest.kt',
+    'frames/aqara-s1-plus/android/src/test/java/dev/glassworks/s1/OrientationTest.kt',
+    'frames/aqara-s1-plus/android/src/test/java/dev/glassworks/testing/RepoFilesTest.kt',
+}
+
+# Host-side build/packaging scripts in tools/{root,radio} that intentionally run in bash on the host, not mksh on-device.
+HOST_SCRIPT_MARKERS = ('test', 'build-', 'bundle', 'patch-', 'bootwriter-files')
+
+BASHISM_RE = re.compile(r'(^|[;&|\s])(\[\[|declare\s|local\s+-[aA]|function\s+[A-Za-z_]\w*\s*\(?|source\s+)')
+BRAND_DARK_RE = re.compile(r'brand/([A-Za-z0-9._-]+)-on-dark\.svg')
+BRAND_LIGHT_RE = re.compile(r'brand/([A-Za-z0-9._-]+)-on-light\.svg')
+SHIELDS_IMG_RE = re.compile(r'img\.shields\.io', re.I)
+PR_REF_RE = re.compile(r'(?<![A-Za-z0-9/])#\d{2,5}\b')
+LAB_DATE_RE = re.compile(r'\bmeasured\s+\d{4}-\d{2}-\d{2}\b', re.I)
+HARDCODED_TEST_PATH_RE = re.compile(r'"(\.\./\.\./|frames/aqara-s1-plus/android/src/main)')
+KILN_BINARY_PROXY_RE = re.compile(r'application/(?:vnd\.android\.package-archive|octet-stream|zip)', re.I)
+
+
+def tracked_files(root: Path) -> list[str]:
+    out = subprocess.check_output(['git', 'ls-files'], cwd=root, text=True)
+    return [line for line in out.splitlines() if line]
+
+
+def check_no_vendor_binaries(files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        if Path(f).suffix.lower() in FORBIDDEN_BIN_EXTS and f not in ALLOWED_BINARIES:
+            bad.append(f'binaries: tracked firmware/binary file not in allowlist: {f}')
+    return bad
+
+
+def check_mksh_scripts(root: Path, files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        if not f.endswith('.sh'):
+            continue
+        in_scope = (
+            f.startswith('frame-agent/')
+            or re.match(r'^frames/[^/]+/tools/(root|radio)/[^/]+\.sh$', f)
+        )
+        if not in_scope or any(m in Path(f).name for m in HOST_SCRIPT_MARKERS):
+            continue
+        p = root / f
+        if not p.is_file():
+            continue
+        lines = p.read_text(encoding='utf-8', errors='ignore').splitlines()
+        if not lines or 'bash' in lines[0]:
+            continue
+        for i, raw in enumerate(lines, 1):
+            code = raw.split('#', 1)[0].strip()
+            if not code:
+                continue
+            if BASHISM_RE.search(code):
+                bad.append(f'mksh: {f}:{i}: bashism in on-device script: {code[:100]}')
+    return bad
+
+
+def check_brand_markdown(root: Path, files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        if not f.endswith('.md'):
+            continue
+        p = root / f
+        if not p.is_file():
+            continue
+        text = p.read_text(encoding='utf-8', errors='ignore')
+        darks = set(BRAND_DARK_RE.findall(text))
+        lights = set(BRAND_LIGHT_RE.findall(text))
+        for missing in sorted(darks - lights):
+            bad.append(f'brand: {f}: banner/badge {missing}-on-dark.svg missing -on-light.svg pair')
+        for missing in sorted(lights - darks):
+            bad.append(f'brand: {f}: banner/badge {missing}-on-light.svg missing -on-dark.svg pair')
+        if f != 'docs/branding.md':
+            for i, line in enumerate(text.splitlines(), 1):
+                if SHIELDS_IMG_RE.search(line):
+                    bad.append(f'brand: {f}:{i}: use Glassworks brand badges instead of shields.io')
+    return bad
+
+
+def check_research_indexes(root: Path) -> list[str]:
+    bad = []
+    docs_res = root / 'docs/research'
+    docs_readme = (docs_res / 'README.md').read_text(encoding='utf-8') if (docs_res / 'README.md').is_file() else ''
+    for note in sorted(docs_res.glob('*.md')):
+        if note.name in ('README.md', 'TEMPLATE.md'):
+            continue
+        if note.name not in docs_readme:
+            bad.append(f'research-index: docs/research/{note.name} is not listed in docs/research/README.md')
+
+    frames_dir = root / 'frames'
+    if frames_dir.is_dir():
+        for frame in sorted(frames_dir.iterdir()):
+            rdir = frame / 'research'
+            readme = frame / 'README.md'
+            if rdir.is_dir() and readme.is_file():
+                text = readme.read_text(encoding='utf-8')
+                for note in sorted(rdir.glob('*.md')):
+                    if note.name == 'README.md':
+                        continue
+                    if note.name not in text:
+                        bad.append(f'research-index: frames/{frame.name}/research/{note.name} is not listed in frames/{frame.name}/README.md')
+    return bad
+
+
+def check_user_docs_voice(root: Path) -> list[str]:
+    bad = []
+    for rel in USER_DOCS:
+        p = root / rel
+        if not p.is_file():
+            continue
+        in_fence = False
+        for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+            if line.lstrip().startswith(('```', '~~~')):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            stripped = re.sub(r'`[^`]*`', '', line)
+            if PR_REF_RE.search(stripped):
+                bad.append(f'user-docs: {rel}:{i}: internal PR/issue reference in user-facing doc: {line.strip()[:100]}')
+            if LAB_DATE_RE.search(stripped):
+                bad.append(f'user-docs: {rel}:{i}: dated lab timestamp in user-facing doc: {line.strip()[:100]}')
+    return bad
+
+
+def check_kotlin_test_paths(root: Path, files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        if not f.endswith('.kt') or '/src/test/' not in f or f in ALLOWED_HARDCODED_TEST_PATHS:
+            continue
+        p = root / f
+        if not p.is_file():
+            continue
+        for i, line in enumerate(p.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
+            code = line.split('//', 1)[0]
+            if HARDCODED_TEST_PATH_RE.search(code):
+                bad.append(f'repo-files: {f}:{i}: use RepoFiles instead of hardcoded repo path: {line.strip()[:100]}')
+    return bad
+
+
+def check_kiln_api_no_binary_proxy(root: Path, files: list[str]) -> list[str]:
+    bad = []
+    for f in files:
+        if not f.startswith('kiln/apps/kiln/src/app/api/') or not f.endswith(('.ts', '.tsx')):
+            continue
+        p = root / f
+        if not p.is_file():
+            continue
+        for i, line in enumerate(p.read_text(encoding='utf-8', errors='ignore').splitlines(), 1):
+            if KILN_BINARY_PROXY_RE.search(line):
+                bad.append(f'kiln-api: {f}:{i}: stream large binaries through Refract, not a Vercel API route')
+    return bad
+
+
+def run_all(root: Path = ROOT) -> list[str]:
+    files = tracked_files(root)
+    violations: list[str] = []
+    violations.extend(check_no_vendor_binaries(files))
+    violations.extend(check_mksh_scripts(root, files))
+    violations.extend(check_brand_markdown(root, files))
+    violations.extend(check_research_indexes(root))
+    violations.extend(check_user_docs_voice(root))
+    violations.extend(check_kotlin_test_paths(root, files))
+    violations.extend(check_kiln_api_no_binary_proxy(root, files))
+    return violations
+
+
+def main() -> int:
+    violations = run_all(ROOT)
+    for v in violations:
+        print(v)
+    print(f'repo rules: {len(violations)} violation(s)')
+    return 1 if violations else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
