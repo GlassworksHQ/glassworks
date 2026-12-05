@@ -2348,7 +2348,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 |---|---|
 | `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
-| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far (the Shelly Wall Display XL) has no copy, so the site shows it no grade |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
 
 Each engine's folder holds:
 
@@ -2383,20 +2383,14 @@ and it refuses to write one engine's summary as another's. `--out` leaves the ru
 the device reported (report.md, report.json, the summary's `app_version` and the APK sizes' names),
 for an app before its first release; nothing in the grade reads it. Before committing, check the
 files for anything device-unique (serial, MACs, addresses other than RFC 5737, HA URLs, tokens):
-the report and summary are built to carry none, but a run directory's other files do. The S1's are
-[frames/aqara-s1-plus/clarity/web/](../frames/aqara-s1-plus/clarity/web/report.md) and
-[frames/aqara-s1-plus/clarity/vitro/](../frames/aqara-s1-plus/clarity/vitro/report.md).
+the report and summary are built to carry none, but a run directory's other files do. The S1's web result is
+[frames/aqara-s1-plus/clarity/web/](../frames/aqara-s1-plus/clarity/web/report.md).
 
 `test_summary.py` checks every `frames/*/clarity/clarity.json` and `frames/*/clarity/<engine>/clarity.json` against
 the command above: it runs `summary.py` on the `report.json` beside it, with the committed `report` URL, and fails if
 the output differs by a byte. A hand edit, or a `report.json` changed without regenerating the summary, fails
 CI (#115). It also checks that each engine's folder holds that engine's result, for an engine the frame's `frame.json`
 lists, and that the top-level copy is `web/`'s and exists only beside a `web/` folder.
-
-**A newer run of the same Clarity version** (the same `clarity`, `protocol_version` and rubric) can replace the
-published one: the grade means the same thing, so the newer measurement of the app panels run is the one to show
-(the maintainer still decides when). The S1's web result was replaced so on 2026-12-05, with its 2026-12-03 run of the app 1.0.0 (the same D), measured the day
-before its Vitro result, which it is compared with.
 
 **A published result of an earlier Clarity version stays as it was published** until the frame's
 next run replaces it, and the maintainer decides when that is. The site grades it with the current
@@ -2527,33 +2521,15 @@ Frame statistics are defined once, in `tools/perf/page/stats.js` and `tools/perf
 
 ## Example: Aqara S1 Plus
 
-**Clarity v1, web engine: D** (s1-web, the S1 app 1.0.0 built at 46587b0, measured 2026-12-03 UTC with Clarity at
-46587b0, 3 of 3 runs, camera video over the LAN (`lan-udp`), not provisional; protocol 1, rubric 2):
-"a good wall panel for light dashboards. Held back by typical dashboards without a camera: the main thread is blocked
-for 2.9 s after the view is drawn." Heavy takes 1.9 s to show a change and doesn't open a thermostat's or a sensor's
-more-info dialog within 20 s; a restart takes 15.2 s. The run came before Clarity compiled the app first (#1467), so its
-report has no compile line, as the earlier one's didn't. It replaced s1v3c (below) as the published web result: the
-same Clarity version, protocol and rubric, and the same letter, on the released app. The report is
-[frames/aqara-s1-plus/clarity/web/report.md](../frames/aqara-s1-plus/clarity/web/report.md), and its summary
-[clarity.json](../frames/aqara-s1-plus/clarity/web/clarity.json) (the top-level folder holds the same files).
-
-**Clarity v1, Vitro: A+** (s1-budget16 run B, the S1 app 1.0.1 test build at f4d4c16, measured 2026-12-04 UTC,
-compiled first by Clarity (speed-profile, its baseline profile written by profman), 3 of 3 runs, `lan-udp`, not
-provisional): "premium. Every task holds 60 fps on large dashboards." Every page is premium: taps within 56 ms, views
-drawn within 278 ms, heavy blocking 233 ms after it (needs improvement, which premium accepts), 95% of live changes
-on screen within 62 ms, more-info dialogs settled within 324 ms (medians of runs), every camera over WebRTC. A restart takes 2.6 s. The report
-is [frames/aqara-s1-plus/clarity/vitro/report.md](../frames/aqara-s1-plus/clarity/vitro/report.md); glassworks.dev
-doesn't show it until a release ships Vitro (#799).
-
-History:
-
 **Clarity v1: D** (s1v3c, measured 2026-11-17 UTC with the earlier v3's protocol 3, 3 of 3 runs, not
 provisional; graded again under v1 on 2026-11-19 with `tools/perf/regrade.py frames/aqara-s1-plus/clarity`):
 "a good wall panel for light dashboards. Held back by typical dashboards without a camera: the main
 thread is blocked for 2.7 s after the view is drawn." Under v1's live-update bar typical with and
 without its camera went from fluid to good on live updates; heavy stays slow (1.5 s to show a change).
-The letter didn't move: blocking holds it. It was the published result until 2026-12-05, when s1-web (above)
-replaced it; its report and summary are in the git history of `frames/aqara-s1-plus/clarity/`.
+The letter didn't move: blocking holds it. The run came before Clarity compiled the app first (#1467), so the app
+may not have been compiled as an update leaves it, and its timings may be slower than an updated panel's. The
+published report is [frames/aqara-s1-plus/clarity/web/report.md](../frames/aqara-s1-plus/clarity/web/report.md), and
+its summary [clarity.json](../frames/aqara-s1-plus/clarity/web/clarity.json) (the top-level folder holds the same files).
 
 History, under the earlier versions:
 

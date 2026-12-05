@@ -3065,6 +3065,16 @@ class Vitro(unittest.TestCase):
         # An engine's own folder: its clarity.json.
         self.assertEqual(summary.out_path({"engine": "vitro"}, os.path.join(folder, "vitro")), written)
         self.assertEqual(summary.out_path({}, os.path.join(folder, "nope.json")), os.path.join(folder, "nope.json"))
+        # Any other folder (a run's, perf-s1/) is refused, not filled with a web/ or vitro/ folder.
+        run = os.path.join(self.tmp, "perf-s1")
+        os.makedirs(run, exist_ok=True)
+        with self.assertRaisesRegex(summary.Refused, "not a frame's clarity folder"):
+            summary.out_path({}, run)
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), os.path.join(self.tmp, "vitro-report.json"), run,
+                            "--allow-provisional"], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("summary not written", p.stderr)
+        self.assertEqual(os.listdir(run), [])
 
 
 class VitroCameras(unittest.TestCase):
