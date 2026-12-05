@@ -89,13 +89,10 @@ class HeavyViewGuardrailsTest {
         val store = EntityStore()
         store.applyCompressedEvent(JSONObject().put("a", JSONObject(resource("clarity-states.json"))), snapshotScope = emptySet())
         val vv = VitroView(activity, store, 0xFF111111.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            now = { NOW },
+        )
         if (chunked) {
             var t = 0L
             vv.scheduler.sliceClock = { t += 5; t }

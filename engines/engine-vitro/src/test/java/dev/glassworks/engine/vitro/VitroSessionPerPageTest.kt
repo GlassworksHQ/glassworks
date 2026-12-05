@@ -54,6 +54,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -309,5 +310,31 @@ class VitroSessionPerPageTest {
 
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
         assertFalse(players.supports(CameraStreamKind.WEB_RTC))
+    }
+
+    @Test
+    fun aPlayerThatFailsToStartIsLoggedAndTheBuiltInOneServes() {
+        val host = CameraStreamHost(
+            context = activity,
+            main = Handler(Looper.getMainLooper()),
+            haBase = base,
+            accessToken = { null },
+            callWs = { _, done -> done(false, null, null) },
+            subscribeWs = { _, _, onError -> onError(null); {} },
+        )
+        val players = CameraPlayers.forHost(host) { null }
+        var asked = 0
+        CameraStreamFactories.register(CameraStreamKind.HLS) { asked++; throw IllegalStateException("no decoder") }
+        try {
+            ShadowLog.clear()
+            assertTrue("Vitro's own HLS player serves", players.supports(CameraStreamKind.HLS))
+            assertTrue(players.supports(CameraStreamKind.HLS))
+            assertEquals("asked once while it stays registered", 1, asked)
+            val logged = ShadowLog.getLogsForTag("Vitro").filter { "HLS camera player failed" in it.msg }
+            assertEquals("said once, with what it threw", 1, logged.size)
+            assertTrue(logged.single().throwable is IllegalStateException)
+        } finally {
+            CameraStreamFactories.unregister(CameraStreamKind.HLS)
+        }
     }
 }

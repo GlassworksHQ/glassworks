@@ -66,13 +66,10 @@ class HeavyViewMeasure {
         val store = EntityStore()
         store.applyCompressedEvent(JSONObject().put("a", JSONObject(File(dir, "clarity-states.json").readText())), snapshotScope = emptySet())
         val vv = VitroView(activity, store, 0xFF111111.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            now = { NOW },
+        )
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(File(dir, "clarity-lovelace.json").readText())), "heavy")
         repeat(20) { idle() }
@@ -164,7 +161,7 @@ class HeavyViewMeasure {
     fun entitiesCost() {
         assumeTrue("set -PvitroHeavyMeasure=<dir> with Clarity's dashboard in it", dir != null && File(dir, "clarity-lovelace.json").isFile)
         val vv = heavy(cull = true)
-        val ctx = vv.contextFactory!!(dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true))
+        val ctx = vv.cardContext(testTheme(), viewIndex = 0)!!
         val sample = all(vv.currentScroll()!!.getChildAt(0)).filterIsInstance<EntitiesCardView>()
         val width = sample.maxOf { it.width }
         val view = JSONObject(File(dir, "clarity-lovelace.json").readText()).getJSONArray("views").let { vs ->

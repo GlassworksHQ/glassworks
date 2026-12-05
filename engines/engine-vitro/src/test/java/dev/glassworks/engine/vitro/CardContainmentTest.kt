@@ -123,15 +123,11 @@ class CardContainmentTest {
         store.putLocal(EntityState("sensor.boom", "ok", mapOf("friendly_name" to "Boom")))
         store.putLocal(EntityState("light.kitchen", "off", mapOf("friendly_name" to "Kitchen")))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-                // HA's error card shows its title to an administrator.
-                haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            // HA's error card shows its title to an administrator.
+            haUser = { JSONObject().put("id", "u1").put("is_admin", admin) },
+        )
         vv.testCards = { card, ctx -> if (card.type == BOOM) BoomCard(ctx, boom) else null }
         val cards = JSONArray()
             .put(JSONObject().put("type", BOOM).put("grid_options", JSONObject().put("rows", 2)))
@@ -382,15 +378,11 @@ class CardContainmentTest {
     private fun dashboard(cards: JSONArray, type: String? = null, testCards: (CardConfig, VitroCardContext) -> View?): VitroView {
         store.putLocal(EntityState("light.kitchen", "off", mapOf("friendly_name" to "Kitchen")))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-                // HA's error card shows its title to an administrator.
-                haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            // HA's error card shows its title to an administrator.
+            haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
+        )
         vv.testCards = testCards
         val view = JSONObject().put("title", "Home").put("cards", cards)
         type?.let { view.put("type", it) }
