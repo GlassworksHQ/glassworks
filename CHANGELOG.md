@@ -22,8 +22,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ### Added
 - **Return to the dashboard on wake.** Turn on **Return to the dashboard on wake** under **Home Assistant &
   dashboard**, on the panel or the Manage page, and the panel goes back to its dashboard each time the screen turns
-  back on, so the next person doesn't find the history, settings or other view someone left open. A view a
-  notification opened stays until it closes. Off by default.
+  back on, so the next person doesn't find Home Assistant's history, settings or another view someone left open. A
+  notification's view that wakes the screen stays up until it closes, and then the dashboard comes back. Off by
+  default.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
   **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
   restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).

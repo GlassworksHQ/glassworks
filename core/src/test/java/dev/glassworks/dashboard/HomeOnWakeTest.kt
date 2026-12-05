@@ -49,6 +49,30 @@ class HomeOnWakeTest {
         assertNull(HomeOnWake.target("$base/?external_auth=1", "$base/", base))
     }
 
+    @Test fun whereTheFrontendTookTheDashboardStays() {
+        // Home Assistant moves a dashboard with no view to its first view: the page is rarely at the dashboard's own address.
+        assertNull(HomeOnWake.target("$base/dashboard-hall/0?external_auth=1", home, base, landed = "$base/dashboard-hall/0?external_auth=1"))
+        // Another of its views still goes home.
+        assertEquals(home, HomeOnWake.target("$base/dashboard-hall/lights", home, base, landed = "$base/dashboard-hall/0"))
+        // Auto: the root lands on the default dashboard.
+        assertNull(HomeOnWake.target("$base/lovelace/0", "$base/", base, landed = "$base/lovelace/0?external_auth=1"))
+        // A landing on another Home Assistant doesn't count here.
+        assertEquals(home, HomeOnWake.target("$base/dashboard-hall/0", home, base, landed = "http://192.0.2.20:8123/dashboard-hall/0"))
+    }
+
+    @Test fun landsUnderTheDashboardOnly() {
+        assertTrue(HomeOnWake.lands("$base/dashboard-hall", home, base))
+        assertTrue(HomeOnWake.lands("$base/dashboard-hall/0?external_auth=1", home, base))
+        assertFalse(HomeOnWake.lands("$base/dashboard-hallway/0", home, base))
+        assertFalse(HomeOnWake.lands("$base/history", home, base))
+        assertFalse(HomeOnWake.lands("http://192.0.2.20/stream", home, base))
+        assertFalse(HomeOnWake.lands(null, home, base))
+        // Auto: the root goes to whichever dashboard is the default, but never to the sign-in page.
+        assertTrue(HomeOnWake.lands("$base/lovelace/0", "$base/", base))
+        assertFalse(HomeOnWake.lands("$base/auth/authorize?client_id=x", "$base/", base))
+        assertFalse(HomeOnWake.lands("$base/lovelace/0", "", base))
+    }
+
     @Test fun samePageComparesPathAndQuery() {
         assertTrue(HomeOnWake.samePage("$base/a?x=1&y=2", "$base/a/?y=2&x=1&external_auth=1"))
         assertFalse(HomeOnWake.samePage("$base/a", "$base/a?edit=1"))

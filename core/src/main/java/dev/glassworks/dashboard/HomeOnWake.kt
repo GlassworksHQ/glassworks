@@ -19,14 +19,31 @@ object HomeOnWake {
     /**
      * Where the page should go now that the screen is back on: [home], or null to stay. Null when the page isn't
      * Home Assistant's frontend on the dashboard's origin (setup, sign-in, an address off Home Assistant: those
-     * have their own way back), and when it is on [home] already.
+     * have their own way back), and when it is on the dashboard already: on [home], or on [landed], where the
+     * frontend took [home] by itself ([lands]).
      *
      * [current] is the page's address now, [home] the dashboard's, [base] Home Assistant's.
      */
-    fun target(current: String?, home: String, base: String?): String? {
+    fun target(current: String?, home: String, base: String?, landed: String? = null): String? {
         if (current == null || home.isEmpty()) return null
         if (!FrontendUrls.sameOrigin(current, home) || FrontendUrls.isAuthorizePage(current, base)) return null
-        return if (samePage(current, home)) null else home
+        if (samePage(current, home)) return null
+        if (landed != null && FrontendUrls.sameOrigin(landed, home) && samePage(current, landed)) return null
+        return home
+    }
+
+    /**
+     * Whether Home Assistant's frontend can have taken the dashboard to [url] by itself. It moves a dashboard with no
+     * view in its address to its first view (`/dashboard-hall` → `/dashboard-hall/0`), and its root to the default
+     * dashboard (`/` → `/lovelace/0`), so the page is rarely at [home] itself. MainActivity keeps the last such address
+     * after it loads the dashboard or goes back to it, until someone touches the screen, and gives it to [target].
+     */
+    fun lands(url: String?, home: String, base: String?): Boolean {
+        if (url == null || home.isEmpty()) return false
+        if (!FrontendUrls.sameOrigin(url, home) || FrontendUrls.isAuthorizePage(url, base)) return false
+        val h = path(home) ?: return false
+        val p = path(url) ?: return false
+        return h == "/" || p == h || p.startsWith("$h/")
     }
 
     /**
@@ -37,6 +54,10 @@ object HomeOnWake {
         val ka = key(a) ?: return false
         return ka == key(b)
     }
+
+    private fun path(url: String): String? = runCatching {
+        (java.net.URI(url).rawPath ?: "").trimEnd('/').ifEmpty { "/" }
+    }.getOrNull()
 
     private fun key(url: String): String? = runCatching {
         val u = java.net.URI(url)

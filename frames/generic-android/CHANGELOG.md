@@ -14,8 +14,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Added
 - **Return to the dashboard on wake.** Turn on **Return to the dashboard on wake** under **Home Assistant &
   dashboard**, on the panel or the Manage page, and the panel goes back to its dashboard each time the screen turns
-  back on, so the next person doesn't find the history, settings or other view someone left open. A view a
-  notification opened stays until it closes. Off by default.
+  back on, so the next person doesn't find Home Assistant's history, settings or another view someone left open. A
+  notification's view that wakes the screen stays up until it closes, and then the dashboard comes back. Off by
+  default.
 - **The Mirror's Manage page names Glass Panes' newest image.** A Mirror flashed with the lemon glass panes 2AO
   v1.0.1226 release outside Kiln shows that image by name, as it does images 1 to 3. Comes with the legacy build.
 - **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**,

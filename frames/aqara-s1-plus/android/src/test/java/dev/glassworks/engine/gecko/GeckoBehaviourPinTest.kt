@@ -825,19 +825,39 @@ class GeckoBehaviourPinTest {
 
     // ---- Return to the dashboard on wake (KioskPrefs.homeOnWake)
 
+    /** Android reports the screen [action] (`ACTION_SCREEN_OFF`, `ACTION_SCREEN_ON`), as after the idle timeout's sleep and a wake. */
+    private fun screen(action: String) {
+        org.robolectric.RuntimeEnvironment.getApplication().sendBroadcast(Intent(action))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
     /** The screen goes off and comes back on, as Android reports it after the idle timeout's sleep and a wake. */
     private fun screenOffAndOn() {
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
-        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-        main.idle()
-        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-        main.idle()
+        screen(Intent.ACTION_SCREEN_OFF)
+        screen(Intent.ACTION_SCREEN_ON)
     }
 
     private fun navigations(port: GeckoShadows.FakePort) = port.posted.filter { it.getString("type") == "navigate" }.map { it.toString() }
 
+    private fun nav(url: String) = """{"type":"navigate","url":"$url","replace":true}"""
+
     private fun homeOnWake(p: KioskPrefs) { configured(p); p.homeOnWake = true }
+
+    /** The notifications' layer, whose [dev.glassworks.notifications.NotificationOverlay.onPage] opens a view in the page and closes it (null). */
+    private fun GeckoPinHarness.notes() = rootChildren().filterIsInstance<dev.glassworks.notifications.NotificationOverlay>().single()
+
+    /**
+     * A finger on the screen, as Android hands it to the activity first: down, then cancelled, so nothing is clicked. In
+     * the settings corner, where CornerHintTest taps; one tap there is one of the menu's five, and nothing else.
+     */
+    private fun GeckoPinHarness.touch() {
+        val d = activity.resources.displayMetrics.density
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_CANCEL)) {
+            android.view.MotionEvent.obtain(t, t, action, 20 * d, 20 * d, 0).also { activity.window.decorView.dispatchTouchEvent(it); it.recycle() }
+        }
+        idle()
+    }
 
     @Test
     fun `with Return to the dashboard on wake, the screen coming back on goes back to the dashboard in place`() = harness(prefs = ::homeOnWake).use { h ->
@@ -874,6 +894,63 @@ class GeckoBehaviourPinTest {
         h.activity.glassworks.screen.hold("critical notification")
         screenOffAndOn()
         assertEquals(emptyList<String>(), navigations(top))
+    }
+
+    @Test
+    fun `where Home Assistant takes a dashboard with no view is the dashboard, until someone touches the screen`() {
+        val hall = "$base/dashboard-hall"
+        harness(prefs = { p -> p.urlSetting = hall; p.homeOnWake = true }).use { h ->
+            val top = h.connect(hall)
+            // The frontend moves the dashboard the app loaded to its first view, as it does with any address without one.
+            h.at("$hall?external_auth=1")
+            h.at("$hall/0?external_auth=1")
+            screenOffAndOn()
+            assertEquals("on the dashboard already", emptyList<String>(), navigations(top))
+            // Someone taps their way to another of its views: the next wake goes back.
+            h.touch()
+            h.at("$hall/lights?external_auth=1")
+            screenOffAndOn()
+            assertEquals(listOf(nav(hall)), navigations(top))
+        }
+    }
+
+    @Test
+    fun `a notification's view up before the screen says it is on stays, and closing it goes to the dashboard`() = harness(prefs = ::homeOnWake).use { h ->
+        val top = h.connect(dash)
+        h.at("$base/history?external_auth=1")
+        val view = "$base/lovelace/cameras"
+        screen(Intent.ACTION_SCREEN_OFF)
+        // As on the S1: the view opens before Android reports the screen on.
+        h.notes().onPage!!.invoke(view)
+        screen(Intent.ACTION_SCREEN_ON)
+        assertEquals("the view stays", listOf(nav(view)), navigations(top))
+        h.notes().onPage!!.invoke(null)
+        assertEquals("closed: the dashboard, not the history left open", listOf(nav(view), nav(dash)), navigations(top))
+    }
+
+    @Test
+    fun `a notification's view that opens after the wake goes back to the dashboard too`() {
+        val view = "$base/lovelace/cameras"
+        // As on the Mirror, whose wake reaches the app first: the way home goes out, and the view opens before the page
+        // reports where it is.
+        harness(prefs = ::homeOnWake).use { h ->
+            val top = h.connect(dash)
+            h.at("$base/history?external_auth=1")
+            screenOffAndOn()
+            h.notes().onPage!!.invoke(view)
+            h.notes().onPage!!.invoke(null)
+            assertEquals(listOf(nav(dash), nav(view), nav(dash)), navigations(top))
+        }
+        // An urgent notification holding the screen keeps its page, and its view goes back to the dashboard all the same.
+        harness(prefs = ::homeOnWake).use { h ->
+            val top = h.connect(dash)
+            h.at("$base/history?external_auth=1")
+            h.activity.glassworks.screen.hold("critical notification")
+            screenOffAndOn()
+            h.notes().onPage!!.invoke(view)
+            h.notes().onPage!!.invoke(null)
+            assertEquals(listOf(nav(view), nav(dash)), navigations(top))
+        }
     }
 
     @Test
