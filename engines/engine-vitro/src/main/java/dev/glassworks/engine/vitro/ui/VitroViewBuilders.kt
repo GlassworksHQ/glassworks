@@ -55,24 +55,14 @@ internal fun VitroView.pinIfFixed(
     return true
 }
 
-/** A subview's back arrow and title: back to `back_path`, else to the view it was opened from. */
+/** A subview's back arrow and title: the way back HA's arrow takes ([subviewBack]). */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext, pad: Int): View {
     val backRow = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(pad, pad, pad, px(4f))
         isClickable = true
-        setOnClickListener {
-            val pageBack = pageBack
-            when {
-                view.backPath != null -> ctx.navigate(view.backPath)
-                // A page's own history is the one back walks: this view's stack mirrors it, and replaying that
-                // after the page's is exhausted would revisit views already gone back through.
-                pageBack != null -> if (!pageBack()) ctx.navigate("/")
-                viewBackStack.isNotEmpty() -> goBack()
-                else -> ctx.navigate("/")
-            }
-        }
+        setOnClickListener { subviewBack(ctx.navigateReplace) }
     }
     backRow.addView(TextView(context).apply {
         text = "←  ${view.title}"

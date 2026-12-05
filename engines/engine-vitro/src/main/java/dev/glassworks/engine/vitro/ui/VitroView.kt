@@ -331,6 +331,9 @@ class VitroView(
      * uses it, so the arrow and the host's back key walk the same history. Null on a view with no page.
      */
     var pageBack: (() -> Boolean)? = null
+
+    /** The dashboard's root path on its Home Assistant (`/wall-test`, HA's `route.prefix`): [subviewBack]'s fallback. */
+    var dashboardRoot: () -> String? = { null }
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
 
     /**

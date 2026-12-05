@@ -126,6 +126,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Back always leaves a subview in Vitro.** With Vitro on and Home Assistant's header hidden, a subview has no back
+  arrow, so a panel that opened one could get stuck there. Back (the key, the button or the gesture, where the device
+  has one) now leaves a subview the way Home Assistant's arrow does: to the view's `back_path` if it has one, else to
+  the view you came from, else to the dashboard's first view. On the dashboard's first view, Back still does nothing.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

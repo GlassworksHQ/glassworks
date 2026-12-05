@@ -107,6 +107,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 ### Fixed
+- **Back always leaves a subview in Vitro.** With Vitro on and Home Assistant's header hidden, a subview has no back
+  arrow, so a panel that opened one could get stuck there. Back (the key, the button or the gesture, where the device
+  has one) now leaves a subview the way Home Assistant's arrow does: to the view's `back_path` if it has one, else to
+  the view you came from, else to the dashboard's first view. On the dashboard's first view, Back still does nothing.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
