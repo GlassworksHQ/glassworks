@@ -10,11 +10,9 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewParent
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.platform.Platform
 
 /**
@@ -83,7 +81,7 @@ class ContainedCard(
         val old = content
         removeAllViews()
         old?.let {
-            releaseIslands(it)
+            releaseIslandsIn(it)
             // A card never attached is never detached: what it listens to from its build ends here.
             releaseBuildListeners(it)
         }
@@ -98,14 +96,6 @@ class ContainedCard(
         applyVisibility()
         requestLayout()
         invalidate()
-    }
-
-    private fun releaseIslands(v: View) {
-        if (v is IslandCard) {
-            runCatching { v.release() }
-        } else if (v is ViewGroup) {
-            for (i in 0 until v.childCount) releaseIslands(v.getChildAt(i))
-        }
     }
 
     /** The card is failing and the error card isn't in yet: nothing of the card's runs. */

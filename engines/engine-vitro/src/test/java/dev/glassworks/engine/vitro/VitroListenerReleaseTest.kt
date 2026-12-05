@@ -10,17 +10,23 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.AutoEntitiesCardView
+import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -71,6 +77,36 @@ class VitroListenerReleaseTest {
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Other", "cards": []}]}""")), null)
         idle()
     }
+
+    private val islandServers = ArrayList<VitroIslandServer>()
+
+    @After fun stopIslandServers() {
+        islandServers.forEach { runCatching { it.stop() } }
+    }
+
+    /** A card context whose custom cards open island pages ([RecordingPage]) on [server]. */
+    private fun islandCtx(store: EntityStore, server: VitroIslandServer, pages: MutableList<RecordingPage>) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        islandServer = server, openIslandPage = { RecordingPage(activity).also { pages += it } },
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun slots(s: VitroIslandServer): Map<String, VitroIslandServer.SlotHandler> =
+        s.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(s) as Map<String, VitroIslandServer.SlotHandler>
+
+    /** Takes [v] out of its parent and puts it back where it was (a layout move): a detach, then an attach. */
+    private fun move(v: View) {
+        val parent = v.parent as ViewGroup
+        val at = parent.indexOfChild(v)
+        val lp = v.layoutParams
+        parent.removeView(v)
+        parent.addView(v, at, lp)
+        idle()
+    }
+
+    private fun words(v: View) = all(v).flatMap(::drawnWords).joinToString(" ")
 
     private fun idle() = ShadowLooper.idleMainLooper()
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -227,15 +263,33 @@ class VitroListenerReleaseTest {
         idle()
         assertTrue("it failed", plant.failure != null)
         assertEquals("the failed card follows its sensor no more", 0, store.listenerCount("sensor.fern_moisture"))
-        // A layout move: the failed card leaves the window and comes back.
+    }
+
+    /**
+     * A plant-status card that failed while off the window (its error card already in) doesn't follow its sensors
+     * again when it's attached: its attach checks the failure, as the card's other own work does.
+     */
+    @Test
+    fun aFailedPlantStatusDoesNotFollowItsSensorsAgainOnAttach() {
+        val store = EntityStore()
+        put(store, "sensor.fern_moisture", "40")
+        put(store, "plant.fern", "ok", "sensors" to mapOf("moisture" to "sensor.fern_moisture"), "moisture" to 40)
+        val vv = vitroView(store, dashboard("""{"type": "plant-status", "entity": "plant.fern"}"""))
+        activity.setContentView(FrameLayout(activity).apply { addView(vv) })
+        idle()
+        val plant = all(vv).filterIsInstance<PlantStatusCardView>().single()
         val parent = plant.parent as ViewGroup
         val at = parent.indexOfChild(plant)
         val lp = plant.layoutParams
         parent.removeView(plant)
+        assertEquals("detached, it follows nothing", 0, store.listenerCount("sensor.fern_moisture"))
+        plant.fail("update", IllegalStateException("test"))
+        idle()
+
         parent.addView(plant, at, lp)
         idle()
         assertTrue(plant.isAttachedToWindow)
-        assertEquals("nor again once it's back on screen", 0, store.listenerCount("sensor.fern_moisture"))
+        assertEquals("back on screen, the failed card follows nothing", 0, store.listenerCount("sensor.fern_moisture"))
     }
 
     /** shopping-list watches the store until its pick is settled, from its build: a drop without an attach ends it. */
@@ -249,5 +303,102 @@ class VitroListenerReleaseTest {
 
         dropView(vv)
         assertEquals(0, store.listenerCount(EntityStore.DISPLAY_KEY))
+    }
+    // ---- Islands in what a release path drops close with it
+
+    /**
+     * auto-entities whose `card:` is a custom card drawn as an island, in a view built out of the window: each inner
+     * card it replaces closes its page and slot, rather than keeping a page open for good.
+     */
+    @Test
+    fun autoEntitiesClosesTheIslandOfTheInnerCardItReplaces() {
+        val server = VitroIslandServer(haBase = { FakeHaServer.BASE }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
+        val ctx = islandCtx(store, server, pages)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:auto-entities", "card": {"type": "custom:acme-list"},
+            "filter": {"include": [{"domain": "light"}]}}"""))
+        val auto = AutoEntitiesCardView(ctx, config) { inner -> WebIslandCardView(ctx, inner) }
+        assertFalse(auto.isAttachedToWindow)
+        assertEquals("the empty list's island", 1, pages.size)
+
+        put(store, "light.desk", "on")
+        idle()
+        put(store, "light.porch", "on")
+        idle()
+        assertEquals(listOf("light.desk", "light.porch"), auto.matchedEntities)
+        assertEquals("one island per inner card built", 3, pages.size)
+        assertEquals("only the inner card shown keeps its page", listOf(true, true, false), pages.map { it.closed })
+        assertEquals("and its slot", 1, slots(server).size)
+    }
+
+    /** A card with island cards inside that fails before its first attach closes their pages and slots. */
+    @Test
+    fun aCardSurfaceThatFailsBeforeItsFirstAttachClosesTheIslandsItHeld() {
+        val server = VitroIslandServer(haBase = { FakeHaServer.BASE }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val ctx = islandCtx(EntityStore(), server, pages)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:stack-in-card", "cards": [
+            {"type": "custom:acme-card"}, {"type": "custom:acme-card"}]}"""))
+        val stack = StackInCardView(ctx, config, { child -> WebIslandCardView(ctx, child) })
+        assertEquals(2, pages.size)
+        assertEquals(2, slots(server).size)
+
+        stack.showErrorTile()
+        idle()
+        assertTrue("both pages close", pages.all { it.closed })
+        assertTrue("and their slots go", slots(server).isEmpty())
+    }
+
+    // ---- What stays live: a card on screen that's moved still follows its state
+
+    /**
+     * A heading and a Mushroom chips row on screen that a layout moves (a detach, then an attach) still follow their
+     * entities, once each: the drop's release never touches a card that's only moved.
+     */
+    @Test
+    fun aHeadingAndAChipsRowMovedOnScreenStillFollowTheirEntities() {
+        val store = EntityStore()
+        put(store, "sensor.mode", "eco")
+        put(store, "sensor.fan", "low")
+        val vv = vitroView(store, dashboard("""
+            {"type": "heading", "heading": "Hall", "badges": [{"type": "entity", "entity": "sensor.mode"}]},
+            {"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": "sensor.fan"}]}"""))
+        activity.setContentView(FrameLayout(activity).apply { addView(vv) })
+        idle()
+        val heading = all(vv).filterIsInstance<HeadingCardView>().single()
+        val chips = all(vv).filterIsInstance<MushroomChipsCardView>().single()
+        assertTrue(words(heading), "eco" in words(heading).lowercase())
+        assertTrue(words(chips), "low" in words(chips).lowercase())
+
+        move(heading)
+        move(chips)
+        assertEquals("the heading follows its badge's entity once", 1, store.listenerCount("sensor.mode"))
+        assertEquals("the chip follows its entity once", 1, store.listenerCount("sensor.fan"))
+        put(store, "sensor.mode", "comfort")
+        put(store, "sensor.fan", "high")
+        idle()
+        assertTrue(words(heading), "comfort" in words(heading).lowercase())
+        assertTrue(words(chips), "high" in words(chips).lowercase())
+    }
+
+    /** auto-entities on screen that a layout moves still follows the store: a new match shows. */
+    @Test
+    fun autoEntitiesMovedOnScreenStillFollowsTheStore() {
+        val store = EntityStore()
+        put(store, "light.desk", "on")
+        val vv = vitroView(store, dashboard("""{"type": "custom:auto-entities", "card": {"type": "entities"},
+            "filter": {"include": [{"domain": "light"}]}}"""))
+        activity.setContentView(FrameLayout(activity).apply { addView(vv) })
+        idle()
+        val auto = all(vv).filterIsInstance<AutoEntitiesCardView>().single()
+        assertEquals(listOf("light.desk"), auto.matchedEntities)
+
+        move(auto)
+        put(store, "light.porch", "on")
+        idle()
+        assertEquals(listOf("light.desk", "light.porch"), auto.matchedEntities)
+        assertEquals("the new inner card follows light.desk, once", 1, store.listenerCount("light.desk"))
+        assertTrue("and the new match", store.listenerCount("light.porch") > 0)
     }
 }

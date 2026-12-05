@@ -270,8 +270,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         scaleY = 1f
         val held = (0 until childCount).map(::getChildAt)
         removeAllViews()
-        // The cards it held go for good: one never attached is never detached, so what it listens to ends here.
-        held.forEach(::releaseBuildListeners)
+        // The cards it held go for good: one never attached is never detached, so its islands close and what it
+        // listens to ends here.
+        held.forEach {
+            releaseIslandsIn(it)
+            releaseBuildListeners(it)
+        }
         // hui-error-card's ha-card: `border-width: 0`, the tint filling it edge to edge.
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setStroke(0, Color.TRANSPARENT) }
         setBorderInset(0)

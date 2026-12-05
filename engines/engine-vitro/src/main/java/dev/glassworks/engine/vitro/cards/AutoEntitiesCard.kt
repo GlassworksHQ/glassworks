@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
+import dev.glassworks.engine.vitro.ui.releaseIslandsIn
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import org.json.JSONArray
 import org.json.JSONObject
@@ -347,8 +348,12 @@ class AutoEntitiesCardView(
         matchedEntities = matches.map { it.entityId }
         val replaced = if (childCount > 0) getChildAt(0) else null
         removeAllViews()
-        // Built before the card was ever attached, it was never detached: what it listens to ends here.
-        replaced?.let(::releaseBuildListeners)
+        // Built before the card was ever attached, it was never detached: its islands close and what it listens to
+        // ends here.
+        replaced?.let {
+            releaseIslandsIn(it)
+            releaseBuildListeners(it)
+        }
         if (matches.isEmpty() && !config.raw.optBoolean("show_empty", true)) {
             visibility = GONE
             return
