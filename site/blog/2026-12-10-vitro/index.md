@@ -27,6 +27,7 @@ The web run (46587b0) wasn't ART-compiled and the Vitro run was, so the official
 performance-comparison.webp and architecture.webp are rendered from the HTML in src/ with
 `node src/render.mjs` (how to run it is in its header). Change the numbers or the text there and
 render again, never edit the images by hand.
+parity-cases.webp is rendered with `python3 src/build-parity-mosaic.py`.
 Text in [brackets] waits on release day. Once `exp/vitro` merges to `main`, update the GitHub links
 to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../docs/vitro.md`,
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
