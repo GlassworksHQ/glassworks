@@ -60,11 +60,11 @@ A benchmark only matters if people trust it, so we set a few strict ground rules
 - **No moving the goalposts.** The rubric was written before devices were graded against it. Rules can only change publicly for reasons that apply to every panel, never to bump a specific device up a letter.
 - **Everything is open.** [The full spec](../../../docs/perf.md), test runner, reference dashboards, and published results all live in the repo so anyone can verify our numbers or test their own hardware.
 
-## Grading our own panel first
+## Grading the Aqara S1 Plus first
 
-To keep ourselves honest, we started with our own reference device. The Aqara Panel Hub S1 Plus grades **D**: best kept to light dashboards, held back by typical dashboards where the browser's main thread blocks for 2.7 seconds after the view is drawn. It's an older 32-bit chip doing real work on Home Assistant's modern JavaScript frontend. We spent a lot of time trying to squeeze more speed out of it and documented [everything that worked and everything that didn't](../../../frames/aqara-s1-plus/research/view-open.md).
+To keep ourselves honest, we started with the off-the-shelf device Glassworks was originally built around: the Aqara Panel Hub S1 Plus. It grades **D**: best kept to light dashboards, held back by typical dashboards where the browser's main thread blocks for 2.7 seconds after the view is drawn. It's an older 32-bit chip doing real work on Home Assistant's modern JavaScript frontend. We spent a lot of time trying to squeeze more speed out of it and documented [everything that worked and everything that didn't](../../../frames/aqara-s1-plus/research/view-open.md).
 
-Don't get me wrong: a D still works fine for light dashboards with a few cards and no cameras. It isn't useless, I just wouldn't call it fast. Either way, I'd much rather publish an honest D than massage the test into a B. If you know we won't fudge the grade on our own flagship device, you can actually trust the A's when you see them.
+Don't get me wrong: a D still works fine for light dashboards with a few cards and no cameras. It isn't useless, I just wouldn't call it fast. Either way, I'd much rather publish an honest D than massage the test into a B. If you know we won't fudge the grade on the primary reference switch we build Glassworks for, you can actually trust the A's when you see them.
 
 That honest D also forced a better question: if we won't bend the test to make a slow browser look fast, why is a wall panel running a browser engine at all? It's why we're building **[Vitro](https://github.com/GlassworksHQ/glassworks/issues/790)** for **Glassworks 1.1** (*Settings → Labs*), a native Android renderer for the Home Assistant dashboard you already have, and grading it against the web engine under these exact same rules.
 

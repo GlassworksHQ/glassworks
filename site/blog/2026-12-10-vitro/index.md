@@ -2,7 +2,7 @@
 title: "We broke our benchmark… Introducing Vitro"
 date: 2026-12-10
 author: "Eduardo"
-summary: "We built Clarity to grade wall panels honestly, and our own flagship light switch scored a D. Then we deleted the browser and maxed out our own benchmark on the exact same hardware."
+summary: "We built Clarity to grade wall panels honestly, and the off-the-shelf Aqara S1 Plus light switch we started Glassworks on scored a D. Then we deleted the browser and maxed out our own benchmark on the exact same hardware."
 cover_alt: "The Vitro app icon glowing sky to violet above the title Introducing Vitro and the line Drop the browser. Keep your dashboard., set over a dimmed dark mosaic of real Home Assistant dashboard cards."
 draft: true
 ---
@@ -20,11 +20,11 @@ to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../doc
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
 -->
 
-Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and we put our own flagship light switch on the chopping block first.
+Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and we put the Aqara Panel Hub S1 Plus (the off-the-shelf light switch Glassworks started on) on the chopping block first.
 
 It scored a **D**.
 
-Watching your own hardware take **35.7 seconds** to open a heavy dashboard and scroll at **5.7 frames per second** is humbling. Keeping Home Assistant's web frontend alive on the Aqara Panel Hub S1 Plus (a 32-bit quad-core Cortex-A53 with 2 GB of RAM) ate **954 MB of RAM** just sitting there. And the lululemon Studio Mirror, with 930 MB of RAM on Android 6, ran out of memory completely and took home an **E**.
+Watching Glassworks take **35.7 seconds** on our primary test switch to open a heavy dashboard and scroll at **5.7 frames per second** is humbling. Keeping Home Assistant's web frontend alive on the Aqara Panel Hub S1 Plus (a 32-bit quad-core Cortex-A53 with 2 GB of RAM) ate **954 MB of RAM** just sitting there. And the lululemon Studio Mirror, with 930 MB of RAM on Android 6, ran out of memory completely and took home an **E**.
 
 At that point, you really only have two choices: tell everyone to go buy a $500 tablet, or ask why a light switch is trying to run a desktop web browser in the first place.
 
