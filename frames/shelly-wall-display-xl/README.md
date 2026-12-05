@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-dark.svg">
+      <img alt="Shelly Wall Display XL, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
 <h1 align="center">Shelly Wall Display XL</h1>
 
 <p align="center">
@@ -26,6 +35,12 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-roadmap-on-dark.svg">
       <img alt="Roadmap" src="https://www.glassworks.dev/brand/badge-roadmap-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-dark.svg">
+      <img alt="Clarity" src="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-light.svg" height="30">
     </picture>
   </a>
 </p>
