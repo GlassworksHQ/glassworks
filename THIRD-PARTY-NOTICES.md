@@ -218,7 +218,6 @@ carry it.
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SwipeCard.kt`, which stays under MIT.
-
 - **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
   `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
   `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.

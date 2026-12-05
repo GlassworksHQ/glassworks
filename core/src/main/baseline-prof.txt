@@ -44,10 +44,13 @@ Ldev/glassworks/dock/**;
 HSPLdev/glassworks/brand/**;->**(**)**
 Ldev/glassworks/brand/**;
 
-# The libraries the core starts: the ESPHome API server, the websocket client (libs/esphome-api, libs/sendspin)
+# The libraries the core starts: the ESPHome API server, the websocket client and the synced player Sendspin plays
+# through (libs/esphome-api, libs/sendspin, libs/synced-audio)
 HSPLdev/glassworks/esphome/*;->**(**)**
 Ldev/glassworks/esphome/*;
 HSPLdev/glassworks/esphome/android/**;->**(**)**
 Ldev/glassworks/esphome/android/**;
 HSPLdev/glassworks/sendspin/**;->**(**)**
 Ldev/glassworks/sendspin/**;
+HSPLdev/glassworks/syncedaudio/**;->**(**)**
+Ldev/glassworks/syncedaudio/**;
