@@ -8,6 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.RectF
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -40,12 +43,22 @@ class TimerEdgeGlowTest {
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
+        setAnimatorScale(0f)
     }
 
     @After fun tearDown() {
         TimerBoard.reset()
+        setAnimatorScale(1f)
         ShadowChoreographer.setPaused(false)
+    }
+
+    private fun setAnimatorScale(scale: Float) {
+        Settings.Global.putFloat(
+            RuntimeEnvironment.getApplication().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            scale,
+        )
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, scale)
     }
 
     private fun idle(ms: Long = 600) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -201,5 +214,72 @@ class TimerEdgeGlowTest {
         assertEquals("guide next", 0, order(1))
         assertEquals("dock next", 1, order(2))
         assertEquals("done last", 4, order(5))
+    }
+
+    @Test fun hotModeIgnitesSmoothlyOverIgniteMsInsteadOfJumpingToPulseAlpha() {
+        setAnimatorScale(1f)
+        val t = overlay()
+        val glow = edgeGlow(t)
+        val hotLayer = glow.getChildAt(2)
+        val endsAt = SystemClock.elapsedRealtime() + 7_000L
+
+        glow.update(TimerEdgeGlow.Mode.HOT, Anchor.TOP, 0.07f, paused = false, hotEndsAt = endsAt)
+        idle(16)
+        assertTrue("first frame ramps smoothly from 0 instead of jumping to pulse floor: ${hotLayer.alpha}", hotLayer.alpha < 0.25f)
+
+        idle(700)
+        assertTrue("reaches full pulse band after IGNITE_MS: ${hotLayer.alpha}", hotLayer.alpha >= 0.78f)
+    }
+
+    @Test fun voiceDeferredTimerAppearsInBothLooksIfAssistLookSwitchesMidVoice() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        prefs.assistLook = KioskPrefs.ASSIST_GLOW
+        val t = overlay()
+
+        t.voiceShowing(true)
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
+        t.refresh(); idle()
+        // Switch Assist look while voice is still showing so both pill and ring were created while deferred.
+        prefs.assistLook = KioskPrefs.ASSIST_ORB
+        idle()
+
+        t.voiceShowing(false)
+        idle(900)
+        assertEquals(1f, find(t, RingView::class.java).single().alpha, 0.01f)
+
+        // Switching back to Edge glow must reveal the pill at full alpha, never stranded at 0.
+        prefs.assistLook = KioskPrefs.ASSIST_GLOW
+        idle()
+        assertEquals(1f, find(t, EdgePillView::class.java).single().alpha, 0.01f)
+    }
+
+    @Test fun draggingDockPublishesUpdatedBoundsDuringMove() {
+        val t = overlay()
+        val bounds = ArrayList<RectF?>()
+        t.onDockBounds = { bounds += it?.let(::RectF) }
+
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
+        t.refresh(); idle()
+        t.rootView.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        t.rootView.layout(0, 0, 1440, 720)
+        t.refresh(); idle()
+
+        val dock = t.getChildAt(1)
+        val start = bounds.last()!!
+        val beforeDragCount = bounds.size
+        val cx = dock.width / 2f
+        val cy = dock.height / 2f
+        val downTime = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, cx, cy, 0)
+        assertTrue(dock.dispatchTouchEvent(down))
+        val move = MotionEvent.obtain(downTime, downTime + 40, MotionEvent.ACTION_MOVE, cx + 180f, cy + 160f, 0)
+        assertTrue(dock.dispatchTouchEvent(move))
+
+        assertTrue("onDockBounds fires during drag move before ACTION_UP", bounds.size > beforeDragCount)
+        assertTrue("published bounds moved right/down during drag", bounds.last()!!.left > start.left + 100f)
+
+        val up = MotionEvent.obtain(downTime, downTime + 80, MotionEvent.ACTION_UP, cx + 180f, cy + 160f, 0)
+        dock.dispatchTouchEvent(up)
+        down.recycle(); move.recycle(); up.recycle()
     }
 }

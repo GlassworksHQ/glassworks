@@ -4,7 +4,6 @@
 
 package dev.glassworks.timers
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -18,6 +17,7 @@ import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
@@ -73,6 +73,9 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
     private var paused: Boolean = false
     private var hotEndsAt: Long = 0L
     private var doneAt: Long = 0L
+    private var pulseFadeStartMs: Long = 0L
+    private var pulseFadeDurMs: Long = 0L
+    private var pulseFadeFrom: Float = 0f
 
     private var built = false
     private var builtPalette: Themes.Palette? = null
@@ -146,8 +149,8 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         if (modeChanged) transitionLayers(prevMode, nextMode)
         else if (nextMode == Mode.BEAM) {
             val targetAlpha = if (paused) PAUSED_ALPHA else AMBIENT_ALPHA
+            beamLayer.animate().cancel()
             if (beamLayer.alpha != targetAlpha) {
-                beamLayer.animate().cancel()
                 if (animatorsOn()) beamLayer.animate().alpha(targetAlpha).setDuration(300L).start()
                 else beamLayer.alpha = targetAlpha
             }
@@ -157,8 +160,14 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         if ((nextMode == Mode.HOT || nextMode == Mode.DONE) && animatorsOn() && !yielded) startLoop()
         else {
             stopLoop()
-            if (nextMode == Mode.HOT) resetSwell(hotStrips)
-            if (nextMode == Mode.DONE) resetSwell(doneStrips)
+            if (nextMode == Mode.HOT) {
+                resetSwell(hotStrips)
+                if (!animatorsOn()) hotLayer.alpha = URGENT_ALPHA
+            }
+            if (nextMode == Mode.DONE) {
+                resetSwell(doneStrips)
+                if (!animatorsOn()) doneLayer.alpha = URGENT_ALPHA
+            }
         }
     }
 
@@ -166,16 +175,30 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         val fadeIn = if (prev == Mode.OFF) IGNITE_MS else SWITCH_MS
         val fadeOut = SWITCH_MS
         val beamTarget = if (next == Mode.BEAM) (if (paused) PAUSED_ALPHA else AMBIENT_ALPHA) else 0f
-        val hotTarget = if (next == Mode.HOT) URGENT_ALPHA else 0f
-        val doneTarget = if (next == Mode.DONE) URGENT_ALPHA else 0f
         val dimTarget = if (next == Mode.DONE) 1f else 0f
 
         fade(beamLayer, beamTarget, if (beamTarget > 0f) fadeIn else fadeOut)
-        fade(hotLayer, hotTarget, if (hotTarget > 0f) fadeIn else fadeOut)
-        fade(doneLayer, doneTarget, if (doneTarget > 0f) fadeIn else fadeOut)
+        if (next == Mode.HOT) beginPulseFade(hotLayer, fadeIn) else fade(hotLayer, 0f, fadeOut)
+        if (next == Mode.DONE) beginPulseFade(doneLayer, fadeIn) else fade(doneLayer, 0f, fadeOut)
         fade(dim, dimTarget, if (dimTarget > 0f) 400L else fadeOut)
         if (next != Mode.HOT) resetSwell(hotStrips)
         if (next != Mode.DONE) resetSwell(doneStrips)
+    }
+
+    /**
+     * Hands fade-in of a pulsing layer ([hotLayer] or [doneLayer]) to [animatePulse] so the ignite/switch ramp isn't
+     * overwritten by per-frame alpha updates. Under reduced motion or while yielded, sets the target alpha directly.
+     */
+    private fun beginPulseFade(layer: View, durMs: Long) {
+        layer.animate().cancel()
+        if (!animatorsOn() || yielded) {
+            pulseFadeDurMs = 0L
+            layer.alpha = URGENT_ALPHA
+            return
+        }
+        pulseFadeFrom = layer.alpha
+        pulseFadeStartMs = SystemClock.uptimeMillis()
+        pulseFadeDurMs = durMs
     }
 
     private fun exit() {
@@ -204,7 +227,13 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         if (animatorsOn()) animate().alpha(target).setDuration(dur).setInterpolator(dec).start()
         else alpha = target
         if (yielded) stopLoop()
-        else if ((mode == Mode.HOT || mode == Mode.DONE) && animatorsOn()) startLoop()
+        else if (mode == Mode.HOT || mode == Mode.DONE) {
+            if (animatorsOn()) startLoop()
+            else {
+                if (mode == Mode.HOT) hotLayer.alpha = URGENT_ALPHA
+                if (mode == Mode.DONE) doneLayer.alpha = URGENT_ALPHA
+            }
+        }
     }
 
     private fun fade(v: View, target: Float, durMs: Long) {
@@ -267,23 +296,37 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         looping = false
     }
 
+    private fun pulseEnvelope(nowUptime: Long): Float {
+        if (pulseFadeDurMs <= 0L) return 1f
+        val t = ((nowUptime - pulseFadeStartMs).toFloat() / pulseFadeDurMs).coerceIn(0f, 1f)
+        if (t >= 1f) {
+            pulseFadeDurMs = 0L
+            return 1f
+        }
+        return dec.getInterpolation(t)
+    }
+
     private fun animatePulse() {
         if (yielded || !animatorsOn()) return
+        val uptime = SystemClock.uptimeMillis()
+        val env = pulseEnvelope(uptime)
         when (mode) {
             Mode.HOT -> {
                 val now = SystemClock.elapsedRealtime()
                 val beat = 1f - ((hotEndsAt - now).mod(1000L)) / 1000f
                 val k = 1f - beat
-                hotLayer.alpha = 0.78f + 0.22f * k
-                swell(hotStrips, 1f + 0.18f * k)
+                val target = 0.78f + 0.22f * k
+                hotLayer.alpha = pulseFadeFrom + (target - pulseFadeFrom) * env
+                swell(hotStrips, 1f + 0.18f * k * env)
                 startLoop()
             }
             Mode.DONE -> {
-                val elapsed = (SystemClock.uptimeMillis() - doneAt).toFloat()
+                val elapsed = (uptime - doneAt).toFloat()
                 // Gentle breath in step with the 1.5 s chime rhythm (<= 1 cycle/s).
                 val pulse = 0.5f + 0.5f * sin(elapsed / 1500f * 2f * Math.PI.toFloat())
-                doneLayer.alpha = 0.82f + 0.18f * pulse
-                swell(doneStrips, 1f + 0.10f * pulse)
+                val target = 0.82f + 0.18f * pulse
+                doneLayer.alpha = pulseFadeFrom + (target - pulseFadeFrom) * env
+                swell(doneStrips, 1f + 0.10f * pulse * env)
                 startLoop()
             }
             else -> Unit
@@ -305,7 +348,9 @@ class TimerEdgeGlow(context: Context) : FrameLayout(context) {
         for (s in strips) { s.scaleX = 1f; s.scaleY = 1f }
     }
 
-    private fun animatorsOn(): Boolean = runCatching { ValueAnimator.areAnimatorsEnabled() }.getOrDefault(true)
+    private fun animatorsOn(): Boolean = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }.getOrDefault(true)
 
     // ------------------------------------------------------------------ baking (once per theme)
 

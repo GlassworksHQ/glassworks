@@ -129,6 +129,9 @@ class TimerThemeTest {
         val l = TimerLook(Themes.Palette(0xffffffff.toInt(), 0xffdddddd.toInt(), 0xff808080.toInt()))
         assertTrue(l.light)
         assertTrue(Themes.contrast(l.glassAccent, l.glass) >= 3.0)
+        assertTrue(Themes.contrast(l.glassProgressA, l.glass) >= 3.0)
+        assertTrue(Themes.contrast(l.glassProgressB, l.glass) >= 3.0)
+        assertTrue(Themes.contrast(l.glassHotBar, l.glass) >= 3.0)
     }
 
     @Test fun aMidGrayGroundStillGivesTextThatReadsOnTheGlass() {
@@ -156,6 +159,9 @@ class TimerThemeTest {
             assertTrue("$name: paused digits, on the glass", Themes.contrast(l.glassMu, l.glass) >= 4.5)
             assertTrue("$name: the drag guide's target", Themes.contrast(l.accent, p.ground) >= 3.0)
             assertTrue("$name: the chip's arrow and the peek's arc, on the glass", Themes.contrast(l.glassAccent, l.glass) >= 3.0)
+            assertTrue("$name: pill/board progress bar start, on the glass", Themes.contrast(l.glassProgressA, l.glass) >= 3.0)
+            assertTrue("$name: pill/board progress bar end, on the glass", Themes.contrast(l.glassProgressB, l.glass) >= 3.0)
+            assertTrue("$name: urgent progress bar, on the glass", Themes.contrast(l.glassHotBar, l.glass) >= 3.0)
             if (l.light) {
                 assertTrue("$name: light edge glow a readable", Themes.contrast(l.glowA, p.ground) >= 3.0)
                 assertTrue("$name: light edge glow b readable", Themes.contrast(l.glowB, p.ground) >= 3.0)

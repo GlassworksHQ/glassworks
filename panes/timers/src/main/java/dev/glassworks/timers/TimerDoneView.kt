@@ -99,7 +99,8 @@ class TimerDoneView(
     private val edgeCard = EdgeDoneCard(context)
     private val edgeLabel = text()
     private val edgeMain = text()
-    private val edgeFooter = text()
+    private val edgeRest = text()
+    private val edgeHint = text()
 
     private val vis = Fader(450f, 550f)
     private var active = false
@@ -167,17 +168,23 @@ class TimerDoneView(
         edgeMain.gravity = Gravity.CENTER_HORIZONTAL
         edgeMain.setTextColor(TX)
         edgeMain.letterSpacing = -0.02f
-        edgeFooter.typeface = Inter.typeface(context, Inter.MEDIUM, 11f)
-        edgeFooter.letterSpacing = 0.12f
-        edgeFooter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        edgeFooter.setTextColor(FA)
-        edgeFooter.gravity = Gravity.CENTER_HORIZONTAL
-        edgeFooter.isAllCaps = true
-        edgeFooter.maxLines = 2
-        edgeFooter.ellipsize = TextUtils.TruncateAt.END
+        edgeRest.typeface = Inter.typeface(context, Inter.MEDIUM, 11f)
+        edgeRest.letterSpacing = 0.12f
+        edgeRest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        edgeRest.setTextColor(MU)
+        edgeRest.gravity = Gravity.CENTER_HORIZONTAL
+        edgeRest.isAllCaps = true
+        edgeRest.maxLines = 2
+        edgeRest.ellipsize = TextUtils.TruncateAt.END
+        edgeRest.visibility = View.GONE
+        styleLabel(edgeHint, FA)
+        edgeHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        edgeHint.letterSpacing = 0.12f
+        edgeHint.text = TAP_HINT
         edgeCard.addView(edgeLabel, LinearLayout.LayoutParams(-1, -2))
         edgeCard.addView(edgeMain, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
-        edgeCard.addView(edgeFooter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+        edgeCard.addView(edgeRest, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+        edgeCard.addView(edgeHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
         edgeCard.visibility = View.GONE
         addView(edgeCard, LayoutParams(px(EDGE_CARD_MAX_DP), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             .apply { bottomMargin = px(34f) })
@@ -206,6 +213,7 @@ class TimerDoneView(
             if (v != field) {
                 field = v
                 hint.text = if (v) TAP_HINT else SELF_HINT
+                edgeHint.text = if (v) TAP_HINT else SELF_HINT
                 isClickable = active && v
                 lastTexts?.let(::applyEdgeTexts)
             }
@@ -272,8 +280,9 @@ class TimerDoneView(
         edgeLabel.text = if (t.sub.isEmpty()) t.label else "${t.label}  ·  ${t.sub}"
         styleMain(edgeMain, t.main, (edgeCardPx - px(60f)).coerceAtLeast(1))
         edgeMain.text = t.main
-        val dismiss = if (touch) TAP_HINT else SELF_HINT
-        edgeFooter.text = if (t.rest.isEmpty()) dismiss else "Still running  ${t.rest}  ·  $dismiss"
+        edgeRest.text = if (t.rest.isEmpty()) "" else "Still running  ${t.rest}"
+        edgeRest.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
+        edgeHint.text = if (touch) TAP_HINT else SELF_HINT
     }
 
     private fun applyLookMode() {
@@ -303,8 +312,8 @@ class TimerDoneView(
             vis.snap(0f)
             shownAt = now
             visibility = View.VISIBLE
-            if (!edgeGlow && !baked) bake()
         }
+        if (!edgeGlow && !baked) bake()
         vis.set(1f, now)
         onShowingChanged?.invoke(true)
         startLoop()
@@ -383,7 +392,8 @@ class TimerDoneView(
 
         edgeLabel.setTextColor(labelColor)
         edgeMain.setTextColor(tx)
-        edgeFooter.setTextColor(mu)
+        edgeRest.setTextColor(mu)
+        edgeHint.setTextColor(mu)
         edgeCard.invalidate()
 
         if (baked) { baked = false; if (!edgeGlow && isAttachedToWindow) bake() }
@@ -479,6 +489,7 @@ class TimerDoneView(
             c.drawRoundRect(box, radius, radius, fill)
 
             // Subtle ambient theme corner tints inside the card.
+            fill.alpha = 255
             fill.shader = RadialGradient(
                 w * 0.14f, 0f, w * 0.55f,
                 intArrayOf(TimerLook.withAlpha(l.a, if (l.light) 0.12f else 0.13f), TimerLook.withAlpha(l.a, 0f)),
@@ -494,6 +505,7 @@ class TimerDoneView(
             fill.shader = null
 
             // Diagonal a -> b rim.
+            stroke.alpha = 255
             stroke.shader = LinearGradient(
                 0f, 0f, w, h,
                 intArrayOf(

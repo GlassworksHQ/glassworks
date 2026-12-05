@@ -79,6 +79,11 @@ class TimerLook(val palette: Themes.Palette) {
     /** Light a where it is drawn on the [glass] (the chip's arrow, the peek's arc), made to read there. */
     val glassAccent = readableOn(palette.a, glass, 3.0)
 
+    /** Progress bar accents verified against [glass] (3:1): stays visible even on custom mid-gray grounds. */
+    val glassProgressA = glassAccent
+    val glassProgressB = readableOn(palette.b, glass, 3.0)
+    val glassHotBar = hotDigits
+
     /** The guide's veil over the page while the group is dragged. */
     val veil = withAlpha(palette.ground, if (light) 0.55f else 0.42f)
 

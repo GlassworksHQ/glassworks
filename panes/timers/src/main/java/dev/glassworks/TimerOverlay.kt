@@ -189,8 +189,8 @@ class TimerOverlay(
             refresh()
             dock.post {
                 for (id in ids) {
-                    val v: View? = if (edgeGlow) pills[id] else rings[id]
-                    v?.let { arrive(it, fromOrb = !edgeGlow) }
+                    pills[id]?.let { arrive(it, fromOrb = false) }
+                    rings[id]?.let { arrive(it, fromOrb = true) }
                 }
             }
         }
@@ -292,6 +292,11 @@ class TimerOverlay(
     /** A new ring/pill: out of the voice orb in Orb mode, or fading/scaling cleanly into its dock spot. */
     private fun arrive(v: View, fromOrb: Boolean) {
         v.animate().cancel()
+        if (v.visibility != View.VISIBLE) {
+            v.translationX = 0f; v.translationY = 0f
+            v.scaleX = 1f; v.scaleY = 1f; v.alpha = 1f
+            return
+        }
         if (fromOrb && v is RingView) {
             val ox = width / 2f; val oy = ORB_Y_DP * dp
             v.translationX = ox - (dock.x + v.left + v.width / 2f)
@@ -633,6 +638,7 @@ class TimerOverlay(
                         val pt = DockMath.clamp(startX + p + dx, startY + p + dy,
                             this@TimerOverlay.width.toFloat(), this@TimerOverlay.height.toFloat(), bodyW, bodyH)
                         x = pt.x - p; y = pt.y - p
+                        publishDockBounds()
                         guide.target = nearest()
                     }
                 }
@@ -788,6 +794,7 @@ class TimerOverlay(
             c.drawRoundRect(r.left, r.top, r.right, r.top + chipH * 0.6f, chipH / 2, chipH / 2, bg)
             line.strokeWidth = 1 * dp
             if (edgeGlow) {
+                line.alpha = 255
                 line.shader = LinearGradient(
                     r.left, r.top, r.right, r.bottom,
                     intArrayOf(TimerLook.withAlpha(look.glowA, 0.44f), look.edge, TimerLook.withAlpha(look.glowB, 0.40f)),
@@ -918,6 +925,7 @@ class TimerOverlay(
             c.drawRoundRect(box, rad, rad, paint)
             paint.alpha = 255
             stroke.strokeWidth = 1 * dp
+            stroke.alpha = 255
             stroke.shader = LinearGradient(
                 0f, 0f, w, h,
                 intArrayOf(TimerLook.withAlpha(l.glowA, 0.45f), l.edge, TimerLook.withAlpha(l.glowB, 0.40f)),

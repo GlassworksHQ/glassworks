@@ -103,7 +103,9 @@ class BoardView(context: Context) : View(context) {
 
         // Card border: diagonal a -> b rim in Edge Glow mode, hairline edge in Orb mode.
         stroke.strokeWidth = 1 * dp
+        stroke.alpha = 255
         if (edgeStyle) {
+            stroke.color = BLACK
             stroke.shader = LinearGradient(
                 0f, 0f, w, h,
                 intArrayOf(
@@ -119,6 +121,7 @@ class BoardView(context: Context) : View(context) {
         }
         c.drawRoundRect(card, r, r, stroke)
         stroke.shader = null
+        stroke.alpha = 255
 
         val pad = PAD_DP * dp
         val left = pad + 10 * dp; val right = w - pad - 10 * dp
@@ -173,7 +176,7 @@ class BoardView(context: Context) : View(context) {
         val shown = TimerTexts.boardTime(t, now)
         time.textSize = (if (paused) 14.5f else 17f) * dp
         time.typeface = Inter.typeface(context, if (paused) Inter.REGULAR else Inter.LIGHT, if (paused) 14.5f else 17f)
-        time.color = when { hot -> l.hotDigits; paused -> l.glassMu; else -> l.glassInk }
+        time.color = when { hot -> l.hotGlassText; paused -> l.glassMu; else -> l.glassInk }
         c.drawText(shown, right, baseline(time, textCenterY), time)
 
         val room = max(0f, right - time.measureText(shown) - 12 * dp - left)
@@ -196,9 +199,9 @@ class BoardView(context: Context) : View(context) {
             val fillW = max(trackW * frac, barH)
             arc.set(left, barTop, left + fillW, barTop + barH)
             if (hot) {
-                fill.color = l.hotRing
+                fill.color = l.glassHotBar
             } else {
-                fill.shader = LinearGradient(arc.left, barTop, arc.right, barTop, l.glowA, l.glowB, Shader.TileMode.CLAMP)
+                fill.shader = LinearGradient(arc.left, barTop, arc.right, barTop, l.glassProgressA, l.glassProgressB, Shader.TileMode.CLAMP)
                 fill.alpha = if (paused) 96 else 255
             }
             c.drawRoundRect(arc, barH / 2, barH / 2, fill)
@@ -234,7 +237,7 @@ class BoardView(context: Context) : View(context) {
         val shown = TimerTexts.boardTime(t, now)
         time.textSize = (if (paused) 15f else 17f) * dp
         time.typeface = Inter.typeface(context, if (paused) Inter.REGULAR else Inter.LIGHT, if (paused) 15f else 17f)
-        time.color = when { hot -> l.hotDigits; paused -> l.glassMu; else -> l.glassInk }
+        time.color = when { hot -> l.hotGlassText; paused -> l.glassMu; else -> l.glassInk }
         c.drawText(shown, right, baseline(time, cy), time)
         val textLeft = cx + rr + 15 * dp
         val room = max(0f, right - time.measureText(shown) - 12 * dp - textLeft)

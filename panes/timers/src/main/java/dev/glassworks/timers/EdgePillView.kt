@@ -130,6 +130,7 @@ class EdgePillView(context: Context) : View(context) {
 
         // 3. Diagonal a -> b hairline rim (amber when hot, brighter when highlighted)
         stroke.strokeWidth = (if (highlighted) 1.5f else 1f) * dp
+        stroke.alpha = 255
         if (highlighted) {
             stroke.shader = null
             stroke.color = TimerLook.withAlpha(l.glassInk, 0.55f)
@@ -195,9 +196,9 @@ class EdgePillView(context: Context) : View(context) {
             bar.set(barInset, barTop, barInset + fillW, barTop + barH)
             if (hot) {
                 fill.shader = null
-                fill.color = l.hotRing
+                fill.color = l.glassHotBar
             } else {
-                fill.shader = LinearGradient(bar.left, barTop, bar.right, barTop, l.glowA, l.glowB, Shader.TileMode.CLAMP)
+                fill.shader = LinearGradient(bar.left, barTop, bar.right, barTop, l.glassProgressA, l.glassProgressB, Shader.TileMode.CLAMP)
                 fill.alpha = if (paused) 96 else 255
             }
             c.drawRoundRect(bar, barH / 2, barH / 2, fill)
