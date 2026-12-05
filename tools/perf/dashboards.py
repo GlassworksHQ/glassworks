@@ -62,27 +62,32 @@ def stream_context(kind, gen, k, late_ms=0):
 
 class Slot:
     """One live change's context id (stream_context), stamped once, when the fake sends the change: when the
-    first websocket it goes to writes it (fakeha.py Conn), or at once when no frontend is subscribed. Its
-    lateness is from its fixed time `due` (the fake's monotonic clock) to then, so whatever held the change in
-    the fake counts, and a change two connections carry has the same id on both (the harness drops the second).
-    `on_stamp(slot)` runs once, right after the stamp: the stream logs the change's lateness there.
+    first websocket it goes to writes it (fakeha.py Conn). Its lateness is from its fixed time `due` (the fake's
+    monotonic clock) to then, so whatever held the change in the fake counts, and a change two connections carry
+    has the same id on both (the harness drops the second). `on_stamp(slot)` runs once, right after the stamp.
 
     The stamp is taken as the frame is made, right before the connection's `sendall`: time spent blocked inside
     that send (the frontend isn't reading, its TCP path is full) counts against the frontend, as before the
     queues, and as in HA; time the change waited in the fake (the stream, a lock, the queue behind earlier
     frames) counts as late. Each holder (the hand-over in set_state, each connection's queued frame) lets go of
     the slot once its frame is sent or discarded; `on_end(slot)` runs when the last one has, so a stream knows
-    when every frontend has its changes. A slot that ends never stamped reached no frontend (`dropped`)."""
+    when every frontend has its changes. A change counts as sent only once a frame carrying it has been written
+    whole (`delivered`); one that ends without (no frontend subscribed, its frames discarded when a connection
+    closed or was given up, a send that failed) reached no frontend, and the stream logs it as dropped."""
 
     def __init__(self, kind, gen, k, due, on_stamp=None, on_end=None):
         import threading
         self.kind, self.gen, self.k, self.due, self.on_stamp, self.on_end = kind, gen, k, due, on_stamp, on_end
-        self.lock, self.id, self.late_ms = threading.Lock(), None, None
+        self.lock, self.id, self.late_ms, self.delivered = threading.Lock(), None, None, False
         self.held = 1                   # the hand-over: set_state lets go once the change is queued everywhere
 
     def hold(self):
         with self.lock:
             self.held += 1
+
+    def deliver(self):
+        """A frame carrying it has been written whole to a frontend's socket."""
+        self.delivered = True
 
     def let_go(self):
         with self.lock:
@@ -515,20 +520,20 @@ class Stream:
         return e, f"{v:.1f}"
 
     def slot(self, kind, k, due):
-        """Change k's context (Slot), stamped when the fake sends it; the stamp logs how late that was."""
-        def stamped(slot):
-            # How late the fake itself sent it (also in the context): the report shows the rhythm.
-            self.record({"stream": kind, "k": k, "late_ms": round(slot.late_ms, 1)})
-
+        """Change k's context (Slot), stamped when the fake sends it. When every frame carrying it has been sent or
+        discarded, the stream logs how late it went out (also in the context: the report shows the rhythm), or
+        that no frontend got it."""
         def ended(slot):
-            if slot.id is None:         # no frontend got it: the fake gave up the connection(s) it was queued on
+            if slot.delivered:
+                self.record({"stream": kind, "k": k, "late_ms": round(slot.late_ms, 1)})
+            else:                       # no frontend got it whole: none subscribed, or each frame was discarded
                 self.record({"stream": kind, "k": k, "dropped": True})
             with self.sent_cv:
                 self.unsent -= 1
                 self.sent_cv.notify_all()
         with self.sent_cv:
             self.unsent += 1
-        return Slot(kind, self.gen, k, due, stamped, ended)
+        return Slot(kind, self.gen, k, due, None, ended)
 
     def settle(self, timeout):
         """Waits up to `timeout` s until every change this stream handed over has gone out to every frontend it was

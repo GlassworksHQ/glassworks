@@ -1533,14 +1533,17 @@ def fake_ha_log(path):
     gen_view = {}
     dropped, unsettled, reset_unsent, gave_up = [], [], 0, 0
     # The lines' numbers (`seq`, 2026-12-05 on), per run of the fake (each starts at 1): a gap is a lost line.
-    runs, broken = [], 0
+    runs, broken, entries = [], 0, 0
     with open(path) as f:
         for line in f:
+            if not line.strip():
+                continue
             try:
                 e = json.loads(line)
             except ValueError:
                 broken += 1
                 continue
+            entries += 1
             if isinstance(e.get("seq"), int):
                 if e["seq"] == 1 or not runs:
                     runs.append(set())
@@ -1590,7 +1593,9 @@ def fake_ha_log(path):
             "gave_up": gave_up, "log_missing": missing, "log_broken": broken,
             # A numbered log (2026-12-05 on) is whole only with the fake's word for it (fakeha-flush.json): lines it
             # hadn't written when the run stopped leave no gap. Older, unnumbered logs read as before.
-            "log_flush": flushed, "log_unconfirmed": bool(runs) and flushed is None}
+            "log_flush": flushed, "log_unconfirmed": bool(runs) and flushed is None,
+            # Any fake that served a run logged the frontend's commands: an empty log is a lost one, whatever its age.
+            "log_empty": entries == 0}
 
 
 def fake_ha_reasons(log, protocol4):
@@ -1610,13 +1615,15 @@ def fake_ha_reasons(log, protocol4):
     if log.get("stream_dropped"):
         out.append(f"{log['stream_dropped']} live change(s) of a graded view reached no frontend (the fake Home Assistant gave up a connection that far behind)")
     if log.get("stream_unsettled"):
-        out.append("the fake Home Assistant couldn't send a graded view's last live changes within 5 s of its end")
+        out.append("the fake Home Assistant couldn't send a graded view's last live changes within 4 s of its end")
     if log.get("reset_unsent"):
         out.append("the fake Home Assistant's reset between views didn't reach every frontend before the next view")
     if log.get("gave_up"):
         out.append(f"the fake Home Assistant gave up {log['gave_up']} frontend connection(s) too far behind")
     flushed = log.get("log_flush")
-    if log.get("log_missing") or log.get("log_broken") or (flushed is not None and (not flushed.get("ok") or flushed.get("lost"))):
+    if log.get("log_empty"):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) is empty")
+    elif log.get("log_missing") or log.get("log_broken") or (flushed is not None and (not flushed.get("ok") or flushed.get("lost"))):
         out.append("the fake Home Assistant's log (fakeha.jsonl) is incomplete: "
                    + ", ".join(x for x in (f"{log['log_missing']} line(s) missing" if log.get("log_missing") else "",
                                            f"{log['log_broken']} unreadable" if log.get("log_broken") else "",

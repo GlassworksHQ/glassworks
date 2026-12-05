@@ -2305,6 +2305,14 @@ class FakeLog(unittest.TestCase):
             f.write('{"t": 4, "half')
         self.assertIn("1 unreadable", " ".join(R.fake_ha_reasons(R.fake_ha_log(path), True)))
 
+    def test_an_empty_log_is_provisional(self):
+        """Sourcery on #1574: an empty fakeha.jsonl read like an old unnumbered one. Any fake that served a run
+        logged the frontend's commands: an empty log is a lost one."""
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "fakeha.jsonl"), "w").close()
+        self.assertIn("the fake Home Assistant's log (fakeha.jsonl) is empty",
+                      R.fake_ha_reasons(R.fake_ha_log(os.path.join(d, "fakeha.jsonl")), True))
+
     def test_a_numbered_log_without_the_fakes_word_is_provisional(self):
         """Greptile on #1574: lines the fake hadn't written when a run stopped leave no gap, so a numbered log is
         whole only with fakeha-flush.json. An unnumbered (older) log reads as before."""
@@ -2318,7 +2326,7 @@ class FakeLog(unittest.TestCase):
         view's dropped or unsettled changes aren't."""
         graded = [{"t": 2, "open": {"view": "heavy", "nonce": "d1"}}, {"t": 2.1, "live": 7}]
         for extra, why in (([{"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7}], "1 live change(s) of a graded view reached no frontend"),
-                           ([{"t": 3, "unsettled": 7, "unsent": 2}], "within 5 s of its end"),
+                           ([{"t": 3, "unsettled": 7, "unsent": 2}], "within 4 s of its end"),
                            ([{"t": 3, "reset": 2, "reset_unsent": 1}], "reset between views"),
                            ([{"t": 3, "ws_closed": "backlog", "pending": 4096}], "gave up 1 frontend connection")):
             log = self.log(*graded, *extra)

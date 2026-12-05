@@ -657,30 +657,34 @@ from its fixed time, so whatever held it in the fake counts. The stamp is taken 
 right before the send: time spent blocked inside the send itself (the frontend isn't reading, or its
 TCP path is full) counts against the frontend, as it does with HA, and was the rule before too. Time
 the change waited in the fake (the stream, a lock, the queue behind earlier frames) counts as late.
+A change counts as sent only once a frame carrying it has been written whole to a frontend's socket.
+One that no frontend got that way (none subscribed, or its frames were discarded because the
+frontend closed, the send failed, or the fake gave the connection up) is logged as dropped.
 
 Nothing slow sits on the stream's way. Each frontend's connection sends from a queue on a thread of
 its own, as HA queues each connection's messages, so a frontend that stops reading holds back only
-its own changes. One 4,096 messages (or 64 MB) behind is given up, as HA does, and its changes count
-as dropped, not sent. The log is written by a thread of its own (`LogWriter`), so a stalled disk
+its own changes. One 4,096 messages (or 64 MB) behind is given up, as HA does. The log is written by a thread of its own (`LogWriter`), so a stalled disk
 holds back no change; before, the stream wrote the log itself under the lock every change takes, and
 a disk stall of a few hundred milliseconds on the computer running the fake sent a change out late
 enough to make a grade provisional. `tools/perf/debug/fakeha_load.py` loads the fake the way a run
 can (a stalled log, a slow frontend, HTTP and history requests) and prints how late it sent each
 change.
 
-A view's stop (`/clarity/still`, which waits for its stream's last changes and its reset) and the next view's
-open take turns, so a stop that is still finishing never clears or resets the view opened after it.
+A view's start (`/clarity/live`), its stop (`/clarity/still`, which waits for its stream's last changes and its
+reset) and the next view's open take turns. A start or stop for a view that isn't the current one, or whose stream
+was already stopped, changes nothing (a late start gets no stream, so that page measures nothing), and an open
+stops and settles any stream still running before its reset. So no view's start or stop reaches another view.
 
 Because changes now wait in queues, the report also checks that each one arrived where it belongs:
 
 | In `fakeha.jsonl` | What it means | Report |
 |---|---|---|
 | `live` | A stream generation started; each change goes to the view open then, even when its line comes after the next view's `open` | |
-| `stream` with `dropped` | A graded view's change reached no frontend: the fake gave up the connection | Provisional |
-| `unsettled` | A graded view's last changes hadn't reached every frontend 5 s after it ended | Provisional |
-| `reset_unsent` | The states going back between views hadn't reached every frontend 3 s later | Provisional |
+| `stream` with `dropped` | A graded view's change reached no frontend | Provisional |
+| `unsettled` | A graded view's last changes hadn't reached every frontend 4 s after it ended | Provisional |
+| `reset_unsent` | The states going back between views hadn't reached every frontend 2 s later | Provisional |
 | `ws_closed: backlog` | The fake gave up a frontend that far behind | Provisional |
-| `seq` | Every line's number; a gap is a lost line. `fakeha-flush.json` (run.sh asks the fake to write everything before the report) says whether it caught up | Provisional when lines are missing, or when a numbered log has no `fakeha-flush.json` |
+| `seq` | Every line's number; a gap is a lost line. `fakeha-flush.json` (run.sh asks the fake to stop any stream and write everything before the report) says whether it caught up | Provisional when lines are missing, when a numbered log has no `fakeha-flush.json`, or when the log is empty |
 
 The fake trusts whoever reaches it: it has no real sign-in. It listens on 127.0.0.1, or with
 `--ha-transport lan` on this computer's LAN address for the run only, so use a network you trust.

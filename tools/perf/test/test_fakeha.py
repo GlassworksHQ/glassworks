@@ -123,6 +123,10 @@ class FakeHA(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
+    def setUp(self):
+        # Each test's view its own nonce, as the runner gives each view one: a stopped view's nonce is stale after.
+        self.nonce = os.urandom(4).hex()
+
     def http(self, method, path, body=None, headers=None):
         """One request on its own connection: (status, Location, body, Cache-Control)."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port)
@@ -262,7 +266,7 @@ class FakeHA(unittest.TestCase):
     def test_the_live_stream_reaches_subscribers_with_its_slot_in_each_context(self):
         ws = self.connect()
         ws.call({"type": "subscribe_entities"})
-        status, _, body, _ = self.http("GET", "/clarity/live?nonce=t")
+        status, _, body, _ = self.http("GET", f"/clarity/live?nonce={self.nonce}")
         self.assertEqual(status, 200)
         gen = json.loads(body)["gen"]
         got, deadline = [], time.time() + 3
@@ -270,7 +274,7 @@ class FakeHA(unittest.TestCase):
             m = ws.recv()
             if m.get("type") == "event" and "c" in m["event"]:
                 got.extend((e, d["+"]["c"]) for e, d in m["event"]["c"].items())
-        self.http("GET", "/clarity/still?nonce=t")
+        self.http("GET", f"/clarity/still?nonce={self.nonce}")
         self.assertGreaterEqual(len(got), 4)
         self.assertEqual(len({c for _, c in got}), len(got))          # every change its own context
         # The harness's SLOT pattern: kind, this stream's generation, the change's number in order.
@@ -292,7 +296,7 @@ class FakeHA(unittest.TestCase):
         for n in range(24):
             stalled.send({"id": 100 + n, "type": "get_states"})
         time.sleep(0.5)
-        status, _, body, _ = self.http("GET", "/clarity/live?nonce=stall")
+        status, _, body, _ = self.http("GET", f"/clarity/live?nonce={self.nonce}")
         gen, got = json.loads(body)["gen"], []
         deadline = time.time() + 2.5
         try:
@@ -307,7 +311,7 @@ class FakeHA(unittest.TestCase):
         finally:
             backed_up = [c.pending for c in list(fakeha.Handler.hub.conns) if c.pending > 0]
             stalled.sock.close()
-            self.http("GET", "/clarity/still?nonce=stall")
+            self.http("GET", f"/clarity/still?nonce={self.nonce}")
         self.assertTrue(backed_up, "the stalled frontend's connection never backed up: the test proves nothing")
         sensors = [k for kind, k, _ in got if kind == "S"]
         self.assertGreaterEqual(len(sensors), 8, got)                    # 5 a second: about 12 in 2.5 s
@@ -362,6 +366,88 @@ class FakeHA(unittest.TestCase):
             hub.conns.discard(c)
             hub.done_view()
 
+    def test_a_late_start_or_stop_for_another_view_changes_nothing(self):
+        """Sourcery on #1574: a start (/clarity/live) that came late, after its view's stop or after the next view
+        opened, started a stream for the wrong view; a stop the next view's open beat left the old stream running
+        into it. Starts, stops and opens take turns: a late request for another view is stale, and an open stops and
+        settles any stream still running before its reset."""
+        hub, a, b = fakeha.Handler.hub, os.urandom(4).hex(), os.urandom(4).hex()
+        try:
+            self.assertEqual(self.http("GET", f"/clarity/open?view=typical&nonce={a}&run=1")[0], 204)
+            self.assertIn("gen", json.loads(self.http("GET", f"/clarity/live?nonce={a}")[2]))
+            time.sleep(0.3)
+            # The next view opens before a's stop arrives: a's stream stops there, and the states go back.
+            self.assertEqual(self.http("GET", f"/clarity/open?view=heavy&nonce={b}&run=1")[0], 204)
+            self.assertIsNone(hub._stream)
+            self.assertEqual({e: v["state"] for e, v in hub.states.items()}, {e: v["state"] for e, v in D.states().items()})
+            # a's late stop and a late start of a: stale, and b's command stays.
+            self.assertEqual(json.loads(self.http("GET", f"/clarity/still?nonce={a}")[2]), {"stale": True})
+            self.assertEqual(json.loads(self.http("GET", f"/clarity/live?nonce={a}")[2]), {"stale": True})
+            self.assertIsNone(hub._stream)
+            self.assertEqual(hub.cmd["nonce"], b)
+            # b's own start and stop; then a start of b after its stop is stale too.
+            self.assertIn("gen", json.loads(self.http("GET", f"/clarity/live?nonce={b}")[2]))
+            self.assertIn("gen", json.loads(self.http("GET", f"/clarity/still?nonce={b}")[2]))
+            self.assertEqual(json.loads(self.http("GET", f"/clarity/live?nonce={b}")[2]), {"stale": True})
+            self.assertIsNone(hub._stream)
+        finally:
+            hub.stream(False)
+            hub.done_view()
+            hub.reset()
+
+    def test_a_sign_in_too_long_is_refused_before_it_is_read(self):
+        """Sourcery on #1574: a sign-in message of any length was read whole. One past AUTH_MAX_BYTES closes the
+        connection at once (HA's frontend sends about 60 bytes)."""
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        self.addCleanup(sock.close)
+        key = base64.b64encode(os.urandom(16)).decode()
+        sock.sendall((f"GET /api/websocket HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                      f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            head += sock.recv(1)
+        t0 = time.monotonic()
+        sock.sendall(bytes([0x81, 0x80 | 127]) + struct.pack(">Q", 1 << 30) + b"\0\0\0\0" + b"x" * 1024)
+        sock.settimeout(5)
+        try:
+            while sock.recv(4096):                  # auth_required, then the close
+                pass
+        except OSError:
+            pass
+        self.assertLess(time.monotonic() - t0, 1.5)
+
+    def test_flush_stops_the_stream_before_it_counts(self):
+        """Sourcery on #1574: /clarity/flush took the line count while a stream could still log after it. It stops
+        (and settles) any stream first, so nothing the report reads comes after the count."""
+        d = tempfile.mkdtemp()
+        srv = own_fake(self, os.path.join(d, "fakeha.jsonl"))
+        port = srv.server_address[1]
+
+        def get(path):
+            conn = http.client.HTTPConnection("127.0.0.1", port)
+            conn.request("GET", path)
+            out = conn.getresponse().read()
+            conn.close()
+            return out
+        try:
+            get("/clarity/live?nonce=f1")
+            time.sleep(0.5)
+            out = json.loads(get("/clarity/flush?timeout=5"))
+            time.sleep(0.6)                         # a stream still running would log 3 more changes
+            srv.RequestHandlerClass.hub.log_writer.flush(5)
+            with open(os.path.join(d, "fakeha.jsonl")) as f:
+                later = [e for e in map(json.loads, f) if e["seq"] > out["seq"] and "stream" in e]
+            self.assertTrue(out["ok"])
+            self.assertEqual(later, [])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_a_stop_fits_the_runners_request_timeout(self):
+        """Sourcery on #1574: a stop could wait 5 s to settle, 3 s for its reset and 2 s for the log: the runner's
+        10 s timeout, with no room left. They leave at least 2 s."""
+        self.assertLessEqual(fakeha.SETTLE_S + fakeha.RESET_WAIT_S + fakeha.RESET_FLUSH_S, 8)
+
     def test_a_sign_in_that_trickles_is_timed_out_as_a_whole(self):
         """Greptile on #1574: the sign-in's timeout was per read, so a client sending a byte now and then held its
         place forever. The whole sign-in has one deadline."""
@@ -409,9 +495,9 @@ class FakeHA(unittest.TestCase):
         _, ev = ws.call({"type": "subscribe_entities"})
         first = {e: v["s"] for e, v in ev[0]["event"]["a"].items()}
         ws.call({"type": "call_service", "domain": "light", "service": "toggle", "service_data": {"entity_id": "light.living_room"}})
-        self.http("GET", "/clarity/live?nonce=t")
+        self.http("GET", f"/clarity/live?nonce={self.nonce}")
         time.sleep(0.7)
-        self.http("GET", "/clarity/still?nonce=t")
+        self.http("GET", f"/clarity/still?nonce={self.nonce}")
         hub = fakeha.Handler.hub
         self.assertEqual({e: v["state"] for e, v in hub.states.items()}, first)
 
@@ -447,7 +533,7 @@ class FakeHA(unittest.TestCase):
         self.assertEqual(len(sent), n)
         self.assertEqual({e: v["state"] for e, v in hub.states.items()}, {e: v["state"] for e, v in D.states().items()})
         # A view cut short: its stream still runs when the runner cancels before the next restart.
-        self.http("GET", "/clarity/live?nonce=t")
+        self.http("GET", f"/clarity/live?nonce={self.nonce}")
         time.sleep(0.5)
         self.assertEqual(self.http("GET", "/clarity/cancel")[0], 204)
         live = fakeha.Handler.hub
@@ -734,6 +820,16 @@ def frame_text(data):
     return json.loads(data[at:at + n])
 
 
+def own_fake(test, log_path):
+    """A second fake with a log, for one test. serve() sets the Handler's class-wide hub: the class's own fake gets
+    its hub back after the test, so this one's states and streams never reach it."""
+    saved = {k: getattr(fakeha.Handler, k) for k in ("hub", "front", "index", "harness")}
+    test.addCleanup(lambda: [setattr(fakeha.Handler, k, v) for k, v in saved.items()])
+    srv = fakeha.serve(0, log_path)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
 class ListLog:
     """A log file in memory: its JSON lines as entries."""
 
@@ -774,6 +870,10 @@ class LiveStreamOnTime(unittest.TestCase):
                 time.sleep(0.6)
         log = StalledLog()
         hub = fakeha.Hub(log)
+        c, sock = held_conn(hub)                    # a frontend that reads everything at once
+        sock.gate.set()
+        c.entity_subs.append(1)
+        hub.conns.add(c)
         hub.stream(True)
         time.sleep(1.7)
         hub.stream(False)
@@ -909,11 +1009,12 @@ class LiveStreamOnTime(unittest.TestCase):
         self.assertEqual(msg["id"], 7)
         self.assertEqual(msg["event"]["c"]["sensor.clarity_1"]["+"]["c"], slot.id)
         self.assertEqual(slot.id, D.stream_context("S", 3, 1, slot.late_ms))
-        # With no frontend to send to, a change is stamped at once.
-        alone = D.Slot("S", 3, 2, time.monotonic())
+        self.assertTrue(slot.delivered)
+        # With no frontend to send to, a change is never stamped (nor counted as sent: see the next tests).
+        ended = []
+        alone = D.Slot("S", 3, 2, time.monotonic(), None, ended.append)
         fakeha.Hub().set_state("sensor.clarity_1", "2.0", context=alone)
-        self.assertIsNotNone(alone.id)
-        self.assertLess(alone.late_ms, 50)
+        self.assertEqual((alone.id, alone.delivered, ended), (None, False, [alone]))
         c.close()
 
     def test_a_frontend_far_behind_is_given_up_and_its_changes_dont_count_as_sent(self):
@@ -953,7 +1054,7 @@ class LiveStreamOnTime(unittest.TestCase):
     def test_a_change_every_frontend_refused_is_dropped_not_sent(self):
         """Greptile on #1574: through set_state, a change the only subscribed connection refused (too far behind)
         was stamped as sent, since no connection took it. Offered and refused, it is dropped; with no frontend
-        subscribed at all, it is still sent at once."""
+        subscribed at all, too (Sourcery on #1574)."""
         log = ListLog()
         hub = fakeha.Hub(log)
         stream = D.Stream(None, hub.states, record=hub.record, gen=1)
@@ -973,7 +1074,28 @@ class LiveStreamOnTime(unittest.TestCase):
         self.assertTrue(hub.log_writer.flush(5))
         sent = {e["k"]: e for e in log.entries() if e.get("stream") == "S"}
         self.assertEqual(sent[1].get("dropped"), True)
-        self.assertIn("late_ms", sent[2])           # nobody subscribed: sent at once, as before
+        # Sourcery on #1574: with nobody subscribed, no frontend got it either: dropped, not sent.
+        self.assertEqual(sent[2].get("dropped"), True)
+        self.assertNotIn("late_ms", sent[2])
+
+    def test_changes_discarded_when_a_frontend_closes_are_dropped_not_sent(self):
+        """Sourcery on #1574: frames discarded when a frontend closed were stamped, so their changes counted as
+        sent. A change counts as sent only once a frame carrying it was written whole."""
+        log = ListLog()
+        hub = fakeha.Hub(log)
+        stream = D.Stream(None, hub.states, record=hub.record, gen=1)
+        c, sock = held_conn(hub)
+        c.entity_subs.append(1)
+        hub.conns.add(c)
+        c.send({"type": "ahead"})                   # the writer waits on the gate with it
+        time.sleep(0.1)
+        hub.set_state("sensor.clarity_1", "1.0", context=stream.slot("S", 1, time.monotonic()))
+        c.close()                                   # the frontend goes with the change still queued
+        hub.conns.discard(c)
+        sock.gate.set()
+        self.assertTrue(stream.settle(5))
+        self.assertTrue(hub.log_writer.flush(5))
+        self.assertEqual([(e["k"], e.get("dropped")) for e in log.entries() if e.get("stream") == "S"], [(1, True)])
 
     def test_a_stopped_stream_waits_for_every_frontend_not_the_first(self):
         """Sourcery on #1569: a change's first stamp ended its wait, so a stream stopped while a slower frontend
@@ -1062,8 +1184,7 @@ class LiveStreamOnTime(unittest.TestCase):
 
     def test_flush_says_whether_the_log_caught_up(self):
         d = tempfile.mkdtemp()
-        srv = fakeha.serve(0, os.path.join(d, "fakeha.jsonl"))
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        srv = own_fake(self, os.path.join(d, "fakeha.jsonl"))
         try:
             srv.RequestHandlerClass.hub.record({"x": 1})
             conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1])
