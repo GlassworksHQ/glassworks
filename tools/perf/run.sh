@@ -317,7 +317,6 @@ cleanup() {
       sh_dev am start -n "$PACKAGE/$ACTIVITY" >/dev/null || true
     fi
   fi
-  stop_fake
   # Over the LAN no reverse was made, and none is removed (another tool's on this device stays).
   if [ "$HA_TRANSPORT" != lan ]; then
     "$ADB" reverse --remove "tcp:$PORT" 2>/dev/null || true
@@ -325,16 +324,20 @@ cleanup() {
   fi
   restore_engine
   release_hold
+  # After the panel's restores: the fake may take a while to write a log stalled on disk.
+  stop_fake
   restored || exit 3
   [ -z "$ENGINE_WAS" ] || exit 3     # Vitro's setting wasn't put back (restore_engine said how to)
   exit "$status"
 }
 trap cleanup EXIT
 
-# The fake writes fakeha.jsonl from a queue (fakeha.py Hub.record) and writes what is left when it is
-# stopped: wait for it to end, so the log is whole before report.py reads it.
+# The fake writes fakeha.jsonl from a queue (fakeha.py Hub.record): ask it to write what is left and
+# close the log (/clarity/stop; a kill alone would skip that on Windows), then end it and wait, so the
+# log is whole before report.py reads it.
 stop_fake() {
   [ -n "$SERVER_PID" ] || return 0
+  curl -s -o /dev/null --max-time 150 "$HA_URL/clarity/stop" || true
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
   SERVER_PID=""

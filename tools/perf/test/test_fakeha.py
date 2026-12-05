@@ -748,6 +748,75 @@ class LogWriter(unittest.TestCase):
         self.assertEqual([json.loads(line)["n"] for line in logs[0].lines], list(range(10)))
         self.assertTrue(logs[0].closed)
 
+    def test_a_full_disk_that_fails_stderr_too_never_kills_the_writer(self):
+        """server.log is on the same full disk: the writer's own report fails, and it still goes on."""
+        log = SlowLog(0, fail_on="bad")
+        hub = fakeha.Hub(log)
+
+        class FullDisk:
+            def write(self, _):
+                raise OSError(28, "No space left on device")
+
+            def flush(self):
+                raise OSError(28, "No space left on device")
+        with mock.patch.object(sys, "stderr", FullDisk()):
+            hub.record({"n": 1, "bad": 1})
+            time.sleep(0.2)
+            self.assertTrue(hub._writer.is_alive())
+            hub.record({"n": 2})
+            hub.close_log()
+        self.assertEqual([json.loads(line)["n"] for line in log.lines], [2])
+        self.assertTrue(log.closed)
+
+    def test_clarity_stop_writes_the_log_before_answering(self):
+        """run.sh's stop_fake: on Windows a kill skips the signal handler, so the log is closed over HTTP."""
+        log = SlowLog(0.05)
+        hub = fakeha.Hub(log)
+        handler = fakeha.Handler.__new__(fakeha.Handler)
+        handler.path, handler.headers = "/clarity/stop", {}
+        sent = []
+        handler.send_bytes = lambda code, body, ctype: sent.append((code, len(log.lines), log.closed))
+        for n in range(10):
+            hub.record({"n": n})
+        with mock.patch.object(fakeha.Handler, "hub", hub, create=True):
+            handler.do_GET()
+        self.assertEqual(sent, [(204, 10, True)])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX signals")
+    def test_sigterm_during_the_error_paths_drain_ends_it_with_the_whole_log(self):
+        """serve_forever raised, main()'s finally is draining a slow log, and run.sh's SIGTERM comes 0.5 s
+        in: the handler's close on the same thread must not wait on the first (it hung forever when a lock
+        guarded it), and the process ends with every line written."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fakeha.jsonl")
+            script = (
+                "import os, signal, sys, threading, time\n"
+                "from unittest import mock\n"
+                f"sys.path.insert(0, {os.path.dirname(HERE)!r})\n"
+                "import fakeha\n"
+                f"f = open({path!r}, 'a')\n"
+                "class Slow:\n"
+                "    def write(self, line): time.sleep(0.05); f.write(line)\n"
+                "    def flush(self): f.flush()\n"
+                "    def close(self): f.close()\n"
+                "hub = fakeha.Hub(Slow())\n"
+                "class Srv:\n"
+                "    def serve_forever(self):\n"
+                "        for n in range(40): hub.record({'n': n})\n"
+                "        threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()\n"
+                "        raise RuntimeError('the server broke')\n"
+                "fakeha.Handler.hub = hub\n"
+                "with mock.patch.object(fakeha, 'serve', return_value=Srv()), \\\n"
+                "        mock.patch.object(sys, 'argv', ['fakeha.py', '--port', '0']):\n"
+                "    fakeha.main()\n")
+            t0 = time.monotonic()
+            p = subprocess.run([sys.executable, "-c", script], capture_output=True, timeout=30)
+            self.assertEqual(p.returncode, 128 + signal.SIGTERM, p.stderr.decode()[-500:])
+            self.assertLess(time.monotonic() - t0, 15)          # 40 × 50 ms of drain, far under the cap
+            with open(path) as f:
+                self.assertEqual([json.loads(line)["n"] for line in f], list(range(40)))
+
     @unittest.skipUnless(os.name == "posix", "POSIX signals")
     def test_the_real_process_writes_its_log_before_sigterm_ends_it(self):
         """As run.sh stops it: kill, then wait, then report.py reads the log."""
