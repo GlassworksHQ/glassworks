@@ -321,6 +321,19 @@ jobs:
             grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: a test skipped"; exit 1; }
           done
 
+      # The AirPlay receiver (libs/raop) against pyatv, a sender we didn't write: it streams a WAV and every sample
+      # must come out as sent. Same rule and Python as the step above. PyatvInteropTest skips without
+      # RAOP_ATVREMOTE, so this step fails if it skipped.
+      - name: AirPlay receiver against a real sender (pyatv)
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        run: |
+          python -m venv "$RUNNER_TEMP/pyatv-venv"
+          "$RUNNER_TEMP/pyatv-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r libs/raop/test-requirements.txt
+          report=libs/raop/build/test-results/testDebugUnitTest/TEST-dev.glassworks.raop.PyatvInteropTest.xml
+          RAOP_ATVREMOTE="$RUNNER_TEMP/pyatv-venv/bin/atvremote" ./gradlew --no-daemon \
+            :raop:testDebugUnitTest --tests dev.glassworks.raop.PyatvInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -366,7 +379,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :synced-audio:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :raop:lintDebug :synced-audio:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure

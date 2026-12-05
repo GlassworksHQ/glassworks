@@ -1,0 +1,16 @@
+dev.glassworks:raop
+MIT licence: META-INF/LICENSE.
+
+This library contains one file of ported code under another licence:
+
+dev/glassworks/raop/Alac.kt is a Kotlin port of Apple's ALAC decoder (codec/ALACDecoder.cpp, ag_dec.c,
+dp_dec.c, matrix_dec.c and ALACBitUtilities.c).
+  Copyright (c) 2011 Apple Inc. All rights reserved. Apache License 2.0 (META-INF/LICENSE-APACHE-2.0).
+  https://github.com/macosforge/alac
+
+Ported from commit c38887c5c5e64a4b31108733bd79ca9b2496d987. Changes: rewritten in Kotlin for 16-bit
+output only, with a bit reader that reads past the end as zeros, and C's unsigned and 16-bit wrapping
+arithmetic spelled out. The file stays under Apache-2.0.
+
+The RSA key in RaopCrypto.kt is the AirPort Express key every open AirPlay receiver carries. It is
+data, not code: no shairport-sync code is used.

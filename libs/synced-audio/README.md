@@ -11,7 +11,7 @@
 
 <p align="center">
   <b>Play audio on Android at the exact time it's due.</b><br>
-  Glassworks plays Sendspin through it, in plain Kotlin.
+  Glassworks plays Sendspin and AirPlay through it, in plain Kotlin.
 </p>
 
 <p align="center">
@@ -42,7 +42,8 @@ where the output really is (`AudioTrack.getTimestamp`) and corrects as it goes: 
 dropped now and then for a small error, a jump for a large one.
 
 It came out of the Glassworks [`sendspin`](../sendspin/README.md) player, where it keeps a panel in
-sync with Music Assistant's other speakers. Package `dev.glassworks.syncedaudio`, MIT licensed, minSdk 23.
+sync with Music Assistant's other speakers, and the [`raop`](../raop/README.md) AirPlay receiver
+plays through it too. Package `dev.glassworks.syncedaudio`, MIT licensed, minSdk 23.
 
 ## Use it in your own app
 

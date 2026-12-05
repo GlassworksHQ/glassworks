@@ -6,7 +6,8 @@ project distributes: in the S1 app's APK (with the signed radio bundle that rele
 the files Kiln, the web installer at https://kiln.glassworks.dev, serves. For each part it gives the version, the licence
 (as an SPDX identifier), where it comes from and where its source is. The libraries published to Maven
 Central (`dev.glassworks:*`, [docs/releasing.md](docs/releasing.md#libraries)) contain only this
-project's MIT code; their dependencies come from Maven Central under their own licences.
+project's MIT code and the ported files named under [Code ported into the app](#code-ported-into-the-app); their
+dependencies come from Maven Central under their own licences.
 
 The full licence texts are in [`LICENSES/`](LICENSES), named by SPDX identifier. Those files are the
 standard texts. The copyright holders are named under each component below. The app shows this file
@@ -141,6 +142,16 @@ build if one is missing here.
   what changed. `OnvifServer.kt` also includes upstream `ca0085d12591465db309f571ac12f48d8a9f47dc` (a HEAD answer's
   Content-Length) and `c58342b20009b4d0900cad082c35efb2eae26dff` (WS-BaseNotification push subscriptions), synced
   2026-11-20.
+
+- **Apple's ALAC decoder** (`codec/ALACDecoder.cpp`, `ag_dec.c`, `dp_dec.c`, `matrix_dec.c`,
+  `ALACBitUtilities.c`). Apache-2.0, Copyright (c) 2011 Apple Inc. Ported to Kotlin for 16-bit output in
+  `libs/raop/src/main/java/dev/glassworks/raop/Alac.kt`, which stays under Apache-2.0 and says what changed.
+  From https://github.com/macosforge/alac (commit `c38887c5c5e64a4b31108733bd79ca9b2496d987`).
+- **The AirPort Express RSA key** that AirPlay 1 senders check a receiver with, in
+  `libs/raop/src/main/java/dev/glassworks/raop/RaopCrypto.kt`. It's a key, not code: extracted from Apple's
+  AirPort Express and public since James Laird's ShairPort (2011). This is the copy in shairport-sync's
+  `common.c` (https://github.com/mikebrady/shairport-sync, commit `7ce90d89529dd760488f20592a7cbff626672f6c`).
+  No shairport-sync code is used.
 
 ### Kotlin and AndroidX
 
