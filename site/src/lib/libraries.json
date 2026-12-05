@@ -7,6 +7,7 @@
   { "name": "voice", "description": "Wake words and Home Assistant Assist on Android.", "status": "beta" },
   { "name": "raop", "description": "An AirPlay audio receiver for Android.", "status": "alpha" },
   { "name": "synced-audio", "description": "Play audio on Android at the exact time it's due.", "status": "beta" },
+  { "name": "urlcast", "description": "An FCast-compatible media receiver for Android.", "status": "alpha" },
   { "name": "ha-webrtc", "description": "Home Assistant camera WebRTC for Android." },
   { "name": "improv-serial", "description": "Improv Wi-Fi Serial for the browser, and over adb.", "status": "beta" },
   { "name": "ha-auth", "description": "Home Assistant sign-in and tokens." },
