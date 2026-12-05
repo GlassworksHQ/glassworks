@@ -1,0 +1,65 @@
+{
+ "title": "card:custom:mushroom-person-card: person.home goes from home to away (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "person.home": "not_home"
+ },
+ "transition": {
+  "states": {
+   "person.home": {
+    "state": "not_home",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "robin",
+     "device_trackers": [],
+     "friendly_name": "Robin"
+    }
+   }
+  },
+  "source": [
+   "src/cards/person-card/person-card.ts:134 isAvailable",
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-person-card",
+  "entity": "person.home"
+ },
+ "fixture": {
+  "states": {
+   "person.home": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "robin",
+     "device_trackers": [],
+     "friendly_name": "Robin"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "person.home",
+    "pl": "person"
+   }
+  ],
+  "persons": [
+   {
+    "id": "robin",
+    "name": "Robin",
+    "user_id": null,
+    "device_trackers": []
+   }
+  ]
+ }
+}

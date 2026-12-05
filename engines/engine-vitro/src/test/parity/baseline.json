@@ -56,14 +56,6 @@
   "region": 0.46,
   "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
  },
- "mirror/mushroom-humidifier": {
-  "pixel": 0.111,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
- },
  "mirror/mushroom-media-playing": {
   "pixel": 0.1641,
   "bounds": 0,
@@ -296,14 +288,6 @@
   "region": 0.46,
   "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
  },
- "s1/mushroom-humidifier": {
-  "pixel": 0.111,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
- },
  "s1/mushroom-media-playing": {
   "pixel": 0.1641,
   "bounds": 0,
@@ -359,14 +343,6 @@
   "missingText": 0,
   "region": 0.1,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so the card's h2 and h3 headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in. The device run matches GeckoView line for line; against Chromium the card is 6.5 px taller (2026-12-02, fake HA, #1235)"
- },
- "s1/x-stack-in-card-island-cardmod-light": {
-  "pixel": 0.024,
-  "bounds": 2.0,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "Island page text and icon drawn by Chromium: 2.0–2.4% of pixels and a 0.12 region shade at the icon, macOS and CI's Linux alike since #1030's island theming; the island's card_mod and theme match HA"
  },
  "s1/x-stack-in-card-tile-cardmod-dark": {
   "pixel": 0.0202,
@@ -439,14 +415,6 @@
   "missingText": 2,
   "region": 0.45,
   "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
- },
- "tablet/mushroom-humidifier": {
-  "pixel": 0.1084,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
  },
  "tablet/mushroom-media-playing": {
   "pixel": 0.1591,

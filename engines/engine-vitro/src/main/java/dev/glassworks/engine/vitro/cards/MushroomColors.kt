@@ -44,7 +44,7 @@ internal fun mushroomDangerColor(ctx: VitroCardContext): Int =
     mushroomRgb(ctx, listOf("mush-rgb-danger", "mush-rgb-red"), Color.rgb(244, 67, 54))
 
 /** The first of Mushroom's `--mush-rgb-*` [names] the card scope or the theme sets to three whole numbers, else [default]. */
-private fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
+internal fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
     for (name in names) {
         for (raw in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
             // `var(--x)` chains resolve as the theme's do.

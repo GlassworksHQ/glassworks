@@ -205,14 +205,14 @@ class TransitionUpdatesTest {
         assertEquals(listOf("switch.turn_on"), calls)
     }
 
-    @Test fun aMushroomCardGetsItsOwnIconActionBackWithItsEntity() {
+    @Test fun aMushroomCardGetsItsOwnTapActionBackWithItsEntity() {
         answered("humidifier.nursery")
         fun humidifier() = EntityState("humidifier.nursery", "on", mapOf("friendly_name" to "Nursery", "humidity" to 45))
         store.putLocal(humidifier())
         val card = MushroomHumidifierCardView(ctx, card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.nursery"}"""))
         idle()
-        // The humidifier card's own icon action: a toggle, with no icon_tap_action configured.
-        card.iconView.performClick()
+        // The humidifier card's own default tap (humidifier-card.ts setConfig): a toggle, with no tap_action configured.
+        card.performClick()
         assertEquals(listOf("humidifier.toggle"), calls)
 
         calls.clear()
@@ -225,8 +225,8 @@ class TransitionUpdatesTest {
 
         store.putLocal(humidifier())
         idle()
-        assertTrue("the icon's own toggle is back", card.iconView.isClickable)
-        card.iconView.performClick()
+        assertTrue("the card's own toggle is back", card.isClickable)
+        card.performClick()
         assertEquals(listOf("humidifier.toggle"), calls)
     }
 

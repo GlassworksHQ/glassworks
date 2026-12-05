@@ -252,7 +252,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
 
         isClickable = true
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), defaultTapAction), eid) }
         bindHoldAction(cardHoldAction(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
@@ -289,6 +289,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         secondary.textSize = sub
         secondary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
     }
+
+    /**
+     * The card's `tap_action` when its config sets none: MushroomBaseCard's `setConfig` (`utils/base-card.ts:55-65`)
+     * gives `more-info`; a card whose own `setConfig` gives another (the humidifier's `toggle`) overrides it.
+     */
+    protected open val defaultTapAction: String get() = "more-info"
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
     protected fun start() {

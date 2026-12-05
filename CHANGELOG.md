@@ -9,6 +9,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
+  natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows Mushroom's home, away and zone badge in its colors, the
+  lock card shows the same buttons as Mushroom for each state (lock, unlock, open, and the clock while it locks or
+  unlocks), and the humidifier card shows the current humidity, its action badge, a tap that turns it on or off and
+  the target humidity slider.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their

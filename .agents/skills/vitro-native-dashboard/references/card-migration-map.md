@@ -45,17 +45,17 @@ Cards marked *(not yet compared with HA)* draw natively but haven't been checked
 - `custom:mushroom-climate-card`
 - `custom:mushroom-fan-card`
 - `custom:mushroom-cover-card`
-- `custom:mushroom-person-card` *(not yet compared with HA)*
+- `custom:mushroom-person-card` (the home, away, zone and unknown badge; a `person` or `device_tracker` entity)
 - `custom:bubble-card` *(not yet compared with HA)* with `card_type: button` or `separator` only (`sub_button:` icon/state buttons with their own `entity`, `show_state`, `show_background`, `tap_action`, `hold_action`). A `pop-up` and the other card types stay GeckoView: don't keep one expecting it native
 - `custom:mini-graph-card` *(not yet compared with HA)*
 - `custom:clock-weather-card` *(not yet compared with HA)*
 - `custom:modern-circular-gauge` *(not yet compared with HA)* (`gauge_type` `standard` / `half` / `full`, `min`, `max`, `segments`, `smooth_segments`, `start_from_zero`, `secondary`)
 - `custom:bar-card` *(not yet compared with HA)* (`entity` or `entities`, `min`, `max`, `height`, `color`, `severity: [{from, to, color}]`, `positions: {icon, name, value}`)
 - `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `media_controls`, `volume_controls`)
-- `custom:mushroom-lock-card` *(not yet compared with HA)* (lock / unlock / open)
+- `custom:mushroom-lock-card` (Mushroom's buttons for each state: unlock while locked, lock and open while unlocked, a pending clock)
 - `custom:mushroom-alarm-control-panel-card` (`states:` arm pills, disarm)
 - `custom:mushroom-vacuum-card` (`commands`: `on_off`, `start_pause`, `stop`, `locate`, `clean_spot`, `return_home`)
-- `custom:mushroom-humidifier-card` *(not yet compared with HA)* (`show_target_humidity_control`, icon toggle)
+- `custom:mushroom-humidifier-card` (`show_target_humidity_control`, `collapsible_controls`; a tap toggles it)
 - `custom:mushroom-number-card` (`display_mode: slider | buttons`)
 - `custom:mushroom-select-card` (dropdown of the entity's options)
 - `custom:mini-media-player` *(not yet compared with HA)* (`artwork: default | cover | full-cover | material | none`, `hide:`, `volume_stateless`, live progress)
