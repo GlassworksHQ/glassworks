@@ -136,7 +136,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
 | Music (pane switch) | `sendspin` | Music | Config | No | Pane on/off |
 | Sendspin, AirPlay | `music_sendspin`, `music_airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
-| Music Assistant player status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
+| Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
 | `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected ([Notifications](notifications.md)) |
@@ -194,10 +194,10 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `button` **Allow setup over the network** | `lan_setup` | Opens `/setup` network pairing for 30 minutes ([Manage guide](manage.md#set-up-over-the-network)). |
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
 | `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). Its volume and mute are the panel's master volume: they apply to everything the panel plays, including voice replies, timers, notifications, Music Assistant, and the dashboard's own sound, and they match the **Sound** page in the panel's settings. |
-| `switch` **Music** | `sendspin` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then keep that name. |
+| `switch` **Music** | `sendspin` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). It was named **Music Assistant player (Sendspin)** before AirPlay. Panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
 | `switch` **Sendspin** | `music_sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). |
 | `switch` **AirPlay** | `music_airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
-| `text_sensor` **Music Assistant player status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. |
+| `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, or `Playing` with the artist and title. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
 | `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |

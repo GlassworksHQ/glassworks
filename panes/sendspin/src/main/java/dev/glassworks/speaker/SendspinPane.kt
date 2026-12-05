@@ -76,7 +76,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?) : Pane {
             get = { prefs.airplay }, set = { setAirplay(it) },
         ).apply { authOnly = true },
         TextSensorEntity(
-            "sendspin_status", "Music Assistant player status", "mdi:speaker-wireless", EntityCategory.DIAGNOSTIC,
+            "sendspin_status", "Sendspin status", "mdi:speaker-wireless", EntityCategory.DIAGNOSTIC,
             disabledByDefault = true, get = { player.statusText() },
         ),
         TextSensorEntity(

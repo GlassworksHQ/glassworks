@@ -320,8 +320,8 @@ WebSocket to MA's server (`_sendspin-server._tcp`, else `ws://<HA host>:8927/sen
 sync, PCM 48 kHz stereo into an `AudioTrack` scheduled from `getTimestamp()` with single-frame drift
 correction. MA pairs with it automatically through HA (ESPHome pairing-token hand-off). Its entity in HA
 is `media_player.s1_panel` (from the Music Assistant integration). The ESPHome switch
-**Sendspin** turns it off, and **Music** (named **Music Assistant player (Sendspin)** on panels added before
-AirPlay) turns off the whole pane. While the voice assistant listens or talks, the
+**Sendspin** turns it off, and **Music** (`sendspin`, named **Music Assistant player (Sendspin)** before AirPlay)
+turns off the whole pane. While the voice assistant listens or talks, the
 Sendspin output is muted locally and stays in sync. Verified on the panel against MA 2.10.9 (clock
 ±0.43 ms, ~0.9 corrected frames/s). Details, sources and tests: [docs/sendspin.md](../../../docs/sendspin.md).
 

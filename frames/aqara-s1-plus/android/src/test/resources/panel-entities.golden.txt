@@ -52,7 +52,7 @@ screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|auth
 screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|disabledByDefault
 sendspin|733565411|SwitchEntity|Music|mdi:speaker-wireless||CONFIG|authOnly=true|options=|disabledByDefault
-sendspin_status|-669526114|TextSensorEntity|Music Assistant player status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
+sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|options=|disabledByDefault
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=
