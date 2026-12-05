@@ -37,7 +37,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
  * and spacer chips. Template chips render `content`, `icon` and `icon_color` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
- * chip's own `visibility` and `card_mod` are ignored. The card is Mushroom's bare `ha-card` around a wrapping flex
+ * chip's own `visibility` is ignored; its `card_mod` sets its own `--chip-*` variables ([chipStyle]). The card is Mushroom's bare `ha-card` around a wrapping flex
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
@@ -67,7 +67,24 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         subscriptions += binder()
     }
 
-    private val style = ChipStyle.resolve(ctx, ownVars(ctx, config))
+    /** The chips card's own variables, and the style every chip without `--chip-*` variables of its own takes. */
+    private val cardOwnVars = ownVars(ctx, config)
+    private val style = ChipStyle.resolve(ctx, cardOwnVars)
+
+    /**
+     * [c]'s style. card-mod applies a chip's own `card_mod` to the chip's `ha-card` (its `ha-card` patch finds the
+     * chip's config by walking up from the card, card-mod 4.2.1), and Mushroom's chip reads its `--chip-*` variables
+     * there (chip.ts), so the ones a chip sets override the card's for that chip alone. `--chip-spacing` is the row's
+     * gap, read on the chips card, and `--mush-chip-*` and the text color resolve on the chips card and on the chip's
+     * host, outside its `ha-card`: those stay the card's.
+     */
+    private fun chipStyle(c: JSONObject): ChipStyle {
+        val mod = c.optJSONObject("card_mod") ?: return style
+        val outer = (if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars) + cardOwnVars
+        val own = ThemeResolver.parseCardMod(mod, outer).customProperties
+            .filterKeys { it.startsWith("chip-") && it != "chip-spacing" }
+        return if (own.isEmpty()) style else ChipStyle.resolve(ctx, cardOwnVars + own)
+    }
     private val alignment = config.raw.optString("alignment")
     /** A chip length in device px, rounded. */
     private fun chipPx(v: Float): Int = Math.round(v * ctx.dp)
@@ -283,7 +300,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * border is drawn over it: a stroke inset by half its width over a fill inset the same way left the border's
      * pixels half over the page, a darker ring than HA's.
      */
-    private inner class ChipView(val border: Int, radiusPx: Float) : LinearLayout(ctx.context) {
+    private inner class ChipView(val border: Int, radiusPx: Float, private val st: ChipStyle) : LinearLayout(ctx.context) {
         val icon = MdiIconView(ctx.context)
         val label = TextView(ctx.context)
 
@@ -298,10 +315,10 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             val dp = ctx.dp
             val hasIcon = icon.visibility != GONE
             val hasLabel = label.visibility != GONE
-            val gap = if (hasIcon && hasLabel) style.height * 0.15f * dp else 0f
+            val gap = if (hasIcon && hasLabel) st.height * 0.15f * dp else 0f
             val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
             return maxOf(
-                2 * border + 2 * style.paddingX * dp + (if (hasIcon) style.iconSize * dp else 0f) + gap + text,
+                2 * border + 2 * st.paddingX * dp + (if (hasIcon) st.iconSize * dp else 0f) + gap + text,
                 minimumWidth.toFloat(),
             )
         }
@@ -319,12 +336,12 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 label.setLineSpacing(if (value) label.textSize - (fm.descent - fm.ascent) else 0f, 1f)
             }
 
-        private val outerHeight = chipPx(style.height) + 2 * border
+        private val outerHeight = chipPx(st.height) + 2 * border
         private val stroke: GradientDrawable? = if (border > 0) {
             GradientDrawable().apply {
                 cornerRadius = radiusPx
                 setColor(Color.TRANSPARENT)
-                setStroke(border, style.borderColor)
+                setStroke(border, st.borderColor)
             }
         } else {
             null
@@ -337,13 +354,13 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             background = GradientDrawable().apply {
                 cornerRadius = radiusPx
-                setColor(style.background)
+                setColor(st.background)
             }
             setWillNotDraw(stroke == null)
             // min-width: var(--chip-height), content-box.
             minimumHeight = outerHeight
             minimumWidth = outerHeight
-            setPadding(chipPx(style.paddingX) + border, border, chipPx(style.paddingX) + border, border)
+            setPadding(chipPx(st.paddingX) + border, border, chipPx(st.paddingX) + border, border)
             // The label's advance can pass the rounded padding by a pixel: the chip's own width is the exact one.
             clipToPadding = false
         }
@@ -399,11 +416,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
 
     private fun buildChip(c: JSONObject): LinearLayout {
         val type = c.optString("type", "entity")
-        val st = style
+        val st = chipStyle(c)
         // GeckoView snaps a border width down to whole device pixels, never under one ([ChipView]).
         val border = if (st.borderWidth > 0f) (st.borderWidth * ctx.dp).toInt().coerceAtLeast(1) else 0
         val radiusPx = ctx.dp * st.radius
-        val chip = ChipView(border, radiusPx).apply {
+        val chip = ChipView(border, radiusPx, st).apply {
             isClickable = true
             applyHaRipple(this, radiusPx, ctx.theme.dark)
         }

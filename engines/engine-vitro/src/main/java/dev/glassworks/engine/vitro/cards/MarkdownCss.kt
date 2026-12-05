@@ -44,6 +44,15 @@ class MdStyle {
      * newlines), so its min-content width is its whole line. `pre-wrap`, `pre-line` and `break-spaces` still wrap.
      */
     var noWrap = false
+
+    /** `text-overflow: ellipsis` at the line's end (not inherited); it shows only on a box with `overflow` other than visible. */
+    var textOverflowEllipsis = false
+
+    /** `-webkit-line-clamp` as a count (not inherited), 0 for `none`; it clamps only a vertical `-webkit-box` ([clampLines]). */
+    var lineClamp = 0
+
+    /** `-webkit-box-orient: vertical` (not inherited). */
+    var boxOrientVertical = false
     var hidden = false
 
     /** Top, right, bottom, left; NaN is `auto`. */
@@ -86,6 +95,16 @@ class MdStyle {
     fun lineHeightPx(dp: Float, normalPx: Float): Float = if (lineHeight >= 0f) lineHeight * dp else normalPx
 
     val isBlockLevel: Boolean get() = display != "inline" && display != "inline-block" && display != "inline-flex"
+
+    /**
+     * The lines this block shows before it stops with an ellipsis: `-webkit-line-clamp`, which GeckoView and Chromium
+     * honor only on `display: -webkit-box` with `-webkit-box-orient: vertical` (with or without `overflow: hidden`). Both
+     * ignore the unprefixed `line-clamp`, so Vitro does too. 0 when nothing clamps.
+     */
+    val clampLines: Int get() = if (lineClamp > 0 && display == "-webkit-box" && boxOrientVertical) lineClamp else 0
+
+    /** Whether each overflowing line ends in "…": `text-overflow: ellipsis` on a box that clips (`overflow: hidden`). */
+    val ellipsizesLines: Boolean get() = textOverflowEllipsis && overflowHidden
 }
 
 /** One selector of a selector list, matched right to left against an [MdNode]. */
@@ -720,6 +739,19 @@ object MdCascade {
                 "white-space" -> {
                     s.whiteSpacePre = if (inheritKw) p.whiteSpacePre else lower.startsWith("pre") || lower == "break-spaces"
                     s.noWrap = if (inheritKw) p.noWrap else lower == "nowrap" || lower == "pre"
+                }
+                // The end side's value: `clip ellipsis` cuts the end with an ellipsis. A string marker draws as a clip.
+                "text-overflow" -> s.textOverflowEllipsis = when {
+                    inheritKw || lower == "inherit" -> p.textOverflowEllipsis
+                    else -> !initialKw && lower.split(' ').lastOrNull { it.isNotEmpty() } == "ellipsis"
+                }
+                "-webkit-line-clamp" -> s.lineClamp = when {
+                    lower == "inherit" -> p.lineClamp
+                    else -> if (initialKw) 0 else lower.toIntOrNull()?.takeIf { it > 0 } ?: 0
+                }
+                "-webkit-box-orient" -> s.boxOrientVertical = when {
+                    lower == "inherit" -> p.boxOrientVertical
+                    else -> !initialKw && (lower == "vertical" || lower == "block-axis")
                 }
                 "visibility" -> s.hidden = if (inheritKw) p.hidden else lower == "hidden" || lower == "collapse"
                 "list-style-type" -> s.listStyleNone = lower == "none"

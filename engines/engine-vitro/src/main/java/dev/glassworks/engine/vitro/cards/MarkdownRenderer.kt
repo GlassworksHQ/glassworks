@@ -386,6 +386,16 @@ class CssLineBoxSpan(
      */
     var firstLine: Run? = null
 
+    /**
+     * This span for a copy of the text whose [removed] characters from [from] gave way to one (an ellipsis,
+     * [MdLineText]): the runs after them move back, the runs before keep their place (and stay the same runs).
+     */
+    fun cut(from: Int, removed: Int): CssLineBoxSpan {
+        fun at(i: Int) = if (i <= from) i else maxOf(from + 1, i - removed + 1)
+        val moved = runs.map { r -> if (r.end <= from) r else Run(at(r.start), at(r.end), r.above, r.below, r.topAligned) }
+        return CssLineBoxSpan(moved, strut, cumulative, baselineAbove).also { it.firstLine = firstLine }
+    }
+
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         var above = strut.above
         var below = strut.below
@@ -1418,7 +1428,14 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return view
     }
 
-    private fun textView(s: MdStyle): TextView = GeckoUnderlineText(ctx.context).apply {
+    /**
+     * The TextView for a block's inline content: [MdLineText] for a block that doesn't wrap (`white-space: nowrap`,
+     * `pre`) or clamps its lines, the plain one for everything else.
+     */
+    private fun textView(s: MdStyle): TextView = when {
+        s.noWrap || s.clampLines > 0 -> MdLineText(ctx.context, s.noWrap, s.ellipsizesLines, s.clampLines, s.overflowHidden)
+        else -> GeckoUnderlineText(ctx.context)
+    }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         cssTypeface = typefaceFor(s)
         setTextColor(s.color)
@@ -1938,8 +1955,9 @@ internal class MdLinkSpan(val href: String, private val navigate: (String) -> Un
 
         override fun onTouch(v: View, ev: android.view.MotionEvent): Boolean {
             val tv = v as? TextView ?: return false
-            val text = tv.text as? Spanned ?: return false
             val layout = tv.layout ?: return false
+            // The text as laid out, whose offsets the layout's are: a cut line ([MdLineText]) shows fewer characters.
+            val text = layout.text as? Spanned ?: tv.text as? Spanned ?: return false
             fun spanAt(x: Float, y: Float): MdLinkSpan? {
                 val lx = x - tv.totalPaddingLeft + tv.scrollX
                 val ly = y - tv.totalPaddingTop + tv.scrollY
