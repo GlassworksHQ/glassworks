@@ -434,7 +434,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card.
         val generation = cacheGeneration
-        val deliver = { bmp: Bitmap? ->
+        val deliver: (Bitmap?) -> Unit = { bmp ->
             main.post {
                 try {
                     done(bmp?.takeIf { generation == cacheGeneration })
@@ -443,32 +443,57 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
+        // A picture already on its way (ten cards with the same avatar on a cold view) isn't fetched or decoded again:
+        // this load waits for that one, and each caller still gets its own delivery. A live picture is always fetched.
+        val key = InFlight.Key(generation, cacheKey)
         if (cacheable) {
-            IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled }?.let { hit ->
+            val hit = synchronized(IMAGES_IN_FLIGHT) {
+                IMAGE_CACHE.get(cacheKey)?.takeIf { !it.isRecycled } ?: run {
+                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
+                    null
+                }
+            }
+            if (hit != null) {
                 deliver(hit)
                 return
             }
         }
         IMAGE_POOL.execute {
-            val bmp = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            var bmp: Bitmap? = null
+            try {
+                bmp = fetchBitmap(fullUrl, public, fullColor)
+            } finally {
+                if (cacheable) {
+                    // The cache is filled under the same lock a new request checks it under: none starts a second fetch
+                    // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
+                    val got = bmp
+                    val waiters = synchronized(IMAGES_IN_FLIGHT) {
+                        if (got != null) synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, got) }
+                        IMAGES_IN_FLIGHT.finish(key)
+                    }
+                    waiters.forEach { it(got) }
+                } else {
+                    deliver(bmp)
                 }
-                try {
-                    // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
-                    if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-            if (bmp != null && cacheable) {
-                synchronized(IMAGE_CACHE) { if (generation == cacheGeneration) IMAGE_CACHE.put(cacheKey, bmp) }
             }
-            deliver(bmp)
         }
     }
+
+    /** [fetchImage]'s request and decode, on the pool: the bitmap, or null on any failure. */
+    private fun fetchBitmap(fullUrl: String, public: Boolean, fullColor: Boolean): Bitmap? =
+        runCatching {
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                if (!public) haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            }
+            try {
+                // Bounded before decoding: a huge asset (with or without a Content-Length) fails, not the heap.
+                if (conn.responseCode in 200..299) decodeDownsampled(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_IMAGE_BYTES, expected = conn.contentLength.toLong()) }, fullColor) else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
 
     /**
      * Loads an SVG image (weather-card's icons, from its `icons:` folder or its CDN, as the browser would) and parses it
@@ -478,31 +503,57 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      */
     fun loadSvg(rawUrl: String, done: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit) {
         val fullUrl = absoluteUrl(rawUrl)
-        synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] }?.let { hit -> done(hit); return }
-        pendingImageLoads.incrementAndGet()
         // A clear while it's in flight (another sign-in) keeps its image out of the cache and off the card.
         val generation = cacheGeneration
-        IMAGE_POOL.execute {
-            val svg = runCatching {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5_000
-                    readTimeout = 8_000
-                    haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
-                }
-                try {
-                    if (conn.responseCode in 200..299) {
-                        dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
-                    } else {
-                        null
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-            if (svg != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = svg }
+        val deliver: (dev.glassworks.engine.vitro.cards.MdSvg?) -> Unit = { svg ->
             main.post { try { done(svg?.takeIf { generation == cacheGeneration }) } finally { pendingImageLoads.decrementAndGet() } }
         }
+        // The same icon on its way for another forecast day waits for that request, as [fetchImage]'s pictures do.
+        val key = InFlight.Key(generation, fullUrl)
+        val hit = synchronized(SVG_IN_FLIGHT) {
+            synchronized(SVG_CACHE) { SVG_CACHE[fullUrl] } ?: run {
+                pendingImageLoads.incrementAndGet()
+                if (!SVG_IN_FLIGHT.join(key, deliver)) return
+                null
+            }
+        }
+        if (hit != null) {
+            done(hit)
+            return
+        }
+        IMAGE_POOL.execute {
+            var svg: dev.glassworks.engine.vitro.cards.MdSvg? = null
+            try {
+                svg = fetchSvg(fullUrl)
+            } finally {
+                val got = svg
+                val waiters = synchronized(SVG_IN_FLIGHT) {
+                    if (got != null) synchronized(SVG_CACHE) { if (generation == cacheGeneration) SVG_CACHE[fullUrl] = got }
+                    SVG_IN_FLIGHT.finish(key)
+                }
+                waiters.forEach { it(got) }
+            }
+        }
     }
+
+    /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
+    private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
+        runCatching {
+            val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 8_000
+                haToken(fullUrl)?.let { setRequestProperty("Authorization", "Bearer $it") }
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
+                } else {
+                    null
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
 
     /** An embedded picture: the decoded [bitmap] (maybe sampled down) and the image's own [width] and [height]. */
     class Embedded(val bitmap: Bitmap, val width: Int, val height: Int)
@@ -598,6 +649,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         private const val MAX_IMAGE_DIM = 720
         private const val IMAGE_CACHE_KB = 12 * 1024
         private val LIVE_PARAM = Regex("[?&]t=")
+
+        /** [fetchImage]'s cacheable loads on their way, by cache generation and cache key. */
+        internal val IMAGES_IN_FLIGHT = InFlight<Bitmap>()
+
+        /** [loadSvg]'s loads on their way, by cache generation and address. */
+        internal val SVG_IN_FLIGHT = InFlight<dev.glassworks.engine.vitro.cards.MdSvg>()
 
         private val IMAGE_CACHE = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
             override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)

@@ -114,8 +114,9 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             return
         }
         // HA's `@media (prefers-reduced-motion: reduce)`: no pulse, the wash held at `--ha-alert-pulse-opacity`. Android's
-        // "Remove animations" is the panel's reduced motion.
-        if (!isAttachedToWindow || animationsOff()) {
+        // "Remove animations" is the panel's reduced motion. A card that waits ([paused]: culled, its view hidden, the
+        // screen off) holds it too, and pulses again as it resumes.
+        if (!isAttachedToWindow || paused || animationsOff()) {
             washView.alpha = 0.3f
             return
         }
@@ -219,6 +220,11 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         updatePulse()
         ctx.main.removeCallbacks(tick)
         ctx.main.postDelayed(tick, 60_000L)
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (pulsing && paused == (pulse != null)) updatePulse()
     }
 
     override fun onDetachedFromWindow() {
