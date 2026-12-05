@@ -46,7 +46,7 @@ internal fun VitroView.pinIfFixed(
     sectionVisibility: List<VisibilityCondition> = emptyList(),
     layout: String? = null,
 ): Boolean {
-    val sink = pendingPinned ?: return false
+    val sink = scheduler.pendingPinned ?: return false
     val mod = ThemeResolver.parseCardMod(card.raw.optJSONObject("card_mod"), ctx.theme.vars)
     if (!mod.positionFixed) return false
     // A fixed card still lives in its section: when the section hides, so does the card.
@@ -418,7 +418,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
-    val viewIndex = buildingIndex
+    val viewIndex = scheduler.buildingIndex
     fun make(configIndex: Int, card: CardConfig): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
@@ -426,7 +426,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         startCamerasEarly(v)
         return v
     }
-    val deferred = pendingSteps
+    val deferred = scheduler.pendingSteps
     // The first screen: each card whose column, as HA's card sizes fill it (50 px a unit, and the card's margins),
     // puts its top within it. Those are made and attached now, so the view's first frame shows that screen whole;
     // the rest follow in chunks ([SlicedBuild]), or here too, outside a view build. Every column gets its first
@@ -475,7 +475,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
         val column = if (inSidebar) side else main
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
-        clarity?.cardBuilt(buildingIndex, cardIndex, card, v)
+        clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
         startCamerasEarly(v)
         column.addView(v, cardMarginParams(ctx, widthDp))

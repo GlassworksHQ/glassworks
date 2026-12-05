@@ -1,0 +1,58 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.view.View
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.compat.IslandScripts
+
+/**
+ * A [VitroView]'s keep-alive cache of built views: itself, the built trees by view index, in the order they were last
+ * shown, the one shown last at the end ([shownAgain], [nextToEvict]); and what goes with each cached tree: its pinned
+ * cards' frame ([overlayFrames]), whether it must be built again ([staleViews]), the scripts and report its build
+ * worked out ([builtScripts], [builtReports]), and the hidden state its cards last heard ([cardsHidden]). Switching
+ * back to a cached view shows its tree again instead of building it. [VitroView] owns one, for as long as it lives;
+ * what adds a tree to it or drops one (VitroViewRouting.kt, VitroIslandHost.kt) keeps the side maps with it.
+ *
+ * Threading: main thread only, as the trees it holds.
+ */
+internal class ViewCache : MutableMap<Int, View> by LinkedHashMap() {
+    /**
+     * Cached views that hold a dead island ([islandPagesGone]): built again, not shown from the cache, next time.
+     */
+    val staleViews = HashSet<Int>()
+
+    /** For each cached view, the scripts its islands could load when it was built ([IslandScripts]). */
+    val builtScripts = HashMap<Int, IslandScripts>()
+
+    /**
+     * For each cached view, what [finishBuild] reports about its config and scripts, worked out at its build, not
+     * again each time its tab is shown.
+     */
+    val builtReports = HashMap<Int, BuiltViewReport>()
+
+    /** For each cached view with pinned cards (card-mod `position: fixed`), their frame in [VitroView.overlayLayer]. */
+    val overlayFrames = HashMap<Int, FrameLayout>()
+
+    /** Each cached tree's hidden state as its cards last heard it ([updateCardsHidden]); a new tree's are shown. */
+    val cardsHidden = java.util.WeakHashMap<View, Boolean>()
+
+    /** [tree], view [index]'s cached tree, is shown again: it's now the view shown last ([nextToEvict] keeps it longest). */
+    fun shownAgain(index: Int, tree: View) {
+        remove(index)
+        this[index] = tree
+    }
+
+    /**
+     * The view to drop next to keep at most [MAX_CACHED_VIEWS] built: the one shown longest ago that is not [keep], or
+     * null when the cache is within it (or holds nothing else).
+     */
+    fun nextToEvict(keep: Int): Int? = if (size > MAX_CACHED_VIEWS) keys.firstOrNull { it != keep } else null
+
+    companion object {
+        /** How many built views stay alive at most ([nextToEvict]). */
+        const val MAX_CACHED_VIEWS = 3
+    }
+}

@@ -27,9 +27,11 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.ViewCache
 import dev.glassworks.engine.vitro.ui.buildBadge
-import dev.glassworks.engine.vitro.ui.cardLayerBudgetBytes
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerBudgetBytes
 import dev.glassworks.engine.vitro.ui.wrapVisibility
 import org.json.JSONArray
 import org.json.JSONObject
@@ -329,7 +331,7 @@ class VitroPerfLeversTest {
             {"type": "vertical-stack", "cards": [{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live", "aspect_ratio": "4:3"}]}"""
         for (type in listOf("masonry", "sidebar")) {
             val vv = vitroView(store, """{"views": []}""")
-            vv.cardLayers = VitroView.CardLayers.BIG
+            vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "$type", "cards": [$cards]}]}""")), null)
             vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
             vv.layout(0, 0, 1280, 800)
@@ -341,12 +343,12 @@ class VitroPerfLeversTest {
             assertEquals(1, camera.size)
             assertEquals(1, stacked.size)
             assertEquals("$type: a small card has no layer", View.LAYER_TYPE_NONE, inColumn(tile).layerType)
-            assertFalse("$type: the tile is small", VitroView.isBigCard(tile.width, tile.height, 1280, 800))
+            assertFalse("$type: the tile is small", LayerPool.isBigCard(tile.width, tile.height, 1280, 800))
             assertEquals("$type: a big card has its layer", View.LAYER_TYPE_HARDWARE, inColumn(markdown).layerType)
-            assertTrue("$type: the camera is big", VitroView.isBigCard(camera[0].width, camera[0].height, 1280, 800))
+            assertTrue("$type: the camera is big", LayerPool.isBigCard(camera[0].width, camera[0].height, 1280, 800))
             assertEquals("$type: a live camera has none", View.LAYER_TYPE_NONE, camera[0].layerType)
             val stack = inColumn(stacked[0])
-            assertTrue("$type: the stack is big", VitroView.isBigCard(stack.width, stack.height, 1280, 800))
+            assertTrue("$type: the stack is big", LayerPool.isBigCard(stack.width, stack.height, 1280, 800))
             assertEquals("$type: nor a stack around one", View.LAYER_TYPE_NONE, stack.layerType)
         }
     }
@@ -358,9 +360,9 @@ class VitroPerfLeversTest {
     fun aViewsCardLayersStayWithinItsBudgetFirstLaidOutFirst() {
         val store = EntityStore()
         val big = """{"type": "markdown", "content": "# Big\n\nA\n\nB\n\nC\n\nD\n\nE\n\nF\n\nG\n\nH\n\nI"}"""
-        for (mode in VitroView.CardLayers.values()) for (type in listOf("masonry", "sections")) {
+        for (mode in LayerPool.CardLayers.values()) for (type in listOf("masonry", "sections")) {
             val vv = vitroView(store, """{"views": []}""")
-            vv.cardLayers = mode
+            vv.layerPool.cardLayers = mode
             val cards = List(80) { big }.joinToString()
             val body = if (type == "sections") """"sections": [{"type": "grid", "cards": [$cards]}]""" else """"cards": [$cards]"""
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "$type", $body}]}""")), null)
@@ -371,14 +373,14 @@ class VitroPerfLeversTest {
                 generateSequence(md as View) { it.parent as? View }.first { it.parent?.javaClass?.simpleName in setOf("CardColumn", "HaGridLayout") }
             }
             assertEquals("$mode $type", 80, held.size)
-            assertTrue("$mode $type: every card is big", held.all { VitroView.isBigCard(it.width, it.height, 1280, 800) })
+            assertTrue("$mode $type: every card is big", held.all { LayerPool.isBigCard(it.width, it.height, 1280, 800) })
             val layered = held.filter { it.layerType == View.LAYER_TYPE_HARDWARE }
-            val limit = if (mode == VitroView.CardLayers.BIG) VitroView.BIG_LAYER_BUDGET_BYTES else 1280L * 800 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2
-            val used = layered.sumOf { VitroView.layerBytes(it.width, it.height) }
+            val limit = if (mode == LayerPool.CardLayers.BIG) LayerPool.BIG_LAYER_BUDGET_BYTES else 1280L * 800 * LayerPool.HWUI_CACHE_BYTES_PER_PIXEL / 2
+            val used = layered.sumOf { LayerPool.layerBytes(it.width, it.height) }
             assertTrue("$mode $type: some cards have their layer", layered.size >= 4)
-            assertTrue("$mode $type: not all of them (${held.sumOf { VitroView.layerBytes(it.width, it.height) }} bytes wanted)", layered.size < held.size)
+            assertTrue("$mode $type: not all of them (${held.sumOf { LayerPool.layerBytes(it.width, it.height) }} bytes wanted)", layered.size < held.size)
             assertTrue("$mode $type: $used bytes of layers within $limit", used <= limit)
-            assertTrue("$mode $type: the next card wouldn't have fit", used + VitroView.layerBytes(held[0].width, held[0].height) > limit)
+            assertTrue("$mode $type: the next card wouldn't have fit", used + LayerPool.layerBytes(held[0].width, held[0].height) > limit)
         }
     }
 
@@ -386,24 +388,24 @@ class VitroPerfLeversTest {
     // (#960) the S1's cache filled and Skia purged its path masks. 16 MB on the S1 and the Shelly XL, less on a small screen.
     @Test
     fun theBigCardBudgetIs16MbButNeverOverHalfTheGpuCache() {
-        val big = VitroView.CardLayers.BIG
+        val big = LayerPool.CardLayers.BIG
         for ((w, h) in listOf(1440L to 720L, 1280L to 800L, 1024L to 600L, 800L to 480L)) {
-            val half = w * h * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2
+            val half = w * h * LayerPool.HWUI_CACHE_BYTES_PER_PIXEL / 2
             val budget = cardLayerBudgetBytes(big, w * h)
             assertTrue("$w x $h: $budget within half the cache ($half)", budget <= half)
             assertTrue("$w x $h: no more than 16 MB", budget <= 16L * 1024 * 1024)
-            assertTrue("$w x $h: never more than the every-card tier", budget <= cardLayerBudgetBytes(VitroView.CardLayers.ALL, w * h))
+            assertTrue("$w x $h: never more than the every-card tier", budget <= cardLayerBudgetBytes(LayerPool.CardLayers.ALL, w * h))
         }
         assertEquals("the S1", 16L * 1024 * 1024, cardLayerBudgetBytes(big, 1440L * 720))
         assertEquals("the Shelly XL", 16L * 1024 * 1024, cardLayerBudgetBytes(big, 1280L * 800))
-        assertEquals("800 x 480", 800L * 480 * VitroView.HWUI_CACHE_BYTES_PER_PIXEL / 2, cardLayerBudgetBytes(big, 800L * 480))
+        assertEquals("800 x 480", 800L * 480 * LayerPool.HWUI_CACHE_BYTES_PER_PIXEL / 2, cardLayerBudgetBytes(big, 800L * 480))
     }
 
     @Test
     fun aLayerCountsAtTheSizeSkiaAllocatesIt() {
-        assertEquals(512L * 512 * 4, VitroView.layerBytes(348, 314))
-        assertEquals(16L * 64 * 4, VitroView.layerBytes(3, 64))
-        assertEquals(listOf(16, 256, 256, 512, 1024, 1536, 1536, 2048), listOf(1, 129, 256, 257, 1000, 1025, 1536, 1537).map(VitroView::approxSide))
+        assertEquals(512L * 512 * 4, LayerPool.layerBytes(348, 314))
+        assertEquals(16L * 64 * 4, LayerPool.layerBytes(3, 64))
+        assertEquals(listOf(16, 256, 256, 512, 1024, 1536, 1536, 2048), listOf(1, 129, 256, 257, 1000, 1025, 1536, 1537).map(LayerPool::approxSide))
     }
 
     @Test
@@ -411,7 +413,7 @@ class VitroPerfLeversTest {
         val root = android.widget.FrameLayout(activity)
         val cards = List(3) { View(activity).also(root::addView) }
         // Sides of 16 and 32 px, which Skia allocates as they are.
-        val budget = VitroView.CardLayerBudget(limit = VitroView.layerBytes(32, 32))
+        val budget = LayerPool.CardLayerBudget(limit = LayerPool.layerBytes(32, 32))
         budget.roots += root
         fun claim(i: Int, w: Int, h: Int) = budget.claim(cards[i], w, h).also { if (it) cards[i].setLayerType(View.LAYER_TYPE_HARDWARE, null) }
         assertTrue(claim(0, 32, 16))
@@ -419,12 +421,12 @@ class VitroPerfLeversTest {
         assertFalse("full", claim(2, 16, 16))
         assertTrue("a card's new size replaces its old share", claim(1, 16, 16))
         assertTrue(claim(2, 16, 16))
-        assertEquals(VitroView.layerBytes(32, 32), budget.used)
+        assertEquals(LayerPool.layerBytes(32, 32), budget.used)
 
         root.removeView(cards[0])
         assertTrue("a card that left the view freed its share", claim(2, 32, 16))
         cards[1].setLayerType(View.LAYER_TYPE_NONE, null)   // an island lifted it (liftLayersAbove)
-        assertEquals("a lifted card holds nothing", VitroView.layerBytes(32, 16), budget.run { claim(cards[2], 32, 16); used })
+        assertEquals("a lifted card holds nothing", LayerPool.layerBytes(32, 16), budget.run { claim(cards[2], 32, 16); used })
         budget.release(cards[2])
         assertEquals(0L, budget.used)
     }
@@ -438,9 +440,9 @@ class VitroPerfLeversTest {
         val cards = """{"type": "iframe", "url": "https://example.com/", "aspect_ratio": "60%"},
             {"type": "vertical-stack", "cards": [{"type": "iframe", "url": "https://example.com/", "aspect_ratio": "60%"}]},
             {"type": "markdown", "content": "# Big\n\nA\n\nB\n\nC\n\nD\n\nE\n\nF\n\nG\n\nH\n\nI"}"""
-        for (mode in VitroView.CardLayers.values()) for (type in listOf("masonry", "sidebar", "sections")) {
+        for (mode in LayerPool.CardLayers.values()) for (type in listOf("masonry", "sidebar", "sections")) {
             val vv = vitroView(store, """{"views": []}""")
-            vv.cardLayers = mode
+            vv.layerPool.cardLayers = mode
             val body = if (type == "sections") """"sections": [{"type": "grid", "cards": [$cards]}]""" else """"cards": [$cards]"""
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "$type", $body}]}""")), null)
             vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
@@ -450,7 +452,7 @@ class VitroPerfLeversTest {
             for (island in islands) {
                 // The card as its column or grid holds it (the stack's iframe inside the stack's view).
                 val held = generateSequence(island as View) { it.parent as? View }.takeWhile { it !== vv }.toList()
-                assertTrue("$mode $type: the iframe is big", VitroView.isBigCard(island.width, island.height, 1280, 800))
+                assertTrue("$mode $type: the iframe is big", LayerPool.isBigCard(island.width, island.height, 1280, 800))
                 held.forEach { assertEquals("$mode $type: no layer on ${it.javaClass.simpleName} around an island", View.LAYER_TYPE_NONE, it.layerType) }
             }
             val markdown = generateSequence(all(vv).filterIsInstance<MarkdownCardView>().single() as View) { it.parent as? View }
@@ -466,7 +468,7 @@ class VitroPerfLeversTest {
     fun anIslandAddedLaterLiftsTheLayerOfACardOfFixedSize() {
         val store = EntityStore()
         val vv = vitroView(store, """{"views": []}""")
-        vv.cardLayers = VitroView.CardLayers.ALL
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections",
             "sections": [{"type": "grid", "cards": [{"type": "vertical-stack", "grid_options": {"rows": 4},
@@ -504,7 +506,7 @@ class VitroPerfLeversTest {
         val store = EntityStore()
         put(store, "sensor.attic", "21", "unit_of_measurement" to "°C")
         val vv = vitroView(store, """{"views": []}""")
-        vv.cardLayers = VitroView.CardLayers.ALL
+        vv.layerPool.cardLayers = LayerPool.CardLayers.ALL
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "masonry", "cards": [
             {"type": "history-graph", "title": "Temperatures", "entities": ["sensor.attic"]},
             {"type": "history-graph", "title": "Attic", "entities": ["sensor.attic"]}]}]}""")), null)
@@ -515,9 +517,9 @@ class VitroPerfLeversTest {
         }
         lay(150)
         val (graph, attic) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HistoryGraphCardView>()
-        fun held(card: View) = generateSequence(card) { it.parent as? View }.first { vv.cardLayerBudgetOf(it) != null }
+        fun held(card: View) = generateSequence(card) { it.parent as? View }.first { vv.layerPool.budgetOf(it) != null }
         val layered = held(graph)
-        val budget = vv.cardLayerBudgetOf(layered)!!
+        val budget = vv.layerPool.budgetOf(layered)!!
         fun clips(card: dev.glassworks.engine.vitro.cards.HistoryGraphCardView): List<Boolean> {
             val title = all(card).filterIsInstance<TextView>().first { it.text.toString() in setOf("Temperatures", "Attic") }
             return generateSequence(title.parent as ViewGroup) { it.parent as? ViewGroup }.takeWhile { it !== card.parent }
@@ -529,7 +531,7 @@ class VitroPerfLeversTest {
 
         lay(1280)
         assertFalse("the title fits", graph.contentSpills)
-        assertFalse(VitroView.spillsPastCard(layered))
+        assertFalse(LayerPool.spillsPastCard(layered))
         assertEquals("clipped again as a card that never spilled", clips(attic), clips(graph))
         assertEquals(attic.clipToOutline, graph.clipToOutline)
         assertEquals("on its layer again", View.LAYER_TYPE_HARDWARE, layered.layerType)
@@ -560,7 +562,7 @@ class VitroPerfLeversTest {
         val vv = vitroView(store, """{"views": [${listOf("home", "a", "b", "c").joinToString(",", transform = ::view)}]}""")
         activity.setContentView(vv)
         idle()
-        assertEquals(3, VitroView.MAX_CACHED_VIEWS)
+        assertEquals(3, ViewCache.MAX_CACHED_VIEWS)
         // Home, A, B, back to Home (from the cache), then C: a fourth view, so one goes. A was shown longest ago.
         for (path in listOf("a", "b", "home", "c")) {
             assertTrue(vv.navigateToView(path))

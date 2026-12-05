@@ -31,7 +31,7 @@ import dev.glassworks.platform.Platform
 
 /**
  * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
- * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([VitroView.spillsPastCard]).
+ * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([LayerPool.spillsPastCard]).
  */
 interface SpillsPastEdges
 
@@ -133,7 +133,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * content wider than the card spills past its edges and shows there: a large clock's digits in a narrow column, a
      * long weather condition in a `very-very-narrow` card. A card that ports such a layout sets this as it's built: its
      * surface then clips only for its own fill ([OutlineClip.surfaceNeedsClip]), never its content, and the view gives
-     * it no hardware layer, whose bounds would cut what spills ([VitroView.spillsPastCard]).
+     * it no hardware layer, whose bounds would cut what spills ([LayerPool.spillsPastCard]).
      */
     // Declared before init, as outlineClip is.
     var contentSpills: Boolean = false

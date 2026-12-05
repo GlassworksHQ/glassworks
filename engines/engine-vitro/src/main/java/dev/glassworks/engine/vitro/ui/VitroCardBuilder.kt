@@ -38,17 +38,15 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroView.CardLayerBudget
-import dev.glassworks.engine.vitro.ui.VitroView.CardLayers
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.BIG_LAYER_BUDGET_BYTES
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.cardLayerWanted
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerWanted
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
+import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.DEFAULT_FADE_MS
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.HWUI_CACHE_BYTES_PER_PIXEL
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.isBigCard
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.PERIODIC_CHECK_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.spillsPastCard
-import dev.glassworks.engine.vitro.ui.VitroView.LayerCheck
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 
@@ -56,7 +54,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * A card on its own hardware layer: a live value redraws only the card it changed into its layer, and every frame
  * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
  * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
- * [BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
+ * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
  * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
  * layer again. Sections, masonry and sidebar views alike.
@@ -66,30 +64,30 @@ import dev.glassworks.engine.vitro.VitroFailures
  * hole as its own pixels. The island then stays blank while its page draws and sizes the card. The 160 px an island
  * holds before its page reports a size is already big on the S1, so every masonry island was blank there.
  *
- * And only while the view's layers fit its budget ([CardLayerBudget], [cardLayerBudgetBytes]), first laid out first:
+ * And only while the view's layers fit its budget ([CardLayerBudget], [LayerPool.budgetBytes]), first laid out first:
  * the layers stay in HWUI's GPU cache, and once they fill it, Skia purges the masks and atlases every card draws
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext) {
     if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) || spillsPastCard(cardView)) return
-    val budget = buildingLayers ?: CardLayerBudget(cardLayerBudgetBytes())
+    val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {
             islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) -> LAYER_TYPE_NONE
-            (cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
+            (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h) -> LAYER_TYPE_HARDWARE
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
     }
-    // The card's own listener keeps the check alive ([layerChecks] holds it weakly, see there).
+    // The card's own listener keeps the check alive ([LayerPool.layerChecks] holds it weakly, see there).
     val check = LayerCheck(budget, want)
-    layerChecks[cardView] = java.lang.ref.WeakReference(check)
-    if (cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
+    layerPool.layerChecks[cardView] = java.lang.ref.WeakReference(check)
+    if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
     // Again when the card's size changes: a big card by its new size, and an island a card made later (an
     // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
-    // grid_options.rows) never hears of that island here: the island lifts the layer itself ([liftLayersAbove]).
+    // grid_options.rows) never hears of that island here: the island lifts the layer itself ([LayerPool.liftLayersAbove]).
     cardView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
         if (r - l == or - ol && b - t == ob - ot) return@addOnLayoutChangeListener
         val want = check.want(v, r - l, b - t)
@@ -105,30 +103,13 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
 internal fun VitroView.cardSpillChanged(surface: View) {
     var v: View? = surface
     while (v != null && v !== this) {
-        val check = layerChecks[v]?.get()
+        val check = layerPool.layerChecks[v]?.get()
         if (check != null) {
             val want = check.want(v, v.width, v.height)
             if (v.layerType != want) v.setLayerType(want, null)
             return
         }
         v = v.parent as? View
-    }
-}
-
-/**
- * The bytes a view's card layers may take: half of HWUI's GPU cache with [CardLayers.ALL], so Skia keeps room for what
- * every card draws with, and [BIG_LAYER_BUDGET_BYTES] on a 2 GB panel ([CardLayers.BIG]), but never more than that half:
- * on a small screen (800 x 480 px, an 18 MB cache) 16 MB would fill the cache as in #960.
- */
-internal fun VitroView.cardLayerBudgetBytes(): Long =
-    resources.displayMetrics.let { cardLayerBudgetBytes(cardLayers, it.widthPixels.toLong() * it.heightPixels) }
-
-/** [VitroView.cardLayerBudgetBytes] for a display of [pixels] (tests). */
-internal fun cardLayerBudgetBytes(mode: CardLayers, pixels: Long): Long {
-    val halfCache = pixels * HWUI_CACHE_BYTES_PER_PIXEL / 2
-    return when (mode) {
-        CardLayers.BIG -> minOf(BIG_LAYER_BUDGET_BYTES, halfCache)
-        CardLayers.ALL -> halfCache
     }
 }
 
