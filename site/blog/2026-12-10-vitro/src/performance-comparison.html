@@ -93,7 +93,7 @@
   .row.vit .label { font: 600 13.5px/18px var(--sans); color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
   .row.vit .label svg { width: 17px; height: 13px; }
   .track { position: relative; width: 258px; height: 12px; border-radius: 6px; background: var(--track); flex: none; }
-  .bar { position: absolute; left: 0; top: 0; height: 12px; border-radius: 6px; min-width: 12px; }
+  .bar { position: absolute; left: 0; top: 0; height: 12px; border-radius: 6px; }
   .row.web .bar { background: linear-gradient(90deg, var(--web-a), var(--web-b)); }
   .row.vit .bar { background: linear-gradient(90deg, var(--lit-a), var(--lit-b)); }
   .val { margin-left: 22px; white-space: nowrap; font: 400 14px/18px var(--mono); color: var(--dim); }
@@ -140,7 +140,7 @@
   const PANELS = [
     { title: "Heavy dashboard: ready to use", sub: "view requested → drawn and responding · lower is better",
       badge: "95% less time", web: [42.3, "42.3 s"], vit: [2.3, "2.3 s"],
-      foot: "drawn 1.42 s → 0.28 s · busy after drawing 36.3 s → 0.23 s" },
+      foot: "drawn 1.42 s → 0.28 s · blocked frames after 36.3 s → 0.23 s" },
     { title: "Heavy dashboard: scrolling", sub: "average fps with 4 live cameras · higher is better",
       badge: "+1,574% fps", max: 60, good: { at: 50, dir: "above", label: "good ≥ 50" },
       web: [3.5, "3.5 fps", "p95 550 ms"], vit: [58.6, "58.6 fps", "p95 16.7 ms"],
@@ -148,7 +148,7 @@
     { title: "Heavy dashboard: tap latency", sub: "tap on a control → visual response · lower is better",
       badge: "87% less time", good: { at: 200, dir: "below", label: "good ≤ 200 ms" },
       web: [440, "440 ms"], vit: [56, "56 ms"],
-      foot: "timed to the next frame on each engine" },
+      foot: "web: Event Timing to next paint · Vitro: first frame after handlers" },
     { title: "Heavy dashboard: live state change", sub: "state change in HA → shown on screen (p95)",
       badge: "97% less time", good: { at: 150, dir: "below", label: "good ≤ 150 ms" },
       web: [1945, "1,945 ms"], vit: [49, "49 ms"],
