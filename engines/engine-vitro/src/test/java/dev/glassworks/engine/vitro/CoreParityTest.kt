@@ -552,6 +552,31 @@ class CoreParityTest {
     }
 
     @Test
+    fun playbackAddedWhereTheNotFoundWarningStoodTakesTheCardsWidth() {
+        // The device run's t-feature-media-player-playback-removed-to-added: HA has answered and has no such player, so
+        // the tile shows hui-warning and its feature column stays GONE, never laid out. The player appears in the laid-
+        // out card: HA renders the feature then and measures the card's real width, so all four buttons show.
+        val features = 152511
+        val store = EntityStore()
+        store.markSnapshot(emptySet())
+        val card = tile(store, ArrayList(), "media_player.attic", """{"type": "media-player-playback"}""")
+        layOut(card, 498 * 2)
+        assertTrue("the warning stands in for the tile", card.missingWarning != null)
+        store.putLocal(EntityState("media_player.attic", "playing", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(null, card.missingWarning)
+        assertEquals(listOf("Turn off", "Previous track", "Pause", "Next track"), playbackLabels(card).map { it.first })
+
+        // At 150 px the card is narrow however it got there: previous and next go.
+        val small = EntityStore().also { it.markSnapshot(emptySet()) }
+        val narrow = tile(small, ArrayList(), "media_player.attic", """{"type": "media-player-playback"}""")
+        layOut(narrow, (150 * narrow.resources.displayMetrics.density).toInt())
+        small.putLocal(EntityState("media_player.attic", "playing", mapOf("supported_features" to features)))
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("Turn off", "Pause"), playbackLabels(narrow).map { it.first })
+    }
+
+    @Test
     fun playbackTransitionsEndAsAFreshBuild() {
         // The device run's three playback transitions: updated in place, the feature shows what a card built straight
         // into the new state shows (the buttons, their order and which are enabled).
