@@ -1656,10 +1656,18 @@ class Restart(unittest.TestCase):
         self.assertEqual(c["fallback"]["heavy-hls"]["error"], "the screen went off during this view")
 
     def test_a_screen_off_in_a_graded_view_stays_the_runs_error_when_a_copy_follows(self):
-        """CodeRabbit on #205: the copies after it must not take a graded view's screen-off away."""
-        p, c, _ = self.run_short(90, fallback="typical-hls,heavy-hls", FAKE_SCREEN_OFF="typical")
+        """CodeRabbit on #205: the copies after it must not take a graded view's screen-off away.
+
+        The deadline isn't what this checks, so it is far from the run: all six views must finish. At
+        90 s the run (about 43 s on an idle machine) failed on a busy CI runner, where the runner's real
+        CPU time counts five times on the scaled clock, and heavy-hls was cut off at 88 s (#799's CI, run 47540872414)."""
+        p, c, _ = self.run_short(600, fallback="typical-hls,heavy-hls", FAKE_SCREEN_OFF="typical")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("the screen went off during the graded run", c["error"])
+        self.assertEqual(c["screen_off"][0]["during"], "typical")
+        # The copies did run after the screen-off, and finished: the case this test is about.
+        self.assertTrue(c["fallback"]["typical-hls"]["done"])
+        self.assertTrue(c["fallback"]["heavy-hls"]["done"])
         self.assertNotIn("fallback_error", c)
 
     def test_a_view_that_cant_finish_times_out_and_the_run_is_still_graded(self):
