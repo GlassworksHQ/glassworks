@@ -12,10 +12,12 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
 import dev.glassworks.engine.vitro.cards.MoreInfoAutomationView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -164,6 +166,18 @@ class MoreInfoAutomationTest {
         sheetWithoutState(trace = trace)
         arrive(ID, "on", "custom_ui_more_info" to "my-more-info")
         assertEquals(emptyList<String>(), frontend)
+    }
+
+    @Test
+    fun anUnavailableAutomationsIconIsInTheUnavailableColor() {
+        // state-badge (`color: "state"`): `stateColorCss` gives `--state-unavailable-color` (HA's default: the disabled
+        // text color), where an active one has its state's color and an inactive one the icon color. Device parity run,
+        // more-info-automation-unavailable: HA's robot grey, Vitro's blue.
+        val theme = ThemeResolver.resolve(ThemeCatalog(), true)
+        fun iconOf(s: MoreInfoSheet) =
+            all(all(s.view()).filterIsInstance<MoreInfoStateCard>().single()).filterIsInstance<MdiIconView>().single().tintColor
+        assertEquals(theme.disabledTextColor, iconOf(sheet("unavailable")))
+        assertEquals(theme.stateIconColor, iconOf(sheet("off", "last_triggered" to null)))
     }
 
     private companion object {
