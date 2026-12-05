@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -397,12 +396,6 @@ internal class HaBootstrapMetadata(
     private var registriesNow: JSONObject? = null
 
     /**
-     * Registries whose refetch is waiting out [REGISTRY_DEBOUNCE_MS], with the connection it is for: one still waiting
-     * for a connection that dropped doesn't swallow the next connection's. Written with [registryBursts], under its lock.
-     */
-    private val registryDue = Collections.newSetFromMap(ConcurrentHashMap<Pair<HassRegistries.Kind, Int>, Boolean>())
-
-    /**
      * HA's registries as its frontend hands them to cards ([HassRegistries]: `{entities, devices, areas, floors}`), for
      * web islands. Nothing is fetched or subscribed until the first watcher: then the four lists are read and each is
      * read again on its `*_registry_updated` event (debounced, as HA's frontend does), on every connection, until the
@@ -532,7 +525,10 @@ internal class HaBootstrapMetadata(
         var events = 0
     }
 
-    /** The bursts waiting to be read, by registry and connection; the map is its own lock, a leaf. */
+    /**
+     * The bursts waiting to be read, by registry and the connection they're for: one still waiting for a connection that
+     * dropped doesn't swallow the next connection's. The map is its own lock, a leaf.
+     */
     private val registryBursts = HashMap<Pair<HassRegistries.Kind, Int>, RegistryBurst>()
 
     /**
@@ -544,7 +540,7 @@ internal class HaBootstrapMetadata(
     private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
         val due = kind to gen
         val (burst, event) = synchronized(registryBursts) {
-            val b = registryBursts.getOrPut(due) { RegistryBurst().also { registryDue.add(due) } }
+            val b = registryBursts.getOrPut(due) { RegistryBurst() }
             b to ++b.events
         }
         val scheduled = transport.schedule(REGISTRY_DEBOUNCE_MS) { settleRegistry(due, burst) { it.events == event } } &&
@@ -575,7 +571,6 @@ internal class HaBootstrapMetadata(
     /** Under [registryBursts]. */
     private fun dropBurst(due: Pair<HassRegistries.Kind, Int>) {
         registryBursts.remove(due)
-        registryDue.remove(due)
     }
 
     /**

@@ -1891,7 +1891,7 @@ class HaDashboardClientTest {
         server.pushEvent(sub, JSONObject().put("event_type", "floor_registry_updated").put("data", JSONObject()))
         // The registry feed is HaBootstrapMetadata's, behind the client.
         val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        awaitCondition("the event is in") { metadata.javaClass.getDeclaredField("registryDue").apply { isAccessible = true }.let { (it.get(metadata) as Set<*>).isNotEmpty() } }
+        awaitCondition("the event is in") { metadata.javaClass.getDeclaredField("registryBursts").apply { isAccessible = true }.let { f -> synchronized(f.get(metadata)!!) { (f.get(metadata) as Map<*, *>).isNotEmpty() } } }
         release()
         Thread.sleep(HaDashboardClient.REGISTRY_DEBOUNCE_MS + 300)
         assertEquals(floorsAsked, server.commands("config/floor_registry/list").size)

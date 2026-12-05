@@ -146,6 +146,58 @@ class HiddenTimersTest {
         assertTrue("and running once shown", blink.isStarted && turn.isStarted)
     }
 
+    private val stateBlink = """{"type": "custom:button-card", "entity": "light.desk", "icon": "mdi:fan",
+        "state": [{"value": "on", "styles": {"card": [{"animation": "blink 2s ease infinite"}]}}]}"""
+
+    @Test
+    fun aStateThatTurnsABlinkOnStartsItAtOnce() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+        val vv = vitroView(store, stateBlink)
+        val card = only<CustomButtonCardView>(vv)
+        assertEquals(null, card.cardAnimation)
+        val starts = card.animationStarts
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+        idle()
+        assertTrue("a blink now", card.cardAnimation != null)
+        assertEquals("started with no pause or wake", starts + 1, card.animationStarts)
+    }
+
+    @Test
+    fun aStateThatTurnsABlinkOnWhileTheScreenIsOffStartsItOnWake() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+        val vv = vitroView(store, stateBlink)
+        val card = only<CustomButtonCardView>(vv)
+        sleep(vv)
+        val starts = card.animationStarts
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+        idleFor(Duration.ofSeconds(5))
+        assertEquals("nothing starts while the card waits", starts, card.animationStarts)
+        vv.activityShown = true
+        assertTrue(card.cardAnimation != null)
+        assertEquals("started on wake, before the first frame", starts + 1, card.animationStarts)
+    }
+
+    @Test
+    fun aBlinkStoppedPartWayLeavesNoDimmedCardOnceItsRemoved() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+        val vv = vitroView(store, stateBlink)
+        val card = only<CustomButtonCardView>(vv)
+        val surface = card.getChildAt(0)
+        assertEquals(1f, surface.alpha, 0f)
+        assertTrue(card.cardAnimation != null)
+        sleep(vv)
+        // Where a blink cancelled part way leaves it.
+        surface.alpha = 0.4f
+        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
+        idle()
+        vv.activityShown = true
+        assertEquals("no blink for off", null, card.cardAnimation)
+        assertEquals("the card at rest again", 1f, surface.alpha, 0f)
+    }
+
     /** [actual] is [expected]'s point in a [cycle] ms loop, within a frame. */
     private fun assertInPhase(what: String, expected: Long, actual: Long, cycle: Long) {
         val off = Math.floorMod(actual - expected, cycle)
@@ -266,6 +318,19 @@ class HiddenTimersTest {
         vv.activityShown = true
         assertNotEquals("tomorrow before the first frame", today, texts(card))
         assertTrue(card.midnightPosted)
+    }
+
+    @Test
+    fun aDateCardFollowsAWallClockChangeWhileTheScreenWasOff() {
+        setNow(NOW)
+        val vv = vitroView(EntityStore(), """{"type": "date"}""")
+        val card = only<DateCardView>(vv)
+        val today = texts(card)
+        sleep(vv)
+        // The wall clock jumps a day (a time zone, NTP, a manual change) with no time passing for the timers.
+        setNow(NOW + 24 * 3_600_000L)
+        vv.activityShown = true
+        assertNotEquals("the new date on wake", today, texts(card))
     }
 
     // ---- Views that aren't cards of their own: they wait while they aren't shown, and catch up as the decor shows

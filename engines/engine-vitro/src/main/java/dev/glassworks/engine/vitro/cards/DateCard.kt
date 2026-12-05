@@ -259,6 +259,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         midnight.setPaused(paused)
+        // Resumed: the date as it is now, whatever moved the wall clock meanwhile (a midnight, a time zone, NTP, a
+        // manual change); the text is set only if it differs, and the midnight is set again from now.
+        if (!paused) tick()
     }
 
     override fun onAttachedToWindow() {
