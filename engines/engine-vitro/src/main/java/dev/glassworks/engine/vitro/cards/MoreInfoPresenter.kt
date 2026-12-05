@@ -1,0 +1,126 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.View
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+
+/**
+ * The sheet's body padding around a dialog's content ([MoreInfoSheet]). The History tab has its own (8 px over, 24
+ * under, no sides), whatever the domain.
+ */
+internal enum class MoreInfoPadding {
+    /** A control view of the sheet's own: 24 px sides, 8 px over and 24 under (4 and 12 on a compact panel). */
+    CONTROL,
+
+    /** HA's `.content` around a dialog drawn from HA's own parts (the vacuum's, the alarm's modes): 24 px all round. */
+    CONTENT,
+
+    /** An update's dialog: 24 px over, its own sides, and its sticky footer in the bottom's place. */
+    UPDATE,
+
+    /** HA's default dialog (the state row, the history, the Activity section): 24 px over and under, no sides. */
+    SENSOR,
+}
+
+/**
+ * What the More Info sheet draws for a set of domains, and when it leaves the dialog to HA's frontend instead. Every
+ * presenter is one line in [MoreInfoPresenters]; a domain without one gets HA's default dialog.
+ */
+internal interface MoreInfoPresenter {
+    /** The entity domains this presenter draws. A domain has one presenter at most. */
+    val domains: Set<String>
+
+    val padding: MoreInfoPadding get() = MoreInfoPadding.CONTROL
+
+    /** The header's History button (HA's `_shouldShowHistory`, when HA has a history or a logbook to show). */
+    val hasHistoryTab: Boolean get() = true
+
+    /**
+     * Why HA's frontend shows this entity's dialog instead of the sheet ([MoreInfoRoute.handOff]), or null when the
+     * sheet draws it as HA does. [state] is null before the entity has one; [haVersion] is the release HA runs (null:
+     * unknown, the newest). The default is what every dialog the sheet draws passes ([MoreInfoRoute.entityGap]: a
+     * custom more-info element, a group's member list); an override starts from [MoreInfoRoute.customUi] at least.
+     */
+    fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+        MoreInfoRoute.entityGap(entityId.substringBefore('.'), state)
+
+    /** Adds the dialog's views to [host]'s body, for [entityId] as [initial] has it, and returns what follows it. */
+    fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding
+}
+
+/** A mounted dialog: the sheet hands it each new state, the reconnect, and its close. Main thread. */
+internal fun interface MoreInfoBinding {
+    /** The entity's state now (null: none yet), on every change and on the sheet's 30 s clock tick. */
+    fun bind(state: EntityState?)
+
+    /** The connection to HA came back. */
+    fun onReconnected() {}
+
+    /** The sheet closes, or draws its body again (the History button): stop what runs. */
+    fun release() {}
+}
+
+/** What a [MoreInfoPresenter] gets from the sheet: its context, sizes and body, and what it can do to the sheet. */
+internal interface MoreInfoHost {
+    val ctx: VitroCardContext
+
+    /** A compact landscape wall panel (the S1 Plus is 480 dp tall): smaller controls, tighter gaps. */
+    val compact: Boolean
+
+    /** The big vertical pill's size (dp). */
+    val pillW: Float
+    val pillH: Float
+
+    /** A light's color wheel and a thermostat's dial (dp). */
+    val wheelDp: Float
+    val dialDp: Float
+
+    /** The gap over a control, over its dock, and over a dial (dp). */
+    val controlGap: Float
+    val dockGap: Float
+    val dialGap: Float
+
+    /** The scrolling body the dialog's views go in, a vertical [LinearLayout]. */
+    val body: LinearLayout
+
+    /** The closed sheet, or one closing (its exit may still run). */
+    val isDismissed: Boolean
+
+    /** What Clarity's harness follows of the sheet, or null outside a Clarity run. */
+    val trace: MoreInfoSheet.Trace?
+
+    /** Adds [v] to the body, centered, [topDp] under what's over it, at a size (dp) or its own. */
+    fun addCentered(v: View, topDp: Float = 0f, widthDp: Float? = null, heightDp: Float? = null)
+
+    /** Adds the big vertical pill, [controlGap] under what's over it. */
+    fun addPill(v: View)
+
+    /** A sticky footer under the scrolling body (an update's actions). */
+    fun setFooter(footer: View)
+
+    /** Closes the sheet. */
+    fun dismiss()
+
+    /** HA's own More Info dialog for [entityId] on its view [view] (`info`, `history`), in HA's frontend ([reason]). */
+    fun inFrontend(entityId: String, view: String, reason: String)
+
+    /** HA's tab and mode cross-fade: [v] fades in over 150 ms. */
+    fun fadeIn(v: View)
+
+    /** Binds the dialog again with the store's state now (a light's mode button). */
+    fun rebind()
+
+    /** Turns [id] on or off at once in the store, then calls `[domain].turn_on` or `turn_off`. */
+    fun optimisticToggle(id: String, domain: String, turnOn: Boolean)
+
+    /** "5 minutes ago" for [s]'s last change, at the card context's clock; empty without one. */
+    fun relativeTime(s: EntityState?): String
+
+    /** HA runs its `history` integration. */
+    fun historyLoaded(): Boolean
+}

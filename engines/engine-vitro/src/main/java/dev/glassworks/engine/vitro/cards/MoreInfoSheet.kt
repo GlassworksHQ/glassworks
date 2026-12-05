@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
@@ -247,7 +248,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val domain = entityId.substringBefore('.')
         // `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either).
         val tab = historyLoaded() || HaLogbook.shows(entityId, ctx.store[entityId], ctx.haConfig())
-        historyButton.visibility = if (domain in HISTORY_TOGGLE_DOMAINS && tab) VISIBLE else GONE
+        historyButton.visibility = if (MoreInfoPresenters.forDomain(domain).hasHistoryTab && tab) VISIBLE else GONE
         buildBody()
         unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) updater?.invoke(s) } }
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
@@ -503,48 +504,173 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val s = ctx.store[id]
         setTitle(id, s)
         historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
-        val domain = id.substringBefore('.')
-        // The sensor's content (`.content`, 24 px all round) and the history tab's (8 px over, 24 under) have their
-        // own sides; every other domain keeps its control layout's.
-        val custom = showingHistory || domain !in CONTROL_DOMAINS
+        val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
-        // HA's `.content` (24 px all round) around the controls drawn as HA's newer dialogs are; an update's sides are
-        // its own (its state row and summary), and its sticky footer takes the bottom's place.
-        if (!showingHistory && domain == "update") body.setPadding(0, ctx.px(24f), 0, 0)
-        else if (!showingHistory && domain in CONTENT_DOMAINS) body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-        else if (custom) body.setPadding(0, ctx.px(if (showingHistory) 8f else 24f), 0, ctx.px(24f))
-        else body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
-        val update: (EntityState?) -> Unit = if (showingHistory) {
-            buildSensor(id, stateRow = false)
-        } else when (domain) {
-            "light" -> buildLight(id, s)
-            "switch", "input_boolean", "automation", "siren", "humidifier" -> buildToggle(id, domain)
-            "fan" -> buildFan(id, s)
-            "camera" -> buildCamera(id)
-            "climate" -> buildClimate(id)
-            "cover" -> buildCover(id, s)
-            "lock" -> buildLock(id)
-            "media_player" -> buildMedia(id)
-            "alarm_control_panel" -> buildAlarm(id, s)
-            "script", "scene" -> buildAction(id, domain)
-            "vacuum" -> MoreInfoVacuumView(ctx, id).also { body.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }::update
-            "update" -> MoreInfoUpdateView(ctx, id) { url ->
-                // The release announcement: HA opens it in a new tab; the page goes there, as a `url` action does.
-                dismiss()
-                ctx.navigate(url)
-            }.also {
-                body.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                footerSlot.addView(it.footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                footerSlot.visibility = VISIBLE
-            }::update
-            else -> buildSensor(id, stateRow = true)
+        // The History tab (8 px over, 24 under) and HA's default dialog (`.content`'s 24 px over and under) have their
+        // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
+        // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
+        // other domain keeps its control layout's.
+        if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
+        else when (presenter.padding) {
+            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
+            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
+            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+        }
+        val bound: MoreInfoBinding = if (showingHistory) {
+            MoreInfoBinding(buildSensor(id, stateRow = false))
+        } else {
+            presenter.mount(host, id, s)
+        }
+        binding = bound
+        releasers += {
+            bound.release()
+            if (binding === bound) binding = null
         }
         updater = { st ->
             setTitle(id, st)
-            update(st)
+            bound.bind(st)
         }
         updater?.invoke(s)
+    }
+
+    /** The dialog showing ([buildBody]), for [reconnected]. */
+    private var binding: MoreInfoBinding? = null
+
+    /** What the sheet gives a [MoreInfoPresenter]. */
+    private inner class SheetHost : MoreInfoHost {
+        val sheet: MoreInfoSheet get() = this@MoreInfoSheet
+        override val ctx: VitroCardContext get() = this@MoreInfoSheet.ctx
+        override val compact: Boolean get() = this@MoreInfoSheet.compact
+        override val pillW: Float get() = this@MoreInfoSheet.pillW
+        override val pillH: Float get() = this@MoreInfoSheet.pillH
+        override val wheelDp: Float get() = this@MoreInfoSheet.wheelDp
+        override val dialDp: Float get() = this@MoreInfoSheet.dialDp
+        override val controlGap: Float get() = this@MoreInfoSheet.controlGap
+        override val dockGap: Float get() = this@MoreInfoSheet.dockGap
+        override val dialGap: Float get() = this@MoreInfoSheet.dialGap
+        override val body: LinearLayout get() = this@MoreInfoSheet.body
+        override val isDismissed: Boolean get() = dismissed
+        override val trace: Trace? get() = this@MoreInfoSheet.trace
+
+        override fun addCentered(v: View, topDp: Float, widthDp: Float?, heightDp: Float?) =
+            this@MoreInfoSheet.addCentered(v, topDp, widthDp, heightDp)
+
+        override fun addPill(v: View) = this@MoreInfoSheet.addPill(v)
+
+        override fun setFooter(footer: View) {
+            footerSlot.addView(footer, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            footerSlot.visibility = VISIBLE
+        }
+
+        override fun dismiss() = this@MoreInfoSheet.dismiss()
+
+        override fun inFrontend(entityId: String, view: String, reason: String) {
+            this@MoreInfoSheet.inFrontend?.invoke(entityId, view, reason)
+        }
+
+        override fun fadeIn(v: View) = this@MoreInfoSheet.fadeIn(v)
+
+        override fun rebind() {
+            val id = entityId ?: return
+            updater?.invoke(this@MoreInfoSheet.ctx.store[id])
+        }
+
+        override fun optimisticToggle(id: String, domain: String, turnOn: Boolean) =
+            this@MoreInfoSheet.optimisticToggle(id, domain, turnOn)
+
+        override fun relativeTime(s: EntityState?): String = this@MoreInfoSheet.relativeTime(s)
+
+        override fun historyLoaded(): Boolean = this@MoreInfoSheet.historyLoaded()
+    }
+
+    private val host = SheetHost()
+
+    /**
+     * The domain views this sheet still builds itself, each as a [MoreInfoPresenter] over its build method, registered
+     * in [MoreInfoPresenters]. Temporary: each moves to a file of its own, as [MoreInfoVacuumPresenter] is.
+     */
+    internal object Presenters {
+        /** A presenter over one of the sheet's build methods; it mounts only on the sheet's own host. */
+        private open class Adapter(
+            final override val domains: Set<String>,
+            final override val padding: MoreInfoPadding = MoreInfoPadding.CONTROL,
+            final override val hasHistoryTab: Boolean = true,
+            private val build: MoreInfoSheet.(id: String, domain: String, initial: EntityState?) -> (EntityState?) -> Unit,
+        ) : MoreInfoPresenter {
+            final override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
+                val sheet = (host as? SheetHost)?.sheet ?: error("${domains.first()}'s view is still MoreInfoSheet's own")
+                return MoreInfoBinding(sheet.build(entityId, entityId.substringBefore('.'), initial))
+            }
+        }
+
+        val LIGHT: MoreInfoPresenter = Adapter(setOf("light")) { id, _, s -> buildLight(id, s) }
+
+        val TOGGLE: MoreInfoPresenter = Adapter(setOf("switch", "input_boolean")) { id, domain, _ -> buildToggle(id, domain) }
+
+        /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
+        val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
+            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+                MoreInfoRoute.entityGap("siren", state)
+                    ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
+        }
+
+        /**
+         * more-info-automation (last triggered, Run actions) and more-info-humidifier (the target humidity dial) are
+         * HA's, which the route always hands off; the toggle is what the sheet draws where nothing routes (no HA page
+         * to hand off to, or Clarity's run), without a History button.
+         */
+        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("automation", "humidifier"), hasHistoryTab = false,
+            build = { id, domain, _ -> buildToggle(id, domain) }) {
+            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+                MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
+        }
+
+        val FAN: MoreInfoPresenter = Adapter(setOf("fan")) { id, _, s -> buildFan(id, s) }
+
+        /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
+        val CAMERA: MoreInfoPresenter = Adapter(setOf("camera"), hasHistoryTab = false) { id, _, _ -> buildCamera(id) }
+
+        val CLIMATE: MoreInfoPresenter = Adapter(setOf("climate")) { id, _, _ -> buildClimate(id) }
+
+        /**
+         * HA 2026.12 redrew the cover dialog (ha-state-control-cover: the cover's own shape, drag to move it, a position
+         * and tilt mode); the sheet draws the one before it.
+         */
+        val COVER: MoreInfoPresenter = object : Adapter(setOf("cover"), build = { id, _, s -> buildCover(id, s) }) {
+            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+                if (HaRelease.has(HaChange.COVER_MORE_INFO, haVersion)) "cover's dialog (HA 2026.12's design)"
+                else MoreInfoRoute.entityGap("cover", state)
+        }
+
+        val LOCK: MoreInfoPresenter = Adapter(setOf("lock")) { id, _, _ -> buildLock(id) }
+
+        val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
+
+        /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
+        val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
+
+        val ACTION: MoreInfoPresenter = Adapter(setOf("script", "scene")) { id, domain, _ -> buildAction(id, domain) }
+
+        /**
+         * HA's default dialog with the domain's state row: a select's menu, a button's Press ([MoreInfoStateCard]). Its
+         * own presenter, as these are dialogs the sheet draws (a group's member list goes to HA's).
+         */
+        val STATE_ROW: MoreInfoPresenter = Adapter(setOf("select", "input_select", "button", "input_button"),
+            MoreInfoPadding.SENSOR, hasHistoryTab = false) { id, _, _ -> buildSensor(id, stateRow = true) }
+
+        /** HA's default dialog for a domain without a presenter ([MoreInfoPresenters.fallback]); not registered. */
+        val DEFAULT: MoreInfoPresenter = object : Adapter(emptySet(), MoreInfoPadding.SENSOR, hasHistoryTab = false,
+            build = { id, _, _ -> buildSensor(id, stateRow = true) }) {
+            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+                MoreInfoRoute.handOff(entityId, state, haVersion)
+        }
+
+        /** HA's `SirenEntityFeature` bits behind its advanced controls. */
+        private const val SIREN_TONES = 4
+        private const val SIREN_VOLUME = 8
+        private const val SIREN_DURATION = 16
     }
 
     /**
@@ -1251,7 +1377,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * in the entity registry asks for it in HA's code dialog ([HaCodeDialog]); cancelled, the select goes back.
      */
     private fun buildAlarm(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        // Inside HA's `.content` (24 px all round, [CONTENT_DOMAINS]): `ha-more-info-state-header` heads it.
+        // Inside HA's `.content` (24 px all round, [MoreInfoPadding.CONTENT]): `ha-more-info-state-header` heads it.
         val header = MoreInfoStateHeader(ctx)
         body.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -1763,6 +1889,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** The connection to HA came back: a state history's subscription starts again (MoreInfoHistoryView). */
     fun reconnected() {
         historyView?.reconnected()
+        binding?.onReconnected()
     }
 
     /**
@@ -1973,17 +2100,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** ha-dialog-header's height. */
         const val HEADER_HEIGHT = 68f
 
-        /** The domains with a control view of their own (buildBody); the rest show HA's state row and history. */
-        val CONTROL_DOMAINS = setOf(
-            "light", "switch", "input_boolean", "automation", "siren", "humidifier", "fan", "camera", "climate", "cover",
-            "lock", "media_player", "alarm_control_panel", "script", "scene",
-        )
-
         /** The domains whose state row is a slider or a box (`state-card-number`, `state-card-input_number`). */
         val NUMBER_DOMAINS = setOf("number", "input_number")
-
-        /** The domains drawn from HA's own parts ([MoreInfoVacuumView], the alarm's modes), inside its 24 px `.content`. */
-        val CONTENT_DOMAINS = setOf("vacuum", "alarm_control_panel")
 
         /** Below this viewport height (dp) the sheet uses its compact landscape sizes. */
         const val COMPACT_HEIGHT_DP = 580
@@ -1999,15 +2117,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val SHEET_FALLBACK_DP = 220f
         const val EXIT_MIN_DP = 180f
         const val TIME_REFRESH_MS = 30_000L
-
-        /**
-         * Domains whose More-Info has a control view and a History tab: HA's `_shouldShowHistory`, the sheet's domains in
-         * `DOMAINS_WITH_MORE_INFO` (a camera has no history).
-         */
-        val HISTORY_TOGGLE_DOMAINS = setOf(
-            "light", "switch", "fan", "input_boolean", "climate", "cover", "lock", "siren", "alarm_control_panel",
-            "media_player", "script", "scene", "vacuum", "update",
-        )
 
         const val DOCK_LIGHT = 0xFFF2F2F2.toInt()
         const val DOCK_DARK = 0xFF2A2A2A.toInt()
