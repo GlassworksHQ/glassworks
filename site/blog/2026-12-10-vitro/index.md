@@ -22,11 +22,10 @@ the next paint on the web, the end of the first frame drawn after the handlers o
 "shown" counts decoded frames on the web and drawn pictures on Vitro. Owed before publishing: commit
 both reports to the repo so every number has a source (the published frames/aqara-s1-plus/clarity
 is the 2026-11-17 web run), one re-grade of both engines from the same Clarity commit and build
-line, island memory on the S1 and the Mirror (Clarity's dashboards have no custom cards), and
-regenerate performance-comparison.webp from the table below.
-architecture.webp still says "view-scoped subscribe_entities": regenerate it to say one
-dashboard-wide subscription (view by view above 2,000 entities), as the text below now does.
-performance-comparison.webp still shows the old s1cam3 ratios (~100× open, ~10× scroll).
+line, island memory on the S1 and the Mirror (Clarity's dashboards have no custom cards).
+performance-comparison.webp and architecture.webp are rendered from the HTML in src/ with
+`node src/render.mjs` (how to run it is in its header). Change the numbers or the text there and
+render again, never edit the images by hand.
 Text in [brackets] waits on release day. Once `exp/vitro` merges to `main`, update the GitHub links
 to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../docs/vitro.md`,
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
@@ -128,7 +127,7 @@ Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls ri
 C:\Users\Eduardo\scratch\vitro-video\compose\vitro-vs-web-cut-1280.mp4 (76 s, 5.1 MB, on METIS).]
 -->
 
-![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) across heavy view open, scrolling, tap latency, live updates, camera stalls, and camera frames shown](./performance-comparison.webp)
+![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) on the heavy dashboard: ready to use, scrolling, tap latency, live state change, first camera frame, and idle memory](./performance-comparison.webp)
 
 Both engines ran the same version of Clarity on the same four dashboards and the same panel, with every camera playing over WebRTC.
 

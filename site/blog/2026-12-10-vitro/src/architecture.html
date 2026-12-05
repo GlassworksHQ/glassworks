@@ -1,0 +1,212 @@
+<!doctype html>
+<!--
+  Source of ../architecture.webp (1200×680). Render with `node render.mjs` in this folder.
+  Self-contained: inline CSS and SVG, no network. Fonts: Inter and JetBrains Mono when installed
+  (the site's fonts), else the system stacks below.
+  The counts match the tier table in ../index.md: 41 built-in cards, 30 HACS cards (17 Mushroom),
+  7,447 MDI icons, more than 2,000 parity cases.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Vitro draws your dashboard</title>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --text: #f4f5f7;
+    --body: #c9ccd3;
+    --muted: #868b97;
+    --faint: #4d5260;
+    --box: #131418;
+    --box-line: #2c2e36;
+    --card: #1b1b1e;
+    --card-line: #2d2d32;
+    --cyan: #38bdf8;
+    --violet: #a78bfa;
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 680px; overflow: hidden; }
+  body {
+    position: relative;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 700px 420px at 0 0, rgba(120, 140, 170, 0.05), transparent 70%),
+      radial-gradient(ellipse 600px 400px at 1200px 680px, rgba(167, 139, 250, 0.025), transparent 70%),
+      radial-gradient(circle at 6px 6px, rgba(255, 255, 255, 0.035) 0.9px, transparent 1.3px);
+    background-size: auto, auto, 12px 12px;
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .abs { position: absolute; }
+  code { font: 500 11.5px/1 var(--mono); background: #25262c; color: #e7e8ec; border-radius: 4px; padding: 2px 5px; }
+
+  /* header */
+  .logo { left: 40px; top: 38px; width: 38px; height: 28px; }
+  h1 { left: 90px; top: 30px; font: 700 22px/28px var(--sans); letter-spacing: -0.3px; }
+  .tag { left: 90px; top: 62px; font: 400 10.5px/14px var(--mono); letter-spacing: 0.9px; color: var(--muted); }
+  .col { top: 96px; font: 400 11px/14px var(--mono); letter-spacing: 0.8px; color: var(--faint); }
+
+  /* curves sit under every box */
+  svg.wires { left: 0; top: 0; width: 1200px; height: 680px; }
+
+  /* dashboard column */
+  .dash { left: 40px; top: 118px; width: 270px; height: 432px; border: 1px solid #2a2a30; border-radius: 14px; background: #141416; }
+  .tabs { position: absolute; left: 14px; right: 14px; top: 12px; height: 23px; border-bottom: 1px solid #26262b; font: 500 11.5px/14px var(--sans); color: #8c8c94; display: flex; gap: 12px; }
+  .tabs b { color: var(--text); font-weight: 600; }
+  .card { position: absolute; left: 11px; width: 247px; border: 1px solid var(--card-line); border-radius: 10px; background: var(--card); }
+  .card .t { position: absolute; left: 11px; top: 9px; font: 400 10.5px/14px var(--mono); color: #8d8d95; }
+  .card .ent { position: absolute; left: 11px; top: 27px; display: flex; align-items: center; gap: 10px; }
+  .card .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; }
+  .card .ico svg { width: 14px; height: 14px; }
+  .card .nm { font: 600 12.5px/15px var(--sans); color: var(--text); }
+  .card .st { font: 400 11px/13px var(--sans); color: #8d8d95; }
+  .card.dashed { border: 1px dashed #4a4a52; background: #17171a; }
+  .cam { position: absolute; left: 11px; right: 11px; top: 26px; height: 51px; border-radius: 6px; overflow: hidden;
+         background: linear-gradient(180deg, #3b4a5d 0%, #3a4350 38%, #3a3a3c 55%, #1d1e21 100%); }
+  .cam .door { position: absolute; left: 100px; top: 6px; width: 31px; height: 33px; background: #5b4434; border: 1px solid #6a503d; opacity: 0.9; }
+  .cam span { position: absolute; left: 7px; bottom: 6px; font: 600 10.5px/12px var(--sans); color: #fff; }
+  .dot { position: absolute; width: 6px; height: 6px; border-radius: 50%; }
+
+  /* data plane */
+  .ws { left: 378px; top: 118px; width: 228px; height: 30px; border: 1.5px solid #8eb8ea; border-radius: 6px; background: #0e1118;
+        font: 400 11.5px/27px var(--mono); color: #e4e9f2; text-align: center; }
+  .vitro { left: 378px; top: 186px; width: 228px; height: 237px; border: 1px solid #30323a; border-radius: 14px; background: #131418; padding: 14px 15px 0; }
+  .vitro h3 { font: 700 14px/18px var(--sans); }
+  .vitro .rd { font: 400 10.5px/14px var(--mono); color: #8d9099; padding-bottom: 5px; border-bottom: 1px solid #2a2c33; }
+  .item { padding: 6px 0 7px; border-bottom: 1px solid #2a2c33; }
+  .item:last-child { border-bottom: 0; }
+  .item b { display: block; font: 500 11.5px/15px var(--mono); color: #e7e8ec; }
+  .item span { display: block; margin-top: 2px; font: 400 10.5px/13px var(--sans); color: #8d9099; }
+
+  /* tiers */
+  .tier { left: 680px; width: 480px; border-radius: 12px; background: #111317; padding: 14px 17px 0; }
+  .tier.t1 { top: 118px; height: 88px; border: 1.5px solid #3aa8de; box-shadow: 0 0 22px rgba(56, 189, 248, 0.22), inset 0 0 18px rgba(56, 189, 248, 0.05); }
+  .tier.t2 { top: 238px; height: 107px; border: 1.5px solid #8c78d8; box-shadow: 0 0 22px rgba(167, 139, 250, 0.2), inset 0 0 18px rgba(167, 139, 250, 0.05); }
+  .tier.t3 { top: 380px; height: 87px; border: 1px dashed #4d4f57; background: #111215; }
+  .tier .hd { display: flex; align-items: baseline; gap: 10px; height: 22px; }
+  .tier .n { font: 400 11px/14px var(--mono); letter-spacing: 2px; color: #8d9099; }
+  .tier h4 { font: 700 15.5px/20px var(--sans); }
+  .tier .when { font: 400 13px/18px var(--sans); color: #8d9099; margin-left: -6px; }
+  .tier p { margin-top: 6px; font: 400 12.5px/19px var(--sans); color: var(--body); }
+  .tier p b { color: var(--text); font-weight: 700; }
+  .pill { position: absolute; right: 16px; top: 13px; padding: 2px 9px; border-radius: 999px; font: 500 11px/14px var(--mono); color: #d8dbe2; }
+  .t1 .pill { border: 1px solid #3aa8de; }
+  .t2 .pill { border: 1px solid #8c78d8; }
+  .t3 .pill { border: 1px dashed #6b6e77; }
+
+  /* stats */
+  .stat { top: 572px; height: 76px; border: 1px solid #262830; border-radius: 12px; background: #111217; display: flex; align-items: center; padding: 0 18px; gap: 18px; }
+  .stat .big { font: 700 29px/34px var(--sans); letter-spacing: -0.5px; background: linear-gradient(90deg, #38bdf8, #a78bfa); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stat b { display: block; font: 600 13.5px/18px var(--sans); color: var(--text); }
+  .stat span { display: block; font: 400 12px/17px var(--sans); color: #8d9099; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="vitro" viewBox="6 20 108 80"><defs><linearGradient id="vLit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs><defs><linearGradient id="vEdge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0e7490"/><stop offset=".5" stop-color="#4c3d99"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs><path d="M7.92 53.50L8.15 52.12L8.85 50.79L9.98 49.57L11.50 48.50L51.34 25.50L53.20 24.62L55.31 23.97L57.61 23.56L60.00 23.43L62.39 23.56L64.69 23.97L66.80 24.62L68.66 25.50L108.50 48.50L110.02 49.57L111.15 50.79L111.85 52.12L112.08 53.50L112.08 66.50L111.85 67.88L111.15 69.21L110.02 70.43L108.50 71.50L68.66 94.50L66.80 95.38L64.69 96.03L62.39 96.44L60.00 96.57L57.61 96.44L55.31 96.03L53.20 95.38L51.34 94.50L11.50 71.50L9.98 70.43L8.85 69.21L8.15 67.88L7.92 66.50Z" fill="url(#vEdge)"/><path d="M108.50 48.50L110.02 49.57L111.15 50.79L111.85 52.12L112.08 53.50L111.85 54.88L111.15 56.21L110.02 57.43L108.50 58.50L68.66 81.50L66.80 82.38L64.69 83.03L62.39 83.44L60.00 83.57L57.61 83.44L55.31 83.03L53.20 82.38L51.34 81.50L11.50 58.50L9.98 57.43L8.85 56.21L8.15 54.88L7.92 53.50L8.15 52.12L8.85 50.79L9.98 49.57L11.50 48.50L51.34 25.50L53.20 24.62L55.31 23.97L57.61 23.56L60.00 23.43L62.39 23.56L64.69 23.97L66.80 24.62L68.66 25.50Z" fill="url(#vLit)"/><path d="M75.16 38.25L75.84 38.76L76.26 39.36L76.41 40.00L76.26 40.64L75.84 41.24L75.16 41.75L39.65 62.25L38.76 62.64L37.73 62.89L36.62 62.97L35.51 62.89L34.47 62.64L33.59 62.25L21.46 55.25L20.78 54.74L20.35 54.14L20.21 53.50L20.35 52.86L20.78 52.26L21.46 51.75L56.97 31.25L57.86 30.86L58.89 30.61L60.00 30.53L61.11 30.61L62.14 30.86L63.03 31.25Z" fill="#fff" fill-opacity="0.42"/><path d="M98.54 51.75L99.22 52.26L99.65 52.86L99.79 53.50L99.65 54.14L99.22 54.74L98.54 55.25L86.41 62.25L85.53 62.64L84.49 62.89L83.38 62.97L82.27 62.89L81.24 62.64L80.35 62.25L68.23 55.25L67.55 54.74L67.12 54.14L66.97 53.50L67.12 52.86L67.55 52.26L68.23 51.75L80.35 44.75L81.24 44.36L82.27 44.11L83.38 44.03L84.49 44.11L85.53 44.36L86.41 44.75Z" fill="#fff" fill-opacity="0.26"/><path d="M75.16 65.25L75.84 65.76L76.26 66.36L76.41 67.00L76.26 67.64L75.84 68.24L75.16 68.75L63.03 75.75L62.14 76.14L61.11 76.39L60.00 76.47L58.89 76.39L57.86 76.14L56.97 75.75L44.84 68.75L44.16 68.24L43.74 67.64L43.59 67.00L43.74 66.36L44.16 65.76L44.84 65.25L56.97 58.25L57.86 57.86L58.89 57.61L60.00 57.53L61.11 57.61L62.14 57.86L63.03 58.25Z" fill="#fff" fill-opacity="0.26"/></symbol></svg>
+
+<svg class="abs logo"><use href="#vitro"/></svg>
+<h1 class="abs">How Vitro draws your dashboard</h1>
+<div class="abs tag">EACH CARD GOES TO THE LIGHTEST TIER THAT MATCHES HOME ASSISTANT</div>
+<div class="abs col" style="left:40px">YOUR LOVELACE DASHBOARD</div>
+<div class="abs col" style="left:378px">KOTLIN DATA PLANE</div>
+<div class="abs col" style="left:680px">WHERE EACH CARD IS DRAWN</div>
+
+<svg class="abs wires" viewBox="0 0 1200 680" fill="none" stroke-width="1.6">
+  <path d="M298 191 C 470 191, 520 160, 680 160" stroke="#38bdf8" stroke-opacity="0.85"/>
+  <path d="M298 274 C 470 274, 520 181, 680 181" stroke="#38bdf8" stroke-opacity="0.85"/>
+  <path d="M298 358 C 470 358, 520 287, 680 287" stroke="#a78bfa" stroke-opacity="0.85"/>
+  <path d="M298 430 C 470 430, 520 305, 680 305" stroke="#a78bfa" stroke-opacity="0.85"/>
+  <path d="M298 504 C 470 504, 520 435, 680 435" stroke="#9a9ca3" stroke-opacity="0.75" stroke-dasharray="5 5"/>
+  <path d="M491 148 V 182" stroke="#8eb8ea"/>
+  <path d="M485 176 L491 183 L497 176" stroke="#8eb8ea" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+
+<div class="abs dash">
+  <div class="tabs"><b>Home</b><span>Cameras</span><span>Energy</span></div>
+
+  <div class="card" style="top:42px;height:62px">
+    <div class="t">tile</div>
+    <div class="ent">
+      <div class="ico" style="background:#4a3e12"><svg viewBox="0 0 24 24"><path fill="#f5c518" d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm-3 18a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9Z"/></svg></div>
+      <div><div class="nm">Living room</div><div class="st">On · 68%</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="top:113px;height:85px">
+    <div class="t">picture-entity · WebRTC camera</div>
+    <div class="cam"><div class="door"></div><span>Front door</span></div>
+  </div>
+
+  <div class="card" style="top:209px;height:62px">
+    <div class="t">custom:mushroom-climate-card</div>
+    <div class="ent">
+      <div class="ico" style="background:#4b2a1a"><svg viewBox="0 0 24 24"><path fill="none" stroke="#f08a4b" stroke-width="2" d="M10 4a2 2 0 0 1 4 0v9.3a4 4 0 1 1-4 0Z"/><circle cx="12" cy="17" r="1.8" fill="#f08a4b"/><path d="M12 9v7" stroke="#f08a4b" stroke-width="2"/></svg></div>
+      <div><div class="nm">Bedroom</div><div class="st">Heat · 21° → 19.5°</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="top:280px;height:62px">
+    <div class="t">custom:button-card</div>
+    <div class="ent">
+      <div class="ico" style="background:#103a52"><svg viewBox="0 0 24 24"><path fill="#2ea8e6" d="M8 5.5v13l10.5-6.5Z"/></svg></div>
+      <div><div class="nm">Movie scene</div><div class="st">Tap to run</div></div>
+    </div>
+  </div>
+
+  <div class="card dashed" style="top:351px;height:69px">
+    <div class="t">custom:apexcharts-card</div>
+    <svg class="abs" style="left:10px;top:28px" width="227" height="30" viewBox="0 0 227 30" fill="none">
+      <polyline points="0,24 20,20 40,22 60,13 80,17 100,9 120,13 140,6 160,15 180,10 200,17 227,10" stroke="#bdbdc2" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</div>
+<div class="dot" style="left:295px;top:188px;background:#38bdf8"></div>
+<div class="dot" style="left:295px;top:271px;background:#38bdf8"></div>
+<div class="dot" style="left:295px;top:355px;background:#a78bfa"></div>
+<div class="dot" style="left:295px;top:427px;background:#a78bfa"></div>
+<div class="dot" style="left:295px;top:501px;background:#9a9ca3"></div>
+<div class="dot" style="left:677px;top:157px;background:#38bdf8"></div>
+<div class="dot" style="left:677px;top:178px;background:#38bdf8"></div>
+<div class="dot" style="left:677px;top:284px;background:#a78bfa"></div>
+<div class="dot" style="left:677px;top:302px;background:#a78bfa"></div>
+<div class="dot" style="left:677px;top:432px;background:#9a9ca3"></div>
+
+<div class="abs ws">Home Assistant WebSocket</div>
+<div class="abs vitro">
+  <h3>Vitro</h3>
+  <div class="rd">reads your existing dashboard</div>
+  <div class="item"><b>One subscribe_entities</b><span>your dashboard's entities, once</span></div>
+  <div class="item"><b>O(changed) EntityStore</b><span>one sensor ticks, one card redraws</span></div>
+  <div class="item"><b>Themes + @font-face</b><span>var(--…) chains, gradients, your fonts</span></div>
+  <div class="item"><b>Card → tier routing</b><span>native if it matches HA, else an island</span></div>
+</div>
+
+<div class="abs tier t1">
+  <div class="hd"><span class="n">TIER 1</span><h4>Native core</h4></div>
+  <div class="pill">0 JS</div>
+  <p>Android Views + Canvas. <b>41 built-in cards</b>, layouts, native More-Info dialogs, WebRTC / HLS / MJPEG cameras, all <b>7,447</b> MDI icons.</p>
+</div>
+<div class="abs tier t2">
+  <div class="hd"><span class="n">TIER 2</span><h4>Native HACS</h4></div>
+  <div class="pill">0 JS</div>
+  <p>Kotlin renderers for <b>30 HACS cards</b>: Mushroom (17), <code>button-card</code>, Bubble Card's buttons, <code>mini-graph-card</code> and more. Jinja through HA's own <code>render_template</code>.</p>
+</div>
+<div class="abs tier t3">
+  <div class="hd"><span class="n">TIER 3</span><h4>Micro-island</h4><span class="when">· only when needed</span></div>
+  <div class="pill">isolated JS</div>
+  <p>That one card gets a small GeckoView island on <code>127.0.0.1</code>, with a <code>hass</code> shim and your theme's variables. Never Android's system WebView.</p>
+</div>
+
+<div class="abs stat" style="left:40px;width:560px">
+  <div class="big">0</div>
+  <div><b>Stay in Tiers 1–2 and GeckoView never starts</b><span>No tab process, no browser GPU process, no JS runtime.</span></div>
+</div>
+<div class="abs stat" style="left:620px;width:540px">
+  <div class="big">2,000+</div>
+  <div><b>Parity cases in CI</b><span>Diffed against HA's frontend, on the host and on Android</span></div>
+</div>
+</body>
+</html>
