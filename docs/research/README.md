@@ -239,6 +239,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [ci-emulator-api34.md](ci-emulator-api34.md) | Why `conformance (API 34)` died mid-test: qemu segfaults under `swiftshader_indirect`, and the permission dialog paused MainActivity. Core dumps, the dead ends (memory, rotation) and the pass rates before and after |
 | [lineageos-frame-updates.md](lineageos-frame-updates.md) | A frame on official LineageOS: finding its OS updates from LineageOS's own server, showing and installing them from Home Assistant (device owner), and keeping our boot animation through `addon.d`. Read from LineageOS 22.2 source, untested |
 | [gecko-hidden-tab-memory.md](gecko-hidden-tab-memory.md) | Why the S1's page process grew to 1.4 GB behind another app: GeckoView hides a backgrounded page itself, but a page reopened in the background stayed shown (fixed); the page still grows while hidden, and the panel plan to find where (read from the S1's log, GeckoView 159/144 and HA's frontend, #829) |
+| [airplay2.md](airplay2.md) | AirPlay 2 audio without FairPlay code or GPL: the receiver's steps, the licence map, why `/fp-setup` still needs replies from a real FairPlay server, our attempt to record them from receivers on the LAN (blocked so far: every one needs a one-time pairing or has no fp-setup), PTP on UDP 319/320, and the build plan |
 
 ### Aqara S1 Plus ([`frames/aqara-s1-plus/`](../../frames/aqara-s1-plus/README.md#research-notes))
 
