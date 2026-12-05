@@ -357,6 +357,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [install-crash-loop.md](research/install-crash-loop.md): Android 10 ActivityManager LRU bug after force-stops and framework watchdog recovery
 - [frame-loader.md](research/frame-loader.md): Frame loader architecture, fixed service slots, frame bundles, and over-the-air frame updates
 - [loader-keys-upgrade.md](research/loader-keys-upgrade.md): Moving a loader panel's boot image to hybrid Ed25519 + SLH-DSA signatures over the air
+- [webrtc-camera.md](research/webrtc-camera.md): Real camera playback over WebRTC in GeckoView on the S1 Plus and software vs hardware decoding
 
 ## Files
 

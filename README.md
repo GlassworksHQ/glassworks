@@ -139,7 +139,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [Glassworks Principles](docs/princip
 | [`site/`](site/README.md) | [glassworks.dev](https://www.glassworks.dev) website, docs portal, and brand asset generator |
 | [`frames/aqara-s1-plus/android`](frames/aqara-s1-plus/android/README.md) | Aqara S1 Plus Android kiosk app built on Glassworks Core (`dev.glassworks`) |
 | [`frames/generic-android/android`](frames/generic-android/README.md) | Glassworks for Generic Android (`dev.glassworks.generic_android`) and its Android 6–7 legacy build |
-| [`frames/aqara-s1-plus/tools/`](frames/aqara-s1-plus/tools/AGENTS.md) | S1 Plus command-line installer, U-Boot/FEL tooling, boot patch scripts, and radio helper |
+| [`frames/aqara-s1-plus/tools/`](frames/aqara-s1-plus/tools/) | S1 Plus command-line installer, U-Boot/FEL tooling, boot patch scripts, and radio helper |
 | `tools/` | Shared Clarity benchmark suite, release scripts, APK size checks, and doc validators |
 | [`branding/`](branding/glass-tile/README.md) | Boot splash, boot animation, and social preview assets |
 | [`docs/`](docs/README.md) | User guides, developer documentation, and [hardware research](docs/research/README.md) |
