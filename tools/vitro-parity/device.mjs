@@ -22,7 +22,7 @@
 //
 //   node tools/vitro-parity/device.mjs --apk <androidTest.apk> [--cases a,b|glob] [--cases-file FILE] [--shard 0/4]
 //        [--out build/vitro-parity-device] [--max-cards 60] [--max-islands 12]
-//        [--max-island-area 1200000] [--timeout 90]
+//        [--max-island-area 600000] [--timeout 90]
 //
 // --cases-file: the case ids to draw, one a line (pr.yml's selection on a pull request, affected.py). A run that
 // draws less than the whole corpus says so in its manifest (`partial`), and report_issues.py never closes an issue

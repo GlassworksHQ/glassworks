@@ -80,17 +80,17 @@ test("a screen holds so much island surface at most: tall chart islands split wh
   // A whole view: its islands at the canvas's width.
   assert.equal(islandArea({ ...island('v'), view_config: { cards: [] } }, 1000), 1080 * 1000);
   // Six charts, twelve island pages (MAX_ISLANDS), rows planned for a 360 px card: read back as 384 px (the row's gap
-  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, 4 + 2,
-  // where six short ones (twelve pages too) share one screen.
+  // with it), 648 x 384 = 248,832 px² a chart, 1.49 million for six, past MAX_ISLAND_AREA. Split by their surface, two a
+  // screen, where six short ones (twelve pages too, 404,352 px²) share one screen.
   const row = (h) => Math.ceil(rowsOf(island('x')) * (h + 24));
   const charts = Array.from({ length: 6 }, (_, i) => island(`chart-${i}`));
   assert.equal(charts.reduce((n, c) => n + islandCards(c), 0), MAX_ISLANDS);
-  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [4, 2]);
+  assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400 }).map((x) => x.cases.length), [2, 2, 2]);
   assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400 }).map((x) => x.cases.length), [6]);
   // The card's height read back from its row's (heightOf over rowsOf) is what's counted by default; [islandAreaOf] and
   // [maxIslandArea] can say otherwise.
   assert.deepEqual(planBatches(charts, { heightOf: () => row(360), budget: 5400, maxIslandArea: Infinity }).map((x) => x.cases.length), [6]);
-  assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400, islandAreaOf: () => MAX_ISLAND_AREA / 2 }).map((x) => x.cases.length), [2, 2, 2]);
+  assert.deepEqual(planBatches(charts, { heightOf: () => row(80), budget: 5400, islandAreaOf: () => MAX_ISLAND_AREA / 3 }).map((x) => x.cases.length), [3, 3]);
   // A case whose islands alone are past the budget still gets a screen, and native cases still join it.
   const native = { id: 'tile-x', card: { type: 'tile', entity: 'sensor.p' }, fixture: { states: { 'sensor.p': { state: '1' } } } };
   const b = planBatches([island('big'), native], { heightOf: () => 100, budget: 5400, islandAreaOf: (c) => (c.id === 'big' ? 2 * MAX_ISLAND_AREA : 0) });

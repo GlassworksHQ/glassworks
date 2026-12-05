@@ -261,12 +261,13 @@ export const MAX_ISLANDS = 12;
  * The most island surface a screen holds, in CSS px² ([islandArea] of its cases, summed). CI's emulator draws every
  * GeckoView surface in software (`-gpu swangle_indirect`), and what an island screen costs it goes with those surfaces'
  * pixels, not their count: twelve apexcharts islands (6 cases at 150 and 498 px, about 1.96 million CSS px² planned, 3.2
- * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, while twelve
- * Mushroom islands (about 0.6 million) drew in 1 to 25 s (docs/research/vitro-device-parity.md, "A screen of twelve
- * chart islands"). 1.2 million keeps every screen that drew in time whole and splits the two chart screens, a few
- * cases each, about two more screens over the corpus. No panel's screen shows this much island at once.
+ * million device px drawn) never all drew within the 57 s island wait on any run from 2026-12-03 to 12-05, and four
+ * (1.9 million px drawn) took 55 s, while every island screen of 1.26 million px drawn or less drew within 25 s
+ * (docs/research/vitro-device-parity.md, "A screen of twelve chart islands"). Planned heights run about a third over
+ * what the device draws, so 600,000 is about a million px drawn: two charts a screen, and eight more screens over the
+ * corpus. No panel's screen shows this much island at once.
  */
-export const MAX_ISLAND_AREA = 1_200_000;
+export const MAX_ISLAND_AREA = 600_000;
 
 /**
  * How much island surface case [c] puts on a screen, in CSS px²: for a case Vitro draws in islands ([inIslands]), its

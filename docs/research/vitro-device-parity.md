@@ -10104,17 +10104,40 @@ at 20 s on the diagnostic run, seven of `b140`'s islands were still not composit
 Confidence: the outcomes, sizes, memory and stall numbers are **verified** from the artifacts named. That the island
 surface is what the emulator's software compositing pays for is **inferred**: the only two screens past 2 Mpx are the
 two apexcharts screens, so surface and "apexcharts pages" are confounded in this corpus, and the run can't tell them
-apart. The fix below covers both, since it splits exactly those screens.
+apart. The fix below covers both: it caps the surface, and with it the number of chart pages a screen holds.
+
+**Where "the line" is** (**verified**, `vitro.png` of runs 47477087687 and 47461621738, a throwaway script reading each
+island slot's pixels). In every island composited only down to a line, the black starts exactly 240 device px (160 CSS
+px) below the island's top: slots 18, 20 and 30 to 34 of `b140`, at y 3841, 4553 and 6664, each its slot's top plus
+240. Slot 17 is black from its inset down. 160 CSS px is the island's first height, before its card reported its own
+size. So these islands were laid out at their real height, and GeckoView's surface was resized to it, but Gecko never
+handed SurfaceFlinger a frame at the new size within the wait. Its pages were all done, and nothing waits on a page
+there. What's left is compositing throughput: one GPU process renders every island page's frames in software WebRender
+on the emulator, so the more island surface a screen holds, the longer each resized frame waits.
 
 ### The fix
 
 `lib/batches.mjs` packs a screen by its island surface as well as its island count. `islandArea` is a case's planned
 card height times each width it's drawn at (for a case Vitro draws in islands; 0 for a native one), and `planBatches`
-keeps each screen's sum under `MAX_ISLAND_AREA`, 1.2 million CSS px² (`--max-island-area` on `device.mjs`). The planned
-heights run about a third over what the device draws (they're the estimates the screen heights use), so 1.2 million
-planned is about 2 million device px drawn: under `b139b`'s 2.73, over every other island screen's. On the corpus as it
-stands (dry plan, 2026-12-05) it splits the two apexcharts screens into four, of 2 to 4 charts each, and otherwise only moves
-cases between neighboring screens: 163 screens where there were 162, none past 1.2 million.
+keeps each screen's sum under `MAX_ISLAND_AREA`, 600,000 CSS px² (`--max-island-area` on `device.mjs`). The planned
+heights run about a third over what the device draws (they're the estimates the screen heights use: `b140` planned 4.41
+million device px and drew 3.21), so 600,000 planned is about a million device px drawn.
+
+The first try was 1.2 million (about 2 million drawn, under `b139b`'s 2.73). This pull request's first run (47493934651,
+2026-12-05) split the two apexcharts screens into four, and none missed an island, but the margin was thin
+(**verified**):
+
+| Screen | apexcharts cases | Island surface | Wait |
+|---|---|---|---|
+| `b149a` | 2 | 1.91 Mpx | 9.3 s |
+| `b148a` | 3 | 2.03 Mpx | 32.9 s |
+| `b139` | 4 | 1.88 Mpx | out of time at 55.6 s: pages done at 9 s, all drawn at 55 s |
+
+So surface alone doesn't predict the time; the number of chart pages counts too, and the two can't be told apart on
+this corpus. 600,000 stays inside the range where every island screen observed drew within 25 s (1.26 Mpx drawn and
+less), and holds at most two apexcharts cases (four islands) a screen. On the corpus as it stands (dry plan,
+2026-12-05) that's 170 screens where there were 162: the apexcharts screens, plus the heaviest twelve-island Mushroom
+screens split in two. That's about half a minute more per shard.
 
 It doesn't raise a timeout, add a known check or change what counts as drawn. Every island still has to be drawn at
 the capture, and a card whose island isn't is still drawn once more and then fails the run. No real panel shows this
@@ -10128,10 +10151,21 @@ size, read-only as the run's root adbd). `batch.json` keeps it as `load`, one pe
 `b140 vitro load over 84 s: stalled on CPU 51%, …`. The island wait's log line and `vitro.json`'s `islands` add how
 many passes the wait took and what its screenshots cost.
 
+### What a new packing shows: a glob case's card depends on its neighbors
+
+Any change to the packing moves cases onto new screens, and one case's card depends on who it shares a screen with.
+`x-census-auto-entities-glob-titled` lists every `sensor.*` the screen's merged fixture holds. On the first run's packing
+it shared `b148a` with `x-census-apexcharts-card-minimal-stacked-areas`, so its card also listed that case's "House
+Download Speed 275.5 Mbit/s" and "House Upload Speed 27.6 Mbit/s". At 150 px, HA wraps the state over two lines
+("27.6 Mbit/" and "s"), and Vitro keeps it on one line and cuts it: a regression at `w150` only (ink 75.3%; 324 to
+672 px match). That's a real difference in how Vitro draws an entity row's state at a narrow width, which no case had
+reached before (**verified**, run 47493934651 shard 4's strip). It isn't this change's to fix or to list as known. A
+packing that puts the case beside other sensors again will show it, and the issue reporter files it from a push run.
+
 ### Tests
 
-- `batches.test.mjs`: six chart cases (twelve island pages, within `MAX_ISLANDS`) planned 360 px tall split 4 + 2 by
-  their surface, where six short ones share a screen; a native case adds no surface; a whole view counts at the
+- `batches.test.mjs`: six chart cases (twelve island pages, within `MAX_ISLANDS`) planned 360 px tall split two a
+  screen by their surface, where six short ones share a screen; a native case adds no surface; a whole view counts at the
   canvas's width; a case past the budget alone still gets its screen, and native cases still join it.
 - `load.test.mjs`: a sample's memory, swap, pressure totals and content processes; a kernel without PSI reads null;
   a screen's stall shares come from the first and last totals; the sampler skips a failed read and samples once more
