@@ -67,6 +67,9 @@ import org.robolectric.annotation.Config
 class VitroSessionPerPageTest {
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
+    /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]), through the session's hooks too. */
+    @get:Rule val mainThread = MainThreadChecks()
+
     private val base = FakeHaServer.BASE
     private var settings = EngineSettings(
         secureHosts = listOf("192.0.2.10"),

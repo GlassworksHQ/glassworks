@@ -166,7 +166,7 @@ class VitroGodFileRatchetTest {
 
     private object ExposedCollections {
         /** The interfaces Kotlin's read-only and mutable collection types both compile to: only the source tells which. */
-        private val MAPPED = setOf(java.util.Collection::class.java, java.util.List::class.java, java.util.Set::class.java, java.util.Map::class.java)
+        private val MAPPED = setOf(Collection::class.java, List::class.java, Set::class.java, Map::class.java)
 
         /**
          * The properties of [c] that hand out a mutable collection of its own: a field ([c]'s declared fields, so a
@@ -192,7 +192,7 @@ class VitroGodFileRatchetTest {
         }
 
         private fun collection(t: Class<*>) =
-            java.util.Collection::class.java.isAssignableFrom(t) || java.util.Map::class.java.isAssignableFrom(t)
+            Collection::class.java.isAssignableFrom(t) || Map::class.java.isAssignableFrom(t)
 
         private fun mutable(t: Class<*>, declared: String?): Boolean = when {
             !t.isInterface -> t.name.startsWith("java.util.") || t.name.startsWith("kotlin.collections.")
@@ -223,7 +223,8 @@ class VitroGodFileRatchetTest {
 
     /** Every top-level and nested class compiled from the engine's main sources (the folder or jar its classes load from). */
     private fun mainClasses(): List<Class<*>> {
-        val location = File(VitroSession::class.java.protectionDomain.codeSource.location.toURI())
+        val url = requireNotNull(VitroSession::class.java.protectionDomain?.codeSource?.location) { "no location for the engine's classes" }
+        val location = File(url.toURI())
         val names = if (location.isDirectory) {
             location.walkTopDown().filter { it.isFile && it.extension == "class" }.map { it.relativeTo(location).invariantSeparatorsPath }.toList()
         } else {
