@@ -112,6 +112,18 @@ class MusicOverlayTest {
         assertEquals(MusicNow.Command.PLAY, sent.last().second)
     }
 
+    @Test fun talkBackReachesMusicAssistantsTransport() {
+        now = now.copy(commands = all)
+        val o = overlay()
+        openSheet(o)
+        val p = o.halo.accessibilityNodeProvider!!
+        val nodes = AudioHalo.Part.values().indices.mapNotNull { id -> p.createAccessibilityNodeInfo(id)?.let { it.contentDescription.toString() to id } }.toMap()
+        assertTrue(nodes.keys.containsAll(listOf("Previous track", "Pause", "Next track")))
+        p.performAction(nodes.getValue("Next track"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        p.performAction(nodes.getValue("Pause"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals(listOf(MusicNow.Command.NEXT, MusicNow.Command.PAUSE), sent.map { it.second })
+    }
+
     @Test fun onlyWhatTheGroupAcceptsIsDrawn() {
         now = now.copy(commands = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE))
         val o = overlay()
