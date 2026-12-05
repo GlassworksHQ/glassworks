@@ -87,12 +87,13 @@ internal class MoreInfoTimerView(
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // ha-duration-input, centred as a 201 px box (the 188 px field and 13 px past it, as HA's page lays it out).
+        // ha-duration-input, centred as a 190.3 px box: the 188 px field and the 2.3 px GeckoView's number inputs leave
+        // past it (the device run: the field 8 device px further right than a 201 px box, which Chromium's 13 px make).
         val fieldRow = LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(field, LayoutParams(ctx.px(188f), ctx.px(56f)))
-            addView(View(ctx.context), LayoutParams(ctx.px(13f), 1))
+            addView(View(ctx.context), LayoutParams(Math.round(2.33f * ctx.dp), 1))
         }
         // `.controls > *:not(:last-child)`: 24 px under the field (the actions always follow).
         addView(fieldRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(24f) })
