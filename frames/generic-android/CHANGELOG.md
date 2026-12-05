@@ -107,6 +107,10 @@ line of each version is what Home Assistant shows on the update card. A change o
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 ### Fixed
+- **Vitro centers a device's controls in a tall details sheet.** With Vitro on, on a portrait screen such as the
+  lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
+  their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
+  speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller

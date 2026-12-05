@@ -500,6 +500,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val id = entityId ?: return
         releaseBody()
         body.removeAllViews()
+        fillHeight(false)
         val s = ctx.store[id]
         setTitle(id, s)
         historyIcon.setIcon("mdi:chart-box-outline", if (showingHistory) theme.primaryColor else theme.primaryTextColor)
@@ -557,6 +558,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             this@MoreInfoSheet.addCentered(v, topDp, widthDp, heightDp)
 
         override fun addPill(v: View) = this@MoreInfoSheet.addPill(v)
+
+        override fun fillHeight() = this@MoreInfoSheet.fillHeight()
 
         override fun setFooter(footer: View) {
             footerSlot.addView(footer, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -714,6 +717,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
         addCentered(timeLabel, topDp = 4f)
+        controlsGap()
         val caps = LightCaps.of(initial)
         val fallback = theme.activeColor("light")
         if (!caps.brightness) {
@@ -723,6 +727,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             addPill(toggle)
             val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "light", ctx.store[id]?.state != "on") }
             addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
+            controlsGap()
             return { s ->
                 stateLabel.text = lightStateText(s)
                 toggle.setOn(s?.state == "on")
@@ -870,6 +875,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             addCentered(grid, topDp = 24f)
         }
+        controlsGap()
 
         return { s ->
             val tint = s?.lightTintColor() ?: fallback
@@ -947,10 +953,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
         addCentered(timeLabel, topDp = 4f)
+        controlsGap()
         val pill = VerticalTogglePillView(ctx.context, theme.activeColor(domain), theme.dark).apply {
             onToggle = { on -> optimisticToggle(id, domain, on) }
         }
         addPill(pill)
+        controlsGap()
         return { s ->
             val on = s?.state == "on"
             stateLabel.text = when {
@@ -968,6 +976,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
         addCentered(timeLabel, topDp = 4f)
+        controlsGap()
         val slider = VerticalSliderPillView(ctx.context, theme.activeColor("fan")).apply {
             // Named for TalkBack, as HA names the slider (the attribute it sets).
             contentDescription = "Speed"
@@ -979,6 +988,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         addPill(slider)
         val power = circleButton("mdi:power", HaText.ui("ui.card.common.toggle"), 52f, 24f) { optimisticToggle(id, "fan", ctx.store[id]?.state != "on") }
         addCentered(power, topDp = dockGap, widthDp = 52f, heightDp = 52f)
+        controlsGap()
         var lastPct: Int? = initial.takeIf { it.state == "on" }?.let { (it.attributes["percentage"] as? Number)?.toInt() }?.takeIf { it > 0 }
         return { s ->
             val on = s?.state == "on"
@@ -1011,6 +1021,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
         addCentered(timeLabel, topDp = 4f)
+        controlsGap()
         // One lock write at a time: a second tap while one is pending would make the rollbacks restore each other's
         // optimistic states. Kept per entity outside these controls ([PENDING_LOCK_WRITES]): switching to History and
         // back rebuilds them, and must not release the guard while the write is out.
@@ -1062,6 +1073,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
         addPill(pill)
+        controlsGap()
         return { s ->
             stateLabel.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
             pill.setOn(s?.state == "locked" || s?.state == "locking")
@@ -1074,6 +1086,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val timeLabel = timeLabel()
         addCentered(stateLabel)
         addCentered(timeLabel, topDp = 4f)
+        controlsGap()
         // HA's capabilities decide what the sheet offers: SET_POSITION the slider and presets, OPEN / CLOSE / STOP
         // their buttons. Without `supported_features` (older fixtures), the reported position and all three buttons.
         val features = (initial?.attributes?.get("supported_features") as? Number)?.toInt()
@@ -1112,6 +1125,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 }
             }
             addCentered(buttons, topDp = 24f)
+            controlsGap()
             return { s ->
                 stateLabel.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
                 timeLabel.text = relativeTime(s)
@@ -1185,6 +1199,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 LinearLayout.LayoutParams(0, ctx.px(44f), 1f).apply { if (i > 0) marginStart = ctx.px(8f) })
         }
         body.addView(presets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(20f) })
+        controlsGap()
 
         return { s ->
             val pos = (s?.attributes?.get("current_position") as? Number)?.toInt()
@@ -1213,6 +1228,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val current = text(22f, theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         addCentered(caption, topDp = 4f)
         addCentered(current, topDp = 4f)
+        controlsGap()
 
         val dial = ThermostatDialView(ctx, unit, showCurrentInDial = false).apply {
             onCommit = commit@{ t ->
@@ -1266,6 +1282,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         steppers.addView(plus, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)))
         dialFrame.addView(steppers, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         body.addView(dialFrame, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(dialDp)).apply { topMargin = ctx.px(dialGap) })
+        controlsGap()
 
         val controls = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1375,6 +1392,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // Inside HA's `.content` (24 px all round, [MoreInfoPadding.CONTENT]): `ha-more-info-state-header` heads it.
         val header = MoreInfoStateHeader(ctx)
         body.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.controls` (flex: 1): the select or the status, centred in what the header and the Disarm row leave.
+        MoreInfoFlex.addGap(body)
 
         val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
         val n = AlarmModes.supported(initial).size
@@ -1394,6 +1413,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         addCentered(status, widthDp = 144f, heightDp = 144f)
         (status.layoutParams as LinearLayout.LayoutParams).bottomMargin = ctx.px(24f)
+        MoreInfoFlex.addGap(body)
+        fillHeight()
         val pulse = ValueAnimator.ofFloat(1f, 0f, 1f).apply {
             duration = 1000L
             repeatCount = ValueAnimator.INFINITE
@@ -1930,6 +1951,21 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun addPill(v: View) = addCentered(v, topDp = controlGap, widthDp = pillW, heightDp = pillH)
+
+    /** [MoreInfoHost.fillHeight]: [buildBody] turns it off for the next dialog. */
+    private fun fillHeight(on: Boolean = true) {
+        (body.parent as? ScrollView)?.isFillViewport = on
+    }
+
+    /**
+     * A [MoreInfoFlex] gap over or under a control view of the sheet's own, HA's `.controls`. None on a compact panel:
+     * HA's 45vh controls fill its sheet, and these smaller ones would centre where HA's sit under the header.
+     */
+    private fun controlsGap() {
+        if (compact) return
+        MoreInfoFlex.addGap(body)
+        fillHeight()
+    }
 
     private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {
         icon.setIcon(name, theme.primaryTextColor)

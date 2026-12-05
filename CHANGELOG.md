@@ -126,6 +126,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro centers a device's controls in a tall details sheet.** With Vitro on, on a portrait screen such as the
+  lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
+  their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
+  speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card
