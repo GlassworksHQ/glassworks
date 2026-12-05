@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -46,10 +47,9 @@ class PyatvInteropTest {
         val p = ProcessBuilder(
             atvremote, "--storage", "none", "--manual", "--address", "127.0.0.1", "--port", port.toString(),
             "--protocol", "raop", "--id", "021122334455", "--service-properties", props, "stream_file=${wav.path}",
-        ).redirectErrorStream(true).start()
-        val log = p.inputStream.bufferedReader().readText()
-        assertTrue("atvremote timed out", p.waitFor(60, TimeUnit.SECONDS))
-        assertEquals("atvremote failed:\n$log", 0, p.exitValue())
+        )
+        val (exit, log) = run(p, 60)
+        assertEquals("atvremote failed:\n$log", 0, exit)
         assertTrue(stopped.await(10, TimeUnit.SECONDS))
 
         val want = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().let { b -> ShortArray(b.remaining()).also { b.get(it) } }
@@ -83,12 +83,36 @@ class PyatvInteropTest {
             deleteOnExit()
             writeBytes(PyatvInteropTest::class.java.classLoader!!.getResourceAsStream("hap/pyatv-transient-client.py")!!.readBytes())
         }
-        val p = ProcessBuilder(listOfNotNull(python.path, "-I", script.path, "127.0.0.1", port.toString(), pin))
-            .redirectErrorStream(true).start()
-        val log = p.inputStream.bufferedReader().readText()
-        assertTrue("the client timed out", p.waitFor(60, TimeUnit.SECONDS))
-        assertEquals("the client failed:\n$log", 0, p.exitValue())
+        val (exit, log) = run(ProcessBuilder(listOfNotNull(python.path, "-I", script.path, "127.0.0.1", port.toString(), pin)), 60)
+        assertEquals("the client failed:\n$log", 0, exit)
         return log.lines().last { it.startsWith("{") }
+    }
+
+    @Test(timeout = 20_000) fun aHungClientTimesOutInsteadOfBlocking() {
+        // A child that never exits nor closes its output: run() gives up after the timeout and kills it.
+        val started = System.nanoTime()
+        try {
+            run(ProcessBuilder("sh", "-c", "echo started; exec sleep 600"), 1)
+            fail("a hung client passed")
+        } catch (e: AssertionError) {
+            assertTrue(e.message, e.message!!.contains("timed out") && e.message!!.contains("started"))
+        }
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(15))
+    }
+
+    /**
+     * Starts [pb] with its output in a file and waits up to [seconds] for it: its exit code and output. One that
+     * runs longer is killed and fails the test, so a hung pyatv can't hold the build; reading a pipe would block
+     * until the child closed it, before any timeout ran.
+     */
+    private fun run(pb: ProcessBuilder, seconds: Long): Pair<Int, String> {
+        val out = File.createTempFile("pyatv", ".log").apply { deleteOnExit() }
+        val p = pb.redirectErrorStream(true).redirectOutput(out).start()
+        if (!p.waitFor(seconds, TimeUnit.SECONDS)) {
+            p.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
+            fail("${pb.command()[0]} timed out after $seconds s:\n${out.readText()}")
+        }
+        return p.exitValue() to out.readText()
     }
 
     private fun wavOf(pcm: ByteArray): ByteArray {

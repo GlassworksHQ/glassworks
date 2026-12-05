@@ -75,13 +75,17 @@ internal object Rtsp {
         }
     }
 
-    /** Writes [r], with [cseq] when the request had one, in the request's [protocol]. */
+    /**
+     * Writes [r], with [cseq] when the request had one, in the request's [protocol]. An empty body gets
+     * `Content-Length: 0` over HTTP, where a response without one runs until the connection closes (RFC 9112 §6.3),
+     * and nothing over RTSP, where an absent one means no body (RFC 2326 §12.14), as AirPlay 1 senders have always had.
+     */
     fun write(out: OutputStream, cseq: String?, r: RtspResponse, protocol: String = "RTSP/1.0") {
         val sb = StringBuilder("$protocol ${r.code} ${r.reason}\r\n")
         if (cseq != null) sb.append("CSeq: ").append(cseq).append("\r\n")
         sb.append("Server: AirTunes/105.1\r\n")
         for ((k, v) in r.headers) sb.append(k).append(": ").append(v).append("\r\n")
-        if (r.body.isNotEmpty()) sb.append("Content-Length: ").append(r.body.size).append("\r\n")
+        if (r.body.isNotEmpty() || protocol.startsWith("HTTP/")) sb.append("Content-Length: ").append(r.body.size).append("\r\n")
         sb.append("\r\n")
         out.write(sb.toString().toByteArray(Charsets.UTF_8))
         if (r.body.isNotEmpty()) out.write(r.body)

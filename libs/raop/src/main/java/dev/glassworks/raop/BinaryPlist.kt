@@ -45,6 +45,12 @@ internal class PlistException(message: String) : IOException(message)
  * [String], an integer a [Long], a real a [Double], a boolean a [Boolean], data a [ByteArray], a date a [PlistDate]
  * and a UID a [PlistUid]. The format's null, sets and URLs, which Apple's own writers don't produce, are refused.
  *
+ * Integers: the format's 1-, 2- and 4-byte forms are unsigned, the 8-byte form is signed, and the 16-byte form is a
+ * signed 128-bit value that Apple and `plistlib` use for unsigned 64-bit values above [Long.MAX_VALUE]. Those read as
+ * a [ULong], so they keep their value and write back the same; every other integer reads as a [Long], and one that
+ * fits neither (beyond 64 bits, or below [Long.MIN_VALUE]) is refused. A UID reads only up to [Long.MAX_VALUE]:
+ * `NSKeyedArchiver` writes 32-bit ones, so a larger one is refused rather than read as a [ULong].
+ *
  * Written from the format as Apple's `CFBinaryPList.c` describes it. [encode] lays a file out the way Python's
  * `plistlib` does with `sort_keys=False`, byte for byte, so its tests compare against files `plistlib` made.
  */
@@ -127,16 +133,19 @@ internal object BinaryPlist {
                 // Apple writes this form only for ASCII; Latin-1 reads anything else without failing.
                 0x5 -> { val (n, at) = count(p, low, 1); String(b, at, n, Charsets.ISO_8859_1) }
                 0x6 -> { val (n, at) = count(p, low, 2); String(b, at, n * 2, Charsets.UTF_16BE) }
+                // NSKeyedArchiver's UIDs are 32-bit; one past Long.MAX_VALUE is refused (see the class KDoc).
                 0x8 -> {
                     if (low > 7) throw PlistException("UID too large")
                     PlistUid(fixed(p + 1, low + 1).also { if (it < 0) throw PlistException("UID too large") })
                 }
                 0xA -> container(ref) {
                     val (n, at) = count(p, low, refSize)
+                    budget(n)
                     List(n) { read(ref(at + it * refSize), depth + 1) }
                 }
                 0xD -> container(ref) {
                     val (n, at) = count(p, low, refSize * 2)
+                    budget(n * 2)
                     val map = LinkedHashMap<String, Any>(n * 2)
                     for (i in 0 until n) {
                         val key = read(ref(at + i * refSize), depth + 1) as? String ?: throw PlistException("a dict key isn't a string")
@@ -146,6 +155,14 @@ internal object BinaryPlist {
                 }
                 else -> throw PlistException("unsupported marker 0x%02x".format(marker))
             }
+        }
+
+        /**
+         * Refuses a container whose [n] children would pass [MAX_VALUES], before anything is allocated for them: a
+         * small file can claim millions of one-byte references, and `List(n)` would allocate them all up front.
+         */
+        private fun budget(n: Int) {
+            if (n > MAX_VALUES - values) throw PlistException("too many values")
         }
 
         private inline fun <T> container(ref: Int, body: () -> T): T {
@@ -168,15 +185,18 @@ internal object BinaryPlist {
             return v
         }
 
-        private fun readInt(pos: Int, low: Int): Long = when (low) {
+        private fun readInt(pos: Int, low: Int): Any = when (low) {
             // 1, 2 and 4 bytes are unsigned, 8 are signed: what CFBinaryPList writes and reads.
             0, 1, 2, 3 -> fixed(pos, 1 shl low)
-            // 16 bytes: Apple's form for unsigned 64-bit values above Long.MAX_VALUE. Kept as their bit pattern.
+            // 16 bytes, signed 128-bit: Apple's form for unsigned 64-bit values above Long.MAX_VALUE, read as a ULong.
             4 -> {
                 val high = fixed(pos, 8)
                 val lowBits = fixed(pos + 8, 8)
-                if (high != 0L && !(high == -1L && lowBits < 0)) throw PlistException("integer wider than 64 bits")
-                lowBits
+                when {
+                    high == 0L && lowBits < 0 -> lowBits.toULong()
+                    high == 0L || (high == -1L && lowBits < 0) -> lowBits
+                    else -> throw PlistException("integer wider than 64 bits")
+                }
             }
             else -> throw PlistException("bad integer size")
         }
@@ -193,8 +213,9 @@ internal object BinaryPlist {
                 n = fixed(at + 1, size)
                 at += 1 + size
             }
-            // Checked before anything is allocated: a count can't claim more bytes than the file has.
-            if (n < 0 || n * unit > end - at) throw PlistException("object runs past the end")
+            // Checked before anything is allocated: a count can't claim more bytes than the file has. Divided, not
+            // multiplied, so a huge count can't overflow past the check; what passes fits an Int, since end does.
+            if (at > end || n < 0 || n > (end - at) / unit) throw PlistException("object runs past the end")
             return n.toInt() to at
         }
     }
@@ -204,6 +225,9 @@ internal object BinaryPlist {
         private val objects = ArrayList<Any>()
         private val scalars = HashMap<Any, Int>()
         private val identities = IdentityHashMap<Any, Int>()
+
+        /** The containers [flatten] is inside, to tell a cycle from a container shared by two parents. */
+        private val path = java.util.Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
 
         fun write(root: Any): ByteArray {
             flatten(root)
@@ -233,10 +257,15 @@ internal object BinaryPlist {
                 if (key in scalars) return
                 scalars[key] = objects.size
             } else {
+                // A container met again while still inside it is a cycle, which the format can't hold: decode
+                // would refuse the file. One met again after it's done is shared, and is written once.
+                if (v in path) throw IllegalArgumentException("a plist can't contain itself")
                 if (v in identities) return
                 identities[v] = objects.size
             }
             objects += v
+            if (v !is Map<*, *> && v !is List<*>) return
+            path += v
             when (v) {
                 is Map<*, *> -> {
                     for (k in v.keys) flatten(k as? String ?: throw IllegalArgumentException("plist dict keys must be strings"))
@@ -244,6 +273,7 @@ internal object BinaryPlist {
                 }
                 is List<*> -> for (x in v) flatten(x ?: throw IllegalArgumentException("plists have no null"))
             }
+            path -= v
         }
 
         /** What makes two scalars the same object, as `plistlib`'s `(type, value)`; null for containers and UIDs. */

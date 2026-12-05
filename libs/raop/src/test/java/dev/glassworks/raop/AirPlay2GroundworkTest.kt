@@ -50,7 +50,10 @@ class AirPlay2GroundworkTest {
         val port = receiver.start(0, loopback)
         Client(port).use { c ->
             // As pyatv pairs: HTTP/1.1, no CSeq.
-            assertEquals(200, c.request("POST", "/pair-pin-start", protocol = "HTTP/1.1").code)
+            val pinStart = c.request("POST", "/pair-pin-start", protocol = "HTTP/1.1")
+            assertEquals(200, pinStart.code)
+            // Empty, and saying so: without a length, an HTTP/1.1 body runs until the connection closes.
+            assertEquals("0", pinStart.headers["Content-Length"])
             val keys = c.pair()!!
             c.encrypt(keys)
             val info = c.request("GET", "/info", mapOf("CSeq" to "7"))
@@ -99,6 +102,13 @@ class AirPlay2GroundworkTest {
             // The receiver closes it: end of stream, or a reset, depending on timing.
             assertEquals(-1, try { c.rawIn.read() } catch (_: IOException) { -1 })
         }
+    }
+
+    @Test fun anEmptyHttpResponseSaysItsLengthAndRtspStaysAsItWas() {
+        fun written(protocol: String) = java.io.ByteArrayOutputStream().also { Rtsp.write(it, "3", RtspResponse(), protocol) }.toString("UTF-8")
+        assertEquals("HTTP/1.1 200 OK\r\nCSeq: 3\r\nServer: AirTunes/105.1\r\nContent-Length: 0\r\n\r\n", written("HTTP/1.1"))
+        // AirPlay 1's RTSP answers are byte for byte what senders have always had: no length means no body there.
+        assertEquals("RTSP/1.0 200 OK\r\nCSeq: 3\r\nServer: AirTunes/105.1\r\n\r\n", written("RTSP/1.0"))
     }
 
     private fun m1() = Tlv8.encode(Tlv8.METHOD to byteArrayOf(0), Tlv8.STATE to byteArrayOf(1), Tlv8.FLAGS to byteArrayOf(0x10))

@@ -32,7 +32,7 @@ class BinaryPlistTest {
         "initialVolume" to -20.5,
     )
 
-    /** What types.bplist holds, as written: 2^64 - 1 is a [ULong], which reads back as its bit pattern, -1. */
+    /** What types.bplist holds, as written: 2^64 - 1 is a [ULong], in the 16-byte form, and reads back as one. */
     private fun types(): List<Any> = listOf(
         0L, 1L, 255L, 256L, 65535L, 65536L, 4294967295L, 4294967296L, Long.MAX_VALUE, -1L, Long.MIN_VALUE, ULong.MAX_VALUE,
         0.5, -1.25e300,
@@ -65,7 +65,7 @@ class BinaryPlistTest {
 
     @Test fun readsWhatPlistlibWrote() {
         assertPlistEquals(info(), BinaryPlist.decode(fixture("info.bplist")))
-        assertPlistEquals(types().map { if (it is ULong) it.toLong() else it }, BinaryPlist.decode(fixture("types.bplist")))
+        assertPlistEquals(types(), BinaryPlist.decode(fixture("types.bplist")))
         assertPlistEquals(wide(), BinaryPlist.decode(fixture("wide.bplist")))
         assertPlistEquals(shared(), BinaryPlist.decode(fixture("shared.bplist")))
     }
@@ -155,6 +155,62 @@ class BinaryPlistTest {
         refuses(file(byteArrayOf(0x4F, 0x13, 0x01), offsets = listOf(8)))
         // A 16-byte integer that needs more than 64 bits.
         refuses(file(byteArrayOf(0x14) + ByteArray(7) + byteArrayOf(1) + ByteArray(8), offsets = listOf(8)))
+    }
+
+    @Test fun unsignedValuesAboveLongMaxKeepTheirValue() {
+        for (v in listOf(Long.MAX_VALUE.toULong() + 1uL, 0xDEAD_BEEF_0000_0001uL, ULong.MAX_VALUE)) {
+            val file = BinaryPlist.encode(listOf(v))
+            assertEquals(listOf(v), BinaryPlist.decode(file))
+            assertArrayEquals(file, BinaryPlist.encode(BinaryPlist.decode(file)))
+        }
+        // The 16-byte form of a value that fits a Long reads as a Long: -1, and 5, both sign-extended to 128 bits.
+        val minusOne = byteArrayOf(0x14) + ByteArray(16) { 0xFF.toByte() }
+        assertEquals(-1L, BinaryPlist.decode(file(minusOne, offsets = listOf(8))))
+        assertEquals(5L, BinaryPlist.decode(file(byteArrayOf(0x14) + ByteArray(15) + byteArrayOf(5), offsets = listOf(8))))
+        // Below Long.MIN_VALUE: all ones on top, a clear sign bit below. Neither a Long nor a ULong.
+        refuses(file(byteArrayOf(0x14) + ByteArray(8) { 0xFF.toByte() } + ByteArray(8), offsets = listOf(8)))
+        // A UID past Long.MAX_VALUE is refused, not turned negative.
+        refuses(file(byteArrayOf(0x87.toByte(), 0x80.toByte()) + ByteArray(7), offsets = listOf(8)))
+    }
+
+    @Test fun refusesCountsThatOverflowWhenMultiplied() {
+        // An array whose 8-byte count times a 4-byte reference is 2^64: zero once it wraps, which slipped past the
+        // bounds check as an empty array. A one-byte reference table can't need a 4-byte reference, so build it by hand.
+        val objects = byteArrayOf(0xAF.toByte(), 0x13, 0x40, 0, 0, 0, 0, 0, 0, 0)
+        val t = ByteBuffer.allocate(32).put(ByteArray(6)).put(1).put(4).putLong(1).putLong(0).putLong(8L + objects.size).array()
+        refuses("bplist00".toByteArray() + objects + byteArrayOf(8) + t)
+        // A UTF-16 string of 2^63 - 1 characters: times two it wraps to -2, which passed the check and then threw
+        // StringIndexOutOfBoundsException instead of PlistException.
+        refuses(file(byteArrayOf(0x6F, 0x13, 0x7F) + ByteArray(7) { 0xFF.toByte() }, offsets = listOf(8)))
+    }
+
+    @Test fun refusesAContainerLargerThanTheValueBudgetBeforeAllocatingIt() {
+        // A shallow array and a dict claiming more than MAX_VALUES children. Their counts fit the file, so only the
+        // value budget stops them, and it must do so on the count, before List(n) or the map is allocated and before
+        // any child is read: every reference is out of range, so reading the first child would fail another way.
+        for ((marker, perEntry) in listOf(0xAF to 1, 0xDF to 2)) {
+            val n = BinaryPlist.MAX_VALUES + 1
+            val objects = byteArrayOf(marker.toByte(), 0x12) + ByteBuffer.allocate(4).putInt(n).array() + ByteArray(n * perEntry) { 5 }
+            val t = ByteBuffer.allocate(32).put(ByteArray(6)).put(4).put(1).putLong(1).putLong(0).putLong(8L + objects.size).array()
+            val bytes = "bplist00".toByteArray() + objects + ByteBuffer.allocate(4).putInt(8).array() + t
+            val e = try { BinaryPlist.decode(bytes); null } catch (e: PlistException) { e }
+            assertEquals("too many values", e?.message)
+        }
+        // Exactly MAX_VALUES - 1 children (the array itself is the first value) still reads.
+        assertEquals(BinaryPlist.MAX_VALUES - 1, (BinaryPlist.decode(BinaryPlist.encode(List(BinaryPlist.MAX_VALUES - 1) { 1L })) as List<*>).size)
+    }
+
+    @Test fun refusesToWriteACycle() {
+        val list = ArrayList<Any>()
+        list.add(list)
+        try { BinaryPlist.encode(list); fail("wrote a list that contains itself") } catch (_: IllegalArgumentException) {}
+        val a = LinkedHashMap<String, Any>()
+        val b = linkedMapOf<String, Any>("a" to a)
+        a["b"] = listOf(b)
+        try { BinaryPlist.encode(a); fail("wrote two maps that contain each other") } catch (_: IllegalArgumentException) {}
+        // A container shared by two parents isn't a cycle: written once, read twice.
+        val shared = listOf(1L, 2L)
+        assertEquals(listOf(listOf(shared, shared), shared), BinaryPlist.decode(BinaryPlist.encode(listOf(listOf(shared, shared), shared))))
     }
 
     @Test fun refusesDeepNesting() {
