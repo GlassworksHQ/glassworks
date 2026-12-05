@@ -1,0 +1,204 @@
+{
+ "case": "more-info-cover-blind-tilt",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bedroom",
+   "x": 56,
+   "y": 18,
+   "w": 58,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Blind",
+   "x": 56,
+   "y": 34,
+   "w": 45,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open · 100%",
+   "x": 376.5,
+   "y": 92,
+   "w": 197,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "30 minutes ago",
+   "x": 418.8,
+   "y": 142.19,
+   "w": 112.41,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "cover.bedroom_blind": {
+   "s": "open",
+   "a": {
+    "device_class": "blind",
+    "current_position": 100,
+    "current_tilt_position": 50,
+    "supported_features": 255,
+    "friendly_name": "Bedroom Blind"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "cover.bedroom_blind",
+    "pl": "zha",
+    "di": "device-1",
+    "en": "Blind",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Bedroom"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "cover"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     },
+     "blind": {
+      "default": "mdi:blinds-horizontal",
+      "state": {
+       "closed": "mdi:blinds-horizontal-closed",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.cover.entity_component._.state.closed": "Closed",
+    "component.cover.entity_component._.state.closing": "Closing",
+    "component.cover.entity_component._.state.open": "Open",
+    "component.cover.entity_component._.state.opening": "Opening",
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "cover.bedroom_blind"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-bedroom-blind",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "cover.bedroom_blind",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-cover-bedroom_blind",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Blind",
+    "platform": "zha",
+    "translation_key": null,
+    "unique_id": "cover.bedroom_blind",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

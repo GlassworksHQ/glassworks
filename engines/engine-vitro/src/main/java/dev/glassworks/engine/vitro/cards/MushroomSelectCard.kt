@@ -121,9 +121,14 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     fun options(): List<String> =
         (eid?.let { ctx.store[it] }?.attributes?.get("options") as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
 
-    /** Picks [option] as the dropdown does. */
+    /**
+     * Picks [option] as the dropdown does: select-option-control.ts `_selectChanged` sends only another option. From
+     * HA 2026.3 its `ha-control-select-menu` shows the entity's state and keeps no pick of its own, so the dropdown
+     * waits for HA's state.
+     */
     fun choose(option: String) {
         val id = eid ?: return
+        if (option == ctx.store[id]?.state) return
         val domain = if (id.substringBefore('.') == "input_select") "input_select" else "select"
         call(domain, "select_option") { it.put("option", option) }
     }

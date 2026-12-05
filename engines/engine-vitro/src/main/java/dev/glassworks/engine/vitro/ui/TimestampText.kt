@@ -117,6 +117,67 @@ internal object TimestampText {
     /** Whether [view] keeps a relative time current (for tests). */
     fun isTicking(view: View): Boolean = tickers[view]?.get() != null
 
+    /** Whether [view]'s ticker is waiting for its card to resume (for tests). */
+    fun isWaiting(view: View): Boolean = tickers[view]?.get()?.let { it in waiting } == true
+
+    /**
+     * The tickers that stopped while their card waits ([Ticker.run]), held weakly: a card's resume looks only at
+     * these, and a text dropped meanwhile isn't kept. Main thread.
+     */
+    private val waiting: MutableSet<Ticker> = java.util.Collections.newSetFromMap(WeakHashMap())
+
+    /**
+     * [card] resumed ([CardSurface.paused] no more): each relative time in it that stopped while it waited is current at
+     * once, before the card draws, and ticks again. That holds when the activity starts again too, while Android still
+     * has its window's decor invisible (it shows it after `onResume`): the text is set by what's visible within its card.
+     * Main thread.
+     */
+    fun resume(card: View) {
+        if (waiting.isEmpty()) return
+        for (t in waiting.toList()) {
+            if (t.view.isAttachedToWindow && t.view.isWithin(card)) {
+                t.main.removeCallbacks(t)
+                t.run()
+            }
+        }
+    }
+
+    private fun View.isWithin(ancestor: View): Boolean {
+        if (this === ancestor) return true
+        var p: android.view.ViewParent? = parent
+        while (p != null) {
+            if (p === ancestor) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    /** Where [inCard] places a text: in a card that waits, shown within its card, or hidden within it. */
+    private enum class Place { WAITING, SHOWN, HIDDEN }
+
+    /**
+     * Whether a card [view] sits in waits ([CardSurface.paused]: culled, its view hidden, the screen off), else whether
+     * it's shown within its outermost card: it and every view up to that card are visible. What's above the card (its
+     * view, the window's decor) is the card's [CardSurface.paused] to answer for. A text in no card goes by [View.isShown].
+     */
+    private fun inCard(view: View): Place {
+        var visible = true
+        var visibleToCard = true
+        var inCard = false
+        var v: View? = view
+        while (v != null) {
+            if (v.visibility != View.VISIBLE) visible = false
+            if (v is CardSurface) {
+                if (v.paused) return Place.WAITING
+                inCard = true
+                visibleToCard = visible
+            }
+            v = v.parent as? View
+        }
+        val shown = if (inCard) visibleToCard else view.isShown
+        return if (shown) Place.SHOWN else Place.HIDDEN
+    }
+
     private class Ticker(
         val view: View,
         val get: () -> CharSequence?,
@@ -135,17 +196,25 @@ internal object TimestampText {
         fun stop() {
             main.removeCallbacks(this)
             view.removeOnAttachStateChangeListener(this)
+            waiting -= this
         }
 
         override fun run() {
             if (!view.isAttachedToWindow) return
-            // A text in a hidden cached view (or a hidden row) isn't set: a set would lay the shown view out again.
-            // It counts on from the next second it's shown.
-            if (view.isShown) current(entityId)?.let { relative(it, now()) }?.let { if (get()?.toString() != it) set(it) }
+            val place = inCard(view)
+            // A card that waits (culled, its view hidden, the screen off) ticks no more until it resumes.
+            if (place == Place.WAITING) {
+                waiting += this
+                return
+            }
+            waiting -= this
+            // A hidden row isn't set: a set would lay the shown view out again. It counts on from the next second it's shown.
+            if (place == Place.SHOWN) current(entityId)?.let { relative(it, now()) }?.let { if (get()?.toString() != it) set(it) }
             main.postDelayed(this, 1_000L)
         }
 
         override fun onViewAttachedToWindow(v: View) {
+            waiting -= this
             main.removeCallbacks(this)
             main.postDelayed(this, 1_000L)
         }

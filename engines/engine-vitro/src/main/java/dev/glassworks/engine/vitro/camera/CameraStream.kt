@@ -159,9 +159,10 @@ class CameraStreamHost(
 }
 
 /**
- * Where a stream kind's player plugs into Vitro. The engine builds one factory per kind and per connection from the
- * registered provider. Vitro registers HLS and MJPEG itself; `WEB_RTC` has no provider until the WebRTC player
- * registers one, and until then the choice treats WebRTC as unsupported and goes on to HLS.
+ * Where a stream kind's player plugs into Vitro. A page's [CameraPlayers] makes one factory per kind from the
+ * registered provider the first time a camera asks for that kind, and again only when another provider replaces it.
+ * Vitro registers HLS and MJPEG itself; `WEB_RTC` has no provider until the WebRTC player registers one, and until
+ * then the choice treats WebRTC as unsupported and goes on to HLS.
  */
 object CameraStreamFactories {
     private val providers = java.util.EnumMap<CameraStreamKind, (CameraStreamHost) -> CameraStreamFactory>(CameraStreamKind::class.java)

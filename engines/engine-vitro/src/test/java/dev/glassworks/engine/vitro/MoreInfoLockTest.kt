@@ -101,12 +101,13 @@ class MoreInfoLockTest {
 
     @Test
     fun aCoverOffersOnlyWhatItSupports() {
-        // Open and close only (no STOP, no SET_POSITION), though it reports a position: two buttons, no slider.
+        // HA 2026.11's cover dialog (2026.12's is MoreInfoCoverTest's). Open and close only (no STOP, no SET_POSITION),
+        // though it reports a position: two buttons, no slider.
         store.putLocal(EntityState("cover.garage", "open", mapOf("supported_features" to 3, "current_position" to 100)))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            accessToken = { FakeHaServer.TOKEN }, haConfig = { org.json.JSONObject().put("version", "2026.11.3") }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val sheet = MoreInfoSheet(ctx) {}.also { it.show("cover.garage") }

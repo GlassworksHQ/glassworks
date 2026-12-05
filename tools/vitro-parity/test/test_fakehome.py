@@ -352,6 +352,16 @@ class Home(unittest.TestCase):
         self.assertEqual([u["name"] for u in H.users()], ["Parity", "Alex"])
         self.assertTrue(H.user()["is_admin"])
 
+    def test_an_entrys_options_are_the_full_entrys_alone(self):
+        # A cover's favorite positions live in its entry's options: `config/entity_registry/get` has them,
+        # `list_for_display` never lists options, and an entry without `op` has none.
+        self.case({"entities": [{"ei": "cover.a", "pl": "zha", "op": {"cover": {"favorite_positions": [10, 50]}}},
+                                {"ei": "cover.b", "pl": "zha"}]})
+        self.assertNotIn("op", H.registry()["entities"][0])
+        full = {e["entity_id"]: e for e in H.registry_full()}
+        self.assertEqual(full["cover.a"]["options"], {"cover": {"favorite_positions": [10, 50]}})
+        self.assertEqual(full["cover.b"]["options"], {})
+
     def test_rest_history_as_mini_graph_reads_it(self):
         self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
                    "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})

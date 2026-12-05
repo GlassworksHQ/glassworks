@@ -300,6 +300,14 @@ class EntityStore {
     private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
 
+    /**
+     * What HA last delivered for each entity, next to what is shown ([states]): the same object, except while a local
+     * proposal ([putLocal]) is shown. A `subscribe_entities` diff applies to this one, as HA computes it from the state
+     * it sent, never from ours. Written by every server mutator together with [states], under [orderLock]; [putLocal]
+     * never touches it. References only: no entity is copied.
+     */
+    private val delivered = ConcurrentHashMap<String, EntityState>()
+
     /** Told after every [markSnapshot] that lands: HA has answered for more entities ([isAnswered]). */
     private val snapshotListeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -321,6 +329,45 @@ class EntityStore {
     val notificationsDispatched = AtomicLong(0)
 
     operator fun get(entityId: String): EntityState? = states[entityId]
+
+    /** The state HA last delivered for [entityId], whatever is shown in front of it ([putLocal]); null if none. */
+    internal fun delivered(entityId: String): EntityState? = delivered[entityId]
+
+    /** Stores HA's [entity] as [id]'s state, shown and delivered (the same reference). Returns the shown one before. */
+    private fun putDelivered(id: String, entity: EntityState): EntityState? = synchronized(orderLock) {
+        val prev = states.put(id, entity)
+        if (prev == null) arrival[id] = ++arrivals
+        delivered[id] = entity
+        prev
+    }
+
+    /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
+    private fun removeDelivered(id: String): EntityState? = synchronized(orderLock) {
+        delivered.remove(id)
+        states.remove(id)?.also { arrival.remove(id) }
+    }
+
+    /**
+     * Takes back the local proposal [expected] ([putLocal]) if it is still what [id] shows: HA's delivered state shows
+     * again, or [fallback] for an entity HA never delivered (one only ever put locally), or nothing. Atomic with the
+     * socket thread's writes, so a state HA delivered meanwhile is never replaced by an older one, and an entity HA
+     * removed (or a store cleared for another server) never comes back. Returns whether it took it back.
+     */
+    internal fun revertLocal(id: String, expected: EntityState, fallback: EntityState? = null): Boolean {
+        val reverted = synchronized(orderLock) {
+            if (states[id] !== expected) return@synchronized false
+            val back = delivered[id] ?: fallback
+            if (back != null) {
+                states[id] = back
+            } else {
+                states.remove(id)
+                arrival.remove(id)
+            }
+            true
+        }
+        if (reverted) dispatch(setOf(id))
+        return reverted
+    }
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
 
@@ -355,6 +402,9 @@ class EntityStore {
 
     /** How many listeners follow [entityId] now ([subscribe]). Tests. */
     internal fun listenerCount(entityId: String): Int = listeners[entityId]?.size ?: 0
+
+    /** How many store-wide listeners follow every change now ([subscribeAny]). Tests. */
+    internal fun anyListenerCount(): Int = anyListeners.size
 
     /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
     fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit {
@@ -480,7 +530,8 @@ class EntityStore {
                 // A snapshot (every resubscribe starts with one) repeats entities that haven't changed: only a
                 // different one counts, so the cards already showing it don't render again. The new instance is kept
                 // either way: it is what HA reported, so an optimistic write it matches is confirmed, not rolled back.
-                val prev = put(id, entity)
+                // Both references, even when it equals what is shown: the fresh one confirms a matching proposal.
+                val prev = putDelivered(id, entity)
                 if (prev != entity) changed += id
             }
             if (snapshotScope != null) {
@@ -488,7 +539,7 @@ class EntityStore {
                 // and next() (#1132).
                 val scope = if (snapshotScope.isEmpty()) ArrayList(states.keys) else snapshotScope
                 for (id in scope) {
-                    if (!added.has(id) && remove(id) != null) changed += id
+                    if (!added.has(id) && removeDelivered(id) != null) changed += id
                 }
                 // Every entity: the store holds this snapshot alone now, and in its order, as HA's frontend does after
                 // it (the first subscription, a view that follows every entity after one that followed a few, a
@@ -504,7 +555,10 @@ class EntityStore {
             while (keys.hasNext()) {
                 val id = keys.next()
                 val diff = diffs.optJSONObject(id) ?: continue
-                val prev = states[id]
+                // HA's diff applies to the state HA sent last, not to a local proposal shown in front of it. Only this
+                // thread writes [delivered], so it can't change under the merge. It replaces whatever is shown, a
+                // newer proposal too: a diff names no request, and holding it back could lose a real state.
+                val prev = delivered[id] ?: states[id]
                 val attrs = HashMap<String, Any?>(prev?.attributes.orEmpty())
                 var state = prev?.state.orEmpty()
                 var lc = prev?.lastChanged ?: 0.0
@@ -529,7 +583,7 @@ class EntityStore {
                     }
                 }
 
-                put(id, EntityState(id, state, attrs, lc, lu))
+                putDelivered(id, EntityState(id, state, attrs, lc, lu))
                 changed += id
                 if (tap != null && tapped != null) {
                     val ctx = diff.optJSONObject("+")?.opt("c") as? String
@@ -542,7 +596,7 @@ class EntityStore {
         ev.optJSONArray("r")?.let { removed ->
             for (i in 0 until removed.length()) {
                 val id = removed.optString(i)
-                if (remove(id) != null) changed += id
+                if (removeDelivered(id) != null) changed += id
             }
         }
 
@@ -557,7 +611,7 @@ class EntityStore {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("entity_id", "").ifEmpty { continue }
-            put(
+            putDelivered(
                 id,
                 EntityState(
                     entityId = id,
@@ -581,6 +635,8 @@ class EntityStore {
             val current = snapshot.get()
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
+        // Delivered first: a revertLocal in between finds nothing to go back to, so nothing comes back.
+        synchronized(orderLock) { delivered.clear() }
         val gone = LinkedHashSet(states.keys)
         synchronized(orderLock) {
             states.clear()
@@ -589,7 +645,10 @@ class EntityStore {
         if (gone.isNotEmpty()) dispatch(gone)
     }
 
-    /** Local optimistic update (e.g. instant toggle visual feedback before HA replies). */
+    /**
+     * Local optimistic update (e.g. instant toggle visual feedback before HA replies): shown only. What HA delivered
+     * stays behind it ([delivered]) for HA's next diff and for [revertLocal].
+     */
     fun putLocal(entity: EntityState) {
         put(entity.entityId, entity)
         dispatch(setOf(entity.entityId))

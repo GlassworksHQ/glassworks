@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import java.util.Locale
@@ -87,6 +88,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private val conditionHiddenChips = HashSet<View>()
 
     init {
+        // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
+        endOnDrop {
+            subscriptions.forEach { runCatching { it() } }
+            subscriptions.clear()
+        }
         // card_mod's padding on the chips card's `ha-card` (Mushroom's own is none).
         ThemeResolver.parseCardMod(config.raw.optJSONObject("card_mod"), ctx.theme.vars).paddingInsets?.let { p ->
             setPadding(ctx.px(p.left), ctx.px(p.top), ctx.px(p.right), ctx.px(p.bottom))
