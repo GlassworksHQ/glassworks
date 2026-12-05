@@ -149,6 +149,8 @@ Both engines ran the same version of Clarity on the same four dashboards and the
 
 Two rows don't measure exactly the same thing on both engines. Tap latency on the web engine is the browser's Event Timing up to the next paint; on Vitro it ends with the first frame drawn after the tap's handlers run. Camera frames shown counts decoded frames on the web engine and drawn pictures on Vitro.
 
+If you saw an earlier preview showing **5.7 fps** on the web engine, that run used Clarity's older HLS camera path while Vitro used WebRTC. To keep this comparison strictly like for like, we re-ran both engines under the same Clarity protocol with all four cameras playing over WebRTC (WebRTC puts a heavier load on GeckoView on the S1 Plus, bringing its heavy scroll to 3.5 fps).
+
 Memory is where dropping the browser shows most. On the same dashboards, the app sat idle at about **264 MB** with Vitro against **956 MB** with the web engine, about 72% less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
 
 *[Add final official post-merge S1 RAM/restart numbers, Pixel Tablet comparison, and lululemon Mirror before/after numbers once the official re-grades finish.]*
