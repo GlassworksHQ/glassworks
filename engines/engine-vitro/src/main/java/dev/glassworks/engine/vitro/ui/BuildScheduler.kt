@@ -1,0 +1,489 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
+import android.view.View.VISIBLE
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
+
+/**
+ * A card of a masonry view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its column in
+ * place of the empty slot that held its place there. A card is placed in the step that makes it, so it's never out
+ * of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the view.
+ */
+internal class CardStep(val card: CardConfig, val make: () -> View, val place: (card: View) -> Unit)
+
+/**
+ * A masonry view on screen whose cards below its first screen are still being added. Home Assistant's masonry
+ * view (`hui-masonry-view.ts` `_createColumns`) puts its columns up first and adds every card in 16 ms slices with
+ * a frame between, which on a panel draws the first screen over many frames and stretches the whole build.
+ * Vitro builds the first screen in one pass instead ([buildMasonryLayout]: the cards whose column, decided from
+ * the config, puts them within it by HA's card sizes), so the first frame shows it whole. Once that screen has
+ * been drawn twice (it settles first: [BuildScheduler.postSlice]), it makes the rest in chunks of at most
+ * [BuildScheduler.REST_SLICE_BUDGET_MS], one a frame, each after its frame has been drawn; a card that takes long to
+ * make starts a chunk ([BuildScheduler.isHeavyCard]).
+ * A chunk puts the cards it made in their columns, so the next frame lays out and draws those and no others, a
+ * frame about the size of its chunk. (Keeping them all for one pass at the end made that one frame lay out and draw
+ * the whole rest at once: 0.7-1.0 s on the S1.) A card placed later lays out none of the others again: it fills an
+ * empty slot, and the cards above it keep their place and size. The finished view is the one a build in one go
+ * makes, as every card's column is decided before any is built ([HaMasonry.place]). What waits for the whole view
+ * (the islands no card took back, the readiness and metrics, the rebuild for guessed states) waits for its last
+ * chunk ([finishBuild]).
+ */
+internal class SlicedBuild(
+    private val scheduler: BuildScheduler,
+    val index: Int,
+    val viewCfg: ViewConfig,
+    val startedAt: Long,
+    steps: List<CardStep>,
+    /** The view's card layers ([cacheCardAsLayer]): a card a later chunk adds counts against the same budget. */
+    val layers: CardLayerBudget,
+) {
+    val steps = ArrayDeque(steps)
+    var slices = 0
+    var longestMs = 0L
+    /** [VitroView.onFirstScreenDrawn] has been told for this build. */
+    var firstScreenTold = false
+    val run = Runnable { scheduler.runSlice(this, budgetMs = scheduler.restBudget()) }
+    private var scheduled: (() -> Unit)? = null
+
+    /** The next chunk; the first waits for the first screen to be drawn twice ([BuildScheduler.postSlice]). */
+    fun schedule() {
+        scheduled = scheduler.postSlice(run, slices <= 1)
+    }
+
+    fun unschedule() {
+        scheduled?.invoke()
+        scheduled = null
+    }
+}
+
+/**
+ * When a [VitroView]'s view builds run, and the build in progress. A first build can wait: for the dashboard's
+ * Lovelace resources ([holdForResources]) and for the view's first states ([holdForStates]); a view built with
+ * states it had to guess is built again when they land ([rebuildWhenStatesLand]). A masonry view's cards below its
+ * first screen are added in chunks, one a frame ([SlicedBuild], [runSlice]). It also holds what a build collects
+ * while [VitroView.buildViewTree] runs: the view's index ([buildingIndex]), the cards left for later chunks
+ * ([pendingSteps]) and the pinned cards ([pendingPinned]). [VitroView] owns one, for as long as it lives.
+ *
+ * Threading: main thread only. The state listeners of [holdForStates] and [rebuildWhenStatesLand] hear the entity
+ * store on its own thread and post to the main thread ([VitroView.mainHandler]) before they touch anything here.
+ */
+internal class BuildScheduler(private val view: VitroView) {
+    // ---- Holding a first build ----
+
+    /**
+     * How long a first build waits for the resources' answer ([VitroView.resourcesKnown]; 0: it doesn't). The engine
+     * sets it ([VitroView.holdFirstBuildForResourcesMs]). They're asked before the dashboard's config, but a dashboard
+     * that loads Bubble Card hears them only after the modules check ([dev.glassworks.engine.vitro.data.BubbleModules]:
+     * a command, a subscription and a file), and the config lands first. Without the wait, a view of Bubble cards that
+     * only an island draws went to HA's frontend ("no Lovelace resource loads Bubble Card's script") and came back once
+     * they landed (tablet Vitro run 3). Past the wait it builds with what it has, and the answer rebuilds it.
+     */
+    var holdFirstBuildForResourcesMs: Long = 0
+
+    /** A first build waiting for the resources ([holdFirstBuildForResourcesMs]): its view, its config, its timer. */
+    class ResourceHold(val index: Int, val config: DashboardConfig, val timeout: Runnable)
+
+    /** The first build waiting for the resources, or null. */
+    var resourceHold: ResourceHold? = null
+        private set
+
+    /**
+     * How long a view's first build waits for its first states (0: it doesn't). The engine sets it
+     * ([VitroView.holdFirstBuildForStatesMs]): the dashboard's entities are subscribed once per connection, the view on
+     * screen's first, so this waits only for the first view after a connection (later views find their states in the
+     * store), and its states usually land within a round trip. Past the wait it builds anyway, and a card that guessed
+     * without state is built again when it lands ([rebuildWhenStatesLand]).
+     */
+    var holdFirstBuildForStatesMs: Long = 0
+
+    /** A view's first build waiting for its states, and what ends the wait (its listener and timer). */
+    class Wait(val index: Int, val cancel: () -> Unit)
+
+    /** The wait in progress. Each wait is its own object: a late callback of an older wait never ends a newer one. */
+    private var holding: Wait? = null
+
+    /** Views of this dashboard that have waited once: past the wait (states or not), they build. */
+    private val waited = HashSet<Int>()
+
+    /** Per view index: the listener waiting for the states its build guessed at. */
+    private val stateRebuilds = HashMap<Int, () -> Unit>()
+
+    /**
+     * True when view [index]'s first build waits for the resources' answer: none yet for this server, and the view
+     * isn't built. Past [holdFirstBuildForResourcesMs] it builds without them.
+     */
+    fun holdForResources(index: Int, cfg: DashboardConfig): Boolean {
+        if (view.resourcesKnown || holdFirstBuildForResourcesMs <= 0 || view.viewCache[index] != null) return false
+        resourceHold?.let { h ->
+            if (h.index == index && h.config === cfg) return true
+            view.mainHandler.removeCallbacks(h.timeout)
+        }
+        lateinit var hold: ResourceHold
+        hold = ResourceHold(index, cfg, Runnable {
+            if (resourceHold !== hold) return@Runnable
+            resourceHold = null
+            // No answer in time (a Home Assistant that never sends one): built as if it had none, from now on.
+            view.resourcesKnown = true
+            Log.w(TAG, "No Lovelace resources after $holdFirstBuildForResourcesMs ms: building without them")
+            if (view.dashboard === cfg) view.renderView(index, forceRebuild = false, pushHistory = false)
+        })
+        resourceHold = hold
+        view.mainHandler.postDelayed(hold.timeout, holdFirstBuildForResourcesMs)
+        return true
+    }
+
+    /** The resources' answer came: the first build waiting for it, if one did, waits no longer, and is returned. */
+    fun takeResourceHold(): ResourceHold? {
+        val held = resourceHold
+        resourceHold = null
+        if (held != null) view.mainHandler.removeCallbacks(held.timeout)
+        return held
+    }
+
+    /** No first build waits for the resources any more ([resourceHold]). */
+    fun dropResourceHold() {
+        resourceHold?.let { view.mainHandler.removeCallbacks(it.timeout) }
+        resourceHold = null
+    }
+
+    /**
+     * True when the first build of view [index] waits: one of its entities isn't known yet (no state, and HA hasn't
+     * said it doesn't exist). Views share entities (a dashboard's header cards), so one known entity says little: a
+     * view built with most of its states missing renders, and lays out, every card again as they land. It's built
+     * once every entity is known (HA's first event for the subscription that asked for them), or after
+     * [holdFirstBuildForStatesMs].
+     */
+    fun holdForStates(index: Int, viewCfg: ViewConfig): Boolean {
+        if (holdFirstBuildForStatesMs <= 0 || index in waited) return false
+        holding?.let { if (it.index == index) return true }
+        holding?.cancel?.invoke()
+        holding = null
+        val store = view.store
+        val refs = CardRouter.referencedEntities(viewCfg)
+        // A view that picks its entities at run time (auto-entities) names none of them: it waits for HA's answer for
+        // every entity, as HA's frontend draws a view once hass has every state. Built before, it matches nothing.
+        val all = CardRouter.followsAllEntities(viewCfg)
+        fun known() = refs.all { store[it] != null || store.isMissing(it) } && (!all || store.answeredAll)
+        if ((refs.isEmpty() && !all) || known()) return false
+        val config = view.dashboard
+        lateinit var timeout: Runnable
+        lateinit var mine: Wait
+        fun release() {
+            if (holding !== mine) return
+            holding = null
+            mine.cancel()
+            waited += index
+            if (view.dashboard === config && view.currentViewIndex == index && view.viewCache[index] == null) {
+                view.renderView(index, forceRebuild = false, pushHistory = false)
+            }
+        }
+        timeout = Runnable { release() }
+        // One check queued at a time: a snapshot tells hundreds of entities at once, on the socket's thread.
+        val checkQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+        val check = Runnable {
+            checkQueued.set(false)
+            if (known()) release()
+        }
+        fun queueCheck() {
+            if (checkQueued.compareAndSet(false, true)) view.mainHandler.post(check)
+        }
+        // Each unknown entity's listener hears its state land, and HA's answer that it doesn't exist (markSnapshot).
+        val unsubs = refs.filter { store[it] == null }.map { id -> store.subscribe(id) { queueCheck() } } +
+            listOfNotNull(if (all) store.subscribeSnapshot { queueCheck() } else null)
+        mine = Wait(index) {
+            unsubs.forEach { it() }
+            view.mainHandler.removeCallbacks(timeout)
+            view.mainHandler.removeCallbacks(check)
+        }
+        holding = mine
+        view.mainHandler.postDelayed(timeout, holdFirstBuildForStatesMs)
+        // States that landed between the check above and the listeners (the store is written on another thread).
+        queueCheck()
+        return true
+    }
+
+    /**
+     * HA re-renders when hass updates; a Mushroom card's class and grid rows follow its entity's features, which a
+     * view's first build can come before (its states hadn't landed, or the wait ran out). When any of [ids] lands, the
+     * view [index] is built again, once: now if it's on screen, else its cached tree is dropped for the next visit.
+     */
+    fun rebuildWhenStatesLand(index: Int, ids: Set<String>) {
+        stateRebuilds.remove(index)?.invoke()
+        if (ids.isEmpty()) return
+        val store = view.store
+        val config = view.dashboard
+        var unsub: (() -> Unit)? = null
+        fun rebuild() {
+            val mine = unsub ?: return
+            if (stateRebuilds[index] !== mine) return
+            stateRebuilds.remove(index)
+            mine()
+            if (view.dashboard !== config) return
+            if (view.currentViewIndex == index) {
+                view.renderView(index, forceRebuild = true, pushHistory = false)
+            } else {
+                view.dropView(index, keepIslands = false)
+            }
+        }
+        unsub = store.subscribeAny { changed ->
+            if (changed.none { it in ids }) return@subscribeAny
+            view.mainHandler.post { rebuild() }
+        }
+        stateRebuilds[index] = unsub
+        // A state that landed while the view was being built (the store is written on the reader thread) reached
+        // no listener: it counts as landing now.
+        if (ids.any { store[it] != null }) view.mainHandler.post { rebuild() }
+    }
+
+    /**
+     * A new dashboard or another Home Assistant: the wait for states in progress ends, every view may wait again, and
+     * no view is built again for the states it guessed.
+     */
+    fun forgetWaits() {
+        holding?.cancel?.invoke()
+        holding = null
+        waited.clear()
+        stateRebuilds.values.forEach { it() }
+        stateRebuilds.clear()
+    }
+
+    /**
+     * The page is gone ([VitroView.cancelPendingBuilds]): the build in progress stops, a view waiting for its first
+     * states or the resources isn't built later, and no guessed view is built again.
+     */
+    fun cancelPending() {
+        cancelBuild(dropPartial = false)
+        holding?.cancel?.invoke()
+        holding = null
+        dropResourceHold()
+        stateRebuilds.values.forEach { it() }
+        stateRebuilds.clear()
+    }
+
+    // ---- The build in progress ----
+
+    /**
+     * The view whose cards [VitroView.buildViewTree] is building (Clarity's card registry). Set by VitroViewRouting.kt,
+     * read by VitroViewBuilders.kt.
+     */
+    var buildingIndex = -1
+
+    /**
+     * The cards below a masonry view's first screen, in config order, collected while [VitroView.buildViewTree] runs:
+     * [renderView] hands them to a [SlicedBuild]. Null outside a build.
+     */
+    var pendingSteps: MutableList<CardStep>? = null
+
+    /** Pinned cards collected while [VitroView.buildViewTree] runs, with their layout params in the overlay. */
+    var pendingPinned: MutableList<Pair<View, FrameLayout.LayoutParams>>? = null
+
+    /** The view build still adding cards ([SlicedBuild]), or null. */
+    var building: SlicedBuild? = null
+        private set
+
+    /** The view on screen is still adding its cards ([SlicedBuild]). Tests. */
+    val buildInProgress: Boolean get() = building != null
+
+    /**
+     * Runs [task] once the next frame has been drawn, or, [afterFrames], once the first screen has been drawn and drawn
+     * again (the first chunk: what the first screen does on its next pass, a graph sized now, an image, comes before
+     * any card below it), and returns what cancels it. One chunk a frame: a frame callback runs before its frame's
+     * layout and draw, and the ordinary message it sends ([chunkMessage]) runs after them, so every chunk leaves the
+     * next frame its turn (an asynchronous message would pass the frame's barrier and starve it: on the S1, only 39 of
+     * 106 chunks back to back had a frame between them), and lays out only the cards its chunk placed. Tests give their
+     * own.
+     */
+    var postSlice: (Runnable, Boolean) -> (() -> Unit) = { task, afterFrames ->
+        fun send() = view.mainHandler.sendMessage(chunkMessage(task))
+        val choreographer = android.view.Choreographer.getInstance()
+        val second = android.view.Choreographer.FrameCallback {
+            // An animation callback runs before the frame's layout and draw: what follows, up to the chunk, is them.
+            frameWorkStartedAt = sliceClock()
+            send()
+        }
+        val first = android.view.Choreographer.FrameCallback { choreographer.postFrameCallback(second) }
+        choreographer.postFrameCallback(if (afterFrames) first else second)
+        val cancel = {
+            choreographer.removeFrameCallback(first)
+            choreographer.removeFrameCallback(second)
+            view.mainHandler.removeCallbacks(task)
+        }
+        cancel
+    }
+
+    /**
+     * When the frame before the next chunk began its layout and draw ([postSlice]), on [sliceClock]; -1 when unknown
+     * (tests that post their own chunks). [restBudget] reads it once.
+     */
+    var frameWorkStartedAt = -1L
+
+    /** The message a chunk runs in: an ordinary one, which a pending frame's barrier holds back ([postSlice]). */
+    fun chunkMessage(task: Runnable): android.os.Message = android.os.Message.obtain(view.mainHandler, task)
+
+    /** Told the cards each chunk made, in the order it made them (tests); nothing keeps them here. */
+    var onChunk: ((List<View>) -> Unit)? = null
+
+    /** How many chunks this view has run ([runSlice]). Tests. */
+    var chunksRun = 0
+        private set
+
+    /**
+     * The clock a chunk's budget is read on ([SLICE_BUDGET_MS], [REST_SLICE_BUDGET_MS]). Tests set one that moves: Robolectric's stands still
+     * while the main thread works, so every view builds there in one slice, as before.
+     */
+    var sliceClock: () -> Long = { SystemClock.uptimeMillis() }
+
+    /**
+     * View [index]'s first screen is built and on screen, with [steps] left below it ([SlicedBuild]): they're added in
+     * chunks, the first now, while what's left of HA's [SLICE_BUDGET_MS] since [firstSliceFrom] (on [sliceClock]) lasts.
+     */
+    fun startSliced(index: Int, viewCfg: ViewConfig, startedAt: Long, steps: List<CardStep>, layers: CardLayerBudget, firstSliceFrom: Long) {
+        val b = SlicedBuild(this, index, viewCfg, startedAt, steps, layers)
+        building = b
+        runSlice(b, start = firstSliceFrom, budgetMs = SLICE_BUDGET_MS)
+    }
+
+    /**
+     * The next chunk's budget: what's left of [FRAME_TARGET_MS] once the frame before it is counted, between
+     * [MIN_REST_SLICE_MS] and [REST_SLICE_BUDGET_MS]. Clarity, like a user, sees the time from one frame to the next,
+     * which holds a chunk and the frame that lays out and draws the cards it placed, about as costly as the last one
+     * (Shelly XL heavy, 2026-12-03: a chunk made and placed its cards in 31 ms, and the next frame measured, laid out
+     * and drew them in about 24 more, past 50 ms nearly every time).
+     */
+    fun restBudget(): Long {
+        val began = frameWorkStartedAt
+        frameWorkStartedAt = -1L
+        if (began < 0) return REST_SLICE_BUDGET_MS
+        return (FRAME_TARGET_MS - (sliceClock() - began)).coerceIn(MIN_REST_SLICE_MS, REST_SLICE_BUDGET_MS)
+    }
+
+    /**
+     * Stops the build in progress: no card is made or added after this. [dropPartial]: its half-built view goes too,
+     * its islands closed (another view is shown, so none is handed over); else the caller drops or rebuilds it.
+     */
+    fun cancelBuild(dropPartial: Boolean) {
+        val b = building ?: return
+        building = null
+        b.unschedule()
+        b.steps.clear()
+        if (dropPartial) view.dropView(b.index, keepIslands = false)
+    }
+
+    /**
+     * One chunk of [b]: cards made in config order until [budgetMs] has passed since [start] (at least one), off the
+     * tree, then attached together, so the next frame lays out only them. The last chunk finishes the view. The first
+     * chunk runs in the build's own pass ([startSliced]), with HA's [SLICE_BUDGET_MS] counted from the build's start:
+     * a first screen that took longer than that is drawn before any card below it is made.
+     */
+    fun runSlice(b: SlicedBuild, start: Long? = null, budgetMs: Long = REST_SLICE_BUDGET_MS) {
+        if (building !== b) return
+        // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
+        if (b.slices > 0 && !b.firstScreenTold) {
+            b.firstScreenTold = true
+            view.onFirstScreenDrawn?.invoke(b.index)
+        }
+        chunksRun++
+        val began = sliceClock()
+        // A chunk after the first counts from its own start, on the same reading, so it always makes a card.
+        val from = start ?: began
+        b.slices++
+        val made = ArrayList<Pair<CardStep, View>>()
+        buildingIndex = b.index
+        view.layerPool.buildingLayers = b.layers
+        val split = view.buildSplit
+        val madeFrom = split?.now() ?: 0L
+        android.os.Trace.beginSection("Vitro chunk")
+        try {
+            // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
+            while (building === b && b.steps.isNotEmpty()) {
+                if ((made.isNotEmpty() || from != began) && sliceClock() - from > budgetMs) break
+                // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
+                if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                val step = b.steps.removeFirst()
+                made += step to step.make()
+            }
+            android.os.Trace.beginSection("Vitro chunk: ${made.size} cards")
+            android.os.Trace.endSection()
+        } finally {
+            android.os.Trace.endSection()
+            buildingIndex = -1
+            view.layerPool.buildingLayers = null
+        }
+        val placeFrom = split?.now() ?: 0L
+        if (split != null) {
+            split.chunks++
+            split.chunkMakeNs += placeFrom - madeFrom
+        }
+        // A card whose build ended this one: the cards this chunk made are never placed, so never attached or detached.
+        if (building !== b) {
+            made.forEach { releaseBuildListeners(it.second) }
+            return
+        }
+        // Into their columns, in config order: the next frame lays out and draws these.
+        android.os.Trace.beginSection("Vitro place")
+        try {
+            for ((step, card) in made) step.place(card)
+        } finally {
+            android.os.Trace.endSection()
+        }
+        if (split != null) split.chunkPlaceNs += split.now() - placeFrom
+        val added = made.map { it.second }
+        onChunk?.invoke(added)
+        b.longestMs = maxOf(b.longestMs, sliceClock() - began)
+        // Islands of the cards just added run only while their view is on screen, as [updateIslandsShown] sets them.
+        val root = view.viewCache[b.index]
+        if (root != null) {
+            val shown = view.dashboardShown && view.activityShown && b.index == view.currentViewIndex && root.visibility == VISIBLE
+            for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
+        }
+        if (b.steps.isEmpty()) {
+            building = null
+            view.finishBuild(b.index, b.viewCfg, b.startedAt, cached = false, slices = b.slices, longestSliceMs = b.longestMs)
+        } else {
+            b.schedule()
+        }
+    }
+
+    companion object {
+        /**
+         * How long a masonry build goes on past its first screen before that screen is drawn ([SlicedBuild]): HA's
+         * `_createColumns` waits for the next render once more than 16 ms went by since its slice began
+         * (`hui-masonry-view.ts`).
+         */
+        const val SLICE_BUDGET_MS = 16L
+
+        /**
+         * The longest chunk of cards below a masonry view's first screen ([SlicedBuild]): with the frame that lays its
+         * cards out, under the 50 ms a task may wait before the main thread counts as busy (RAIL's input budget, which
+         * Clarity's main-thread probe uses too). One card that takes longer is still made whole.
+         */
+        const val REST_SLICE_BUDGET_MS = 24L
+
+        /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
+        const val FRAME_TARGET_MS = 44L
+
+        /** The least a chunk gets however long its frame was ([restBudget]): one card or a few, not a frame each. */
+        const val MIN_REST_SLICE_MS = 8L
+
+        /**
+         * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar
+         * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
+         * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
+         */
+        fun isHeavyCard(card: CardConfig): Boolean =
+            CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)
+    }
+}

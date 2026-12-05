@@ -130,7 +130,8 @@ class HaReleaseTableTest {
         /** Where HA's version is read, and why. Each hands it to [HaRelease.has] or keeps it for that. */
         val VERSION_READERS = mapOf(
             TABLE to "the table",
-            "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "auth_ok's ha_version, kept for the theme catalog",
+            "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, kept for the theme catalog",
+            "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "the facade's haVersion and onConnected, handed through from HaBootstrapMetadata",
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
             "dev/glassworks/engine/vitro/ui/VitroViewRouting.kt" to "the view cache's theme key (no gate: a new release resolves the theme again)",
             "dev/glassworks/engine/vitro/cards/MoreInfoUpdate.kt" to "RELEASE_NOTES_LANGUAGE, sent only to an HA known to have it",

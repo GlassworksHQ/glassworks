@@ -1,0 +1,208 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.view.View
+
+/**
+ * The hardware layers of a [VitroView]'s cards ([cacheCardAsLayer]): which cards get one on this device ([cardLayers]),
+ * the layer budget of the view being built ([buildingLayers]), each card's layer check ([layerChecks]), and the sizes
+ * and limits those are decided by. [VitroView] owns one, for as long as it lives.
+ *
+ * Threading: main thread only, as the cards it looks after (their layout listeners run the checks). Only
+ * [CardLayers.forDevice] may be read from any thread: it reads the device once per process.
+ */
+internal class LayerPool(context: Context) {
+    /** The view's own resources (a view's are its context's): the display the budget is sized for. */
+    private val resources = context.resources
+
+    /**
+     * Which cards get their own hardware layer, read once per process from the device's RAM ([CardLayers.forDevice]).
+     * Tests set it.
+     */
+    var cardLayers: CardLayers = CardLayers.forDevice(context)
+
+    /**
+     * The card layers of the view being built ([cacheCardAsLayer]); null outside a build.
+     * Set by VitroViewRouting.kt and BuildScheduler.kt, read by VitroCardBuilder.kt.
+     */
+    var buildingLayers: CardLayerBudget? = null
+
+    /**
+     * Each card [cacheCardAsLayer] looks after, with its budget and its layer rule: run again when content inside the
+     * card starts or stops spilling past it ([cardSpillChanged]), which no resize tells.
+     *
+     * The check is held weakly, by the card's own layout listener ([cacheCardAsLayer]) as long as the card lives: a
+     * [WeakHashMap] entry whose value reaches its key never goes, and a check's budget reaches the view's whole tree
+     * ([CardLayerBudget.roots]), the scroller and its culling with it. A built-again view would keep the old one.
+     */
+    val layerChecks = java.util.WeakHashMap<View, java.lang.ref.WeakReference<LayerCheck>>()
+
+    /** A card's layer budget and its layer rule ([layerChecks]). */
+    class LayerCheck(val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
+
+    /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
+    fun budgetOf(card: View): CardLayerBudget? = layerChecks[card]?.get()?.budget
+
+    /**
+     * The bytes a view's card layers may take on this display ([cardLayerBudgetBytes]): half of HWUI's GPU cache with
+     * [CardLayers.ALL], so Skia keeps room for what every card draws with, and [BIG_LAYER_BUDGET_BYTES] on a 2 GB panel
+     * ([CardLayers.BIG]), but never more than that half: on a small screen (800 x 480 px, an 18 MB cache) 16 MB would
+     * fill the cache as in #960.
+     */
+    fun budgetBytes(): Long =
+        resources.displayMetrics.let { cardLayerBudgetBytes(cardLayers, it.widthPixels.toLong() * it.heightPixels) }
+
+    /** Which cards a view draws through their own hardware layer ([cacheCardAsLayer]). */
+    enum class CardLayers {
+        /** Every card (that casts no shadow): devices with RAM to spare, 2 GiB and up. */
+        ALL,
+
+        /** Only big cards: 2 GB and less, such as the S1 and the Mirror. */
+        BIG;
+
+        companion object {
+            /**
+             * Total RAM from which every card gets a layer: 2 GiB. `MemTotal` reads below a device's nominal size, so
+             * a 2 GB panel stays on the big-card rule: on the S1 (2.07 GB) every card's layer cost about 11 MB more
+             * PSS than no layers, 17 MB of it GPU memory (2026-11-24), over the 8 MB it could take then. Tablets (the Pixel
+             * Tablet reads 7.8 GB) layer every card.
+             */
+            const val ALL_MIN_TOTAL_MEM = 2_147_483_648L
+
+            fun forTotalMem(bytes: Long): CardLayers = if (bytes >= ALL_MIN_TOTAL_MEM) ALL else BIG
+
+            @Volatile private var deviceMode: CardLayers? = null
+
+            /** [forTotalMem] for this device, read once per process (`ActivityManager.MemoryInfo.totalMem`). */
+            fun forDevice(context: Context): CardLayers = deviceMode ?: run {
+                val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                val total = am?.let { m -> android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem } ?: 0L
+                forTotalMem(total).also { deviceMode = it }
+            }
+        }
+    }
+
+    /**
+     * One built view's card layers and the bytes they take ([layerBytes]), against [limit] ([cacheCardAsLayer]). A card claims its
+     * layer's bytes when it's laid out at a size that wants one, and gets it only if every layer of the view still fits.
+     * A card that leaves the view ([roots]: its tree and its pinned cards) or loses its layer ([liftLayersAbove]) gives
+     * its share back. Main thread.
+     */
+    class CardLayerBudget(val limit: Long) {
+        private val held = LinkedHashMap<View, Long>()
+
+        /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
+        val roots = ArrayList<View>(2)
+
+        /** The bytes the view's layers take now. */
+        val used: Long get() = held.values.sum()
+
+        /** [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share replaced). */
+        fun claim(card: View, w: Int, h: Int): Boolean {
+            held.remove(card)
+            held.keys.retainAll { it.layerType == View.LAYER_TYPE_HARDWARE && (roots.isEmpty() || inView(it)) }
+            val bytes = layerBytes(w, h)
+            if (used + bytes > limit) return false
+            held[card] = bytes
+            return true
+        }
+
+        /** [card] draws without a layer: its share is free. */
+        fun release(card: View) {
+            held.remove(card)
+        }
+
+        /** Whether [card] holds a share now. */
+        fun holds(card: View): Boolean = held.containsKey(card)
+
+        private fun inView(v: View): Boolean = generateSequence(v) { it.parent as? View }.any { p -> roots.any { it === p } }
+    }
+
+    companion object {
+        /**
+         * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
+         * an island attached into a card that already has a layer (an auto-entities or conditional child made later,
+         * in a card whose size doesn't change) would otherwise stay blank under it. Main thread; nothing outside a
+         * VitroView (a More Info sheet's island) is touched.
+         */
+        fun liftLayersAbove(island: View) {
+            val above = ArrayList<View>()
+            var p = island.parent
+            while (p is View && p !is VitroView) {
+                above += p
+                p = p.parent
+            }
+            if (p !is VitroView) return
+            for (v in above) if (v.layerType == View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+
+        /** Whether a card is drawn through a hardware layer: never when it casts a shadow, which the layer's bounds would clip. */
+        fun cardLayerWanted(themeElevationDp: Float, viewElevation: Float): Boolean =
+            themeElevationDp == 0f && viewElevation == 0f
+
+        /**
+         * [v] or a card inside it (a stack, a grid) lets its content spill past its edges, as HA's `ha-card` does
+         * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
+         */
+        fun spillsPastCard(v: View): Boolean =
+            (v as? CardSurface)?.contentSpills == true ||
+                // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
+                // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
+                v is SpillsPastEdges ||
+                (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
+
+        /** The share of the dashboard's area from which a card gets its own layer. */
+        const val BIG_CARD_SHARE = 0.07f
+
+        fun isBigCard(w: Int, h: Int, rootW: Int, rootH: Int): Boolean =
+            rootW > 0 && rootH > 0 && w.toLong() * h >= BIG_CARD_SHARE * rootW.toLong() * rootH
+
+        /**
+         * A card layer's GPU memory: RGBA 8888 at the size Skia allocates it, each side rounded up as its approximate fit
+         * does (`GrResourceProvider::MakeApprox`). A 348 x 314 entities card takes 512 x 512, 1 MB: measured on Android 10,
+         * 16 layers held 16.3 MB.
+         */
+        fun layerBytes(w: Int, h: Int): Long = approxSide(w).toLong() * approxSide(h) * 4
+
+        /** Skia's approximate fit: at least 16, the next power of two up to 1024, then the next half step of one. */
+        fun approxSide(px: Int): Int {
+            val v = maxOf(16, px)
+            if (v and (v - 1) == 0) return v
+            val ceil = Integer.highestOneBit(v) shl 1
+            if (v <= 1024) return ceil
+            val mid = (ceil shr 1) + (ceil shr 2)
+            return if (v <= mid) mid else ceil
+        }
+
+        /**
+         * What a view's card layers may take on a 2 GB panel ([CardLayers.BIG]): 16 MB, under half of HWUI's GPU cache at
+         * the S1's 1440 x 720 (about 50 MB, [HWUI_CACHE_BYTES_PER_PIXEL]), the margin [CardLayers.ALL] keeps too, so Skia
+         * keeps room for its masks and atlases (#960: layers filling the cache at 36 MB made the S1's scroll frames three
+         * times slower). Every card's layer was too much there (816b3b4de measured 17 MB of GPU memory). At 8 MB the
+         * Shelly Wall Display XL (1280 x 800 px, 2 GB) spent it on heavy's first 11 big cards, and its render thread
+         * drew every other card on each scroll frame: 51.8 to 53.2 fps with a p95 of 33.3 ms. At 16 MB, 58.6 fps with a p95 of 16.7 ms
+         * (2026-12-04, Clarity's heavy view, 3 runs each); the S1 stayed at its 60 fps ceiling. A smaller
+         * screen gets less ([cardLayerBudgetBytes]).
+         */
+        const val BIG_LAYER_BUDGET_BYTES = 16L * 1024 * 1024
+
+        /**
+         * HWUI's GPU cache per pixel of the display (Android 10's `SURFACE_SIZE_MULTIPLIER`, 12 x 4 bytes; later versions
+         * allow more): about 50 MB at 1440 x 720, shared by every layer, mask, glyph atlas and image the app draws.
+         */
+        const val HWUI_CACHE_BYTES_PER_PIXEL = 48L
+
+        /** [budgetBytes] for a display of [pixels] (tests). */
+        fun cardLayerBudgetBytes(mode: CardLayers, pixels: Long): Long {
+            val halfCache = pixels * HWUI_CACHE_BYTES_PER_PIXEL / 2
+            return when (mode) {
+                CardLayers.BIG -> minOf(BIG_LAYER_BUDGET_BYTES, halfCache)
+                CardLayers.ALL -> halfCache
+            }
+        }
+    }
+}

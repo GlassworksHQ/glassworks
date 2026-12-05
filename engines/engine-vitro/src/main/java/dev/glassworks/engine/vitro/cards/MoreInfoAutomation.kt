@@ -22,7 +22,7 @@ internal object MoreInfoAutomationPresenter : MoreInfoPresenter {
     override val domains = setOf("automation")
     override val padding = MoreInfoPadding.CONTENT
 
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap("automation", state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
