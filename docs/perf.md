@@ -2348,7 +2348,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 |---|---|
 | `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade, as its app runs out of the box |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
-| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far (the Shelly Wall Display XL) has no copy, so the site shows it no grade |
 
 Each engine's folder holds:
 
@@ -2391,7 +2391,7 @@ the report and summary are built to carry none, but a run directory's other file
 the command above: it runs `summary.py` on the `report.json` beside it, with the committed `report` URL, and fails if
 the output differs by a byte. A hand edit, or a `report.json` changed without regenerating the summary, fails
 CI (#115). It also checks that each engine's folder holds that engine's result, for an engine the frame's `frame.json`
-lists, and that the top-level copy is `web/`'s.
+lists, and that the top-level copy is `web/`'s and exists only beside a `web/` folder.
 
 **A newer run of the same Clarity version** (the same `clarity`, `protocol_version` and rubric) can replace the
 published one: the grade means the same thing, so the newer measurement of the app panels run is the one to show
