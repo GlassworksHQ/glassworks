@@ -185,7 +185,8 @@ class MoreInfoTallSheetTest {
         )))
         val view = s.one<MoreInfoCoverView>()
         val header = s.one<MoreInfoStateHeader>()
-        val controls = view.getChildAt(view.indexOfChild(header) + 2)
+        // `.controls`: the column after the header (the gaps around it are plain views).
+        val controls = (view.indexOfChild(header) + 1 until view.childCount).map(view::getChildAt).first { it is ViewGroup }
         val (over, under) = room(header.bottom, controls.top, controls.bottom, view.height)
         assertTrue("room over the cover's controls ($over px)", over > 50 * dp)
         assertEquals(over.toFloat(), under.toFloat(), 1f)
