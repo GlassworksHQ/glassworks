@@ -234,6 +234,9 @@ class VitroSessionPerPageTest {
         assertEquals("night", first.theme.name)
         assertEquals(0, first.scope.build.viewIndex)
 
+        // View 0's tree the card was found in: if the engine builds view 0 again before the store changes (a locale or
+        // theme change, a dropped view), this card is the old tree's and never hears the change.
+        val tree0 = vv.viewCache[0]
         page.load("$base/wall-test/wall")
         idle()
         assertEquals(1, vv.currentViewIndex)
@@ -242,7 +245,13 @@ class VitroSessionPerPageTest {
         store.putLocal(store["light.lounge_lamp"]!!.copy(state = "off"))
         idle()
         val rebuilt = ctxOf(all(auto).filterIsInstance<CardSurface>().first())
-        assertNotSame("a new inner card", first, rebuilt)
+        assertNotSame(
+            "a new inner card (view 0's tree ${if (vv.viewCache[0] === tree0) "is still" else "is no longer"} the one the card " +
+                "was found in; locale rebuilds ${vv.localeRebuilds}; stale views ${vv.viewCache.staleViews}; " +
+                "lamp ${store["light.lounge_lamp"]?.state})",
+            first,
+            rebuilt,
+        )
         assertEquals("night", rebuilt.theme.name)
         assertEquals("built for view 0, not the view on screen", 0, rebuilt.scope.build.viewIndex)
         assertEquals(first.scope.build, rebuilt.scope.build)
