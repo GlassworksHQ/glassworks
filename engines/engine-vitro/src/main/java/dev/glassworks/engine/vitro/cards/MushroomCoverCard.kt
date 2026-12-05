@@ -29,13 +29,23 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     )
     private var activeControl = coverControls.firstOrNull()
     private val slider = if ("position_control" in coverControls)
-        mushroomSlider(BLUE) { frac -> call("cover", "set_cover_position") { it.put("position", (frac * 100f).roundToInt()) } } else null
+        mushroomSlider(BLUE) { frac ->
+            // cover-position-control.ts: mushroom-slider keeps the dropped position (callShowing).
+            val pos = (frac * 100f).roundToInt()
+            callShowing({ it.copy(attributes = it.attributes + ("current_position" to pos)) }, "cover", "set_cover_position") { it.put("position", pos) }
+        } else null
     /**
      * `mushroom-cover-tilt-position-control` (Mushroom 5.3.0): `current_tilt_position` on a striped track with the
      * indicator at it (no fill), in the position slider's colors; it sends `set_cover_tilt_position`.
      */
     private val tiltSlider = if ("tilt_position_control" in coverControls)
-        mushroomSlider(BLUE) { frac -> call("cover", "set_cover_tilt_position") { it.put("tilt_position", (frac * 100f).roundToInt()) } }
+        mushroomSlider(BLUE) { frac ->
+            // cover-tilt-position-control.ts: the slider keeps the dropped tilt (callShowing).
+            val tilt = (frac * 100f).roundToInt()
+            callShowing({ it.copy(attributes = it.attributes + ("current_tilt_position" to tilt)) }, "cover", "set_cover_tilt_position") {
+                it.put("tilt_position", tilt)
+            }
+        }
             .apply { tiltStripes = true } else null
     /**
      * `mushroom-cover-buttons-control` (Mushroom 5.3.0): open, stop and close, each only when the cover supports it

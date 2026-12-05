@@ -2206,7 +2206,8 @@ const statesHandler = {
   ownKeys(target) {
     if (!walksAll) {
       walksAll = true;
-      sendBridge({ type: 'watchAll' });
+      // Asked once, and again on every bridge as it opens (vitroReannounce).
+      sendIfOpen({ type: 'watchAll' });
     }
     return Reflect.ownKeys(target);
   },
@@ -2228,7 +2229,8 @@ let registriesAsked = false;
 function askRegistries() {
   if (registriesAsked) return;
   registriesAsked = true;
-  sendBridge({ type: 'registries' });
+  // Asked once, and again on every bridge as it opens (vitroReannounce).
+  sendIfOpen({ type: 'registries' });
 }
 // True once the registries came: before that, names are HA's own "without context" ones (the friendly name).
 let registriesIn = false;
@@ -2789,6 +2791,47 @@ function sendIfOpen(obj) {
   sock.send(JSON.stringify(obj) + '\n');
   return true;
 }
+// What the page says about its card only once, or once per change, as it holds now: the card's error (and whether its
+// script may still come) or the script having come, the card breaking or needing HA's frontend, its getCardSize(), and
+// what it asked for once (every entity, `watchAll`; the registries). A line the bridge wrote but the panel never read
+// is lost when the panel closes the bridge (a hand-over to the next build of the card, a bridge that stopped reading, a
+// failed ping), and nothing else would say it again. So each is kept as one value and sent only on an open bridge,
+// never queued: every bridge hears them all once as it opens (vitroReannounce), with the card's grid answer and size
+// measured again, as it hears the cover and the visibility. One value holds at a time: an error after the script came
+// is the error alone. The panel's handlers for these are idempotent. The queue (outQueue) carries what isn't kept
+// here: calls, which are never said again (HA may have run them), and a lookup's single-entity `watch`, which the
+// card's next read of that entity asks again.
+let vitroCardErrorSaid = null;
+let vitroCardDefinedSaid = false;
+let vitroBrokenSaid = null;
+let vitroNeedsFrontendSaid = null;
+let vitroCardSizeSaid = null;
+let resizeAgain = null;
+function vitroSay(obj) {
+  switch (obj.type) {
+    case 'cardError': vitroCardErrorSaid = obj; vitroCardDefinedSaid = false; break;
+    // The script came: the error it waited behind is over, and the card is made.
+    case 'cardDefined': vitroCardErrorSaid = null; vitroCardDefinedSaid = true; break;
+    case 'cardBroken': vitroBrokenSaid = obj; break;
+    case 'needsFrontend': vitroNeedsFrontendSaid = obj; break;
+    case 'cardSize': vitroCardSizeSaid = obj; break;
+    default: break;
+  }
+  sendIfOpen(obj);
+}
+function vitroReannounce() {
+  for (const said of [vitroCardErrorSaid, vitroCardDefinedSaid ? { type: 'cardDefined' } : null, vitroBrokenSaid, vitroNeedsFrontendSaid, vitroCardSizeSaid]) {
+    if (said) sendIfOpen(said);
+  }
+  // What the card asked for once: the panel keeps it up for the card that holds the page now (a card that took it over
+  // knew only what reached the card before it).
+  if (walksAll) sendIfOpen({ type: 'watchAll' });
+  if (registriesAsked) sendIfOpen({ type: 'registries' });
+  // Its grid answer and its size, measured again: sent whether they changed or not.
+  vitroGridSent = null;
+  if (cardSettled && cardEl) vitroReportGrid(cardEl);
+  if (resizeAgain) resizeAgain();
+}
 function subscribeLine(sid, entry) { return { type: 'subscribe', sid, msg: entry.msg, resubscribe: entry.resubscribe }; }
 async function vitroSubscribeMessage(callback, message, options) {
   if (options && typeof options.preCheck === 'function' && !(await options.preCheck())) throw new Error('Pre-check failed');
@@ -3046,6 +3089,8 @@ function connectBridge() {
   sock.onopen = () => {
     bridgeOpened = true;
     while (outQueue.length) sock.send(outQueue.shift().line);
+    // What the page says about its card as it holds now, once on every bridge (vitroReannounce).
+    vitroReannounce();
     for (const entry of wsPending.values()) entry.sent = true;
     // Every subscription the page holds, on this bridge (a new one, or the one after a hand-over), once the bridge
     // says where HA's connection is (its first `conn`).
@@ -3328,7 +3373,7 @@ function vitroOnCardThrow(err) {
     if (streakUpdates.size >= BROKEN_REPEATS) {
       brokenSent = true;
       if (brokenTimer) { clearTimeout(brokenTimer); brokenTimer = null; }
-      sendBridge({ type: 'cardBroken', member });
+      vitroSay({ type: 'cardBroken', member });
       return;
     }
   }
@@ -3337,7 +3382,7 @@ function vitroOnCardThrow(err) {
     brokenTimer = null;
     if (brokenSent || !vitroCardBlank()) return;
     brokenSent = true;
-    sendBridge({ type: 'cardBroken', member });
+    vitroSay({ type: 'cardBroken', member });
   }, BROKEN_GRACE_MS);
 }
 window.addEventListener('error', (ev) => vitroOnCardThrow(ev && ev.error));
@@ -3381,9 +3426,9 @@ async function boot() {
   // keeps waiting, and the card is made when it arrives (HA's ll-rebuild). The panel shows HA's error card meanwhile
   // (`waiting`) and decides how long it keeps the page for it.
   if (!customElements.get(tag)) {
-    sendBridge({ type: 'cardError', message: "Custom element doesn't exist: " + tag + '.', waiting: true });
+    vitroSay({ type: 'cardError', message: "Custom element doesn't exist: " + tag + '.', waiting: true });
     await customElements.whenDefined(tag);
-    sendBridge({ type: 'cardDefined' });
+    vitroSay({ type: 'cardDefined' });
   }
   if (!statesIn) {
     const shown = await Promise.race([untilStates().then(() => true), sleep(STATES_NOTICE_MS).then(() => false)]);
@@ -3402,7 +3447,7 @@ async function boot() {
     if (typeof el.setConfig === 'function') el.setConfig(cfg);
   } catch (e) {
     vitroIslandState.error = true;
-    sendBridge({ type: 'cardError', message: String((e && e.message) || e) });
+    vitroSay({ type: 'cardError', message: String((e && e.message) || e) });
     return;
   }
   if (VITRO_LAYOUT) el.layout = VITRO_LAYOUT;
@@ -3419,7 +3464,7 @@ async function boot() {
   vitroCardModHook(cardEl);
   vitroCardModFallback(cardEl);
   // HA's own elements the card draws with that this page lacks (frontend-watch.js): its view goes to HA's frontend.
-  vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; sendBridge({ type: 'needsFrontend', tags, cards }); } });
+  vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; vitroSay({ type: 'needsFrontend', tags, cards }); } });
 }
 
 function moreInfo(id) {
@@ -3516,9 +3561,14 @@ function vitroOverflowEnd(mount, direction) {
   const over = (Number(mount.scrollWidth) || 0) - (Number(mount.clientWidth) || 0);
   return over > 0 ? Math.ceil(over) : 0;
 }
+// The card is held at a fixed width (vitroPinMount) until the panel says how far its view reaches (vitroOverflowGiven).
+let vitroMountPinned = false;
 function vitroPinMount(mount) {
   const w = mount.getBoundingClientRect().width || 0;
-  if (w > 0) mount.style.width = w + 'px';
+  if (w > 0) {
+    mount.style.width = w + 'px';
+    vitroMountPinned = true;
+  }
 }
 let vitroMountEnd = 0;
 let vitroMountTrim = 0;
@@ -3527,6 +3577,7 @@ function vitroMountWidth(mount) {
   mount.style.width = less > 0 ? 'calc(100% - ' + less + 'px)' : '';
 }
 function vitroOverflowGiven(mount, end) {
+  vitroMountPinned = false;
   const e = Number(end);
   vitroMountEnd = Number.isFinite(e) && e > 0 ? e : 0;
   vitroMountWidth(mount);
@@ -3674,6 +3725,9 @@ function wireResize() {
       // The panel resizes the view for it: the card keeps its width until the panel's answer ('overflow').
       vitroPinMount(mount);
       msg.overflowPinned = true;
+    } else if (vitroMountPinned) {
+      // Still held at its width: the pin's answer never came (the bridge it went on closed unread). Asked again.
+      msg.overflowPinned = true;
     }
     lastH = h;
     lastMin = minW;
@@ -3681,7 +3735,8 @@ function wireResize() {
     lastBottom = bottom;
     msg.overflowEnd = end;
     msg.overflowBottom = bottom;
-    sendBridge(msg);
+    // Sent on an open bridge only, like the reports above: one that opens later measures it again (resizeAgain).
+    sendIfOpen(msg);
   };
   const scheduleResize = () => {
     if (timer) clearTimeout(timer);
@@ -3699,6 +3754,12 @@ function wireResize() {
     for (const b of observed) if (!now.includes(b) && typeof observer.unobserve === 'function') observer.unobserve(b);
     for (const b of now) if (!observed.includes(b)) observer.observe(b);
     observed = now;
+  };
+  // A new bridge (vitroReannounce): the size is reported again, whatever it is. Its reach past the end isn't new, so the
+  // report pins nothing, unless the card is still held at its width (vitroMountPinned).
+  resizeAgain = () => {
+    lastH = -1;
+    scheduleResize();
   };
   // force: report even what's unchanged (a minContent request).
   resizeNow = (force) => {
@@ -3885,7 +3946,7 @@ function settleCard(el) {
     for (const ms of VITRO_COVER_RECHECK_MS) setTimeout(() => { if (cardEl === el) { if (resizeNow && !VITRO_FILL) resizeNow(); else vitroReportCover(); } }, ms);
     vitroCardSize(el).then((size) => {
       const n = Number(size);
-      sendBridge({ type: 'cardSize', size: Number.isFinite(n) && n >= 0 ? n : 1 });
+      vitroSay({ type: 'cardSize', size: Number.isFinite(n) && n >= 0 ? n : 1 });
     });
   });
 }
@@ -3920,7 +3981,8 @@ function vitroReportGrid(el) {
   try { text = JSON.stringify(options); } catch (e) { return; }
   if (text === vitroGridSent) return;
   vitroGridSent = text;
-  sendBridge({ type: 'gridOptions', options });
+  // Sent on an open bridge only: one that opens later hears it as it opens (vitroReannounce).
+  sendIfOpen({ type: 'gridOptions', options });
 }
 // HA's computeCardSize, the weight its masonry view places a card by: the card's getCardSize(), 1 when it throws, has
 // none, or takes more than 500 ms.
