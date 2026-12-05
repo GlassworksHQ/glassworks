@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -112,6 +113,9 @@ class VitroEngine(
 
     /** The waits between a page's retries of a dashboard config HA failed to give ([HaDashboardClient]); tests shorten them. */
     internal var configRetryMs: LongArray = HaDashboardClient.CONFIG_RETRY_MS
+
+    /** Whether a page starts from what the last start kept on disk ([WarmStart]); tests and measurements turn it off. */
+    internal var warmStart: Boolean = true
 
     /** The app, once Vitro has seen it: where the island server keeps its port ([islandPort]). */
     @Volatile private var appContext: Context? = null
@@ -1112,7 +1116,7 @@ class VitroEngine(
             val generation = retireClient()
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
-            val listener = WsListener(generation, origin)
+            val listener = WsListener(generation, origin, dashPath)
             val wsClient = HaDashboardClient(
                 haBase = origin,
                 tokenProvider = { force, done ->
@@ -1144,6 +1148,7 @@ class VitroEngine(
                                 // again (the provider's cached one) tells nobody.
                                 if (changed) tokenWatchers.forEach { runCatching { it() } }
                             }
+                            if (generation == clientGeneration) listener.warm.token(tok)
                             done(tok)
                         }
                     }
@@ -1547,7 +1552,7 @@ class VitroEngine(
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
-        private inner class WsListener(private val generation: Int, private val origin: String) : HaDashboardClient.Listener {
+        private inner class WsListener(private val generation: Int, private val origin: String, firstPath: String?) : HaDashboardClient.Listener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1577,6 +1582,16 @@ class VitroEngine(
                     Log.i(logTag, "Config in: following ${if (follow.isEmpty()) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
                 }
             }
+
+            /** This client's warm start ([firstPath]: the dashboard it was made for, the one the kept config is of). */
+            val warm = WarmStart(
+                cache = if (warmStart) WarmDashboardCache.of(activity) else null, origin = origin, firstPath = firstPath,
+                view = vitroView, current = { generation == clientGeneration && !disposed }, client = { ownClient }, post = ::post,
+                viewPath = { pendingViewPath }, follow = { config -> ownClient?.let { followFirstView(it, firstPath, config) } },
+                show = { path, config -> showConfig(path, config, kept = true) },
+            )
+
+            override fun onAccessKnown() = warm.onAccessKnown()
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
             private fun post(block: () -> Unit) {
@@ -1635,10 +1650,12 @@ class VitroEngine(
             }
 
             override fun onResources(resources: List<LovelaceResource>) {
+                warm.resources(resources)
                 post { vitroView.resourcesList = resources }
             }
 
             override fun onThemes(catalog: ThemeCatalog) {
+                warm.themes(catalog)
                 post { vitroView.setThemes(catalog) }
             }
 
@@ -1655,6 +1672,7 @@ class VitroEngine(
             }
 
             override fun onUserTheme(themeName: String?, dark: Boolean?) {
+                warm.userTheme(themeName, dark)
                 post { vitroView.setUserTheme(themeName, dark) }
             }
 
@@ -1663,6 +1681,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
+                warm.liveConfig(urlPath)
                 // Route the cards off the UI thread while the config waits for it to build the view.
                 CompatWarmup.start(config, pendingViewPath)
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
@@ -1674,6 +1693,7 @@ class VitroEngine(
                     // dashboard with no saved config.
                     WebFallback.dashboardReason(config)?.let { reason ->
                         Log.i(logTag, "Vitro doesn't draw $reason; Home Assistant's frontend shows it")
+                        warm.forgetDashboard(urlPath)
                         val url = currentUrl
                         // Like a dashboard with no config: HA's frontend draws it, so it's no way back to Vitro.
                         webDashboards += currentOrigin to urlPath
@@ -1683,50 +1703,59 @@ class VitroEngine(
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
                         return@post
                     }
-                    val forced = rebuildNextConfig
-                    rebuildNextConfig = false
-                    // The config on screen again (a reconnect, a lovelace_updated for another dashboard or an edit
-                    // undone): the views, their islands and where the user was stay as they are.
-                    val shown = vitroView.dashboard
-                    if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
-                        config.source != null && config.source == shown.source
-                    ) {
-                        vitroView.setConnectionBanner(null)
-                        client?.dashboardShown()
-                        // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
-                        if (nativeActive) readyWhenBuilt("vitro")
-                        return@post
-                    }
-                    val anotherDashboard = displayedDashboard != (currentOrigin to urlPath)
-                    displayedDashboard = currentOrigin to urlPath
-                    // It has a config now (made in HA since it failed): Vitro's to draw again.
-                    webDashboards -= currentOrigin to urlPath
-                    failedDashboards -= currentOrigin to urlPath
-                    // Shown natively: a return target now (onViewSelected then narrows it to the view on screen).
-                    val previousNative = lastNativeUrl
-                    currentUrl?.let { lastNativeUrl = it }
-                    // A new config builds new islands; they ask again for what they read.
-                    runtimeEntities.clear()
-                    walkedViews.clear()
-                    walkGeneration++
-                    vitroView.setConnectionBanner(null)
-                    // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
-                    // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
-                    if (anotherDashboard) {
-                        nativeDrawn = null
-                        nativeIndex = -1
-                    }
-                    vitroView.setDashboard(config, pendingViewPath)
-                    publishDrawing()
-                    client?.dashboardShown()
-                    // The view it opens may have gone to the fallback ([VitroView.onWebView]), which signals ready; then
-                    // it's no return target, and the native view before it stays the way back.
-                    if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
+                    warm.keepDashboard(urlPath, config)
+                    showConfig(urlPath, config, kept = false)
                 }
+            }
+
+            // [config] of [urlPath] on screen: HA's answer, or with [kept] the last start's ([WarmStart]) while nothing is. The
+            // config on screen again (a reconnect, an edit undone, a kept one HA confirms) builds nothing.
+            private fun showConfig(urlPath: String?, config: DashboardConfig, kept: Boolean) {
+                if (kept && (!nativeActive || urlPath != currentDashboardPath || displayedDashboard != null)) return
+                if (kept) Log.i(logTag, "Warm start: the dashboard as kept, until Home Assistant's answer")
+                val forced = !kept && rebuildNextConfig
+                if (!kept) rebuildNextConfig = false
+                val shown = vitroView.dashboard
+                if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
+                    config.source != null && config.source == shown.source
+                ) {
+                    vitroView.setConnectionBanner(null)
+                    client?.dashboardShown()
+                    // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
+                    if (nativeActive) readyWhenBuilt("vitro")
+                    return
+                }
+                val anotherDashboard = displayedDashboard != (currentOrigin to urlPath)
+                displayedDashboard = currentOrigin to urlPath
+                // It has a config now (made in HA since it failed): Vitro's to draw again.
+                webDashboards -= currentOrigin to urlPath
+                failedDashboards -= currentOrigin to urlPath
+                // Shown natively: a return target now (onViewSelected then narrows it to the view on screen).
+                val previousNative = lastNativeUrl
+                currentUrl?.let { lastNativeUrl = it }
+                // A new config builds new islands; they ask again for what they read.
+                runtimeEntities.clear()
+                walkedViews.clear()
+                walkGeneration++
+                vitroView.setConnectionBanner(null)
+                // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
+                // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
+                if (anotherDashboard) {
+                    nativeDrawn = null
+                    nativeIndex = -1
+                }
+                vitroView.setDashboard(config, pendingViewPath)
+                publishDrawing()
+                // A kept config isn't HA's answer: a refetch skipped meanwhile is still owed.
+                if (!kept) client?.dashboardShown()
+                // The view it opens may have gone to the fallback ([VitroView.onWebView]), which signals ready; then
+                // it's no return target, and the native view before it stays the way back.
+                if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative
             }
 
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${urlPath ?: "(default)"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
+                warm.forgetDashboard(urlPath)
                 post {
                     if (urlPath != currentDashboardPath) return@post
                     // HA's frontend has no panel for it for this user, and routes the URL to the user's default panel
@@ -1743,6 +1772,7 @@ class VitroEngine(
 
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
                 Log.w(logTag, "Home Assistant didn't give the dashboard config for ${urlPath ?: "the default dashboard"}: $code")
+                warm.configFailed(urlPath, code)
                 post {
                     if (urlPath != currentDashboardPath) return@post
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.

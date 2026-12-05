@@ -154,6 +154,9 @@ internal class HaBootstrapMetadata(
 
     private fun accessKnown(): Boolean = userKnown && panelsAnswered
 
+    /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
+    fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
+
     /**
      * Runs [block] once Home Assistant has said who the user is and which panels they have, now if it has: a dashboard
      * config isn't handed on before Vitro knows whether HA's frontend would show it to this user, and every card is
@@ -176,6 +179,8 @@ internal class HaBootstrapMetadata(
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
         ready.forEach { it() }
+        // After the held answers: a config held for this goes to the listener before it hears access is known.
+        if (!closed.get()) listener.onAccessKnown()
     }
 
     /**
@@ -190,6 +195,17 @@ internal class HaBootstrapMetadata(
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
         return panel in known
+    }
+
+    /**
+     * Whether [urlPath]'s dashboard (the default one, `lovelace`, for none) is among the panels HA listed for this user
+     * on this connection (`get_panels`): for an administrator every dashboard there is, so a dashboard deleted or
+     * renamed since isn't. False until HA has answered, or when it refused. What a kept config ([WarmDashboardCache])
+     * needs besides [mayOpen] before it is drawn, since [mayOpen] is true for an administrator on any path.
+     */
+    fun isPanel(urlPath: String?): Boolean {
+        val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
+        return panels?.contains(panel) == true
     }
 
     /**
