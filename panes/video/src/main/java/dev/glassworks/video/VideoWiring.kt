@@ -101,7 +101,8 @@ object VideoWiring {
                 c.connectTimeout = 8_000; c.readTimeout = 8_000
                 try {
                     if (c.responseCode !in 200..299) return@runCatching null
-                    if (c.contentLengthLong > ARTWORK_MAX_BYTES) return@runCatching null
+                    // contentLength, not contentLengthLong (API 24): -1 when unknown, and the read below caps it anyway.
+                    if (c.contentLength > ARTWORK_MAX_BYTES) return@runCatching null
                     // At most 4 MB, whatever the server says: a sender on the network could point at an endless stream.
                     val bytes = c.inputStream.use { input ->
                         val out = java.io.ByteArrayOutputStream()
