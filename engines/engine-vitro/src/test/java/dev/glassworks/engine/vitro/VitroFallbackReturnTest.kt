@@ -15,8 +15,6 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -257,7 +255,7 @@ class VitroFallbackReturnTest {
     @Test fun aCardsNavigateToANonDashboardPathReachesTheFallbackAsAUrl() {
         val fb = RecordingEngine(lockedDown = true)
         val page = readyPage(fb)
-        val ctx = vitroView(page).contextFactory!!(ThemeResolver.resolve(ThemeCatalog(), true))
+        val ctx = vitroView(page).cardContext(testTheme(), viewIndex = 0)!!
         ctx.navigate("/history?hours_to_show=24#graph")
         idle()
         val fp = fb.fallbackPage()

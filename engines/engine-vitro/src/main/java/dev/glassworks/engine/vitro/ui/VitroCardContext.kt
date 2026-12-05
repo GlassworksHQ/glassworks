@@ -231,7 +231,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * its views are built on a [VitroFontContext], so every text the card draws (and the cards inside it) uses
      * [fontFamily].
      */
-    fun withFontFamily(fontFamily: String): VitroCardContext = VitroCardContext(session, scope.withFontFamily(fontFamily))
+    fun withFontFamily(fontFamily: String): VitroCardContext {
+        val font = scope.withFontFamily(fontFamily)
+        return if (font === scope) this else VitroCardContext(session, font)
+    }
 
     /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
     fun scaledSp(sp: Float): Float = sp * theme.fontScale

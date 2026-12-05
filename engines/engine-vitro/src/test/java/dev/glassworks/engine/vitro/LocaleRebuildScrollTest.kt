@@ -53,13 +53,9 @@ class LocaleRebuildScrollTest {
     fun theScrollPositionWaitsForCardsThatGrowLater() {
         val store = EntityStore()
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        )
         val built = ArrayList<LateCard>()
         // The first build's card is tall at once; the rebuilt one starts short and grows, as an island's page does.
         vv.testCards = { card, ctx -> if (card.type == "custom:late") LateCard(ctx.context, if (built.isEmpty()) 3000 else 100).also { built += it } else null }
@@ -90,13 +86,9 @@ class LocaleRebuildScrollTest {
     fun aLocaleChangeKeepsTheScrollPosition() {
         val store = EntityStore()
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        )
         val cards = JSONArray()
         for (i in 1..40) cards.put(JSONObject().put("type", "markdown").put("content", "Card $i\n\nA line\n\nAnother line"))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("title", "Home").put("cards", cards)))), null)

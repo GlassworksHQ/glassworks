@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.camera
 
+import android.util.Log
 import dev.glassworks.engine.vitro.clarity.ClarityCameras
 import dev.glassworks.engine.vitro.net.MjpegStreamPlayer
 
@@ -60,12 +61,28 @@ class CameraPlayers private constructor(private val resolve: (CameraStreamKind) 
                 } else {
                     synchronized(made) {
                         made[kind]?.takeIf { it.provider === provider }
-                            ?: Made(provider, runCatching { provider(host) }.getOrNull()?.let(::measured)).also { made[kind] = it }
+                            ?: Made(provider, made(kind, provider, host)).also { made[kind] = it }
                     }.factory
                 }
                 registered ?: builtIn[kind]
             }
         }
+
+        /**
+         * The factory [provider] makes for [host], or null when it throws: the kind then uses Vitro's own player (none for
+         * WebRTC). Said in the log once per provider, since the result is kept until the provider changes. Any
+         * [Throwable]: a player module that can't load (a missing class or native library, a failed static init) is an
+         * Error, and it must not leave a card's build.
+         */
+        private fun made(kind: CameraStreamKind, provider: (CameraStreamHost) -> CameraStreamFactory, host: CameraStreamHost): CameraStreamFactory? =
+            try {
+                measured(provider(host))
+            } catch (e: Throwable) {
+                runCatching { Log.w(TAG, "The registered $kind camera player failed to start; $kind cameras use Vitro's own player, if any", e) }
+                null
+            }
+
+        private const val TAG = "Vitro"
 
         /** Every kind's factory reports its streams to Clarity's camera task while a run measures. */
         private fun measured(factory: CameraStreamFactory): CameraStreamFactory = ClarityCameras.measured(factory)

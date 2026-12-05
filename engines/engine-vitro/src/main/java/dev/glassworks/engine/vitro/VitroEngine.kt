@@ -52,12 +52,10 @@ import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStreamHost
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
-import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
@@ -584,7 +582,8 @@ class VitroEngine(
          * every entity. On the main thread.
          */
         private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) {
-            if (disposed || generation != walkGeneration || !walkedViews.add(viewIndex)) return
+            // -1: an island outside any view (More Info's), which no view's subscription follows for.
+            if (disposed || viewIndex < 0 || generation != walkGeneration || !walkedViews.add(viewIndex)) return
             if (viewIndex != vitroView.currentViewIndex || selectedFollowsAll) return
             selectedFollowsAll = true
             subscribeSelectedView()
@@ -770,7 +769,7 @@ class VitroEngine(
 
         /**
          * The page's [VitroSession] for the Home Assistant at [haBase] ("" while none): what every card of every view
-         * shares. Its per-view hooks act on the view a card was built for ([ViewBuildTag]), so one serves them all;
+         * shares. Its per-view hooks act on the view a card was built for ([dev.glassworks.engine.vitro.ui.ViewBuildTag]), so one serves them all;
          * what is bound to the origin (the token, the page storage, the camera players) is why [load] makes a new one
          * when the origin changes.
          */
@@ -1000,18 +999,6 @@ class VitroEngine(
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
             vitroView.walkGen = { walkGeneration }
-            // Tests that ask the page for a card context (until they move to the session): one on the page's session,
-            // for the view on screen.
-            vitroView.contextFactory = { theme ->
-                VitroCardContext(
-                    vitroView.session ?: sessionFor(currentOrigin.orEmpty()),
-                    CardScope(
-                        activity,
-                        theme,
-                        ViewBuildTag(vitroView.resourcesList, vitroView.currentViewIndex, walkGeneration, vitroView.serverGeneration),
-                    ),
-                )
-            }
             main.post { host.onConnect(port) }
         }
 
@@ -1085,6 +1072,9 @@ class VitroEngine(
 
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
             if (origin != currentOrigin) {
+                // The page's session for this Home Assistant comes first, so nothing the reset below runs can make a
+                // context on the last Home Assistant's. A restart on the same origin doesn't come here, and keeps its own.
+                if (vitroView.session?.haBase != origin) vitroView.session = sessionFor(origin)
                 if (currentOrigin != null) vitroView.resetForServer()
                 // The service names the last Home Assistant's confirmations read are its own.
                 currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
@@ -1100,9 +1090,6 @@ class VitroEngine(
                 failedDashboards.clear()
             }
             currentOrigin = origin
-            // The page's session for this Home Assistant: the cards built from now on share it. One for another origin
-            // (or none yet) is replaced, before the new client starts; the same origin keeps its own (a restart).
-            if (vitroView.session?.haBase != origin) vitroView.session = sessionFor(origin)
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
             IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
             displayedDashboard = null
