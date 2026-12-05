@@ -11,7 +11,7 @@
 
 Kiln installs Glassworks on a frame by default. It can also install a **community image**: another
 project's software for the same device, as that project publishes it. On the lululemon Mirror that's
-[Glass Panes](https://github.com/git-nimrod/glass-panes). We'd like more of them: if your project
+[Lemon Glass Panes](https://github.com/git-nimrod/glass-panes). We'd like more of them: if your project
 makes an image for a frame Kiln supports, this page says how to add it.
 
 Kiln downloads the image itself, through Refract, checks every file against the SHA-256 you publish,
@@ -33,19 +33,19 @@ Glassworks is always first.
 ```ts
 export const GLASS_PANES_IMAGE: ImageRecipe = {
   id: 'glass-panes',                 // the ?image= id: lower case, digits, dashes
-  name: 'Glass Panes',
+  name: 'Lemon Glass Panes',
   community: true,
   by: { name: 'git-nimrod', href: 'https://github.com/git-nimrod' },
   project: { name: 'git-nimrod/glass-panes', href: 'https://github.com/git-nimrod/glass-panes' },
   licence: 'MIT; the image’s parts keep their own',
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
-  support: { name: 'Glass Panes on GitHub', href: 'https://github.com/git-nimrod/glass-panes/issues' },
-  release: { name: 'mirror-android-3', href: 'https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3' },
+  support: { name: 'Lemon Glass Panes on GitHub', href: 'https://github.com/git-nimrod/glass-panes/issues' },
+  release: { name: 'lemonglass-panes-2ao-v1.0.1226', href: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226' },
   next: { name: 'its README', href: 'https://github.com/git-nimrod/glass-panes#readme' },
   files: [
-    { name: 'system.img', url: 'https://github.com/…/system.img', refract: 'glass-panes/mirror-android-3/system.img',
-      size: 1074051108, sha256: 'bd7f2e33…ec19' },
-    { name: 'userdata.sparse', url: 'https://github.com/…/userdata.sparse', refract: 'glass-panes/mirror-android-3/userdata.sparse',
+    { name: 'system.img', url: 'https://github.com/…/system.img', refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img',
+      size: 1087125540, sha256: '7f5fcb46…bd65' },
+    { name: 'userdata.sparse', url: 'https://github.com/…/userdata.sparse', refract: 'glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse',
       size: 154952764, sha256: '81eb5648…c521d' },
   ],
   steps: [
@@ -66,7 +66,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
 | Field | What it is |
 |---|---|
 | `id` | The image's id in Kiln's link. `glassworks` is taken |
-| `name`, `by`, `project` | Shown on the card, and on every screen of the install: "Glass Panes is made by git-nimrod. Questions about it go to its project." They must match the frame's `credits` entry for the image (`frames/<id>/design/frame.json`) |
+| `name`, `by`, `project` | Shown on the card, and on every screen of the install: "Lemon Glass Panes is made by git-nimrod. Questions about it go to its project." They must match the frame's `credits` entry for the image (`frames/<id>/design/frame.json`) |
 | `licence`, `summary` | The card's licence row and its one line, which opens with what happens to the device (replaced, or kept with a way back) |
 | `support` | Where questions go. The card says "Its project, on GitHub" |
 | `release` | The release the files come from, named on the download screen |

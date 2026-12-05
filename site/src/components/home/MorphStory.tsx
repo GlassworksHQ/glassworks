@@ -1373,7 +1373,7 @@ export function MorphStory({
       <div className={s.compactBeat}>
         <div className={s.compactCopy}>
           {post ? (
-            <Link href={post.href} className={s.newPill}>
+            <Link href={post.href} className={s.newPill} title={post.title}>
               <span className={s.newTag}>New</span>
               <b>{post.title}</b>
               <span className={s.newArrow}>→</span>
@@ -1577,7 +1577,7 @@ export function MorphStory({
             inert={copy0O <= 0.35 || undefined}
           >
             {post ? (
-              <Link href={post.href} className={s.newPill}>
+              <Link href={post.href} className={s.newPill} title={post.title}>
                 <span className={s.newTag}>New</span>
                 <b>{post.title}</b>
                 <span className={s.newArrow}>→</span>

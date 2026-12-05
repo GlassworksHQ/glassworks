@@ -1,22 +1,18 @@
 ---
 title: "Introducing Clarity: an open performance grade for Home Assistant wall panels"
-date: 2026-12-03
+date: 2026-12-04
 author: "Eduardo"
 summary: "Spec sheets can't tell you whether a wall panel will feel snappy on your actual dashboard. Clarity runs the real Home Assistant frontend on fixed reference dashboards and gives every device an honest A+ to E grade."
-cover_alt: "We gave our own flagship panel a D, above an A+ to E grade scale: B for the Pixel Tablet (heavy dashboards block 0.9 s), D for the Aqara S1 Plus (typical dashboards block 2.7 s) and E for the lululemon Mirror (taps take 480 ms)."
-draft: true
+cover_alt: "The Clarity A+ lens seal icon glowing sky to violet, flanked by faint A+ through E grade rings, above the title Introducing Clarity and the line Open performance grades for Home Assistant wall panels."
 ---
 
-<!--
-Draft. Text in [brackets] waits on the release; fill it from each frame's clarity/clarity.json
-on the day it goes out. The date in the folder name and `date:` is a placeholder too.
--->
+Have you ever bought a sleek wall panel or cheap Android tablet for Home Assistant, mounted it, loaded your actual dashboard, and immediately regretted it? I certainly have.
 
-Earlier this week I shared [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0). Today I'm introducing **Clarity**, an open performance benchmark and A+ to E grading system for Home Assistant wall panels.
+Earlier this week I shared [Glassworks 1.0](https://www.glassworks.dev/blog/glassworks-1-0) to make locked-down wall panels feel native to Home Assistant. Today I'm introducing **Clarity**, an open performance benchmark and A+ to E grading system to answer the other half of the question: will a panel actually feel good to use every day?
 
 ## The question spec sheets can't answer
 
-Every time I look at a new wall panel or cheap tablet, I have the same question: will this actually feel good to use every day? There are a lot of panels out there, like the SONOFF NSPanel Pro, that look sleek on a product page and fine on paper, only to feel painfully sluggish once you throw a real Home Assistant dashboard at an underpowered processor.
+There are plenty of panels out there, like the SONOFF NSPanel Pro, that look sleek on a product page and fine on paper, only to feel painfully sluggish once you throw a real Home Assistant dashboard at an underpowered processor.
 
 Hardware specs barely help. Knowing a panel has a quad-core A53 and 2 GB of RAM doesn't tell you whether tapping a light feels instant or takes a full second, or whether opening a history graph freezes the screen. Reviews are usually just someone saying "feels snappy" or "a bit laggy" on whatever tiny or massive dashboard they happen to run on their own Wi-Fi.
 
@@ -64,11 +60,11 @@ A benchmark only matters if people trust it, so we set a few strict ground rules
 - **No moving the goalposts.** The rubric was written before devices were graded against it. Rules can only change publicly for reasons that apply to every panel, never to bump a specific device up a letter.
 - **Everything is open.** [The full spec](../../../docs/perf.md), test runner, reference dashboards, and published results all live in the repo so anyone can verify our numbers or test their own hardware.
 
-## Grading our own panel first
+## Grading the Aqara S1 Plus first
 
-To keep ourselves honest, we started with our own reference device. The Aqara Panel Hub S1 Plus grades **D**: best kept to light dashboards, held back by typical dashboards where the browser's main thread blocks for 2.7 seconds after the view is drawn. It's an older 32-bit chip doing real work on Home Assistant's modern JavaScript frontend. We spent a lot of time trying to squeeze more speed out of it and documented [everything that worked and everything that didn't](../../../frames/aqara-s1-plus/research/view-open.md).
+To keep ourselves honest, we started with the off-the-shelf device Glassworks was originally built around: the Aqara Panel Hub S1 Plus. It grades **D**: best kept to light dashboards, held back by typical dashboards where the browser's main thread blocks for 2.7 seconds after the view is drawn. It's an older 32-bit chip doing real work on Home Assistant's modern JavaScript frontend. We spent a lot of time trying to squeeze more speed out of it and documented [everything that worked and everything that didn't](../../../frames/aqara-s1-plus/research/view-open.md).
 
-I'd much rather publish an honest D than massage the test into a B. If you know we won't fudge the grade on our own flagship device, you can actually trust the A's when you see them.
+Don't get me wrong: a D still works fine for light dashboards with a few cards and no cameras. It isn't useless, I just wouldn't call it fast. Either way, I'd much rather publish an honest D than massage the test into a B. If you know we won't fudge the grade on the primary reference switch we build Glassworks for, you can actually trust the A's when you see them.
 
 That honest D also forced a better question: if we won't bend the test to make a slow browser look fast, why is a wall panel running a browser engine at all? It's why we're building **[Vitro](https://github.com/GlassworksHQ/glassworks/issues/790)** for **Glassworks 1.1** (*Settings → Labs*), a native Android renderer for the Home Assistant dashboard you already have, and grading it against the web engine under these exact same rules.
 
@@ -88,6 +84,6 @@ A Clarity run also logs metrics that don't affect the letter grade but are genui
 
 Even though Clarity started as Glassworks' own benchmark, nothing about it is tied to Glassworks. It already runs fine on other Android wall panels, tablets, and kiosk apps today.
 
-If you build or test wall panels, run Clarity on your hardware and share the results. Join us on [Discord](https://discord.gg/hHpf77fBMj) or [open a discussion](https://github.com/GlassworksHQ/glassworks/discussions) if you spot a flaw in the rubric. The rules evolve in public for every device at once.
+If you've got an NSPanel Pro, Fire Tablet, Shelly Wall Display, or old Android tablet sitting on your desk, run Clarity on it and [share your grade in GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions/1391). Join us on [Discord](https://discord.gg/hHpf77fBMj) or [open a discussion](https://github.com/GlassworksHQ/glassworks/discussions) if you spot a flaw in the rubric. The rules evolve in public for every device at once.
 
 Eduardo

@@ -44,11 +44,20 @@
   font-size: 13.5px;
   color: var(--muted);
   text-decoration: none;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .newPill b {
   font-weight: 500;
   color: var(--fg);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .newPill:hover {
@@ -63,6 +72,12 @@
   border-radius: 999px;
   background: var(--lit-gradient);
   color: var(--night);
+  flex: none;
+}
+
+.newRead {
+  flex: none;
+  white-space: nowrap;
 }
 
 .status {
@@ -111,6 +126,7 @@ a.statusChip:hover {
 
 .hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-content: center;
 }

@@ -88,7 +88,7 @@ store.
 | `SendspinPlayer` | The player: connection and reconnects, discovery (`_sendspin-server._tcp`, then Music Assistant's port 8927 on the Home Assistant host), the FLAC to PCM fallback, volume, mute and output delay. `statusText()` gives its state in one line. |
 | `SsStore`, `MemoryStore`, `SsIdentity`, `SsPairingRecord` | What the player keeps across restarts. |
 | `WsClient` | The WebSocket client the player runs on (`ws://` and `wss://`), usable on its own. |
-| internal | The protocol messages, the Noise `KKpsk2` handshake, clock sync (`TimeFilter`), the FLAC framing and MediaCodec decoder, the jitter buffer and the playback scheduler on an `AudioTrack`. |
+| internal | The protocol messages, the Noise `KKpsk2` handshake, clock sync (`TimeFilter`), and the FLAC framing and MediaCodec decoder. The audio plays through [`synced-audio`](../synced-audio/README.md)'s scheduler on an `AudioTrack`. |
 
 The manifest adds `INTERNET` and `ACCESS_NETWORK_STATE`. Logs use the tag `Glassworks.Sendspin` and never
 contain a key or token. How the player behaves on the S1, and how its sync was measured, is in
@@ -106,7 +106,8 @@ dependencies {
 ```
 
 An Android library (AAR), minSdk 23 (Android 6). It uses `dev.glassworks:esphome-api` (for its Noise
-cipher) and Bouncy Castle at runtime; neither is part of its API. A Kotlin build needs Kotlin 2.0 or newer.
+cipher), `dev.glassworks:synced-audio` (for playback) and Bouncy Castle at runtime; none of them is part
+of its API. A Kotlin build needs Kotlin 2.0 or newer.
 
 ## Tests
 

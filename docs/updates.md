@@ -1,6 +1,6 @@
 # Updates and restoring stock software
 
-Glassworks updates right from Home Assistant, just like any other smart home device. On rooted panels and modern Android tablets, updates install completely hands-free, and every supported device has a way back. On the Aqara S1 Plus and on Android tablets and phones, that means the device's original software. On the lululemon Studio Mirror, whose bootloader can't read lululemon's software back for a backup, it means the community Glass Panes image after the image install, or lululemon's own system from a restore point after the install on the stock software.
+Glassworks updates right from Home Assistant, just like any other smart home device. On rooted panels and modern Android tablets, updates install completely hands-free, and every supported device has a way back. On the Aqara S1 Plus and on Android tablets and phones, that means the device's original software. On the lululemon Studio Mirror, whose bootloader can't read lululemon's software back for a backup, it means the community Lemon Glass Panes image after the image install, or lululemon's own system from a restore point after the install on the stock software.
 
 ## Updating Glassworks from Home Assistant
 
@@ -53,7 +53,7 @@ Both Kiln (**Finish setting up**) and the command-line installer detect this aut
 
 ## Undoing and restoring stock software
 
-Every Glassworks install has a way back. On most devices that's the software it came with; on the lululemon Studio Mirror it's the community Glass Panes image, or lululemon's system if you installed on the stock software, as explained [below](#lululemon-studio-mirror).
+Every Glassworks install has a way back. On most devices that's the software it came with; on the lululemon Studio Mirror it's the community Lemon Glass Panes image, or lululemon's system if you installed on the stock software, as explained [below](#lululemon-studio-mirror).
 
 ### Aqara S1 Plus
 
@@ -73,10 +73,10 @@ For full step-by-step instructions and command-line undo commands, see [Undo in 
 
 The Mirror has two ways to install Glassworks, and each has its own way back.
 
-Installing the Glassworks image over fastboot replaces lululemon's software for good. The Mirror's bootloader can't read its partitions back, so Kiln can't make a backup to restore later, and it asks you to confirm before it writes anything. The way back is the community [Glass Panes](https://github.com/git-nimrod/glass-panes) image:
+Installing the Glassworks image over fastboot replaces lululemon's software for good. The Mirror's bootloader can't read its partitions back, so Kiln can't make a backup to restore later, and it asks you to confirm before it writes anything. The way back is the community [Lemon Glass Panes](https://github.com/git-nimrod/glass-panes) image:
 
-- **After a full install:** Open [Kiln's Mirror page](https://kiln.glassworks.dev/lululemon-mirror) and choose **Install Glass Panes instead** (Kiln also offers it on the Done screen). Kiln flashes Glass Panes' own release, with all of its apps and its kiosk app as the home screen, and lets only your computer connect to the Mirror over USB ([details](../frames/lululemon-mirror/README.md#returning-to-plain-glass-panes)).
-- **After an app-only install** on a Mirror that already ran Glass Panes: choose **Undo** in Kiln. It removes Glassworks and brings back your previous launcher.
+- **After a full install:** Open [Kiln's Mirror page](https://kiln.glassworks.dev/lululemon-mirror) and choose **Install Lemon Glass Panes instead** (Kiln also offers it on the Done screen). Kiln flashes Lemon Glass Panes' own release, with all of its apps and its kiosk app as the home screen, and lets only your computer connect to the Mirror over USB ([details](../frames/lululemon-mirror/README.md#returning-to-plain-lemon-glass-panes)).
+- **After an app-only install** on a Mirror that already ran Lemon Glass Panes: choose **Undo** in Kiln. It removes Glassworks and brings back your previous launcher.
 
 Going back to lululemon's own software isn't possible after the image install.
 
