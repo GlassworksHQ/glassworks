@@ -53,7 +53,19 @@ class AirPlaySpeaker(
     )
 
     /** Where the track was ([positionMs]) at [atNanos] (the speaker's clock), and how long it is. */
-    data class Progress(val positionMs: Long, val durationMs: Long, val atNanos: Long)
+    data class Progress(val positionMs: Long, val durationMs: Long, val atNanos: Long, val paused: Boolean = false) {
+        /** The position at [nanos]: it moves only while not [paused]. */
+        fun positionAt(nanos: Long): Long {
+            val p = if (paused) positionMs else positionMs + (nanos - atNanos) / 1_000_000
+            return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+        }
+
+        /** The sender paused at [nanos]: the position stands there. */
+        fun pausedAt(nanos: Long) = if (paused) this else Progress(positionAt(nanos), durationMs, nanos, paused = true)
+
+        /** The audio came back at [nanos]: the position moves on from where it stood, not counting the pause. */
+        fun resumedAt(nanos: Long) = if (paused) Progress(positionMs, durationMs, nanos) else this
+    }
 
     @Volatile var status = Status(false); private set
 
@@ -168,7 +180,7 @@ class AirPlaySpeaker(
         }
         override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) {
             r.lastWrite = clock()
-            if (status.paused && update(r) { it.copy(paused = false) }) changed(playing = true)
+            if (status.paused && update(r) { it.copy(paused = false, progress = it.progress?.resumedAt(r.lastWrite)) }) changed(playing = true)
             r.scheduler.push(PcmChunk(presentAtNanos / 1000, pcm, frames, r.rate, pcm.size / frames))
         }
         override fun flush() = r.scheduler.clear()
@@ -214,7 +226,7 @@ class AirPlaySpeaker(
         }
 
         override fun onProgress(positionMs: Long, durationMs: Long) {
-            if (update(r) { it.copy(progress = Progress(positionMs, durationMs, clock())) }) onNowPlaying()
+            if (update(r) { it.copy(progress = Progress(positionMs, durationMs, clock(), paused = it.paused)) }) onNowPlaying()
         }
     }
 
@@ -230,7 +242,8 @@ class AirPlaySpeaker(
                 if (!r.scheduler.step(owns)) r.scheduler.awaitWork(200)
                 val s = status
                 if (s.sender != null && !s.paused && clock() - r.lastWrite > PAUSED_AFTER_NANOS &&
-                    update(r) { if (it.sender != null) it.copy(paused = true) else it }
+                    // The position stands where the last audio arrived, not where the pause was noticed.
+                    update(r) { if (it.sender != null) it.copy(paused = true, progress = it.progress?.pausedAt(r.lastWrite)) else it }
                 ) changed(playing = false)
             }
         } catch (_: InterruptedException) {

@@ -39,8 +39,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     /** Who holds the speaker now ([PanelEvent.SpeakerClaimed.owner]); [claimed] while any does. Under `speaker`. */
     private val claims = HashSet<String>()
     private val arbiter = SpeakerArbiter()
-    /** The source the card showed last, so it can linger after both stop. Under `speaker`. */
-    private var lastSource: MusicNow.Source? = null
+    /** What the card showed last while something played, so it can linger after both stop. Under `speaker`. */
+    private val lastPlayed = LastPlayed()
 
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
     val player: SendspinPlayer = SendspinPlayer(
@@ -157,6 +157,7 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     override fun stop() = onWork {
         running = false
         hub.detach(nowPlaying)
+        synchronized(speaker) { lastPlayed.forget() }
         player.stop(if (prefs.enabled) "shutdown" else "user_request")
         airplay.stop()
     }
@@ -174,8 +175,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     }
 
     /**
-     * What plays now, for the card: the source that has the speaker (the newer while both play), else the one that
-     * played last, so the card can linger a few seconds after it stops. Any thread; reads only what the sources hold.
+     * What plays now, for the card: the source that has the speaker (the newer while both play), else what played last,
+     * so the card can linger a few seconds after it stops. Any thread; reads only what the sources hold.
      */
     private val nowPlaying: () -> MusicNow = {
         val sendspin = prefs.sendspin && player.status.phase == SendspinPlayer.Phase.PLAYING
@@ -185,14 +186,15 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
                 sendspin && ap -> if (arbiter.airplayNewest) MusicNow.Source.AIRPLAY else MusicNow.Source.SENDSPIN
                 ap -> MusicNow.Source.AIRPLAY
                 sendspin -> MusicNow.Source.SENDSPIN
-                else -> lastSource
-            }.also { lastSource = it }
+                else -> null
+            }
         }
-        when (source) {
-            MusicNow.Source.SENDSPIN -> sendspinNow(player.track, sendspin)
-            MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, ap)
-            null -> MusicNow()
+        val playing = when (source) {
+            MusicNow.Source.SENDSPIN -> sendspinNow(player.track, true)
+            MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, true)
+            null -> null
         }
+        synchronized(speaker) { lastPlayed.next(playing) }
     }
 
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
@@ -260,16 +262,33 @@ internal fun sendspinNow(t: SendspinPlayer.Track?, playing: Boolean): MusicNow {
 }
 
 /**
+ * What played last, for the card's few seconds after the music stops: the track as it was, not playing. A stopped
+ * source has often let go of it already (an AirPlay sender's teardown clears the title and cover), and a different
+ * track would also reopen a card someone closed. Not thread-safe: the pane calls it under its lock.
+ */
+internal class LastPlayed {
+    private var last: MusicNow? = null
+
+    /** What the card shows: [playing] while something plays, else the last track it played, stopped. */
+    fun next(playing: MusicNow?): MusicNow {
+        if (playing != null) { last = playing; return playing }
+        return last?.copy(playing = false) ?: MusicNow()
+    }
+
+    fun forget() { last = null }
+}
+
+/**
  * What an AirPlay sender plays, as the card shows it. The sender says where the track is when it starts or seeks, and
- * nothing when it pauses: the position moves on from there, and the card stops it where the music stopped
- * ([MusicCard.positionTime]).
+ * nothing when it pauses: the speaker stops the position while no audio comes and moves it on from there when it
+ * does ([AirPlaySpeaker.Progress]).
  */
 internal fun airplayNow(s: AirPlaySpeaker.Status, playing: Boolean): MusicNow {
     val t = s.track
     val p = s.progress
     return MusicNow(
         MusicNow.Source.AIRPLAY, playing, t?.title, t?.artist, t?.album, s.cover,
-        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+        positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = if (p?.paused == true) 0f else 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
     )
 }
 
