@@ -72,7 +72,7 @@ So Vitro handles cards in three automatic tiers without asking you to configure 
 
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
-| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **41 built-in HA cards**, native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 14 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
+| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **41 built-in HA cards**, native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
 | **Tier 2: Native HACS** | **30 popular HACS cards**: all 16 Mushroom cards, `custom:button-card` (standard configs), Bubble Card, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
 | **Tier 3: Micro-Islands** | Any other `custom:*` card, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
