@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-dark.svg">
+      <img alt="Shelly Wall Display XL, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
 <h1 align="center">Shelly Wall Display XL</h1>
 
 <p align="center">
@@ -26,6 +35,12 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-roadmap-on-dark.svg">
       <img alt="Roadmap" src="https://www.glassworks.dev/brand/badge-roadmap-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-dark.svg">
+      <img alt="Clarity" src="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-light.svg" height="30">
     </picture>
   </a>
 </p>
@@ -61,6 +76,8 @@ What works today:
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
   (`relay1`), root side ([`tools/root/`](tools/root)), early Rockchip RSCE boot splash, and 1280 × 800 boot animation
   all run on real hardware.
+- **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). 🧪 Experimental · off
+  by default; turns itself off if the app keeps crashing right after it starts.
 
 What is still to confirm during beta: wired wall-switch polarity (`event5` open vs. closed) and long-term field testing
 across additional units.

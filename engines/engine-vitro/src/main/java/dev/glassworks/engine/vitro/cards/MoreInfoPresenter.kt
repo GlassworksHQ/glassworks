@@ -42,12 +42,11 @@ internal interface MoreInfoPresenter {
 
     /**
      * Why HA's frontend shows this entity's dialog instead of the sheet ([MoreInfoRoute.handOff]), or null when the
-     * sheet draws it as HA does. [state] is null before the entity has one; [haVersion] is the release HA runs (null:
-     * unknown, the newest). The default is what every dialog the sheet draws passes ([MoreInfoRoute.entityGap]: a
-     * custom more-info element, a group's member list); an override checks [MoreInfoRoute.customUi] too, first unless
-     * an earlier check decided before it on the base (the cover's HA 2026.12 gate comes first, as it always has).
+     * sheet draws it as HA does. [state] is null before the entity has one. The default is what every dialog the sheet
+     * draws passes ([MoreInfoRoute.entityGap]: a custom more-info element, a group's member list); an override checks
+     * [MoreInfoRoute.customUi] too, first.
      */
-    fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap(entityId.substringBefore('.'), state)
 
     /** Adds the dialog's views to [host]'s body, for [entityId] as [initial] has it, and returns what follows it. */
@@ -124,4 +123,10 @@ internal interface MoreInfoHost {
 
     /** HA runs its `history` integration. */
     fun historyLoaded(): Boolean
+
+    /**
+     * Sets the body's padding to [padding]'s, in place of the presenter's own ([MoreInfoPresenter.padding]): a
+     * presenter that mounts one of two dialogs (a cover's, by release) pads the one it mounts.
+     */
+    fun pad(padding: MoreInfoPadding)
 }

@@ -36,14 +36,14 @@ class MoreInfoRouteTest {
 
     @Test
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
-        listOf("weather.home", "timer.tea", "person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
+        listOf("weather.home", "person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
             "calendar.home", "group.all", "automation.night", "humidifier.bedroom", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
             // HA 2026.12's timer list.
             "timer_list.kitchen",
         ).forEach { web(it) }
-        assertNotNull(MoreInfoRoute.handOff("timer.tea", null))
+        assertNotNull(MoreInfoRoute.handOff("weather.home", null))
     }
 
     @Test
@@ -60,6 +60,18 @@ class MoreInfoRouteTest {
         web("light.kitchen", "entity_id" to listOf("light.a", "light.b"))
         // A custom more-info element.
         web("sensor.temp", "custom_ui_more_info" to "my-more-info")
+    }
+
+    @Test
+    fun aTimersDialogIsTheSheets() {
+        // more-info-timer (MoreInfoTimerPresenter): every state, with or without a state yet.
+        for (state in listOf("idle", "active", "paused", "unavailable")) {
+            assertNull(state, MoreInfoRoute.handOff("timer.tea", EntityState("timer.tea", state, mapOf("duration" to "0:05:00"))))
+        }
+        assertNull(MoreInfoRoute.handOff("timer.tea", null))
+        // What every dialog leaves to HA: a custom element, a group's members.
+        web("timer.tea", "custom_ui_more_info" to "my-more-info")
+        web("timer.all", "entity_id" to listOf("timer.a", "timer.b"))
     }
 
     @Test

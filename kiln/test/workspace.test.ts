@@ -43,4 +43,46 @@ describe('one workspace at the repo root', () => {
     expect(found, `${dep} from ${w}`).toBeDefined();
     expect(found).toBe(lookup(REPO, dep));
   });
+
+  it('keeps every workspace package private (npm-package.mjs strips private only when publishing)', () => {
+    const publicPkgs = workspaces.filter((w) => {
+      const p = json(`${w}/package.json`) as { private?: boolean };
+      return p.private !== true;
+    });
+    expect(publicPkgs).toEqual([]);
+  });
+
+  it('forbids workspace packages from importing the legacy kiln/src/ page', () => {
+    const pkgSources = globSync('{kiln/packages/*/src,frames/*/installer/src}/**/*.{ts,tsx,js,mjs}', { cwd: REPO });
+    expect(pkgSources.length).toBeGreaterThan(20);
+    const bad: string[] = [];
+    for (const rel of pkgSources) {
+      const text = readFileSync(join(REPO, rel), 'utf8');
+      for (const m of text.matchAll(/(?:from|import)\s*\(?['"]([^'"]+)['"]/g)) {
+        const spec = m[1]!;
+        if (spec.startsWith('.')) {
+          const target = join(dirname(join(REPO, rel)), spec);
+          if (target.startsWith(join(REPO, 'kiln/src'))) bad.push(`${rel}: ${spec}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('keeps DOM access (document./window.) out of kiln/packages/*/src', () => {
+    // Only openSignInWindow's injectable default in setup-channel touches window.open.
+    const allowed = new Set(['kiln/packages/setup-channel/src/channel.ts']);
+    const files = globSync('kiln/packages/*/src/**/*.{ts,tsx}', { cwd: REPO });
+    expect(files.length).toBeGreaterThan(15);
+    const hits: string[] = [];
+    for (const rel of files) {
+      if (allowed.has(rel)) continue;
+      const lines = readFileSync(join(REPO, rel), 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        const code = line.replace(/\/\/.*$/, '').replace(/^\s*\*.*$/, '');
+        if (/\b(document|window)\./.test(code)) hits.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    }
+    expect(hits).toEqual([]);
+  });
 });
