@@ -1518,7 +1518,7 @@ def fake_ha_log(path):
     sent, any it didn't know or that failed (the frontend then got an error HA wouldn't send), and how
     late the fake itself sent the stream's changes. None without the file (runs before 2026-11-13).
 
-    Each change belongs to the view open when it was sent (the last `open` before it in the log): a
+    Each change belongs to the view open when its stream started (see gen_view below): a
     graded view's lateness is `stream_late_max_ms`, which the validity check reads; an ungraded
     view's (the HLS copies, a warm-up) is `stream_late_detail_max_ms`, detail (#205, s1rtc8: one 2 s
     burst on typical-hls made the graded result provisional)."""
@@ -1526,6 +1526,11 @@ def fake_ha_log(path):
         return None
     commands, unknown, failed, late, detail = 0, {}, {}, [], []
     view = None
+    # Each stream generation's view: the one open when it started (its `live` line, 2026-12-05 on). A change goes to
+    # its generation's view, not to whichever opened before its line was written: the fake writes a change's line when
+    # it sends it, so one held behind a backed-up frontend can come after the next view's `open`. Older logs have no
+    # `live` lines: a change goes to the view open before its line, as before.
+    gen_view = {}
     with open(path) as f:
         for line in f:
             try:
@@ -1541,9 +1546,12 @@ def fake_ha_log(path):
             if "open" in e:
                 cmd = e["open"] or {}
                 view = "warmup" if str(cmd.get("warmup", "0")) not in ("0", "") else cmd.get("view")
+            if "live" in e:
+                gen_view[e["live"]] = view
             if "stream" in e:
+                own = gen_view.get(e["gen"], view) if "gen" in e else view
                 # Before any view opened (nothing should stream then), it counts as graded.
-                (late if view is None or view in G.TIERS else detail).append(e.get("late_ms") or 0)
+                (late if own is None or own in G.TIERS else detail).append(e.get("late_ms") or 0)
     return {"commands": commands, "unknown": unknown, "failed": failed, "stream_sent": len(late) + len(detail),
             "stream_late_max_ms": max(late) if late else None,
             "stream_late_detail_max_ms": max(detail) if detail else None}

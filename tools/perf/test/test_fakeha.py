@@ -697,6 +697,84 @@ class LiveStreamOnTime(unittest.TestCase):
         for n in range(4):
             self.assertEqual([e["i"] for e in lines if e["n"] == n], list(range(200)))
 
+    def test_a_log_that_cant_be_written_says_so_and_flush_fails(self):
+        """Lines the writer loses are counted and said once on stderr, and flush() is False from then on. Any error
+        (not only OSError) is a loss, never the end of the writer: later lines are still written."""
+        import contextlib
+        import io
+
+        class Flaky:                # fails twice (once with an error that isn't OSError), then writes
+            def __init__(self):
+                self.text, self.fails = "", [OSError(28, "No space left on device"), RuntimeError("odd")]
+
+            def write(self, s):
+                if self.fails:
+                    raise self.fails.pop(0)
+                self.text += s
+
+            def flush(self):
+                pass
+        log, err = Flaky(), io.StringIO()
+        with contextlib.redirect_stderr(err):
+            w = fakeha.LogWriter(log)
+            w.put('{"n": 1}\n')
+            self.assertFalse(w.flush(5))
+            w.put('{"n": 2}\n')
+            self.assertFalse(w.flush(5))
+            w.put('{"n": 3}\n')
+            self.assertFalse(w.flush(5))            # still: a line was lost
+        self.assertEqual(w.lost, 2)
+        self.assertTrue(w.thread.is_alive())
+        self.assertEqual(log.text, '{"n": 3}\n')
+        self.assertEqual(err.getvalue().count("can't write the log"), 1, err.getvalue())
+
+    def test_a_writer_that_stopped_says_so_at_once(self):
+        import contextlib
+        import io
+
+        class Stop(BaseException):
+            pass
+
+        class Broken:
+            def write(self, s):
+                raise Stop()
+
+            def flush(self):
+                pass
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), mock.patch.object(threading, "excepthook", lambda a: None):
+            w = fakeha.LogWriter(Broken())
+            w.put('{"n": 1}\n')
+            w.thread.join(5)
+            t0 = time.monotonic()
+            self.assertFalse(w.flush(5))
+            self.assertLess(time.monotonic() - t0, 1)  # not after the whole timeout
+            w.put('{"n": 2}\n')
+        self.assertIn("the log writer has stopped", err.getvalue())
+        self.assertGreaterEqual(w.lost, 1)
+
+    def test_each_stream_generation_logs_its_start(self):
+        class Log:
+            def __init__(self):
+                self.text = ""
+
+            def write(self, s):
+                self.text += s
+
+            def flush(self):
+                pass
+        log = Log()
+        hub = fakeha.Hub(log)
+        gen = hub.stream(True)["gen"]
+        time.sleep(0.5)
+        hub.stream(False)
+        self.assertTrue(hub.log_writer.flush(5))
+        lines = [json.loads(line) for line in log.text.splitlines()]
+        live = [i for i, e in enumerate(lines) if e.get("live") == gen]
+        sent = [i for i, e in enumerate(lines) if "stream" in e and e["gen"] == gen]
+        self.assertEqual(len(live), 1)
+        self.assertTrue(sent and min(sent) > live[0])
+
     def test_a_change_is_stamped_when_it_goes_out(self):
         """A change held in a backed-up connection is as late as it went out, not as it was queued: the
         stamp is when the fake writes it (so the harness times the panel from then, and the report still

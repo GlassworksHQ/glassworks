@@ -2265,6 +2265,17 @@ class FakeLog(unittest.TestCase):
         log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "b1"}}, {"t": 3, "stream": "S", "k": 1, "late_ms": 1952.0})
         self.assertIn("the fake Home Assistant sent a live change 1952 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
 
+    def test_a_change_goes_to_the_view_its_stream_started_in(self):
+        """The fake writes a change's line when it sends it, so one held behind a backed-up frontend can come after
+        the next view's `open`: it still belongs to its generation's view (its `live` line), not the next one."""
+        log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "c1"}}, {"t": 2.1, "live": 4},
+                       {"t": 3, "stream": "S", "k": 1, "late_ms": 20.0, "gen": 4},
+                       {"t": 9, "open": {"view": "typical-hls", "nonce": "c2"}}, {"t": 9.1, "live": 5},
+                       {"t": 9.2, "stream": "S", "k": 9, "late_ms": 6100.0, "gen": 4},
+                       {"t": 9.5, "stream": "S", "k": 1, "late_ms": 30.0, "gen": 5})
+        self.assertEqual((log["stream_late_max_ms"], log["stream_late_detail_max_ms"]), (6100.0, 30.0))
+        self.assertIn("the fake Home Assistant sent a live change 6100 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
+
     def test_protocol_4_without_the_log_is_provisional(self):
         self.assertEqual(R.fake_ha_reasons(None, True), ["the fake Home Assistant's log (fakeha.jsonl) is missing"])
         self.assertEqual(R.fake_ha_reasons(None, False), [])

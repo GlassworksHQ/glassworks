@@ -104,40 +104,72 @@ class LogWriter:
     websocket, the WebRTC peer) only queues the line, and never waits on the disk. Before, each caller wrote and
     flushed it under the hub's lock, which every state change takes: on METIS (2026-12-05) the host's disk stalled
     100-600 ms, the live stream waited behind it, and 1-2 changes in about 5,000 went out 219-416 ms late. The
-    lines keep the order they were logged in, and each is written within milliseconds."""
+    lines keep the order they were logged in, and each is written within milliseconds.
+
+    A line it can't write is lost, never silently: `lost` counts them, the first loss is said once on stderr
+    (run.sh keeps it in server.log), and flush() is False from then on. The report reads this log, so a short one
+    must not pass for a whole one. A writer that stopped (an error it can't go on from) says so on stderr too."""
 
     def __init__(self, f):
         self.log, self.q = f, queue.SimpleQueue()
+        self.lost, self.stopped, self.said = 0, None, set()
+        self.said_lock = threading.Lock()
         self.thread = threading.Thread(target=self._run, daemon=True, name="fakeha-log")
         self.thread.start()
 
     def put(self, line):
+        if self.stopped is not None:
+            self._lose(1, self.stopped)
+            return
         self.q.put(line)
 
     def flush(self, timeout=5):
-        """Waits until every line queued before this call is written. False if that took longer than `timeout`."""
+        """Waits until every line queued before this call is written. False if that took longer than `timeout`, if
+        the writer has stopped, or if any line was lost."""
+        if self.stopped is not None or not self.thread.is_alive():
+            self._say("stopped", f"fakeha: the log writer has stopped ({self.stopped!r}); nothing more is logged")
+            return False
         done = threading.Event()
         self.q.put(done)
-        return done.wait(timeout)
+        return done.wait(timeout) and self.lost == 0
+
+    def _say(self, key, text):
+        """Prints `text` on stderr once for `key`."""
+        with self.said_lock:
+            if key in self.said:
+                return
+            self.said.add(key)
+        print(text, file=sys.stderr, flush=True)
+
+    def _lose(self, n, why):
+        with self.said_lock:
+            self.lost += n
+        self._say("lost", f"fakeha: can't write the log ({why!r}): its lines are lost from here on, and the report "
+                          f"will miss them (LogWriter.lost counts them)")
 
     def _run(self):
-        while True:
-            items = [self.q.get()]
-            try:
-                while len(items) < 1000:
-                    items.append(self.q.get_nowait())
-            except queue.Empty:
-                pass
-            lines = [i for i in items if isinstance(i, str)]
-            if lines:
+        try:
+            while True:
+                items = [self.q.get()]
                 try:
-                    self.log.write("".join(lines))
-                    self.log.flush()
-                except (OSError, ValueError):
-                    pass                    # a log that can't be written loses lines; the fake still serves
-            for i in items:
-                if isinstance(i, threading.Event):
-                    i.set()
+                    while len(items) < 1000:
+                        items.append(self.q.get_nowait())
+                except queue.Empty:
+                    pass
+                lines = [i for i in items if isinstance(i, str)]
+                if lines:
+                    try:
+                        self.log.write("".join(lines))
+                        self.log.flush()
+                    except Exception as e:  # a log that can't be written loses lines; the fake still serves
+                        self._lose(len(lines), e)
+                for i in items:
+                    if isinstance(i, threading.Event):
+                        i.set()
+        except BaseException as e:          # never expected: say so, and let every later flush() know at once
+            self.stopped = e
+            self._say("stopped", f"fakeha: the log writer has stopped ({e!r}); nothing more is logged")
+            raise
 
 
 # ---- Home Assistant's websocket API
@@ -227,12 +259,9 @@ class Hub:
             conns = list(self.conns)
         for c in conns:
             for mid, kind in list(c.event_subs.items()):
-                if kind in (event_type, None):
-                    try:
-                        c.event(mid, {"event_type": event_type, "data": data, "origin": "LOCAL", "time_fired": _iso_now(),
-                                      "context": {"id": D.context(), "parent_id": None, "user_id": None}})
-                    except OSError:
-                        break           # a frontend that went (its run loop drops it): the others still get it
+                if kind in (event_type, None):     # queued: a frontend that went drops it (Conn._queue)
+                    c.event(mid, {"event_type": event_type, "data": data, "origin": "LOCAL", "time_fired": _iso_now(),
+                                  "context": {"id": D.context(), "parent_id": None, "user_id": None}})
 
     def ws_note(self, down=0, up=0, send_ms=0.0, wait_ms=0.0):
         with self.ws_lock:
@@ -337,6 +366,9 @@ class Hub:
                 gen = self.gen
                 self._stream = D.Stream(self.set_state, self.states, gen=gen,
                                         record=lambda e: self.record(dict(e, t=time.time(), gen=gen)))
+                # The generation's start, after the view's `open` line: report.py gives each change to the view its
+                # generation started in (a change sent long after, behind a backed-up frontend, is still that view's).
+                self.record({"t": time.time(), "live": gen})
                 self._stream.thread = threading.Thread(target=self._stream.run, daemon=True)
                 self._stream.thread.start()
                 return {"gen": gen, "start_ms": round(self._stream.start * 1000, 3)}
