@@ -139,6 +139,12 @@ class HaDashboardClient(
         /** `get_config` answered on this connection: [config] is now [haConfig]. */
         fun onConfig(config: JSONObject) {}
         fun onDisconnected(reason: String) {}
+
+        /**
+         * A service call failed: [message] is the toast HA's frontend shows for it (`hass.callService`'s
+         * `notifyOnError`), for 10 s. Any thread.
+         */
+        fun onServiceCallFailed(message: String) {}
     }
 
     private val closed = AtomicBoolean(false)
@@ -391,6 +397,8 @@ class HaDashboardClient(
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
         synchronized(storeWriteLock) { closed.set(true) }
+        // A reader waiting out its backoff ends now rather than when the wait runs out.
+        synchronized(backoffLock) { backoffLock.notifyAll() }
         runCatching { socket?.close() }
         socket = null
         sendExecutor.shutdownNow()
@@ -580,7 +588,11 @@ class HaDashboardClient(
         }
     }
 
-    /** Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). */
+    /**
+     * Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). A call HA turns down, or one
+     * that never reaches it, is told as HA's `hass.callService` tells it ([ServiceCallFailure]): the listener's
+     * [Listener.onServiceCallFailed] gets the toast's text.
+     */
     fun callService(
         domain: String,
         service: String,
@@ -594,8 +606,49 @@ class HaDashboardClient(
             .put("service", service)
         if (serviceData != null) msg.put("service_data", serviceData)
         if (target != null) msg.put("target", target)
+        fun answered(res: JSONObject) {
+            if (res.optBoolean("success", false)) {
+                done?.invoke(true)
+                return
+            }
+            val error = res.optJSONObject("error")
+            val lost = error == null || isTransportError(res)
+            // HA's frontend: a restart (or a core update) that takes the connection with it did what it was asked.
+            if (lost && ServiceCallFailure.willDisconnect(domain, service, serviceData)) {
+                done?.invoke(true)
+                return
+            }
+            done?.invoke(false)
+            if (!closed.get()) reportServiceFailure(domain, service, if (lost) null else error)
+        }
         // Not queued (no connection): the caller hears it now, so an optimistic write rolls back.
-        if (request(msg) { res -> done?.invoke(res.optBoolean("success", false)) } <= 0) done?.invoke(false)
+        if (request(msg) { res -> answered(res) } <= 0) answered(JSONObject().put("success", false))
+    }
+
+    /**
+     * Tells the listener HA's toast for a failed call of [domain].[service]: HA's [error] (null: the connection was
+     * lost), in the integration's own translated words when it names them (`translation_key`), which are asked for in
+     * the user's language as HA's frontend loads them (`exceptions`). Any thread.
+     */
+    private fun reportServiceFailure(domain: String, service: String, error: JSONObject?) {
+        fun tell(translated: String?) {
+            if (closed.get()) return
+            val text = ServiceCallFailure.message(domain, service, error, translated)
+            contained("service failure") { listener.onServiceCallFailed(text) }
+        }
+        val integration = error?.optString("translation_domain").orEmpty()
+        val key = error?.optString("translation_key").orEmpty()
+        if (integration.isEmpty() || key.isEmpty()) {
+            tell(null)
+            return
+        }
+        val ask = JSONObject().put("type", "frontend/get_translations").put("category", "exceptions")
+            .put("integration", JSONArray().put(integration)).put("language", HaLocale.current.language)
+        val sent = request(ask) { res ->
+            val resources = res.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.optJSONObject("resources")
+            tell(resources?.optString(ServiceCallFailure.exceptionKey(integration, key))?.takeIf { it.isNotEmpty() })
+        }
+        if (sent <= 0) tell(null)
     }
 
     /**
@@ -1002,7 +1055,11 @@ class HaDashboardClient(
                     "auth_ok" -> {
                         watchdog.interrupt()
                         backoffMs = 1_000L
-                        authenticated = true
+                        // A network that came up before this connection is no reason to skip the next one's backoff.
+                        synchronized(backoffLock) {
+                            networkBack = false
+                            authenticated = true
+                        }
                         lastHeard = System.nanoTime()
                         haVersion = auth.optString("ha_version", "")
                         listener.onConnected(haVersion)
@@ -1042,12 +1099,46 @@ class HaDashboardClient(
                 contained("connection end") { failOutstanding() }
             }
             if (closed.get()) break
-            try {
-                Thread.sleep(backoffMs)
+            val woken = try {
+                backoffWait(backoffMs)
             } catch (_: InterruptedException) {
                 break
             }
-            backoffMs = (backoffMs * 2).coerceAtMost(10_000L)
+            // Woken by a network that came back: the next wait starts over at a second, as on a fresh start.
+            backoffMs = if (woken) 1_000L else (backoffMs * 2).coerceAtMost(10_000L)
+        }
+    }
+
+    /** Guards [networkBack]; [networkAvailable] and [close] notify it to cut [backoffWait] short. */
+    private val backoffLock = Object()
+
+    /** A network came up since the last connection was made ([networkAvailable]). Under [backoffLock]. */
+    private var networkBack = false
+
+    /**
+     * Waits [ms] before the next connection attempt, or less: true when [networkAvailable] cut it short (a network
+     * that came up while the connection was down, or during the wait). [close] ends it too.
+     */
+    private fun backoffWait(ms: Long): Boolean = synchronized(backoffLock) {
+        val end = System.nanoTime() + ms * 1_000_000L
+        while (!networkBack && !closed.get()) {
+            val leftMs = (end - System.nanoTime()) / 1_000_000L
+            if (leftMs <= 0) break
+            backoffLock.wait(leftMs)
+        }
+        networkBack.also { networkBack = false }
+    }
+
+    /**
+     * A network came up (Android's network callback, any thread): a reconnect waiting out its backoff tries again
+     * now, rather than up to 10 s later. Invisible but for the time it saves. One that comes while a connection is up
+     * is noted too (the socket may not know yet that the network under it went), and forgotten once a connection is
+     * made again.
+     */
+    fun networkAvailable() {
+        synchronized(backoffLock) {
+            networkBack = true
+            backoffLock.notifyAll()
         }
     }
 

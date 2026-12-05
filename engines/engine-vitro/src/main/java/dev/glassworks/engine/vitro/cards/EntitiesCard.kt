@@ -95,7 +95,13 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
         if (title != null || toggleConfigured) {
-            val header = LinearLayout(ctx.context).apply {
+            val header = object : LinearLayout(ctx.context) {
+                // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
+                private val switchTarget = SwitchTouchTarget()
+
+                override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
+                    switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
+            }.apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
@@ -732,6 +738,12 @@ private class TwoLineLabels(
  */
 private class EntityRowLayout(context: android.content.Context, private val endPadPx: Int) : LinearLayout(context), FractionalHeight {
     var name: TextView? = null
+
+    /** The toggle's touch target, a little larger than it ([SwitchTouchTarget]). */
+    private val switchTarget = SwitchTouchTarget()
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean =
+        switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
 
     /** The state at the row's end, for a row that shows it as text. */
     var value: TextView? = null

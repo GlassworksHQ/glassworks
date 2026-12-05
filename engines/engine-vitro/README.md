@@ -197,6 +197,9 @@ Like Home Assistant's, it's a centered dialog 580 px wide when the screen is wid
 (the Pixel Tablet), and a bottom sheet as wide as the screen otherwise (the S1 Plus, the Mirror). It draws on the
 dialog color of your own theme, never on the view's theme, so a view with see-through cards still gets a solid dialog.
 Its title names the entity on two lines, as Home Assistant does: the area and device over the entity's own name.
+Like Home Assistant's bottom sheet, the sheet follows a finger that drags it down. A quick swipe down closes it, and a
+slower drag closes it once it's past half its height, or else it settles back. A drag that starts on a slider, the
+color wheel, the thermostat dial, a chart or a row of options, or in content that's scrolled down, moves that instead.
 
 | Entity | Dialog |
 |---|---|
@@ -317,7 +320,16 @@ Every card, row, badge, chip and picture element Vitro draws runs its `tap_actio
 | Hold | A press held 500 ms is a hold. It runs when the finger lifts, never with a tap or a double tap. The long-press haptic marks the moment the press becomes a hold, where HA draws its hold circle |
 | A finger that moves more than 10 px, a second finger, or a scroll that takes the touch | Nothing runs |
 
-A confirmation asks first on a double tap or a hold as it does on a tap. TalkBack's tap and long press run the tap and the hold at once. The tile's and the Mushroom template card's icons have their own hold and double tap: on a tile, an icon with only those leaves its tap to the card's `tap_action`, as HA does. The light card's button and Bubble Card time theirs too: Bubble Card with its own handler's numbers (a 200 ms double tap counted from the card's last release, a tap cancelled past 5 px and a hold past 15 px). custom:button-card's tap, hold and double tap use the shared handler too.
+A `confirmation` asks with Home Assistant's own dialog: "Are you sure?" and "Are you sure you want to run action
+'Toggle'?" in the user's language (an action that runs a service is named by its integration and service, such as
+"Light: Turn on"), with Cancel and OK, or the `text`, `title`, `dismiss_text` and `confirm_text` the action sets. Only
+its buttons close it, and a user listed in its `exemptions` isn't asked. A confirmation asks first on a double tap or
+a hold as it does on a tap.
+
+A toggle switch takes a tap anywhere in the 40 × 40 px square around it, as Home Assistant's does, so a tap just off
+the switch flips it rather than opening More Info. An action Home Assistant turns down, or one that can't reach it,
+shows Home Assistant's message for 10 seconds ("Failed to perform the action light/turn_on." and the reason, or the
+integration's own words for the error). TalkBack's tap and long press run the tap and the hold at once. The tile's and the Mushroom template card's icons have their own hold and double tap: on a tile, an icon with only those leaves its tap to the card's `tap_action`, as HA does. The light card's button and Bubble Card time theirs too: Bubble Card with its own handler's numbers (a 200 ms double tap counted from the card's last release, a tap cancelled past 5 px and a hold past 15 px). custom:button-card's tap, hold and double tap use the shared handler too.
 
 ### Home Assistant releases
 

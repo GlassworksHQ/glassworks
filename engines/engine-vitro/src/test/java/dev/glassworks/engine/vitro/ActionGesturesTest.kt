@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Application
 import android.os.Looper
 import android.os.SystemClock
@@ -18,6 +17,8 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -37,7 +38,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 
 /**
@@ -249,16 +249,16 @@ class ActionGesturesTest {
         store.putLocal(EntityState("light.porch", "off", mapOf("friendly_name" to "Porch")))
         val v = target()
         val ctx = ctx()
-        v.bindDoubleTapAction(ctx, ActionConfig("toggle", confirmation = "Turn the porch light on?"), "light.porch")
+        v.bindDoubleTapAction(ctx, ActionConfig("toggle", confirmation = ActionConfirmation(text = "Turn the porch light on?")), "light.porch")
         tap(v)
         after(100)
         tap(v)
         // HA's handleAction: the confirmation dialog, and nothing runs until it's confirmed.
-        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val dialog = HaConfirmDialog.lastShown!!
         assertTrue(dialog.isShowing)
-        assertEquals("Turn the porch light on?", shadowOf(dialog).message.toString())
+        assertEquals("Turn the porch light on?", HaConfirmDialog.lastView!!.textView.text.toString())
         assertEquals(emptyList<String>(), calls)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        HaConfirmDialog.lastView!!.confirmButton.performClick()
         looper.idle()
         after(1000)
         assertEquals(listOf("light.toggle light.porch"), calls)

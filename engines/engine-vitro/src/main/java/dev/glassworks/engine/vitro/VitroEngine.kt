@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -217,6 +218,11 @@ class VitroEngine(
         private val vitroView = VitroView(activity, store, backgroundColor)
         private var fallbackPage: Page? = null
         private var client: HaDashboardClient? = null
+
+        /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
+        private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
+            main.post { if (!disposed) client?.networkAvailable() }
+        }
         /**
          * What one island's page reports: its own host, so a crashed or killed content process names the island it
          * took. Only permissions go on to the activity's host.
@@ -714,6 +720,10 @@ class VitroEngine(
             fallbackPage?.close()
             fallbackPage = null
             activity.application.unregisterActivityLifecycleCallbacks(lifecycle)
+            networkWake.stop()
+            // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
+            // run against a page that's gone, and its window would leak.
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             retireClient()
             detachRegistries()
             registryWatchers.clear()
@@ -798,6 +808,7 @@ class VitroEngine(
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
             activity.application.registerActivityLifecycleCallbacks(lifecycle)
+            networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
             container.addView(vitroView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -1055,6 +1066,8 @@ class VitroEngine(
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
             if (origin != currentOrigin) {
                 if (currentOrigin != null) vitroView.resetForServer()
+                // The service names the last Home Assistant's confirmations read are its own.
+                currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
                 // Nothing of the previous Home Assistant carries over: not its token, entity states or images. Its
                 // client closes first: once close() returns it writes nothing more, so the clear below sticks.
                 client?.close()
@@ -1076,7 +1089,7 @@ class VitroEngine(
             val generation = retireClient()
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
-            val listener = WsListener(generation)
+            val listener = WsListener(generation, origin)
             val wsClient = HaDashboardClient(
                 haBase = origin,
                 tokenProvider = { force, done ->
@@ -1510,7 +1523,7 @@ class VitroEngine(
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
-        private inner class WsListener(private val generation: Int) : HaDashboardClient.Listener {
+        private inner class WsListener(private val generation: Int, private val origin: String) : HaDashboardClient.Listener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1548,6 +1561,9 @@ class VitroEngine(
 
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
+                // Another version (an upgrade, or another Home Assistant at the same address): the service names a
+                // confirmation keeps are read again, as HA's frontend reads them on its new page.
+                dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.noteVersion(origin, haVersion)
                 // The islands' hass.connection is ready again: their subscriptions start over on this connection.
                 connectionIs(true, generation)
                 post {
@@ -1573,6 +1589,8 @@ class VitroEngine(
                     // That client's reader has stopped: the load after sign-in starts a new one instead of reusing it.
                     // Images fetched with the rejected sign-in go too.
                     VitroCardContext.clearImageCache()
+                    // Nor the service names its confirmations read: the next sign-in reads them again.
+                    dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
                     retireClient()
                     // Nor does the page keep that session's registries for its islands: the next client's feed brings them.
                     detachRegistries()
@@ -1731,6 +1749,15 @@ class VitroEngine(
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.
                         host.onPageStop(false)
+                    }
+                }
+            }
+
+            /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */
+            override fun onServiceCallFailed(message: String) {
+                post {
+                    if (!disposed) {
+                        vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
                     }
                 }
             }

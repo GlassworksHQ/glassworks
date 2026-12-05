@@ -219,6 +219,8 @@ internal fun selectContainer(ctx: VitroCardContext, row: LinearLayout): View {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            // HA's bottom sheet never drags from it (`isSwipeLocked`).
+            setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
         }
     }
     return HorizontalScrollView(ctx.context).apply {
@@ -227,6 +229,7 @@ internal fun selectContainer(ctx: VitroCardContext, row: LinearLayout): View {
         setPadding(ctx.px(24f), ctx.px(2f), ctx.px(24f), ctx.px(2f))
         addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }.also { scroll ->
+        scroll.setTag(dev.glassworks.engine.vitro.R.id.vitro_sheet_swipe_locked, true)
         // margin: -2px -24px.
         scroll.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             setMargins(-ctx.px(24f), -ctx.px(2f), -ctx.px(24f), -ctx.px(2f))

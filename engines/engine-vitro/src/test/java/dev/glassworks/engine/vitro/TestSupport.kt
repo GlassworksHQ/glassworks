@@ -208,6 +208,12 @@ class FakeHaServer {
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
 
+    /** `call_service` answers with this error (HA's error object); null answers as usual. */
+    @Volatile var callServiceError: JSONObject? = null
+
+    /** `frontend/get_translations`'s `exceptions` resources (flat keys, as HA answers); other categories fail as before. */
+    @Volatile var exceptionTranslations: JSONObject = JSONObject()
+
     @Volatile var haConfig: JSONObject = JSONObject(
         """{"location_name": "Test Home", "time_zone": "UTC", "unit_system": {"temperature": "°C", "length": "km"}}""",
     )
@@ -490,7 +496,12 @@ class FakeHaServer {
                 }
                 event(sock, id, JSONObject().put("a", initial))
             }
-            "call_service" -> ok(sock, id, JSONObject().put("context", JSONObject().put("id", "ctx-1")))
+            "call_service" -> callServiceError?.let { error ->
+                sock.push(JSONObject().put("id", id).put("type", "result").put("success", false).put("error", error))
+            } ?: ok(sock, id, JSONObject().put("context", JSONObject().put("id", "ctx-1")))
+            "frontend/get_translations" ->
+                if (m.optString("category") == "exceptions") ok(sock, id, JSONObject().put("resources", exceptionTranslations))
+                else fail(sock, id, "unknown_command")
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
             "weather/subscribe_forecast" -> {
                 ok(sock, id, JSONObject.NULL)
