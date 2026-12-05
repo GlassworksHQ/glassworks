@@ -1443,8 +1443,8 @@ class VitroEngineTest {
         // createCardElement shows its error card. The page reports it, and the card becomes that error card.
         val html = WebIslandCardView.buildIslandHtml(cardContext(), islandCard())
         assertTrue(html.contains("if (!customElements.get(tag)) {"))
-        assertTrue(html.contains("sendBridge({ type: 'cardError', message: \"Custom element doesn't exist: \" + tag + '.', waiting: true });"))
-        assertTrue("a setConfig that throws is reported too", html.contains("sendBridge({ type: 'cardError', message: String((e && e.message) || e) });"))
+        assertTrue(html.contains("vitroSay({ type: 'cardError', message: \"Custom element doesn't exist: \" + tag + '.', waiting: true });"))
+        assertTrue("a setConfig that throws is reported too", html.contains("vitroSay({ type: 'cardError', message: String((e && e.message) || e) });"))
 
         // An administrator: HA's error card is titled for one.
         val island = WebIslandCardView(cardContext(user = JSONObject().put("id", "u1").put("is_admin", true)), islandCard())
@@ -1551,7 +1551,7 @@ class VitroEngineTest {
         assertTrue(html.contains("const VITRO_FRONTEND_TAG = /^(?:ha|hui|state|more-info)-"))
         // The report goes over the bridge, and the page says so on `window.__vitroIsland` (the parity harness's shot
         // waits for it there).
-        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; sendBridge({ type: 'needsFrontend', tags, cards }); } });"))
+        assertTrue(html.contains("vitroWatchFrontend(cardEl, { report: (tags, cards) => { vitroIslandState.needsFrontend = true; vitroSay({ type: 'needsFrontend', tags, cards }); } });"))
         assertTrue(html.contains("const vitroIslandState = window.__vitroIsland = {"))
         assertTrue("the watch is defined before the card's scripts run", html.indexOf("function vitroWatchFrontend") < html.indexOf("<div id=\"mount\">"))
         assertFalse("nothing in it ends the script element", WebIslandCardView.FRONTEND_WATCH_JS.contains("</script", ignoreCase = true))

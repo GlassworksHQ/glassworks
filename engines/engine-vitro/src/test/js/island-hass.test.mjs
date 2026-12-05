@@ -42,7 +42,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend } = {}) {
   const listeners = {};
   // The document's own listeners (visibilitychange), and whether it's hidden (its browser inactive).
   const docListeners = {};
@@ -128,7 +128,8 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
       },
     },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    vitroWatchFrontend() {},
+    // frontend-watch.js's watcher: [watchFrontend] gets its report callback (a test calls it as the watcher would).
+    vitroWatchFrontend(el, opts) { if (watchFrontend) watchFrontend(opts.report); },
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -1111,3 +1112,90 @@ test('a page tells the panel when it is hidden, so an island on screen never kee
   assert.deepEqual(hidden.sent('visibility').map((m) => m.hidden), [true]);
 });
 
+// ---- What the page says once about its card, said again on every bridge after the first (#1514) ----
+
+/** The bridge drops (the panel closed it: a hand-over, a bridge that stopped reading, a failed ping) and comes back. */
+async function reconnect(page) {
+  page.ws().drop();
+  await tick(80);
+  await settle();
+}
+
+test('a card error is said again on every bridge after the first, and once on the first', async () => {
+  const card = (el) => { el.setConfig = () => { throw new Error('Template census_name_state_row is missing!'); }; };
+  const page = await openPage({ card });
+  const error = { type: 'cardError', message: 'Template census_name_state_row is missing!' };
+  assert.deepEqual(page.sockets[0].sent.filter((m) => m.type === 'cardError'), [error], 'said once on the first bridge');
+  await reconnect(page);
+  assert.equal(page.sockets.length, 2);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'cardError'), [error], 'said again, once, on the next');
+  await reconnect(page);
+  assert.deepEqual(page.sockets[2].sent.filter((m) => m.type === 'cardError'), [error]);
+});
+
+test('a script that came after its error: a later bridge hears it came, and not the error', async () => {
+  const page = await openPage({ card: plainCard, defineLater: true });
+  await tick(4200);
+  assert.equal(page.sent('cardError').length, 1);
+  await reconnect(page);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'cardError' || m.type === 'cardDefined').map((m) => [m.type, m.waiting]),
+    [['cardError', true]], 'still waiting: the error is said again');
+  page.define();
+  await settle();
+  await reconnect(page);
+  assert.deepEqual(page.sockets[2].sent.filter((m) => m.type === 'cardError' || m.type === 'cardDefined'), [{ type: 'cardDefined' }],
+    'defined: only that it came');
+});
+
+test('a broken card and HA elements it lacks are said again on a later bridge', async () => {
+  let report = null;
+  const card = (el) => {
+    el.setConfig = () => {};
+    Object.defineProperty(el, 'hass', { set(h) { try { h.someNewMember(); el.drawn = true; } catch (e) { el.error = e; } } });
+  };
+  const page = await openPage({ card, watchFrontend: (r) => { report = r; } });
+  page.rejectInPage(page.card().error);
+  await tick(1700);
+  assert.ok(report, 'the watcher got its report callback');
+  report(['ha-state-control-climate-temperature'], ['better-thermostat-ui-card']);
+  await settle();
+  await reconnect(page);
+  const again = page.sockets.at(-1).sent;
+  assert.deepEqual(again.filter((m) => m.type === 'cardBroken'), [{ type: 'cardBroken', member: 'someNewMember' }]);
+  assert.deepEqual(again.filter((m) => m.type === 'needsFrontend'),
+    [{ type: 'needsFrontend', tags: ['ha-state-control-climate-temperature'], cards: ['better-thermostat-ui-card'] }]);
+});
+
+test('a settled card says its size and getCardSize() again on a later bridge, pinning nothing', async () => {
+  const page = await openPage({ card: plainCard, height: 96 });
+  await tick(1200);
+  assert.equal(page.sockets[0].sent.filter((m) => m.type === 'cardSize').length, 1);
+  assert.ok(page.sockets[0].sent.some((m) => m.type === 'resize' && m.height === 96));
+  await reconnect(page);
+  const again = page.sockets[1].sent;
+  assert.deepEqual(again.filter((m) => m.type === 'cardSize'), [{ type: 'cardSize', size: 1 }]);
+  const sizes = again.filter((m) => m.type === 'resize');
+  assert.equal(sizes.length, 1, 'its size, measured again');
+  assert.equal(sizes[0].height, 96);
+  assert.equal(sizes[0].overflowPinned, undefined, 'its reach didn\'t change: no pin');
+});
+
+test('a card in a grid slot says its grid answer again on a later bridge', async () => {
+  assert.ok(SOURCE_GRID, 'IslandHassContractTest writes the grid page');
+  const card = (el) => { plainCard(el); el.getGridOptions = () => ({ columns: 6, rows: 2 }); };
+  const page = await openPage({ card, source: SOURCE_GRID });
+  await tick(1200);
+  assert.deepEqual(page.sockets[0].sent.filter((m) => m.type === 'gridOptions').map((m) => m.options), [{ columns: 6, rows: 2 }]);
+  await reconnect(page);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'gridOptions').map((m) => m.options), [{ columns: 6, rows: 2 }]);
+});
+
+test('calls are never said again on a later bridge', async () => {
+  const page = await openPage({ card: plainCard });
+  await tick(1200);
+  page.hass().callWS({ type: 'acme/ping' }).catch(() => {});
+  await settle();
+  assert.equal(page.sockets[0].sent.filter((m) => m.type === 'callWs' && m.msg.type === 'acme/ping').length, 1);
+  await reconnect(page);
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'callWs' && m.msg.type === 'acme/ping'), [], 'HA may have run it');
+});

@@ -38,12 +38,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * What an island page reports once (its card error, its size) reaches the card showing the page, even when the page is
- * being handed to the next build of its card ([WebIslandCardView.handOff]) as it reports. Device parity run 47477560744
+ * What an island page says once about its card (its error, its script arriving, its size) reaches the card showing the
+ * page, even when the page is being handed to the next build of its card ([WebIslandCardView.handOff]) as it says it. Device parity run 47477560744
  * lost `x-census-horizontal-stack-button-card-template-name-state` that way: a button-card whose template doesn't exist
  * throws in `setConfig`, its page says `cardError` once, and a rebuild that kept the islands parked the page as it did.
  * The report reached no card, the page never sent it again, and the card that took the page stayed a blank island at the
  * default height where HA shows its error card.
+ *
+ * The page now says all of it again on every bridge after its first (island-bridge.js `vitroReannounce`,
+ * island-hass.test.mjs runs that side), so these tests play that page: whatever it said into the parked slot (which
+ * drops it) or into a bridge that closed, it says again on the bridge to the card that took it. The card acts on what
+ * the page says now, on its own bridge, in order.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w720dp-h1600dp-mdpi")
@@ -90,6 +95,23 @@ class IslandHandOffReportsTest {
 
     private fun cardError() = JSONObject().put("type", "cardError").put("message", "Template census_name_state_row is missing!")
 
+    private fun waitingError() = JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: button-card.").put("waiting", true)
+
+    private fun cardDefined() = JSONObject().put("type", "cardDefined")
+
+    /**
+     * The page's bridge to whatever card slot [id] answers to now opens: the card seeds it (returned), and the page says
+     * again what it said once ([reannounce]), as island-bridge.js does on every bridge after its first.
+     */
+    private fun reconnect(id: String, vararg reannounce: JSONObject): List<JSONObject> {
+        val seed = ArrayList<JSONObject>()
+        val handler = slotHandler(id)
+        handler.onConnected { seed += it }
+        for (msg in reannounce) handler.onMessage(msg, noReply)
+        idle()
+        return seed
+    }
+
     private fun texts(v: View, into: MutableList<String> = ArrayList()): List<String> {
         if (v is TextView) into += v.text.toString()
         if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), into)
@@ -114,54 +136,69 @@ class IslandHandOffReportsTest {
     }
 
     @Test
-    fun aCardErrorThePageSendsWhileParkedReachesTheCardThatTakesThePage() {
+    fun aCardErrorLostWhileParkedIsSaidAgainToTheCardThatTakesThePage() {
+        // Device parity run 47477560744: the page said its error once, into the parked slot, which drops it.
         val first = shownCard()
         val id = first.islandSlotId!!
         val island = first.handOff()
         assertNotNull("the rebuild keeps the island", island)
-        // The page reconnects to its parked slot (the hand-over closed its bridge) and reports there: the error is sent
-        // once, and the page won't send it again to the next card.
         slotHandler(id).onMessage(cardError(), noReply)
-        idle()
-
         val next = card(adopted = island)
         activity.setContentView(next)
         idle()
+        assertNull("nothing reached the card yet", next.failure)
+        // The adoption closes the parked bridge; the page's next one says the error again.
+        reconnect(id, cardError())
         assertSame("the next build took the page", pages.single(), pages.last())
         assertErrorCard(next)
         assertTrue("the failed card's page closed", pages.single().closed)
     }
 
     @Test
-    fun aCardErrorTheOldCardReadAfterItsHandOffReachesTheCardThatTakesThePage() {
+    fun aScriptThatCameAcrossTheHandOffLeavesNoErrorCardWhateverTheOldCardStillReads() {
+        // Neon's ordering on #1514's first design: the old card's bridge thread reads the page's waiting error after the
+        // hand-over, the page says its script came, the next build adopts. Forwarding the old card's report to the new
+        // card queued it behind the new card's cardDefined: a defined card stuck behind HA's waiting error card for good.
+        // Now only the page's own bridge to the new card counts, and on it the page says what holds: the script came.
         val first = shownCard()
         val id = first.islandSlotId!!
-        val handler = slotHandler(id)
+        val oldBridge = slotHandler(id)
         val island = first.handOff()
         assertNotNull(island)
-        // A line the old bridge read as the slot was being parked: the old card's handler hears it.
-        handler.onMessage(cardError(), noReply)
-        idle()
-        assertNull("the card that let the page go doesn't fail for it", first.failure)
-
+        oldBridge.onMessage(waitingError(), noReply)
+        slotHandler(id).onMessage(cardDefined(), noReply)
         val next = card(adopted = island)
         activity.setContentView(next)
         idle()
-        assertErrorCard(next)
+        reconnect(id, cardDefined())
+        assertNull(next.failure)
+        assertFalse("no error card: ${texts(next)}", ErrorCardView.TITLE in texts(next))
+        val page = pages.single()
+        assertSame("the adopting card shows the page", next, page.view.parent)
+        // Past the script's time limit too: nothing waits for it.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(3))
+        assertNull(next.failure)
+        assertFalse(page.closed)
+        assertNull("the card that let the page go shows nothing for it", first.failure)
     }
 
     @Test
-    fun aCardErrorPostedBeforeTheHandOffRanReachesTheCardThatTakesThePage() {
+    fun aWaitingErrorSaidAgainThenItsScriptGivesTheAdoptingCardItsPageBack() {
+        // The page lost both while parked; on its new bridge it says its error, and the script coming after it.
         val first = shownCard()
-        // The old card hears the error, and a rebuild hands the page over before what it posted runs.
-        first.handleIslandMessage(cardError(), noReply)
+        val id = first.islandSlotId!!
         val island = first.handOff()
         assertNotNull(island)
         val next = card(adopted = island)
         activity.setContentView(next)
         idle()
-        assertNull("the card that let the page go doesn't fail for it", first.failure)
-        assertErrorCard(next)
+        reconnect(id, waitingError())
+        assertTrue("HA's error card while the script may still come: ${texts(next)}", ErrorCardView.TITLE in texts(next))
+        slotHandler(id).onMessage(cardDefined(), noReply)
+        idle()
+        assertNull(next.failure)
+        assertFalse("the error card went: ${texts(next)}", ErrorCardView.TITLE in texts(next))
+        assertSame(next, pages.single().view.parent)
     }
 
     @Test
@@ -182,25 +219,65 @@ class IslandHandOffReportsTest {
     }
 
     @Test
-    fun theSizeAndGridAnswerThePageSendsWhileParkedReachTheCardThatTakesThePage() {
-        val first = shownCard()
+    fun whatThePageSaysAgainOnAReconnectOfTheSameCardChangesNothing() {
+        // A bridge that stopped reading or failed a ping is closed, and the page says everything again on the next:
+        // the card's handlers take a report they already have as it is.
+        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+        val c = shownCard(grid = slot)
+        val id = c.islandSlotId!!
+        val answers = ArrayList<JSONObject>()
+        c.onGridOptions = { answers += it }
+        val grid = JSONObject().put("type", "gridOptions").put("options", JSONObject().put("columns", 6).put("rows", 2))
+        val size = JSONObject().put("type", "resize").put("height", 312)
+        reconnect(id, grid, size)
+        val height = pages.single().view.layoutParams.height
+        assertEquals(c.islandHeightPx(312), height)
+        reconnect(id, grid, size)
+        reconnect(id, grid, size)
+        assertEquals("one grid answer", 1, answers.size)
+        assertEquals(height, pages.single().view.layoutParams.height)
+        // A script not defined yet, said on three bridges: one error card, sized once.
+        reconnect(id, waitingError())
+        val sized = answers.size
+        reconnect(id, waitingError())
+        reconnect(id, waitingError())
+        assertEquals("one error card", 1, texts(c).count { it == ErrorCardView.TITLE })
+        assertEquals("the error card's size once", sized, answers.size)
+        // It came, said on two bridges: the card is back once, and nothing fails.
+        reconnect(id, cardDefined())
+        reconnect(id, cardDefined())
+        assertFalse(ErrorCardView.TITLE in texts(c))
+        assertNull(c.failure)
+        assertSame(c, pages.single().view.parent)
+    }
+
+    @Test
+    fun theSizeAndGridAnswerSaidAgainReachTheCardThatTakesThePage() {
+        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
+        val first = shownCard(grid = slot)
         val id = first.islandSlotId!!
         val island = first.handOff()
         assertNotNull(island)
-        // The card's first height, said once (the page reports it again only when it changes).
-        slotHandler(id).onMessage(JSONObject().put("type", "resize").put("height", 312), noReply)
-        val next = card(adopted = island)
+        val next = card(adopted = island, grid = slot)
+        val answers = ArrayList<JSONObject>()
+        next.onGridOptions = { answers += it }
         activity.setContentView(next)
         idle()
-        assertEquals("the page view takes the height the page reported while parked", next.islandHeightPx(312), pages.single().view.layoutParams.height)
-        assertNull(next.failure)
+        reconnect(
+            id,
+            JSONObject().put("type", "gridOptions").put("options", JSONObject().put("columns", 6).put("rows", 2)),
+            JSONObject().put("type", "resize").put("height", 312),
+        )
+        assertEquals("the adopting card sizes its slot by the answer: $answers", 1, answers.size)
+        assertEquals(6, answers.single().optInt("columns"))
+        assertEquals(next.islandHeightPx(312), pages.single().view.layoutParams.height)
     }
 
     @Test
     fun aPinThePageMadeWhileParkedIsAnsweredOnTheAdoptedPagesFirstBridge() {
         // The page pins its card's width until it hears how far its view reaches: its content stopped running past its
-        // end (or a full-screen island resized) while parked. The adopting card's answer had no bridge to go out on (the
-        // hand-over closed the page's), and its next bridge said nothing of the reach: the card kept a fixed px width.
+        // end (or a full-screen island resized) while parked, so no card heard the pin, and the size it says again on
+        // its next bridge pins nothing. The adopted page's first bridge hears its reach.
         for (fill in listOf(false, true)) {
             pages.clear()
             val first = shownCard(fill = fill)
@@ -211,78 +288,13 @@ class IslandHandOffReportsTest {
             val next = card(adopted = island, fill = fill)
             activity.setContentView(next)
             idle()
-            val sent = ArrayList<JSONObject>()
-            slotHandler(id).onConnected { sent += it }
-            idle()
+            val sent = reconnect(id, JSONObject().put("type", "resize").put("height", 200).put("overflowEnd", 0))
             val overflow = sent.filter { it.optString("type") == "overflow" }
-            assertEquals("fill=$fill: the page's first bridge to the adopting card answers its pin: $sent", 1, overflow.size)
+            assertEquals("fill=$fill: the page's first bridge to the adopting card answers its pin: ${sent.map { it.optString("type") }}", 1, overflow.size)
             assertEquals(0.0, overflow.single().getDouble("end"), 0.0)
             // Answered once: a later bridge of the page hears the reach only when there is one.
-            val again = ArrayList<JSONObject>()
-            slotHandler(id).onConnected { again += it }
-            idle()
-            assertTrue("fill=$fill: $again", again.none { it.optString("type") == "overflow" })
+            val again = reconnect(id)
+            assertTrue("fill=$fill: ${again.map { it.optString("type") }}", again.none { it.optString("type") == "overflow" })
         }
-    }
-
-    @Test
-    fun theGridAnswerThePageSendsWhileParkedReachesTheCardThatTakesThePage() {
-        val slot = IslandGrid(504f, rowSize = 8.0, columns = 12)
-        val first = shownCard(grid = slot)
-        val id = first.islandSlotId!!
-        val island = first.handOff()
-        assertNotNull(island)
-        // The card's getGridOptions(), said when it changes: once here.
-        slotHandler(id).onMessage(JSONObject().put("type", "gridOptions").put("options", JSONObject().put("columns", 6).put("rows", 2)), noReply)
-        val next = card(adopted = island, grid = slot)
-        val answers = ArrayList<JSONObject>()
-        next.onGridOptions = { answers += it }
-        activity.setContentView(next)
-        idle()
-        assertEquals("the adopting card sizes its slot by the answer: $answers", 1, answers.size)
-        assertEquals(6, answers.single().optInt("columns"))
-        assertEquals(2, answers.single().optInt("rows"))
-    }
-
-    @Test
-    fun aScriptThatArrivedWhileParkedGivesTheAdoptingCardItsPageBack() {
-        // The card's script wasn't defined yet (HA's error card meanwhile), then was, both while parked: the adopting
-        // card shows the page's card, not an error card, and waits for nothing.
-        val first = shownCard()
-        val id = first.islandSlotId!!
-        val island = first.handOff()
-        assertNotNull(island)
-        slotHandler(id).onMessage(
-            JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: button-card.").put("waiting", true),
-            noReply,
-        )
-        slotHandler(id).onMessage(JSONObject().put("type", "cardDefined"), noReply)
-        val next = card(adopted = island)
-        activity.setContentView(next)
-        idle()
-        assertNull(next.failure)
-        assertFalse("no error card: ${texts(next)}", ErrorCardView.TITLE in texts(next))
-        val page = pages.single()
-        assertSame("the adopting card shows the page", next, page.view.parent)
-        assertFalse(page.closed)
-        // Its time limit for the script was called off: the page stays well past it.
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(3))
-        assertNull(next.failure)
-        assertFalse(page.closed)
-    }
-
-    @Test
-    fun aParkedSlotKeepsOnlyOneShotReportsAndHandsLaterOnesOn() {
-        val parked = WebIslandCardView.ParkedSlot()
-        assertFalse("a subscription is asked again on the next bridge", parked.deliver(JSONObject().put("type", "subscribe")))
-        assertTrue(parked.deliver(JSONObject().put("type", "resize").put("height", 100)))
-        assertTrue(parked.deliver(JSONObject().put("type", "cardError").put("message", "x").put("waiting", true)))
-        assertTrue(parked.deliver(JSONObject().put("type", "resize").put("height", 200)))
-        val got = ArrayList<JSONObject>()
-        parked.deliverTo { got += it }
-        assertEquals("the latest of each, in the order they came", listOf("cardError", "resize"), got.map { it.optString("type") })
-        assertEquals(200, got[1].optInt("height"))
-        parked.deliver(JSONObject().put("type", "cardDefined"))
-        assertEquals("a later one goes straight on", "cardDefined", got.last().optString("type"))
     }
 }
