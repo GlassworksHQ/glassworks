@@ -1965,7 +1965,7 @@ class VitroEngineTest {
             enabled = { true },
             tokenProvider = { _, done ->
                 current = settings.copy(dashboard = "http://192.0.2.99:8123/lovelace/0")
-                done(FakeHaServer.TOKEN)
+                done(HaToken.Ok(FakeHaServer.TOKEN))
             },
             socketFactory = server::connect,
         ).also { engines += it }
