@@ -10769,7 +10769,59 @@ the layout-card margin and max-cols cases and the Mushroom title.
   now warns instead (**verified**, `DeviceKnownTest.aPullRequestWarnsOnASpillCoveredCaseAndFailsOnAHalvedOne`; with the
   spill filter dropped from `unjudgedFailing` it fails; #1584's shard 11 scored as a pull request that can affect its
   four covered cases passes and warns: "4 of them this pull request's own case(s), reported, not failed"). Packing them
-  away from the spill is #1597 (**open**).
+  away from the spill is #1597, next section.
+
+## Packing a spiller at a row's end, so the card after it is judged again (2026-12-06)
+
+### Question
+
+#1594 leaves a neighbour's spill out of a card's score, and past half its crop leaves the card unjudged. On the whole
+corpus's own packing (run 47639969699) 13 card-widths were past half, so no run judged them (#1597). Can the packing
+keep a spill off every scored card, without more screens?
+
+### How we got here
+
+**Who spills, and onto whom** (**verified** from run 47639969699's dumps, every packed screen: a text of one section's
+slot whose box lies on another section's cell). 25 cases at 150 px, every spill to the right but two clock ones a few
+characters to the left. The spills that covered a card past half all came from layout-card grids: `layout-card`,
+`s-layout-base`, `s-layout-layout-grid-template-columns-1fr-1fr`, `-margin-0px-4px-0px-4px`,
+`-padding-16px-0px-16px-0px`, the four `t-layout-*`, and the `x-layout-card-island-*` and `x-layout-card-tile-*` cases.
+Each is `custom:layout-card` with `layout_type: custom:grid-layout` and two or more cards, whose later column takes its
+min-content width, wider than a 150 px section. The grids that didn't spill in that run (`x-layout-card-tile-plain-light`,
+`s-layout-layout-padding-4px-0px-4px-0px`) sat at their row's end, where the spill runs off the canvas. Masonry,
+horizontal and vertical layout-cards, and a grid of one card, don't spill. The alarm panels' and clocks' spills are a
+word that overruns its tile, well under half a crop, and stay masked as before.
+
+**Where a section lands.** HA's sections view and Vitro's `HaGridLayout` both place sections by CSS's sparse
+auto-placement: a section goes after the one before it when it fits in that row, else to the next row's start, never
+back into an earlier row's gap (**read**: `HaCssGrid.place`). So a section ends its row when the next one is wider than
+the room left after it, or when its row is full.
+
+### Fix
+
+`lib/batches.mjs`:
+- `spillsRight(case, width)`: a layout-card grid of two or more cards, anywhere in the card, at 150 px.
+- `sectionOrder`: each spilling section gets a row of its own, filled from the other sections to the six columns where
+  they allow (exactly when they can; of fills as wide, the widest sections), the spiller last. Those rows come first,
+  full ones before ones with room left; the rest pack first fit, widest first, as before. A fill takes every section that
+  fits, so the first plain row after a spill row with room starts wider than that room. Two spill rows with room in a
+  row could still meet (a spiller with nothing left to fill its row, after one with room), so the order is checked by
+  `flowRows`, and a spiller it leaves with a neighbour goes last on the screen; the corpus has none.
+- `flowRows(order)`: the rows a section order lays out in, for the tests.
+
+### Tests
+
+- `test/batches.test.mjs` (**verified** 2026-12-06):
+  - `spillsRight`: a grid of two cards at 150 px, also inside a stack; not at 324 px, not masonry, not one card.
+  - Three grids and a tile: no spilling section has a section after it in its row, every section once, in no more rows
+    than first fit's. Three island grids too. A screen without a spiller keeps first fit's order.
+  - The whole corpus, planned as `device.mjs` plans it: no spilling section has a case after it in its row.
+  - With `sectionOrder` back to first fit alone, the rule and corpus tests fail.
+- Re-packing the whole corpus (1999 cases, 198 screens, 134 of them packed sections): `exp/vitro`'s order left 19
+  spilling sections with a case after them in their row; this one leaves none. Rows: 3013 before and after; no screen
+  grows, and the screen count doesn't depend on the order.
+- The device run of the pull request draws the whole corpus (it changes the harness); see the pull request for its
+  numbers.
 
 ### How to reproduce
 
