@@ -197,13 +197,11 @@ class HostileConfigFuzzTest {
         val store = EntityStore()
         store.putLocal(entity)
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = haBase, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, cb -> cb("x"); {} },
-            )
-        }
+        vv.useTestSession(
+            haBase = haBase,
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, cb -> cb("x"); {} },
+        )
         return try {
             val dash = JSONObject().put("views", JSONArray()
                 .put(JSONObject().put("title", "S").put("type", "sections").put("sections", JSONArray()

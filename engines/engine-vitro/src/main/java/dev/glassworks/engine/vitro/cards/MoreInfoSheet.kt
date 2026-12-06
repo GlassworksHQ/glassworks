@@ -60,7 +60,8 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * the same history. Raw attributes are never printed.
  */
 class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: () -> Unit) : FrameLayout(ctx.context) {
-    private val theme: ResolvedTheme = ctx.theme
+    /** The theme the sheet draws in: the user's, not the view's (HA's dialog sits outside the view). Internal for tests. */
+    internal val theme: ResolvedTheme = ctx.theme
 
     /** HA's dialog mode: not `(max-width: 870px), (max-height: 500px)`, else its bottom sheet. */
     private val wide = ctx.context.resources.configuration.let { it.screenWidthDp > SHEET_MAX_WIDTH_DP && it.screenHeightDp > SHEET_MAX_HEIGHT_DP }

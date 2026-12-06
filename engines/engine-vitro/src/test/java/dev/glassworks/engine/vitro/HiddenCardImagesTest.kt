@@ -75,13 +75,10 @@ class HiddenCardImagesTest {
         store.putLocal(EntityState("binary_sensor.presence", "off", emptyMap()))
         val base = "http://127.0.0.1:${server.address.port}"
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = base, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            haBase = base,
+            accessToken = { FakeHaServer.TOKEN },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections",
             "sections": [{"type": "grid", "cards": [
               {"type": "markdown", "content": "<img src=\"/local/shown.png\" width=\"10\" height=\"10\">"},

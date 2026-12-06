@@ -46,21 +46,9 @@ class StackGridLayoutTest {
     private fun render(store: EntityStore, viewJson: String): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity,
-                haBase = FakeHaServer.BASE,
-                store = store,
-                theme = theme,
-                resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN },
-                callService = { _, _, _, _ -> },
-                navigate = {},
-                openMoreInfo = {},
-                fetchHistory = { _, _, _ -> },
-                subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$viewJson]}""")), null)
         ShadowLooper.idleMainLooper()
         vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))

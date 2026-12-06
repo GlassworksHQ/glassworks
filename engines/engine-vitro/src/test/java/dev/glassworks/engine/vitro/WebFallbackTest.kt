@@ -358,13 +358,10 @@ class WebFallbackTest {
         val built = ArrayList<Int>()
         vv.onWebView = { v, reason -> web += "${v.path}: $reason" }
         vv.onMetrics = { built += vv.currentViewIndex }
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = base, store = store, theme = theme, resources = vv.resourcesList,
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            haBase = base,
+            accessToken = { FakeHaServer.TOKEN },
+        )
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(dashboard), path)
         idle()
@@ -648,14 +645,14 @@ class WebFallbackTest {
         // A view with no page (no onWebView) can't leave: it stays as it is, and builds no new island to ask again.
         val store = EntityStore()
         val vv = VitroView(activity, store, Color.BLACK)
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = base, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                needsFrontend = { card, tags, owners -> vv.cardNeedsFrontend(card, tags, owners) },
-            )
-        }
+        vv.useTestSession(
+            testSession(
+                store = store,
+                haBase = base,
+                // As the engine's: the view's resources when the island's view was built.
+                needsFrontend = { view, card, tags, owners -> vv.cardNeedsFrontend(card, tags, owners, view.resources) },
+            ),
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(views(climateView)), null)
         activity.setContentView(vv)
         idle()
@@ -1153,13 +1150,9 @@ class WebFallbackTest {
 
     private fun buildsAnIsland(store: EntityStore, card: JSONObject): Boolean {
         val vv = VitroView(activity, store, Color.BLACK)
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = base, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            haBase = base,
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(
             JSONObject().put("cards", org.json.JSONArray().put(card)),
         ))), null)

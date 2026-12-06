@@ -19,6 +19,8 @@ import android.text.Layout
 import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.testSession
+import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
@@ -507,13 +509,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val islandServer = if (islands) ParityIslands.server(http.base) else null
             val view = VitroView(activity, store, Color.BLACK)
             view.layerPool.cardLayers = LayerPool.CardLayers.forTotalMem(frame.memTotalKb * 1024)
-            view.contextFactory = { theme ->
-                VitroCardContext(
-                    context = activity,
+            // The dashboard's resources, as the engine sets them on a panel: every view build's cards get them.
+            view.resourcesList = if (islands) case.resources + ParityIslands.resources else case.resources
+            view.useTestSession(
+                testSession(
                     haBase = http.base,
                     store = store,
-                    theme = theme,
-                    resources = if (islands) case.resources + ParityIslands.resources else case.resources,
                     accessToken = { if (islands) ParityIslands.TOKEN else null },
                     islandServer = islandServer,
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
@@ -530,7 +531,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     haUser = { JSONObject().put("is_admin", ref?.json?.optJSONObject("user")?.optBoolean("is_admin", true) ?: true).put("name", "Harness") },
                     callService = { domain, service, data, _ -> serviceCalls += "$domain.$service ${data ?: ""}".trim() },
                     // An island whose card draws with HA's elements the page lacks: on a panel its view goes to HA's frontend.
-                    needsFrontend = { card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },
+                    needsFrontend = { _, card, tags, _ -> needsFrontend += "${card.type}: ${tags.joinToString()}" },
                     navigate = {},
                     openMoreInfo = {},
                     // HA's REST history, as mini-graph-card read it in HA's page (`rest/history/period` in the reference).
@@ -588,8 +589,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         if (r != null) onRendered(r) else if (tpl !in missing) missing += tpl
                         ({})
                     },
-                )
-            }
+                ),
+            )
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
             val dash = LovelaceParser.parseDashboard(case.dashboardJson(root))
