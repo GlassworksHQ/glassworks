@@ -542,6 +542,9 @@ class Published(unittest.TestCase):
                 if not os.path.isdir(web):
                     self.assertEqual(top, [], f"{os.path.relpath(folder, REPO)} has a top-level result but no web/ folder")
                     continue
+                self.assertEqual(top, ["clarity.json", "report.json", "report.md"],
+                                 f"{os.path.relpath(folder, REPO)} has a web/ folder but not all of its top-level copy: "
+                                 "copy web/ over it")
                 for name in ("clarity.json", "report.json", "report.md"):
                     with open(os.path.join(folder, name), "rb") as a, open(os.path.join(web, name), "rb") as b:
                         self.assertEqual(a.read(), b.read(), f"{name} isn't web/{name}: copy web/ over it")
