@@ -88,9 +88,9 @@ internal class MdLineText(
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         if (setting) return
-        val same = TextUtils.equals(text, whole)
+        // Equal text is cut again too: an inline image that loaded sets the same text again (MarkdownRenderer) because
+        // its span is wider now, and the old cut, made for the narrower span, would break the line in two.
         whole = text ?: ""
-        if (same) return
         madeFor = null
         widest = 0
         recut()

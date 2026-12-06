@@ -309,6 +309,107 @@ class MarkdownLineCutTest {
         assertTrue(tv.shown, tv.shown.endsWith("…"))
     }
 
+    /** A bare [MdLineText] for nowrap + ellipsis, measured at [boxPx] of text. */
+    private fun ellipsisLine(text: CharSequence, boxPx: Int) =
+        MdLineText(activity, noWrap = true, ellipsis = true, clampLines = 0, clips = true).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            this.text = text
+            measureAt(boxPx + compoundPaddingLeft + compoundPaddingRight)
+        }
+
+    @Test
+    fun noLoneEllipsisWhereNoLetterFits() {
+        // Gecko drops the marker when not one character fits before it: the line is only clipped, never a bare "…".
+        val probe = ellipsisLine("Milk", 1000)
+        val marker = probe.paint.measureText("…")
+        val m = probe.paint.measureText("M")
+        val tv = ellipsisLine("Milk", kotlin.math.ceil(marker + m / 2).toInt())
+        assertEquals("Milk", tv.shown)
+        // With room for a letter and the marker, the marker is there.
+        val one = ellipsisLine("Milk", kotlin.math.ceil(marker + m + 1).toInt())
+        assertTrue(one.shown, one.shown.endsWith("…") && one.shown.length >= 2)
+    }
+
+    @Test
+    fun theCutFollowsTheWidth() {
+        // The same text in a narrow box, then a wide one, then narrow again (a rotation, a column that grows).
+        val tv = MdLineText(activity, noWrap = true, ellipsis = true, clampLines = 0, clips = true).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            text = list
+        }
+        tv.measureAt((150 * dp).toInt())
+        val narrow = tv.shown
+        assertTrue(narrow, narrow.endsWith("…"))
+        tv.measureAt((900 * dp).toInt())
+        assertEquals("whole in a box it fits", list, tv.shown)
+        tv.measureAt((250 * dp).toInt())
+        val middle = tv.shown
+        assertTrue("a wider cut: $middle vs $narrow", middle.endsWith("…") && middle.length > narrow.length)
+        tv.measureAt((150 * dp).toInt())
+        assertEquals(narrow, tv.shown)
+    }
+
+    @Test
+    fun aLinkAfterACutLineTakesTapsWhereItIsDrawn() {
+        // The first line is cut, so the second starts much earlier in the drawn text than in the whole one: the tap
+        // must find the link at the drawn text's offsets.
+        val went = ArrayList<String>()
+        val config = card(
+            JSONObject().put("type", "markdown").put("text_only", true).put("content", "$list<br>[Open](/lovelace/kitchen) the kitchen")
+                .put("card_mod", JSONObject().put("style", JSONObject().put("ha-markdown$", ellipsisSheet))).toString(),
+        )
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { went += it },
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val view = MarkdownCardView(ctx, config).apply { measureAt((150 * dp).toInt()) }
+        val tv = view.texts().single()
+        assertEquals(2, tv.layout.lineCount)
+        assertTrue(tv.shown, tv.lines()[0].endsWith("…"))
+        val at = tv.shown.indexOf("Open")
+        assertTrue("the link starts earlier in the drawn text: $at", at in 1 until tv.text.toString().indexOf("Open"))
+        val x = tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(at + 2)
+        val line = tv.layout.getLineForOffset(at)
+        val y = tv.totalPaddingTop + (tv.layout.getLineTop(line) + tv.layout.getLineBottom(line)) / 2f
+        fun ev(action: Int) = android.view.MotionEvent.obtain(0L, 0L, action, x, y, 0)
+        tv.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_DOWN))
+        tv.dispatchTouchEvent(ev(android.view.MotionEvent.ACTION_UP))
+        assertEquals(listOf("/lovelace/kitchen"), went)
+    }
+
+    /** An inline box whose width can change after the text is set, as an inline image's does when it loads. */
+    private class GrowingBox(var w: Int) : android.text.style.ReplacementSpan() {
+        override fun getSize(paint: android.graphics.Paint, text: CharSequence?, start: Int, end: Int, fm: android.graphics.Paint.FontMetricsInt?) = w
+        override fun draw(canvas: android.graphics.Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: android.graphics.Paint) = Unit
+    }
+
+    @Test
+    fun aNowrapLineIsCutAgainWhenAnInlineImageLoads() {
+        // MarkdownRenderer's image loader sets the same text again once the picture has its size (`tv.text = tv.text`).
+        // The text is equal, but the line is wider now: the cut must follow, or the nowrap line breaks in two.
+        val box = GrowingBox(1)
+        val text = android.text.SpannableString("￼ $list").apply { setSpan(box, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        val tv = MdLineText(activity, noWrap = true, ellipsis = true, clampLines = 0, clips = true)
+        tv.text = text
+        val frame = android.widget.FrameLayout(activity).apply { addView(tv, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        activity.setContentView(frame, ViewGroup.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        looper.idle()
+        assertEquals(1, tv.layout.lineCount)
+        val before = tv.shown
+        assertTrue(before, before.endsWith("…"))
+
+        box.w = (60 * dp).toInt()
+        tv.text = tv.text
+        looper.idle()
+        assertEquals("still one line: ${tv.lines()}", 1, tv.layout.lineCount)
+        assertTrue(tv.shown, tv.shown.endsWith("…"))
+        assertTrue("the picture takes room, so fewer letters fit: ${tv.shown} vs $before", tv.shown.length < before.length)
+        val room = tv.width - tv.compoundPaddingLeft - tv.compoundPaddingRight
+        assertTrue("the line fits the box: ${tv.layout.getLineWidth(0)} <= $room", tv.layout.getLineWidth(0) <= room + 0.5f)
+    }
+
     // ---- Mushroom chips ----
 
     private fun chips(json: String) = MushroomChipsCardView(context(), card(json)).apply { measureAt((430 * dp).toInt()) }
