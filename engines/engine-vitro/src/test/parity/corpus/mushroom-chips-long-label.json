@@ -1,0 +1,24 @@
+{
+ "title": "Mushroom chips: a label too wide for its row shrinks the chip and wraps (Mushroom's chip has no ellipsis)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "template",
+    "icon": "mdi:cart",
+    "content": "Milk, eggs, bread, butter, cheese, apples, pears, coffee and a bag of rice"
+   },
+   {
+    "type": "action",
+    "icon": "mdi:plus"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
