@@ -9,6 +9,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws vertical-stack-in-card and modern-circular-gauge itself.** With Vitro on, a vertical-stack-in-card
+  shows its cards as one card with no gaps or borders between them, each keeping its own background, as Home
+  Assistant does, and a view that holds one with Home Assistant's own cards inside it no longer opens in Home
+  Assistant's frontend, as long as the stack uses only what Vitro draws: one with its `styles` option, for example,
+  still opens there. modern-circular-gauge's standard gauge fills its slot as it does in Home Assistant, with no
+  browser behind it, and counts down to a timestamp sensor's time. A half or full gauge, a needle, a second or third
+  entity, a graph or a template still shows in a browser island.
 - **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
   temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
   playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
