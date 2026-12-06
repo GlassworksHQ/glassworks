@@ -8,6 +8,7 @@ import android.animation.ValueAnimator
 import android.view.View
 import android.view.animation.PathInterpolator
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
  * HA 2026's motion tokens (Material Web): the standard ease for state changes, the decelerate ease for things
@@ -44,7 +45,8 @@ internal object HaMotion {
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = standard()
-            addUpdateListener { onFrame(it.animatedValue as Float) }
+            // An animator's frame runs outside every card guard: a throw in [onFrame] goes to the card's ([runGuarded]).
+            addUpdateListener { a -> view.runGuarded("frame") { onFrame(a.animatedValue as Float) } }
             start()
         }
     }

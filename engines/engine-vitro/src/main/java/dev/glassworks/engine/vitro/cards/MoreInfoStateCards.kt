@@ -28,6 +28,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * The state row of HA's default More Info view (`ha-more-info-info`'s `state-card-content`, frontend 20261125.1) for
@@ -175,7 +176,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // back to the state's own after 2 s if no new state came meanwhile.
             toggle.setOn(turnOn)
             ctx.callService(entityId.substringBefore('.'), if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", entityId), null)
-            postDelayed({ if (shown === s) toggle.setOn(isOn(s)) }, TOGGLE_RESYNC_MS)
+            postDelayed(guardedRunnable("tick") { if (shown === s) toggle.setOn(isOn(s)) }, TOGGLE_RESYNC_MS)
         }
         return { s ->
             shown = s
@@ -275,7 +276,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
                     result.setIcon(if (ok) "mdi:check-bold" else "mdi:alert-octagram",
                         if (ok) theme.primaryTextColor else HaStateColor.property(ctx, "error-color") ?: theme.primaryTextColor)
                     result.visibility = VISIBLE
-                    postDelayed({
+                    postDelayed(guardedRunnable("tick") {
                         if (run == generation) {
                             result.visibility = GONE
                             label.alpha = 1f
