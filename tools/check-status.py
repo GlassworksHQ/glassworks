@@ -232,7 +232,7 @@ def check(root=ROOT):
     problems = []
 
     def bad(md, n, msg):
-        problems.append(f'{md.relative_to(root)}:{n}: {msg}')
+        problems.append(f'{md.relative_to(root).as_posix()}:{n}: {msg}')
 
     for md in markdown(root):
         who = owner(md, root, frames, panes)

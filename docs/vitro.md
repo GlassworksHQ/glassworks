@@ -41,7 +41,7 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 ## What works
 
-Vitro draws 41 of Home Assistant's built-in card types and many popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card and layout-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, media players, vacuums, updates, sensors and more.
+Vitro draws 40 of Home Assistant's built-in card types natively, and shows the `iframe` card's page in a browser island of its own. It also draws many popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card and layout-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, media players, vacuums, updates, sensors and more.
 
 Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. A cover's More Info, which 2026.12 redesigned, follows your version too: Vitro draws the new design on 2026.12 and the one before it on older releases.
 
@@ -49,7 +49,7 @@ Vitro only draws what it can draw exactly the way Home Assistant does, and anyth
 
 - **A custom card** that Vitro can't draw, or one with an option it doesn't support, opens in a small browser view of its own, so it looks the way it does in Home Assistant.
 - **A view that needs Home Assistant itself** opens the way Home Assistant draws it, in the app's browser. That happens for a view with a built-in card Vitro doesn't have (such as the map), a built-in card with an option Vitro doesn't draw yet (such as an hourly forecast or a tile feature it lacks), a view Home Assistant generates from a strategy, and a view with more custom cards than the panel can run in small browser views at once.
-- **A More Info dialog** Vitro doesn't draw yet, such as a timer's or a person's, opens Home Assistant's own dialog over the same view.
+- **A More Info dialog** Vitro doesn't draw yet, such as a person's or a weather entity's, opens Home Assistant's own dialog over the same view.
 
 Vitro follows the whole dashboard from the moment it opens, starting with the view on screen so that one draws first, so switching views doesn't wait for Home Assistant. If a custom card can't get the panel's data, its place says **Connection lost. Reconnecting…** until it can, instead of showing an empty or wrong card.
 

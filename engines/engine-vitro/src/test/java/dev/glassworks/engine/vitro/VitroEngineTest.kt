@@ -922,7 +922,10 @@ class VitroEngineTest {
         host.pageStarts.clear()
         page.goBack()
         idle()
-        assertEquals("back goes past the replaced view, to the one before it", listOf("$base/wall-test/living"), host.pageStarts.toList())
+        // The view before it is the one on screen (the replace landed there), so Back has nothing to load (#1001). HA's
+        // browser history is [living, living] then: its Back lands on the same URL, and the view doesn't change either.
+        assertEquals("back goes past the replaced view; the one before it is on screen already", emptyList<String>(), host.pageStarts.toList())
+        assertEquals(0, vv.currentViewIndex)
         assertFalse("nothing older", page.canGoBack)
 
         // Without it, the view left is a step back.

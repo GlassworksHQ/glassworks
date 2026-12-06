@@ -157,6 +157,51 @@ internal class DialogSurface(context: Context, private val wide: Boolean, privat
 }
 
 /**
+ * HA's dialog shadow under a centred dialog's surface (`box-shadow: var(--wa-shadow-l)`, `--ha-box-shadow-l`): `0 6px
+ * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), each a shadow layer on
+ * the surface inset by its spread. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing
+ * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
+ * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
+ */
+internal class DialogShadow(private val dark: Boolean, private val dp: Float, private val radiusPx: Float, private val surface: Int) {
+    private class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val outside = Path()
+    private val layers = if (dark) listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
+    else listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
+
+    fun draw(canvas: Canvas, panel: View) {
+        if (panel.width <= 0 || panel.alpha <= 0f) return
+        if (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
+        canvas.save()
+        canvas.translate(panel.left + panel.translationX, panel.top + panel.translationY)
+        canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
+        // Everything but the dialog's own rounded rect: the shadow shows around it, never under it.
+        outside.reset()
+        rect.set(0f, 0f, panel.width.toFloat(), panel.height.toFloat())
+        outside.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
+        outside.fillType = Path.FillType.INVERSE_WINDING
+        canvas.clipPath(outside)
+        for (l in layers) {
+            // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
+            val sigma = l.blur / 2f * dp
+            val r = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
+            val a = (l.alpha * panel.alpha * 255).roundToInt().coerceIn(0, 255)
+            paint.color = surface
+            paint.setShadowLayer(r, 0f, l.dy * dp, Color.argb(a, 0, 0, 0))
+            val inset = -l.spread * dp
+            rect.set(inset, inset, panel.width - inset, panel.height - inset)
+            val corner = (radiusPx - inset).coerceAtLeast(0f)
+            canvas.drawRoundRect(rect, corner, corner, paint)
+        }
+        paint.clearShadowLayer()
+        canvas.restore()
+    }
+}
+
+/**
  * The weight of More Info's breadcrumb (the area and device over the entity's name) for [user] (`auth/current_user`):
  * HA's dialog makes an admin's a `<button>` that opens the device, whose UA font resets the weight to 400, and anyone
  * else's a `<p>`, which inherits the header title's 500 (`.header-title`, ha-dialog-header.ts; ha-more-info-dialog.ts).

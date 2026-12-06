@@ -34,7 +34,7 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override val padding = MoreInfoPadding.CONTENT
 
     /** `more-info-vacuum`: everything but cleaning by area (`CLEAN_AREA`), a view of its own. */
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.customUi(state) ?: if (VacuumFeatures.has(state, VacuumFeatures.CLEAN_AREA)) "vacuum's clean-by-area view" else null
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
