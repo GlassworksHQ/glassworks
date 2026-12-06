@@ -46,6 +46,12 @@ class VitroFallbackReturnTest {
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private val wall = "$base/wall-test/wall"
+    /**
+     * A dashboard HA's frontend draws, not Vitro: Overview with no saved config and no dashboard called `lovelace`,
+     * which HA's frontend sends to its Home panel (`ha-panel-lovelace.ts`). Any other dashboard with no config is
+     * HA's default view, which Vitro draws.
+     */
+    private val noConfig = "$base/lovelace"
     private val settings = EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = living)
 
     private lateinit var activity: Activity
@@ -54,7 +60,10 @@ class VitroFallbackReturnTest {
     private val engines = ArrayList<VitroEngine>()
     private val opened = ArrayList<Page>()
 
-    @Before fun setUp() { activity = Robolectric.buildActivity(Activity::class.java).setup().get() }
+    @Before fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        server.missingDashboards = setOf("lovelace")
+    }
 
     @After fun tearDown() {
         engines.forEach { runCatching { it.islandServer.stop() } }
@@ -421,7 +430,7 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardHomeAssistantHasNoConfigForIsNoReturnTarget() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        page.load("$base/missing")
+        page.load(noConfig)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         assertFallback(page, fp)
@@ -431,13 +440,13 @@ class VitroFallbackReturnTest {
         idle()
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
-        assertEquals(listOf("$base/missing"), fp.loads.toList())
+        assertEquals(listOf(noConfig), fp.loads.toList())
     }
 
     @Test fun startedOnADashboardWithNoConfigBackGoesToTheDashboardThePanelIsSetTo() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load("$base/missing")
+        page.load(noConfig)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         page.goBack()
@@ -448,8 +457,8 @@ class VitroFallbackReturnTest {
 
     @Test fun setToADashboardWithNoConfigReloadReloadsHomeAssistantsPage() {
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = "$base/missing")))
-        page.load("$base/missing")
+        val page = page(engine(fb, settings.copy(dashboard = noConfig)))
+        page.load(noConfig)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         page.reload()
@@ -460,12 +469,12 @@ class VitroFallbackReturnTest {
 
     @Test fun aDashboardGivenAConfigLaterIsAReturnTargetAgain() {
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = "$base/missing")))
-        page.load("$base/missing")
+        val page = page(engine(fb, settings.copy(dashboard = noConfig)))
+        page.load(noConfig)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         // Someone takes control of it in HA: the next load draws it natively.
         server.missingDashboards = emptySet()
-        page.load("$base/missing")
+        page.load(noConfig)
         awaitMain("native") { host.messages("ready").isNotEmpty() }
         page.load("$base/energy")
         val fp = fb.fallbackPage()
@@ -564,15 +573,15 @@ class VitroFallbackReturnTest {
     @Test fun aDashboardHomeAssistantsFrontendDrawsIsNotHandedBackInALoop() {
         val fb = RecordingEngine()
         val page = page(engine(fb))
-        page.load("$base/missing")
+        page.load(noConfig)
         awaitMain("fallback") { fb.opens.isNotEmpty() }
         val fp = fb.fallbackPage()
         // Its frontend reports the dashboard it loaded: no saved config, so it stays HA's.
-        fb.fallbackOpen().host.onLocationChange("$base/missing")
+        fb.fallbackOpen().host.onLocationChange(noConfig)
         idle()
         assertFallback(page, fp)
-        assertEquals(listOf("$base/missing"), fp.loads.toList())
-        assertEquals("$base/missing", host.locations.last())
+        assertEquals(listOf(noConfig), fp.loads.toList())
+        assertEquals(noConfig, host.locations.last())
 
         // Another dashboard from its sidebar is Vitro's.
         fb.fallbackOpen().host.onLocationChange(living)
@@ -640,8 +649,8 @@ class VitroFallbackReturnTest {
         idle()
         page.load("$base/logbook")
         idle()
-        page.load("$base/missing")
-        awaitMain("missing in the fallback") { fb.fallbackPage().loads.size == 2 }
+        page.load(noConfig)
+        awaitMain("no config in the fallback") { fb.fallbackPage().loads.size == 2 }
         page.load("$base/history")
         idle()
         val fp = fb.fallbackPage()
@@ -660,20 +669,20 @@ class VitroFallbackReturnTest {
      * another page still goes there, never stranding the panel on that page. On it, Back has nowhere else to go.
      */
     @Test fun backReturnsToAConfiguredDashboardHomeAssistantsFrontendDraws() {
-        val missing = "$base/missing/0"
+        val overview = "$noConfig/0"
         val fb = RecordingEngine()
-        val page = page(engine(fb, settings.copy(dashboard = missing)))
-        page.load(missing)
+        val page = page(engine(fb, settings.copy(dashboard = overview)))
+        page.load(overview)
         awaitMain("the dashboard in the fallback") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         page.load("$base/history")
         idle()
         val fp = fb.fallbackPage()
-        assertEquals(listOf(missing, "$base/history"), fp.loads.toList())
+        assertEquals(listOf(overview, "$base/history"), fp.loads.toList())
 
         assertTrue(page.canGoBack)
         page.goBack()
         awaitMain("back on the dashboard") { fp.loads.size == 3 }
-        assertEquals(missing, fp.loads.last())
+        assertEquals(overview, fp.loads.last())
         assertFallback(page, fp)
         assertFalse("nowhere else to go", page.canGoBack)
     }

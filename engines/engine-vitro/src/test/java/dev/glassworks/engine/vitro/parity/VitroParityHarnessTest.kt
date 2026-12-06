@@ -142,7 +142,7 @@ class VitroParityHarnessTest {
         return try {
             // The strict compat rule decides first: a case whose view opens in HA's frontend has nothing of Vitro's to
             // compare, and a case that routes elsewhere than it says is a change in what Vitro claims to draw.
-            ParityRoute.of(case, root)?.let { (route, why) ->
+            ParityRoute.of(case, root, frame)?.let { (route, why) ->
                 if (route != case.route && !ParityFiles.routeAuto) {
                     return ParityResult(label, frame, case, ParityStatus.ERROR, null,
                         listOf("Vitro routes it `$route`" + (why?.let { " ($it)" } ?: "") + ", the case says `${case.route}`"), emptyList(), null)

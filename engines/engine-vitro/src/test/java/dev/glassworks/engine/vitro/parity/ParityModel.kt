@@ -326,9 +326,11 @@ object ParityRoute {
     val ALL = setOf(NATIVE, ISLAND, FRONTEND)
 
     /** The route of [case]'s view (its first card for `island`), and why; null for a local case of a real dashboard. */
-    fun of(case: ParityCase, root: java.io.File): Pair<String, String?>? {
+    fun of(case: ParityCase, root: java.io.File, frame: ParityFrame? = null): Pair<String, String?>? {
         if (case.dashboard != null) return null
-        val dashboard = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(case.dashboardJson(root))
+        // A view HA's `original-states` strategy generates is routed as Vitro generates it (ParityStrategy).
+        val ref = frame?.let { ParityReference.find(root, it, case) }
+        val dashboard = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
         val view = dashboard.views.single()
         view.webFallbackReason?.let { return FRONTEND to it }
         // The first card the view builds in an island, at any depth, as the view builds its containers' children.

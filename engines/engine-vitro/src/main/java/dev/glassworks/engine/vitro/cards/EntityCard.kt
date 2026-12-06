@@ -61,6 +61,12 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
     private val fixedFooter = footer != null && ctx.cardLayout == "grid"
 
+    /** The graph footer's redraw waits while the card does ([paused]). */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        footer?.setPaused(paused)
+    }
+
     /**
      * A new value or unit (text sized to itself) lays out this card again, not the dashboard, as long as the card keeps
      * its size ([LocalRelayout]): the 5 Hz sensor of a long view no longer measures the whole view. Null while

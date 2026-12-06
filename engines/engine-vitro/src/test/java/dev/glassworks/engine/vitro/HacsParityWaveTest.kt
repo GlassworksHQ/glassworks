@@ -15,14 +15,12 @@ import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
-import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
 import dev.glassworks.engine.vitro.cards.MushroomLockCardView
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
 import dev.glassworks.engine.vitro.cards.StackInCardView
-import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -323,20 +321,6 @@ class HacsParityWaveTest {
         assertEquals(1, dev.glassworks.engine.vitro.ui.HaGridSize.of(cfg, entity("light.x", "on", "supported_color_modes" to listOf("onoff"))).rows)
         assertEquals(2, dev.glassworks.engine.vitro.ui.HaGridSize.of(cfg, entity("light.x", "on", "supported_color_modes" to listOf("brightness"))).rows)
         assertEquals(1, dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type": "custom:mushroom-light-card", "entity": "light.x"}""")).rows)
-    }
-
-    @Test
-    fun mushroomHumidifierTogglesAndShowsTheTarget() {
-        val st = store(entity("humidifier.bedroom", "on", "humidity" to 45, "current_humidity" to 38, "min_humidity" to 30, "max_humidity" to 80))
-        val card = MushroomHumidifierCardView(
-            context(st),
-            card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.bedroom", "show_target_humidity_control": true}"""),
-        )
-        idle()
-        assertTrue(card.texts().any { "Target 45%" in it && "38%" in it })
-        card.click("Toggle")
-        assertEquals("humidifier.toggle", calls.last().service)
-        assertEquals("humidifier.bedroom", calls.last().entityId)
     }
 
     @Test
@@ -722,14 +706,6 @@ class HacsParityWaveTest {
         assertNotNull("the stack keeps its own surface", stack.background)
         val row = stack.children[0].parent as LinearLayout
         assertEquals(LinearLayout.HORIZONTAL, row.orientation)
-
-        val kept = VerticalStackInCardView(
-            context(st),
-            card("""{"type": "custom:vertical-stack-in-card", "keep": {"background": true}, "cards": [{"type": "tile"}, {"type": "tile"}]}"""),
-            builder(st),
-        )
-        assertNotNull(kept.children[0].background)
-        assertEquals(LinearLayout.VERTICAL, (kept.children[0].parent as LinearLayout).orientation)
     }
 
     @Test

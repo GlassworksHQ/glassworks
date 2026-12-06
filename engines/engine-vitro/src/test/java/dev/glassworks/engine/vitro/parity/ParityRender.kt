@@ -593,7 +593,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             )
             shared?.themes?.let { view.setThemes(ThemeCatalog.parse(it, haConfig.optString("version").takeIf { v -> v.isNotEmpty() })) }
             view.setUserTheme(null, case.dark)
-            val dash = LovelaceParser.parseDashboard(case.dashboardJson(root))
+            val dash = LovelaceParser.parseDashboard(ParityStrategy.expand(case.dashboardJson(root), case, root, ref))
             view.setDashboard(dash, case.view ?: case.id)
             activity.setContentView(view)
             // A panel's window shows: what waits for it (a live camera's still) starts, as on the panel.

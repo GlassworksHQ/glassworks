@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, pick } from '../lib/args.mjs';
 import { assetDestination } from '../lib/assets.mjs';
-import { denyPattern, scrubStates, scrubText } from '../lib/scrub.mjs';
+import { denyPattern, referencedEntities, scrubStates, scrubText } from '../lib/scrub.mjs';
 import { ANDROID_SANS_ALIASES, islandFontFaces } from '../lib/panel-fonts.mjs';
 
 test('parseArgs takes known options with values', () => {
@@ -499,4 +499,13 @@ test('islandFontFaces gives each Roboto weight as Roboto and as each Android san
   }
   // No folder (frontend_pin.py failed): no faces, and the island draws in the host's fonts.
   assert.deepEqual(islandFontFaces(null, read), []);
+});
+
+test('referencedEntities keeps the zones a person or device tracker is drawn against, and only then', () => {
+  const states = {
+    'person.sam': { state: 'Work' }, 'zone.work': { state: '0' }, 'zone.home': { state: '1' }, 'light.desk': { state: 'on' },
+  };
+  assert.deepEqual([...referencedEntities({ type: 'custom:mushroom-person-card', entity: 'person.sam' }, states)].sort(),
+    ['person.sam', 'zone.home', 'zone.work']);
+  assert.deepEqual([...referencedEntities({ type: 'tile', entity: 'light.desk' }, states)], ['light.desk']);
 });

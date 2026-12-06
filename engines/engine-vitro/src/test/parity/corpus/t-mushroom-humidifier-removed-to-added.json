@@ -1,0 +1,65 @@
+{
+ "title": "card:custom:mushroom-humidifier-card: humidifier.humidifier_on appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "humidifier.humidifier_on": "on"
+ },
+ "transition": {
+  "states": {
+   "humidifier.humidifier_on": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "supported_features": 1,
+     "friendly_name": "Nursery Humidifier"
+    }
+   }
+  },
+  "source": [
+   "src/cards/humidifier-card/humidifier-card.ts:118 isActive",
+   "src/cards/humidifier-card/humidifier-card.ts:157 isAvailable",
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-humidifier-card",
+  "entity": "humidifier.humidifier_on"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "humidifier.humidifier_on",
+    "pl": "demo",
+    "di": "dev-nursery",
+    "en": "Humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-nursery",
+    "name": "Nursery"
+   }
+  ]
+ }
+}

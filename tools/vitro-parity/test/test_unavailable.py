@@ -40,7 +40,7 @@ DOMAINS = {
 }
 # Entity domains the corpus uses whose entity class in HA core has no capability attributes.
 NONE = {"alarm_control_panel", "alert", "binary_sensor", "button", "calendar", "camera", "input_boolean", "input_button",
-        "input_number", "input_select", "lock", "person", "plant", "scene", "script", "switch", "timer", "todo",
+        "input_number", "input_select", "lock", "person", "plant", "scene", "script", "sun", "switch", "timer", "todo",
         "update", "zone"}
 
 

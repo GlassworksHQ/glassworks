@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -86,12 +87,22 @@ internal class MoreInfoHistoryView(
         subscribeHistory(generation)
     }
 
-    /** `_setUpdateTimer`: statistics are fetched again, a state history's window follows the clock. */
-    private val tick: Runnable = object : Runnable {
-        override fun run() {
-            if (statistics != null) fetchStatistics(generation) else if (stateHistory != null) render()
-            ctx.main.postDelayed(this, MINUTE_MS)
-        }
+    /**
+     * `_setUpdateTimer`: statistics are fetched again, a state history's window follows the clock. It waits while the
+     * dialog isn't shown (the screen off, HA's frontend in front: [onVisibilityChanged]), and runs at once as it shows
+     * if a minute went by meanwhile.
+     */
+    private val tick: PausableTimer = PausableTimer(ctx.main) {
+        if (statistics != null) fetchStatistics(generation) else if (stateHistory != null) render()
+        tick.schedule(MINUTE_MS)
+    }
+
+    /** Whether the minute's update is posted (tests: nothing is while the dialog isn't shown). */
+    internal val tickPosted: Boolean get() = tick.isPosted
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        tick.setPaused(!isShown)
     }
 
     init {
@@ -149,7 +160,7 @@ internal class MoreInfoHistoryView(
         historyMode = false
         generation++
         prepareGeneration++
-        ctx.main.removeCallbacks(tick)
+        tick.cancel()
         pendingDeadline?.let(ctx.main::removeCallbacks)
         pendingDeadline = null
         unsubscribe?.invoke()
@@ -172,8 +183,7 @@ internal class MoreInfoHistoryView(
         } else {
             subscribeHistory(gen)
         }
-        ctx.main.removeCallbacks(tick)
-        ctx.main.postDelayed(tick, MINUTE_MS)
+        tick.schedule(MINUTE_MS)
     }
 
     /**

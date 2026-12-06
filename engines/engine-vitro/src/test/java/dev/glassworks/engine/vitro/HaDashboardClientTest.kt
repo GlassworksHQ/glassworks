@@ -10,6 +10,8 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
+import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -1727,11 +1729,82 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun aDashboardHaRejectsIsReported() {
+    fun aDashboardWithNoConfigGetsHaDefaultViewNatively() {
+        // HA's frontend shows a dashboard with no saved config as one sections view headed "New section".
         val c = connected()
         c.fetchDashboard("missing")
+        awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
+        val view = listener.configs.last { it.first == "missing" }.second.views.single()
+        assertEquals("sections", view.type)
+        assertEquals("heading", view.sections.single().cards.single().type)
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun theDefaultDashboardWithNoConfigGoesToHaHomePanelWhenHaHasNoLovelaceDashboard() {
+        // `ha-panel-lovelace.ts`: no config and no dashboard called `lovelace` redirects to /home, HA's own panel.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        c.fetchDashboard("lovelace")
         awaitCondition("failure reported") { listener.failedConfigs.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, String>>("missing" to "config_not_found"), listener.failedConfigs.toList())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        // With a `lovelace` dashboard, HA's frontend shows its default view, and so does Vitro.
+        server.dashboards = org.json.JSONArray().put(JSONObject().put("url_path", "lovelace").put("title", "Overview"))
+        c.fetchDashboard("lovelace")
+        awaitCondition("the default config") { listener.configs.any { it.first == "lovelace" } }
+        assertEquals("sections", listener.configs.last().second.views.single().type)
+    }
+
+    @Test
+    fun anOriginalStatesDashboardIsGeneratedAndGeneratedAgainWhenARegistryChanges() {
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = org.json.JSONArray()
+        server.titleTranslations = JSONObject().put("component.light.title", "Light")
+        val c = connected(dashboardPath = "wall-test")
+        val first = listener.configs.last().second
+        assertFalse(first.strategy)
+        val cards = first.views.single().cards
+        assertTrue("the lounge lamp in a generated card: $cards", cards.any { "light.lounge_lamp" in it.raw.toString() })
+        assertTrue(server.commands("get_states").isNotEmpty())
+        // The lamp moves to an area: HA's view is generated again, with an area card for it.
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject())
+            .put("entities", org.json.JSONArray().put(JSONObject().put("ei", "light.lounge_lamp").put("ai", "lounge")))
+        val before = listener.configs.size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { listener.configs.size > before }
+        val again = listener.configs.last().second.views.single().cards
+        assertTrue("an area card titled Lounge: $again", again.any { it.raw.optString("title") == "Lounge" })
+
+        // The page goes to HA's frontend (/history) and comes back from its cache: generated again, and kept up again.
+        c.releaseDashboard()
+        val asked = server.commands("lovelace/config").size
+        val shown = listener.configs.size
+        c.claimDashboard("wall-test")
+        awaitCondition("fetched and generated again") { server.commands("lovelace/config").size > asked && listener.configs.size > shown }
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject()).put("entities", org.json.JSONArray())
+        val beforeMove = listener.configs.size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("still generated on a registry change") { listener.configs.size > beforeMove }
+        assertFalse(listener.configs.last().second.views.single().cards.any { it.raw.optString("title") == "Lounge" })
+    }
+
+    @Test
+    fun aConnectionLostWhileCheckingForTheLovelaceDashboardIsNoProofItIsMissing() {
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        val configAsked = server.commands("lovelace/config").size
+        server.dropConnection()
+        // Reconnected, the dashboard is asked for again; HA's answer, not the lost connection, decides.
+        awaitCondition("asked again after the reconnect") { server.commands("lovelace/config").size > configAsked }
+        server.release("lovelace/dashboards/list")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() }
+        Thread.sleep(200)
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
     }
 
     @Test
@@ -1914,6 +1987,89 @@ class HaDashboardClientTest {
         assertEquals("the other registries aren't read again", entitiesAsked, server.commands("config/entity_registry/list_for_display").size)
     }
 
+    /** A started client on [clock] with its startup done and the registries read once: their first set, and [sets]. */
+    private fun registriesOnClock(clock: ManualClock, sets: MutableList<JSONObject>): HaDashboardClient {
+        withRegistries()
+        val c = newClient(clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("startup sequence") { server.commands("subscribe_entities").isNotEmpty() && listener.configs.isNotEmpty() }
+        c.watchRegistries { sets += it }
+        awaitCondition("the registries") { sets.size == 1 }
+        return c
+    }
+
+    /**
+     * Sends one device registry update and waits until the client has taken it in: its burst counted the event, and every
+     * timer it sets for it is on the clock (a burst's first event sets two, its debounce and its cap; a later one its
+     * debounce). Waiting only for the clock's count to grow returned between a first event's two timers, so the next
+     * update could be read before the client had handled this one, and the updates fell behind the clock: a debounce
+     * then read mid-stream (CI on #1584, a loaded runner).
+     */
+    private fun deviceRegistryUpdated(c: HaDashboardClient, clock: ManualClock) {
+        val before = registryBursts(c)
+        val waiting = clock.waiting()
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated").put("data", JSONObject()))
+        awaitCondition("the update is in") {
+            val after = registryBursts(c)
+            val changed = after.entries.firstOrNull { (k, v) -> before[k] != v } ?: return@awaitCondition false
+            val newBurst = before[changed.key]?.first !== changed.value.first
+            clock.waiting() >= waiting + if (newBurst) 2 else 1
+        }
+    }
+
+    /** The client's registry bursts (HaBootstrapMetadata, behind it): each one, and how many events it counted. */
+    private fun registryBursts(c: HaDashboardClient): Map<Any?, Pair<Any, Int>> {
+        val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        return (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked {
+            (field("registryBursts") as Map<*, *>).entries.associate { (k, burst) ->
+                k to (burst!! to burst.javaClass.getDeclaredField("events").apply { isAccessible = true }.getInt(burst))
+            }
+        }
+    }
+
+    @Test
+    fun aRegistryBurstLongerThanTheDebounceIsReadOnceAfterItsLastEvent() {
+        val clock = ManualClock()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val c = registriesOnClock(clock, sets)
+        val asked = server.commands("config/device_registry/list").size
+        // An integration reload: an update every 300 ms for 1.2 s, longer than the 500 ms debounce. A leading window
+        // read it at 500 ms, 1,100 ms and 1,700 ms; a trailing one waits for the burst to end.
+        repeat(5) { i ->
+            if (i > 0) clock.advance(300)
+            deviceRegistryUpdated(c, clock)
+        }
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS - 1)
+        Thread.sleep(200)
+        assertEquals("nothing read while the burst goes on", asked, server.commands("config/device_registry/list").size)
+        clock.advance(1)
+        awaitCondition("read after the last update") { server.commands("config/device_registry/list").size == asked + 1 }
+        awaitCondition("the new set") { sets.size == 2 }
+        // The burst's cap comes after it ended: it reads nothing more.
+        clock.advance(REGISTRY_DEBOUNCE_MAX_MS)
+        Thread.sleep(200)
+        assertEquals("one read for the burst", asked + 1, server.commands("config/device_registry/list").size)
+    }
+
+    @Test
+    fun aRegistryUpdateStreamThatNeverPausesIsStillReadEveryTwoSeconds() {
+        val clock = ManualClock()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val c = registriesOnClock(clock, sets)
+        val asked = server.commands("config/device_registry/list").size
+        // An update every 300 ms for 3 s: never 500 ms apart.
+        deviceRegistryUpdated(c, clock)
+        repeat(10) {
+            clock.advance(300)
+            deviceRegistryUpdated(c, clock)
+        }
+        awaitCondition("read at the cap, 2 s after the stream started") { server.commands("config/device_registry/list").size == asked + 1 }
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
+        awaitCondition("and once more after it ends") { server.commands("config/device_registry/list").size == asked + 2 }
+    }
+
     @Test
     fun aRefetchStillWaitingWhenTheLastWatcherGoesIsNeverSent() {
         withRegistries()
@@ -1926,7 +2082,10 @@ class HaDashboardClientTest {
         server.pushEvent(sub, JSONObject().put("event_type", "floor_registry_updated").put("data", JSONObject()))
         // The registry feed is HaBootstrapMetadata's, behind the client.
         val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        awaitCondition("the event is in") { metadata.javaClass.getDeclaredField("registryDue").apply { isAccessible = true }.let { (it.get(metadata) as Set<*>).isNotEmpty() } }
+        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        awaitCondition("the event is in") {
+            (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked { (field("registryBursts") as Map<*, *>).isNotEmpty() }
+        }
         release()
         Thread.sleep(HaDashboardClient.REGISTRY_DEBOUNCE_MS + 300)
         assertEquals(floorsAsked, server.commands("config/floor_registry/list").size)

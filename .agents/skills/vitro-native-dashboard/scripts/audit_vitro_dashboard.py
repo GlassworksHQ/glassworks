@@ -178,6 +178,8 @@ class _Walk:
                 sub = spec["keys"].get(k)
                 if sub is None and extra is not None:
                     sub = extra.get(k)
+                if sub is None:
+                    sub = spec.get("others")
                 at = f"{path}.{k}" if path else str(k)
                 if sub is None:
                     self.fail(at if isinstance(k, str) and SAFE.match(k) else _join(path, "an option"), why=why)

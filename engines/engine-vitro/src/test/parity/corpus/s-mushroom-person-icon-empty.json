@@ -1,0 +1,49 @@
+{
+ "title": "card:custom:mushroom-person-card: icon = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "empty"
+  }
+ ],
+ "expect": {
+  "person.home": "home"
+ },
+ "card": {
+  "type": "custom:mushroom-person-card",
+  "entity": "person.home",
+  "icon": ""
+ },
+ "fixture": {
+  "states": {
+   "person.home": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "robin",
+     "device_trackers": [],
+     "friendly_name": "Robin"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "person.home",
+    "pl": "person"
+   }
+  ],
+  "persons": [
+   {
+    "id": "robin",
+    "name": "Robin",
+    "user_id": null,
+    "device_trackers": []
+   }
+  ]
+ }
+}

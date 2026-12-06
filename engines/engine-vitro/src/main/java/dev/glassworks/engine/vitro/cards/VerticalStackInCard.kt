@@ -1,0 +1,120 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+
+/**
+ * Native `custom:vertical-stack-in-card`, after vertical-stack-in-card 1.1.4 (`vertical-stack-in-card.js` at v1.1.4,
+ * cited by line below). Unlike stack-in-card ([StackInCardView]) it keeps each card's own fill and rounding, and only
+ * takes off their shadow and border, with no gap between the cards:
+ *
+ * - One `ha-card` (`overflow: visible`) whose `header` is the `title` (ha-card's `h1.card-header`), holding a flex
+ *   `div` of the cards with no gap (l. 152-167).
+ * - Vertical (the default): a column, each card at its own height (`flex: 0 0 auto`, l. 177-184). A card's
+ *   `grid_options.rows` makes it `flex: rows rows 0` instead, which in a column of auto height still comes out at the
+ *   card's own height (every item's size is at least its content, and the column is exactly the sum of those), so
+ *   it's drawn the same.
+ * - `horizontal: true`: a row, each card's width in proportion to its `grid_options.columns` (1 without one,
+ *   `flex: cols cols 0; min-width: 0`, l. 169-176), stretched to the tallest card's height (the row's
+ *   `align-items: stretch` and the cards' own `height: 100%`).
+ * - Each card's `ha-card` gets `box-shadow: none; border: none` inline (`_styleCard`, l. 229-278): the card keeps its
+ *   fill and corners. HA's own stacks and grid inside it keep their cards as they are, borders and gap ([styleCard]).
+ *
+ * The cards are built without HA's `hui-card` (`helpers.createCardElement`, l. 199-218), so a card's `visibility` isn't
+ * read; native-options.json sends such a config, and the cards Vitro builds a different way, to the fallback.
+ */
+class VerticalStackInCardView(
+    ctx: VitroCardContext,
+    private val config: CardConfig,
+    build: CardBuilder,
+) : CardSurface(ctx) {
+    private val horizontal = config.raw.optBoolean("horizontal", false)
+
+    /** The built child cards, in order. */
+    val children: List<View>
+
+    init {
+        // `card.style.overflow = 'visible'` (l. 155): a child that paints past its slot isn't clipped by the stack.
+        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
+        config.title?.takeIf { it.isNotEmpty() }?.let { title ->
+            // `card.header = config.title` (l. 154): ha-card's `h1.card-header` (frontend 20261125.1's ha-card.ts),
+            // 24 px on `--ha-line-height-condensed` (1.2), -0.012em, `padding: var(--ha-space-5) var(--ha-space-4)
+            // var(--ha-space-6)`, as the Markdown card's title.
+            column.addView(cssBlockText(ctx, 24f, ctx.theme.primaryTextColor).apply {
+                text = title
+                setCssLetterSpacing(-0.012f)
+                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
+                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val content = LinearLayout(ctx.context).apply {
+            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        // A row of one card wraps it (as HA's horizontal stack does here): MATCH_PARENT alone in a WRAP_CONTENT row.
+        val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
+        children = config.childCards.map { child ->
+            val v = build(child)
+            if (child.type !in HA_STACKS) styleCard(v)
+            val lp = if (horizontal) LinearLayout.LayoutParams(0, childHeight, columnsOf(child)) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            content.addView(v, lp)
+            v
+        }
+        column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    // card-mod padding on the outer ha-card adds to the content's, as in the browser.
+    override fun clearDefaultInnerPadding() = Unit
+
+    private companion object {
+        /**
+         * `config.cards[i]?.grid_options?.columns ?? 1` (l. 173): the card's share of the row, 0 included (`flex: 0 0 0`
+         * leaves it no width). native-options.json sends any value that isn't a number of 0 or more to the fallback.
+         */
+        fun columnsOf(child: CardConfig): Float =
+            child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: 1f
+
+        /** HA's stacks and grid, whose cards `_styleCard` leaves alone however many they hold ([styleCard]). */
+        val HA_STACKS = setOf("vertical-stack", "horizontal-stack", "grid")
+
+        /**
+         * `_styleCard` (l. 229-278): a card whose shadow root holds an `ha-card` loses its shadow and border there. It
+         * would walk a stack's `#root` into each card there too, but it runs once the stack has rendered, when its
+         * `hui-card`s haven't built their cards yet, so HA's page leaves them as they are: their borders and the
+         * stack's gap stay (parity case vertical-stack-in-card-nested), with one card in it as with several, so the
+         * walk never starts on one ([HA_STACKS]). In Vitro, a card that draws an `ha-card` is a [CardSurface], reached
+         * through any one-child wrapper around it.
+         */
+        fun styleCard(v: View) {
+            when {
+                v is CardSurface -> v.makeBorderless()
+                v is ViewGroup && v.childCount == 1 -> styleCard(v.getChildAt(0))
+            }
+        }
+    }
+}
+
+internal object VerticalStackInCardSpec : CardSpec(
+    type = "custom:vertical-stack-in-card",
+    build = { VerticalStackInCardView(ctx, card, childBuilder) },
+    // vertical-stack-in-card 1.1.4's getCardSize (l. 293-299): the sum of its cards' sizes, horizontal or not.
+    masonry = MasonrySize.Live { card.childCards.sumOf { of(it) } },
+    // getGridOptions (l. 301-307): `columns: 12, rows: 'auto', min_columns: 3`.
+    gridMinimums = { HaGridSize(3, null) },
+    // setConfig (l. 127-129).
+    configError = { if (raw.optJSONArray("cards") == null) "Card config incorrect" else null },
+)

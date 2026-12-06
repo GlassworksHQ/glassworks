@@ -407,19 +407,105 @@ function mergeIn(into, fx) {
 export const ROW_COLUMNS = GRID.columns;
 
 /**
- * The sections of [cases] ([widthsOf] each), in the order that fills rows of six columns: first fit, widest first. HA
- * places a section after the one before it when it fits there and on the next row when it doesn't, and first fit never
- * leaves room in a row for a later section, so the rows are these. Three cases at every width fill five whole rows.
- * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
+ * Whether [c]'s section at [width] paints past its right edge, onto the section after it in its row: at 150 px, a
+ * layout-card grid (`custom:grid-layout`) of two or more cards lays its later columns out at their min-content width,
+ * wider than the section, on both sides (HA's page and Vitro). A neighbour there was scored with that spill in it, and
+ * past half its crop not at all (DeviceParityReportTest, NeighbourSpill; #1481, #1597). On the whole corpus's run
+ * 47639969699, every section a spill covered past half sat right of one of these.
  */
-export function sectionOrder(cases) {
-  const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span })));
+export function spillsRight(c, width) {
+  if (width !== GRID.column) return false;
+  const grids = [];
+  const walk = (o) => {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === 'object') {
+      if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2) grids.push(o);
+      Object.values(o).forEach(walk);
+    }
+  };
+  walk(c.card);
+  return grids.length > 0;
+}
+
+/**
+ * The rows HA and Vitro lay [order] (sections of one row each, [{span}]) out in: CSS's sparse auto-placement, a
+ * section after the one before it when it fits there, else at the next row's start, never back in an earlier row's
+ * gap (HA's sections view, Vitro's HaGridLayout).
+ */
+export function flowRows(order) {
+  const rows = [];
+  let row = null;
+  for (const s of order) {
+    if (row && row.used + s.span <= GRID.columns) { row.items.push(s); row.used += s.span; } else { row = { used: s.span, items: [s] }; rows.push(row); }
+  }
+  return rows;
+}
+
+/** [items] in rows of six columns: first fit, widest first. A row it closes has no room for any section after it. */
+function firstFit(items) {
   const rows = [];
   for (const it of [...items].sort((a, b) => b.span - a.span)) {
     const row = rows.find((r) => r.used + it.span <= GRID.columns);
     if (row) { row.items.push(it); row.used += it.span; } else rows.push({ used: it.span, items: [it] });
   }
-  return rows.flatMap((r) => r.items);
+  return rows;
+}
+
+/**
+ * Takes out of [pool] the sections that fill [room] columns: exactly when the pool allows (a row it fills has no room
+ * for the next section, so it ends where it should), else as many as fit; of fills as wide, the one with the widest
+ * sections (a four-column section pairs with the fewest others, so it goes while it can). Widest first.
+ */
+function fillColumns(pool, room) {
+  const have = [0, 0, 0, 0, 0];
+  for (const s of pool) have[s.span]++;
+  let best = [0, 0, 0, 0, 0];
+  let bestSum = -1;
+  for (let a = Math.min(have[4], Math.floor(room / 4)); a >= 0; a--) {
+    for (let b = Math.min(have[3], Math.floor((room - 4 * a) / 3)); b >= 0; b--) {
+      for (let c = Math.min(have[2], Math.floor((room - 4 * a - 3 * b) / 2)); c >= 0; c--) {
+        const d = Math.min(have[1], room - 4 * a - 3 * b - 2 * c);
+        const sum = 4 * a + 3 * b + 2 * c + d;
+        // Widest first, so the first fill of a width is the one with the widest sections.
+        if (sum > bestSum) { best = [0, d, c, b, a]; bestSum = sum; }
+      }
+    }
+  }
+  const taken = [];
+  for (let span = 4; span >= 1; span--) {
+    for (let k = 0; k < best[span]; k++) taken.push(...pool.splice(pool.findIndex((s) => s.span === span), 1));
+  }
+  return taken;
+}
+
+/**
+ * The sections of [cases] ([widthsOf] each), in the order that lays them out in rows of six columns. HA and Vitro place
+ * a section after the one before it when it fits there and on the next row when it doesn't ([flowRows]).
+ *   - A section that spills past its right edge ([spillsRight]) ends a row, so its spill runs into the canvas's margin
+ *     or the row's empty columns, never onto another case: each gets a row of its own, filled from the other sections
+ *     to the six columns where they allow, and those rows come first, full ones before ones with room left. A fill
+ *     takes every section that fits, so the first row of the rest starts wider than any such room; a spiller the order
+ *     still leaves with a section after it in its row ([flowRows]) goes last on the screen, where nothing follows it.
+ *   - The rest: first fit, widest first, which never leaves room in a row for a later section, so the rows are these.
+ *     Three cases at every width fill five whole rows.
+ * [{case, width, span}]; DeviceParityReportTest pairs each side's slots by their index here, wherever a section lands.
+ */
+export function sectionOrder(cases) {
+  const items = cases.flatMap((c) => widthsOf(c).map((w) => ({ case: c.id, width: w.css, span: w.span, spills: spillsRight(c, w.css) })));
+  const pool = items.filter((s) => !s.spills).sort((a, b) => b.span - a.span);
+  const spillRows = items.filter((s) => s.spills).map((s) => {
+    const fill = fillColumns(pool, GRID.columns - s.span);
+    return { used: s.span + fill.reduce((n, f) => n + f.span, 0), items: [...fill, s] };
+  });
+  // Full rows first, then the ones with room, the least room first.
+  spillRows.sort((a, b) => b.used - a.used);
+  const rows = [...spillRows, ...firstFit(pool)];
+  let order = rows.flatMap((r) => r.items);
+  // A spilling section the rows above still leave with a neighbour after it (two spill rows with room in a row; none in
+  // the corpus: test/batches.test.mjs) goes last, where nothing follows it.
+  const blocked = (o) => flowRows(o).flatMap((r) => r.items.slice(0, -1)).filter((s) => s.spills);
+  for (const s of blocked(order)) order = [...order.filter((x) => x !== s), s];
+  return order.map(({ spills, ...s }) => s);
 }
 
 /**

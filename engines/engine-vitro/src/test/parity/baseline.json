@@ -32,14 +32,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "mirror/mini-graph-card": {
-  "pixel": 0.2173,
-  "bounds": 48.2,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
- },
  "mirror/mini-media-player": {
   "pixel": 0.2561,
   "bounds": 72,
@@ -47,22 +39,6 @@
   "missingText": 0,
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
- "mirror/modern-circular-gauge": {
-  "pixel": 0.1073,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.46,
-  "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
- },
- "mirror/mushroom-humidifier": {
-  "pixel": 0.111,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
  },
  "mirror/mushroom-media-playing": {
   "pixel": 0.1641,
@@ -72,6 +48,12 @@
   "region": 0.54,
   "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
  },
+ "mirror/original-states-view": {
+  "bounds": 3.2,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
+ },
  "mirror/r-tablet-home": {
   "pixel": 0.0242,
   "bounds": 4.4,
@@ -79,6 +61,12 @@
   "missingText": 0,
   "region": 0.08,
   "reason": "chips at GeckoView's height: Vitro now draws a Mushroom chip as GeckoView does on the panel (its 1 px border rounded down to one device pixel before layout), so the chips row and the chip-topped stack are under a pixel shorter than in the Chrome-drawn reference, and the slots below it sit up to 2.2 px higher on the Mirror. The device run judges the look (2026-11-30, fake HA). GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/original-states-view": {
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
  },
  "s1/view-masonry": {
   "pixel": 0,
@@ -272,14 +260,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "s1/mini-graph-card": {
-  "pixel": 0.2173,
-  "bounds": 48.2,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
- },
  "s1/mini-media-player": {
   "pixel": 0.2561,
   "bounds": 72,
@@ -287,22 +267,6 @@
   "missingText": 0,
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
- "s1/modern-circular-gauge": {
-  "pixel": 0.1074,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.46,
-  "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
- },
- "s1/mushroom-humidifier": {
-  "pixel": 0.111,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
  },
  "s1/mushroom-media-playing": {
   "pixel": 0.1641,
@@ -360,14 +324,6 @@
   "region": 0.1,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so the card's h2 and h3 headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in. The device run matches GeckoView line for line; against Chromium the card is 6.5 px taller (2026-12-02, fake HA, #1235)"
  },
- "s1/x-stack-in-card-island-cardmod-light": {
-  "pixel": 0.024,
-  "bounds": 2.0,
-  "font": 0.0,
-  "missingText": 0,
-  "region": 0.12,
-  "reason": "Island page text and icon drawn by Chromium: 2.0–2.4% of pixels and a 0.12 region shade at the icon, macOS and CI's Linux alike since #1030's island theming; the island's card_mod and theme match HA"
- },
  "s1/x-stack-in-card-tile-cardmod-dark": {
   "pixel": 0.0202,
   "bounds": 2,
@@ -416,14 +372,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "tablet/mini-graph-card": {
-  "pixel": 0.213,
-  "bounds": 47.7,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
- },
  "tablet/mini-media-player": {
   "pixel": 0.2755,
   "bounds": 22,
@@ -431,22 +379,6 @@
   "missingText": 0,
   "region": 0.45,
   "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
- "tablet/modern-circular-gauge": {
-  "pixel": 0.1037,
-  "bounds": 254,
-  "font": 0,
-  "missingText": 2,
-  "region": 0.45,
-  "reason": "modern-circular-gauge 0.15.0 fills its grid slot (a ~490 px square ring, 47 % at 90 px, the drop icon and the name below); Vitro's view lays it out at its own small size, cut by the card at the right (bounds off by 254 px) (2026-11-25, fake HA)"
- },
- "tablet/mushroom-humidifier": {
-  "pixel": 0.1084,
-  "bounds": 0,
-  "font": 0,
-  "missingText": 1,
-  "region": 0.32,
-  "reason": "Mushroom's humidifier card: HA shows 'On · 41%' and a purple humidity bar without a knob, the icon badge purple; Vitro adds '· Target 45%' and draws a blue slider with a knob (2026-11-25, fake HA)"
  },
  "tablet/mushroom-media-playing": {
   "pixel": 0.1591,
@@ -594,5 +526,21 @@
   "missingText": 0,
   "region": 0.02,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): button-card's name line is 33 device px at 1.5x on Android's Roboto, where Chromium, which this reference was captured in, gives 30, so the card is about 2.1 CSS px taller than in Chromium. The device run matches GeckoView (2026-12-03, fake HA, batch 8)"
+ },
+ "s1/vertical-stack-in-card-nested": {
+  "pixel": 0.02,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
+ },
+ "mirror/vertical-stack-in-card-nested": {
+  "pixel": 0.02,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.05,
+  "reason": "vertical-stack-in-card 1.1.4 holding HA's vertical stack of two bordered tiles and an entities card: at 1.5x the card comes out 2.1 CSS px shorter than HA's (each text 0.5 to 0.7 px higher per box above it). HA keeps each bordered tile 56 px tall while Vitro's snaps the tile's 1 px border to one device px, the drift a plain vertical stack of tiles has too (x-vertical-stack-tile-*), here over three boxes; at 2x it's 0.2 px (2026-12-05, fake HA)"
  }
 }
