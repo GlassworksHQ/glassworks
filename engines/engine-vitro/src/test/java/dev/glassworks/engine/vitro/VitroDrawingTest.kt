@@ -192,9 +192,11 @@ class VitroDrawingTest {
     }
 
     @Test fun aDashboardHomeAssistantHasNoConfigForIsHomeAssistantsWhole() {
+        // Overview with no config and no `lovelace` dashboard: HA's frontend sends it to its Home panel.
+        server.missingDashboards = setOf("lovelace")
         val engine = engine()
         val page = open(engine)
-        page.load("$base/missing")
+        page.load("$base/lovelace")
         awaitMain("fallback") { engine.drawing()?.shown != null }
         val shown = engine.drawing()!!.shown!!
         assertEquals(VitroDrawing.THIS_DASHBOARD, shown.name)
@@ -203,7 +205,8 @@ class VitroDrawingTest {
     }
 
     @Test fun aStrategyDashboardIsHomeAssistantsWhole() {
-        server.dashboardConfig = JSONObject("""{"strategy": {"type": "original-states"}}""")
+        // A strategy Vitro doesn't generate (it generates `original-states` itself).
+        server.dashboardConfig = JSONObject("""{"strategy": {"type": "areas"}}""")
         val engine = engine()
         open(engine).load("$base/wall-test")
         awaitMain("fallback") { engine.drawing()?.shown != null }

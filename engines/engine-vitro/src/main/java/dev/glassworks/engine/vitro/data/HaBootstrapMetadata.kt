@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -309,9 +310,41 @@ internal class HaBootstrapMetadata(
     }
 
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
-    fun releaseDashboard() = pathLock.locked {
-        dashboardActive = false
-        hasDelivered = false
+    fun releaseDashboard() {
+        pathLock.locked {
+            dashboardActive = false
+            hasDelivered = false
+        }
+        // A generated dashboard isn't regenerated while the fallback shows: coming back fetches and generates it again.
+        if (generated.stop()) pathLock.locked { missedRefetch = true }
+    }
+
+    /** The dashboards HA's frontend makes up itself (no config, `original-states`), made here instead. */
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser })
+
+    /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
+    private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
+
+    /**
+     * [urlPath] has no saved config: HA's frontend shows its default view, except for the default dashboard when HA
+     * has no `lovelace` dashboard (`ha-panel-lovelace.ts` `_fetchConfig`): that goes to the Home panel, HA's own. A
+     * path that is no panel (a dashboard deleted since, or panels HA refused) is HA's router's to answer, not a view.
+     */
+    private fun noConfig(urlPath: String?) {
+        val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
+        if (path != DEFAULT_DASHBOARD_PANEL) {
+            return if (panels?.contains(path) == true) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+            else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
+        }
+        transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
+            // The connection, not HA, failed: the reconnect fetches the dashboard again.
+            if (isTransportError(res)) return@request
+            val list = res.optJSONArray("result") ?: JSONArray()
+            val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
+            if (!stillShown(urlPath)) return@request
+            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+            else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
+        }
     }
 
     /** Fetches the requested dashboard again (reconnect, `lovelace_updated`), unless the page has left the dashboards. */
@@ -370,13 +403,16 @@ internal class HaBootstrapMetadata(
                     hasDelivered = allowed && ok
                     allowed
                 }
-                if (!allowed) {
-                    listener.onDashboardRefused(urlPath)
-                } else if (ok) {
-                    val cfgObj = res.optJSONObject("result") ?: JSONObject()
-                    listener.onDashboardConfig(urlPath, LovelaceParser.parseDashboard(cfgObj))
-                } else {
-                    listener.onDashboardConfigFailed(urlPath, res.optJSONObject("error")?.optString("code", "").orEmpty())
+                val cfgObj = res.optJSONObject("result") ?: JSONObject()
+                if (!allowed || !ok || !OriginalStatesStrategy.uses(cfgObj)) generated.stop()
+                val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
+                when {
+                    !allowed -> listener.onDashboardRefused(urlPath)
+                    ok && OriginalStatesStrategy.uses(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
+                        { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
+                    ok -> listener.onDashboardConfig(urlPath, LovelaceParser.parseDashboard(cfgObj))
+                    code == CONFIG_NOT_FOUND -> noConfig(urlPath)
+                    else -> listener.onDashboardConfigFailed(urlPath, code)
                 }
             }
         }

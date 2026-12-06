@@ -22,7 +22,9 @@ import org.json.JSONObject
  *
  * - **Strategies.** A dashboard, view or section saved as a `strategy:` holds no cards: HA's frontend generates them
  *   in JavaScript (its built-in strategies, or a custom one from a Lovelace resource), and no WebSocket command returns
- *   what it generates. Vitro can't know the cards, so the whole dashboard (or the view) goes to HA's page.
+ *   what it generates. Vitro can't know the cards, so the whole dashboard (or the view) goes to HA's page. The one
+ *   exception, `original-states`, never gets here: [dev.glassworks.engine.vitro.data.GeneratedDashboards] generates it
+ *   before the config is handed on.
  * - **View layouts Vitro doesn't draw**: a view `type` other than HA's masonry, panel, sidebar and sections and
  *   layout-card's four ([NATIVE_VIEW_TYPES]). Vitro never guesses another layout as masonry.
  * - **Built-in cards Vitro doesn't draw** (`map`, the energy cards, ...). A web island runs a custom card's
