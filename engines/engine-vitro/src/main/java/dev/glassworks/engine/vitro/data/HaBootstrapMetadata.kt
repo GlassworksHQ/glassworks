@@ -53,14 +53,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, displayLock (DisplayCount): leaves
+ * accessLock, sendLock, backoffLock, timerLock: leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
  *
  * The ranks of their [OrderedLock]s say the same: the client's six [OrderedLock.CLIENT] (none inside another, `accessLock`
  * a leaf), `queueLock` [OrderedLock.QUEUE] (a leaf), and the rest [OrderedLock.LEAF] leaves, [EntityStore]'s, [HaDisplay]'s
- * and [HaLocale]'s included. The client's tests check it as they run ([LockOrder]).
+ * and [HaLocale]'s included, and [DisplayCount]'s `displayLock`. The client's tests check it as they run ([LockOrder]).
  *
  * What [HaWsTransport]'s KDoc promises still holds: a registry refetch checks the generation and sends while it holds
  * [registryLock], and [connectionEnded] takes it after the bump, so no refetch can leave [displayCount] raised for
