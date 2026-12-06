@@ -387,6 +387,21 @@ class Comment(unittest.TestCase):
             with self.assertRaises(ValueError):
                 A.markdown(*bad)
 
+    def test_a_second_engines_row(self):
+        """An `engine:<id>` row, as a branch with a second engine (exp/vitro's Vitro) writes it: the comment workflow runs
+        the default branch's renderer on that branch's report, so it renders the row (and its change), and still refuses
+        an engine row whose id isn't an id."""
+        rep = self.rep()
+        a = rep["abis"]["armeabi-v7a"]
+        a["rows"] = {"engine": a["rows"]["engine"], "engine:vitro": dict(a["rows"]["core"]), **a["rows"]}
+        a["base_rows"] = {"engine:vitro": dict(a["rows"]["core"], total=a["rows"]["core"]["total"] - 1000)}
+        md = A.markdown(rep)
+        self.assertIn("| Engine (Vitro) |", md)
+        self.assertIn("| +1.0 kB |", md)
+        rep["abis"]["armeabi-v7a"]["rows"]["engine:x](http://evil)"] = a["rows"]["core"]
+        with self.assertRaises(ValueError):
+            A.markdown(rep)
+
     def test_render_from_the_command_line(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "size.json")

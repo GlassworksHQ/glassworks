@@ -60,8 +60,10 @@ What works today:
   checks the partition layout and both copies of U-Boot, writes a temporary read-unlocked loader to Copy A only, backs
   up stock `boot` and `recovery` with double-read verification, patches `boot` with ARM64 Magisk and Glassworks' root
   side, flashes and verifies every byte, restores stock Copy A, and finishes provisioning over USB ADB. Undo puts the
-  backed-up stock software back the same way. **Keep your settings** brings Shelly's launcher back with your Wi-Fi and
-  settings, while **Reset to Shelly factory settings** also removes Glassworks and has the panel factory-reset itself on its next start. Details in
+  backed-up stock software back the same way. **Keep your settings** removes Glassworks and brings Shelly's launcher
+  back with your Wi-Fi and settings (from there, use Factory reset in Shelly's own settings to start fresh while
+  keeping Shelly Cloud provisioning intact), while **Restore original software (recovery only)** restores stock boot
+  and U-Boot directly in Loader mode without erasing `/data` if Android won't start. Details in
   [hardware.md](research/hardware.md).
 - **Hardened USB ADB.** Stock firmware exposes unauthenticated network ADB on TCP port 5555 (`ro.adb.secure=0`).
   Glassworks closes port 5555, enforces `ro.adb.secure=1`, bakes Kiln's installer key into the boot image, and lets
@@ -115,6 +117,7 @@ The nodes, addresses and read-from-firmware details behind every row are in
 | Diagnostics | Beta | System and app health sensors |
 | Bluetooth proxy | Beta | Runs on the built-in AIC8800 Bluetooth LE adapter |
 | Notifications | Beta | Rich alerts, snapshots, buttons and dashboard views |
+| Video | Alpha | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The panel has no camera |
 | Wall base | Not supported | The S1's wall base only |
 | Relay | Beta | The mains relay, wall switch input, four bezel buttons and button LEDs; on by default |

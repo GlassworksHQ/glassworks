@@ -13,6 +13,7 @@ Guides for setting up and using Glassworks every day on any supported panel.
 | [Voice and timers](voice-and-timers.md) | Using Home Assistant Assist, on-device wake words, on-screen voice timers, announcements, and troubleshooting |
 | [Music Assistant (Sendspin)](sendspin.md) | Setting up the native synchronized Music Assistant player |
 | [Notifications](notifications.md) | Sending alerts from Home Assistant with camera pictures, action buttons, sounds, Do not disturb, and full-screen or half-screen views |
+| [Video](video.md) | Playing a video or audio link from Home Assistant on the panel, full screen or as a glow along the bottom edge, and casting to it from a phone |
 | [ESPHome entities](esphome.md) | Complete reference for every sensor, switch, control, and action your panel exposes to Home Assistant |
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
 | [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |

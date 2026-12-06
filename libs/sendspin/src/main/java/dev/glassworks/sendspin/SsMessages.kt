@@ -42,6 +42,8 @@ internal data class SsHelloInfo(
     val formats: List<SsFormat>,
     val bufferCapacity: Int,
     val metadataRole: Boolean = true,
+    /** Lists `controller@v1`: the server may let the player send its group transport commands (spec "Controller"). */
+    val controllerRole: Boolean = true,
 )
 
 /** A parsed JSON message: `type` + `payload` object (spec "Communication"). */
@@ -75,6 +77,8 @@ internal object SsMessages {
     fun clientHello(info: SsHelloInfo, unpairedAccess: Boolean): String {
         val roles = JSONArray().put("player@v1")
         if (info.metadataRole) roles.put("metadata@v1")
+        // The controller role has no support object: the server sends what its group accepts in server/state.
+        if (info.controllerRole) roles.put("controller@v1")
         val device = JSONObject()
             .put("product_name", info.productName.utf8Cap(64))
             .put("manufacturer", info.manufacturer.utf8Cap(64))
@@ -112,6 +116,19 @@ internal object SsMessages {
         return envelope("client/state", p)
     }
 
+    /** `client/command` with the controller object (spec "client/command controller object"); [command] is its wire name. */
+    fun controllerCommand(command: String): String =
+        envelope("client/command", JSONObject().put("controller", JSONObject().put("command", command)))
+
+    /**
+     * `server/state`'s controller object (spec "Controller"): the commands the group accepts now, of the ones this
+     * library sends. Names it doesn't know are dropped, as the spec asks of a client.
+     */
+    fun controllerCommands(controller: JSONObject): Set<SendspinPlayer.Command> {
+        val list = controller.optJSONArray("supported_commands") ?: return emptySet()
+        return (0 until list.length()).mapNotNull { i -> SendspinPlayer.Command.of(list.optString(i)) }.toSet()
+    }
+
     fun goodbye(reason: String): String = envelope("client/goodbye", JSONObject().put("reason", reason))
 
     fun pairInit(index: Int): String = envelope("client/pair-init", JSONObject().put("pairing_index", index))
@@ -120,6 +137,29 @@ internal object SsMessages {
         envelope("client/pair-finalize", JSONObject().put("long_term_psk", SsCrypto.b64url(longTermPsk)))
 
     fun pairAbort(reason: String): String = envelope("pair/abort", JSONObject().put("reason", reason))
+
+    /**
+     * `server/state`'s metadata object (spec "Metadata") as a track whose position was its `track_progress` at [atNanos].
+     * Text fields that are absent, null or empty are null; a cover link that isn't http or https is dropped.
+     */
+    fun track(md: JSONObject, atNanos: Long): SendspinPlayer.Track {
+        fun text(k: String): String? = if (md.isNull(k)) null else md.optString(k).takeIf { it.isNotEmpty() }
+        val progress = md.optJSONObject("progress")?.let { p ->
+            SendspinPlayer.Progress(
+                positionMs = p.optLong("track_progress").coerceAtLeast(0),
+                durationMs = p.optLong("track_duration").coerceAtLeast(0),
+                speed = p.optInt("playback_speed", 1000).coerceAtLeast(0) / 1000f,
+                atNanos = atNanos,
+            )
+        }
+        return SendspinPlayer.Track(
+            title = text("title"),
+            artist = text("artist"),
+            album = text("album"),
+            artworkUrl = text("artwork_url")?.takeIf { it.startsWith("http://") || it.startsWith("https://") },
+            progress = progress,
+        )
+    }
 
     /** Parses a JSON message; null unless it is an object with a string `type` and an object `payload`. */
     fun parse(text: String): SsJson? = try {

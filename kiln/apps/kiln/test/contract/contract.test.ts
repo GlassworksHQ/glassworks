@@ -7,7 +7,7 @@
 // Each run has two tests: "harness" checks the failure was really injected (never marked, so a broken fake can't hide
 // behind a mark), and "contract" checks what the flow did about it.
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drive, flowData, type Driver, type Stop, type World, type Write } from './harness';
+import { drive, flowData, installers, type Driver, type Stop, type World, type Write } from './harness';
 import { DRIVERS, MARKS, cases, mark, type Case } from './suite';
 
 vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -107,8 +107,13 @@ async function contract(d: Driver, c: Case) {
   }
 }
 
-function harness(c: Case, r: Result) {
+function harness(d: Driver, c: Case, r: Result) {
   switch (c.kind) {
+    case 'clean':
+      if (installers().get(d.frame)?.apk) {
+        expect(r.fired.releaseApk, `${d.id}: app APK must come from /api/release + Refract, not a staged manifest`).toBe(true);
+      }
+      break;
     case 'auth-refused-while-booting': expect(r.fired.refused).toBeGreaterThan(0); break;
     case 'usb-drop': expect(r.fired.dropped).toBe(true); break;
     case 'stalled-download': expect(r.fired.stalled).toBe(true); break;
@@ -124,7 +129,7 @@ afterAll(() => { memo.clear(); });
 for (const d of DRIVERS) {
   describe(`${d.id} (${d.flow})`, () => {
     for (const c of cases(d)) {
-      it(`harness: ${c.id} injects its failure`, async () => harness(c, await result(d, c)), 20_000);
+      it(`harness: ${c.id} injects its failure`, async () => harness(d, c, await result(d, c)), 20_000);
       const why = mark(d, c);
       if (why) it.fails(`contract: ${c.id}: ${c.what} [expected failure: ${why}]`, () => contract(d, c), 20_000);
       else it(`contract: ${c.id}: ${c.what}`, () => contract(d, c), 20_000);

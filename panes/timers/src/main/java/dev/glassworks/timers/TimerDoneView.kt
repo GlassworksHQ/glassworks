@@ -3,8 +3,12 @@ package dev.glassworks.timers
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
@@ -35,13 +39,15 @@ import dev.glassworks.theme.Themes
 import kotlin.math.sin
 
 /**
- * "Timer done" (0.4.3; mock-ups 0.4.3-timers/05-done*): the voice overlay's stage, the backdrop as a
- * 90 % scrim and the glass orb, here with a ripple going out every 1.5 s (the chimes), "TIMER DONE", the
- * name(s), the length, and the timers still running. In the overlays' theme ([theme], #691): the orb and its
- * first ripple in the theme's light a, the second in b, the scrim in its ground, the text in its ink. A tap anywhere
- * dismisses it ([TimerBoard.dismissFinished], which also stops the chimes); it also ends by itself
- * 60 s after the last finish. Same layout numbers as VoiceOverlay (orb centre 480,162 dp; label 252;
- * main text 282). Main thread.
+ * "Timer done": adapts to the Assist look picked on the Appearance page:
+ * - **Edge glow ([edgeGlow] true):** keeps the dashboard in view behind [TimerEdgeGlow]'s perimeter glow and dim
+ *   vignette, showing a floating glass caption card matching `EdgeGlowOverlay`'s caption (`TIMER DONE · 7-minute timer`,
+ *   name, still-running summary, and dismiss hint) with a luminous `a → b` accent bar at its base.
+ * - **Orb ([edgeGlow] false):** the voice overlay's full-screen stage (90 % [ThemedBackdrop] scrim, glass orb with
+ *   ripples, "TIMER DONE", name(s), length, and timers still running).
+ *
+ * A tap anywhere dismisses it ([TimerBoard.dismissFinished], which also stops the chimes); it also ends by itself
+ * 60 s after the last finish. Main thread.
  */
 class TimerDoneView(
     context: Context,
@@ -52,13 +58,19 @@ class TimerDoneView(
     /** After a tap dismissed it (the overlay refreshes the timers). */
     var onDismissed: (() -> Unit)? = null
 
+    /** Fires when this stage starts showing (true) or finishes hiding (false). */
+    var onShowingChanged: ((Boolean) -> Unit)? = null
+
     private val dp = resources.displayMetrics.density
     private var art = OrbArt(dp)
     private var pick: Themes.Pick? = null
+    private var look: TimerLook = TimerLook.DEFAULT
     private var tx = TX; private var mu = MU; private var fa = FA
     private fun px(v: Float) = art.px(v)
     private val interp = PathInterpolator(0.65f, 0f, 0.35f, 1f)
     private val ease: (Float) -> Float = { interp.getInterpolation(it.coerceIn(0f, 1f)) }
+
+    // ---------------------------------------------------------------- Orb stage views
 
     private val scrim = object : View(context) { override fun hasOverlappingRendering() = false }.apply { background = Backdrop() }
     private val stage = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
@@ -82,6 +94,14 @@ class TimerDoneView(
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
     private val hint = text()
 
+    // ---------------------------------------------------------------- Edge glow caption card views
+
+    private val edgeCard = EdgeDoneCard(context)
+    private val edgeLabel = text()
+    private val edgeMain = text()
+    private val edgeRest = text()
+    private val edgeHint = text()
+
     private val vis = Fader(450f, 550f)
     private var active = false
     private var shownAt = 0L
@@ -89,6 +109,17 @@ class TimerDoneView(
     private var baked = false
     private var lastTexts: TimerTexts.DoneTexts? = null
     private val frame = Choreographer.FrameCallback { looping = false; render(SystemClock.uptimeMillis()) }
+
+    /**
+     * Edge glow mode: floating caption card over [TimerEdgeGlow]'s perimeter glow instead of the full-screen orb
+     * stage. Defaults to false when instantiated standalone; [dev.glassworks.TimerOverlay] sets it from `assistLook`.
+     */
+    var edgeGlow: Boolean = false
+        set(v) {
+            if (v == field) return
+            field = v
+            applyLookMode()
+        }
 
     init {
         visibility = View.GONE
@@ -131,12 +162,38 @@ class TimerDoneView(
         hint.gravity = Gravity.CENTER
         hint.text = TAP_HINT
         addView(hint, LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = px(22f) })
+
+        // Edge glow floating caption card (hidden until edgeGlow = true).
+        styleLabel(edgeLabel, AMBER)
+        edgeMain.gravity = Gravity.CENTER_HORIZONTAL
+        edgeMain.setTextColor(TX)
+        edgeMain.letterSpacing = -0.02f
+        edgeRest.typeface = Inter.typeface(context, Inter.MEDIUM, 11f)
+        edgeRest.letterSpacing = 0.12f
+        edgeRest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        edgeRest.setTextColor(MU)
+        edgeRest.gravity = Gravity.CENTER_HORIZONTAL
+        edgeRest.isAllCaps = true
+        edgeRest.maxLines = 2
+        edgeRest.ellipsize = TextUtils.TruncateAt.END
+        edgeRest.visibility = View.GONE
+        styleLabel(edgeHint, FA)
+        edgeHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        edgeHint.letterSpacing = 0.12f
+        edgeHint.text = TAP_HINT
+        edgeCard.addView(edgeLabel, LinearLayout.LayoutParams(-1, -2))
+        edgeCard.addView(edgeMain, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
+        edgeCard.addView(edgeRest, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+        edgeCard.addView(edgeHint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+        edgeCard.visibility = View.GONE
+        addView(edgeCard, LayoutParams(px(EDGE_CARD_MAX_DP), -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = px(34f) })
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // After the backdrop and the voice orb (1.5 s): nothing needs this until a timer finishes.
-        postDelayed({ bake() }, 4_000)
+        // After the backdrop and the voice orb (1.5 s): nothing needs this until a timer finishes (Orb mode only).
+        if (!edgeGlow) postDelayed({ if (!edgeGlow) bake() }, 4_000)
     }
 
     override fun onDetachedFromWindow() {
@@ -152,28 +209,49 @@ class TimerDoneView(
      * the hint says how it ends instead: by itself, [TimerBoard.DONE_HOLD_MS] after the last timer finished.
      */
     var touch = true
-        set(v) { if (v != field) { field = v; hint.text = if (v) TAP_HINT else SELF_HINT; isClickable = active && v } }
+        set(v) {
+            if (v != field) {
+                field = v
+                hint.text = if (v) TAP_HINT else SELF_HINT
+                edgeHint.text = if (v) TAP_HINT else SELF_HINT
+                isClickable = active && v
+                lastTexts?.let(::applyEdgeTexts)
+            }
+        }
 
     /** The texts' column: [COLUMN_DP], or the screen less a [GUTTER_DP] each side (the Mirror, 540 dp wide). */
     private var columnPx = px(COLUMN_DP)
+    private var edgeCardPx = px(EDGE_CARD_MAX_DP)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w > 0) fit(w)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0) fit(w, h)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Sizes the texts to a screen [screenPx] wide, as the voice overlay does, and fits the name again. */
-    private fun fit(screenPx: Int) {
+    private fun fit(screenPx: Int, screenHeightPx: Int) {
         val col = minOf(px(COLUMN_DP), screenPx - 2 * px(GUTTER_DP)).coerceAtLeast(1)
-        if (col == columnPx) return
-        columnPx = col
-        label.layoutParams.width = minOf(px(COLUMN_DP + 20f), col)
-        column.layoutParams.width = col
-        main.layoutParams.width = col
-        sub.layoutParams.width = col
-        rest.maxWidth = (col - px(14f) - restHead.paint.measureText(restHead.text.toString().uppercase()).toInt()).coerceAtLeast(1)
-        lastTexts?.let { styleMain(main, it.main) }
+        if (col != columnPx) {
+            columnPx = col
+            label.layoutParams.width = minOf(px(COLUMN_DP + 20f), col)
+            column.layoutParams.width = col
+            main.layoutParams.width = col
+            sub.layoutParams.width = col
+            rest.maxWidth = (col - px(14f) - restHead.paint.measureText(restHead.text.toString().uppercase()).toInt()).coerceAtLeast(1)
+            lastTexts?.let { styleMain(main, it.main, columnPx) }
+        }
+        val cardW = minOf(px(EDGE_CARD_MAX_DP), screenPx - 2 * px(GUTTER_DP)).coerceAtLeast(1)
+        val portrait = screenHeightPx > screenPx
+        val bottomMargin = px(if (portrait) 120f else 34f)
+        val lp = edgeCard.layoutParams as LayoutParams
+        if (cardW != edgeCardPx || lp.bottomMargin != bottomMargin) {
+            edgeCardPx = cardW
+            lp.width = cardW
+            lp.bottomMargin = bottomMargin
+            lastTexts?.let { styleMain(edgeMain, it.main, (cardW - px(60f)).coerceAtLeast(1)) }
+        }
     }
 
     /** Shows, updates or hides from [TimerBoard.done]; call when timers change and once a second. */
@@ -189,12 +267,34 @@ class TimerDoneView(
     private fun apply(t: TimerTexts.DoneTexts) {
         lastTexts = t
         label.text = t.label
-        styleMain(main, t.main)
+        styleMain(main, t.main, columnPx)
         main.text = t.main
         sub.text = t.sub
         sub.visibility = if (t.sub.isEmpty()) View.GONE else View.VISIBLE
         rest.text = t.rest
         restRow.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
+        applyEdgeTexts(t)
+    }
+
+    private fun applyEdgeTexts(t: TimerTexts.DoneTexts) {
+        edgeLabel.text = if (t.sub.isEmpty()) t.label else "${t.label}  ·  ${t.sub}"
+        styleMain(edgeMain, t.main, (edgeCardPx - px(60f)).coerceAtLeast(1))
+        edgeMain.text = t.main
+        edgeRest.text = if (t.rest.isEmpty()) "" else "Still running  ${t.rest}"
+        edgeRest.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
+        edgeHint.text = if (touch) TAP_HINT else SELF_HINT
+    }
+
+    private fun applyLookMode() {
+        val orbVis = if (edgeGlow) View.GONE else View.VISIBLE
+        scrim.visibility = orbVis
+        stage.visibility = orbVis
+        label.visibility = orbVis
+        column.visibility = orbVis
+        hint.visibility = orbVis
+        edgeCard.visibility = if (edgeGlow) View.VISIBLE else View.GONE
+        if (!edgeGlow && active && !baked) bake()
+        if (visibility == View.VISIBLE) render(SystemClock.uptimeMillis())
     }
 
     private fun dismiss() {
@@ -212,9 +312,10 @@ class TimerDoneView(
             vis.snap(0f)
             shownAt = now
             visibility = View.VISIBLE
-            if (!baked) bake()
         }
+        if (!edgeGlow && !baked) bake()
         vis.set(1f, now)
+        onShowingChanged?.invoke(true)
         startLoop()
     }
 
@@ -223,6 +324,7 @@ class TimerDoneView(
         active = false
         isClickable = false
         vis.set(0f, SystemClock.uptimeMillis())
+        onShowingChanged?.invoke(false)
         startLoop()
     }
 
@@ -234,6 +336,20 @@ class TimerDoneView(
 
     private fun render(now: Long) {
         val v = vis.update(now, ease)
+        if (edgeGlow) {
+            edgeCard.alpha = v
+            edgeCard.translationY = (1f - v) * 14f * dp
+            if (!active && v <= 0f) {
+                visibility = View.GONE
+                lastTexts = null
+                return
+            }
+            // In edge glow mode we only need frames during fade-in / fade-out (TimerEdgeGlow handles perimeter pulse).
+            if (active && v >= 1f) return
+            startLoop()
+            return
+        }
+
         val t = (now - shownAt).toFloat()
         scrim.alpha = 0.9f * v
         val s = 0.82f + 0.18f * v
@@ -254,24 +370,33 @@ class TimerDoneView(
     }
 
     /**
-     * Takes [p]'s colors: the orb's light, the ripples, the scrim and the text. Glassworks dark keeps the onboarding
-     * backdrop itself, as the voice overlay does. A new theme bakes the orb again (once it was baked).
+     * Takes [p]'s colors: the orb's light, the ripples, the scrim, the edge caption card, and the text. Glassworks dark
+     * keeps the onboarding backdrop itself, as the voice overlay does. A new theme bakes the orb again (once it was baked).
      */
     fun theme(p: Themes.Pick) {
         if (pick?.id == p.id && pick?.palette == p.palette) return
         pick = p
         val palette = p.palette
         val light = !palette.darkGround
+        look = TimerLook(palette)
         art = OrbArt(dp, palette, light)
         tx = palette.ink
         mu = Themes.mix(tx, palette.ground, 0.35f)
         fa = Themes.mix(tx, palette.ground, 0.58f)
         scrim.background = if (p.id == Themes.DEFAULT.id) Backdrop() else ThemedBackdrop(palette)
         rings[0].tint(palette.a); rings[1].tint(palette.b)
-        label.setTextColor(palette.readable(palette.a, 4.5)) // 11.5 sp: small text
+        val labelColor = palette.readable(palette.a, 4.5) // 11.5 sp: small text
+        label.setTextColor(labelColor)
         main.setTextColor(tx); sub.setTextColor(mu); rest.setTextColor(mu)
         restHead.setTextColor(fa); hint.setTextColor(fa)
-        if (baked) { baked = false; if (isAttachedToWindow) bake() }
+
+        edgeLabel.setTextColor(labelColor)
+        edgeMain.setTextColor(tx)
+        edgeRest.setTextColor(mu)
+        edgeHint.setTextColor(mu)
+        edgeCard.invalidate()
+
+        if (baked) { baked = false; if (!edgeGlow && isAttachedToWindow) bake() }
     }
 
     private fun bake() {
@@ -312,17 +437,16 @@ class TimerDoneView(
     }
 
     /** As VoiceOverlay's main text: 36 sp light on up to 2 lines, then 30, then 26 on 3. */
-    private fun styleMain(tv: TextView, text: String) {
+    private fun styleMain(tv: TextView, text: String, width: Int) {
         tv.letterSpacing = -0.02f
         tv.setTextColor(tx)
-        val width = columnPx
         val paint = TextPaint(tv.paint)
         fun sizePx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
         fun extra(p: TextPaint) = p.fontMetricsInt.let { 1.2f * p.textSize - (it.descent - it.ascent) }
         val fit = MainTextFit.choose { sp ->
             paint.textSize = sizePx(sp)
             paint.typeface = Inter.typeface(context, Inter.LIGHT, sp)
-            StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(extra(paint), 1f)
                 .build().lineCount
         }
@@ -331,6 +455,77 @@ class TimerDoneView(
         tv.setLineSpacing(extra(tv.paint), 1f)
         tv.maxLines = fit.maxLines
         tv.ellipsize = TextUtils.TruncateAt.END
+    }
+
+    /** Floating Edge Glow caption card: theme ground at 86/90%, subtle a/b tint, diagonal rim, luminous bottom accent. */
+    private inner class EdgeDoneCard(context: Context) : LinearLayout(context) {
+        private val radius = 26 * dp
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp }
+        private val box = RectF()
+        private val bar = RectF()
+
+        init {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setWillNotDraw(false)
+            setPadding(px(30f), px(18f), px(30f), px(22f))
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) =
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+            elevation = 8 * dp
+        }
+
+        override fun onDraw(c: Canvas) {
+            val l = look
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            box.set(0.5f * dp, 0.5f * dp, w - 0.5f * dp, h - 0.5f * dp)
+
+            // Ground-matched frosted surface (matching EdgeGlowOverlay's caption).
+            fill.shader = null
+            fill.color = l.caption
+            c.drawRoundRect(box, radius, radius, fill)
+
+            // Subtle ambient theme corner tints inside the card.
+            fill.alpha = 255
+            fill.shader = RadialGradient(
+                w * 0.14f, 0f, w * 0.55f,
+                intArrayOf(TimerLook.withAlpha(l.a, if (l.light) 0.12f else 0.13f), TimerLook.withAlpha(l.a, 0f)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
+            )
+            c.drawRoundRect(box, radius, radius, fill)
+            fill.shader = RadialGradient(
+                w * 0.86f, h, w * 0.55f,
+                intArrayOf(TimerLook.withAlpha(l.b, if (l.light) 0.12f else 0.13f), TimerLook.withAlpha(l.b, 0f)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
+            )
+            c.drawRoundRect(box, radius, radius, fill)
+            fill.shader = null
+
+            // Diagonal a -> b rim.
+            stroke.alpha = 255
+            stroke.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(
+                    TimerLook.withAlpha(l.glowA, if (l.light) 0.52f else 0.48f),
+                    l.captionEdge,
+                    TimerLook.withAlpha(l.glowB, if (l.light) 0.48f else 0.44f),
+                ),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+            )
+            c.drawRoundRect(box, radius, radius, stroke)
+            stroke.shader = null
+
+            // Luminous a -> b accent bar along the bottom edge of the caption card.
+            val inset = 28 * dp
+            val barH = 3 * dp
+            bar.set(inset, h - barH - 0.5f * dp, w - inset, h - 0.5f * dp)
+            fill.shader = LinearGradient(bar.left, bar.top, bar.right, bar.top, l.glowA, l.glowB, Shader.TileMode.CLAMP)
+            c.drawRoundRect(bar, barH / 2, barH / 2, fill)
+            fill.shader = null
+        }
     }
 
     /** A 1 dp ring around the sphere in one of the theme's lights: scale 1 → 1.85 while fading out. */
@@ -349,6 +544,8 @@ class TimerDoneView(
     companion object {
         private const val RIPPLE_MS = 1500f
         const val COLUMN_DP = 820f
+        /** Edge glow floating caption width cap, matching EdgeGlowOverlay. */
+        const val EDGE_CARD_MAX_DP = 640f
         /** As the voice overlay's: room each side of the texts on a narrow screen. */
         const val GUTTER_DP = 32f
         const val TAP_HINT = "Tap anywhere to dismiss"

@@ -66,7 +66,10 @@ class StackView(context: Context) : View(context) {
     var risingMix = 1f
         set(v) { field = v; invalidate() }
 
-    /** Light rising through the plates (connecting): loops while the view is attached. */
+    /**
+     * Light rising through the plates (connecting): loops while the view is attached, and holds its first frame
+     * with animations off ([Motion.animatorsOn]).
+     */
     var rising = false
         set(v) { if (field != v) { field = v; if (v) startRising() else stopRising() } }
 
@@ -84,8 +87,12 @@ class StackView(context: Context) : View(context) {
     private val box = RectF()
     private var animator: ValueAnimator? = null
 
+    /** Whether the rising light is looping now (tests). */
+    internal val looping: Boolean get() = animator?.isStarted == true
+
     private fun startRising() {
         if (animator != null || !isAttachedToWindow) return
+        if (!Motion.animatorsOn(context)) { phase = 0f; return }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = CYCLE_MS
             repeatCount = ValueAnimator.INFINITE

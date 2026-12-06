@@ -52,9 +52,14 @@ import dev.glassworks.notifications.NotificationSounds
 import dev.glassworks.notifications.NotificationsDefinition
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.NotificationsPane
+import dev.glassworks.video.VideoHub
+import dev.glassworks.video.VideoWiring
 import dev.glassworks.notifications.NotificationsPrefs
 import dev.glassworks.speaker.SendspinDefinition
 import dev.glassworks.speaker.SendspinPane
+import dev.glassworks.speaker.MusicHub
+import dev.glassworks.speaker.MusicWiring
+import dev.glassworks.edge.EdgeLights
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.assist.AssistDefinition
 import dev.glassworks.assist.AssistPane
@@ -80,6 +85,12 @@ class ShellyXlParts : AppParts {
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
 
+    /** The video pane's state, for the player over the dashboard and the settings page. */
+    val video = VideoHub()
+
+    /** What the music pane plays, for its audio halo over the dashboard. */
+    val music = MusicHub()
+
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
 
@@ -99,7 +110,7 @@ class ShellyXlParts : AppParts {
             paneFile(context, "bluetooth-proxy"), AndroidProxyRadio(context),
             readAdapterMac = runtime.frame.agent::bluetoothAddress, page = ::BluetoothProxyPage,
         )
-        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, bluetoothProxy) +
+        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, VideoWiring.definition(paneFile(context, "video"), video) { runtime.device?.nodeName }, bluetoothProxy) +
             frameDefinitions + DiagnosticsDefinition(paneFile(context, "diagnostics"))
     }
 
@@ -107,9 +118,13 @@ class ShellyXlParts : AppParts {
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
         val timers = TimerOverlay(activity, runtime.orbs).apply { touch = { runtime.frame.input == Input.TOUCH } }
+        // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
+        val lights = EdgeLights(activity)
+        timers.edgeLights = lights
         // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
         val showing = VoiceShowing { showing ->
             timers.voiceShowing(showing)
+            lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
             runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
         }
         val voice = VoiceOverlay(activity).apply {
@@ -140,7 +155,17 @@ class ShellyXlParts : AppParts {
             voice.update(voiceUi, enabled && !edge)
             glow.update(voiceUi, enabled && edge)
         }
+        // The music pane's audio halo, hidden while the video player shows anything.
+        val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin"), lights) { KioskPrefs(activity).overlayPick }
         return listOf(
+            musicCard,
+            // The player over it: the timers, a notification and the voice orb show over both.
+            VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), lights = lights, onShown = musicCard::covered),
+            // The shared edge light, over the player and under the halo's tab (its layer rises to 11.5 dp) and the timers.
+            object : PaneOverlay {
+                override val view = lights
+                override val layoutParams = FrameLayout.LayoutParams(-1, -1)
+            },
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -252,7 +277,7 @@ class ShellyXlParts : AppParts {
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }),
+            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,
             TimersPane(
                 paneContext,
@@ -281,6 +306,7 @@ class ShellyXlParts : AppParts {
                 // A critical alert plays at full volume, even muted, and the volume comes back after each sound.
                 fullVolume = runtime.volume(ctx)::full,
             ),
+            VideoWiring.pane(runtime, host, video, haBase = { prefs.haBase }),
         ) + runtime.frame.panes(paneContext, exec) +
             // Without Bluetooth LE the definition is CantRun, so there is no BluetoothProxyDefinition and no pane.
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +
@@ -300,7 +326,7 @@ class ShellyXlParts : AppParts {
         const val RELAY = "relay"
 
         /** The panes this app has settings for. */
-        val PANES = setOf("assist", "sendspin", "timers", "notifications", "bluetooth-proxy", "diagnostics", RELAY)
+        val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "diagnostics", RELAY)
 
         /** Manage page extras: USB ADB computer management through the frame agent, Relay log label, and root diagnostics. */
         internal val XL_MANAGE = AppManage.Own(

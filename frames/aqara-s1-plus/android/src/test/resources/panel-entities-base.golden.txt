@@ -39,10 +39,12 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=|eventTypes=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=|eventTypes=
 open_settings|-1613451641|ButtonEntity|Open device settings|mdi:cog||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+play_media|1981202040|ApiAction|play_media|||NONE|authOnly=true|options=|eventTypes=
 presence|-1932308604|BinarySensorEntity|Presence||occupancy|NONE|authOnly=false|options=|eventTypes=
 presence_range|964203534|NumberEntity|Presence range|mdi:signal-distance-variant|distance|CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 radio_allowed_clients|-1653949940|TextEntity|Radio allowed clients|mdi:shield-lock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -64,6 +66,7 @@ sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|optio
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=|eventTypes=
+stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=|eventTypes=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -74,6 +77,9 @@ time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|o
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
+video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=|eventTypes=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -130,10 +136,12 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=|eventTypes=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=|eventTypes=
 open_settings|-1613451641|ButtonEntity|Open device settings|mdi:cog||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+play_media|1981202040|ApiAction|play_media|||NONE|authOnly=true|options=|eventTypes=
 presence|-1932308604|BinarySensorEntity|Presence||occupancy|NONE|authOnly=false|options=|eventTypes=
 presence_range|964203534|NumberEntity|Presence range|mdi:signal-distance-variant|distance|CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 radio_allowed_clients|-1653949940|TextEntity|Radio allowed clients|mdi:shield-lock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -155,6 +163,7 @@ sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|optio
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=|eventTypes=
+stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=|eventTypes=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -165,6 +174,9 @@ time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|o
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
+video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=|eventTypes=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -223,10 +235,12 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=|eventTypes=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=|eventTypes=
 open_settings|-1613451641|ButtonEntity|Open device settings|mdi:cog||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+play_media|1981202040|ApiAction|play_media|||NONE|authOnly=true|options=|eventTypes=
 presence|-1932308604|BinarySensorEntity|Presence||occupancy|NONE|authOnly=false|options=|eventTypes=
 presence_range|964203534|NumberEntity|Presence range|mdi:signal-distance-variant|distance|CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 radio_allowed_clients|-1653949940|TextEntity|Radio allowed clients|mdi:shield-lock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -248,6 +262,7 @@ sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|optio
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=|eventTypes=
+stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=|eventTypes=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -258,6 +273,9 @@ time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|o
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
+video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=|eventTypes=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -307,10 +325,12 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=|eventTypes=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=|eventTypes=
 open_settings|-1613451641|ButtonEntity|Open device settings|mdi:cog||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+play_media|1981202040|ApiAction|play_media|||NONE|authOnly=true|options=|eventTypes=
 presence|-1932308604|BinarySensorEntity|Presence||occupancy|NONE|authOnly=false|options=|eventTypes=
 presence_range|964203534|NumberEntity|Presence range|mdi:signal-distance-variant|distance|CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 radio_allowed_clients|-1653949940|TextEntity|Radio allowed clients|mdi:shield-lock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -332,6 +352,7 @@ sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|optio
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=|eventTypes=
+stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=|eventTypes=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -342,6 +363,9 @@ time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|o
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
+video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=|eventTypes=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=
@@ -391,10 +415,12 @@ max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 mic_gain|456212070|NumberEntity|Mic gain|mdi:microphone-plus||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 music|-1617145900|SwitchEntity|Music|mdi:music||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+music_card|1092523315|SwitchEntity|Show what's playing|mdi:music-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 mute_microphone|-858890227|SwitchEntity|Mute microphone|mdi:microphone-off||CONFIG|authOnly=false|options=|eventTypes=
 notifications|-212671633|SwitchEntity|Notifications|mdi:bell-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 notify|-1603436996|ApiAction|notify|||NONE|authOnly=true|options=|eventTypes=
 open_settings|-1613451641|ButtonEntity|Open device settings|mdi:cog||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+play_media|1981202040|ApiAction|play_media|||NONE|authOnly=true|options=|eventTypes=
 presence|-1932308604|BinarySensorEntity|Presence||occupancy|NONE|authOnly=false|options=|eventTypes=
 presence_range|964203534|NumberEntity|Presence range|mdi:signal-distance-variant|distance|CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 radio_allowed_clients|-1653949940|TextEntity|Radio allowed clients|mdi:shield-lock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -416,6 +442,7 @@ sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|optio
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=|eventTypes=
+stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=|eventTypes=
 storage_free|-1624996127|SensorEntity|Storage free|mdi:harddisk|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thermal_status|-198965833|TextSensorEntity|Thermal status|mdi:thermometer-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 thread_dataset|-1406115782|TextEntity|Thread dataset|mdi:key-chain||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
@@ -426,6 +453,9 @@ time_zone|-1564830261|TextEntity|Time zone|mdi:map-clock||CONFIG|authOnly=true|o
 time_zone_status|-1288740378|TextSensorEntity|Time zone status|mdi:clock-check-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 update_status|971991635|TextSensorEntity|Update status|mdi:update||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 uptime|-54133543|SensorEntity|Uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=
+video|-822539412|SwitchEntity|Video|mdi:play-box-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_fcast|-2044171290|SwitchEntity|FCast|mdi:cast||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
+video_status|530644011|TextSensorEntity|Video|mdi:play-box-outline||NONE|authOnly=false|options=|eventTypes=
 voice|2140916217|SwitchEntity|Voice|mdi:microphone-message||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 voice_overlay|1110557810|SwitchEntity|Voice overlay|mdi:message-badge-outline||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 voice_status|-1830052708|TextSensorEntity|Voice status|mdi:microphone-message||DIAGNOSTIC|authOnly=false|options=|eventTypes=

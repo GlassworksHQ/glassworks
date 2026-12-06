@@ -85,6 +85,12 @@ class PanePagesMockups {
             generateSequence(Mockup.label(o, "iPhones, iPads and Macs play to the panel from their AirPlay menu") as android.view.View) { it.parent as? android.view.View }
                 .firstOrNull { it is android.widget.ScrollView }?.let { v -> (v as android.widget.ScrollView).scrollTo(0, v.getChildAt(0).height - v.height) }
         }
+        shot("212-10c-music-card", menu(listOf(panes.music(airplay = true, card = true))), "sendspin") { o ->
+            // Down to "On the screen", under the AirPlay card: Show what's playing, on.
+            Mockup.idle(); Mockup.layout(o)
+            generateSequence(Mockup.label(o, "Show what's playing") as android.view.View) { it.parent as? android.view.View }
+                .firstOrNull { it is android.widget.ScrollView }?.let { v -> (v as android.widget.ScrollView).scrollTo(0, v.getChildAt(0).height - v.height) }
+        }
         shot("212-11-radio-addition", menu(listOf(panes.radio())), "radio") { o ->
             Mockup.layout(o)
             o.previewScrollTo(Mockup.label(o, "v4 · root side ready"), alignBottom = true)

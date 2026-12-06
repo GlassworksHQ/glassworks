@@ -135,6 +135,30 @@ export interface KilnFrame extends FrameWords, FrameCode {
   wayBack?: UndoWayBack;
 }
 
+/** The fields of a wizard `KilnFrame` that come from `design/installer.json` (`words`, `wayBack`, `apk`). */
+export type FrameInstallerData = FrameWords & Pick<KilnFrame, 'wayBack' | 'apk'>;
+
+/** installer.json's `apk`, checked where it comes in. */
+export function frameApk(a: unknown): NonNullable<KilnFrame['apk']> {
+  const o = a as { line?: unknown; asset?: unknown } | undefined;
+  if (typeof o?.line !== 'string' || !o.line) throw new Error('installer.json apk.line: missing');
+  if (typeof o?.asset !== 'string' || !o.asset) throw new Error('installer.json apk.asset: missing');
+  return { line: o.line, asset: o.asset };
+}
+
+/**
+ * Every field a wizard `KilnFrame` reads from `design/installer.json` (`words`, `wayBack`, `apk`), checked together
+ * so a frame's `kiln.ts` cannot forward one and omit another (#1560).
+ */
+export function frameFromInstaller(installer: unknown, silent: readonly string[]): FrameInstallerData {
+  const o = installer as { words?: unknown; wayBack?: unknown; apk?: unknown } | undefined;
+  return {
+    ...frameWords(o?.words, silent),
+    ...(o?.wayBack !== undefined ? { wayBack: frameWayBack(o.wayBack) } : {}),
+    ...(o?.apk !== undefined ? { apk: frameApk(o.apk) } : {}),
+  };
+}
+
 /** Undo's two depths: `keep` gives the device back to its own apps over adb first; `factory` restores alone. */
 export type UndoDepth = 'factory' | 'keep';
 

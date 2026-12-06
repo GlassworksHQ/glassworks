@@ -419,8 +419,8 @@ class KioskPrefs(
      * glass orb over a dimmed dashboard. Anything else, or nothing saved, reads as the edge glow.
      */
     var assistLook: String
-        get() = sp.getString("assist_look", null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
-        set(v) = sp.edit().putString("assist_look", if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
+        get() = sp.getString(KEY_ASSIST_LOOK, null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
+        set(v) = sp.edit().putString(KEY_ASSIST_LOOK, if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
 
     /**
      * What the overlays draw with now: the saved pick, the custom theme's palettes for `custom/…`. While
@@ -653,6 +653,7 @@ class KioskPrefs(
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
         /** The Assist looks ([assistLook]). */
+        const val KEY_ASSIST_LOOK = "assist_look"
         const val ASSIST_ORB = "orb"
         const val ASSIST_GLOW = "glow"
 

@@ -14,8 +14,83 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Overview (`strategy: original-states`) is generated on the panel the way Home Assistant generates it, from the same
   areas, devices and entities, and drawn natively instead of in Home Assistant's frontend. A card in it that Vitro
   doesn't draw yet, such as a scene's buttons or the energy card, still opens that view in Home Assistant's frontend.
+- **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
+  (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
+  Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
+  title, the artist and the cover; drag the tab in the middle of the glow up to see the track, its progress and the
+  volume (Music Assistant's own for the panel while it plays, so it matches Music Assistant), with Play, Pause, Previous and Next for Music Assistant (and for AirPlay when the device playing
+  offers its remote control). The dashboard stays usable everywhere else,
+  Close hides it until the next track, and it leaves a few seconds after the music stops. It's off by default, so music playing through the whole house doesn't change your
+  dashboard unless you ask.
+- **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
+  **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
+  full screen with touch controls in the colors of your theme, and a link with no picture plays as a soft glow
+  along the bottom edge that you can pull up for its controls. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
+  default and in alpha; see the [Video guide](docs/video.md).
+- **Phones can cast videos and music to the panel.** Turn on **FCast** under **Settings → Panes → Video**, or with the
+  new **FCast** switch in Home Assistant (enable the entity first), and Grayjay and FCast's sender apps list the panel.
+  What you cast plays in the Video player, and your phone keeps control of pause, seeking, speed and its own volume.
+  It's off by default, and while it's on anyone on your network can cast; see [Cast from a phone](docs/video.md#cast-from-a-phone-fcast).
+- **Vitro draws mini-graph-card itself.** With Vitro on, a mini-graph-card no longer opens in its own small web
+  page: Vitro draws its smoothed, filled line, its name, icon and state, the legend, the bound labels, the extremes and
+  color thresholds the way the card does, for one entity or several. A card that uses an option Vitro doesn't draw yet,
+  such as bars or a `card_mod` style, still shows in its web page as before.
+- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
+  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
+  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
+  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](docs/airplay.md).
+- **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
+  **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
+  restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
+- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** now reveals a **Brightness** slider
+  right on the panel and the Manage page so you can set a fixed brightness without using Home Assistant.
+- **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
+  down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
+- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
+  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
+  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
+  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
+  page's Engine tile says the same in a few words and opens Labs.
+- **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
+  *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
+  with the panel's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
+  look: a custom card it can't draw shows in a small browser view, and a view it can't draw, such as one with a map,
+  opens as Home Assistant draws it. It's off by default, and while it's off the app shows your dashboard in its browser
+  as it always has. If the app keeps crashing or freezing right after it starts with Vitro on, it turns Vitro off by
+  itself, and Labs and the Manage page say why.
+- **Vitro plays cameras over WebRTC, as Home Assistant does.** With Vitro on, a camera that Home Assistant streams
+  over WebRTC (through go2rtc, Nest and other integrations) plays that way, with low delay and hardware decoding.
+  Cameras without WebRTC, or where it doesn't connect, play HLS or MJPEG as before, and a camera goes back to WebRTC
+  once Home Assistant is back after a restart. Nothing changes in Home Assistant.
+- **Vitro handles touches, confirmations and errors the way Home Assistant does.** With Vitro on, a tap just off a
+  toggle switch still flips it instead of opening More Info, and More Info's bottom sheet closes when you swipe it
+  down. An action that asks for confirmation shows Home Assistant's own dialog in your language, and skips it for users
+  the dashboard exempts. When Home Assistant turns an action down, or the connection is lost, a message says so for
+  10 seconds, and after a network outage the panel reconnects as soon as the network is back.
+- **Vitro dashboards with live cameras scroll more smoothly.** With Vitro on, a live camera that's scrolled out of
+  view stops drawing its video until it's back on screen, so cameras you can't see no longer slow down the rest of the
+  dashboard.
+- **Vitro scrolls long dashboards more smoothly.** With Vitro on, a dashboard with many cards now draws only the
+  cards on screen and near it as you scroll, and a card's value that updates often (a power or temperature sensor)
+  no longer makes the whole dashboard lay out again. Cards look the same as before.
+- **Live cameras on Vitro cost the panel less, and HLS cameras start sooner.** With Vitro on, each video frame
+  now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
+  drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
+  everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
+- **Cards with a double-tap action now work in Vitro.** A card, row, badge or chip with a double-tap action used to
+  fall back to Home Assistant's page. Vitro now draws it natively, and times taps and holds the way Home Assistant
+  does: with a double-tap action set, a single tap waits a quarter of a second for a second one, and a hold runs when
+  you let go after half a second.
 
 ### Changed
+- **Timers follow your Assist look and theme surfaces.** With **Edge glow** picked on the **Appearance** page (the
+  default), running timers now show a single-edge countdown beam alongside compact theme-tinted glass pills, break out
+  around all four edges in amber for the last 10 seconds, and finish with a full-perimeter theme glow and floating
+  caption that keeps your dashboard in view. Switching **Assist** to **Orb** keeps the circular rings and full-screen
+  orb completion stage, now with glass tinted to each theme's background.
+- **Timers start at the top center by default.** New panels dock running timers at the top center so the top edge
+  belongs to timers and the bottom edge stays clear. If you already dragged your timers somewhere else, they stay
+  where you put them.
 - **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
   natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows
   Mushroom's home, away and zone badge in its colors, the lock card shows the same buttons as Mushroom for each state
@@ -74,60 +149,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   Aqara's apps with your Wi-Fi and settings. **Reset to Aqara factory settings** first brings back Aqara's apps and removes
   Glassworks when Android is running, then restores the original software and has the panel erase itself on its next
   start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
-
-### Added
-- **Vitro draws mini-graph-card itself.** With Vitro on, a mini-graph-card no longer opens in its own small web
-  page: Vitro draws its smoothed, filled line, its name, icon and state, the legend, the bound labels, the extremes and
-  color thresholds the way the card does, for one entity or several. A card that uses an option Vitro doesn't draw yet,
-  such as bars or a `card_mod` style, still shows in its web page as before.
-- **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
-  **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
-  default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
-  and stays in sync with its group, and the other way round. AirPlay 1 for now; see the [AirPlay guide](docs/airplay.md).
-- **Configurable screen rotation.** Pick **Default**, **Landscape**, **Landscape (flipped)**, **Portrait**, or
-  **Portrait (flipped)** under **Screen → Rotation** on the panel or the Manage page to rotate the display live without
-  restarting. A matching **Screen rotation** select entity is also available in Home Assistant (disabled by default).
-- **Manual brightness slider.** Turning **Auto brightness** off under **Screen** now reveals a **Brightness** slider
-  right on the panel and the Manage page so you can set a fixed brightness without using Home Assistant.
-- **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
-  down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
-- **Labs shows how Vitro draws your dashboard.** With Vitro on, *Settings → Labs*, on the panel and on the Manage page,
-  says how the view on screen is drawn: all natively, natively with some cards in small browser views of their own, or
-  by Home Assistant's frontend. It lists each card that runs in a browser view, with where it sits in the dashboard and
-  why, and shows how each view of the dashboard is drawn. It follows the view on screen as it changes, and the Manage
-  page's Engine tile says the same in a few words and opens Labs.
-- **Vitro, an experimental native dashboard renderer, in a new Labs section.** Turn on *Vitro renderer* under
-  *Settings → Labs*, on the panel or the Manage page, and after the app restarts your Home Assistant dashboard is drawn
-  with the panel's own views instead of a browser. Vitro draws a card natively only when it can match Home Assistant's
-  look: a custom card it can't draw shows in a small browser view, and a view it can't draw, such as one with a map,
-  opens as Home Assistant draws it. It's off by default, and while it's off the app shows your dashboard in its browser
-  as it always has. If the app keeps crashing or freezing right after it starts with Vitro on, it turns Vitro off by
-  itself, and Labs and the Manage page say why.
-- **Vitro plays cameras over WebRTC, as Home Assistant does.** With Vitro on, a camera that Home Assistant streams
-  over WebRTC (through go2rtc, Nest and other integrations) plays that way, with low delay and hardware decoding.
-  Cameras without WebRTC, or where it doesn't connect, play HLS or MJPEG as before, and a camera goes back to WebRTC
-  once Home Assistant is back after a restart. Nothing changes in Home Assistant.
-- **Vitro handles touches, confirmations and errors the way Home Assistant does.** With Vitro on, a tap just off a
-  toggle switch still flips it instead of opening More Info, and More Info's bottom sheet closes when you swipe it
-  down. An action that asks for confirmation shows Home Assistant's own dialog in your language, and skips it for users
-  the dashboard exempts. When Home Assistant turns an action down, or the connection is lost, a message says so for
-  10 seconds, and after a network outage the panel reconnects as soon as the network is back.
-- **Vitro dashboards with live cameras scroll more smoothly.** With Vitro on, a live camera that's scrolled out of
-  view stops drawing its video until it's back on screen, so cameras you can't see no longer slow down the rest of the
-  dashboard.
-- **Vitro scrolls long dashboards more smoothly.** With Vitro on, a dashboard with many cards now draws only the
-  cards on screen and near it as you scroll, and a card's value that updates often (a power or temperature sensor)
-  no longer makes the whole dashboard lay out again. Cards look the same as before.
-- **Live cameras on Vitro cost the panel less, and HLS cameras start sooner.** With Vitro on, each video frame
-  now redraws only the video, not the whole camera card around it, and the camera's still picture is no longer
-  drawn under the video once it plays, so a dashboard with several live cameras leaves the panel more room for
-  everything else. A camera that plays over HLS starts once it has half a second of video instead of two and a half.
-- **Cards with a double-tap action now work in Vitro.** A card, row, badge or chip with a double-tap action used to
-  fall back to Home Assistant's page. Vitro now draws it natively, and times taps and holds the way Home Assistant
-  does: with a double-tap action set, a single tap waits a quarter of a second for a second one, and a hold runs when
-  you let go after half a second.
-
-### Changed
 - **Aqara settings moved to the S1 Plus page.** The shortcut to Aqara's own settings app now lives under **S1 Plus** instead of **Screen**.
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
   β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
@@ -170,6 +191,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
+  at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
+  they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
 - **Vitro's modern-circular-gauge no longer stays half drawn after its sensor comes back.** With Vitro on, a gauge
   whose sensor went unavailable partway through its ring's sweep, then came back at the same value, kept the ring where
   the sweep stopped. Now the ring shows the value at once when the warning clears, as Home Assistant's card does.

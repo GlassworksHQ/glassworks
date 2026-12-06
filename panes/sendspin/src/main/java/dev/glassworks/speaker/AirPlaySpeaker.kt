@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Process
 import android.util.Log
+import dev.glassworks.raop.DacpRemote
 import dev.glassworks.raop.RaopReceiver
 import dev.glassworks.syncedaudio.AudioSink
 import dev.glassworks.syncedaudio.AudioTrackSink
@@ -30,13 +31,30 @@ class AirPlaySpeaker(
     /** [playing] may have changed: the pane works out again which source has the speaker. */
     private val onPlaying: () -> Unit,
     private val onChanged: () -> Unit,
+    /** The cover or the position changed ([Status.cover], [Status.progress]): only the Now playing card shows them. */
+    private val onNowPlaying: () -> Unit = {},
     private val newSink: () -> AudioSink = { AudioTrackSink() },
     private val announce: Boolean = true,
     private val clock: () -> Long = System::nanoTime,
+    /** Finds the sender's remote control: over mDNS in the app ([AirPlayRemote.mdns]). */
+    findRemote: (DacpRemote) -> AirPlayRemote.Found? = AirPlayRemote.mdns(context),
 ) {
+    /** The sender's remote control, once found: the halo's Play/Pause and skip buttons go through it. */
+    private val remote = AirPlayRemote(findRemote, onChanged = { onNowPlaying() })
+
+    /** The sender's remote control is found and answers: it can be paused and skipped from the panel ([send]). */
+    val controllable: Boolean get() = remote.ready
+
     /**
-     * What the settings page and Home Assistant show. [paused]: a sender is connected but sends no audio. [announced]:
-     * false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it stopped by itself.
+     * Asks the sender to carry out [command] (DACP), on the remote's own queue: returns at once, false when it can't be
+     * controlled now. A sender that doesn't take it turns [controllable] false until the next sender.
+     */
+    fun send(command: DacpRemote.Command): Boolean = remote.send(command)
+
+    /**
+     * What the settings page, Home Assistant and the Now playing card show. [paused]: a sender is connected but sends no
+     * audio. [announced]: false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it
+     * stopped by itself. [cover] and [progress]: the track's image and position, as the sender last sent them.
      */
     data class Status(
         val running: Boolean,
@@ -45,7 +63,24 @@ class AirPlaySpeaker(
         val paused: Boolean = false,
         val announced: Boolean = true,
         val problem: String? = null,
+        val cover: Cover.Image? = null,
+        val progress: Progress? = null,
     )
+
+    /** Where the track was ([positionMs]) at [atNanos] (the speaker's clock), and how long it is. */
+    data class Progress(val positionMs: Long, val durationMs: Long, val atNanos: Long, val paused: Boolean = false) {
+        /** The position at [nanos]: it moves only while not [paused]. */
+        fun positionAt(nanos: Long): Long {
+            val p = if (paused) positionMs else positionMs + (nanos - atNanos) / 1_000_000
+            return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+        }
+
+        /** The sender paused at [nanos]: the position stands there. */
+        fun pausedAt(nanos: Long) = if (paused) this else Progress(positionAt(nanos), durationMs, nanos, paused = true)
+
+        /** The audio came back at [nanos]: the position moves on from where it stood, not counting the pause. */
+        fun resumedAt(nanos: Long) = if (paused) Progress(positionMs, durationMs, nanos) else this
+    }
 
     @Volatile var status = Status(false); private set
 
@@ -54,6 +89,8 @@ class AirPlaySpeaker(
 
     private val lock = Any()
     private var run: Run? = null
+    /** Counts the covers senders sent, so the card tells each image from the last, across sessions too. */
+    private val covers = java.util.concurrent.atomic.AtomicInteger()
     // Guarded by lock: the gain's parts, applied to the current run's sink.
     private var senderGain = 1f
     private var outputGain = 1f
@@ -78,6 +115,7 @@ class AirPlaySpeaker(
             senderGain = 1f
             Run().also { run = it; applyGain(it) }
         }
+        remote.open(r) // before anything of the run can name a remote or fail
         r.audioThread.start()
         val receiver = RaopReceiver(name(), hardwareId(), output(r), listener(r))
         val port = try {
@@ -112,6 +150,7 @@ class AirPlaySpeaker(
 
     fun stop() {
         val r = synchronized(lock) { run?.also { run = null; status = Status(false) } } ?: return
+        remote.close(r)
         release(r)
         onPlaying()
         onChanged()
@@ -135,6 +174,7 @@ class AirPlaySpeaker(
     /** [r] stopped by itself: it goes, and the status says why until the switch or the pane starts it again. */
     private fun fail(r: Run, problem: String) {
         if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = problem); true } }) {
+            remote.close(r)
             release(r)
             onPlaying()
             onChanged()
@@ -158,7 +198,7 @@ class AirPlaySpeaker(
         }
         override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) {
             r.lastWrite = clock()
-            if (status.paused && update(r) { it.copy(paused = false) }) changed(playing = true)
+            if (status.paused && update(r) { it.copy(paused = false, progress = it.progress?.resumedAt(r.lastWrite)) }) changed(playing = true)
             r.scheduler.push(PcmChunk(presentAtNanos / 1000, pcm, frames, r.rate, pcm.size / frames))
         }
         override fun flush() = r.scheduler.clear()
@@ -185,8 +225,12 @@ class AirPlaySpeaker(
                 applyGain(r)
                 status = Status(true, announced = status.announced)
             }
+            remote.use(r, null)
             changed(playing = false)
         }
+
+        // Only while r runs: stop() closes it in the remote, so a late callback can't bring a stopped sender's back.
+        override fun onRemote(remote: DacpRemote) = this@AirPlaySpeaker.remote.use(r, remote)
 
         override fun onVolume(db: Float) = synchronized(lock) {
             if (run !== r) return@synchronized
@@ -195,7 +239,16 @@ class AirPlaySpeaker(
         }
 
         override fun onMetadata(metadata: RaopReceiver.Metadata) {
-            if (update(r) { it.copy(track = metadata) }) onChanged()
+            if (update(r) { it.copy(track = metadata) }) { onChanged(); onNowPlaying() }
+        }
+
+        override fun onArtwork(image: ByteArray?, mimeType: String?) {
+            val cover = image?.let { Cover.Image(covers.incrementAndGet(), it) }
+            if (update(r) { it.copy(cover = cover) }) onNowPlaying()
+        }
+
+        override fun onProgress(positionMs: Long, durationMs: Long) {
+            if (update(r) { it.copy(progress = Progress(positionMs, durationMs, clock(), paused = it.paused)) }) onNowPlaying()
         }
     }
 
@@ -211,7 +264,8 @@ class AirPlaySpeaker(
                 if (!r.scheduler.step(owns)) r.scheduler.awaitWork(200)
                 val s = status
                 if (s.sender != null && !s.paused && clock() - r.lastWrite > PAUSED_AFTER_NANOS &&
-                    update(r) { if (it.sender != null) it.copy(paused = true) else it }
+                    // The position stands where the last audio arrived, not where the pause was noticed.
+                    update(r) { if (it.sender != null) it.copy(paused = true, progress = it.progress?.pausedAt(r.lastWrite)) else it }
                 ) changed(playing = false)
             }
         } catch (_: InterruptedException) {

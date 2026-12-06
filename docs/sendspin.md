@@ -22,6 +22,30 @@ You can control Sendspin from the panel's settings menu (**Settings → Panes �
 
 *(Advanced overrides—such as setting a custom server address, disabling FLAC, or enabling guest mode—are also available via `adb` extras in the [Technical reference](#protocol-what-is-implemented-with-sources) below.)*
 
+### Show what's playing
+
+The Music pane can show what's playing as the audio halo, the same one the [Video](video.md#audio-with-no-picture) pane uses for audio: the bottom edge of the screen glows softly in your theme's colors while music plays, and a small tab in the middle of the glow pulls up a sheet with the track. It's off by default, so music playing through the whole house doesn't change a panel's dashboard unless you ask for it. Turn on **Show what's playing** in either place:
+
+- **On the panel or the Manage page:** **Settings → Panes → Music**, under **On the screen**.
+- **In Home Assistant:** `switch.<device>_show_what_s_playing`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.
+
+While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
+
+| | Music Assistant | AirPlay |
+|---|---|---|
+| Title, artist and album | Yes | Yes, when the sender sends them |
+| Cover | Yes, from Music Assistant | Yes, when the sender sends one |
+| How far along the track is | Yes, except for streams with no set length | Yes |
+| Play, Pause, Previous and Next | Yes, for the panel's whole group | Yes, when the sender's remote control answers |
+
+When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the volume; the sheet goes back down by itself after 8 seconds (20 while paused), when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with the music's loudness.
+
+The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses (while the sheet is open, it waits for the sheet to close). While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
+
+For Music Assistant, the sheet's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. For AirPlay, they pause and skip the device that's playing, once the panel finds its remote control on your network, which takes a moment after a track starts. A sender that doesn't offer one gets no buttons, and the sheet says to pause and skip on the device that's playing instead. A panel with no touchscreen has no buttons.
+
+The sheet's volume slider follows the source. While Music Assistant plays, it's Music Assistant's volume for the panel, the same one Music Assistant's app shows, and it sets only the music. With AirPlay, it's the panel's own volume, the one on the **Sound** page.
+
 ### If pairing needs you
 
 Automatic pairing requires an encrypted ESPHome connection in Home Assistant and Music Assistant's Home Assistant provider running (the default when Music Assistant runs as a Home Assistant app/add-on). If the status sensor stays on `waiting for pairing or approval by …` and Music Assistant lists the panel as unpaired, you have two options:
@@ -45,6 +69,7 @@ Advanced `adb` extras (pass to `adb shell am start -n sh.edm.s1kiosk/.MainActivi
 | `--ez sendspin_enabled <true\|false>` | Turn the whole Music pane on or off, AirPlay included | `true` |
 | `--ez music_sendspin <true\|false>` | Turn the Sendspin player on or off while the pane runs | `true` |
 | `--ez music_airplay <true\|false>` | Turn the AirPlay receiver on or off while the pane runs | `false` |
+| `--ez music_card <true\|false>` | Show what's playing (the audio halo) while music plays | `false` |
 | `--es sendspin_server <host[:port][/path] or ws://…>` | Override server address (`auto` uses discovery) | `auto` |
 | `--ez sendspin_unpaired_access true` | Allow playback without pairing (guest mode) | `false` |
 | `--ez sendspin_flac false` | Offer PCM only instead of FLAC (re-enabling retries FLAC after a fallback) | `true` (FLAC preferred, PCM fallback) |
@@ -66,7 +91,7 @@ Glassworks implements the [Sendspin wire protocol](https://github.com/Sendspin/s
 
 ### Hello, activation, pairing
 
-- `client/hello` advertises the panel's friendly name, manufacturer/model/version/MAC, `supported_roles: ["player@v1", "metadata@v1"]`, `supported_pair_methods: {"pairing_psk": {}}`, `unpaired_access`, and `player@v1_support` (`buffer_capacity: 1500000`, preferring 48 kHz 16-bit stereo FLAC with PCM fallback).
+- `client/hello` advertises the panel's friendly name, manufacturer/model/version/MAC, `supported_roles: ["player@v1", "metadata@v1", "controller@v1"]`, `supported_pair_methods: {"pairing_psk": {}}`, `unpaired_access`, and `player@v1_support` (`buffer_capacity: 1500000`, preferring 48 kHz 16-bit stereo FLAC with PCM fallback).
 - `server/activate` enforces spec admission rules per PSK category, rejecting unauthorized roles with `client/goodbye`.
 - **Pairing PSK flow:** Sends `client/pair-init` followed by `client/pair-finalize` with a fresh 32-byte random `long_term_psk`, persisting the record only after `server/pair-finalize` arrives (up to 8 LRU pairing records). `server/unpair` removes the record and disconnects cleanly.
 - **Pairing token (v0):** Encoded as `"SP:0" + base32(client_key || pairing_psk)` without `=` padding (`2` mapped to `9`).
@@ -137,7 +162,7 @@ The test suite covers Noise cryptography (`SsCryptoTest`), message framing (`SsM
 
 - Supports 48 kHz 16-bit stereo FLAC and PCM only (no Opus or 24-bit output). Devices whose `audio/flac` MediaCodec does not preserve per-frame timestamps fall back cleanly to PCM after 3 errors.
 - Pairing uses tokens (automatic via Home Assistant or manual copy-paste)—dynamic and static PIN pairing codes are not implemented.
-- `metadata@v1` feeds the status sensor and logs; on-screen album artwork and `controller@v1` transport controls are handled by your Home Assistant dashboard instead.
+- `metadata@v1` feeds the status sensor and the Now playing halo (with **Show what's playing** on), and `controller@v1` gives the halo's sheet Play, Pause, Previous and Next for the panel's group. There's no repeat, shuffle or seek on the panel; your Home Assistant dashboard handles those.
 - `available` always reports `true` so voice prompts mute locally without kicking the panel out of active speaker groups.
 
 ## After a factory reset or reinstall: a new Music Assistant player

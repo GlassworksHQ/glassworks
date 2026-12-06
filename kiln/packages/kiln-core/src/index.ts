@@ -22,8 +22,8 @@ export {
   type BundleCache, type BundleChannel, type BundleChannelKind, type ParsedGwsbBundle, type VerifyGwsbOptions,
 } from './bundle';
 export {
-  frameWayBack, frameWords,
-  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type SilentWords, type UndoDepth, type UndoWayBack,
+  frameApk, frameFromInstaller, frameWayBack, frameWords,
+  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type SilentWords, type UndoDepth, type UndoWayBack,
 } from './frame';
 export type { Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {

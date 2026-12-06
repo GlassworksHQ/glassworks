@@ -8,6 +8,7 @@ import dev.glassworks.bluetoothproxy.ProxyRadio
 import dev.glassworks.camera.CameraPrefs
 import dev.glassworks.diagnostics.DiagnosticsPrefs
 import dev.glassworks.notifications.NotificationsPrefs
+import dev.glassworks.video.VideoPrefs
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -67,7 +68,7 @@ class PanePrefsTest {
     private val owners: Map<String, (SharedPreferences) -> Any> = mapOf(
         "sendspin" to ::SendspinPrefs, "assist" to ::VoicePrefs, "wall-base" to ::WallBasePrefs, "radio" to ::RadioPrefs,
         "time-zone" to ::TimeZonePrefs, "diagnostics" to ::DiagnosticsPrefs, "bluetooth-proxy" to ::BluetoothProxyPrefs,
-        "notifications" to ::NotificationsPrefs, "camera" to { sp -> CameraPrefs(sp) },
+        "notifications" to ::NotificationsPrefs, "camera" to { sp -> CameraPrefs(sp) }, "video" to ::VideoPrefs,
     )
 
     @After fun tearDown() {

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { demoFrame, frame } from './s1-frame';
-import { frameWords } from '@glassworks/kiln-core';
+import { frameApk, frameFromInstaller, frameWords } from '@glassworks/kiln-core';
+import { KILN } from '@glassworks/frames/kiln';
 import { REPO } from './contract/harness';
 
 /** The frames on the shared wizard, with the Silent updates states their code gives. */
@@ -50,5 +51,19 @@ describe('installer.json words', () => {
     expect(frame).not.toHaveProperty('sim');
     expect(demoFrame.frame).toBe(frame);
     expect(demoFrame.sim.recipe).not.toBe(frame.recipe);
+  });
+
+  it('frameFromInstaller forwards words, wayBack, and apk together for every wizard frame', async () => {
+    for (const [id, load] of Object.entries(KILN)) {
+      const entry = await load();
+      if (entry.kind !== 'wizard') continue;
+      const json = JSON.parse(readFileSync(join(REPO, 'frames', id, 'design', 'installer.json'), 'utf8'));
+      const parsed = frameFromInstaller(json, entry.frame.updateStates);
+      expect(parsed.apk, id).toEqual(json.apk ? { line: json.apk.line, asset: json.apk.asset } : undefined);
+      expect(entry.frame.apk, id).toEqual(parsed.apk);
+      expect(entry.frame.wayBack, id).toEqual(parsed.wayBack);
+    }
+    expect(() => frameApk({ line: '', asset: 'x' })).toThrow('apk.line: missing');
+    expect(() => frameApk({ line: 'x', asset: '' })).toThrow('apk.asset: missing');
   });
 });

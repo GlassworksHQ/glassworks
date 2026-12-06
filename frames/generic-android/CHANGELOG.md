@@ -12,6 +12,23 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
+  (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
+  Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
+  title, the artist and the cover; drag the tab in the middle of the glow up to see the track, its progress and the
+  panel's volume, with Play, Pause, Previous and Next for Music Assistant (and for AirPlay when the device playing
+  offers its remote control). The dashboard stays usable everywhere else,
+  Close hides it until the next track, and it leaves a few seconds after the music stops. It's off by default, so music playing through the whole house doesn't change your
+  dashboard unless you ask.
+- **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
+  **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays
+  full screen with touch controls in the colors of your theme, and a link with no picture plays as a soft glow
+  along the bottom edge that you can pull up for its controls. Close stops it, and a **Video** sensor tells Home Assistant whether it's playing, paused or idle. It's off by
+  default and in alpha; see the [Video guide](../../docs/video.md).
+- **Phones can cast videos and music to the panel.** Turn on **FCast** under **Settings → Panes → Video**, or with the
+  new **FCast** switch in Home Assistant (enable the entity first), and Grayjay and FCast's sender apps list the panel.
+  What you cast plays in the Video player, and your phone keeps control of pause, seeking, speed and its own volume.
+  It's off by default, and while it's on anyone on your network can cast; see [Cast from a phone](../../docs/video.md#cast-from-a-phone-fcast).
 - **Vitro draws mini-graph-card itself.** With Vitro on, a mini-graph-card no longer opens in its own small web
   page: Vitro draws its smoothed, filled line, its name, icon and state, the legend, the bound labels, the extremes and
   color thresholds the way the card does, for one entity or several. A card that uses an option Vitro doesn't draw yet,
@@ -73,6 +90,14 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Timers follow your Assist look and theme surfaces.** With **Edge glow** picked on the **Appearance** page (the
+  default), running timers now show a single-edge countdown beam alongside compact theme-tinted glass pills, break out
+  around all four edges in amber for the last 10 seconds, and finish with a full-perimeter theme glow and floating
+  caption that keeps your dashboard in view. Switching **Assist** to **Orb** keeps the circular rings and full-screen
+  orb completion stage, now with glass tinted to each theme's background.
+- **Timers start at the top center by default.** New panels dock running timers at the top center so the top edge
+  belongs to timers and the bottom edge stays clear. If you already dragged your timers somewhere else, they stay
+  where you put them.
 - **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
   natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows
   Mushroom's home, away and zone badge in its colors, the lock card shows the same buttons as Mushroom for each state

@@ -7,7 +7,7 @@
 // of the Loader) when Connect asks.
 import { vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { Assets, RockUsbInstaller, RockUsbLoader, toHex, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { Assets, REFRACT, RockUsbInstaller, RockUsbLoader, releaseFileUrl, toHex, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { Opcode, RockUsbDevice, type RockUsbTransport } from '@glassworks/rockusb';
 import { HOME, SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
 import { FakeXlAndroid, fakeXl, type FakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
@@ -18,7 +18,7 @@ import { simulatedPanel } from '../../src/wizard/demo';
 import { Session } from '../../src/wizard/session';
 import type { Step } from '../../src/wizard/routes';
 import {
-  Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
+  Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, stagedManifest, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
 
 const BASE = '/shelly-wall-display-xl';
@@ -34,14 +34,16 @@ const BLOBS: Record<string, Uint8Array> = {
   'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
   'xl-verify': enc.encode('verify --hybrid'),
   'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
-  'xl-apk': enc.encode('glassworks'),
 };
+/** The app is not staged: it comes from the line's newest release, through Refract, as on kiln.glassworks.dev. */
+const RELEASE = { tag: 'shelly-wall-display-xl-v0.2.0', version: '0.2.0', assets: ['glassworks-shelly-wall-display-xl-arm64-v8a-0.2.0.apk'] };
+const APK = enc.encode('glassworks');
 const COPY_SECTORS = SIM_LAYOUT.loader.copyBytes / 512;
 const LOADER_LBA = SIM_LAYOUT.parts.uboot!.startLba;
 
 function world(k: Knobs): World {
   const writes: Write[] = [];
-  const fired = { refused: 0, dropped: false, stalled: false, reloaded: false };
+  const fired = { refused: 0, dropped: false, stalled: false, reloaded: false, releaseApk: false };
   const partial = new Set<string>();
   const w: World = { writes, partial, fired, reloadNow: false, load: () => load() };
   const reloadAt = <T>(step: string): Promise<T> | undefined => {
@@ -152,13 +154,15 @@ function world(k: Knobs): World {
 
   // ---- this browser: its backups (IndexedDB) and the staged files ----------------------------------
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
-  const manifest = Promise.all(Object.entries(BLOBS).map(async ([name, b]) => ({
-    name, path: `${name}.bin`, size: b.length, license: 'MIT', source: 'contract',
-    sha256: toHex(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>)),
-  })));
+  const manifest = stagedManifest('shelly-wall-display-xl', BLOBS);
+  const apkSum = crypto.subtle.digest('SHA-256', APK as Uint8Array<ArrayBuffer>).then(toHex);
   const fetch = (async (url: string) => {
     if (url.endsWith('manifest.json')) return new Response(JSON.stringify({ generated: '', assets: await manifest }));
-    const bytes = BLOBS[url.replace(/^.*\/(.*)\.bin$/, '$1')];
+    if (url === `/api/release/${kilnFrame.apk!.line}/latest`) return Response.json({ release: { ...RELEASE, digests: { [RELEASE.assets[0]!]: await apkSum } } });
+    if (url === releaseFileUrl(REFRACT, RELEASE.tag, `${RELEASE.assets[0]}.sha256`)) return new Response(`${await apkSum}  ${RELEASE.assets[0]}\n`);
+    const isApk = url === releaseFileUrl(REFRACT, RELEASE.tag, RELEASE.assets[0]!);
+    if (isApk) fired.releaseApk = true;
+    const bytes = isApk ? APK : BLOBS[url.replace(/^.*\/(.*)\.bin$/, '$1')];
     if (!bytes) return new Response('not found', { status: 404 });
     if (k.stall && !fired.stalled) { fired.stalled = true; return body(bytes, true); }
     return body(bytes);

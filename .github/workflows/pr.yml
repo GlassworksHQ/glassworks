@@ -418,7 +418,8 @@ jobs:
           done
 
       # The AirPlay receiver (libs/raop) against pyatv, a sender we didn't write: it streams a WAV and every sample
-      # must come out as sent. Same rule and Python as the step above. PyatvInteropTest skips without
+      # must come out as sent, then pairs with the AirPlay 2 groundwork (transient pair-setup, pyatv's own client) and
+      # reads /info encrypted. Same rule and Python as the step above. PyatvInteropTest skips without
       # RAOP_ATVREMOTE, so this step fails if it skipped.
       - name: AirPlay receiver against a real sender (pyatv)
         if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
@@ -441,6 +442,20 @@ jobs:
           report=libs/urlcast/build/test-results/testDebugUnitTest/TEST-dev.glassworks.urlcast.FcastSenderInteropTest.xml
           URLCAST_SENDER="$PWD/libs/urlcast/interop/target/release/urlcast-interop-sender" ./gradlew --no-daemon \
             :urlcast:testDebugUnitTest --tests dev.glassworks.urlcast.FcastSenderInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      # The DLNA-compatible renderer (libs/avtransport) against async_upnp_client, the control point library Home
+      # Assistant's DLNA integration uses: discovery, the descriptions in strict mode, subscriptions, and play, seek,
+      # volume, mute, pause and stop checked through its events. Same rule and Python as the steps above.
+      # ControlPointInteropTest skips without AVTRANSPORT_PYTHON, so this step fails if it skipped.
+      - name: DLNA-compatible renderer against a real control point (async_upnp_client)
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        run: |
+          python -m venv "$RUNNER_TEMP/upnp-venv"
+          "$RUNNER_TEMP/upnp-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r libs/avtransport/test-requirements.txt
+          report=libs/avtransport/build/test-results/testDebugUnitTest/TEST-dev.glassworks.avtransport.ControlPointInteropTest.xml
+          AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew --no-daemon \
+            :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
           grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
@@ -645,7 +660,7 @@ jobs:
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :ha-webrtc:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :ha-webrtc:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug :avtransport:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure

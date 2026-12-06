@@ -25,7 +25,7 @@ class TestBuildLabelTest {
      */
     @Test fun pagesShowTheLabelNotTheRawVersion() {
         // The S1 app and the Glassworks core both, in every module: a core page must not read the raw version either.
-        val raw = setOf("dev/glassworks/s1/KioskApp.kt", "dev/glassworks/update/UpdateManager.kt", "dev/glassworks/device/PanelDevice.kt", "dev/glassworks/camera/CameraWiring.kt", "dev/glassworks/speaker/SendspinPane.kt", "dev/glassworks/provisioning/ImprovController.kt", "dev/glassworks/provisioning/ImprovSerialServer.kt", "dev/glassworks/provisioning/ImprovIdentity.kt", "dev/glassworks/radio/RadioPane.kt") +
+        val raw = setOf("dev/glassworks/s1/KioskApp.kt", "dev/glassworks/update/UpdateManager.kt", "dev/glassworks/device/PanelDevice.kt", "dev/glassworks/camera/CameraWiring.kt", "dev/glassworks/speaker/SendspinPane.kt", "dev/glassworks/provisioning/ImprovController.kt", "dev/glassworks/provisioning/ImprovSerialServer.kt", "dev/glassworks/provisioning/ImprovIdentity.kt", "dev/glassworks/radio/RadioPane.kt", "dev/glassworks/video/VideoWiring.kt") + // the video player's user agent
             "dev/glassworks/pane/Blueprints.kt" + // the release tag a blueprint's link points at (ReleaseLine.tag), not a label
             "dev/glassworks/generic/GenericApp.kt" + // the generic app's KioskApp (#23)
             "dev/glassworks/shellyxl/ShellyXlApp.kt" // the Shelly XL app's KioskApp

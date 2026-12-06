@@ -42,7 +42,7 @@ class RestartKeepsSettingsTest {
         KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(ctx).mapNotNull { d -> d.switch?.let { d.id to it.on } }.toMap()
 
     private val allOff = mapOf(
-        "assist" to false, "sendspin" to false, "notifications" to false, "bluetooth-proxy" to false, "wall-base" to false,
+        "assist" to false, "sendspin" to false, "notifications" to false, "video" to false, "bluetooth-proxy" to false, "wall-base" to false,
         "time-zone" to false, "diagnostics" to false,
     )
 

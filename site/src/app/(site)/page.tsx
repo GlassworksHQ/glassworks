@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MorphStory } from "@/components/home/MorphStory";
-import { ListCard, manage as m } from "@/components/Manage";
+import { ListCard, Tile, Tiles, manage as m } from "@/components/Manage";
 import { FrameGrid } from "@/components/FrameGrid";
 import { PaneRows } from "@/components/PaneRows";
 import { KilnGlyph } from "@/components/Glyphs";
@@ -18,7 +18,7 @@ import b from "@/components/blog/Blog.module.css";
 import s from "./page.module.css";
 
 export const metadata = pageMetadata({
-  title: "Glassworks: your home, on the wall",
+  title: "Glassworks: open-source Home Assistant wall panels",
   absoluteTitle: true,
   description: SITE_DESCRIPTION,
   path: "/",
@@ -28,22 +28,22 @@ const KILN_STAGES = [
   {
     num: "01",
     title: "Backup",
-    detail: "Saves your stock firmware to your computer before a single byte changes on panels that support it. (The Mirror's Glassworks image replaces lululemon's software with no stock backup, while its install on the stock software saves a restore point first.)",
+    detail: "Saves stock firmware to your computer before changing anything on panels that support it. On the Studio Mirror, the stock-software install saves a restore point first; the full image replaces lululemon's software with no stock backup.",
   },
   {
     num: "02",
     title: "Verify",
-    detail: "Checks every download before flashing—and on the S1, reads every written partition back to confirm it matches byte for byte.",
+    detail: "Checks every download before flashing. On supported wall panels, Kiln also reads back every written partition to confirm it matches byte for byte.",
   },
   {
     num: "03",
     title: "Flash",
-    detail: "Installs Glassworks and walks you straight into Wi-Fi and Home Assistant setup from the browser.",
+    detail: "Installs Glassworks and walks you through Wi-Fi and Home Assistant setup right in the browser.",
   },
   {
     num: "04",
     title: "Restore",
-    detail: "Return the S1 to your saved stock backup with a guided restore. Switch the Mirror back to plain Lemon Glass Panes anytime, or to lululemon's system with the restore point its stock-software install saves.",
+    detail: "Return supported wall panels to your saved stock backup with a guided restore. On the Studio Mirror, switch back to Lemon Glass Panes anytime, or use your restore point to return a stock-software install to lululemon's system.",
   },
 ] as const;
 
@@ -92,10 +92,10 @@ export default async function Home() {
           <div className={s.sectionIntro}>
             <span className={s.eyebrow}>SUPPORTED HARDWARE</span>
             <h2 id="devices-heading" className={s.sectionH2}>
-              Real wall hardware—and the tablet in your drawer
+              Unlocked wall panels, plus the tablet already in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Turn dedicated wall switches, full-length smart mirrors, and everyday Android tablets into fast, local Home Assistant panels.
+              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots as a full-screen kiosk launcher with its own bundled browser engine, even where stock WebView is years out of date.
             </p>
           </div>
           <FrameGrid
@@ -111,11 +111,11 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={`${s.eyebrow} ${s.eyebrowEmber}`}>KILN WEB INSTALLER</span>
             <h2 id="kiln-heading" className={s.sectionH2}>
-              Install from your browser, with a way back
+              Flash from Chrome, with a real way back
             </h2>
             <p className={s.sectionLede}>
-              Plug in over USB and open Kiln in Chrome or Edge—no terminal commands and no vendor cloud (just a quick{" "}
-              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> for the S1 on Windows). Supported wall switches back up their stock software first so you can return anytime, while the Studio Mirror can always go back to plain Lemon Glass Panes, or to lululemon&rsquo;s system if you installed on the stock software.
+              Plug in over USB and open Kiln in Chrome or Edge. No command-line tools and no vendor cloud (Windows just needs a{" "}
+              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> for the Aqara S1 Plus). Every supported install has a tested path back.
             </p>
             <div className={s.actions}>
               <a href={KILN} className={s.kilnBtn}>
@@ -128,7 +128,7 @@ export default async function Home() {
             </div>
           </div>
 
-          <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-stage safety pipeline">
+          <ol className={`glass ${s.pipeline}`} aria-label="Kiln four-step safety process">
             {KILN_STAGES.map((stage) => (
               <li key={stage.num} className={s.pipelineStep}>
                 <span className={s.stepNum}>{stage.num}</span>
@@ -174,7 +174,7 @@ export default async function Home() {
               <div className={s.esphomeRow}>
                 <span>Ambient light</span>
                 <b>142 lx</b>
-                <span className={s.mutedVal}>Auto-dim active</span>
+                <span className={s.mutedVal}>Auto brightness</span>
               </div>
               <div className={s.esphomeRow}>
                 <span>Assist microphone</span>
@@ -194,16 +194,16 @@ export default async function Home() {
           </div>
 
           <div className={s.splitCopy}>
-            <span className={s.eyebrow}>ESPHOME NATIVE</span>
+            <span className={s.eyebrow}>NATIVE ESPHOME</span>
             <h2 id="esphome-heading" className={s.sectionH2}>
-              Updates, sensors, and settings right where they belong
+              Home Assistant is the brain
             </h2>
             <p className={s.sectionLede}>
-              Glassworks speaks the native ESPHome API straight to Home Assistant. There is nothing to install in HACS, no custom integration to maintain, and no cloud account in the middle—even updates show up right under <em>Settings → Updates</em>.
+              Home Assistant discovers each panel automatically over the encrypted native ESPHome API, with no HACS, no custom integration, and no cloud in the middle. Automate brightness, volume, dashboards, spoken TTS announcements, video playback (alpha), and sensors like presence and battery. Even updates show up under <em>Settings → Updates</em>.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
-                Explore the ESPHome entities →
+                See the ESPHome entities →
               </Link>
               <Link href="/docs/principles" className={s.textLink}>
                 Read our principles →
@@ -217,10 +217,10 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={s.eyebrow}>CLARITY BENCHMARK</span>
             <h2 id="clarity-heading" className={s.sectionH2}>
-              We&rsquo;d rather show an honest grade than hide it
+              Real grades, even when they hurt
             </h2>
             <p className={s.sectionLede}>
-              We benchmark panels on the real Home Assistant frontend—measuring tap latency, scroll smoothness, live state updates, and camera streams on standardized dashboards so you know what to expect before you buy. Devices without a published run stay marked pending until tested.
+              We benchmark every panel against real Home Assistant dashboards, measuring tap latency, scroll fps, live state updates, and camera streams so you see how hardware actually behaves before you buy it. Untested devices stay pending until we run the numbers.
             </p>
             <div className={s.actions}>
               <Link href={clarityPost ? clarityPost.url : "/docs/clarity"} className={s.textLink}>
@@ -283,14 +283,31 @@ export default async function Home() {
         {/* 5. Everything Your Panel Can Do */}
         <section className={s.band} aria-labelledby="panes-heading">
           <div className={s.sectionIntro}>
-            <span className={s.eyebrow}>PANES &amp; BLUEPRINTS</span>
+            <span className={s.eyebrow}>CORE, PANES &amp; BLUEPRINTS</span>
             <h2 id="panes-heading" className={s.sectionH2}>
-              Everything your panel can do
+              One core, hardware features layered on top
             </h2>
             <p className={s.sectionLede}>
-              Features ship as modular panes matched to your hardware. Core capabilities work out of the box, optional ones like the Bluetooth proxy can be toggled on whenever you want them, and ready-to-import blueprints make automations effortless.
+              Every panel starts with kiosk mode, display controls, and browser-based management. Hardware and media features plug in as panes matched to what the device actually has. Optional panes like active Bluetooth proxy (for sensors, beacons, locks, and buttons), AirPlay audio, and alpha Video/FCast playback stay off until you turn them on, and blueprints cover common automations.
             </p>
           </div>
+          <Tiles className={m.trio}>
+            <Tile
+              href="/docs/getting-started"
+              value="Kiosk & home launcher"
+              sub="Boots straight into your dashboard as the Android home launcher, hides system bars (and optionally the HA header), pauses hidden dashboards, and keeps settings behind a 5-tap corner."
+            />
+            <Tile
+              href="/docs/manage"
+              value="Browser Manage & multi-panel"
+              sub="Change settings, read 7-day logs, and export redacted diagnostics from any browser via Home Assistant sign-in. View all panels in one tab and copy settings between them with no central server."
+            />
+            <Tile
+              href="/docs/esphome"
+              value="Bundled engine & display"
+              sub="Bundles its own GeckoView engine so you never fight an outdated stock WebView, with no root needed on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
+            />
+          </Tiles>
           <ListCard
             id="panes"
             title="Built-in panes"
@@ -326,10 +343,10 @@ export default async function Home() {
 
           <div className={`glass ${s.devCallout}`}>
             <div className={s.devCopy}>
-              <span className={s.eyebrow}>OPEN CORE · MPL-2.0</span>
-              <h2>Port Glassworks to new glass—or build with our MIT libraries</h2>
+              <span className={s.eyebrow}>MPL-2.0 CORE · MIT LIBRARIES</span>
+              <h2>Bring up new hardware, or reuse our MIT libraries</h2>
               <p>
-                Bringing up a new wall panel or building smart-home software of your own? Explore the 6-layer architecture, browse the Pane API, reuse our standalone MIT libraries, or ship Glassworks on your hardware under MPL-2.0.
+                The panel core is MPL-2.0, and the protocol and WebUSB pieces are standalone MIT libraries you can drop into any project: ESPHome native API, Sendspin, Improv Wi-Fi, Bluetooth proxy, Allwinner FEL, RockUSB, Fastboot, and ext4 in the browser.
               </p>
             </div>
             <div className={s.devActions}>
@@ -337,7 +354,7 @@ export default async function Home() {
                 For developers →
               </Link>
               <Link href="/docs/frames" className={s.textLink}>
-                Add a device
+                Add a device →
               </Link>
             </div>
           </div>
