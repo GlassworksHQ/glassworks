@@ -154,6 +154,9 @@ internal class HaBootstrapMetadata(
 
     private fun accessKnown(): Boolean = userKnown && panelsAnswered
 
+    /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
+    fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
+
     /**
      * Runs [block] once Home Assistant has said who the user is and which panels they have, now if it has: a dashboard
      * config isn't handed on before Vitro knows whether HA's frontend would show it to this user, and every card is
@@ -176,6 +179,7 @@ internal class HaBootstrapMetadata(
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
         ready.forEach { it() }
+        if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
 
     /**
@@ -191,6 +195,13 @@ internal class HaBootstrapMetadata(
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
         return panel in known
     }
+
+    /**
+     * Whether [urlPath]'s dashboard (`lovelace` for none) is among the panels HA listed for this user on this connection
+     * (`get_panels`; for an administrator, every dashboard that exists, so not one deleted or renamed since): false until HA
+     * answered, or when it refused. What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
+     */
+    fun isPanel(urlPath: String?): Boolean = panels?.contains(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == true
 
     /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).

@@ -510,12 +510,28 @@ class VitroView(
         backdropGeneration++
         backdrop.background = null
         setBackgroundColor(neutralBackground)
+        themeBackdropOnly = false
+    }
+
+    /** The user's theme backdrop shows while no dashboard is on screen yet ([showThemeBackdrop]). */
+    private var themeBackdropOnly = false
+
+    /**
+     * Paints the user's theme's backdrop while no dashboard is on screen yet, as a warm start's early frames do from
+     * the themes it kept: a theme or a choice that arrives before the dashboard paints it again. The dashboard's views
+     * paint their own once one is set. Main thread.
+     */
+    fun showThemeBackdrop() {
+        if (dashboard != null) return
+        themeBackdropOnly = true
+        applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
     fun setThemes(catalog: ThemeCatalog) {
         if (catalog == themeCatalog) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A theme the dashboard doesn't use changed (or was added): nothing on it looks different.
         if (before != null && before == themeInputs(catalog, darkMode, userThemeName)) return
         rebuildForTheme()
@@ -529,6 +545,7 @@ class VitroView(
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         userThemeName = nextTheme
         darkMode = nextDark
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // Another name for the theme already in force (a theme Home Assistant doesn't have, and the default): no change.
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
@@ -571,6 +588,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
         dropBuiltViews(keepIslands = true)

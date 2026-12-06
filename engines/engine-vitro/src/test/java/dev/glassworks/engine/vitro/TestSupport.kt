@@ -334,6 +334,31 @@ class FakeHaServer {
     /** `config/floor_registry/list`'s answer; null refuses it, as a Home Assistant without floors does. */
     @Volatile var floorRegistry: org.json.JSONArray? = null
 
+    /**
+     * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
+     * then, on the connection that sent them, as a Home Assistant slow to work them out would.
+     */
+    val holdTypes: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private val heldCommands = CopyOnWriteArrayList<Pair<Socket, JSONObject>>()
+
+    /** Answers the commands of [type] held so far ([holdTypes]), and the ones after them at once. */
+    fun release(type: String) {
+        holdTypes -= type
+        heldCommands.filter { it.second.optString("type") == type }.forEach { held ->
+            heldCommands.remove(held)
+            if (!held.first.closed) answer(held.first, held.second)
+        }
+    }
+
+    /**
+     * How long each answer to a command of a type takes, as a real Home Assistant's round trip and work do: 0 answers
+     * at once. The measurement's network ([WarmStartMeasureTest]); `auth` waits too.
+     */
+    @Volatile var answerDelayMs: (type: String) -> Long = { 0L }
+    private val delayer by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "fake-ha-delay").apply { isDaemon = true } }
+    }
+
     /** Everything the client sent, across every connection, in order. `auth` messages included. */
     val received = CopyOnWriteArrayList<JSONObject>()
     val sockets = CopyOnWriteArrayList<Socket>()
@@ -457,6 +482,24 @@ class FakeHaServer {
     private fun handle(sock: Socket, m: JSONObject) {
         received += m
         sock.received += m
+        val type = m.optString("type")
+        if (type in holdTypes) {
+            heldCommands += sock to m
+            return
+        }
+        val delay = answerDelayMs(type)
+        if (delay > 0) {
+            delayer.schedule({ if (!sock.closed) answer(sock, m) }, delay, java.util.concurrent.TimeUnit.MILLISECONDS)
+            return
+        }
+        answer(sock, m)
+    }
+
+    /** The types of the commands answered so far, in order (a held or delayed one once it is). */
+    val answered = CopyOnWriteArrayList<String>()
+
+    private fun answer(sock: Socket, m: JSONObject) {
+        answered += m.optString("type")
         val id = m.optInt("id", -1)
         when (m.optString("type")) {
             "auth" ->
