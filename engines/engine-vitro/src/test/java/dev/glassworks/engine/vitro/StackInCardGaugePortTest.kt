@@ -342,6 +342,53 @@ class StackInCardGaugePortTest {
         assertEquals("NaN", gauge.dial.contentDescription.toString())
     }
 
+    @Test
+    fun verticalStackInCardKeepsOnlyTheSideCardModSetsImportant() {
+        val st = EntityStore()
+        // `border-left: … !important` beats the inline `border: none` on the left alone; the other sides lose theirs.
+        val stack = VerticalStackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:vertical-stack-in-card", "cards": [
+                   {"type": "tile", "card_mod": {"style": "ha-card { border: 3px solid red; border-left: 4px solid blue !important; }"}}]}""",
+            ),
+            builder(st),
+        )
+        assertEquals(listOf(4, 0, 0, 0), (stack.children[0] as CardSurface).drawnBorderSides.toList())
+    }
+
+    @Test
+    fun theGaugeKeepsWhatItsFirstStateSetUp() {
+        // observe() binds the first state inside the constructor: what it sets (the countdown, the actions) must survive
+        // the fields' own initializers, before the card is ever attached (and re-binds) or updated.
+        var now = 1_794_499_680_000L
+        val at = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'+00:00'", java.util.Locale.ROOT)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(now + 90_000L))
+        val st = EntityStore().apply {
+            putLocal(EntityState("sensor.next_alarm", at, mapOf("device_class" to "timestamp", "friendly_name" to "Next alarm")))
+        }
+        val navigated = ArrayList<String>()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = st,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { navigated += it }, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { now },
+        )
+        val gauge = ModernCircularGaugeCardView(
+            ctx,
+            card("""{"type": "custom:modern-circular-gauge", "entity": "sensor.next_alarm", "max": 300,
+                   "tap_action": {"action": "navigate", "navigation_path": "/alarm"}}"""),
+        )
+        assertTrue("the countdown runs from the first state", gauge.countingDown)
+        assertTrue(gauge.performClick())
+        assertEquals(1, navigated.size)
+        // Its entity goes before the card is attached: the warning takes no tap.
+        st.applyCompressedEvent(JSONObject("""{"r": ["sensor.next_alarm"]}"""))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        gauge.performClick()
+        assertEquals("no tap while it's gone", 1, navigated.size)
+    }
+
     private fun View.all(): List<View> {
         val out = ArrayList<View>()
         out += this

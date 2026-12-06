@@ -63,6 +63,26 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     internal val maxVal: Double = configNumber(config.raw, "max", 100.0)
     internal val segments: List<Pair<Double, Int>> = parseSegments(config.raw.optJSONArray("segments"))
 
+    // Declared before the init block: its observe() binds the first state at once (CardSurface.observe), and a field
+    // declared after it would be initialized later, wiping what that bind set.
+    private var actionsOn = false
+    private var pressFeedback = false
+
+    /** The state a timestamp sensor's countdown redraws from every second ([McgCountdown]); null otherwise. */
+    private var countdown: EntityState? = null
+
+    /** True while a timestamp sensor's countdown runs (for tests). */
+    internal val countingDown: Boolean get() = countdown != null
+    private val tick = object : Runnable {
+        override fun run() {
+            val s = countdown ?: return
+            val eid = config.entity ?: return
+            if (!isAttachedToWindow || paused) return
+            bind(eid, s)
+            ctx.main.postDelayed(this, 1_000L)
+        }
+    }
+
     init {
         val body = FrameLayout(ctx.context).apply {
             val pad = Math.round(PADDING * ctx.dp)
@@ -78,8 +98,6 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         }
     }
 
-    private var actionsOn = false
-    private var pressFeedback = false
 
     /**
      * The card's tap, hold and double tap while the entity exists, and none while it doesn't: `_renderWarning` binds
@@ -103,18 +121,6 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
         bindHoldAction(holdFor(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
-    }
-
-    /** The state a timestamp sensor's countdown redraws from every second ([McgCountdown]); null otherwise. */
-    private var countdown: EntityState? = null
-    private val tick = object : Runnable {
-        override fun run() {
-            val s = countdown ?: return
-            val eid = config.entity ?: return
-            if (!isAttachedToWindow || paused) return
-            bind(eid, s)
-            ctx.main.postDelayed(this, 1_000L)
-        }
     }
 
     private fun syncTick() {
