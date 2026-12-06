@@ -126,6 +126,24 @@ class MiniGraphCardNarrowTest {
     }
 
     @Test
+    fun boxesThatTouchInCssShareAnEdgeInDevicePx() {
+        // The browser snaps each box's edges to the px grid, so two flex items that touch in CSS touch on screen. A box
+        // laid out at round(x) and sized round(w) instead ran a px into the next one when x and w had fractions that
+        // rounded the same way (CI's fonts at 150 px: Avg's views 56..94 and Max's 94..132, #1580 at be0eaafc1). No
+        // font is involved: this is the snapping rule itself, over fractional positions, widths and densities.
+        assertEquals("x 54.6 + 38.6 ends at 93.2: the box is 38 px, not round(38.6) = 39", 38, MiniGraphLayout.snappedPx(54.6f, 38.6f, 1f))
+        for (dp in floatArrayOf(1f, 1.5f, 2f, 2.625f)) {
+            for (i in 0 until 40) {
+                val x = 16f + i * 0.37f
+                val w = 30f + i * 0.29f
+                val left = Math.round(x * dp)
+                val right = left + MiniGraphLayout.snappedPx(x, w, dp)
+                assertEquals("at ${dp}x, a box from $x, $w wide, ends where the next one starts", Math.round((x + w) * dp), right)
+            }
+        }
+    }
+
+    @Test
     fun theExtremaRowsStandOneLineHeightApart() {
         // At 324 px nothing wraps, and the rows stand 1.6em (22.4 px) apart as HA's line boxes do: stacking each
         // view's rounded height drifted the third row ~1 device px down (CI on #1580 at 312aff481, w324).

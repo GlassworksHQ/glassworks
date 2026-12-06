@@ -174,8 +174,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         return widthCss(tv)
     }
 
-    private fun measureExactly(tv: TextView, widthCss: Float) {
-        tv.measure(MeasureSpec.makeMeasureSpec(px(widthCss).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    /**
+     * Measures [tv] for a box from [xCss] [widthCss] wide, its width taken between its two edges snapped to device px
+     * ([snappedPx]), as a browser snaps a box's edges: rounding the width alone puts two boxes that touch in CSS a px
+     * into each other (the extrema at 150 px on CI's fonts, #1580).
+     */
+    private fun measureExactly(tv: TextView, xCss: Float, widthCss: Float) {
+        tv.measure(MeasureSpec.makeMeasureSpec(snappedPx(xCss, widthCss, dp).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
     }
 
     /**
@@ -218,8 +223,8 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         val inner = (width - indicator).coerceAtLeast(0f)
         val vw = minOf(valueNatural, (inner - 3.5f).coerceAtLeast(0f))
         val uw = (inner - vw - 3.5f).coerceAtLeast(0f)
-        measureExactly(row.value, vw)
-        measureExactly(row.uom, uw)
+        measureExactly(row.value, x + indicator, vw)
+        measureExactly(row.uom, x + indicator + vw + 3.5f, uw)
         place(row.value, x + indicator, y, vw)
         place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * fs, uw)
     }
@@ -279,7 +284,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             var ty = y
             for (t in listOf(it.type, it.value, it.time)) {
                 t.gravity = align
-                measureExactly(t, width[k])
+                measureExactly(t, x, width[k])
                 // Each line is one 1.6em line box, stacked unrounded as the page stacks them (not each view's rounded
                 // height, which drifts a device px down three rows); an empty span has no line (the average's time).
                 val h = if (t.text.isEmpty()) 0f else t.lineCount.coerceAtLeast(1) * 1.6f * fs
@@ -341,6 +346,14 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             val y = px(box.top)
             v.layout(x, y, x + v.measuredWidth, y + if (v is Labels) px(box.height()) else v.measuredHeight)
         }
+    }
+
+    internal companion object {
+        /**
+         * A box's width in device px between its edges snapped to the px grid: `round((x + w) * dp) - round(x * dp)`. The
+         * box laid out at `round(x * dp)` then ends where the next box, starting at `x + w`, begins.
+         */
+        fun snappedPx(xCss: Float, widthCss: Float, dp: Float): Int = ((xCss + widthCss) * dp).roundToInt() - (xCss * dp).roundToInt()
     }
 
     /** `.graph__container`'s 10 px dot of a color: the legend's and a state's indicator (`style.js:169-172`, `360-363`). */
