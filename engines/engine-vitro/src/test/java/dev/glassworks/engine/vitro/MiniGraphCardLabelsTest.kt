@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -35,6 +36,8 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+// Real text measuring: the layout follows each text's width.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphCardLabelsTest {
     private fun card(activity: Activity): MiniGraphCardView {
         val now = 1_794_499_680_000L
@@ -90,7 +93,8 @@ class MiniGraphCardLabelsTest {
         for (l in labelsAt(498)) {
             val (max, min) = texts(l)
             assertTrue("${min.text} fits inside the graph", min.bottom < l.height)
-            assertTrue("and sits nearer its bottom than the max does", l.height - min.bottom < max.top)
+            // `space-between`: the min as far from the bottom as the max is from the top (the column's padding and the chip's).
+            assertTrue("${min.text} sits at the bottom: ${l.height - min.bottom} px under it, ${max.top} px over the max", kotlin.math.abs((l.height - min.bottom) - max.top) <= 1)
         }
     }
 }

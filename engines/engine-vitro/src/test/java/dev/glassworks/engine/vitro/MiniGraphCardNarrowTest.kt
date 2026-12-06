@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -33,6 +34,8 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+// Real text measuring: the layout follows each text's width.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphCardNarrowTest {
     private val now = 1_794_499_680_000L
 
