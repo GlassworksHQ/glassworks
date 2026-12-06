@@ -526,9 +526,7 @@ internal class HaBootstrapMetadata(
      * A burst of one registry's update events on one connection ([refetchRegistry]): [events] counts them, so only the
      * timer of the last one reads the registry. Guarded by [burstLock].
      */
-    private class RegistryBurst {
-        var events = 0
-    }
+    private class RegistryBurst { var events = 0 }
 
     /**
      * The bursts waiting to be read, by registry and the connection they're for: one still waiting for a connection that
