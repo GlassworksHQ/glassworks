@@ -14,7 +14,11 @@ of one run side by side (it searches below it for `b…/batch.json`).
 
 Touches: nothing but its inputs. Read-only, no device, no network. Needs Pillow and numpy.
 
-    python3 -I tools/vitro-parity/debug/text_colors.py <runA> <runB>
+    python3 -I tools/vitro-parity/debug/text_colors.py <runA> <runB> [--paint <text_paint.json>]
+
+With --paint (debug/text_paint.mjs's output, the probe as it stands read on the same screens in Chromium): for every
+text whose new color in run B is what B paints, the verdict the probe gives it now ("blended" and the same color, or
+another), so a change to the probe can be checked against the pixels a device run already holds.
 """
 import collections
 import glob
@@ -64,10 +68,20 @@ def painted(img, box, dpr):
     return tuple(vals[strong][np.argmax(cnt[strong])].tolist()) if dist.max() > 0 else None
 
 
+def width_key(w):
+    return w if isinstance(w, str) else f'w{w}'
+
+
 def main():
-    if len(sys.argv) != 3:
+    args = sys.argv[1:]
+    paint = None
+    if '--paint' in args:
+        i = args.index('--paint')
+        paint = json.load(open(args[i + 1]))
+        args = args[:i] + args[i + 2:]
+    if len(args) != 2:
         sys.exit(__doc__)
-    a, b = load(sys.argv[1]), load(sys.argv[2])
+    a, b = load(args[0]), load(args[1])
     images = {}
     changes = collections.defaultdict(list)
     for k in sorted(set(a) & set(b)):
@@ -80,14 +94,37 @@ def main():
     total = sum(len(v) for v in changes.values())
     print(f'{len(set(a) & set(b))} texts in both runs; {total} with another reported color in run B')
     off = []
+    matched = []
     for (old, new), lst in sorted(changes.items(), key=lambda x: -len(x[1])):
         want = [int(v) for v in re.findall(r'\d+', new or '')][:3]
-        ok = [p for _, p in lst if p and len(want) == 3 and max(abs(x - y) for x, y in zip(p, want)) <= 2]
-        print(f'  {len(lst):5d}  {old} -> {new}: {len(ok)} paint it')
-        off += [(k, old, new, p) for k, p in lst if p not in ok]
+        good = lambda p: p and len(want) == 3 and max(abs(x - y) for x, y in zip(p, want)) <= 2
+        print(f'  {len(lst):5d}  {old} -> {new}: {sum(1 for _, p in lst if good(p))} paint it')
+        off += [(k, old, new, p) for k, p in lst if not good(p)]
+        matched += [(k, new) for k, p in lst if good(p)]
     print(f'{len(off)} reported more than 2 levels off what they paint:')
     for k, old, new, p in off:
         print(f'  {k}: was {old}, now {new}, paints {p}')
+    if paint is None:
+        return
+    now = collections.defaultdict(list)
+    for t in paint['texts']:
+        now[(t['case'], width_key(t['width']), t['visible'])].append(t)
+    verdicts = collections.Counter()
+    lost = []
+    for k, new in matched:
+        hits = now.get((k[0], width_key(k[1]), k[2]), [])
+        if not hits:
+            verdicts['not drawn in the --paint run'] += 1
+        elif any(t['paint'] == 'blended' and t['color'] == new for t in hits):
+            verdicts['blended, the same color'] += 1
+        else:
+            verdicts[hits[0]['paint'] + ('' if hits[0]['paint'] != 'blended' else f' to {hits[0]["color"]}')] += 1
+            lost.append((k, new, [(t['paint'], t['color']) for t in hits]))
+    print(f'{len(matched)} whose new color B paints, as the probe reads them now (--paint):')
+    for v, n in verdicts.most_common():
+        print(f'  {n:5d}  {v}')
+    for k, new, got in lost[:40]:
+        print(f'  {k}: B paints {new}; now {got}')
 
 
 if __name__ == '__main__':

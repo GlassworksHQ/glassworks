@@ -852,3 +852,70 @@ test('text color: an overlay under a label that is its own stacking context, as 
     await browser.close();
   }
 });
+
+test('text masks: none on a line an ellipsis or a line clamp cuts, where nothing past the "…" is drawn', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A name cut by an ellipsis in a box with right padding: the characters past the content edge go for the "…", and
+    // one of them straddles the padding box's edge, the clip, with its middle past it. None of them is drawn, so no mask
+    // may cover that strip: a side that drew text there where the other cut would go unjudged. The same for a block
+    // clamped to two lines, whose third line's top peeks under its clip.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}
+      .c{width:100px;padding-right:13.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .l{width:120px;height:43px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}</style>
+      <masonry-layout><hui-card><div><div class="c">Hallway Ceiling Light Ring</div>
+      <div class="l">one two three four five six seven eight nine ten eleven twelve</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.ok(r.texts[0].ellipsized && r.texts[0].visible.endsWith('…'), r.texts[0].visible);
+    assert.ok(r.texts[1].ellipsized && r.texts[1].lines === 2, JSON.stringify(r.texts[1]));
+    assert.deepEqual(r.textMasks, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+// Overlays the probe doesn't model: each keeps its text's CSS color and says why (`paint`), and none is guessed. Each
+// page holds one 120 x 40 px box of white text on #242424 under a translucent #464646 fill of the shape the test names,
+// and a plain box with the modeled fill, which still blends.
+const unmodeled = (name, style, html, why) => test(`text color: ${name} is unknown, and keeps its CSS color`, { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif;color:rgb(225,225,225);background:#242424}
+      .b{position:relative;width:120px;height:40px;display:flex;align-items:center;justify-content:center}
+      .fill:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}
+      ${style}</style>
+      <masonry-layout><hui-card><div>${html}<div class="b fill"><span>Plain</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const t = r.texts.find((x) => x.visible === 'Test');
+    const plain = r.texts.find((x) => x.visible === 'Plain');
+    assert.equal(plain.color, 'rgb(194, 194, 194)');
+    assert.equal(plain.paint, 'blended');
+    assert.equal(t.paint, `unknown: ${why}`);
+    assert.equal(t.color, getColor(style));
+  } finally {
+    await browser.close();
+  }
+});
+// The CSS color a page's `.t` text has: white unless the style gives it one.
+const getColor = (style) => (/\.t\{[^}]*color:(rgba\([^)]*\))/.exec(style) || [null, 'rgb(225, 225, 225)'])[1].replace(/,(?=\S)/g, ', ');
+
+unmodeled('a faded text (its element at opacity .9)', '.t{opacity:.9}', '<div class="b fill"><span class="t">Test</span></div>', 'opacity');
+unmodeled('an ancestor faded', '.fade{opacity:.9}', '<div class="fade"><div class="b fill"><span>Test</span></div></div>', 'opacity');
+unmodeled('a translucent text color under a fill', '.t{color:rgba(225,225,225,0.5)}', '<div class="b fill"><span class="t">Test</span></div>', 'a translucent text color');
+unmodeled('two fills over the text (their order unclear)', '.two:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(0,0,128);opacity:.3}',
+  '<div class="b fill two"><span>Test</span></div>', 'several overlays');
+unmodeled('a fill anchored right over part of the box', '.part:before{content:"";position:absolute;top:0;right:0;width:70%;height:100%;background-color:rgb(70,70,70);opacity:.2}',
+  '<div class="b part"><span>Test</span></div>', 'a partial fill');
+unmodeled('a fill whose owner is static (its containing block is further up)', '.st{position:static}.wrap{position:relative}',
+  '<div class="wrap"><div class="b fill st"><span>Test</span></div></div>', 'a static owner');
+unmodeled('a relative pseudo-element moved over the text', '.rel:before{content:"";position:relative;display:block;width:120px;height:40px;margin-bottom:-40px;background-color:rgb(70,70,70);opacity:.2}.rel{display:block;position:relative;width:120px;height:40px}',
+  '<div class="rel"><span>Test</span></div>', 'a relative pseudo-element');
+unmodeled('a transformed owner', '.tf{transform:scale(1.5);transform-origin:0 0}', '<div class="b fill tf"><span>Test</span></div>', 'a transform');
+unmodeled('a fill past a positioned box (z-index auto) that holds the text', '.anc{position:relative}.anc:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}.pos{position:relative;width:120px;height:40px}',
+  '<div class="anc"><div class="pos"><span>Test</span></div></div>', 'past a stacking context');
+unmodeled('a fill past a container query box that holds the text', '.anc{position:relative}.anc:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}.cq{container-type:inline-size;width:120px;height:40px}',
+  '<div class="anc"><div class="cq"><span>Test</span></div></div>', 'past a container');
