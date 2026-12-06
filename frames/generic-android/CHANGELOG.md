@@ -69,6 +69,12 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
+  temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
+  playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
+  looks and acts as Home Assistant's does: the controls appear only for an entity that supports them, and a button that
+  can't act right now is grayed out. The climate modes as a dropdown, the target temperature as a slider and a light's
+  favorite colors still open in Home Assistant's frontend.
 - **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
   instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
 - **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
@@ -148,6 +154,12 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
   dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
   action" message.
+- **A Vitro card that fails on its own timer shows an error instead of restarting the app.** With Vitro on, a card
+  that updates on a timer, such as a button-card showing when its entity last changed or Mushroom chips that hide by
+  time or user, now shows Home Assistant's error card if that update fails, where the app used to stop about once a
+  minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
+  three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
+  the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller

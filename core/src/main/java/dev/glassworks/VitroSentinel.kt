@@ -33,6 +33,12 @@ import dev.glassworks.platform.PlatformApi
  * - the main thread not answering for [FREEZE_MS] inside the window ([FreezeWatch]): nothing else would end a frozen
  *   start, so the sentinel counts it and ends the process.
  *
+ * Past the window, a crash in Vitro's own code (its stack in `dev.glassworks.engine.vitro`) within [LATE_WINDOW_MS] of
+ * the start is a late strike, counted on its own ([KioskPrefs.vitroLateStrikes]): a card that throws from a timer of
+ * its own (button-card's minute tick) crashes the app about a minute after every start, just outside the window, and
+ * a start that stays up a minute clears the start strikes each time. [LATE_STRIKES] in a row turn Vitro off as well.
+ * One late crash never does. A start that stays up through [LATE_WINDOW_MS], or a crash that isn't Vitro's, clears them.
+ *
  * What never counts: a reboot or power loss during the start (the marker is from another boot), an update of the app,
  * a kill Android says was for memory or by the user or the system, the app's own restart ([beforeRestart]), and a
  * start that shows the setup or sign-in screen instead of a dashboard ([onSetupShown]). Turning Vitro on or off, and
@@ -246,11 +252,36 @@ class VitroSentinel(
             // This start stayed up through the window, even if [onStable] couldn't run (a callback held the main
             // thread across it): the strikes before it weren't a loop.
             prefs.recordVitroStrikes(0)
+            if (inVitro && upMs <= LATE_WINDOW_MS) return@runCatching lateStrike(error, upMs)
+            prefs.vitroLateStrikes = 0
             Log.w(TAG, "Vitro: the app crashed ${upMs / 1000} s after it started, outside the start window; Vitro stays on")
             return@runCatching false
         }
         strike(reason(error), "Vitro: the app crashed ${upMs / 1000} s after it started (in Vitro: $inVitro)")
     }.getOrDefault(false)
+
+    /**
+     * A crash in Vitro's code [upMs] after the start, past the window but within [LATE_WINDOW_MS]: a late strike, and the
+     * [LATE_STRIKES]th in a row turns Vitro off. True when this one did.
+     */
+    private fun lateStrike(error: Throwable, upMs: Long): Boolean {
+        val strikes = prefs.vitroLateStrikes + 1
+        val what = "Vitro: the app crashed in Vitro ${upMs / 1000} s after it started"
+        if (strikes < LATE_STRIKES) {
+            prefs.vitroLateStrikes = strikes
+            Log.w(TAG, "$what (${reason(error)}); late strike $strikes of $LATE_STRIKES")
+            return false
+        }
+        if (!turnOff(reason(error), wallClock())) {
+            Log.e(TAG, "$what (${reason(error)}), $strikes times in a row, but turning Vitro off couldn't be saved; the next " +
+                "start may use Vitro again")
+            prefs.vitroLateStrikes = strikes
+            return false
+        }
+        Log.e(TAG, "$what (${reason(error)}), $strikes times in a row; Vitro is off from the next start, which uses the " +
+            "browser engine. Settings → Labs turns it on again")
+        return true
+    }
 
     /**
      * Clears the strikes once this start has stayed up through the window, measured on [clock], the clock a crash is
@@ -264,6 +295,8 @@ class VitroSentinel(
             if (counted || clock() - startedAt < WINDOW_MS) return
             settled = true
             if (prefs.vitroEnabled && (prefs.vitroCrashStrikes != 0 || prefs.vitroStart != null)) prefs.recordVitroStrikes(0)
+            // The late strikes only once the start has stayed up through their window too.
+            if (clock() - startedAt >= LATE_WINDOW_MS && prefs.vitroLateStrikes != 0) prefs.vitroLateStrikes = 0
         }
     }
 
@@ -286,6 +319,7 @@ class VitroSentinel(
             }
         }
         main.postDelayed(::onStable, WINDOW_MS)
+        main.postDelayed(::onStable, LATE_WINDOW_MS)
         if (watchFreezes) {
             Thread(FreezeWatch(main, armed = ::watchingFreezes, onFrozen = { onFrozen(it) }), "glassworks-vitro-freeze-watch")
                 .apply { isDaemon = true }.start()
@@ -336,6 +370,15 @@ class VitroSentinel(
 
         /** Crashes in a row, each soon after its start, that turn Vitro off. */
         const val STRIKES = 2
+
+        /**
+         * A crash in Vitro's code this soon after the start, past [WINDOW_MS], is a late strike ([lateStrike]): long
+         * enough for a card's minute tick to fail a few times, short enough that a crash an hour in isn't a loop.
+         */
+        const val LATE_WINDOW_MS = 10 * 60_000L
+
+        /** Late crashes in Vitro in a row that turn Vitro off: one more than [STRIKES], the dashboard drew and worked a while. */
+        const val LATE_STRIKES = 3
 
         /** The main thread not answering this long inside the window is a frozen start ([FreezeWatch]). Android's own ANR is 5 s. */
         const val FREEZE_MS = 30_000L

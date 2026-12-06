@@ -51,6 +51,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -1504,7 +1505,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 val w = (r - l) - tv.paddingLeft - tv.paddingRight
                 var changed = false
                 for (span in images) if (span.natural && span.picture.ready && span.applyNaturalSize(dp, w)) changed = true
-                if (changed) tv.post { tv.text = tv.text }
+                if (changed) tv.post(tv.guardedRunnable("update") { tv.text = tv.text })
             }
         }
         // On every inline text view: an in-place update can give one its first link later (it only swaps the text).

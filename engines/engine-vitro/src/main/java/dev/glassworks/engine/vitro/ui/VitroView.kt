@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -372,7 +373,8 @@ class VitroView(
     /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
-            periodicChecks.toList().forEach { it() }
+            // Each check alone: one that throws is logged and dropped, and the others and the next tick still run.
+            for (check in periodicChecks.toList()) try { check() } catch (e: Exception) { VitroFailures.report("tick", null, e) }
             scheduleTick()
         }
     }
