@@ -29,6 +29,37 @@ class NoNetworkNameInLogsTest {
     }
 
     @Test
+    fun noLogCallInterpolatesSecrets() {
+        val found = RepoFiles.sources(atLeast = 300) { it.extension == "kt" }.flatMap { f ->
+            val lines = f.readLines()
+            lines.indices.mapNotNull { i ->
+                val call = call(lines, i) ?: return@mapNotNull null
+                if (SECRET.containsMatchIn(call)) "${RepoFiles.rel(f)}:${i + 1}: ${call.trim()}" else null
+            }
+        }
+        assertEquals(found.joinToString("\n"), emptyList<String>(), found)
+    }
+
+    @Test
+    fun theScanCatchesSecretLeaksAndAllowsLengths() {
+        val leaks = listOf(
+            """Log.d(TAG, "auth token=${'$'}token")""",
+            """Log.i(TAG, "noise=${'$'}{cfg.noiseKey}")""",
+            """Log.w(TAG, "ha key ${'$'}apiKey")""",
+            """Log.d(TAG, "wifi password=${'$'}password")""",
+            """Log.d(TAG, "thread ${'$'}{req.dataset}")""",
+            """log("secret=${'$'}clientSecret")""",
+        )
+        assertTrue(leaks.all { LOG_CALL.containsMatchIn(it) && SECRET.containsMatchIn(it) })
+        val safe = listOf(
+            """Log.i(TAG, "connect (${'$'}{password.length} char password)")""",
+            """Log.d(TAG, "token present=${'$'}{token.isNotEmpty()}")""",
+            """Log.d(TAG, "apiKey blank=${'$'}{apiKey.isBlank()}")""",
+        )
+        assertTrue("safe metadata checks should pass", safe.none { SECRET.containsMatchIn(it) })
+    }
+
+    @Test
     fun theScanCatchesTheLinesTheS1Printed() {
         val printed = listOf(
             """Log.i(TAG, "installer Wi-Fi: joining '${'$'}ssid'")""",
@@ -110,5 +141,11 @@ class NoNetworkNameInLogsTest {
 
         /** A template that prints a name: `$ssid`, `${o.ssid}`, `$prevSsid`, `${x.passphrase}`, `${o.restored}`. Not `.length`. */
         val NAME = Regex("""\$(\{[\w.]*\b\w*([sS]sid|SSID|passphrase|restored)}|\w*([sS]sid|SSID|passphrase|restored)\b)""")
+
+        /** A template that prints a secret directly (`$token`, `${cfg.noiseKey}`, `$password`, `$apiKey`, `$dataset`, `$secret`, `$psk`, `$privateKey`). Safe metadata like `.length`/`.isNotEmpty()` is excluded. */
+        val SECRET = Regex(
+            """\$(\{[\w.]*\b\w*(password|passwd|apiKey|noiseKey|token|secret|psk|dataset|privateKey)}|\w*(password|passwd|apiKey|noiseKey|token|secret|psk|dataset|privateKey)\b)""",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }

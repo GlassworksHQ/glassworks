@@ -2265,6 +2265,79 @@ class FakeLog(unittest.TestCase):
         log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "b1"}}, {"t": 3, "stream": "S", "k": 1, "late_ms": 1952.0})
         self.assertIn("the fake Home Assistant sent a live change 1952 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
 
+    def test_a_change_goes_to_the_view_its_stream_started_in(self):
+        """The fake writes a change's line when it sends it, so one held behind a backed-up frontend can come after
+        the next view's `open`: it still belongs to its generation's view (its `live` line), not the next one."""
+        log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "c1"}}, {"t": 2.1, "live": 4},
+                       {"t": 3, "stream": "S", "k": 1, "late_ms": 20.0, "gen": 4},
+                       {"t": 9, "open": {"view": "typical-hls", "nonce": "c2"}}, {"t": 9.1, "live": 5},
+                       {"t": 9.2, "stream": "S", "k": 9, "late_ms": 6100.0, "gen": 4},
+                       {"t": 9.5, "stream": "S", "k": 1, "late_ms": 30.0, "gen": 5})
+        self.assertEqual((log["stream_late_max_ms"], log["stream_late_detail_max_ms"]), (6100.0, 30.0))
+        self.assertIn("the fake Home Assistant sent a live change 6100 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
+
+    def test_an_incomplete_log_is_provisional(self):
+        """Sourcery on #1569: a log short of lines passed as a whole one. Lines are numbered (seq): a gap, an
+        unreadable line, or a flush the fake couldn't finish before the report (fakeha-flush.json) is a reason."""
+        # (Without fakeha-flush.json a numbered log is never whole: see the next test. Here: no gap is found.)
+        whole = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 4, "x": 3, "seq": 3})
+        self.assertEqual(whole["log_missing"], 0)
+        gap = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 4, "x": 3, "seq": 3})
+        self.assertIn("1 line(s) missing", " ".join(R.fake_ha_reasons(gap, True)))
+        # The fake started again (seq from 1): each run of it is checked on its own.
+        again = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 9, "x": 1, "seq": 1})
+        self.assertEqual(again["log_missing"], 0)
+        d = tempfile.mkdtemp()
+        write_fake_log(d, [{"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}])
+        path = os.path.join(d, "fakeha.jsonl")
+        for flushed, why in (({"ok": True, "seq": 2, "lost": 0}, None),
+                             ({"ok": True, "seq": 5, "lost": 0}, "3 line(s) missing"),       # numbered, never written
+                             ({"ok": False, "seq": 2, "lost": 0}, "couldn't write everything"),
+                             ({"ok": False, "seq": 2, "lost": 4}, "4 lost")):
+            with open(os.path.join(d, "fakeha-flush.json"), "w") as f:
+                json.dump(flushed, f)
+            reasons = R.fake_ha_reasons(R.fake_ha_log(path), True)
+            if why is None:
+                self.assertEqual(reasons, [])
+            else:
+                self.assertIn(why, " ".join(reasons))
+        with open(path, "a") as f:
+            f.write('{"t": 4, "half')
+        self.assertIn("1 unreadable", " ".join(R.fake_ha_reasons(R.fake_ha_log(path), True)))
+
+    def test_an_empty_log_is_provisional(self):
+        """Sourcery on #1574: an empty fakeha.jsonl read like an old unnumbered one. Any fake that served a run
+        logged the frontend's commands: an empty log is a lost one."""
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "fakeha.jsonl"), "w").close()
+        self.assertIn("the fake Home Assistant's log (fakeha.jsonl) is empty",
+                      R.fake_ha_reasons(R.fake_ha_log(os.path.join(d, "fakeha.jsonl")), True))
+
+    def test_a_numbered_log_without_the_fakes_word_is_provisional(self):
+        """Greptile on #1574: lines the fake hadn't written when a run stopped leave no gap, so a numbered log is
+        whole only with fakeha-flush.json. An unnumbered (older) log reads as before."""
+        numbered = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2})
+        self.assertIn("fakeha-flush.json is missing", " ".join(R.fake_ha_reasons(numbered, True)))
+        self.assertEqual(R.fake_ha_reasons(self.log({"t": 2, "x": 1}), True), [])
+
+    def test_changes_that_reached_no_frontend_or_came_too_late_are_provisional(self):
+        """Sourcery on #1569: a graded view's dropped changes, a stream that couldn't settle, a reset that didn't
+        reach every frontend before the next view, and a connection given up: each is a reason. An ungraded
+        view's dropped or unsettled changes aren't."""
+        graded = [{"t": 2, "open": {"view": "heavy", "nonce": "d1"}}, {"t": 2.1, "live": 7}]
+        for extra, why in (([{"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7}], "1 live change(s) of a graded view reached no frontend"),
+                           ([{"t": 3, "unsettled": 7, "unsent": 2}], "within 4 s of its end"),
+                           ([{"t": 3, "reset": 2, "reset_unsent": 1}], "reset between views"),
+                           ([{"t": 3, "ws_closed": "backlog", "pending": 4096}], "gave up 1 frontend connection")):
+            log = self.log(*graded, *extra)
+            self.assertIn(why, " ".join(R.fake_ha_reasons(log, True)))
+        ungraded = [{"t": 2, "open": {"view": "typical-hls", "nonce": "d2"}}, {"t": 2.1, "live": 8},
+                    {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 8}, {"t": 3, "unsettled": 8, "unsent": 2}]
+        self.assertEqual(R.fake_ha_reasons(self.log(*ungraded), True), [])
+        # A dropped change isn't a sent one: it counts in no lateness.
+        log = self.log(*graded, {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7})
+        self.assertEqual(log["stream_sent"], 1)                 # the fixture's own on-time change only
+
     def test_protocol_4_without_the_log_is_provisional(self):
         self.assertEqual(R.fake_ha_reasons(None, True), ["the fake Home Assistant's log (fakeha.jsonl) is missing"])
         self.assertEqual(R.fake_ha_reasons(None, False), [])

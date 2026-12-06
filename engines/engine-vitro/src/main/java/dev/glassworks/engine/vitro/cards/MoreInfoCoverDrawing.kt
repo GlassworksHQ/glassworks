@@ -48,10 +48,10 @@ internal object CoverFeatures {
 internal enum class CoverMode(val attribute: String) { POSITION("current_position"), TILT("current_tilt_position") }
 
 /** A command the dialog sends (`CoverCommand`): open, close, stop, or set [value]. */
-internal data class CoverCommand(val mode: CoverMode, val action: String, val value: Int? = null)
+internal data class CoverCommand(val mode: CoverMode, val action: String, val value: Double? = null)
 
 /** A value asked for and not reached yet (`CoverRequest`). */
-internal data class CoverRequest(val mode: CoverMode, val value: Int)
+internal data class CoverRequest(val mode: CoverMode, val value: Double)
 
 /** A drag on the drawing (`CoverDrag`): its value, and for an open/close-only cover the swipe it is. */
 internal data class CoverDrag(val value: Double, val swipe: CoverSwipe? = null)
@@ -183,11 +183,11 @@ internal class CoverRequests(private val onChange: () -> Unit) {
 
     private fun rounded(s: EntityState?, mode: CoverMode): Int? = CoverLogic.currentValue(s, mode)?.let { CoverLogic.jsRound(it) }
 
-    private fun endValue(action: String, mode: CoverMode, s: EntityState?): Int = when {
-        mode == CoverMode.TILT && action == "open" -> CoverLogic.jsRound(CoverLogic.openTilt(s))
-        mode == CoverMode.TILT -> CoverLogic.jsRound(CoverLogic.closedTilts(s).first())
-        action == "open" -> 100
-        else -> 0
+    private fun endValue(action: String, mode: CoverMode, s: EntityState?): Double = when {
+        mode == CoverMode.TILT && action == "open" -> CoverLogic.openTilt(s)
+        mode == CoverMode.TILT -> CoverLogic.closedTilts(s).first()
+        action == "open" -> 100.0
+        else -> 0.0
     }
 
     fun clear() = set(null)
@@ -199,14 +199,14 @@ internal class CoverRequests(private val onChange: () -> Unit) {
         }
         val value = command.value ?: endValue(command.action, command.mode, s)
         val start = rounded(s, command.mode)
-        set(if (start == value) null else CoverRequest(command.mode, value))
+        set(if (start?.toDouble() == value) null else CoverRequest(command.mode, value))
         startValue = start
     }
 
     fun stateChanged(s: EntityState?) {
         val r = request ?: return
         val value = rounded(s, r.mode)
-        if (value == r.value) return set(null)
+        if (value?.toDouble() == r.value) return set(null)
         if (CoverLogic.isMoving(s)) {
             moving = true
             return
@@ -306,10 +306,25 @@ internal class CoverPalette(dark: Boolean, val frame: Int) {
     val handleShadow = if (dark) 0x99000000.toInt() else 0x47000000
 }
 
-/** Draws SVG-like primitives in the drawing's 200-unit space (the canvas is scaled to it). */
-internal class CoverPainter(val canvas: Canvas, val palette: CoverPalette) {
+/**
+ * Draws SVG-like primitives in the drawing's 200-unit space (the canvas is scaled to it). One painter serves a view's
+ * every frame: [canvas] is the frame's, and every primitive sets the paint afresh.
+ */
+internal class CoverPainter(var canvas: Canvas, val palette: CoverPalette) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+
+    /** The shadows' blurs by radius: a drawing uses two or three, made once rather than for each shadow of each frame. */
+    private val blurRadii = FloatArray(4)
+    private val blurs = arrayOfNulls<BlurMaskFilter>(4)
+
+    private fun blur(radius: Float): BlurMaskFilter {
+        for (i in blurs.indices) {
+            val b = blurs[i] ?: return BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL).also { blurRadii[i] = radius; blurs[i] = it }
+            if (blurRadii[i] == radius) return b
+        }
+        return BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+    }
 
     fun rect(x: Double, y: Double, w: Double, h: Double, color: Int, opacity: Double = 1.0, rx: Double = 0.0) {
         if (w <= 0 || h <= 0) return
@@ -356,7 +371,7 @@ internal class CoverPainter(val canvas: Canvas, val palette: CoverPalette) {
         // Android's blur radius r is a deviation of 0.57735 r + 0.5, in the canvas's units (it follows the scale).
         val sigma = blur / 2
         val radius = ((sigma - 0.5) / 0.57735).toFloat()
-        if (radius > 0f) paint.maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+        if (radius > 0f) paint.maskFilter = blur(radius)
         canvas.save()
         canvas.translate(0f, dy.toFloat())
         draw(paint)
