@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_FOUND
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
-import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.REGISTRY_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -21,12 +20,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-
-/**
- * The longest a registry's refetch waits for a burst of its update events that never pauses ([REGISTRY_DEBOUNCE_MS]
- * after each one): a constant stream is still read this often.
- */
-internal const val REGISTRY_DEBOUNCE_MAX_MS = 2_000L
 
 /**
  * What Home Assistant tells [HaDashboardClient] once per connection and again when it changes: its version and config,
@@ -59,7 +52,7 @@ internal const val REGISTRY_DEBOUNCE_MAX_MS = 2_000L
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock, burstLock: leaves
+ * accessLock, sendLock, backoffLock, timerLock, burstLock ([RegistryBursts]): leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
@@ -569,47 +562,14 @@ internal class HaBootstrapMetadata(
         if (sent <= 0 && display) settleDisplay(gen)
     }
 
-    /**
-     * A burst of one registry's update events on one connection ([refetchRegistry]): [events] counts them, so only the
-     * timer of the last one reads the registry. Guarded by [burstLock].
-     */
-    private class RegistryBurst { var events = 0 }
+    /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
+    private val bursts = RegistryBursts(transport, ::readRegistryAgain)
 
-    /**
-     * The bursts waiting to be read, by registry and the connection they're for: one still waiting for a connection that
-     * dropped doesn't swallow the next connection's. Guarded by [burstLock].
-     */
-    private val registryBursts = HashMap<Pair<HassRegistries.Kind, Int>, RegistryBurst>()
+    /** A registry changed: read it again once its burst of events is over ([RegistryBursts.refetch]). */
+    private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) = bursts.refetch(kind, gen)
 
-    /** Guards [registryBursts]: a leaf, taken alone or inside [registryLock], with nothing taken or called inside it. */
-    private val burstLock = OrderedLock(OrderedLock.LEAF, "burstLock", leaf = true)
-
-    /**
-     * A registry changed: read it again once its burst of events is over (an integration reload sends dozens), a
-     * trailing debounce: each event waits [REGISTRY_DEBOUNCE_MS] again, and the read comes [REGISTRY_DEBOUNCE_MS] after
-     * the last one. A stream that never pauses is still read every [REGISTRY_DEBOUNCE_MAX_MS] from its first event.
-     * The transport's timer can't cancel, so each event's timer checks whether it's still the last ([settleRegistry]).
-     */
-    private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
-        val due = kind to gen
-        val (burst, event) = burstLock.locked {
-            val b = registryBursts.getOrPut(due) { RegistryBurst() }
-            b to ++b.events
-        }
-        val scheduled = transport.schedule(REGISTRY_DEBOUNCE_MS) { settleRegistry(due, burst) { it.events == event } } &&
-            // The burst's first event also sets its cap.
-            (event > 1 || transport.schedule(REGISTRY_DEBOUNCE_MAX_MS) { settleRegistry(due, burst) { true } })
-        // Not scheduled: the client is closed, and nothing will read it.
-        if (!scheduled) burstLock.locked { if (registryBursts[due] === burst) dropBurst(due) }
-    }
-
-    /** [burst] is over when [over] says so and it's still the one waiting: its registry is read once, for it. */
-    private fun settleRegistry(due: Pair<HassRegistries.Kind, Int>, burst: RegistryBurst, over: (RegistryBurst) -> Boolean) {
-        burstLock.locked {
-            if (registryBursts[due] !== burst || !over(burst)) return
-            dropBurst(due)
-        }
-        val (kind, gen) = due
+    /** [kind]'s burst on connection [gen] is over: read it once, for whoever still wants it there. */
+    private fun readRegistryAgain(kind: HassRegistries.Kind, gen: Int) {
         // For the connection still up: native cards' registries always, the islands' feed only while it still runs
         // (the last watcher may have gone meanwhile). Checked and sent under one lock, which stopRegistries() takes
         // too: a stop can't slip in between.
@@ -619,11 +579,6 @@ internal class HaBootstrapMetadata(
             val display = kind in DISPLAY_REGISTRIES || (kind == HassRegistries.Kind.FLOORS && floorsFollowedGen == gen)
             if (epoch >= 0 || display) fetchRegistry(kind, gen, epoch, display)
         }
-    }
-
-    /** Under [burstLock]. */
-    private fun dropBurst(due: Pair<HassRegistries.Kind, Int>) {
-        registryBursts.remove(due)
     }
 
     /**
