@@ -12,7 +12,7 @@ export const XL_LAYOUT: RockUsbLayout = {
   gptSectors: 64, // 32 KiB: the protective MBR, the header and 128 entries
   parts: {
     uboot: { startLba: 0x4000, sectors: sectors(4 * MiB) },
-    // misc: Android's bootloader message, where Undo asks for the panel's own factory reset (research/hardware.md)
+    // misc: Android's bootloader message (read-only; wiping /data via misc breaks Shelly's cloud provisioning, research/hardware.md)
     misc: { startLba: 0x8000, sectors: sectors(4 * MiB) },
     vbmeta: { startLba: 0xc000, sectors: sectors(1 * MiB) },
     boot: { startLba: 0xc800, sectors: sectors(40 * MiB) },
@@ -23,8 +23,8 @@ export const XL_LAYOUT: RockUsbLayout = {
   loader: { part: 'uboot', copyBytes: 2 * MiB },
   // reads at or past 32 MiB come back as 0xCC on the stock loader
   readWall: { lba: 65536, sectors: 16, fill: 0xcc },
-  // misc only takes Undo's factory reset request (kiln-core wipe.ts), over an empty message
-  writable: ['boot', 'misc'],
+  // only boot is writable via the installer link (Copy A goes through the loader path); misc is never written
+  writable: ['boot'],
 };
 
 /**
