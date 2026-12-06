@@ -586,14 +586,14 @@ internal class HaBootstrapMetadata(
     /**
      * Sends a batch of display requests ([send]) holding one count of its own: an answer that lands (on the socket's
      * thread) before the batch's last request is counted can't bring [displayCount] to zero, so the cards re-render
-     * once when the whole batch is in, not once early and again after. A connection that ended meanwhile reset the
-     * count: its batch leaves it alone.
+     * once when the whole batch is in, not once early and again after. [send] gets the batch's connection, which its
+     * requests are counted for: never a later one, even if this one ends meanwhile. One already ended sends nothing.
      */
-    private inline fun displayBatch(send: () -> Unit) {
+    private inline fun displayBatch(send: (gen: Int) -> Unit) {
         val gen = transport.generation
-        displayCount.count(gen)
+        if (!displayCount.count(gen)) return
         try {
-            send()
+            send(gen)
         } finally {
             settleDisplay(gen)
         }
@@ -604,7 +604,7 @@ internal class HaBootstrapMetadata(
      * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
      * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
      */
-    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch {
+    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
         val (domains, platforms) = HaDisplay.missingFor(entityIds)
         val newDomains = domains.filter { displayRequested.add("d:$it") }
         val newPlatforms = platforms.filter { displayRequested.add("p:$it") }
@@ -613,7 +613,7 @@ internal class HaBootstrapMetadata(
             val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
             val language = HaLocale.current.language
             if (type == "frontend/get_translations") msg.put("language", language)
-            val gen = transport.generation
+            // The batch's connection: one that ended since sends nothing, never on the next one's count.
             if (!displayCount.count(gen)) return
             val sent = transport.request(msg, expectedGen = gen) { res ->
                 if (gen != transport.generation) return@request
@@ -812,8 +812,7 @@ internal class HaBootstrapMetadata(
         // translations for the view's entities.
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
-        val gen = transport.generation
-        displayBatch {
+        displayBatch { gen ->
             displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
                 if (gen != transport.generation) return@request
