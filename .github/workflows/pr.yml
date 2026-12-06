@@ -970,7 +970,7 @@ jobs:
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         run: |
           python3 tools/perf/test/parallel.py --set fast
-          node --test tools/perf/test/page.test.mjs tools/perf/test/grade.test.mjs tools/perf/test/browserguard.test.mjs
+          node --test tools/perf/test/page.test.mjs tools/perf/test/grade.test.mjs tools/perf/test/browserguard.test.mjs tools/perf/test/fakelog.test.mjs
       - name: The Manage page's All panels script (#466)
         run: node --test core/src/test/js/*.test.mjs
       - name: Perf test runner and fakes, end to end (slow set)
@@ -1017,6 +1017,8 @@ jobs:
         run: python3 tools/check-brand-images.py
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
+      - name: Mechanically enforced repository rules
+        run: python3 tools/check-repo-rules.py
 
   # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). On a
   # pull request: the cases its change can affect, picked from what changed (Vitro's code by the card types it reaches,
