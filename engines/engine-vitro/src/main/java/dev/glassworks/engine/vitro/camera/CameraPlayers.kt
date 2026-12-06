@@ -129,6 +129,9 @@ object CameraVideoBudget {
     /** The slots extras hold (tests). */
     val extrasInUse: Int get() = holders.values.count { it.extra }
 
+    /** True when [owner] holds a slot as a main player, not an extra. */
+    fun holdsMain(owner: Any): Boolean = holders[owner]?.extra == false
+
     /** Cameras waiting for a main player's slot (tests). */
     val waiting: Int get() = waiters.size
 
@@ -142,7 +145,9 @@ object CameraVideoBudget {
      *   take, it waits.
      * - An extra ([extra] true) takes a free slot only while no camera waits for a main player, and gives it up when
      *   one asks ([onYield], which must close the player and must not call [release]).
-     * - An extra already held and asked for as a main player becomes a main holder.
+     * - An extra already held and asked for as a main player becomes a main holder; a main player already held and
+     *   asked for as an extra becomes an extra holder, or, when a camera waits for its main player, gives its slot
+     *   back (false) and the waiters are told, as [release] tells them.
      */
     fun acquire(
         owner: Any,
@@ -156,6 +161,21 @@ object CameraVideoBudget {
             // An extra that became its camera's main player (HLS once WebRTC failed) is a main holder from now on:
             // it's never taken for another camera's main player.
             if (held.extra && !extra) holders[owner] = Holder(false, null, foreground, onPreempt, onFree)
+            // A main player that became its camera's extra (HLS once WebRTC can play) is an extra from now on, and
+            // gives way as one: when a camera waits for its main player, its slot goes back and the waiters are told.
+            if (!held.extra && extra) {
+                holders.remove(owner)
+                if (waiters.isNotEmpty()) {
+                    extraWaiters[owner] = onFree
+                    tellWaiters()
+                    return false
+                }
+                grant(owner, Holder(true, onYield, false, null, onFree).apply {
+                    // Still off screen: it gives way before an extra on screen does, as an extra (only its player closes).
+                    parked = held.parked
+                    parkedYield = if (held.parked) onYield else null
+                })
+            }
             return true
         }
         if (holders.size < max && (!extra || waiters.isEmpty())) {
