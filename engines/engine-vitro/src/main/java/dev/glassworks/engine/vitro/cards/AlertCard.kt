@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -207,30 +208,37 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         super.draw(canvas)
     }
 
-    /** "5 min. ago" moves on with the clock while the entity stays as it is: redrawn each minute while attached. */
-    private val tick = object : Runnable {
-        override fun run() {
-            render(ctx.store[entityId])
-            ctx.main.postDelayed(this, 60_000L)
-        }
+    /**
+     * "5 min. ago" moves on with the clock while the entity stays as it is: redrawn each minute while attached. It waits
+     * while the card does ([paused]), and redraws at once on resume if a minute went by meanwhile.
+     */
+    private val tick: PausableTimer = PausableTimer(ctx.main) {
+        render(ctx.store[entityId])
+        scheduleTick()
     }
+
+    private fun scheduleTick() = tick.schedule(60_000L)
+
+    /** Whether the minute redraw is posted (tests: nothing is while the card waits). */
+    internal val tickPosted: Boolean get() = tick.isPosted
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updatePulse()
-        ctx.main.removeCallbacks(tick)
-        ctx.main.postDelayed(tick, 60_000L)
+        tick.setPaused(paused)
+        scheduleTick()
     }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         if (pulsing && paused == (pulse != null)) updatePulse()
+        tick.setPaused(paused)
     }
 
     override fun onDetachedFromWindow() {
         pulse?.cancel()
         pulse = null
-        ctx.main.removeCallbacks(tick)
+        tick.cancel()
         super.onDetachedFromWindow()
     }
 

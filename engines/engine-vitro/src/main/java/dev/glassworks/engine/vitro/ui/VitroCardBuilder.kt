@@ -447,7 +447,7 @@ internal fun VitroView.wrapConditions(
     ctx: VitroCardContext,
     transitionMs: Long? = null,
     contentShown: (() -> Boolean)? = null,
-    onRecheck: (((() -> Unit)) -> Unit)? = null,
+    onRecheck: ((((snap: Boolean) -> Unit)) -> Unit)? = null,
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
     val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
@@ -469,10 +469,12 @@ internal fun VitroView.wrapConditions(
             }
         }
     }
-    // One instance: the periodic check is added and removed by it.
     val update: () -> Unit = { check(snap = false) }
+    // One instance: the periodic check is added and removed by it. A catch-up as the dashboard shows again snaps: nobody
+    // saw the change happen, so there's no fade on the first frame.
+    val tick: PeriodicCheck = { catchUp -> check(snap = catchUp) }
     update()
-    onRecheck?.invoke(update)
+    onRecheck?.invoke { snap -> check(snap) }
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
     fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
@@ -498,12 +500,12 @@ internal fun VitroView.wrapConditions(
             // hidden since its build takes no room from its first frame, instead of fading out and then collapsing
             // and moving the cards under it.
             if (first || resubscribed || ticks) check(snap = first)
-            if (ticks) addPeriodicCheck(update, secondBoundaries(conds))
+            if (ticks) addPeriodicCheck(tick, secondBoundaries(conds))
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsubs.forEach { it() }
             unsubs = emptyList()
-            if (ticks) removePeriodicCheck(update)
+            if (ticks) removePeriodicCheck(tick)
             // A cancelled fade never runs its end action: snap to the state it was heading for.
             v.animate().cancel()
             shown?.let { snapVisibility(v, it) }
@@ -551,12 +553,15 @@ internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
 internal fun VitroView.snapVisibility(view: View, show: Boolean) {
     view.visibility = if (show) VISIBLE else GONE
     view.alpha = if (show) restingAlpha(view) else 0f
-    notifyGrid(view)
+    notifyGrid(view, snap = true)
 }
 
-/** A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). */
-internal fun VitroView.notifyGrid(view: View) {
-    (view.parent as? HaGridLayout)?.childVisibilityChanged()
+/**
+ * A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). [snap]:
+ * it changed with no fade, so its section doesn't fade either (a card shown on wake brings its section back at once).
+ */
+internal fun VitroView.notifyGrid(view: View, snap: Boolean = false) {
+    (view.parent as? HaGridLayout)?.childVisibilityChanged(snap)
 }
 
 /**
@@ -565,16 +570,42 @@ internal fun VitroView.notifyGrid(view: View) {
  */
 internal fun VitroView.restingAlpha(view: View): Float = (view as? CardSurface)?.activeCardMod?.opacity?.coerceIn(0f, 1f) ?: 1f
 
-internal fun VitroView.addPeriodicCheck(check: () -> Unit, boundaries: List<Int> = emptyList()) {
+/**
+ * A `time` or `user` visibility re-check ([VitroView.periodicChecks]): true for a catch-up as the dashboard shows again
+ * (or a capture with the screen off), which applies the answer at once, with no fade.
+ */
+internal typealias PeriodicCheck = (catchUp: Boolean) -> Unit
+
+internal fun VitroView.addPeriodicCheck(check: PeriodicCheck, boundaries: List<Int> = emptyList()) {
     periodicChecks += check
     if (boundaries.isNotEmpty()) checkBoundaries[check] = boundaries
     if (isAttachedToWindow) scheduleTick()
 }
 
-internal fun VitroView.removePeriodicCheck(check: () -> Unit) {
+internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
     periodicChecks -= check
     checkBoundaries -= check
     if (periodicChecks.isEmpty()) removeCallbacks(periodicTick)
+}
+
+/**
+ * The dashboard showed or stopped showing ([VitroView.dashboardShown], [VitroView.activityShown]): the `time` and
+ * `user` checks stop while it's out of sight, and as it shows they run at once, before it draws (a card shown only
+ * until 07:00 is gone on a wake at 07:30), then on the minute again.
+ */
+internal fun VitroView.followPeriodicChecks() {
+    if (!dashboardShown || !activityShown) {
+        removeCallbacks(periodicTick)
+        return
+    }
+    if (periodicChecks.isEmpty() || !isAttachedToWindow) return
+    runPeriodicChecks(catchUp = true)
+    scheduleTick()
+}
+
+/** Every [VitroView.periodicChecks] alone: one that throws is logged and dropped, and the others and the next tick run. */
+internal fun VitroView.runPeriodicChecks(catchUp: Boolean) {
+    for (check in periodicChecks.toList()) try { check(catchUp) } catch (e: Exception) { VitroFailures.report("tick", null, e) }
 }
 
 /** The `time` bounds in [conds] (nested ones too) that don't fall on a minute: the minute tick would miss them. */
@@ -599,7 +630,9 @@ internal fun VitroView.secondBoundaries(conds: List<VisibilityCondition>): List<
  */
 internal fun VitroView.scheduleTick() {
     removeCallbacks(periodicTick)
-    if (periodicChecks.isEmpty()) return
+    // Nobody sees the dashboard (HA's frontend in front, the activity behind, the screen off): no checks until it
+    // shows again, when [followPeriodicChecks] runs them at once.
+    if (periodicChecks.isEmpty() || !dashboardShown || !activityShown) return
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {

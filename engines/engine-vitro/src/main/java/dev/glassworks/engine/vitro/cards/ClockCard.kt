@@ -243,6 +243,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             repeat(dateFormat!!.lineCount) {
                 val text = MarkdownRenderer.cssLine(ctx.context, dp, "", ds)
                 val line = DateLine(ctx.context, text, GeckoLine.of(text, ds, dp))
+                line.setWaiting(paused)
                 dateLines += line
                 block.addDate(line, top)
             }
@@ -374,14 +375,43 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             geckoBaseline = above - blockAbove + line.above
         }
 
+        /**
+         * True while its card waits ([CardSurface.paused]: culled, its view hidden, the screen off): no frames, as a
+         * hidden page's `requestAnimationFrame` runs none; resumed, it carries on from where it was.
+         */
+        private var waiting = false
+
+        fun setWaiting(waiting: Boolean) {
+            if (this.waiting == waiting) return
+            this.waiting = waiting
+            followShown()
+        }
+
+        /** Whether the scroll's next frame is asked for (tests). */
+        internal var framePosted = false
+            private set
+
+        private fun postFrame() {
+            framePosted = true
+            postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+        }
+
+        private fun followShown() {
+            removeCallbacks(frame)
+            framePosted = false
+            lastFrame = 0L
+            if (!held && !waiting && isAttachedToWindow && isShown && maxOffset > 0) postFrame()
+        }
+
         /** HA's `_animate`: one frame of the scroll, at the marquee's 10 px a second, pausing at either end. */
         private fun step() {
-            // Hidden (a cached tab behind another): no frames; shown again, it carries on from where it was.
-            if (held || !isAttachedToWindow || !isShown || maxOffset <= 0) return
+            framePosted = false
+            // Hidden (a cached tab behind another) or waiting: no frames; shown again, it carries on from where it was.
+            if (held || waiting || !isAttachedToWindow || !isShown || maxOffset <= 0) return
             val now = android.os.SystemClock.uptimeMillis()
             if (now < pausedUntil) {
                 lastFrame = 0L
-                postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+                postFrame()
                 return
             }
             val dt = if (lastFrame == 0L) 1f / 60f else ((now - lastFrame) / 1000f).coerceAtMost(0.1f)
@@ -397,18 +427,19 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             }
             text.translationX = baseX - offset
             if (reachedEnd) pausedUntil = now + PAUSE_MS
-            postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+            postFrame()
         }
 
         /** HA's `_setupAnimation`: back to the start, and scrolling when the text is wider than its box. */
         private fun restart() {
             removeCallbacks(frame)
+            framePosted = false
             offset = 0f
             leftward = true
             lastFrame = 0L
             pausedUntil = 0L
             text.translationX = baseX
-            if (!held && isAttachedToWindow && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+            if (!held && !waiting && isAttachedToWindow && maxOffset > 0) postFrame()
         }
 
         /**
@@ -427,14 +458,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         override fun onDetachedFromWindow() {
             removeCallbacks(frame)
+            framePosted = false
             super.onDetachedFromWindow()
         }
 
         override fun onVisibilityChanged(changedView: View, visibility: Int) {
             super.onVisibilityChanged(changedView, visibility)
-            removeCallbacks(frame)
-            lastFrame = 0L
-            if (!held && isAttachedToWindow && isShown && maxOffset > 0) postOnAnimationDelayed(frame, FRAME_DELAY_MS)
+            followShown()
         }
 
         /**
@@ -533,6 +563,8 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * frontend in front or the screen off): the timer stops; drawn again, the current time at once, before it draws.
      */
     override fun onPausedChanged(paused: Boolean) {
+        // The date's scroll (a date wider than its box) stops and resumes with the card.
+        dateLines.forEach { it.setWaiting(paused) }
         if (!running) return
         ctx.main.removeCallbacks(tick)
         if (paused) return

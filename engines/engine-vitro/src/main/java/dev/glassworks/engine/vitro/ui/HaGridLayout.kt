@@ -74,13 +74,16 @@ internal class HaGridLayout(
 
     /**
      * Called after a child's visibility changed from a card's conditions ([childVisibilityChanged]): the sections view
-     * drops a section whose cards are all hidden, and counts its columns again.
+     * drops a section whose cards are all hidden, and counts its columns again. [snap]: the child changed with no fade.
      */
-    var onChildVisibilityChanged: (() -> Unit)? = null
+    var onChildVisibilityChanged: ((snap: Boolean) -> Unit)? = null
 
-    /** A child was shown or hidden (`hidden` on a card, `display: none`): what depends on which children show re-checks. */
-    fun childVisibilityChanged() {
-        onChildVisibilityChanged?.invoke()
+    /**
+     * A child was shown or hidden (`hidden` on a card, `display: none`): what depends on which children show re-checks.
+     * [snap]: the child changed at once (a catch-up on wake, a first attach), so what follows it doesn't fade either.
+     */
+    fun childVisibilityChanged(snap: Boolean = false) {
+        onChildVisibilityChanged?.invoke(snap)
     }
 
     // CSS `overflow: visible`: a card's content may paint past its cell (the clock's digits do), so cells don't clip.
