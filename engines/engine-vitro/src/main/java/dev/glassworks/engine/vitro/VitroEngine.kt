@@ -558,7 +558,7 @@ class VitroEngine(
         private var selectedFollowsAll = false
 
         /**
-         * Every entity the shown dashboard references, in all its views and subviews ([dashboardEntitiesOf]): what the
+         * Every entity the shown dashboard references, in all its views and subviews ([CardRouter.dashboardEntities]): what the
          * client follows, once per connection, so a view switch asks HA for nothing. Null above
          * [MAX_DASHBOARD_ENTITIES]: then each view follows its own, as it is selected. Computed for
          * [dashboardEntitiesFor], the config on screen.
@@ -661,16 +661,6 @@ class VitroEngine(
                 all != null -> c.followEntities(all + runtimeEntities, first = selectedRefs, additive = true)
                 else -> c.followEntities(selectedRefs + runtimeEntities, additive = additive)
             }
-        }
-
-        /** [config]'s entities ([dashboardEntities]), or null when there are more than [MAX_DASHBOARD_ENTITIES]. */
-        private fun dashboardEntitiesOf(config: DashboardConfig): Set<String>? {
-            val out = LinkedHashSet<String>()
-            for (v in config.views) {
-                out += CardRouter.referencedEntities(v)
-                if (out.size > MAX_DASHBOARD_ENTITIES) return null
-            }
-            return out
         }
 
         private fun watchRuntimeEntity(id: String) {
@@ -944,7 +934,7 @@ class VitroEngine(
                 val shown = vitroView.dashboard
                 if (shown !== dashboardEntitiesFor) {
                     dashboardEntitiesFor = shown
-                    dashboardEntities = shown?.let(::dashboardEntitiesOf)
+                    dashboardEntities = shown?.let { CardRouter.dashboardEntities(it, MAX_DASHBOARD_ENTITIES) }
                 }
                 subscribeSelectedView()
                 // Only the dashboard that owns the route reports a location: one still on screen while another loads
@@ -1002,9 +992,8 @@ class VitroEngine(
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
-            vitroView.entityReason = { v ->
-                VitroDrawing.EVERY_ENTITY.takeIf { client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in walkedViews) }
-            }
+            vitroView.entityReason = { v -> VitroDrawing.EVERY_ENTITY.takeIf {
+                client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in walkedViews) } }
             vitroView.walkGen = { walkGeneration }
             // Tests that ask the page for a card context (until they move to the session): one on the page's session,
             // for the view on screen.
@@ -1605,7 +1594,7 @@ class VitroEngine(
                     CardRouter.followsAllEntities(view) -> emptySet<String>() to emptySet()
                     else -> {
                         val refs = CardRouter.referencedEntities(view)
-                        dashboardEntitiesOf(config)?.let { it to refs } ?: (refs to emptySet())
+                        CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
                     }
                 }
                 if (c.followEntitiesIfUnscoped(follow, first)) {
