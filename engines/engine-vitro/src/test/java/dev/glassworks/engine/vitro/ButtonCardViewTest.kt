@@ -457,4 +457,20 @@ class ButtonCardViewTest {
         assertEquals("Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "name": "  "}""")))
         assertEquals("Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": " "}""")))
     }
+
+    @Test
+    fun aNameOfEncodedBlanksIsNoName() {
+        // `&nbsp;` and other character references to blanks draw nothing: the card is read by its entity's name, else
+        // its icon's words, as a name of plain blanks is.
+        put("switch.coffee", "on", "friendly_name" to "Coffee machine")
+        for (name in listOf("&nbsp;", "&nbsp;&nbsp;", " &nbsp; ", "&#160;", "&#xA0;", "&#32;", "&#x2003;", "&#8201;")) {
+            assertEquals(name, "Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "name": "$name"}""")))
+            assertEquals(name, "Coffee machine", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": "$name"}""")))
+            assertEquals(name, "Home floor 1", spoken(button("""{"type": "custom:button-card", "icon": "mdi:home-floor-1", "show_name": false, "name": "$name"}""")))
+        }
+        // A per-state name of encoded blanks gives way to the card's own name.
+        assertEquals("Coffee", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": "Coffee", "state": [{"value": "on", "name": "&nbsp;"}]}""")))
+        // A name that decodes to words is read decoded.
+        assertEquals("Tea & coffee", spoken(button("""{"type": "custom:button-card", "entity": "switch.coffee", "show_name": false, "name": "Tea &amp; coffee"}""")))
+    }
 }
