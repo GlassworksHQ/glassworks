@@ -121,6 +121,13 @@ class VitroIslandServer(
     }
 
     private val slots = ConcurrentHashMap<String, SlotHandler>()
+
+    /**
+     * The island cards (their config's JSON) whose page walked `hass.states` (`watchAll`) since this server started:
+     * a later page of the same card is seeded with every state from the start, as a card that walks them once and keeps
+     * what it found needs (WebIslandBridge). Capped at [MAX_WALKED_CARDS]: past it, a card walks and asks again.
+     */
+    val walkedCards: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val activeSockets = ConcurrentHashMap<String, CopyOnWriteArraySet<WebSocketStreams>>()
     private val random = SecureRandom()
 
@@ -620,6 +627,9 @@ class VitroIslandServer(
     }
 
     companion object {
+        /** The most cards [walkedCards] remembers. */
+        const val MAX_WALKED_CARDS = 256
+
         /** Where the island page asks for a font Vitro bundles ([fonts]). */
         const val FONT_PREFIX = "/__vitro/font/"
 

@@ -1181,22 +1181,7 @@ object CardRouter {
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
-        fun scanJson(v: Any?) {
-            when (v) {
-                is String -> if (isEntityId(v) && !v.startsWith("http") && !v.endsWith(".js") && !v.endsWith(".png") && !v.endsWith(".jpg") && !v.endsWith(".svg")) {
-                    out += v
-                }
-                is JSONArray -> for (i in 0 until v.length()) scanJson(v.opt(i))
-                is JSONObject -> {
-                    val keys = v.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        if (k == "type" || k == "icon" || k == "navigation_path" || k == "url_path" || k == "image") continue
-                        scanJson(v.opt(k))
-                    }
-                }
-            }
-        }
+        fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
         // An action's own `entity` (HA's handleAction: a more-info or toggle of another entity than the card's): the
         // More Info sheet it opens reads that entity from the store.
         // Trimmed as ActionConfig.parse reads it, so " light.hall " subscribes the entity the tap opens.

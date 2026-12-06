@@ -1290,3 +1290,136 @@ test('what the card asked for while its bridge was down reaches the next bridge 
   assert.equal(page.sockets[1].sent.filter((m) => m.type === 'watchAll').length, 1);
   assert.equal(page.sockets[1].sent.filter((m) => m.type === 'registries').length, 1);
 });
+
+// ---- The page holds its card's entities only (the panel seeds those it can tell from the card's config) ----
+
+const sensor = (id, state, extra = {}) => Object.assign({ entity_id: id, state, attributes: {} }, extra);
+
+test('a card that reads an entity on every render asks the bridge for it once, and once more on a new bridge', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    // A lookup, an `in` and a hasOwnProperty of the same entity, on every render.
+    Object.defineProperty(el, 'hass', { set(h) {
+      el.text = h.states['light.lounge'].state + ('light.lounge' in h.states) + Object.prototype.hasOwnProperty.call(h.states, 'light.lounge');
+      el.drawn = true;
+    } });
+  };
+  const page = await openPage({ card });
+  for (const s of ['off', 'on', 'off']) page.ws().push({ type: 'patch', states: { 'light.lounge': sensor('light.lounge', s) } });
+  await settle();
+  assert.deepEqual(page.sockets[0].sent.filter((m) => m.type === 'watch'), [{ type: 'watch', entity_id: 'light.lounge' }]);
+  // What a bridge was told may be lost with it: the next one hears it again as the card next reads it.
+  await reconnect(page);
+  page.ws().push({ type: 'patch', states: { 'light.lounge': sensor('light.lounge', 'on') } });
+  await settle();
+  assert.deepEqual(page.sockets[1].sent.filter((m) => m.type === 'watch'), [{ type: 'watch', entity_id: 'light.lounge' }]);
+});
+
+test('an entity seeded up front is there on the first render; one that isn\'t comes with the answer to its watch', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    el.got = [];
+    Object.defineProperty(el, 'hass', { set(h) {
+      el.got.push({ seeded: h.states['sensor.template'] && h.states['sensor.template'].state, read: h.states['sensor.other'], has: 'sensor.other' in h.states });
+      el.drawn = true; el.textContent = 'x';
+    } });
+  };
+  // The panel seeded the card's entity and the one its template names (sensor.template), not the store.
+  const page = await openPage({ card, snapshot: Object.assign({ 'sensor.template': sensor('sensor.template', '7') }, LAMP) });
+  assert.deepEqual(page.card().got[0], { seeded: '7', read: undefined, has: false });
+  assert.deepEqual(page.sent('watch').map((m) => m.entity_id).sort(), ['sensor.other', 'sensor.template']);
+  page.ws().push({ type: 'patch', states: { 'sensor.other': sensor('sensor.other', '42') } });
+  const last = page.card().got.at(-1);
+  assert.equal(last.read.state, '42');
+  assert.equal(last.has, true);
+});
+
+test('a card that throws on an entity it asked for isn\'t sent away before the answer comes, and draws with it', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    el.errors = [];
+    // HA's frontend has every state: such a card never guards the lookup. It draws nothing until it has it.
+    Object.defineProperty(el, 'hass', { set(h) {
+      try { el.textContent = 'Power ' + h.states['sensor.other'].state; el.drawn = true; } catch (e) { el.errors.push(e); }
+    } });
+  };
+  const page = await openPage({ card });
+  // Each update's throw reaches the page as a Lit card's does: an unhandled rejection.
+  const reject = () => { for (const e of page.card().errors.splice(0)) page.rejectInPage(e); };
+  const update = (state) => page.ws().push({ type: 'patch', states: { 'light.lounge': sensor('light.lounge', state) } });
+  reject();
+  // Two more updates land before the panel's answer: three in a row failing on `state`.
+  update('off'); reject();
+  update('on'); reject();
+  await settle();
+  assert.deepEqual(page.sent('cardBroken'), [], 'the entity is on its way');
+  page.ws().push({ type: 'patch', states: { 'sensor.other': sensor('sensor.other', '42') } });
+  assert.equal(page.card().textContent, 'Power 42');
+  await tick(1700);
+  assert.deepEqual(page.sent('cardBroken'), [], 'it drew');
+  assert.equal(page.sent('watch').filter((m) => m.entity_id === 'sensor.other').length, 1);
+});
+
+test('a card whose first hass throws on an entity it was never seeded with is still mounted, and draws with the answer', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    // A plain element's setter, as HA's custom card docs write one: unguarded, so the throw leaves the setter.
+    Object.defineProperty(el, 'hass', { set(h) { el.textContent = 'Power ' + h.states['sensor.' + 'power'].state; el.drawn = true; } });
+  };
+  const page = await openPage({ card });
+  assert.equal(page.card().isConnected, true, 'mounted though its first hass threw');
+  assert.deepEqual(page.sent('watch').map((m) => m.entity_id), ['sensor.power']);
+  page.ws().push({ type: 'patch', states: { 'sensor.power': sensor('sensor.power', '42') } });
+  assert.equal(page.card().textContent, 'Power 42');
+  await tick(1700);
+  assert.deepEqual(page.sent('cardBroken'), [], 'it drew');
+  assert.equal(page.sandbox.__vitroIsland.settled, true);
+});
+
+test('a card that throws on an entity HA never answers for still goes once the grace is over', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    Object.defineProperty(el, 'hass', { set(h) { try { void h.states['sensor.gone'].state; el.drawn = true; } catch (e) { el.error = e; } } });
+  };
+  const page = await openPage({ card });
+  page.rejectInPage(page.card().error);
+  await tick(1700);
+  await tick(1600);
+  assert.deepEqual(page.sent('cardBroken').map((m) => m.member), ['state']);
+});
+
+test('a card that walks hass.states asks for every entity once, and the whole store comes in HA\'s order', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    el.got = [];
+    Object.defineProperty(el, 'hass', { set(h) { el.got.push({ states: h.states, keys: Object.keys(h.states) }); el.drawn = true; el.textContent = 'All'; } });
+  };
+  const page = await openPage({ card });
+  assert.deepEqual(page.card().got[0].keys, ['light.lounge'], 'its own entity, until the store comes');
+  assert.equal(page.sent('watchAll').length, 1);
+  const lamp = page.card().got[0].states['light.lounge'];
+  // The panel's answer: the whole store, in HA's order, the lamp unchanged.
+  page.ws().push({ type: 'snapshot', complete: true, states: {
+    'sensor.a': sensor('sensor.a', '1'), 'light.lounge': LAMP['light.lounge'], 'sensor.b': sensor('sensor.b', '2'),
+  } });
+  const whole = page.card().got.at(-1);
+  assert.deepEqual(whole.keys, ['sensor.a', 'light.lounge', 'sensor.b']);
+  assert.equal(whole.states['light.lounge'], lamp, 'an unchanged entity keeps its object');
+  // A patch: the changed entity is new, the others keep theirs, the order holds.
+  page.ws().push({ type: 'patch', states: { 'sensor.a': sensor('sensor.a', '3') } });
+  const patched = page.card().got.at(-1);
+  assert.notEqual(patched.states, whole.states, 'a new states object per change');
+  assert.equal(patched.states['sensor.a'].state, '3');
+  assert.equal(patched.states['light.lounge'], lamp);
+  assert.equal(patched.states['sensor.b'], whole.states['sensor.b']);
+  assert.deepEqual(patched.keys, ['sensor.a', 'light.lounge', 'sensor.b']);
+  // A snapshot that changed an entity gives it a new object.
+  page.ws().push({ type: 'snapshot', complete: true, states: {
+    'sensor.a': patched.states['sensor.a'], 'light.lounge': sensor('light.lounge', 'off'), 'sensor.b': sensor('sensor.b', '2'),
+  } });
+  const after = page.card().got.at(-1);
+  assert.notEqual(after.states['light.lounge'], lamp);
+  assert.equal(after.states['light.lounge'].state, 'off');
+  assert.equal(after.states['sensor.b'], whole.states['sensor.b']);
+  assert.equal(page.sent('watch').length, 0, 'a card that walks them asks for none one by one');
+});
