@@ -39,8 +39,9 @@ class MiniGraphCardRefreshTest {
             theme = ThemeResolver.resolve(ThemeCatalog(), true),
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> reads++ }, subscribeTemplate = { _, _ -> {} },
-            // The looper's clock, which the test moves on.
-            now = { SystemClock.uptimeMillis() },
+            // The looper's clock, which the test moves on, as epoch ms the way a panel's is: a clock that starts near 0
+            // can't tell a read the card made from no read at all (lastReadAt = 0).
+            now = { EPOCH_MS + SystemClock.uptimeMillis() },
         )
         return MiniGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.power"]}""")))
     }
@@ -52,6 +53,20 @@ class MiniGraphCardRefreshTest {
         activity.setContentView(root)
         root.addView(card)
         return activity to card
+    }
+
+    @Test
+    fun aCardScrolledAwayAndBackRightAfterItsBuildDoesntReadAgain() {
+        // The constructor's read counts: a card culled and drawn again a minute later waits for its refresh. Greptile on
+        // #1580: `lastReadAt`, declared after `init`, was reset to 0 after the constructor's read set it.
+        val (_, card) = shown()
+        assertEquals("the constructor's read", 1, reads)
+        card.setCulled(true)
+        ShadowLooper.idleMainLooper(1, TimeUnit.MINUTES)
+        card.setCulled(false)
+        assertEquals("drawn again a minute after its read: no read", 1, reads)
+        ShadowLooper.idleMainLooper(4, TimeUnit.MINUTES)
+        assertEquals("the refresh, five minutes after the constructor's read", 2, reads)
     }
 
     @Test
@@ -89,5 +104,10 @@ class MiniGraphCardRefreshTest {
         assertEquals("not due: no read", 2, reads)
         ShadowLooper.idleMainLooper(4, TimeUnit.MINUTES)
         assertEquals("the refresh, five minutes after the last read", 3, reads)
+    }
+
+    private companion object {
+        /** 2026-11-12 16:08 UTC, the parity harness's instant. */
+        const val EPOCH_MS = 1_794_499_680_000L
     }
 }

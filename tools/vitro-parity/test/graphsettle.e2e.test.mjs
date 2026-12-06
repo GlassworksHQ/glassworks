@@ -135,12 +135,8 @@ test('graph footer: points laid out for another width are laid out again at the 
     // and the line filled it. Measuring the base alone at the card's width would leave them in 149 of its 670 px.
     const NARROW = [[0, 60], [67, 40], [149, 50]];
     await page.evaluate((c) => { const b = window.gwBase(); b.coordinates = c; b._size = { width: 149, height: 30 }; b._displayCoordinates = c; b.requestUpdate(); }, NARROW);
-    // A capture's probe only reads.
-    let r = await probe(page, { freeze: true });
-    assert.equal(r.graphsReset, 0);
-    assert.deepEqual(await page.evaluate(() => window.gwBase().coordinates), NARROW);
     // The settle loop's probe has the footer lay its points out at 670, then measures the base as a fresh mount does.
-    r = await probe(page, {});
+    let r = await probe(page, {});
     assert.equal(r.graphsReset, 1);
     assert.equal(r.graphsPending, 1);
     assert.deepEqual(r.graphs.map((g) => [g.width, g.points, g.was, g.now, g.reset, g.recomputed]), [[670, 149, [149, 30], [670, 134], true, true]]);
@@ -151,6 +147,32 @@ test('graph footer: points laid out for another width are laid out again at the 
     r = await probe(page, {});
     assert.equal(r.graphsReset, 0);
     assert.equal(r.graphsPending, 0);
+    assert.deepEqual(r.graphs.map((g) => [g.points, g.reset, g.recomputed]), [[670, false, undefined]]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('graph footer: a capture lays out points from another width again too (the section widened after the settle loop)', { skip }, async () => {
+  const { browser, page } = await open();
+  try {
+    // The device run's sensor-graph-quiet and sensor-graph-no-state-class at 672 (CI runs 47587930131, 47621362163) and
+    // s-sensor-limits-min-1000-max-1030 (47620370192): HA's sections view lays every section out in one 150 px column
+    // until its ResizeObserver first reports, and a footer whose history came in that moment laid its points out in 149
+    // px. The settle loop saw every footer at 149, as it was, and the view widened before the capture, whose probe only
+    // read: the capture kept 149-wide points stretched over 671 px (`graphs`: width 671, points 149, viewBox 149 x 30),
+    // a line a px or two off Vitro's, until HA's next minute's redraw, which a screen never waits for.
+    const NARROW = [[0, 60], [67, 40], [149, 50]];
+    await page.evaluate((c) => { const b = window.gwBase(); b.coordinates = c; b._size = { width: 149, height: 30 }; b._displayCoordinates = c; b.requestUpdate(); }, NARROW);
+    let r = await probe(page, { freeze: true });
+    assert.equal(r.graphsReset, 1);
+    assert.deepEqual(r.graphs.map((g) => [g.width, g.points, g.was, g.now, g.reset, g.recomputed]), [[670, 149, [149, 30], [670, 134], true, true]]);
+    assert.deepEqual(await page.evaluate(() => window.gwState()), { size: [670, 134], svgH: 134, same: true });
+    assert.deepEqual(await page.evaluate(() => window.gwBase().coordinates), await page.evaluate(() => window.gwPointsFor(670)));
+    assert.equal(await page.evaluate(() => window.gwBase().shadowRoot.querySelector('svg').style.display), '');
+    // The next capture's probe finds nothing to do.
+    r = await probe(page, { freeze: true });
+    assert.equal(r.graphsReset, 0);
     assert.deepEqual(r.graphs.map((g) => [g.points, g.reset, g.recomputed]), [[670, false, undefined]]);
   } finally {
     await browser.close();

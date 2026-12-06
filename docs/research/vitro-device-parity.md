@@ -10440,3 +10440,180 @@ python3 -I tools/vitro-parity/debug/text_weight.py /tmp/c/build/vitro-parity-dev
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<merged> \
   -PvitroDeviceParityReport=<out>
 ```
+
+## Sensor graphs captured with 149 px points: the sections view widened after the settle loop (2026-12-06)
+
+### Question
+
+`w672/sensor-graph-no-state-class` (ink 27.9%, shape SSIM 0.42) and `w672/sensor-graph-quiet` (ink 37.4–37.5%) failed on
+unrelated pull requests with near-identical numbers (PR #1544's run 47587930131 shard 5, the bundle #1584's run 47621362163
+shard 6), and `s-sensor-limits-min-1000-max-1030` (ink 43.6% at w672, 29.3% at w498) on PR #1580's run 47620370192 shard
+7, while `exp/vitro`'s push runs (47600010453, 47609154331 and later) passed them. Which side differs, and is it the
+time of day (the `hours_to_show` window, history bucketing, "now")?
+
+### How we got here
+
+**Which side.** HA's. Both strips show the same line, a px or two apart. The web dump's `graphs` (the capture probe's
+read of every `hui-graph-base`) says why (**verified** from the artifacts, 2026-12-06):
+
+| Run, screen | Footers | Points laid out for | viewBox | Settle loop's `ms` |
+|---|---|---|---|---|
+| 47587930131 shard 5, b137 (fails) | 9 of 12 at 323–671 px | 149 px | 149 x 30 | 19,225 |
+| 47621362163 shard 6, b138 (fails) | 9 of 12 at 323–671 px | 149 px | 149 x 30 | 18,655 |
+| 47620370192 shard 7, b127b (fails) | 6 of 8 at 323–671 px | 149 px | 149 x 30 | 25,546 |
+| 47620370192 shard 7, b127 and b175 (pass) | 8 and 8 | their own width | `w x w/5` | 31,407 and 35,044 |
+| 47609154331 shard 5, b137 (passes, `exp/vitro`) | 12 | their own width | `w x w/5` | 33,433 |
+
+Every wide footer on a failing screen holds the 150 px card's points and viewBox, stretched over its card
+(`preserveAspectRatio="none"`): the same line at another scale, rounded to 149 px of x and 30 px of y, so it lands a px
+or two off Vitro's. `#1580`'s limits case is the same class (its screen b127b, the one drawn again in halves). Vitro's side
+is the same picture in the passing and the failing runs.
+
+**Not the clock.** Both sides' `Date` is held at the fake's instant on every screen, the fake's history is relative to
+it, and the footers' points span 0 to the footer's width either way: the x axis doesn't move with the time of day. The
+failing screens were the fast ones (18–26 s against 31–47 s), not the ones drawn at a particular hour.
+
+**Why 149 px.** HA's sections view (frontend 20261125.1, **read**) gets its column count from a ResizeObserver
+(`_columnsController`) and renders `this._columnsController.value ?? 1` until it first reports: one column, every section
+150 px wide. `hui-graph-header-footer` lays its points out in its own `clientWidth` when its history arrives (and every
+minute after), and the base measures its viewBox in the same moment. A footer whose history arrives before the view's
+first resize report keeps 149 px points until its next minute's redraw, which a screen never waits for.
+
+**Why the settle loop didn't fix it.** `graphSettle` lays out a footer's points again when their width isn't the
+footer's, but only on the settle loop's probes: a capture's probe (`freeze`) only read. While the view was still one
+column, every footer *was* 149 px wide, with 149 px points, so the loop found nothing to do and the screen was ready;
+the view widened after its last probe, and the capture read the stale points (`reset: false`, `points: 149`, `width:
+671`). Why the emulator's first resize report came that late isn't known (**untested**: no emulator here); the fix
+doesn't depend on it.
+
+**Reproduced in desktop Firefox** with HA's own frontend (`debug/firefox-graph-footer-race.mjs`, failing screen b137's
+`batch.json`, **verified**): with every ResizeObserver callback held for 3 s, the 12 footers take 149 px points at 0.8 s,
+and at 3.0 s the view widens to `[671, 149, "149x30"]` for each wide footer, the failing dump's values exactly. Without
+the delay, every footer lays out at its own width.
+
+### Fix
+
+`graphSettle` (`lib/devicepage.mjs`): a capture's probe now lays out a footer whose points were laid out for another
+width again, by HA's own `_computeCoordinates`, and measures its base as a fresh mount does, the same steps as the settle
+loop's. A footer whose only fault is its height (a px or two) it still leaves to the settle loop. The capture keeps a
+screenshot only once later ones agree, so a footer drawn again by the probe before a screenshot is captured as it stands
+afterwards (the same rule `align` relies on).
+
+It can't hide a real difference: it only puts HA's page where HA puts it itself on a page that loaded in order. In
+Firefox (above), the footers' paths and viewBoxes after the capture probe repaired the delayed page hash the same as a page
+loaded without the delay (`a79937532179afb4`, all 12 footers); the old probe leaves `f65ebff119bb3c20`.
+
+### Tests
+
+- `graphsettle.e2e.test.mjs`, "a capture lays out points from another width again too" (`GW_VITRO_DEVICEPAGE_E2E=1`,
+  Chromium; **verified** 2026-12-06): a footer with 149 px points and a 149 x 30 viewBox in a 670 px card. The capture
+  probe lays them out at 670 and measures 670 x 134; the next capture probe does nothing. Fails on the old `graphSettle`
+  (`graphsReset` 0). Mutants: without `_computeCoordinates`, this test and the settle loop's fail; a capture probe that
+  also measures a height-only footer fails "a capture only reads".
+
+### How to reproduce
+
+```sh
+gh run download 47587930131 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/f
+# The web dump's footers: width, points' width, viewBox
+python3 -c "import json;[print(g) for g in json.load(open('/tmp/f/build/vitro-parity-device/b137/web.json'))['dump']['graphs']]"
+# HA's page with the view's first resize report held 3 s, then a capture's probe
+node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json --ro-delay 3000
+node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json
+```
+
+## HA's sections view at one column: the apexcharts donut at 498 px (2026-12-06)
+
+### Question
+
+`w498/x-census-apexcharts-card-donut-title` failed on unrelated PRs with the same numbers every time: size Δ162.7 px, ink
+87.7% and region Δ0.40 (#1580's runs 47600060702 and 47620370192, shard 5, screen b173), ink 90.2% and region Δ0.39
+(#1573's run 47624490255, shard 0, b180). `exp/vitro`'s runs pass it (47609154331, shard 4, b172). Which side differs,
+what is the 162.7 px, and is it apexcharts' own layout racing the capture, or island compositing (#1442)?
+
+### How we got here
+
+**Which side.** HA's. The card's slots, CSS px (**verified** from the dumps, 2026-12-06):
+
+| Run, screen | Web w498 | Web w150 | Vitro w498 |
+|---|---|---|---|
+| 47600060702 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47620370192 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47624490255 s0 b180 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47609154331 s4 b172 (passes) | 497.8 x 450.9 | 150 x 287.9 | 498 x 450.7 |
+
+Vitro's card is the same in every run. On a failing screen HA's 498 px card is exactly as tall as its 150 px one: the
+chart was laid out for a 150 px card (its svg 300 x 248, the narrow card's) and its legend wraps in two lines at the
+left, as in a narrow card, inside a card that is 498 px wide. The 162.7 px is Vitro's 450.7 less the web's 287.9.
+
+**Not island compositing.** Vitro draws apexcharts-card in an island, and #1584's run had islands composited only down
+to a line (#1442), but here Vitro's side is the same picture in the passing and the failing runs, and the web dump
+reports no undrawn or missed islands. The difference is in HA's own page, which has no islands.
+
+**Why 150 px: the same state as the sensor graphs' (#1587).** HA's sections view renders `_columnsController.value ?? 1`
+columns until its ResizeObserver first reports (frontend 20261125.1, **read**): every section one 150 px column. In
+desktop Firefox with HA's own frontend (`debug/firefox-sections-columns.mjs`, b173's `batch.json`, the view's
+ResizeObserver held 3 s), the 498 px donut is 150 x 288 while the view is one column, then 498 x 288 once it widens
+(**verified**).
+
+**Why it stayed.** apexcharts 5 (bundled in apexcharts-card 2.2.3, **read**) draws a chart of width '100%' at its
+element's width and draws it again when its parent resizes, but only once `animationEnded`
+(`_parentResizeCallback`): a resize that comes during the opening animation is dropped for good. In desktop Firefox the
+donut redraws at 498 x 451 within 150 ms of the widening (its zero-valued series ends its animation at once), so the
+device's dropped resize is **untested** there. The state it leaves is reproduced by hand on HA's real page (a donut
+redrawn at 300 px, its parent's resize then dropped): the card 498 x 288 with a 300 px svg, the failing dump's height
+(**verified**).
+
+**Three cards, one start.** The sensor graph's footer (#1587), this donut, and the media control card that the parity
+extension already attaches again all sized themselves in the view's one-column moment.
+
+### A first fix that changed HA's reference: `sectionColumns()` (rejected)
+
+#1590's first commits gave HA's sections view its real column count on its first update (a parity-extension hook that
+asked HA's own column callback for the view's width). It fixed the donut and the footers, but #1590's device run
+(47630108122) then failed 18 media player playback cards: `s-feature-media-player-playback-{base,
+hide_disabled_controls-false, hide_disabled_controls-true}` at 324, 498 and 672 px (shard 5, ink ~69%) and
+`t-feature-media-player-playback-{available-to-unavailable, state-playing-to-paused, unavailable-to-available}` (shard 3,
+ink 43–69%). HA's side changed: four buttons (power, previous, pause, next) where `exp/vitro`'s run (47622633210, the
+first with #1531's cases) drew two, as Vitro does.
+
+HA's playback feature measures its card once, on its first update (`willUpdate(){ this.hasUpdated ||
+this._measureCard() }`), and under 200 px drops previous and next (`_filterNarrow`, frontend 20261125.1, **read**). That
+first update runs in the same task as the view's first render, always before the view's ResizeObserver reports, so on
+every panel's first load the feature is narrow at every width. In Firefox, without the hook, every playback feature on
+#1590's screen b101 measured `_narrow: true` (two loads, all 16 cards); with the hook, the ones at 324 px and up were
+wide, with four buttons (**verified**). Vitro draws the narrow one on purpose (#1531, "decided once, on the feature's
+first render"). So the hook didn't settle a race; it changed what HA shows, and it was removed.
+
+### Fix
+
+`lib/devicepage.mjs` (`apexSettle`, in the device probe): an apexcharts-card chart whose drawn width
+(`w.globals.svgWidth`) differs from its element's (clientWidth less padding) by more than 1 px is drawn again by
+apexcharts' own resize path (`_windowResize`, what a window resize calls: a redraw 150 ms later at the element's width),
+once per width. It counts in `chartsPending` until it has, so the settle loop waits for it, and a capture's probe does the
+same (the view can widen after the settle loop's last probe, as with #1587's footers). A chart with its own width in its
+config is left alone, and so are HA's ECharts charts. The web dump records each chart (`apexcharts`: its element's
+`width`, the width it was `drawn` at, whether it was `resized`).
+
+It can't hide a real difference: on a normal load in Firefox it does nothing (both of b173's charts drawn at their
+element's width), and on the stuck donut it gives the 498 x 451 that apexcharts draws once it handles the resize, the
+passing run's card. HA's sections view and every card that measures on its first update are left as HA has them.
+
+### Tests
+
+`GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs` (Chromium, a stand-in chart
+with apexcharts' `w.globals.svgWidth`, `el` and `_windowResize`; **verified** 2026-12-06): a chart at its element's
+width is left alone; one drawn at 300 in a 496 px element is redrawn once (a second probe meanwhile asks for no second
+redraw), the screen waits (`chartsPending` 1) until it is 496; a capture's probe redraws one too; a chart with a fixed
+width is left alone. All three failed before `apexSettle` (no `apexcharts` in the dump). Mutants: without
+`_windowResize()` two tests fail; without counting it in `chartsPending`, one; a capture probe that skips, one; a fixed
+width not skipped, one.
+
+### How to reproduce
+
+```sh
+gh run download 47600060702 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/d
+# 150 x 288 until the view's report, then 498 (Firefox catches up; the emulator didn't)
+node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
+  --ro-delay 3000 --ro-only hui-sections-view
+```
