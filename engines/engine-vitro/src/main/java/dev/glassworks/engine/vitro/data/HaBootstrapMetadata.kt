@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - [accessLock] guards who the user is and which panels they have, and the answers waiting for them: a leaf. Nothing
  *   is taken inside it, and the held answers run after it is released.
  * - [registryLock] guards the registry feed. Held while a registry read's generation is checked, counted in
- *   [displayPending] and sent (with `expectedGen`): taken before the transport's queue lock, never inside it. The end
+ *   [displayCount] and sent (with `expectedGen`): taken before the transport's queue lock, never inside it. The end
  *   of a connection takes it on its own on the reader thread, after the generation is bumped and the queue lock
  *   released: the client's `generationEnded` (the entity subscriptions dropped, [HaEntitySync.connectionLost], which
  *   takes nothing) and [connectionEnded] (the display counters reset).
@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * entitySubLock  → queueLock, EntityStore              (HaEntitySync)
  * storeWriteLock → queueLock, EntityStore, HaDisplay, HaLocale
  * a held subscription's monitor → queueLock            (HaDashboardClient)
- * accessLock, sendLock, backoffLock, timerLock: leaves
+ * accessLock, sendLock, backoffLock, timerLock, displayLock (DisplayCount): leaves
  * end of a connection (reader thread): queueLock, released → registryLock (entity subscriptions dropped)
  *                                      → [requests fail, no lock] → registryLock (display counters reset)
  * ```
@@ -63,7 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * and [HaLocale]'s included. The client's tests check it as they run ([LockOrder]).
  *
  * What [HaWsTransport]'s KDoc promises still holds: a registry refetch checks the generation and sends while it holds
- * [registryLock], and [connectionEnded] takes it after the bump, so no refetch can leave [displayPending] raised for
+ * [registryLock], and [connectionEnded] takes it after the bump, so no refetch can leave [displayCount] raised for
  * the next connection.
  */
 internal class HaBootstrapMetadata(
@@ -76,10 +76,10 @@ internal class HaBootstrapMetadata(
     /** The client's close fence ([HaDashboardClient]'s `storeWriteLock`). */
     private val storeWriteLock: OrderedLock,
     /**
-     * How many display reads are still out on this connection: counted and settled here alone. The client holds it,
-     * where its lock test reads it.
+     * How many display reads are still out on this connection ([DisplayCount], the client's `displayPending`): counted
+     * and settled here alone, each for the connection it was sent on.
      */
-    private val displayPending: AtomicInteger,
+    private val displayCount: DisplayCount,
     /** The waits between `lovelace/config` retries ([HaDashboardClient]'s `configRetryMs`). */
     private val configRetryMs: LongArray,
     /** A GET's answer (null when unreadable), off the socket's threads: [BubbleModules]' legacy file. */
@@ -485,7 +485,7 @@ internal class HaBootstrapMetadata(
      * the islands' feed of [epoch] (none when -1).
      */
     private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean) {
-        if (display) displayPending.incrementAndGet()
+        if (display && !displayCount.count(gen)) return
         // Sent only on connection [gen] (expectedGen): one that ended since sends nothing, and the count is taken back.
         val sent = transport.request(JSONObject().put("type", kind.command), expectedGen = gen) { res ->
             // A read cut off by a dropped connection: the next one reads every registry afresh.
@@ -503,7 +503,7 @@ internal class HaBootstrapMetadata(
                 if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
                 // A new entity may be of an integration whose icons and state words aren't in yet.
                 if (kind == HassRegistries.Kind.ENTITIES) loadDisplayFor(displayIds())
-                settleDisplay()
+                settleDisplay(gen)
             }
             if (epoch < 0) return@request
             val (set, watchers) = registryLock.locked {
@@ -520,7 +520,7 @@ internal class HaBootstrapMetadata(
             watchers.forEach { it(set) }
         }
         // Not sent (the connection is going): nothing will settle it.
-        if (sent <= 0 && display) displayPending.decrementAndGet()
+        if (sent <= 0 && display) settleDisplay(gen)
     }
 
     /** A registry changed: read it again once its burst of events is over (an integration reload sends dozens). */
@@ -548,12 +548,12 @@ internal class HaBootstrapMetadata(
      * already bumped, so the display requests of the old connection settle no more, and the next connection asks for
      * its display data afresh. Under [registryLock], which a registry refetch holds from its generation check through
      * its count and send: a refetch that saw the old generation is done before the reset, and one after sees the new
-     * one, so none can raise [displayPending] after it. The client calls it only for the generation that just ended.
+     * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
         registryLock.locked {
             displayRequested.clear()
-            displayPending.set(0)
+            displayCount.reset()
             displayChanged.set(false)
         }
     }
@@ -579,23 +579,23 @@ internal class HaBootstrapMetadata(
      * One display request answered. Re-render once all of them are in, and only when some display data arrived: a
      * notification for nothing would look like a state change to every listener.
      */
-    private fun settleDisplay() {
-        if (displayPending.decrementAndGet() == 0 && displayChanged.getAndSet(false) && !closed.get()) store.renotifyAll()
+    private fun settleDisplay(gen: Int) {
+        if (displayCount.settle(gen) && displayChanged.getAndSet(false) && !closed.get()) store.renotifyAll()
     }
 
     /**
      * Sends a batch of display requests ([send]) holding one count of its own: an answer that lands (on the socket's
-     * thread) before the batch's last request is counted can't bring [displayPending] to zero, so the cards re-render
+     * thread) before the batch's last request is counted can't bring [displayCount] to zero, so the cards re-render
      * once when the whole batch is in, not once early and again after. A connection that ended meanwhile reset the
      * count: its batch leaves it alone.
      */
     private inline fun displayBatch(send: () -> Unit) {
         val gen = transport.generation
-        displayPending.incrementAndGet()
+        displayCount.count(gen)
         try {
             send()
         } finally {
-            if (gen == transport.generation) settleDisplay()
+            settleDisplay(gen)
         }
     }
 
@@ -613,15 +613,16 @@ internal class HaBootstrapMetadata(
             val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
             val language = HaLocale.current.language
             if (type == "frontend/get_translations") msg.put("language", language)
-            displayPending.incrementAndGet()
             val gen = transport.generation
-            transport.request(msg) { res ->
+            if (!displayCount.count(gen)) return
+            val sent = transport.request(msg, expectedGen = gen) { res ->
                 if (gen != transport.generation) return@request
                 // Words in a language the user has left since: the request in the new one is on its way.
-                if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(); return@request }
+                if (type == "frontend/get_translations" && language != HaLocale.current.language) { settleDisplay(gen); return@request }
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { apply(r) } }
-                settleDisplay()
+                settleDisplay(gen)
             }
+            if (sent < 0) settleDisplay(gen) // not sent (the connection is going): nothing else will settle it
         }
         ask("frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
         ask("frontend/get_translations", "entity_component", newDomains) { HaDisplay.applyTranslations(it, true, newDomains) }
@@ -708,7 +709,7 @@ internal class HaBootstrapMetadata(
         }
         pathLock.locked { hasDelivered = false }
         displayRequested.clear()
-        displayPending.set(0)
+        displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
         // Assistant stay until this connection's answers replace them, so the snapshot below doesn't draw every card
         // with plain names and English states first (another Home Assistant's go at once).
@@ -813,27 +814,27 @@ internal class HaBootstrapMetadata(
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         val gen = transport.generation
         displayBatch {
-            displayPending.incrementAndGet()
+            displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
                 if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { HaDisplay.applyRegistry(r) } }
                 loadDisplayFor(displayIds())
-                settleDisplay()
+                settleDisplay(gen)
             }
             // Device names, for HA's default tile names ("<device> <entity>").
-            displayPending.incrementAndGet()
+            displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/device_registry/list")) { res ->
                 if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyDevices(r) } }
-                settleDisplay()
+                settleDisplay(gen)
             }
             // Areas, for the area card (its name, icon, picture and sensors).
-            displayPending.incrementAndGet()
+            displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/area_registry/list")) { res ->
                 if (gen != transport.generation) return@request
                 if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyAreas(r) } }
                 followFloorsIfNeeded(gen)
-                settleDisplay()
+                settleDisplay(gen)
             }
         }
         // ... and each of the three read again when it changes.
