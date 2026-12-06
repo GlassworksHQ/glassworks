@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, MAX_ISLAND_AREA, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, sizedCard, skipReason, spillsRight, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
   id, card: { type: 'tile', entity: 'light.desk' },
@@ -135,6 +136,58 @@ test('every case is a section a width, three cases filling whole rows of six col
   assert.equal(batchView('b2', [view]).type, 'masonry');
   assert.equal(batchSections([view]), null);
   assert.equal(planBatches([view, { ...view, id: 'd-y' }], { heightOf: () => 10, budget: 1000 }).length, 2);
+});
+
+// A layout-card grid of two tiles: at 150 px its second column runs past the section's right edge (#1597).
+const grid = (id, extra = {}) => ({
+  id, card: { type: 'custom:layout-card', layout_type: 'custom:grid-layout', layout: { 'grid-template-columns': '1fr 1fr' }, cards: [{ type: 'tile', entity: 'sensor.t' }, { type: 'tile', entity: 'sensor.t' }] },
+  fixture: { states: { 'sensor.t': { state: '21' } } }, ...extra,
+});
+/** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
+const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
+
+test("a layout-card grid of two or more cards spills past its 150 px section, and nothing else does", () => {
+  assert.ok(spillsRight(grid('g'), 150));
+  assert.ok(!spillsRight(grid('g'), 324), 'wider sections hold its columns');
+  assert.ok(!spillsRight(sensor('s'), 150));
+  const one = grid('g'); one.card.cards = one.card.cards.slice(0, 1);
+  assert.ok(!spillsRight(one, 150), 'one card: one column');
+  assert.ok(!spillsRight({ ...grid('g'), card: { ...grid('g').card, layout_type: 'masonry' } }, 150), 'masonry stacks its cards');
+  assert.ok(spillsRight({ ...grid('g'), card: { type: 'vertical-stack', cards: [grid('g').card] } }, 150), 'inside a stack too');
+});
+
+test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
+  // Three grids and a tile: exp/vitro's first fit put the three 150 px grids side by side, each spilling onto the next.
+  const cases = [grid('g1'), grid('g2'), grid('g3'), sensor('s')];
+  const byId = (id) => cases.find((c) => c.id === id);
+  const order = sectionOrder(cases);
+  assert.deepEqual(blocked(order, byId), []);
+  // Every section once, and the screen no taller than first fit's five rows.
+  assert.deepEqual(order.map((s) => `${s.case}${s.width}`).sort(), cases.flatMap((c) => WIDTHS.map((w) => `${c.id}${w.css}`)).sort());
+  assert.ok(flowRows(order).length <= 7, `${flowRows(order).length} rows`);
+  // Island grids (150 and 498 only): a 498 and the grid, a row each.
+  const isl = [grid('i1', { route: 'island' }), grid('i2', { route: 'island' }), grid('i3', { route: 'island' })];
+  assert.deepEqual(blocked(sectionOrder(isl), (id) => isl.find((c) => c.id === id)), []);
+  // A screen without one keeps first fit's order.
+  assert.deepEqual(sectionOrder([sensor('a'), sensor('b'), sensor('c')]).map((s) => `${s.case}${s.span}`).join(' '), 'a4 a2 b4 b2 c4 c2 a3 b3 c3 a1 b1 c1');
+  assert.ok(sectionOrder([grid('g1'), sensor('s')]).every((s) => !('spills' in s)), 'sections keep their shape');
+});
+
+test("on the whole corpus, as the device run packs it, no spilling section has a case after it in its row", () => {
+  const corpus = new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url);
+  const dir = decodeURIComponent(corpus.pathname).replace(/^\/([A-Za-z]:)/, '$1');
+  const cases = aliasTransitions(loadCases(dir)).filter((c) => !skipReason(c));
+  const byId = new Map(cases.map((c) => [c.id, c]));
+  const screens = planBatches(cases, { heightOf: (c) => planHeightOf(c, refOf(dir, c.id)), budget: CANVAS.height, maxCards: 60, prefix: 'b' });
+  let spilling = 0;
+  for (const b of screens) {
+    const cs = b.cases.map((id) => byId.get(id));
+    if (batchSections(cs) === null) continue;
+    const order = sectionOrder(cs);
+    spilling += order.filter((s) => spillsRight(byId.get(s.case), s.width)).length;
+    assert.deepEqual(blocked(order, (id) => byId.get(id)).map((s) => `${b.id}: w${s.width}/${s.case}`), []);
+  }
+  assert.ok(spilling >= 20, `${spilling} spilling sections`);
 });
 
 test('a card sized to a section: full width, or the same share of it when it sets its own columns', () => {
