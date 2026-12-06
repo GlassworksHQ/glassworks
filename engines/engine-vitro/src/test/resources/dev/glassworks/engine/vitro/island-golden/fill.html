@@ -2102,12 +2102,34 @@ function sendBridge(obj, id) {
 
 // True once the card walked hass.states: the island follows every entity, so no single lookup needs a watch.
 let walksAll = false;
+// The entities this page asked the bridge to follow: each once per bridge (a card reads its entities on every render,
+// and every read used to send a line). Forgotten when the bridge closes, so the next bridge hears each again as the
+// card next reads it (a line written to a bridge the panel never read is lost with it).
+const watchedSent = new Set();
+// The page holds only the states of its card's entities (the panel seeds those it can tell from the card's config):
+// a card that reads another gets it as undefined this render, and the panel's answer to its `watch` (a patch) draws it
+// again. When each such miss was asked, until the answer comes: a card that throws on it meanwhile isn't broken yet
+// (vitroOnCardThrow).
+const missedAt = new Map();
+function vitroAskEntity(target, prop) {
+  if (walksAll || typeof prop !== 'string' || !prop.includes('.') || watchedSent.has(prop)) return;
+  watchedSent.add(prop);
+  if (!Object.prototype.hasOwnProperty.call(target, prop)) missedAt.set(prop, Date.now());
+  sendBridge({ type: 'watch', entity_id: prop });
+}
 const statesHandler = {
   get(target, prop) {
-    if (!walksAll && typeof prop === 'string' && prop.includes('.')) {
-      sendBridge({ type: 'watch', entity_id: prop });
-    }
+    vitroAskEntity(target, prop);
     return target[prop];
+  },
+  // `id in hass.states` and hasOwnProperty: a lookup by id too, which an entity the page doesn't hold yet answers false.
+  has(target, prop) {
+    vitroAskEntity(target, prop);
+    return prop in target;
+  },
+  getOwnPropertyDescriptor(target, prop) {
+    vitroAskEntity(target, prop);
+    return Reflect.getOwnPropertyDescriptor(target, prop);
   },
   // Object.keys/values/entries, for…in, spreads: HA's frontend hands a card every state, so a card that walks them
   // asks (once) for all of them. Cards that only look entities up by id never pay for that.
@@ -2123,8 +2145,16 @@ const statesHandler = {
 // HA's frontend hands a card a new `states` object whenever a state changes, an unchanged entity keeping its own
 // object: cards compare oldHass.states[id] with hass.states[id] to skip renders (HA's hasConfigOrEntityChanged).
 // One proxy over the live map made every old hass read the new states, so such a card never saw a change, and one
-// that first rendered before the bridge's snapshot stayed blank (#885). Each change gets a copy of its own.
+// that first rendered before the bridge's snapshot stayed blank (#885). Each change gets a copy of its own: of the
+// card's entities only, unless it walks them all.
 let statesView = null;
+// Whether a snapshot's [next] is the state the page holds as [was]: then the card keeps its object (a re-seed, or the
+// whole store a walking card asked for, changes nothing it already had). HA's last_updated moves with any change of
+// state or attributes; the JSON is compared too, so nothing the panel sent is ever hidden.
+function vitroSameState(was, next) {
+  return !!was && !!next && was.last_updated === next.last_updated && was.state === next.state &&
+    JSON.stringify(was) === JSON.stringify(next);
+}
 function currentStates() {
   if (!statesView) statesView = new Proxy(Object.assign({}, rawStates), statesHandler);
   return statesView;
@@ -2708,7 +2738,7 @@ function sendIfOpen(obj) {
 // measured again, as it hears the cover and the visibility. One value holds at a time: an error after the script came
 // is the error alone. The panel's handlers for these are idempotent. The queue (outQueue) carries what isn't kept
 // here: calls, which are never said again (HA may have run them), and a lookup's single-entity `watch`, which the
-// card's next read of that entity asks again.
+// card's next read of that entity asks again (watchedSent forgets what it asked when a bridge closes).
 let vitroCardErrorSaid = null;
 let vitroCardDefinedSaid = false;
 let vitroBrokenSaid = null;
@@ -3162,8 +3192,15 @@ function connectBridge() {
         // A (re)connect: the whole store, replacing what the island had. Not `complete` while HA hasn't answered for
         // the card's entities yet: the card isn't made with states the store doesn't have yet, and the panel sends
         // the whole store again once HA's answer is in.
-        for (const id of Object.keys(rawStates)) delete rawStates[id];
-        Object.assign(rawStates, m.states);
+        // In the snapshot's order (HA's), an entity the page holds unchanged keeping its object (vitroSameState).
+        const held = new Map();
+        for (const id of Object.keys(rawStates)) { held.set(id, rawStates[id]); delete rawStates[id]; }
+        for (const id of Object.keys(m.states)) {
+          const next = m.states[id];
+          const was = held.get(id);
+          rawStates[id] = vitroSameState(was, next) ? was : next;
+          missedAt.delete(id);
+        }
         const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
         for (const id of Object.keys(stateIcons)) delete stateIcons[id];
         for (const id of Object.keys(m.icons || {})) {
@@ -3176,6 +3213,8 @@ function connectBridge() {
         for (const id of Object.keys(m.states)) {
           if (m.states[id] === null) delete rawStates[id];
           else rawStates[id] = m.states[id];
+          // The answer to a miss's `watch` (vitroAskEntity): the card draws with it now.
+          missedAt.delete(id);
         }
         const stateIcons = globalThis.__vitroStateIcons || (globalThis.__vitroStateIcons = {});
         if (m.icons) for (const id of Object.keys(m.icons)) {
@@ -3207,6 +3246,8 @@ function connectBridge() {
     // that never opened waits.
     const quick = bridgeOpened;
     bridgeOpened = false;
+    // The next bridge hears each entity the card reads again (vitroAskEntity): what this one was told may be lost.
+    watchedSent.clear();
     setTimeout(retryBridge, quick ? 50 : 1500);
   };
 }
@@ -3270,11 +3311,23 @@ function feedCard() {
   // HA's grid section asks the card again each time it draws (a new hass included): its answer may follow the state.
   if (cardSettled) vitroReportGrid(cardEl);
 }
+// True while an entity the card read and the page didn't hold was asked for within the grace (vitroAskEntity) and the
+// panel hasn't answered yet: a card that throws on it (`states[id].state`) draws once the answer's patch comes. One
+// HA doesn't have stays unanswered, and stops counting after the grace, as a card that read it before did.
+function vitroMissInFlight() {
+  const now = Date.now();
+  for (const [id, at] of Array.from(missedAt)) {
+    if (now - at < BROKEN_GRACE_MS) return true;
+    missedAt.delete(id);
+  }
+  return false;
+}
 function vitroOnCardThrow(err) {
   if (brokenSent || !cardEl) return;
   const member = vitroMissingMember(err);
   if (member === null) return;
-  if (member) {
+  // An update that read an entity on its way: it doesn't count toward the streak, and the grace waits for the answer.
+  if (member && !vitroMissInFlight()) {
     threwThisUpdate = true;
     if (member !== streakMember) { streakMember = member; streakUpdates = new Set(); }
     streakUpdates.add(cardUpdate);
@@ -3286,9 +3339,14 @@ function vitroOnCardThrow(err) {
     }
   }
   if (brokenTimer) return;
+  vitroArmBroken(member);
+}
+function vitroArmBroken(member) {
   brokenTimer = setTimeout(() => {
     brokenTimer = null;
-    if (brokenSent || !vitroCardBlank()) return;
+    if (brokenSent) return;
+    if (vitroMissInFlight()) { vitroArmBroken(member); return; }
+    if (!vitroCardBlank()) return;
     brokenSent = true;
     vitroSay({ type: 'cardBroken', member });
   }, BROKEN_GRACE_MS);
