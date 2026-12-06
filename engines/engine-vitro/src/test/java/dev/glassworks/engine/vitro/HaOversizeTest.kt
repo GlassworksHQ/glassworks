@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaOversize
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
@@ -63,7 +64,7 @@ class HaOversizeTest {
 
     private fun client(): HaDashboardClient = HaDashboardClient(
         haBase = FakeHaServer.BASE,
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
         store = store,
         connect = { bridge.connect() },
         listener = listener,
