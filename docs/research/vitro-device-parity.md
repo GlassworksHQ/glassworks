@@ -10320,14 +10320,47 @@ the 28 that don't are all those cover dialog labels (**verified**, `debug/text_c
 now stops at the first element that forms a stacking context of any kind (position, opacity under 1, a transform, a
 filter, isolation, a z-index on a flex or grid item, …): past one, an ancestor's overlay paints under the text.
 
+**The review: masks under an ellipsis, and a probe that doesn't guess (2026-12-05).** A review of the probe at
+adc5929d6 raised ten cases. One was a real gap in the masks: `peek` took the characters the clip drops on any line,
+and on a line an ellipsis cuts, the characters past the "…" are dropped too, but GeckoView draws none of them. So a
+mask covered the strip from the "…" to the clip, where a side that drew text the other cut would go unjudged. In the PR
+run's own dumps, 578 of its 812 masks lay on an ellipsized line (569 distinct texts and places), most of them a
+couple of px over the "…" (**verified**, the run's 12 shards). `peek` now takes only the characters the clip drops on a
+line no ellipsis or line clamp cuts.
+
+The other nine were places where `paintedColor` didn't follow CSS painting: an overlay anchored right or bottom, one
+whose owner is static (its containing block is further up), a relative pseudo-element, a transformed owner, a text
+faded by `opacity`, a translucent text color, two overlays whose order is unclear, and fills past a positioned box or a
+container query box. Emulating all of CSS painting isn't worth it for one weight gate, and a guessed color is worse than
+the old one. So the probe now models one shape: a single translucent `::before` or `::after`, absolutely positioned,
+filling the whole padding box of its own positioned, untransformed element in one color, on the text's element or an
+ancestor short of the first stacking context, over opaque text that no element fades. That's HA's number buttons, and the
+same fill over the alarm panel's keys and the More Info cover dialog's position presets, whose blends the PR run's
+screenshots paint. There the text reports the blend and `paint: "blended"`. Where anything else may lie over the text, it reports its CSS color, as
+every text reported before, and `paint: "unknown: <why>"`. A fill that surely misses the text's box isn't an overlay of
+it.
+
+`debug/text_paint.mjs` runs the probe on every screen of the run's plan in headless Chromium on the parity fake
+(193 screens, the transitions pushed, each screen in its own light or dark mode). It reads computed styles and boxes,
+which Chromium and GeckoView agree on; the painted colors are the device's. Of 24,405 texts, 22,180 have no overlay ("css"), 1,267 blend, 511 are "unknown:
+opacity" (faded with an element: the cover dialog's labels, mini-graph-card's state, the clock card's ticks, Bubble
+Card's sensor states, …), and 447 "unknown: past a stacking context" (alert cards' badges, the alarm panel's state
+badge, …). The other seven reasons (a translucent text color, several overlays, a partial fill, a static owner, a
+relative pseudo-element, a transform, past a container query box) hold no text in the corpus (**verified**, 2026-12-05).
+
+`text_colors.py --paint` checks it against the PR run's pixels: of the 1,112 texts whose new color the run's screenshots
+paint, 1,110 still blend to that same color, and two, More Info's "Press" buttons, are
+"unknown: opacity" and report their CSS color, as they did when those cards matched. The 28 labels the previous probe
+read wrong report their CSS color again ("unknown: opacity") (**verified**).
+
 ### The fix
 
 - `lib/devicepage.mjs`: `read` collects `peek`, the part inside the clip of every character the clip drops (not the ones
   an ellipsis or a line clamp cuts), and the probe returns them as `textMasks` (`{slot, box}`, CSS px in the viewport).
 - `DeviceParityReportTest.textMasks`: a slot's masks in screen px, widened to whole pixels; the report adds them to the
   boxes the ink and shape gates leave out.
-- `lib/devicepage.mjs`: `paintedColor`, a text's CSS color under the translucent overlays an element's `::before` or
-  `::after` lays over it, as the color the probe reports.
+- `lib/devicepage.mjs`: `paintedColor`, a text's color under the one overlay shape the probe models, with `paint`
+  "blended"; where an overlay it doesn't model may lie over the text, the CSS color and `paint: "unknown: <why>"`.
 
 ### What it rules out
 
@@ -10348,7 +10381,12 @@ filter, isolation, a z-index on a flex or grid item, …): past one, an ancestor
   the text, and plain text, report their CSS color. Both fail on the probe before this change (no `textMasks`; "rgb(225,
   225, 225)"). A label that is its own stacking context (opacity .95, a transform, isolation) over a button's fill
   reports its CSS color, and a plain one in the same button the blend; it failed on the first `paintedColor` ("rgb(194,
-  194, 194)"), and fails again with any of those three conditions taken out of `stacks`.
+  194, 194)"). An ellipsized name in a padded box and a clamped block report no mask; it failed on adc5929d6 (a 0.64 px
+  mask at the padding edge). One case each for the overlays the probe doesn't model (a faded text or ancestor, a
+  translucent text color, two fills, a partial fill, a static owner, a relative pseudo-element, a transformed owner, a
+  fill past a positioned box, a fill past a container query box): `paint` names it, the color stays the CSS one, and a
+  plain box with the modeled fill still blends. `debug/probe_mutants.py` takes each condition out in turn: every
+  mutant fails its case but one, opacity in `stacks`, which can't change a result, since a faded text is already unknown.
 - `DeviceParityReportTest` replayed over two whole CI runs, every shard's folder merged into one (2026-12-05): exp/vitro's
   47540872414 (6,882 cards) and the bundle's 47549894283 (7,090). Their dumps hold no `textMasks` and the old colors,
   and the new report gives the old one's output in every field of every card (**verified**). The bundle's two failing
