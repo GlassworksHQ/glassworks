@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -114,7 +115,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
     }
 
     override fun onDetachedFromWindow() {
-        ctx.main.removeCallbacks(redraw)
+        redraw.cancel()
         unsubscribe?.invoke()
         unsubscribe = null
         stream = null
@@ -125,18 +126,26 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
      * `_redrawGraph`, every minute (every hour past 24 hours shown): states older than the window go, the last of them
      * kept at the window's start, and the path follows the clock even when the entity stays quiet.
      */
-    private val redraw: Runnable = object : Runnable {
-        override fun run() {
-            requestBuild(purgeFirst = true)
-            ctx.main.postDelayed(this, if (hoursToShow > 24) HaGraph.HOUR_MS.toLong() else 60_000L)
-        }
+    private val redraw: PausableTimer = PausableTimer(ctx.main) {
+        requestBuild(purgeFirst = true)
+        scheduleRedraw()
     }
+
+    private fun scheduleRedraw() = redraw.schedule(if (hoursToShow > 24) HaGraph.HOUR_MS.toLong() else 60_000L)
+
+    /**
+     * The card around it started or stopped waiting ([CardSurface.paused]: culled, its view hidden, the screen off): the
+     * redraw waits too, and runs at once on resume if it came due meanwhile.
+     */
+    fun setPaused(paused: Boolean) = redraw.setPaused(paused)
+
+    /** Whether the redraw is posted (tests: nothing is while the card waits). */
+    internal val redrawPosted: Boolean get() = redraw.isPosted
 
     private fun subscribe() {
         val id = entityId ?: return
         if (unsubscribe != null) return
-        ctx.main.removeCallbacks(redraw)
-        ctx.main.postDelayed(redraw, if (hoursToShow > 24) HaGraph.HOUR_MS.toLong() else 60_000L)
+        scheduleRedraw()
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
