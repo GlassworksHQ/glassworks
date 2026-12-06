@@ -97,8 +97,15 @@ as text (so Vitro claims only text names), and a state that isn't a number shows
    and blended end colors. Reverting the smoothing (each Q's end at the next point, not the midpoint) fails it:
 
    ```
-   (see the PR: the failing run on the reverted code, then the passing run)
+   $ ./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniGraphCardMathTest*'    # MiniGraphGraph.kt:173 as `zx = nx`
+   MiniGraphCardMathTest > theSmoothedLineAndItsFillAreTheCardsPointForPoint FAILED
+       java.lang.AssertionError: number 6 of the line expected:<22.727272727272727> but was:<45.45454545454545>
+   7 tests completed, 1 failed
+   $ ./gradlew :engine-vitro:testDebugUnitTest --tests '*MiniGraphCardMathTest*'    # restored
+   BUILD SUCCESSFUL in 21s
    ```
+   (2026-12-06, verified.) The sixth number is the first curve's end: the midpoint between the first two intervals
+   in the card, the second interval itself without the smoothing.
 
 4. **The parity harness** (2026-12-05/06, verified): the corpus's eight `*mini-graph*` cases plus seven new ones, one
    per group of claimed options, captured from the fake HA (`capture.mjs capture --cases … --frames s1`) and compared
