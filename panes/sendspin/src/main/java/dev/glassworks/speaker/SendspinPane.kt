@@ -74,13 +74,11 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else sendspinLoudness.take() }
         // The halo's buttons, off the main thread: a send writes Music Assistant's socket, or asks the AirPlay sender.
         hub.command = { source, c ->
-            runCatching { // refused once the pane has stopped
-                work.execute {
-                    when (source) {
-                        MusicNow.Source.SENDSPIN -> player.send(c.toSendspin())
-                        MusicNow.Source.AIRPLAY -> airplay.send(c.toDacp())
-                    }
-                }
+            when (source) {
+                // Refused once the pane has stopped.
+                MusicNow.Source.SENDSPIN -> runCatching { work.execute { player.send(c.toSendspin()) } }
+                // On the remote's own queue: a sender slow to answer doesn't hold up the switches or stop.
+                MusicNow.Source.AIRPLAY -> airplay.send(c.toDacp())
             }
         }
     }

@@ -9,8 +9,9 @@ public final class dev/glassworks/raop/DacpRemote {
 	public final fun getSender ()Ljava/net/InetAddress;
 	public final fun getServiceName ()Ljava/lang/String;
 	public fun hashCode ()I
-	public final fun send (Ldev/glassworks/raop/DacpRemote$Command;ILjava/net/InetAddress;I)Z
-	public static synthetic fun send$default (Ldev/glassworks/raop/DacpRemote;Ldev/glassworks/raop/DacpRemote$Command;ILjava/net/InetAddress;IILjava/lang/Object;)Z
+	public final fun isSender (Ljava/net/InetAddress;)Z
+	public final fun send (Ldev/glassworks/raop/DacpRemote$Command;II)Z
+	public static synthetic fun send$default (Ldev/glassworks/raop/DacpRemote;Ldev/glassworks/raop/DacpRemote$Command;IIILjava/lang/Object;)Z
 	public fun toString ()Ljava/lang/String;
 }
 

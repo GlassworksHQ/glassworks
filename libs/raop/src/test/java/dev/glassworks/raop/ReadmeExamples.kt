@@ -8,6 +8,7 @@ import dev.glassworks.syncedaudio.PcmChunk
 import dev.glassworks.syncedaudio.PcmFormat
 import dev.glassworks.syncedaudio.PlaybackScheduler
 import dev.glassworks.syncedaudio.StreamClock
+import java.net.InetAddress
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -64,10 +65,11 @@ internal object ReadmeExamples {
         playing.set(false)                                 // the audio thread leaves its loop and closes the sink
     }
 
-    fun remote(findDacpPort: (String) -> Int?, executor: Executor) = object : RaopReceiver.Listener {
+    fun remote(findDacp: (String) -> Pair<Int, InetAddress?>?, executor: Executor) = object : RaopReceiver.Listener {
         override fun onRemote(remote: DacpRemote) {
-            // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve its port.
-            val port = findDacpPort(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+            // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve it.
+            val (port, host) = findDacp(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+            if (!remote.isSender(host)) return // another host announces the sender's name: not the sender's port
             executor.execute { remote.send(DacpRemote.Command.NEXT, port) } // GET /ctrl-int/1/nextitem, Active-Remote: …
         }
     }

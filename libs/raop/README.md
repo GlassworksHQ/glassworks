@@ -130,18 +130,23 @@ The manifest adds `INTERNET`. The library doesn't log.
 A sender that can be controlled names its remote control in its requests, and `Listener.onRemote` hands it to you
 as a `DacpRemote` after `onSessionStarted`. The sender announces the remote over mDNS as `remote.serviceName`
 (`iTunes_Ctrl_<DACP-ID>`) under `_dacp._tcp`. Find it, as you announce the receiver, then send commands to the port
-it gives. `send` blocks for a network round trip, so call it off the main thread:
+it gives. `send` blocks for a network round trip (at most `DacpRemote.TIMEOUT_MS` in all), so call it off the main
+thread:
 
 ```kotlin
 override fun onRemote(remote: DacpRemote) {
-    // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve its port.
-    val port = findDacpPort(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+    // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve it.
+    val (port, host) = findDacp(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+    if (!remote.isSender(host)) return // another host announces the sender's name: not the sender's port
     executor.execute { remote.send(DacpRemote.Command.NEXT, port) } // GET /ctrl-int/1/nextitem, Active-Remote: …
 }
 ```
 
-`send` returns false when the sender refuses or doesn't answer. Then the remote is gone; stop offering its buttons.
-The `Active-Remote` token is the session's credential: `DacpRemote.toString()` leaves it out, so don't log it either.
+`send` only connects to `remote.sender`, the address the AirPlay session came from (with its interface, for a
+link-local IPv6 sender), as shairport-sync does: anyone on the network can announce `iTunes_Ctrl_<DACP-ID>`, and the
+`Active-Remote` token is the session's credential. `isSender` turns down a resolved address of the same family that
+isn't the sender's. `send` returns false when the sender refuses or doesn't answer. Then the remote is gone; stop
+offering its buttons. `DacpRemote.toString()` leaves the token out, so don't log it either.
 
 ## How AirPlay 1 works
 
@@ -214,4 +219,5 @@ Not on Maven Central yet. In this repository: `implementation(project(":raop"))`
   reads `/info` over the encrypted channel; with the wrong PIN the receiver refuses it. It skips unless
   `RAOP_ATVREMOTE` points at pyatv's `atvremote`; CI installs it from `test-requirements.txt`.
 - `DacpRemoteTest` sends each DACP command to a fake remote that answers as iOS does, and checks a refusal, a
-  closed port and a remote that never answers.
+  closed port, a remote that never answers and one that trickles its answer, a link-local IPv6 sender, and which
+  resolved addresses count as the sender's.

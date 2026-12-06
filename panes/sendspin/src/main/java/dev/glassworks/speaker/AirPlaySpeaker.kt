@@ -46,8 +46,8 @@ class AirPlaySpeaker(
     val controllable: Boolean get() = remote.ready
 
     /**
-     * Asks the sender to carry out [command] (DACP). False when it can't be controlled now, or didn't take it; then
-     * [controllable] goes false until the next sender. Blocking (a network round trip): not on the main thread.
+     * Asks the sender to carry out [command] (DACP), on the remote's own queue: returns at once, false when it can't be
+     * controlled now. A sender that doesn't take it turns [controllable] false until the next sender.
      */
     fun send(command: DacpRemote.Command): Boolean = remote.send(command)
 
@@ -115,6 +115,7 @@ class AirPlaySpeaker(
             senderGain = 1f
             Run().also { run = it; applyGain(it) }
         }
+        remote.open(r) // before anything of the run can name a remote or fail
         r.audioThread.start()
         val receiver = RaopReceiver(name(), hardwareId(), output(r), listener(r))
         val port = try {
@@ -149,7 +150,7 @@ class AirPlaySpeaker(
 
     fun stop() {
         val r = synchronized(lock) { run?.also { run = null; status = Status(false) } } ?: return
-        remote.use(null)
+        remote.close(r)
         release(r)
         onPlaying()
         onChanged()
@@ -173,7 +174,7 @@ class AirPlaySpeaker(
     /** [r] stopped by itself: it goes, and the status says why until the switch or the pane starts it again. */
     private fun fail(r: Run, problem: String) {
         if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = problem); true } }) {
-            remote.use(null)
+            remote.close(r)
             release(r)
             onPlaying()
             onChanged()
@@ -224,13 +225,12 @@ class AirPlaySpeaker(
                 applyGain(r)
                 status = Status(true, announced = status.announced)
             }
-            remote.use(null)
+            remote.use(r, null)
             changed(playing = false)
         }
 
-        override fun onRemote(remote: DacpRemote) {
-            if (synchronized(lock) { run === r }) this@AirPlaySpeaker.remote.use(remote)
-        }
+        // Only while r runs: stop() closes it in the remote, so a late callback can't bring a stopped sender's back.
+        override fun onRemote(remote: DacpRemote) = this@AirPlaySpeaker.remote.use(r, remote)
 
         override fun onVolume(db: Float) = synchronized(lock) {
             if (run !== r) return@synchronized
