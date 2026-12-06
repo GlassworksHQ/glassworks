@@ -994,9 +994,10 @@ export async function masonrySettle(opts) {
  *
  * A footer whose viewBox isn't that settled one is measured again from the start, by HA's own `_setCoordinates` and
  * the page's own render: the svg hidden (the empty base's `clientHeight` 0), measured, shown and drawn, measured
- * again. Coordinates are never recomputed (the line's points are HA's, and the same). Never on a capture's probe
- * (`freeze`), which only reads. A footer that is loading, hidden or not drawn yet is left alone and counted in
- * `pending`.
+ * again. Coordinates are never recomputed by us (the line's points are HA's). A capture's probe (`freeze`) measures only
+ * a footer whose points were laid out for another width (HA's sections view can widen after the settle loop's last
+ * probe); one whose only fault is its height it leaves. A footer that is loading, hidden or not drawn yet is left alone
+ * and counted in `pending`.
  *
  * Returns `pending` (footers not drawn yet), `reset` (footers measured again now) and each footer's `width`, the
  * viewBox `was` and `now`, the width its `points` were laid out for and whether they were `recomputed`. Runs inside
@@ -1034,7 +1035,14 @@ export async function graphSettle(opts) {
     info.points = Math.round(laidOutFor);
     const wrongWidth = Math.abs(laidOutFor - w) > 1 && !!host && typeof host._computeCoordinates === 'function';
     if (!wrongWidth && b._size.width === w && b._size.height === Math.round(w / 5)) continue;
-    if (opts && opts.freeze) continue;
+    // A capture's probe (`freeze`) leaves a footer whose only fault is its height: that's a px or two, and the settle loop
+    // measures it. Points from another width it lays out again too, as HA's next minute's redraw would: HA's sections view
+    // lays every section out in one 150 px column until its ResizeObserver first reports, a footer whose history arrives
+    // in that moment lays its points out in 149 px, and when the view widens only after the settle loop's last probe, the
+    // capture kept 149-wide points stretched over the card (CI runs 47587930131, 47620370192 and 47621362163:
+    // sensor-graph-quiet, sensor-graph-no-state-class and s-sensor-limits-min-1000-max-1030 at 498 and 672 px). The capture
+    // takes its screenshot only once later ones agree, so a footer drawn again here is captured as it now stands.
+    if (opts && opts.freeze && !wrongWidth) continue;
     if (wrongWidth) {
       host._computeCoordinates();
       await host.updateComplete;
