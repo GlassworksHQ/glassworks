@@ -209,6 +209,50 @@ class HaDashboardClientLockTest {
         assertEquals("a read of a connection that ended settles nothing", 0, atAnswerDone.get())
     }
 
+    /**
+     * A display batch's requests count for the batch's own connection (CodeRabbit on #1595): a batch started on
+     * connection G whose request ran after G ended took the transport's generation then, G+1, so it counted against the
+     * next connection and was sent there (or, refused, settled that count, which a reset in between left at -1). Made
+     * certain here: the batch holds just before its first request (reading the entity ids it was given) while G ends,
+     * as the reader ends a connection; then it must take no request id and count nothing.
+     */
+    @Test
+    fun aDisplayBatchWhoseConnectionEndedSendsAndCountsNothingOnTheNextOne() {
+        val server = FakeHaServer().also { servers += it }
+        val c = client(server, Connections(), ManualClock())
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected, the startup display reads settled") {
+            server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0
+        }
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val metadata = field(c, "metadata") as HaBootstrapMetadata
+        val transport = field(c, "transport") as HaWsTransport
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        // An entity of a domain whose icons and words aren't loaded: the batch asks for them once it has read the id.
+        val ids = object : AbstractCollection<String>() {
+            override val size = 1
+            override fun iterator(): Iterator<String> {
+                reading.countDown()
+                go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                return listOf("vacuum.hallway_robot").iterator()
+            }
+        }
+        val nextId = field(transport, "nextId") as AtomicInteger
+        val batch = Thread { metadata.loadDisplayFor(ids) }.apply { start() }
+        assertTrue("the batch reads its ids", reading.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertEquals("the batch is counted", 1, displayPending(c))
+        val idsBefore = nextId.get()
+        // Its connection ends meanwhile: the generation bumped, then the count reset.
+        (field(transport, "connectionGen") as AtomicInteger).incrementAndGet()
+        metadata.connectionEnded()
+        go.countDown()
+        batch.join(TIMEOUT_MS)
+        assertEquals("no request of the ended connection's batch is sent on the next one", idsBefore, nextId.get())
+        assertEquals("nor counted", 0, displayPending(c))
+    }
+
     @Test
     fun anEntityScopeChangeRacingADisconnectIsWhatTheNextConnectionSubscribes() {
         val server = FakeHaServer().also { servers += it }
