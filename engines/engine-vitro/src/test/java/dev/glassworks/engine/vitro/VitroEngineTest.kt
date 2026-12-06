@@ -1954,9 +1954,13 @@ class VitroEngineTest {
             islandServer = server, openIslandPage = { RecordingPage(activity) },
             watchAllEntities = watchAll, watchRegistries = watchRegistries,
         )
-        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(card)))
         @Suppress("UNCHECKED_CAST")
-        val handler = (server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>).values.last()
+        val slots = server.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(server) as Map<String, VitroIslandServer.SlotHandler>
+        val before = slots.keys.toSet()
+        val island = WebIslandCardView(ctx, LovelaceParser.parseCard(JSONObject(card)))
+        // The slot this island registered: the server's map is keyed by random ids, so its last value is any island's
+        // (with several islands on one server, a test could get another card's slot).
+        val handler = slots.getValue((slots.keys - before).single())
         return island to handler
     }
 
