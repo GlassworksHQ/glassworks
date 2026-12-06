@@ -292,7 +292,23 @@ private class GaugeCanvasView(
         textAlign = Paint.Align.CENTER
     }
     private val oval = RectF()
-    private val needlePath = Path()
+
+    /**
+     * The needle: "M -34,-3 L -40,-1 A 1,1 0 0 0 -40,1 L -34,3 A 2,2 0 0 0 -34,-3 Z" (that last radius too small for its
+     * chord, so SVG draws it at 3), in the gauge's own units: one path, turned and scaled as it's drawn.
+     */
+    private val needlePath = Path().apply {
+        moveTo(-34f, -3f)
+        lineTo(-40f, -1f)
+        arcTo(RectF(-41f, -1f, -39f, 1f), 270f, -180f)
+        lineTo(-34f, 3f)
+        arcTo(RectF(-37f, -3f, -31f, 3f), 90f, -180f)
+        close()
+    }
+
+    /** The value text's width at 16 px, " $text " ([measuredText]): measured as the text changes, not each frame of the sweep. */
+    private var measuredText: String? = null
+    private var measured16 = 0f
     private var levels: List<GaugeLevel>? = null
     private var min = 0.0
     private var max = 100.0
@@ -386,15 +402,7 @@ private class GaugeCanvasView(
                 canvas.drawArc(oval, 180f + start, 180f - start, false, arcPaint)
                 if (i == lv.size - 1) canvas.drawArc(oval, 180f + 179.5f, 0.5f, false, arcPaint)
             }
-            // The needle: "M -34,-3 L -40,-1 A 1,1 0 0 0 -40,1 L -34,3 A 2,2 0 0 0 -34,-3 Z" (that last radius too
-            // small for its chord, so SVG draws it at 3), turned by the value's angle.
-            needlePath.reset()
-            needlePath.moveTo(-34f, -3f)
-            needlePath.lineTo(-40f, -1f)
-            needlePath.arcTo(RectF(-41f, -1f, -39f, 1f), 270f, -180f)
-            needlePath.lineTo(-34f, 3f)
-            needlePath.arcTo(RectF(-37f, -3f, -31f, 3f), 90f, -180f)
-            needlePath.close()
+            // The needle ([needlePath]), turned by the value's angle.
             canvas.save()
             canvas.translate(cx, cy)
             canvas.scale(u, u)
@@ -410,7 +418,11 @@ private class GaugeCanvasView(
         val h = height.toFloat()
         textPaint.textSize = 16f * dp
         if (text.isBlank()) return
-        val w16 = textPaint.measureText(" $text ")
+        if (text != measuredText) {
+            measured16 = textPaint.measureText(" $text ")
+            measuredText = text
+        }
+        val w16 = measured16
         if (w16 <= 0f) return
         val h16 = BOX_EM * 16f * dp
         val k = minOf(0.55f * gw / w16, 0.4f * h / h16)

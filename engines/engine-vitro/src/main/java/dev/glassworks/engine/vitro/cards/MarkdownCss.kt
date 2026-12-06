@@ -44,6 +44,21 @@ class MdStyle {
      * newlines), so its min-content width is its whole line. `pre-wrap`, `pre-line` and `break-spaces` still wrap.
      */
     var noWrap = false
+
+    /** `text-overflow: ellipsis` at the line's end (not inherited); it shows only on a box with `overflow` other than visible. */
+    var textOverflowEllipsis = false
+
+    /** `-webkit-line-clamp` as a count (not inherited), 0 for `none`; it clamps only a vertical `-webkit-box` ([clampLines]). */
+    var lineClamp = 0
+
+    /** `-webkit-box-orient: vertical` (not inherited). */
+    var boxOrientVertical = false
+
+    /**
+     * A clamp this block takes from its parent ([MdCascade]): a clamped block whose in-flow content is this one block
+     * (a paragraph in a clamped `ha-markdown-element`) counts this block's lines.
+     */
+    var clampHandedDown = 0
     var hidden = false
 
     /** Top, right, bottom, left; NaN is `auto`. */
@@ -86,6 +101,16 @@ class MdStyle {
     fun lineHeightPx(dp: Float, normalPx: Float): Float = if (lineHeight >= 0f) lineHeight * dp else normalPx
 
     val isBlockLevel: Boolean get() = display != "inline" && display != "inline-block" && display != "inline-flex"
+
+    /**
+     * The lines this block shows before it stops with an ellipsis: `-webkit-line-clamp`, which GeckoView and Chromium
+     * honor only on `display: -webkit-box` with `-webkit-box-orient: vertical` (with or without `overflow: hidden`). Both
+     * ignore the unprefixed `line-clamp`, so Vitro does too. 0 when nothing clamps.
+     */
+    val clampLines: Int get() = if (lineClamp > 0 && display == "-webkit-box" && boxOrientVertical) lineClamp else clampHandedDown
+
+    /** Whether each overflowing line ends in "…": `text-overflow: ellipsis` on a box that clips (`overflow: hidden`). */
+    val ellipsizesLines: Boolean get() = textOverflowEllipsis && overflowHidden
 }
 
 /** One selector of a selector list, matched right to left against an [MdNode]. */
@@ -491,7 +516,7 @@ object MdCascade {
         code, pre { background-color: var(--markdown-code-background-color, none); border-radius: var(--ha-border-radius-sm); color: var(--markdown-code-text-color, inherit) }
         code { font-size: var(--ha-font-size-s); padding: 0.2em 0.4em }
         pre code { padding: 0 }
-        pre { padding: var(--ha-space-4); line-height: var(--ha-line-height-condensed); font-family: var(--ha-font-family-code) }
+        pre { padding: var(--ha-space-4); line-height: var(--ha-line-height-condensed); font-family: var(--ha-font-family-code); overflow: auto }
         h1, h2, h3, h4, h5, h6 { line-height: initial }
         h2 { font-size: var(--ha-font-size-xl); font-weight: var(--ha-font-weight-bold) }
         hr { border-color: var(--divider-color); border-bottom: none; margin: var(--ha-space-4) 0 }
@@ -549,11 +574,18 @@ object MdCascade {
 
     private fun walk(node: MdNode, ctx: Ctx) {
         val ps = node.style!!
+        // A clamp counts the lines of the block's in-flow content. When that is one block (the paragraph in a clamped
+        // `ha-markdown-element`), its lines are the clamped ones: the clamp passes to it. Across several blocks it isn't
+        // drawn yet.
+        val clamp = ps.clampLines
+        val sole = if (clamp > 0) node.children.singleOrNull { !it.isText || it.text.isNotBlank() }?.takeIf { !it.isText } else null
         for (child in node.children) {
             if (child.isText) {
                 child.style = ps
             } else {
-                child.style = computeOne(child, ps, ctx, isRoot = false)
+                val cs = computeOne(child, ps, ctx, isRoot = false)
+                if (child === sole && cs.isBlockLevel && cs.display != "table" && cs.clampLines == 0) cs.clampHandedDown = clamp
+                child.style = cs
                 walk(child, ctx)
             }
         }
@@ -720,6 +752,19 @@ object MdCascade {
                 "white-space" -> {
                     s.whiteSpacePre = if (inheritKw) p.whiteSpacePre else lower.startsWith("pre") || lower == "break-spaces"
                     s.noWrap = if (inheritKw) p.noWrap else lower == "nowrap" || lower == "pre"
+                }
+                // The end side's value: `clip ellipsis` cuts the end with an ellipsis. A string marker draws as a clip.
+                "text-overflow" -> s.textOverflowEllipsis = when {
+                    inheritKw || lower == "inherit" -> p.textOverflowEllipsis
+                    else -> !initialKw && lower.split(' ').lastOrNull { it.isNotEmpty() } == "ellipsis"
+                }
+                "-webkit-line-clamp" -> s.lineClamp = when {
+                    lower == "inherit" -> p.lineClamp
+                    else -> if (initialKw) 0 else lower.toIntOrNull()?.takeIf { it > 0 } ?: 0
+                }
+                "-webkit-box-orient" -> s.boxOrientVertical = when {
+                    lower == "inherit" -> p.boxOrientVertical
+                    else -> !initialKw && (lower == "vertical" || lower == "block-axis")
                 }
                 "visibility" -> s.hidden = if (inheritKw) p.hidden else lower == "hidden" || lower == "collapse"
                 "list-style-type" -> s.listStyleNone = lower == "none"

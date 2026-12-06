@@ -658,6 +658,31 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(style("ha-card { font-family: Lobster, cursive }"))).toEqual([]);
   });
 
+  // CompatCheckerTest.markdownTableSheetsWithStructuralSelectorsAreNative: Markdown draws a cut line, so no note.
+  it("draws a Markdown line that doesn't wrap or ends in an ellipsis without a note", () => {
+    const md = (css: string) => ({ type: "markdown", content: "Milk, eggs, bread, butter", card_mod: { style: { "ha-markdown$": css } } });
+    expect(native(md("ha-markdown-element h6 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 }"))).toEqual([]);
+  });
+
+  // CompatCheckerTest.markdownLineClampIsNativeAndTheUnprefixedOneIsBenign.
+  it("draws a Markdown line clamp natively, and the unprefixed line-clamp is benign", () => {
+    const md = (css: string) => ({ type: "markdown", text_only: true, content: "Milk, eggs, bread, butter", card_mod: { style: { "ha-markdown$": css } } });
+    const notes = native(
+      md("ha-markdown-element p { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis }"),
+    );
+    expect(notes.filter((n) => /clamp|text-overflow|-webkit-box/.test(n))).toEqual([]);
+  });
+
+  // CompatCheckerTest.theClockKeepsItsCutLinesAsGapsAndDoesntClamp.
+  it("keeps the clock's cut lines as known gaps, and doesn't draw a clamp there", () => {
+    const digital = (css: string) => ({ type: "clock", card_mod: { style: { "hui-clock-card-digital$": css } } });
+    const notes = native(digital("div.time-parts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }")).join(" | ");
+    expect(notes).toMatch(/text-overflow[^|]*known gap/);
+    expect(notes).toMatch(/white-space: nowrap[^|]*known gap/);
+    // The engine's island reason; the clock is built in, so here it is a note.
+    noted(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "`-webkit-line-clamp: 1` isn't drawn natively");
+  });
+
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
