@@ -1078,16 +1078,71 @@ export async function graphSettle(opts) {
 }
 
 /**
+ * apexcharts-card's charts (apexcharts 5, bundled in apexcharts-card 2.2.3), drawn at the width their element has, as
+ * apexcharts draws them once its own resize handling has caught up.
+ *
+ * apexcharts sizes a chart of width '100%' by its element (`el`: its clientWidth less its horizontal padding) when it
+ * draws, and draws again when its parent resizes, but only once its opening animation has ended
+ * (`_parentResizeCallback` checks `animationEnded`): a resize that comes during the animation is dropped for good. HA's
+ * sections view lays every section out in one 150 px column until its ResizeObserver first reports, so a chart that
+ * drew then and whose section widened during its animation kept the narrow chart in a wide card (the device run's
+ * `x-census-apexcharts-card-donut-title` at 498 px: HA's card 288 px tall, the 150 px card's height, against 451; CI
+ * runs 47600060702, 47620370192 and 47624490255).
+ *
+ * A chart whose drawn width (`w.globals.svgWidth`) differs from its element's by more than 1 px is drawn again by
+ * apexcharts' own resize path (`_windowResize`, what a window resize calls: a redraw 150 ms later, at the element's
+ * width then), once per width, and counts in `pending` until it has; the settle loop waits for it as for a chart not
+ * drawn yet (`chartsPending`). A capture's probe (`freeze`) does the same: the view can widen after the settle loop's
+ * last probe, and the capture keeps a screenshot only once later ones agree. A chart with a width of its own in its
+ * config, or with no chart yet, is left alone. Never HA's charts (ECharts, `ha-chart-base`), which resize themselves.
+ * Leaving HA's sections view to lay out as it does matters: a card that measures itself once on its first update (the
+ * tile's media playback feature) is narrow on every panel's first load, and Vitro draws it so.
+ *
+ * Returns `pending` and each chart's element `width`, the width it was `drawn` at and whether it was `resized` now.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function apexSettle(opts) {
+  const cards = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'apexcharts-card') cards.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, charts: [] };
+  for (const card of cards) {
+    const chart = card._apexChart;
+    const el = chart && chart.el;
+    const g = chart && chart.w && chart.w.globals;
+    if (!el || !g || !el.isConnected || !el.clientWidth || typeof chart._windowResize !== 'function') continue;
+    if (String(chart.w.config && chart.w.config.chart && chart.w.config.chart.width) !== '100%') {
+      out.charts.push({ width: null, drawn: g.svgWidth, resized: false });
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    const width = Math.round(el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    const info = { width, drawn: g.svgWidth, resized: false };
+    out.charts.push(info);
+    if (!(Math.abs(g.svgWidth - width) > 1)) { delete card.__gwApexResizedFor; continue; }
+    out.pending++;
+    // Once per width: a probe while the redraw is on its way would push apexcharts' 150 ms debounce back again.
+    if (card.__gwApexResizedFor === width) continue;
+    card.__gwApexResizedFor = width;
+    chart._windowResize();
+    info.resized = true;
+  }
+  return out;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
  * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
  * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
- * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`.
+ * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
+ * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
  */
 export function probeSource(topLevelViewCards) {
   return `async (opts) => {
     const m = await (${masonrySettle})(opts);
     const g = await (${graphSettle})(opts);
+    const a = (${apexSettle})(opts);
     const r = await (${pageProbe})(opts && opts.moreInfo ? { ...opts, dialog: (${moreInfoDialog})(opts) } : opts, ${topLevelViewCards});
     if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
@@ -1101,6 +1156,8 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
+    r.chartsPending = (r.chartsPending || 0) + a.pending;
+    r.apexcharts = a.charts;
     return r;
   }`;
 }
