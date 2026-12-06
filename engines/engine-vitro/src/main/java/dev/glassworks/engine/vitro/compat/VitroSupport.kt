@@ -334,12 +334,13 @@ object VitroSupport {
         "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
         "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
         "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
+        "text-overflow", "-webkit-line-clamp", "-webkit-box-orient",
     )
 
-    /** `display` values the Markdown renderer lays out. */
+    /** `display` values the Markdown renderer lays out (`-webkit-box` as a block, which a line clamp needs). */
     val MARKDOWN_DISPLAY: Set<String> = setOf(
         "none", "block", "inline", "inline-block", "list-item", "table", "table-row", "table-cell", "table-row-group",
-        "table-header-group", "table-footer-group",
+        "table-header-group", "table-footer-group", "-webkit-box",
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -396,6 +397,7 @@ object VitroSupport {
         "scrollbar-width" to "scrollbars; Vitro cards don't scroll",
         "scrollbar-color" to "scrollbars; Vitro cards don't scroll",
         "-webkit-overflow-scrolling" to "scrolling only",
+        "line-clamp" to "GeckoView and Chromium ignore the unprefixed property; `-webkit-line-clamp` is the one that clamps",
     )
 
     /** Properties that are benign only with these values (`outline: none`, `animation: none`). */
@@ -419,7 +421,7 @@ object VitroSupport {
         "backdrop-filter" to "Vitro doesn't blur what's behind a card; an island can't blur native views either",
         "-webkit-backdrop-filter" to "Vitro doesn't blur what's behind a card; an island can't blur native views either",
         "text-overflow" to "no ellipsis yet; it only shows when the text doesn't fit",
-        "white-space: nowrap" to "Vitro may wrap the line; it only shows when the text doesn't fit",
+        "white-space: nowrap" to "the clock may wrap the line; it only shows when the text doesn't fit",
         "position: relative" to "Vitro ignores the small offset (`top`, `left`, ...)",
         "box-shadow: glow" to "drawn as an elevation shadow, not a colored glow",
         "card_mod.class" to "Vitro ignores card_mod classes; they only matter with a card-mod theme",
