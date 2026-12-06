@@ -17,6 +17,7 @@ method HaDashboardClient$Companion.connectLongLived(java.lang.String, int): dev.
 method HaDashboardClient$Companion.getCONFIG_RETRY_MS(): long[]
 method HaDashboardClient$Companion.isTransportError(org.json.JSONObject): boolean
 method HaDashboardClient$Companion.isValidEntityId(java.lang.String): boolean
+method HaDashboardClient$Listener.onAccessKnown(): void
 method HaDashboardClient$Listener.onAuthRequired(): void
 method HaDashboardClient$Listener.onConfig(org.json.JSONObject): void
 method HaDashboardClient$Listener.onConnected(java.lang.String): void
@@ -32,6 +33,7 @@ method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engi
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
 method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.ThemeCatalog): void
 method HaDashboardClient$Listener.onUserTheme(java.lang.String, java.lang.Boolean): void
+method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void
 method HaDashboardClient.callWs(org.json.JSONObject, kotlin.jvm.functions.Function3<? super java.lang.Boolean, java.lang.Object, ? super org.json.JSONObject, kotlin.Unit>): void
 method HaDashboardClient.claimDashboard(java.lang.String): void
@@ -47,6 +49,7 @@ method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.heldCount(): int
+method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.mayOpen(java.lang.String): boolean
 method HaDashboardClient.networkAvailable(): void
 method HaDashboardClient.pendingCount(): int

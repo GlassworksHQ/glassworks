@@ -162,8 +162,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     /** Follows Android's night mode, like Home Assistant's own auto light/dark; callers can still override it. */
-    var darkMode: Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    var darkMode: Boolean = androidDark()
     var hideHeader: Boolean = true
         set(v) {
             if (field == v) return
@@ -526,12 +525,28 @@ class VitroView(
         backdropGeneration++
         backdrop.background = null
         setBackgroundColor(neutralBackground)
+        themeBackdropOnly = false
+    }
+
+    /** The user's theme backdrop shows while no dashboard is on screen yet ([showThemeBackdrop]). */
+    private var themeBackdropOnly = false
+
+    /**
+     * Paints the user's theme's backdrop while no dashboard is on screen yet, as a warm start's early frames do from
+     * the themes it kept: a theme or a choice that arrives before the dashboard paints it again. The dashboard's views
+     * paint their own once one is set. Main thread.
+     */
+    fun showThemeBackdrop() {
+        if (dashboard != null) return
+        themeBackdropOnly = true
+        applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
     }
 
     fun setThemes(catalog: ThemeCatalog) {
         if (catalog == themeCatalog) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A theme the dashboard doesn't use changed (or was added): nothing on it looks different.
         if (before != null && before == themeInputs(catalog, darkMode, userThemeName)) return
         rebuildForTheme()
@@ -540,15 +555,20 @@ class VitroView(
     /** Applies the user's selected Home Assistant theme (`frontend/get_user_data` `core.selectedTheme`). */
     fun setUserTheme(themeName: String?, dark: Boolean?) {
         val nextTheme = themeName?.takeIf { it.isNotBlank() && it != "Backend-selected" }
-        val nextDark = dark ?: darkMode
+        // No `dark` is HA's auto: Android's mode now, never the one an earlier (or kept) choice forced.
+        val nextDark = dark ?: androidDark()
         if (nextTheme == userThemeName && nextDark == darkMode) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         userThemeName = nextTheme
         darkMode = nextDark
+        if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // Another name for the theme already in force (a theme Home Assistant doesn't have, and the default): no change.
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
     }
+
+    private fun androidDark() =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** The language, formats and time zone the built views were drawn with. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
@@ -587,6 +607,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
         dropBuiltViews(keepIslands = true)
