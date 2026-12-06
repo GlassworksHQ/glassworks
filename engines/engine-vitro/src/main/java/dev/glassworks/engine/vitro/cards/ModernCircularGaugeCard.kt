@@ -4,338 +4,267 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.animation.ValueAnimator
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
-import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
- * Native `custom:modern-circular-gauge` (Tier 2): a round-capped Canvas ring (`gauge_type` `standard` = 270°,
- * `half` = 180°, `full` = 360°) whose arc eases to the state over 240 ms, colored by `segments`, with the value,
- * unit, an optional `secondary` line and the name in its middle.
+ * Native `custom:modern-circular-gauge`, after modern-circular-gauge 0.15.0 (selvalt7/modern-circular-gauge at
+ * v0.15.0; files below are under its `src/`). The options native-options.json lets through: the standard 270° ring,
+ * `min`, `max`, `segments`, `start_from_zero`, the name, the state and its unit, `decimals`, the icon and the actions.
+ *
+ * Like the card, it fills its slot (`ha-card { width: 100%; height: 100%; padding: 10px }`, card/modern-circular-gauge.ts
+ * l. 1489-1497): the ring is a 100 x 100 SVG fitted into the content box (`preserveAspectRatio="xMidYMid"`), as tall as
+ * it is wide where nothing fixes the card's height (a masonry view), and the name sits at the box's bottom. Every size
+ * is the card's in SVG units, so it all scales with the slot ([McgDialView]).
  */
 class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
-    /** One `segments` entry: from [from] up, the arc is [color]. */
-    data class Segment(val from: Double, val color: Int)
+    internal val dial = McgDialView(ctx)
 
-    val gaugeType: String = config.raw.optString("gauge_type", "standard").lowercase(Locale.ROOT).let {
-        if (it in setOf("standard", "half", "full")) it else "standard"
-    }
-    val minVal: Double = configNumber(config.raw, "min", 0.0)
-    val maxVal: Double = configNumber(config.raw, "max", 100.0)
-    val segments: List<Segment> = parseSegments(config.raw.optJSONArray("segments"))
-    private val smooth = config.raw.optBoolean("smooth_segments", false)
-    private val startFromZero = config.raw.optBoolean("start_from_zero", false)
-    private val showState = config.raw.optBoolean("show_state", true)
-    private val showName = config.raw.optBoolean("show_name", true)
-    private val showIcon = config.raw.optBoolean("show_icon", true)
-    private val decimals: Int? = config.raw.opt("decimals")?.let { (it as? Number)?.toInt() ?: it.toString().toIntOrNull() }
-
-    /** `secondary` as an entity id plus its own unit and show flag, or null. */
-    private val secondaryEntity: String?
-    private val secondaryUnit: String?
-    private val secondaryShowState: Boolean
-
-    internal val ring = GaugeRingView(
-        ctx.context,
-        trackColor = ctx.theme.dividerColor,
-        textColor = ctx.theme.primaryTextColor,
-        secondaryColor = ctx.theme.secondaryTextColor,
-        sweep = sweepFor(gaugeType),
-        fontScale = ctx.theme.fontScale,
-    )
-    // modern-circular-gauge's `.name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
-    // (v0.15.0 src/card/modern-circular-gauge.ts:1594-1600).
-    internal val nameView = graphLabel(ctx, ctx.scaledSp(14f), ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true).apply {
+    /**
+     * The `.header .name` (l. 1597-1608): 14 px on a 20 px line, 0.1 px apart, one line cut with an ellipsis, centered
+     * at the bottom of the content box (an absolutely placed `.header`, which a `column-reverse` flex box puts at its
+     * main start, the bottom, centered across).
+     */
+    internal val nameView = graphLabel(ctx, NAME_PX, ctx.theme.primaryTextColor, Inter.REGULAR, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
+        setCssLetterSpacing(0.1f / NAME_PX)
+    }
+
+    private val showHeader = config.raw.optBoolean("show_header", true)
+    private val showState = config.raw.optBoolean("show_state", true)
+    private val showIcon = config.raw.optBoolean("show_icon", true)
+    private val showUnit = config.raw.optBoolean("show_unit", true)
+    private val startFromZero = config.raw.optBoolean("start_from_zero", false)
+    private val decimals: Int? = config.raw.opt("decimals")?.toString()?.toDoubleOrNull()?.toInt()
+
+    /** `min` and `max` (`parseNumericValue(...) ?? DEFAULT_MIN/MAX`, l. 316-317). */
+    internal val minVal: Double = configNumber(config.raw, "min", 0.0)
+    internal val maxVal: Double = configNumber(config.raw, "max", 100.0)
+    internal val segments: List<Pair<Double, Int>> = parseSegments(config.raw.optJSONArray("segments"))
+
+    // Declared before the init block: its observe() binds the first state at once (CardSurface.observe), and a field
+    // declared after it would be initialized later, wiping what that bind set.
+    private var actionsOn = false
+    private var pressFeedback = false
+
+    /** The state a timestamp sensor's countdown redraws from every second ([McgCountdown]); null otherwise. */
+    private var countdown: EntityState? = null
+
+    /** True while a timestamp sensor's countdown runs (for tests). */
+    internal val countingDown: Boolean get() = countdown != null
+    private val tick = object : Runnable {
+        override fun run() {
+            val s = countdown ?: return
+            val eid = config.entity ?: return
+            if (!isAttachedToWindow || paused) return
+            bind(eid, s)
+            ctx.main.postDelayed(this, 1_000L)
+        }
     }
 
     init {
-        val sec = config.raw.opt("secondary")
-        when (sec) {
-            is JSONObject -> {
-                secondaryEntity = sec.optString("entity", "").ifEmpty { null }
-                secondaryUnit = sec.optString("unit", "").ifEmpty { null }
-                secondaryShowState = sec.optBoolean("show_state", true)
-            }
-            is String -> {
-                secondaryEntity = sec.takeIf { '.' in it && !isTemplate(it) }
-                secondaryUnit = null
-                secondaryShowState = true
-            }
-            else -> {
-                secondaryEntity = config.raw.optString("secondary_entity", "").ifEmpty { null }
-                secondaryUnit = null
-                secondaryShowState = true
-            }
+        val body = FrameLayout(ctx.context).apply {
+            val pad = Math.round(PADDING * ctx.dp)
+            setPadding(pad, pad, pad, pad)
         }
-
-        val col = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(ctx.px(12f), ctx.px(14f), ctx.px(12f), ctx.px(12f))
-        }
-        val ringHeight = if (gaugeType == "half") 92f else 136f
-        col.addView(ring, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(ringHeight)))
-        if (showName) col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(6f) })
-        addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        body.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        body.addView(nameView, FrameLayout.LayoutParams(MATCH_PARENT, Math.round(NAME_LINE * ctx.dp), Gravity.BOTTOM))
+        addView(body, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val eid = config.entity
         if (eid != null) {
-            isClickable = true
-            enablePressFeedback()
-            setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
-            bindHoldAction(holdFor(config.raw, eid), eid)
-            bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
-            observe(eid) { s -> bindPrimary(eid, s) }
-        }
-        secondaryEntity?.let { sid ->
-            observe(sid) { s ->
-                if (!secondaryShowState || s == null) {
-                    ring.setSecondary(null)
-                } else {
-                    val num = s.state.toDoubleOrNull()
-                    val unit = secondaryUnit ?: s.unit.orEmpty()
-                    val suffix = if (unit.isEmpty()) "" else " $unit"
-                    ring.setSecondary(if (num != null) formatNumber(num, decimals) + suffix else s.formattedState())
-                }
-            }
+            observe(eid) { s -> bind(eid, s) }
         }
     }
 
-    private fun bindPrimary(eid: String, s: dev.glassworks.engine.vitro.data.EntityState?) {
-        val v = s?.state?.toDoubleOrNull()
-        val span = (maxVal - minVal).takeIf { kotlin.math.abs(it) > 1e-9 } ?: 1.0
-        fun frac(x: Double) = ((x - minVal) / span).toFloat().coerceIn(0f, 1f)
-        val to = if (v != null) frac(v) else 0f
-        val from = if (startFromZero) frac(0.0) else 0f
-        val color = v?.let { segmentColor(segments, it, smooth) } ?: ctx.theme.primaryColor
-        val unit = config.raw.optString("unit", "").ifEmpty { s?.unit.orEmpty() }
-        val valueText = when {
-            !showState -> ""
-            v != null -> formatNumber(v, decimals)
-            s == null -> "–"
-            else -> s.formattedState()
-        }
-        val icon = if (showIcon && (config.icon != null || s != null)) MdiIcons.resolveIconName(config.icon, s) else null
-        ring.update(from, to, color, valueText, if (v != null && showState) unit else "", icon)
-        nameView.text = config.name(s) ?: s?.friendlyName ?: eid
-    }
 
-    companion object {
-        fun sweepFor(type: String): Float = when (type) {
-            "full" -> 360f
-            "half" -> 180f
-            else -> 270f
-        }
-
-        fun parseSegments(arr: org.json.JSONArray?): List<Segment> {
-            if (arr == null) return emptyList()
-            val out = ArrayList<Segment>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val from = configNumber(o, "from", Double.NaN).takeIf { !it.isNaN() } ?: continue
-                val color = configColor(o.opt("color")) ?: continue
-                out += Segment(from, color)
-            }
-            return out.sortedBy { it.from }
-        }
-
-        /**
-         * The arc color at [value]: the last segment at or below it, or, with [smooth], a blend between the two
-         * segments around it. Below every segment the first one's color holds; no segments gives null.
-         */
-        fun segmentColor(segments: List<Segment>, value: Double, smooth: Boolean = false): Int? {
-            if (segments.isEmpty()) return null
-            val idx = segments.indexOfLast { value >= it.from }
-            if (idx < 0) return segments.first().color
-            val cur = segments[idx]
-            if (!smooth || idx == segments.lastIndex) return cur.color
-            val next = segments[idx + 1]
-            val t = ((value - cur.from) / (next.from - cur.from).coerceAtLeast(1e-9)).toFloat().coerceIn(0f, 1f)
-            return HaMotion.lerpColor(cur.color, next.color, t)
-        }
-    }
-}
-
-/** The ring of [ModernCircularGaugeCardView]: track, round-capped active arc and centered labels. */
-internal class GaugeRingView(
-    context: Context,
-    private val trackColor: Int,
-    textColor: Int,
-    secondaryColor: Int,
-    val sweep: Float,
-    private val fontScale: Float,
-) : View(context) {
-    private val dp = resources.displayMetrics.density
-    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textColor
-        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 32f)
-        textAlign = Paint.Align.LEFT
-        fontFeatureSettings = "tnum"
-    }
-    private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = secondaryColor
-        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
-        textAlign = Paint.Align.LEFT
-    }
-    private val secondaryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = secondaryColor
-        cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 12f)
-        textAlign = Paint.Align.CENTER
-        fontFeatureSettings = "tnum"
-    }
-    private val iconColor = secondaryColor
-    private val oval = RectF()
-    private var startFrac = 0f
-    private var fraction = 0f
-    private var animator: ValueAnimator? = null
-    private var icon: String? = null
-    private var iconDrawable: MdiIconDrawable? = null
-
-    /** The arc's end as 0..1 of the sweep, once any animation settles. */
-    var targetFraction = -1f
-        private set
-    var activeColor: Int = 0
-        private set
-    var valueText: String = "–"
-        private set
-    var unitText: String = ""
-        private set
-    var secondaryText: String? = null
-        private set
-
-    fun update(from: Float, to: Float, color: Int, value: String, unit: String, iconName: String?) {
-        startFrac = from.coerceIn(0f, 1f)
-        activeColor = color
-        valueText = value
-        unitText = unit
-        if (iconName != icon) {
-            icon = iconName
-            iconDrawable = null
-        }
-        val target = to.coerceIn(0f, 1f)
-        if (target == targetFraction) {
-            invalidate()
+    /**
+     * The card's tap, hold and double tap while the entity exists, and none while it doesn't: `_renderWarning` binds
+     * `@action` only `ifDefined(stateObj ? this._handleAction : undefined)` (l. 459), so a removed entity's warning
+     * takes no tap, and its return brings them back. An unavailable entity still has its state object, and its actions.
+     */
+    private fun setActions(eid: String, on: Boolean) {
+        if (actionsOn == on) return
+        actionsOn = on
+        if (!on) {
+            setOnClickListener(null)
+            isClickable = false
+            bindHoldAction(ActionConfig.parse(JSONObject().put("action", "none")), null)
+            bindDoubleTapAction(null, null)
             return
         }
-        targetFraction = target
-        animator?.cancel()
-        val start = fraction
-        animator = HaMotion.run(this, SWEEP_MS) { t ->
-            fraction = HaMotion.lerp(start, target, t)
-            invalidate()
+        if (!pressFeedback) {
+            pressFeedback = true
+            enablePressFeedback()
         }
-        invalidate()
+        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        bindHoldAction(holdFor(config.raw, eid), eid)
+        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
     }
 
-    fun setSecondary(text: String?) {
-        secondaryText = text
-        invalidate()
+    private fun syncTick() {
+        ctx.main.removeCallbacks(tick)
+        if (countdown != null && isAttachedToWindow && !paused) ctx.main.postDelayed(tick, 1_000L)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncTick()
     }
 
     override fun onDetachedFromWindow() {
-        animator?.cancel()
-        animator = null
-        if (targetFraction >= 0f) fraction = targetFraction
+        ctx.main.removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        if (width <= 0 || height <= 0) return
-        val half = sweep <= 180f
-        // A half ring sits on the bottom edge; the others are centered (a 270° arc drops a little for balance).
-        val maxR = if (half) minOf(width / 2f, height.toFloat()) else minOf(width, height) / 2f
-        val stroke = (maxR * 0.13f).coerceIn(6f * dp, 16f * dp)
-        val r = (maxR - stroke / 2f - 2f * dp).coerceAtLeast(12f * dp)
-        val cx = width / 2f
-        val cy = when {
-            half -> height - stroke / 2f - 2f * dp
-            sweep < 360f -> height / 2f + r * 0.08f
-            else -> height / 2f
-        }
-        oval.set(cx - r, cy - r, cx + r, cy + r)
-        val startAngle = when {
-            sweep >= 360f -> 270f
-            half -> 180f
-            else -> 135f
-        }
-        arcPaint.strokeWidth = stroke
-        arcPaint.color = trackColor
-        canvas.drawArc(oval, startAngle, sweep, false, arcPaint)
-        val lo = minOf(startFrac, fraction)
-        val hi = maxOf(startFrac, fraction)
-        if (hi - lo > 0.0005f) {
-            arcPaint.color = activeColor
-            canvas.drawArc(oval, startAngle + sweep * lo, sweep * (hi - lo), false, arcPaint)
-        }
-
-        val inner = (r - stroke) * if (half) 1.6f else 1.5f
-        val baseValue = (r * if (half) 0.5f else 0.42f).coerceAtMost(40f * dp * fontScale)
-        valuePaint.textSize = baseValue
-        unitPaint.textSize = baseValue * 0.42f
-        var vw = valuePaint.measureText(valueText)
-        var uw = if (unitText.isEmpty()) 0f else unitPaint.measureText(unitText) + 3f * dp
-        if (vw + uw > inner && vw + uw > 0f) {
-            val k = inner / (vw + uw)
-            valuePaint.textSize *= k
-            unitPaint.textSize *= k
-            vw *= k
-            uw *= k
-        }
-        val baseline = if (half) cy - 4f * dp else cy + valuePaint.textSize * 0.34f
-        val x0 = cx - (vw + uw) / 2f
-        canvas.drawText(valueText, x0, baseline, valuePaint)
-        if (unitText.isNotEmpty()) {
-            canvas.drawText(unitText, x0 + vw + 3f * dp, baseline - valuePaint.textSize * 0.38f, unitPaint)
-        }
-        secondaryText?.takeIf { it.isNotEmpty() }?.let { sec ->
-            secondaryPaint.textSize = (baseValue * 0.36f).coerceAtLeast(10f * dp)
-            val y = if (half) baseline - valuePaint.textSize - 2f * dp else baseline + secondaryPaint.textSize + 6f * dp
-            canvas.drawText(sec, cx, y, secondaryPaint)
-        }
-        icon?.let { name ->
-            if (half) return@let
-            val size = (r * 0.3f).toInt().coerceIn((14f * dp).toInt(), (28f * dp).toInt())
-            val d = iconDrawable ?: MdiIconDrawable(name, iconColor, size).also { iconDrawable = it }
-            val top = (baseline - valuePaint.textSize - size - 4f * dp).toInt()
-            d.setBounds((cx - size / 2f).toInt(), top, (cx + size / 2f).toInt(), top + size)
-            d.draw(canvas)
-        }
+    // Hidden (another view, HA's page in front, the screen off), the countdown stops; shown again, it redraws at once.
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (!paused) countdown?.let { s -> config.entity?.let { bind(it, s) } }
+        syncTick()
     }
 
-    private companion object {
-        const val SWEEP_MS = 240L
+    /** `render()` (l. 279-450), and `_renderWarning` (l. 452-503) for a missing, unavailable or non-numeric entity. */
+    private fun bind(eid: String, s: EntityState?) {
+        val timestamp = s != null && McgCountdown.isTimestamp(s)
+        if ((countdown != null) != timestamp) {
+            countdown = if (timestamp) s else null
+            syncTick()
+        } else if (timestamp) {
+            countdown = s
+        }
+        if (s == null) {
+            setActions(eid, false)
+            // `_renderWarning(this._config.entity, undefined, undefined, "mdi:help")`: the entity id over an empty ring.
+            setName(eid, true)
+            dial.showWarning(text = "", icon = "mdi:help", iconColor = unavailableColor())
+            return
+        }
+        setActions(eid, true)
+        val name = nameOf(eid, s)
+        if (s.state == "unavailable") {
+            setName(name, true)
+            dial.showWarning(HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            return
+        }
+        // A timestamp sensor counts down: the seconds until its time (`secondsUntil`, l. 297-301), NaN for a state that
+        // isn't a date.
+        val value = if (timestamp) McgCountdown.remainingSeconds(s.state, ctx.now()) else HaFormat.jsNumber(s.state)
+        if (value == null || value.isNaN()) {
+            setName(name, true)
+            dial.showWarning("NaN", MdiIcons.resolveIconName(config.icon, s), unavailableColor())
+            return
+        }
+        setName(name, showHeader)
+        // `processEntityState` (utils/entity-state-processor.ts l. 241-258): HA's number format with the registry's
+        // display precision, `decimals` pinning the digits.
+        val options = HaFormat.numberOptions(s.state, s.attributes["step"], HaDisplay.displayPrecision(eid)).let { o ->
+            if (decimals != null) HaFormat.NumberOptions(decimals, decimals) else o
+        }
+        // A countdown shows as `h:mm:ss` (`formatTimerOrTimestampState`, utils/entity-state-processor.ts l. 93-109).
+        val text = if (timestamp) McgCountdown.digital(value) else HaFormat.formatNumber(s.state, HaLocale.current, options)
+        // `this.unit ?? processedState.unit ?? unit_of_measurement ?? ""` (components/modern-circular-gauge-state.ts l. 114).
+        val unit = if (config.raw.has("unit") && !config.raw.isNull("unit")) config.raw.opt("unit").toString() else s.unit.orEmpty()
+        val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: LIGHT_BLUE
+        // The icon in the middle without the state (`iconCenter`, l. 320), else under it (position 2, no secondary).
+        val icon = if (showIcon) MdiIcons.resolveIconName(config.icon, s) else null
+        dial.show(
+            fraction = McgDialView.Arc.of(value, minVal, maxVal, startFromZero),
+            color = color,
+            text = if (showState) text else null,
+            unit = if (showState && showUnit) unit else "",
+            icon = icon,
+            iconCenter = !showState,
+            iconColor = ctx.theme.stateIconColor,
+        )
+    }
+
+    /** A string `name` as it is, else HA's `formatEntityName(stateObj, name)` (entity-name.ts l. 32-45). */
+    private fun nameOf(eid: String, s: EntityState): String {
+        val raw = config.raw.opt("name")
+        if (raw is String) return raw
+        HaEntityName.format(raw, eid, s.friendlyName)?.let { return it }
+        return HaEntityName.formatDefault(eid, s.friendlyName).ifEmpty { s.friendlyName }
+    }
+
+    private fun setName(text: String, shown: Boolean) {
+        nameView.visibility = if (shown) VISIBLE else GONE
+        if (nameView.text.toString() != text) nameView.text = text
+        // Without its header the card shows no text of its own (an icon-only gauge): TalkBack names it by the entity.
+        val described = if (shown) null else text.ifEmpty { null }
+        if (contentDescription?.toString() != described) contentDescription = described
+    }
+
+    private fun unavailableColor(): Int = HaStateColor.property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor
+
+    /** `computeSegments` (utils/gauge.ts l. 207-238), unsmoothed: the color of the segment [value] falls in. */
+    private fun segmentColor(segments: List<Pair<Double, Int>>, value: Double): Int? {
+        if (segments.isEmpty()) return null
+        for (i in segments.indices) {
+            val inIt = (value >= segments[i].first || i == 0) && (i == segments.lastIndex || value < segments[i + 1].first)
+            if (inIt) return segments[i].second
+        }
+        return null
+    }
+
+    /** Each segment's `from` and color (`computeCssColor`, or `[r, g, b]` as `rgbToHex`), sorted by `from`. */
+    private fun parseSegments(arr: JSONArray?): List<Pair<Double, Int>> {
+        if (arr == null) return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val from = configNumber(o, "from", Double.NaN).takeIf { !it.isNaN() } ?: return@mapNotNull null
+            val color = when (val c = o.opt("color")) {
+                is JSONArray -> configColor(c)
+                is String -> HaStateColor.cssColor(ctx, c)
+                else -> null
+            } ?: return@mapNotNull null
+            from to color
+        }.sortedBy { it.first }
+    }
+
+    // Masonry: the content box is as tall as it's wide (an SVG of a square viewBox at `height: 100%` of an auto height).
+    // A sections slot fixes the card's height, and the ring fits in what's left ([McgDialView.onMeasure]).
+
+    companion object {
+        /** `ha-card { padding: 10px }`. */
+        const val PADDING = 10f
+        const val NAME_PX = 14f
+        const val NAME_LINE = 20f
+        private const val LIGHT_BLUE = 0xFF03A9F4.toInt()
     }
 }
 
 internal object ModernCircularGaugeCardSpec : CardSpec(
     type = "custom:modern-circular-gauge",
     build = { ModernCircularGaugeCardView(ctx, card) },
+    // getCardSize (card/modern-circular-gauge.ts l. 1472-1474).
+    masonry = MasonrySize.Static { 4 },
+    // getGridOptions (l. 1454-1461): 6 x 4, at least 4 columns and 3 rows (2 for a half gauge, which falls back).
+    gridDefaults = { HaGridSize(6, 4) },
+    gridMinimums = { HaGridSize(4, 3) },
+    // `ha-card { height: 100% }` (l. 1491).
+    fullHeight = true,
+    // setConfig (l. 82-85).
+    configError = { if (!truthy("entity")) "Entity must be specified" else null },
 )

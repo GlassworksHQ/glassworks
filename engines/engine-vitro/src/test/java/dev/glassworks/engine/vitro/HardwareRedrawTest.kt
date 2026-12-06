@@ -15,7 +15,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
-import dev.glassworks.engine.vitro.cards.SensorGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -203,7 +203,7 @@ class HardwareRedrawTest {
     @Test fun aGraphsNewStateRecordsOnlyWhatChanged() {
         store.putLocal(EntityState("sensor.temp", "21.5", mapOf("friendly_name" to "Temperature", "unit_of_measurement" to "°C")))
         val vv = dashboard(JSONObject().put("type", "custom:mini-graph-card").put("entities", JSONArray().put("sensor.temp")))
-        val card = all(vv).filterIsInstance<SensorGraphCardView>().single()
+        val card = all(vv).filterIsInstance<MiniGraphCardView>().single()
         val update = measure(vv, card) {
             store.putLocal(EntityState("sensor.temp", "22.0", mapOf("friendly_name" to "Temperature", "unit_of_measurement" to "°C")))
         }

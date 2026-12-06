@@ -97,6 +97,13 @@ class DeviceParityReportTest {
         val textProblems: List<String>, val size: Double?,
         /** The weight gate for [weightText]'s run: wider for a run of a few glyphs ([weightTolerance]). */
         val weightTol: Double = ParityGates.MAX_WEIGHT,
+        /**
+         * Whether some of the card's text went unweighed: on another section's card or under its spill ([NeighbourSpill]).
+         * Its weight and width are then neither a pass nor a fail where it isn't measured: a check a run did measure
+         * still fails, but neither passes by a clear margin, so a known entry for them is never stale until a clean
+         * capture weighs every run.
+         */
+        val unmeasured: Boolean = false,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -133,14 +140,15 @@ class DeviceParityReportTest {
          * past it to fail the run ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region under Δ 0.077, weight
          * and width within their gate over 1.3, size under 1.54 px), so a known entry dropped for it can't fail the next
          * run by landing on the gate's other side. Text is exact: it passes when the card shows none of that kind. A weight
-         * or width no run measured passes only when the texts match (else the runs weren't compared at all).
+         * or width no run measured passes only when the texts match (else the runs weren't compared at all), and never on a
+         * capture that left some of the card's text unweighed ([unmeasured]): it wasn't measured.
          */
         fun clearlyPasses(check: String): Boolean = when (check) {
             "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
             "shape" -> ssim >= ParityGates.MIN_SSIM + (CLEAR_MARGIN - 1) * (1 - ParityGates.MIN_SSIM)
             "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
-            "weight" -> weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty()
-            "width" -> width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty()
+            "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
+            "width" -> !unmeasured && (width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             else -> textProblems.none { textCheck(it) == check }
         }
@@ -149,6 +157,7 @@ class DeviceParityReportTest {
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL).put("weightTol", weightTol)
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
+            .put("unmeasured", unmeasured)
     }
 
     data class Card(
@@ -165,6 +174,8 @@ class DeviceParityReportTest {
         val unsettled: String? = null,
         /** A More Info case's dialog (its screen's `more_info`): HA's dialog against Vitro's sheet, at no card width. */
         val dialog: Boolean = false,
+        /** The most of any of its slots' crops other cards' content covers, left out of its score ([NeighbourSpill]). */
+        val covered: Double = 0.0,
     ) {
         /** Where it was drawn, as reports and device-known.json key it: `w320`, `view`, or `dialog` for a More Info case. */
         val unit: String get() = if (dialog) DIALOG else widthKey(width)
@@ -183,6 +194,9 @@ class DeviceParityReportTest {
         /** Whether [check] passes by a clear margin ([Gates.clearlyPasses]); a card with no gates (nothing compared) passes none. */
         fun clearlyPasses(check: String): Boolean =
             if (check == "cards") finding == null && gates != null else gates?.clearlyPasses(check) ?: false
+
+        /** The checks this capture couldn't measure whole ([Gates.unmeasured]): a known entry for them stays as it is. */
+        val unmeasured: Set<String> get() = if (gates?.unmeasured == true) setOf("weight", "width") else emptySet()
     }
 
     @Test
@@ -241,6 +255,8 @@ class DeviceParityReportTest {
             fun vitroPx(o: JSONObject) = intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
             val ws = wd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
+            val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
             // What each section holds ({case, width}, lib/batches.mjs's batchSections), or none for a whole view: one
             // case, every slot, drawn at the canvas's width. A More Info screen (`more_info`) is its case's dialog alone:
             // the one slot each side's dump holds once it opened (DeviceParityRun), whatever sections its cards sat in.
@@ -250,8 +266,8 @@ class DeviceParityReportTest {
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
                 // This unit's row: at its width, or a More Info case's dialog.
-                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog)
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -311,6 +327,9 @@ class DeviceParityReportTest {
                 // One row per case and width: its slots, worst over them.
                 var gates: Gates? = null
                 var image: String? = null
+                var covered = 0.0
+                // Which slots are another case's card, on each side ([NeighbourSpill.packedNeighbours]): none on a whole view.
+                val webNeighbour = NeighbourSpill.packedNeighbours(ws, si); val vitroNeighbour = NeighbourSpill.packedNeighbours(vs, si)
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
                     val wr = webPx(ws[wi]); val vr = vitroPx(vs[vi])
@@ -328,6 +347,17 @@ class DeviceParityReportTest {
                         val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]
                         intArrayOf(m + (x * density).roundToInt(), m + (r[1] * density).roundToInt(), (r[2] * density).roundToInt(), (r[3] * density).roundToInt())
                     }
+                    // Another card's content that runs into this crop (a w150 layout-card's second tile, on the next
+                    // section): its band left out on both sides, as a case's masks are ([NeighbourSpill]). What lands
+                    // there is the packing's, not this card's, and the engines stack it differently.
+                    val spillPad = (NeighbourSpill.PAD_CSS * density).roundToInt()
+                    // Only on a packed screen, and only another section's: a whole view's neighbours are the dashboard.
+                    val spill = NeighbourSpill.masks(wd, wi, intArrayOf(wr[0] - m, wr[1] - m, cw, ch), webCells, ::webPx, spillPad, webNeighbour)
+                        .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
+                        NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
+                            .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
+                    covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
+                    val masked = maskBoxes + spill
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -344,7 +374,7 @@ class DeviceParityReportTest {
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
                             p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
                         ) }
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (maskBoxes + slackCuts).map { b ->
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (masked + slackCuts).map { b ->
                         Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
                     })
                     if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
@@ -355,15 +385,27 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes + maskBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        ParityGates.boxMask(textBoxes + masked, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + maskBoxes)
+                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                    val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    // A run of this card that lies on another card's cell, or under a band of another card's spill on either
+                    // side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
+                    fun webBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (wr[0] - m), it[1] - (wr[1] - m), it[2], it[3]) }
+                    fun vitroBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (vr[0] - m), it[1] - (vr[1] - m), it[2], it[3]) }
+                    val weighed = pairs.filter { p ->
+                        !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
+                            !NeighbourSpill.underBand(webBox(p.web), spill) && !NeighbourSpill.underBand(p.vitro?.let(::vitroBox), spill)
+                    }
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    val leftOut = pairs.filter { it !in weighed }
+                    // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
+                    if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
+                        ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT)
+                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty())
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     if (n == 0) {
                         val unit = if (dialog) DIALOG else widthKey(width)
@@ -372,6 +414,7 @@ class DeviceParityReportTest {
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
+                if (covered > 0) notes += "another card's content runs into it: that band, ${pct(covered)} of its crop, is left out"
                 // An island of the card that wasn't drawn (DeviceParityRun's `undrawnIslands`, slot indices): one that was
                 // missed at the capture (`missedIslands`) leaves the card uncompared; one whose page draws nothing where
                 // HA's card shows more leaves it unsettled (IslandMiss, #1442).
@@ -387,6 +430,8 @@ class DeviceParityReportTest {
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
                     "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
+                    // Most of its crop another card's content: what's left can't stand for the card ([NeighbourSpill.MAX_COVERED]).
+                    NeighbourSpill.unjudged(covered),
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
@@ -397,10 +442,10 @@ class DeviceParityReportTest {
                 ).joinToString("; ").ifEmpty { null }
                 if (columnFinding != null && slotFinding == null) {
                     notes += "the gates aren't scored: slots pair up in order, and the columns differ"
-                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled)
+                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered)
                     continue
                 }
-                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled)
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered)
             }
         }
         cards += unsettled
@@ -437,6 +482,13 @@ class DeviceParityReportTest {
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
         if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
             "drew no frame after its layout: " + unframed.joinToString { it.key })
+        // Not judged either: cards another card's content mostly covers on this run's screens ([NeighbourSpill.unjudged]).
+        val covered = cards.filter { it.unsettled?.contains(NeighbourSpill.UNJUDGED) == true }
+        // A warning, never a failure, even for a pull request's own case (DeviceKnown.unjudgedFailing).
+        val ownCovered = covered.filter { affected != null && it.case in affected }
+        if (covered.isNotEmpty()) println("::warning title=Vitro device parity::${covered.size} card-width(s) not judged: another card's content " +
+            "covers most of their crop on this run's screens: " + covered.joinToString { "${it.key} (${pct(it.covered)})" } +
+            (if (ownCovered.isNotEmpty()) "; ${ownCovered.size} of them this pull request's own case(s), reported, not failed: " + ownCovered.joinToString { it.key } else ""))
         val stale = verdicts.filter { it.value.stale.isNotEmpty() }
         if (stale.isNotEmpty()) {
             val checks = stale.values.sumOf { it.stale.size }
@@ -451,11 +503,7 @@ class DeviceParityReportTest {
             errors += "${c.key}: ${knownFile.name} lists ${v.stale.joinToString()}, which pass${if (v.stale.size == 1) "es" else ""} by a clear margin now " +
                 "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
         }
-        // A pull request's own case (affected.py's) whose screen spent its halvings (#1447) wasn't judged at all: fail the run
-        // rather than let the bisect cap hide a regression in the very cases the pull request can change.
-        if (affected != null) unsettled.filter { it.case in affected }.forEach { c ->
-            errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect"
-        }
+        errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
@@ -528,7 +576,7 @@ class DeviceParityReportTest {
             max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
             w.weight, w.weightText,
             listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
-            a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol,
+            a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
         )
     }
 
@@ -553,7 +601,7 @@ class DeviceParityReportTest {
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
             .put("staleRule", if (staleFailsRun) "fail" else "warn").put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
-                .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
+                .put("device", c.gates?.json() ?: JSONObject.NULL).put("covered", c.covered).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
@@ -684,9 +732,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val out = TreeMap<String, Map<String, String>>()
             for (k in keys) if (k !in drawn) out[k] = entry(k)
             for ((k, c) in drawn) {
-                val checks = c.checks
-                if (checks.isEmpty()) continue
                 val mine = entry(k)
+                // A known weight or width this capture couldn't measure ([Card.unmeasured]) stays until one does.
+                val checks = c.checks + mine.keys.filter { it in c.unmeasured }
+                if (checks.isEmpty()) continue
                 val sibling = keys.filter { it.substringAfter('/') == c.case }.flatMap { entry(it).entries }.associate { it.key to it.value }
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
             }
@@ -739,6 +788,21 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
              */
             fun staleFailing(verdicts: Map<Card, Verdict>, affected: Set<String>?): Set<Card> =
                 if (affected == null) emptySet() else verdicts.filter { (c, v) -> v.stale.isNotEmpty() && c.case in affected }.keys
+
+            /**
+             * What a pull request's run ([affected]: affected.py's cases, without the smoke set; null on a push, which
+             * fails on none of this) fails on among the [unjudged] cards: a case of its own whose screen spent its halvings
+             * (#1447), so the bisect cap can't hide a regression in the very cases it can change. Not one another case's
+             * spill covers past half ([NeighbourSpill.unjudged]): such a card had only ever been scored with that card's
+             * pixels in it, so not judging it loses nothing a run could see, and any run's packing puts the same spill
+             * there. The run warns about it instead, with its covered share.
+             */
+            fun unjudgedFailing(unjudged: List<Card>, affected: Set<String>?): List<String> {
+                if (affected == null) return emptyList()
+                fun spill(c: Card) = c.unsettled?.contains(NeighbourSpill.UNJUDGED) == true
+                return unjudged.filter { it.case in affected && !spill(it) }
+                    .map { "${it.key}: not judged (${it.unsettled}), and it's a case this pull request can affect" }
+            }
 
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +
                 "GitHub issue that tracks it. The run fails on a check that fails where this names no issue. Rewritten by " +

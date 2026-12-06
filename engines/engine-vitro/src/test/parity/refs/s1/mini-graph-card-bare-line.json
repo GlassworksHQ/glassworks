@@ -1,0 +1,318 @@
+{
+ "case": "mini-graph-card-bare-line",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 94
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 77.75,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [],
+ "states": {
+  "sensor.sensor_power": {
+   "s": "2026.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_power"
+    ],
+    "start_time": "2026-11-10T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_power",
+      "state": "1076.0",
+      "attributes": {},
+      "last_changed": "2026-11-10T16:08:00+00:00",
+      "last_updated": "2026-11-10T16:08:00+00:00"
+     },
+     {
+      "state": "1031.3",
+      "last_changed": "2026-11-10T17:00:00+00:00"
+     },
+     {
+      "state": "952.6",
+      "last_changed": "2026-11-10T18:00:00+00:00"
+     },
+     {
+      "state": "823.1",
+      "last_changed": "2026-11-10T19:00:00+00:00"
+     },
+     {
+      "state": "967.7",
+      "last_changed": "2026-11-10T20:00:00+00:00"
+     },
+     {
+      "state": "775.9",
+      "last_changed": "2026-11-10T21:00:00+00:00"
+     },
+     {
+      "state": "700.4",
+      "last_changed": "2026-11-10T22:00:00+00:00"
+     },
+     {
+      "state": "746.8",
+      "last_changed": "2026-11-10T23:00:00+00:00"
+     },
+     {
+      "state": "587.1",
+      "last_changed": "2026-11-11T00:00:00+00:00"
+     },
+     {
+      "state": "707.8",
+      "last_changed": "2026-11-11T01:00:00+00:00"
+     },
+     {
+      "state": "707.3",
+      "last_changed": "2026-11-11T02:00:00+00:00"
+     },
+     {
+      "state": "528.1",
+      "last_changed": "2026-11-11T03:00:00+00:00"
+     },
+     {
+      "state": "672.0",
+      "last_changed": "2026-11-11T04:00:00+00:00"
+     },
+     {
+      "state": "443.2",
+      "last_changed": "2026-11-11T05:00:00+00:00"
+     },
+     {
+      "state": "571.7",
+      "last_changed": "2026-11-11T06:00:00+00:00"
+     },
+     {
+      "state": "531.1",
+      "last_changed": "2026-11-11T07:00:00+00:00"
+     },
+     {
+      "state": "438.7",
+      "last_changed": "2026-11-11T08:00:00+00:00"
+     },
+     {
+      "state": "445.4",
+      "last_changed": "2026-11-11T09:00:00+00:00"
+     },
+     {
+      "state": "675.4",
+      "last_changed": "2026-11-11T10:00:00+00:00"
+     },
+     {
+      "state": "657.5",
+      "last_changed": "2026-11-11T11:00:00+00:00"
+     },
+     {
+      "state": "492.4",
+      "last_changed": "2026-11-11T12:00:00+00:00"
+     },
+     {
+      "state": "559.2",
+      "last_changed": "2026-11-11T13:00:00+00:00"
+     },
+     {
+      "state": "641.0",
+      "last_changed": "2026-11-11T14:00:00+00:00"
+     },
+     {
+      "state": "631.1",
+      "last_changed": "2026-11-11T15:00:00+00:00"
+     },
+     {
+      "state": "798.4",
+      "last_changed": "2026-11-11T16:00:00+00:00"
+     },
+     {
+      "state": "866.3",
+      "last_changed": "2026-11-11T17:00:00+00:00"
+     },
+     {
+      "state": "750.2",
+      "last_changed": "2026-11-11T18:00:00+00:00"
+     },
+     {
+      "state": "966.2",
+      "last_changed": "2026-11-11T19:00:00+00:00"
+     },
+     {
+      "state": "1075.9",
+      "last_changed": "2026-11-11T20:00:00+00:00"
+     },
+     {
+      "state": "1091.2",
+      "last_changed": "2026-11-11T21:00:00+00:00"
+     },
+     {
+      "state": "1170.6",
+      "last_changed": "2026-11-11T22:00:00+00:00"
+     },
+     {
+      "state": "1156.9",
+      "last_changed": "2026-11-11T23:00:00+00:00"
+     },
+     {
+      "state": "1272.1",
+      "last_changed": "2026-11-12T00:00:00+00:00"
+     },
+     {
+      "state": "1369.0",
+      "last_changed": "2026-11-12T01:00:00+00:00"
+     },
+     {
+      "state": "1456.3",
+      "last_changed": "2026-11-12T02:00:00+00:00"
+     },
+     {
+      "state": "1306.0",
+      "last_changed": "2026-11-12T03:00:00+00:00"
+     },
+     {
+      "state": "1556.0",
+      "last_changed": "2026-11-12T04:00:00+00:00"
+     },
+     {
+      "state": "1436.9",
+      "last_changed": "2026-11-12T05:00:00+00:00"
+     },
+     {
+      "state": "1696.3",
+      "last_changed": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "state": "1599.7",
+      "last_changed": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "state": "1807.7",
+      "last_changed": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "state": "1754.6",
+      "last_changed": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "state": "1742.6",
+      "last_changed": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "state": "1793.7",
+      "last_changed": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "state": "1868.9",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "1855.2",
+      "last_changed": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "state": "1987.6",
+      "last_changed": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "state": "2045.1",
+      "last_changed": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "state": "2026.3",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

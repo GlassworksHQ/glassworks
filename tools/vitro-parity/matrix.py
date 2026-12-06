@@ -373,6 +373,12 @@ SINGLE = [
      every("vacuum")),
     ("mushroom-number", lambda e: {"type": "custom:mushroom-number-card", "entity": e}, every("number")),
     ("mushroom-select", lambda e: {"type": "custom:mushroom-select-card", "entity": e}, every("select")),
+    # The person card's badge reads home, away, a zone's name and unknown; the lock card's buttons and colors read its
+    # state; the humidifier card's line, badge and slider read on and off, the action and the humidities.
+    ("mushroom-person", lambda e: {"type": "custom:mushroom-person-card", "entity": e}, every("person")),
+    ("mushroom-lock", lambda e: {"type": "custom:mushroom-lock-card", "entity": e}, every("lock")),
+    ("mushroom-humidifier", lambda e: {"type": "custom:mushroom-humidifier-card", "entity": e, "show_target_humidity_control": True},
+     every("humidifier")),
     # Bubble Card's buttons read the state's on-ness (its own list), a light's rgb_color, a digit or a degree unit in
     # the state (the icon color), unavailable (the card's opacity) and, for the state line, the domain's default
     # attribute. In a sections view they take Bubble's large layout.

@@ -12,6 +12,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Vitro draws mini-graph-card itself.** With Vitro on, a mini-graph-card no longer opens in its own small web
+  page: Vitro draws its smoothed, filled line, its name, icon and state, the legend, the bound labels, the extremes and
+  color thresholds the way the card does, for one entity or several. A card that uses an option Vitro doesn't draw yet,
+  such as bars or a `card_mod` style, still shows in its web page as before.
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
@@ -69,6 +73,18 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
+  natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows
+  Mushroom's home, away and zone badge in its colors, the lock card shows the same buttons as Mushroom for each state
+  (lock, unlock, open, and the clock while it locks or unlocks), and the humidifier card shows the current humidity,
+  its action badge, a tap that turns it on or off and the target humidity slider.
+- **Vitro draws vertical-stack-in-card and modern-circular-gauge itself.** With Vitro on, a vertical-stack-in-card
+  shows its cards as one card with no gaps or borders between them, each keeping its own background, as Home
+  Assistant does, and a view that holds one with Home Assistant's own cards inside it no longer opens in Home
+  Assistant's frontend, as long as the stack uses only what Vitro draws: one with its `styles` option, for example,
+  still opens there. modern-circular-gauge's standard gauge fills its slot as it does in Home Assistant, with no
+  browser behind it, and counts down to a timestamp sensor's time. A half or full gauge, a needle, a second or third
+  entity, a graph or a template still shows in a browser island.
 - **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
   temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
   playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
@@ -122,6 +138,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 ### Fixed
+- **Vitro's modern-circular-gauge no longer stays half drawn after its sensor comes back.** With Vitro on, a gauge
+  whose sensor went unavailable partway through its ring's sweep, then came back at the same value, kept the ring where
+  the sweep stopped. Now the ring shows the value at once when the warning clears, as Home Assistant's card does.
 - **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
   nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
   hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.

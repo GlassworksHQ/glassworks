@@ -59,7 +59,7 @@ import dev.glassworks.engine.vitro.ui.runGuarded
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`,
  * `custom:mushroom-light-card`, `custom:mushroom-fan-card`, `custom:mushroom-cover-card`,
- * `custom:mushroom-person-card`, and `custom:mushroom-template-card`.
+ * and `custom:mushroom-template-card`.
  *
  * [config] is internal for the features (TileCardFeatures.kt) and the Mushroom template layout (MushroomTileLayout.kt).
  */
@@ -1289,15 +1289,6 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
 
 internal object MushroomEntityCardSpec : CardSpec(
     type = "custom:mushroom-entity-card",
-    build = { TileCardView(ctx, card) },
-    masonry = MushroomBaseSizes.MASONRY,
-    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
-    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
-    emptyWithoutEntity = true,
-)
-
-internal object MushroomPersonCardSpec : CardSpec(
-    type = "custom:mushroom-person-card",
     build = { TileCardView(ctx, card) },
     masonry = MushroomBaseSizes.MASONRY,
     gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
