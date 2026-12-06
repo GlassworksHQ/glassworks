@@ -192,6 +192,119 @@ export async function pageProbe(opts, topLevelViewCards) {
 
   const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
   const px = (v) => parseFloat(v) || 0;
+  // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
+  const rgba = (c) => {
+    const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean);
+    if (p.length < 3) return null;
+    const a = p.length > 3 ? (p[3].endsWith('%') ? parseFloat(p[3]) / 100 : parseFloat(p[3])) : 1;
+    return { r: parseFloat(p[0]), g: parseFloat(p[1]), b: parseFloat(p[2]), a };
+  };
+  // The color text in [el] is painted in, at [r] (its box, viewport px), and how the probe knows it (`paint`). HA's
+  // number buttons lay a 20% `--control-number-buttons-background-color` over their value (`.value:before`, absolute,
+  // over the whole positioned `.value`): CSS color #e1e1e1, painted #c2c2c2, which is what Vitro paints and reports,
+  // and the weight gate weighs each side's ink against its color. The probe models that one shape only: a single
+  // translucent `::before` or `::after`, absolutely positioned, filling its own positioned and untransformed element's
+  // whole padding box in one color (no filter, blend mode, clip or mask) and the text's whole box, clear of its rounded
+  // corners, on the text's own element or an ancestor short of the first stacking context, over opaque text no element
+  // fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the text, it doesn't
+  // guess: `paint` is "unknown: <why>" and the color stays the CSS one, which the probe reported for every text before.
+  // A fill that surely misses the text's box is no overlay of it, and a hidden one paints nothing. `paint` is left out
+  // for a text with no overlay ("css").
+  // A stacking context: past one, an ancestor's fill paints under the text or over it by CSS paint order, which the
+  // probe doesn't follow. HA's control buttons lay the same 20% fill over their label, but give the label `opacity:
+  // .95` (`.button ::slotted(*)`), a stacking context painted after the fill: the More Info cover dialog's "Open",
+  // "Stop" and "Close" paint #d8d8d8, which the probe once read as #c2c2c2 (weight -9.5% on 9 cards).
+  const stacks = (e, es) => es.position !== 'static' || parseFloat(es.opacity) < 1 || es.transform !== 'none' || es.filter !== 'none'
+    || (es.backdropFilter && es.backdropFilter !== 'none') || es.perspective !== 'none' || es.clipPath !== 'none'
+    || (es.maskImage && es.maskImage !== 'none') || es.mixBlendMode !== 'normal' || es.isolation === 'isolate'
+    || (es.zIndex !== 'auto' && up(e) && /(flex|grid)$/.test(getComputedStyle(up(e)).display)) || /\b(paint|layout|strict|content)\b/.test(es.contain || '')
+    || /\b(opacity|transform|filter|perspective|clip-path|mask|isolation|mix-blend-mode|z-index|position)\b/.test(es.willChange || '')
+    || (es.containerType && es.containerType !== 'normal');
+  // An element's padding box in the viewport, or null when a transform (its own or an ancestor's) makes its client
+  // rect something other than the box layout gave it.
+  const paddingBox = (e, es) => {
+    const b = e.getBoundingClientRect();
+    if (Math.abs(b.width - e.offsetWidth) > 1 || Math.abs(b.height - e.offsetHeight) > 1) return null;
+    return { l: b.left + px(es.borderLeftWidth), t: b.top + px(es.borderTopWidth), r: b.right - px(es.borderRightWidth), b: b.bottom - px(es.borderBottomWidth) };
+  };
+  // Where an absolutely positioned pseudo-element of a positioned [e] lies: its border box from its resolved insets and
+  // size, or null when they don't add up to its containing block, e's padding box.
+  const pseudoBox = (pb, ps) => {
+    const extra = ps.boxSizing === 'border-box' ? 0 : 1;
+    const w = parseFloat(ps.width) + extra * (px(ps.paddingLeft) + px(ps.paddingRight) + px(ps.borderLeftWidth) + px(ps.borderRightWidth));
+    const h = parseFloat(ps.height) + extra * (px(ps.paddingTop) + px(ps.paddingBottom) + px(ps.borderTopWidth) + px(ps.borderBottomWidth));
+    const l = pb.l + px(ps.left) + px(ps.marginLeft); const t = pb.t + px(ps.top) + px(ps.marginTop);
+    if (!(w >= 0 && h >= 0)) return null;
+    if (Math.abs(pb.r - px(ps.right) - px(ps.marginRight) - (l + w)) > 1 || Math.abs(pb.b - px(ps.bottom) - px(ps.marginBottom) - (t + h)) > 1) return null;
+    return { l, t, r: l + w, b: t + h };
+  };
+  // Whether the text's box [r] lies clear of the rounded corners of a fill with border box [box]: inside the box inset by
+  // its largest corner radius across or down.
+  const clearOfCorners = (ps, box, r) => {
+    const w = box.r - box.l; const h = box.b - box.t;
+    let rad = 0;
+    for (const k of ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']) {
+      String(ps[k] || '0').split(/\s+/).forEach((v, i) => { rad = Math.max(rad, v.endsWith('%') ? parseFloat(v) / 100 * (i ? h : w) : parseFloat(v) || 0); });
+    }
+    if (!(rad > 0)) return true;
+    return (r.left >= box.l + rad && r.right <= box.r - rad) || (r.top >= box.t + rad && r.bottom <= box.b - rad);
+  };
+  const paintedColor = (el, color, r) => {
+    const c = rgba(color);
+    if (!c || !r) return { color, paint: 'css' };
+    let overlay = null;
+    let why = null;
+    let past = null;
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      if (parseFloat(es.opacity) < 1) why = why || 'opacity';
+      for (const pseudo of ['::before', '::after']) {
+        const ps = getComputedStyle(e, pseudo);
+        if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
+        // A hidden pseudo-element keeps its box and paints nothing.
+        if (ps.visibility !== 'visible') continue;
+        const bg = rgba(ps.backgroundColor);
+        const alpha = bg ? bg.a * (parseFloat(ps.opacity) || 0) : 0;
+        const image = !!ps.backgroundImage && ps.backgroundImage !== 'none';
+        if (!(alpha > 0) && !image) continue;
+        // In flow, a box beside the text; under the content (z-index below 0), under the text.
+        if (ps.position === 'static') continue;
+        if (ps.zIndex !== 'auto' && parseInt(ps.zIndex, 10) < 0) continue;
+        const pb = ps.position === 'absolute' && es.position !== 'static' ? paddingBox(e, es) : null;
+        const box = pb && ps.transform === 'none' ? pseudoBox(pb, ps) : null;
+        if (box && (box.r <= r.left || box.l >= r.right || box.b <= r.top || box.t >= r.bottom)) continue;
+        let reason = null;
+        if (past) reason = `past ${past}`;
+        else if (ps.position !== 'absolute') reason = `a ${ps.position} pseudo-element`;
+        else if (es.position === 'static') reason = 'a static owner';
+        else if (!pb || ps.transform !== 'none') reason = 'a transform';
+        else if (!box || Math.abs(box.l - pb.l) > 0.5 || Math.abs(box.t - pb.t) > 0.5 || Math.abs(box.r - pb.r) > 0.5 || Math.abs(box.b - pb.b) > 0.5) reason = 'a partial fill';
+        // A nowrap label can run past its element, and the fill with it: only text the fill covers whole (to within a
+        // CSS px, a glyph box's overhang) takes its color.
+        else if (box.l > r.left + 1 || box.r < r.right - 1 || box.t > r.top + 1 || box.b < r.bottom - 1) reason = 'text past its fill';
+        else if (ps.filter !== 'none' || (ps.backdropFilter && ps.backdropFilter !== 'none') || ps.mixBlendMode !== 'normal') reason = 'a filter';
+        // A clip or a mask hides part of the fill, or all of it, and its box doesn't show which.
+        else if ((ps.clip && ps.clip !== 'auto') || (ps.clipPath && ps.clipPath !== 'none') || (ps.maskImage && ps.maskImage !== 'none')
+          || (ps.webkitMaskImage && ps.webkitMaskImage !== 'none') || (ps.maskBorderSource && ps.maskBorderSource !== 'none')) reason = 'a clip or mask';
+        // Rounded corners leave the fill's corners out: the text must lie clear of them.
+        else if (!clearOfCorners(ps, box, r)) reason = 'a rounded corner';
+        else if (image) reason = 'an image fill';
+        else if (overlay) reason = 'several overlays';
+        if (reason) { why = why || reason; continue; }
+        overlay = { bg, alpha };
+      }
+      if (!past && stacks(e, es)) past = es.containerType && es.containerType !== 'normal' && es.position === 'static' ? 'a container' : 'a stacking context';
+      if (e.localName === 'ha-card') break;
+    }
+    if (overlay && c.a < 1) why = why || 'a translucent text color';
+    if (why) return { color, paint: `unknown: ${why}` };
+    if (!overlay) return { color, paint: 'css' };
+    const { bg, alpha } = overlay;
+    const v = [c.r + (bg.r - c.r) * alpha, c.g + (bg.g - c.g) * alpha, c.b + (bg.b - c.b) * alpha].map((x) => Math.round(Math.min(255, Math.max(0, x))));
+    return { color: `rgb(${v.join(', ')})`, paint: 'blended' };
+  };
   const visible = (el) => {
     for (let e = el; e && e.nodeType === 1; e = up(e)) {
       const s = getComputedStyle(e);
@@ -266,6 +379,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
 
   const texts = [];
+  // The parts of characters the clip cuts that no run reads (`read`'s `peek`): boxes only, CSS px in the viewport.
+  const textMasks = [];
   const onText = (n) => {
     const raw = n.textContent;
     const text = raw.replace(/\s+/g, ' ').trim();
@@ -369,12 +484,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
       const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
       let cutLine = -1;
+      // The lines an ellipsis cuts (`ell` below).
+      const cutLines = new Set();
       // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
       const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
       if (clamp && linesAll.length > clamp) {
         cutLine = linesAll[clamp - 1];
         chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
       }
+      // The characters the clip drops (their middle is past it), for `peek` below.
+      const clipped = chars.map((c) => !!(c.r && !shown(c.r)));
+      // The characters an ellipsis leaves undrawn on a line the clip shows only a sliver of (below).
+      const unseen = chars.map(() => false);
       // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
       if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
       if (ell) {
@@ -394,11 +515,41 @@ export async function pageProbe(opts, topLevelViewCards) {
           if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
           for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
           ellipsized = true;
+          cutLines.add(line);
           chars[on[on.length - 1][1]].ellipsisAfter = true;
+        }
+        // A line the clip shows only a sliver of (no character's middle inside it) is cut all the same: its characters
+        // past the "…" aren't drawn, so nothing of them shows; unless none fits before the "…", when GeckoView draws
+        // the text clipped (as above).
+        for (const line of linesAll) {
+          if (linesShown.includes(line)) continue;
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
         }
       } else if (cutLine >= 0) {
         ellipsized = true;
       }
+      // What the clip lets show of the characters it drops (their middle is past it): a glyph's sliver, such as the top
+      // device row of a logbook's last entry, which the card cuts at its bottom edge. The run doesn't read them, yet
+      // their ink shows in the capture, and GeckoView draws such a sliver or drops it depending on where its 1024 x 512
+      // px picture tiles cut the card on the screen. The report leaves these parts out of the ink and shape gates as it
+      // does every text box (`textMasks`), so a card's score doesn't hang on where its screen put it. Not on a line an
+      // ellipsis or a line clamp cuts: GeckoView draws none of its characters past the "…", so nothing of them shows,
+      // and a mask there would hide what one side draws where the other cut.
+      // One box a line: a text cut at both its top and its bottom shows two slivers, and one box around both would
+      // cover whatever lies between them.
+      const peeks = new Map();
+      chars.forEach((c, i) => {
+        if (!clipped[i] || unseen[i] || /\s/.test(c.ch) || cutLines.has(c.line) || (cutLine >= 0 && c.line >= cutLine)) return;
+        const l = Math.max(c.r.left, clip.l); const t = Math.max(c.r.top, clip.t);
+        const r = Math.min(c.r.right, clip.r); const b = Math.min(c.r.bottom, clip.b);
+        if (r <= l || b <= t) return;
+        const p = peeks.get(c.line);
+        peeks.set(c.line, p ? { l: Math.min(p.l, l), t: Math.min(p.t, t), r: Math.max(p.r, r), b: Math.max(p.b, b) } : { l, t, r, b });
+      });
+      const peek = [...peeks.values()];
       // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
       // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
       // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
@@ -435,7 +586,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         }
       });
       if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
-      return { out, ellipsized, lines, bx };
+      return { out, ellipsized, lines, bx, peek };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -479,7 +630,8 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx } = res;
+    const { out, ellipsized, lines, bx, peek } = res;
+    for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
@@ -504,10 +656,11 @@ export async function pageProbe(opts, topLevelViewCards) {
         outBox = { ...bx, t: mid - lh / 2, b: mid + lh / 2 };
       }
     }
+    const painted = paintedColor(box, st.color, bx && { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b });
     texts.push({
       slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
-      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: st.color, family: st.fontFamily,
+      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
     });
     holders.push(box);
   };
@@ -646,7 +799,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     };
   });
   return {
-    loaded, slots, texts, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
   };
 }

@@ -15,6 +15,7 @@ import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.headerBorder
@@ -87,7 +88,7 @@ class SubviewBackTest {
                 fallback = fallback,
                 settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = at("home")) },
                 enabled = { true },
-                tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+                tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
                 socketFactory = server::connect,
             ).also { engines += it }
             page = engine.open(activity, host, Color.BLACK).also { opened += it }

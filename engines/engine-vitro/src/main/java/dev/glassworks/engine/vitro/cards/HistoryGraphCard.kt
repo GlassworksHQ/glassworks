@@ -24,6 +24,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * Native HA `history-graph` card (`hui-history-graph-card`): the entities' history from `history/stream` (merged with
@@ -407,7 +408,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w != oldw && history != null && !awaitingStats) post { render() }
+        if (w != oldw && history != null && !awaitingStats) post(guardedRunnable("update") { render() })
     }
 }
 

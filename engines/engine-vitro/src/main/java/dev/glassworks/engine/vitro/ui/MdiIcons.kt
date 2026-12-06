@@ -138,7 +138,10 @@ object MdiIcons {
     private fun redrawWaitingViews() {
         val views = synchronized(waitingViews) { waitingViews.toList().also { waitingViews.clear() } }
         if (views.isEmpty()) return
-        android.os.Handler(android.os.Looper.getMainLooper()).post { views.forEach { it.reloadIcon() } }
+        // Each icon's card guards its own reload ([runGuarded]): one that throws never stops the rest, or the app.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            views.forEach { v -> (v as? android.view.View)?.runGuarded("update") { v.reloadIcon() } ?: v.reloadIcon() }
+        }
     }
 
     private fun parseCatalog(input: InputStream): Catalog {

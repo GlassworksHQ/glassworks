@@ -110,15 +110,90 @@ class VitroSentinelTest {
         assertNull(prefs().vitroTurnedOff)
     }
 
-    @Test fun aCrashAfterTheWindowIsntAStartLoop() {
+    @Test fun aCrashLongAfterTheStartIsntAStartLoop() {
         prefs().vitroEnabled = true
-        repeat(3) {
+        repeat(4) {
             val (s, _) = start()
-            now += VitroSentinel.WINDOW_MS + 1
+            now += VitroSentinel.LATE_WINDOW_MS + 1
             assertFalse(s.onCrash(vitroCrash()))
         }
         assertTrue(prefs().vitroEnabled)
         assertEquals(0, prefs().vitroCrashStrikes)
+        assertEquals(0, prefs().vitroLateStrikes)
+    }
+
+    /** A crash outside Vitro's code. */
+    private fun otherCrash(): Throwable = IllegalStateException("not Vitro's").apply {
+        stackTrace = arrayOf(StackTraceElement("dev.glassworks.MainActivity", "onResume", "MainActivity.kt", 1))
+    }
+
+    /**
+     * A card's minute tick that throws: each start draws, stays up through the start window (which clears the start
+     * strikes), and crashes in Vitro just after. Three in a row turn Vitro off; two never do.
+     */
+    @Test fun aCrashInVitroJustAfterTheWindowAtEveryStartTurnsVitroOffOnTheThird() {
+        prefs().vitroEnabled = true
+        repeat(VitroSentinel.LATE_STRIKES) { i ->
+            val (s, on) = start()
+            assertTrue("start ${i + 1} still on Vitro", on)
+            now += VitroSentinel.WINDOW_MS
+            s.onStable()
+            now += 3_000L
+            val off = s.onCrash(vitroCrash())
+            assertEquals("crash ${i + 1}", i == VitroSentinel.LATE_STRIKES - 1, off)
+            assertEquals(i != VitroSentinel.LATE_STRIKES - 1, prefs().vitroEnabled)
+        }
+        assertEquals("ClassCastException in WeatherCardView.showMetric", prefs().vitroTurnedOff?.reason)
+        assertFalse("the next start runs on the browser engine", start().second)
+        assertEquals(0, prefs().vitroLateStrikes)
+    }
+
+    @Test fun oneLateCrashNeverTurnsVitroOffAndAStartThatStaysUpClearsIt() {
+        prefs().vitroEnabled = true
+        val (first, _) = start()
+        now += VitroSentinel.WINDOW_MS + 3_000L
+        assertFalse(first.onCrash(vitroCrash()))
+        assertEquals(1, prefs().vitroLateStrikes)
+        assertEquals(0, prefs().vitroCrashStrikes)
+
+        // The start window passing doesn't clear it: only the late window does.
+        val (second, _) = start()
+        now += VitroSentinel.WINDOW_MS
+        second.onStable()
+        assertEquals(1, prefs().vitroLateStrikes)
+        now += VitroSentinel.LATE_WINDOW_MS
+        second.onStable()
+        assertEquals(0, prefs().vitroLateStrikes)
+        assertTrue(prefs().vitroEnabled)
+    }
+
+    @Test fun aLateCrashOutsideVitroIsntCountedAndEndsTheRun() {
+        prefs().vitroEnabled = true
+        repeat(VitroSentinel.LATE_STRIKES - 1) {
+            val (s, _) = start()
+            now += VitroSentinel.WINDOW_MS + 3_000L
+            assertFalse(s.onCrash(vitroCrash()))
+        }
+        assertEquals(VitroSentinel.LATE_STRIKES - 1, prefs().vitroLateStrikes)
+        val (s, _) = start()
+        now += VitroSentinel.WINDOW_MS + 3_000L
+        assertFalse(s.onCrash(otherCrash()))
+        assertEquals("not Vitro's: the run of late crashes ends", 0, prefs().vitroLateStrikes)
+        val (next, _) = start()
+        now += VitroSentinel.WINDOW_MS + 3_000L
+        assertFalse("one late strike again, not the third", next.onCrash(vitroCrash()))
+        assertTrue(prefs().vitroEnabled)
+    }
+
+    @Test fun turningVitroOnAgainClearsTheLateStrikes() {
+        prefs().vitroEnabled = true
+        val (s, _) = start()
+        now += VitroSentinel.WINDOW_MS + 3_000L
+        s.onCrash(vitroCrash())
+        assertEquals(1, prefs().vitroLateStrikes)
+        prefs().vitroEnabled = false
+        prefs().vitroEnabled = true
+        assertEquals(0, prefs().vitroLateStrikes)
     }
 
     @Test fun twoThreadsDyingInOneProcessAreOneStrike() {
