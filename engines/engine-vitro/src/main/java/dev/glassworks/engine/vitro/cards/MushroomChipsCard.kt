@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -41,7 +43,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
-class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context) {
+class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges {
     private val subscriptions = ArrayList<() -> Unit>()
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
@@ -409,8 +411,30 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             val width = if (shrink) size.toFloat() else natural
             val inner = if (shrink) MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             super.onMeasure(inner, MeasureSpec.makeMeasureSpec(outerHeight, MeasureSpec.EXACTLY))
-            // height: var(--chip-height): a label of more lines than fit overflows it, as HA's does.
+            // height: var(--chip-height): a label of more lines than fit overflows it, as HA's does. Nothing between the
+            // label and the page clips it (the chip's ha-card and the chips card have no `overflow: hidden`), so
+            // GeckoView draws the lines past the chip, above and below it, centered on the row.
             setMeasuredDimension(Math.round(width), outerHeight)
+            val rowH = outerHeight - paddingTop - paddingBottom
+            if (label.visibility != GONE && label.lineCount * label.textSize > rowH + 0.5f) spill.spill() else spill.unspill()
+        }
+
+        /** The label's lines run past the chip ([onMeasure]). */
+        private val spill = CardSpill(this)
+
+        /**
+         * The label takes the height of all its lines. LinearLayout would give it the chip's row at most, and a TextView
+         * cut to its box leaves out the lines that don't fit, where HA's label overflows the chip.
+         */
+        override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+            val h = if (child === label) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else heightSpec
+            super.measureChildWithMargins(child, widthSpec, widthUsed, h, heightUsed)
+        }
+
+        /** A chip that leaves the window no longer spills: its card keeps a list of the views that do. */
+        override fun onDetachedFromWindow() {
+            spill.unspill()
+            super.onDetachedFromWindow()
         }
     }
 

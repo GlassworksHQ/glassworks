@@ -441,6 +441,36 @@ class MarkdownLineCutTest {
     }
 
     @Test
+    fun aLongChipLabelWrapsAndSpillsPastTheChipWhole() {
+        // Mushroom's label has no ellipsis: a chip the row shrinks wraps it, and lines past the chip's 36 px overflow it,
+        // centered on the row, as GeckoView draws them (`w150/mushroom-chips-long-label`, four lines).
+        val label = "Milk, eggs, bread, butter, cheese, apples, pears, coffee and a bag of rice"
+        val json = """{"type": "custom:mushroom-chips-card", "chips": [
+            {"type": "template", "icon": "mdi:cart", "content": "$label"}, {"type": "action", "icon": "mdi:plus"}]}"""
+        val view = MushroomChipsCardView(context(), card(json))
+        val host = android.widget.FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        activity.setContentView(host, ViewGroup.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val chip = view.getChildAt(0) as ViewGroup
+        val tv = chip.all().filterIsInstance<TextView>().single()
+        assertTrue("wraps to several lines: ${tv.lineCount}", tv.lineCount >= 3)
+        assertTrue("the label is as tall as all its lines: ${tv.height} < ${tv.layout.height}", tv.height >= tv.layout.height)
+        assertTrue("the lines run past the chip, above and below", tv.top < 0 && tv.bottom > chip.height)
+        // Nothing between the label and the page cuts them.
+        assertFalse(chip.clipChildren)
+        assertFalse(view.clipChildren)
+        assertFalse(host.clipChildren)
+
+        // A label that fits keeps every clip.
+        val plain = MushroomChipsCardView(context(), card("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "icon": "mdi:cart", "content": "Milk"}]}"""))
+        val host2 = android.widget.FrameLayout(activity).apply { addView(plain, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+        activity.setContentView(host2, ViewGroup.LayoutParams((150 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue((plain.getChildAt(0) as ViewGroup).clipChildren)
+        assertTrue(plain.clipChildren)
+    }
+
+    @Test
     fun aChipWithoutChipVariablesSharesTheCardsStyle() {
         val view = chips(
             """{"type": "custom:mushroom-chips-card",
