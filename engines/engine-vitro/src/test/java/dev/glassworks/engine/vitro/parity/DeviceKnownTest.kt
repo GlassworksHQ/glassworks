@@ -223,6 +223,21 @@ class DeviceKnownTest {
     }
 
     @Test
+    fun aPullRequestWarnsOnASpillCoveredCaseAndFailsOnAHalvedOne() {
+        // Its own cases: one whose screen spent its halvings (never judged: a regression could hide there), and one a
+        // neighbour's spill covers past half (only ever scored with the neighbour's pixels in it).
+        val halved = Card("tile-a", 150, "b000", null, null, emptyList(), unsettled = "its screen spent its halvings")
+        val covered = Card("tile-b", 150, "b001", null, null, emptyList(),
+            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89)
+        val affected = setOf("tile-a", "tile-b")
+        val errors = DeviceKnown.unjudgedFailing(listOf(halved, covered), affected)
+        assertEquals(listOf("w150/tile-a: not judged (its screen spent its halvings), and it's a case this pull request can affect"), errors)
+        assertTrue("the covered case only warns", errors.none { "tile-b" in it })
+        // A push fails on neither.
+        assertEquals(emptyList<String>(), DeviceKnown.unjudgedFailing(listOf(halved, covered), null))
+    }
+
+    @Test
     fun aShortRunHasAWeightGateThatFitsItsSize() {
         assertEquals(0.24, DeviceParityReportTest.weightTolerance("3"), 1e-9)
         assertEquals(0.12, DeviceParityReportTest.weightTolerance("°C"), 1e-9)

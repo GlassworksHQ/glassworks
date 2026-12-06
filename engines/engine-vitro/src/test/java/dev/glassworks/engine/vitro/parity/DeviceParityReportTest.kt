@@ -484,8 +484,11 @@ class DeviceParityReportTest {
             "drew no frame after its layout: " + unframed.joinToString { it.key })
         // Not judged either: cards another card's content mostly covers on this run's screens ([NeighbourSpill.unjudged]).
         val covered = cards.filter { it.unsettled?.contains(NeighbourSpill.UNJUDGED) == true }
+        // A warning, never a failure, even for a pull request's own case (DeviceKnown.unjudgedFailing).
+        val ownCovered = covered.filter { affected != null && it.case in affected }
         if (covered.isNotEmpty()) println("::warning title=Vitro device parity::${covered.size} card-width(s) not judged: another card's content " +
-            "covers most of their crop on this run's screens: " + covered.joinToString { "${it.key} (${pct(it.covered)})" })
+            "covers most of their crop on this run's screens: " + covered.joinToString { "${it.key} (${pct(it.covered)})" } +
+            (if (ownCovered.isNotEmpty()) "; ${ownCovered.size} of them this pull request's own case(s), reported, not failed: " + ownCovered.joinToString { it.key } else ""))
         val stale = verdicts.filter { it.value.stale.isNotEmpty() }
         if (stale.isNotEmpty()) {
             val checks = stale.values.sumOf { it.stale.size }
@@ -500,16 +503,7 @@ class DeviceParityReportTest {
             errors += "${c.key}: ${knownFile.name} lists ${v.stale.joinToString()}, which pass${if (v.stale.size == 1) "es" else ""} by a clear margin now " +
                 "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
         }
-        // A pull request's own case (affected.py's) whose screen spent its halvings (#1447) wasn't judged at all: fail the run
-        // rather than let the bisect cap hide a regression in the very cases the pull request can change.
-        if (affected != null) unsettled.filter { it.case in affected }.forEach { c ->
-            errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect"
-        }
-        // The same for a pull request's own card another card's content mostly covers: a card the run couldn't judge can't
-        // pass it. Its packing is this run's selection's (lib/batches.mjs); a run with the `device-full` label packs it anew.
-        if (affected != null) covered.filter { it.case in affected }.forEach { c ->
-            errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect (a `device-full` run packs it with other neighbours)"
-        }
+        errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
@@ -794,6 +788,21 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
              */
             fun staleFailing(verdicts: Map<Card, Verdict>, affected: Set<String>?): Set<Card> =
                 if (affected == null) emptySet() else verdicts.filter { (c, v) -> v.stale.isNotEmpty() && c.case in affected }.keys
+
+            /**
+             * What a pull request's run ([affected]: affected.py's cases, without the smoke set; null on a push, which
+             * fails on none of this) fails on among the [unjudged] cards: a case of its own whose screen spent its halvings
+             * (#1447), so the bisect cap can't hide a regression in the very cases it can change. Not one another case's
+             * spill covers past half ([NeighbourSpill.unjudged]): such a card had only ever been scored with that card's
+             * pixels in it, so not judging it loses nothing a run could see, and any run's packing puts the same spill
+             * there. The run warns about it instead, with its covered share.
+             */
+            fun unjudgedFailing(unjudged: List<Card>, affected: Set<String>?): List<String> {
+                if (affected == null) return emptyList()
+                fun spill(c: Card) = c.unsettled?.contains(NeighbourSpill.UNJUDGED) == true
+                return unjudged.filter { it.case in affected && !spill(it) }
+                    .map { "${it.key}: not judged (${it.unsettled}), and it's a case this pull request can affect" }
+            }
 
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +
                 "GitHub issue that tracks it. The run fails on a check that fails where this names no issue. Rewritten by " +

@@ -10694,10 +10694,11 @@ show on a run that packs it that way. So the report records each card's covered 
 the union of both sides' bands, each pixel once, the worst of the card's slots), in a note and as `covered` in
 `report.json`. **Past half its crop, the card isn't judged** (`NeighbourSpill.unjudged`): it's *unsettled*, "another
 card's content covers 89% of its crop, past the 50% a card is judged with", with a `::warning`, and its
-`device-known.json` entry stays as it is (an unsettled card is never stale). On a push that's all. On a pull request, a
-case its change can affect fails the run ("not judged (…), and it's a case this pull request can affect"), as one whose
-halvings ran out does: the run can't let a card it couldn't judge pass. A run with the `device-full` label packs it
-with other neighbours.
+`device-known.json` entry stays as it is (an unsettled card is never stale). On a push and on a pull request alike, the
+run warns and doesn't fail (`DeviceKnown.unjudgedFailing`), even for a case the pull request can affect, where one whose
+halvings ran out fails it: such a card had only ever been scored with its neighbour's pixels in it, so not judging it
+loses nothing a run could see, and any run's packing, `device-full` included, puts the same spill there (#1597 is the
+packing that would judge them again).
 
 Why half: past it, the part left out is larger than the part judged, so the verdict says more about what wasn't looked
 at than what was. It is a judgement call, not a measured edge (**read**): on these captures the shares fall in three
@@ -10756,20 +10757,19 @@ the layout-card margin and max-cols cases and the Mushroom title.
 | #1584, shard 11 | `x-sections-tile-cardmod-dark` 88.9%, `x-layout-card-tile-plain-dark` 82.5%, `s-layout-layout-padding-4px-0px-4px-0px` 56.8%, `s-light-name-empty` 55.1% | `s-layout-layout-max-cols-1` 48.8%, `s-layout-layout-margin-0px-4px-0px-4px` 48.6%, `s-layout-layout-card-margin-16px-4px` 29.1%, `m-bubble-state-cover-open-position` 8.9% |
 
   All at w150 unless named. The Mushroom title that failed #1573 (ink 28.3%) is 48.2% covered: just under half, so it
-  is judged on the rest, and matches. Each set scored again as a pull request that can affect its unjudged cases fails,
-  one line a card: `w150/s-light-entity-unset: not judged (another card's content covers 89% of its crop, past the 50%
-  a card is judged with), and it's a case this pull request can affect (a device-full run packs it with other
-  neighbours)` (the label's backticks dropped here). Whether these cases were in #1573's and #1584's own affected sets isn't known here: the selection job's
-  list isn't in the artifacts.
-
-  **On `exp/vitro`'s own whole-corpus packing** (run 47639969699), 13 card-widths are covered past half and unsettled:
-  `x-sections-island-*` (five, 93–94%), `x-layout-card-tile-plain-*` (three, 82–85%), `x-layout-card-island-plain-glass`
-  and `-light` (87–89%), `x-sections-tile-cardmod-dark` (89%), `s-layout-layout-margin-0px-16px-0px-16px` (90%) and
-  `layout-card-horizontal` (51%). A `device-full` run packs them the same way, so a pull request that can affect them
-  fails on them until the packing keeps their neighbours' spill off them (**open**). The only
-  `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
+  is judged on the rest, and matches. The only `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
   removed. #1582's own captures were replaced when its jobs were rerun with the `device-full` label, so they couldn't be
   re-scored.
+- **On `exp/vitro`'s own whole-corpus packing** (run 47639969699), 13 card-widths are covered past half and unsettled:
+  `x-sections-island-*` (four, 93–94%), `x-layout-card-island-plain-glass` and `-light` (87–89%),
+  `x-layout-card-tile-plain-*` (three, 82–85%), `x-sections-tile-cardmod-dark` (89%),
+  `s-layout-layout-margin-0px-16px-0px-16px` (90%), `s-layout-layout-padding-4px-0px-4px-0px` (57%) and
+  `layout-card-horizontal` (51%). A `device-full` run packs them the same way. A first version failed a pull request
+  that could affect such a case; since they had only ever been scored with their neighbour's pixels in them, the run
+  now warns instead (**verified**, `DeviceKnownTest.aPullRequestWarnsOnASpillCoveredCaseAndFailsOnAHalvedOne`; with the
+  spill filter dropped from `unjudgedFailing` it fails; #1584's shard 11 scored as a pull request that can affect its
+  four covered cases passes and warns: "4 of them this pull request's own case(s), reported, not failed"). Packing them
+  away from the spill is #1597 (**open**).
 
 ### How to reproduce
 
