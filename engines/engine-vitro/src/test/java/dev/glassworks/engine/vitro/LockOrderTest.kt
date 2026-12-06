@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.LockOrder
 import dev.glassworks.engine.vitro.data.OrderedLock
 import dev.glassworks.engine.vitro.data.locked
@@ -114,7 +115,7 @@ class LockOrderTest {
     fun theClientsLocksHaveTheDocumentedRanks() {
         val c = HaDashboardClient(
             haBase = "http://192.0.2.10:8123",
-            tokenProvider = { _, done -> done(null) },
+            tokenProvider = { _, done -> done(HaToken.SignedOut("not signed in")) },
             store = EntityStore(),
             listener = object : HaDashboardClient.Listener {},
         )
