@@ -47,7 +47,7 @@ internal object HaOversize {
 
     /** A live event: `type` first, its `id` the last key ([TAIL_ID]). */
     private val TYPE_FIRST_EVENT = Regex("""^\s*\{\s*"type"\s*:\s*"event"\s*,""")
-    private val TAIL_ID = Regex(""",\s*"id"\s*:\s*(\d+)\s*}\s*$""")
+    private val TAIL_ID = Regex(""",\s*"id"\s*:\s*(\d+)\s*\}\s*$""")
 
     /** The socket's limits on [ws]: [MAX_MESSAGE], and reading past a longer message up to [MAX_SKIP]. */
     fun limit(ws: WsClient): WsClient = ws.apply {
