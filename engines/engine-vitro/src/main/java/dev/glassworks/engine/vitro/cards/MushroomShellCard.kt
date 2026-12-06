@@ -552,8 +552,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
                 cornerRadius = ctx.px(12f).toFloat()
                 setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.05f))
             }
-            addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) },
-                FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
+            // `--control-icon-size` (half the control height) exactly, placed in the button as GeckoView places it.
+            addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor); glyphPx = controlHeight / 2f * ctx.dp },
+                FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             // A disabled `<button>` sends no click ([setMushroomButtonEnabled]).
             setOnClickListener { if (isEnabled) onClick() }
             applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)

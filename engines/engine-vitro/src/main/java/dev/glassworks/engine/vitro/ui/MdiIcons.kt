@@ -909,6 +909,15 @@ class MdiIconView(context: Context) : View(context), IconHost {
     var tintColor: Int = 0xFFFFFFFF.toInt()
         set(v) { if (field != v) { field = v; paint.color = v; invalidate() } }
 
+    /**
+     * The glyph's side in px when it isn't the box's (0: the box's smaller side), drawn centered with its origin floored
+     * to a whole px, as GeckoView places an `ha-svg-icon` of a fractional `--mdc-icon-size` in a flex box: Mushroom's
+     * 21 CSS px control icon is 31.5 device px at 1.5, at `floor((63 - 31.5) / 2)` = 15 in its 42 px button (device
+     * parity run 47610793206, `s-mushroom-lock-icon_type-none`: the glyph 0.71 px lower in a 31 px box).
+     */
+    var glyphPx: Float = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** A picture drawn instead of the glyph, filling the box (HA's weather pictures); [setIcon] clears it. */
     var picture: dev.glassworks.engine.vitro.cards.MdSvg? = null
         set(v) { if (field !== v) { field = v; invalidate() } }
@@ -938,9 +947,14 @@ class MdiIconView(context: Context) : View(context), IconHost {
     override fun onDraw(canvas: Canvas) {
         val availW = (width - paddingLeft - paddingRight).coerceAtLeast(1).toFloat()
         val availH = (height - paddingTop - paddingBottom).coerceAtLeast(1).toFloat()
-        val scale = minOf(availW, availH) / 24f
-        val dx = paddingLeft + (availW - 24f * scale) / 2f
-        val dy = paddingTop + (availH - 24f * scale) / 2f
+        val side = if (glyphPx > 0f) glyphPx else minOf(availW, availH)
+        val scale = side / 24f
+        var dx = paddingLeft + (availW - side) / 2f
+        var dy = paddingTop + (availH - side) / 2f
+        if (glyphPx > 0f) {
+            dx = kotlin.math.floor(dx)
+            dy = kotlin.math.floor(dy)
+        }
         picture?.let { pic ->
             val side = minOf(availW, availH)
             canvas.save()
