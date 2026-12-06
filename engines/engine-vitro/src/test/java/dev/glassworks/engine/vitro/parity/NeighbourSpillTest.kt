@@ -117,6 +117,35 @@ class NeighbourSpillTest {
     }
 
     @Test
+    fun aBandOverMostOfTheCropLeavesTheCardUnjudged() {
+        // The tile above: its band is 86 x 90 of the 249 x 114 crop, 27%, and the card is judged on the rest.
+        val small = masksInCrop(vitroDump)
+        assertEquals(86.0 * 90 / (w * h), NeighbourSpill.coveredShare(small, w, h), 1e-9)
+        assertEquals(null, NeighbourSpill.unjudged(NeighbourSpill.coveredShare(small, w, h)))
+        // A neighbour whose text runs 140 px into the crop: its band is 198 px of the crop's 249, 63% of it. The gates would
+        // score the card's last 51 px as the card, so it isn't judged, and the reason gives the number.
+        val far = JSONObject().put("texts", JSONArray().put(text(1, crop[0] + 40, crop[1] + 30, 140, 14)))
+        val big = masksInCrop(far)
+        assertEquals(listOf(listOf(0, 12, 40 + 140 + pad, 90)), big.map { it.toList() })
+        val share = NeighbourSpill.coveredShare(big, w, h)
+        assertEquals(198.0 * 90 / (w * h), share, 1e-9)
+        assertEquals("another card's content covers 63% of its crop, past the 50% a card is judged with", NeighbourSpill.unjudged(share))
+        // Half exactly is still judged; just past it isn't.
+        assertEquals(null, NeighbourSpill.unjudged(NeighbourSpill.MAX_COVERED))
+        assertTrue(NeighbourSpill.unjudged(NeighbourSpill.MAX_COVERED + 0.001) != null)
+    }
+
+    @Test
+    fun bandsThatOverlapCoverTheirPixelsOnce() {
+        // Each side's band over the same place (both dumps read the spill): the share counts each pixel once.
+        val band = intArrayOf(0, 12, 86, 90)
+        assertEquals(86.0 * 90 / (w * h), NeighbourSpill.coveredShare(listOf(band, band.copyOf()), w, h), 1e-9)
+        // A band partly outside the crop counts only its part inside.
+        assertEquals(10.0 * 90 / (w * h), NeighbourSpill.coveredShare(listOf(intArrayOf(-20, 12, 30, 90)), w, h), 1e-9)
+        assertEquals(0.0, NeighbourSpill.coveredShare(emptyList(), w, h), 0.0)
+    }
+
+    @Test
     fun theCardsOwnTextOnAnotherCardIsNotWeighed() {
         // The card's run that ends inside the right neighbour's cell (#1582: "Patio Heater", weighed over the next card's
         // pixels at +159%) isn't weighed; one in its own cell, or in the gap, is.

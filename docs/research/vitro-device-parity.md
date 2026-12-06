@@ -10678,6 +10678,28 @@ draw shows it.
 
 A card that stays in its section never reaches another's crop (sections are 24 CSS px apart), so it keeps every pixel.
 
+**A band can cover most of a card.** It runs the neighbour's whole row from the crop's edge, and at 150 px one spilled
+tile can take most of the crop. The gates score what's left as if it were the card (ink share and shape are means over
+the pixels they keep), so a card 89% covered "matched" on the 11% left, and a regression under the band would never
+show on a run that packs it that way. So the report records each card's covered share (`NeighbourSpill.coveredShare`:
+the union of both sides' bands, each pixel once, the worst of the card's slots), in a note and as `covered` in
+`report.json`. **Past half its crop, the card isn't judged** (`NeighbourSpill.unjudged`): it's *unsettled*, "another
+card's content covers 89% of its crop, past the 50% a card is judged with", with a `::warning`, and its
+`device-known.json` entry stays as it is (an unsettled card is never stale). On a push that's all. On a pull request, a
+case its change can affect fails the run ("not judged (…), and it's a case this pull request can affect"), as one whose
+halvings ran out does: the run can't let a card it couldn't judge pass. A run with the `device-full` label packs it
+with other neighbours.
+
+Why half: past it, the part left out is larger than the part judged, so the verdict says more about what wasn't looked
+at than what was. It is a judgement call, not a measured edge (**read**): on these captures the shares fall in three
+groups, 8.9–33%, 48–57% and 82–89%, and four cards sit just under half (48.2–48.8%), so 40% would also leave out
+the layout-card margin and max-cols cases and the Mushroom title.
+
+- The card's own text that lies on another slot's cell isn't weighed, but its overflow is still judged: the text gates
+  (`ParityGates.matchTexts`: `text-cut` when one side cuts it with an ellipsis and the other runs it out of its box,
+  `text-chars` when other characters show), the `size` gate when its box differs, and ink and shape on its own pixels,
+  since only other slots' text masks anything.
+
 ### Tests
 
 - `NeighbourSpillTest` (**verified** 2026-12-06, WSL): synthetic crops at density 1.5, a left neighbour's tile (fill,
@@ -10686,6 +10708,11 @@ A card that stays in its section never reaches another's crop (sections are 24 C
   is still judged (Vitro without it fails); a neighbour inside its own cell masks nothing; a right neighbour is masked
   from the right edge; a run ending on the next cell isn't weighed, one in the gap is. With `NeighbourSpill` stubbed
   (`masks` empty, `onAnotherCard` false: `exp/vitro`'s scoring), three of its five tests fail.
+- The threshold (**verified** 2026-12-06, WSL): a neighbour's text 140 px into the crop makes a band of 198 of its 249
+  px, 63%, and the card is unjudged with that number; the 27% band is judged; 50% exactly is judged, just past it isn't;
+  two bands over the same pixels count them once. With `coveredShare` and `unjudged` stubbed, both new tests fail
+  (`expected 0.2727 but was 0.0`); with `MAX_COVERED` at 1.0, the threshold test fails (`expected "another card's
+  content covers 63% …" but was null`).
 - The real captures, re-scored with `--compare-only` (`DeviceParityReportTest`, `-PvitroDeviceParity`):
 
 | Captures | With the helper stubbed | With the fix |
@@ -10694,7 +10721,23 @@ A card that stays in its section never reaches another's crop (sections are 24 C
 | #1573, 47631562302 shard 11 | 1 regression (`s-mushroom-title-alignment-empty`, ink 28.3%), 827 match | 828 match |
 | #1584, 47627937607 shard 11 | 1 regression (`s-layout-layout-padding-4px…`), 1 open (#1481), 618 match | 620 match |
 
-  On #1584's shard, 12 of 620 cards got a band or an unweighed run, all at 150 px and next to a layout-card. The only
+  On #1584's shard, 12 of 620 cards got a band or an unweighed run, all at 150 px and next to a layout-card.
+
+  With the threshold, each card's covered share (push semantics: no regression, every set passes; the unjudged cards
+  are unsettled):
+
+| Captures | Past half: unsettled | Under half: judged, match |
+|---|---|---|
+| #1573, shard 0 | `s-layout-layout-padding-4px-0px-4px-0px` 56.8%, `s-light-name-empty` 55.1% | `s-layout-layout-max-cols-1` 48.8%, `s-layout-layout-margin-0px-4px-0px-4px` 48.6%, `s-layout-layout-card-margin-16px-4px` 29.1%, `x-census-entities-ids-titled-no-header-toggle` 26.5%, `x-census-button-card-states-size` (w498) 11.9% |
+| #1573, shard 11 | `s-light-entity-unset` 88.9% | `s-mushroom-title-alignment-empty` 48.2%, `t-light-available-to-unavailable` 32.9%, `t-layout-available-to-unavailable` 32.4%, `t-layout-removed-to-added` 32.3%, `t-layout-unavailable-to-available` 32.3%, `m-bubble-state-fan-on-speed` 8.9% |
+| #1584, shard 11 | `x-sections-tile-cardmod-dark` 88.9%, `x-layout-card-tile-plain-dark` 82.5%, `s-layout-layout-padding-4px-0px-4px-0px` 56.8%, `s-light-name-empty` 55.1% | `s-layout-layout-max-cols-1` 48.8%, `s-layout-layout-margin-0px-4px-0px-4px` 48.6%, `s-layout-layout-card-margin-16px-4px` 29.1%, `m-bubble-state-cover-open-position` 8.9% |
+
+  All at w150 unless named. The Mushroom title that failed #1573 (ink 28.3%) is 48.2% covered: just under half, so it
+  is judged on the rest, and matches. Each set scored again as a pull request that can affect its unjudged cases fails,
+  one line a card: `w150/s-light-entity-unset: not judged (another card's content covers 89% of its crop, past the 50%
+  a card is judged with), and it's a case this pull request can affect (a device-full run packs it with other
+  neighbours)` (the label's backticks dropped here). Whether these cases were in #1573's and #1584's own affected sets isn't known here: the selection job's
+  list isn't in the artifacts. The only
   `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
   removed. #1582's own captures were replaced when its jobs were rerun with the `device-full` label, so they couldn't be
   re-scored.

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 /**
  * Another card's content on a device screen, where it lands on the card being scored.
@@ -20,7 +21,8 @@ import org.json.JSONObject
  *  - [masks]: where another slot's text reaches into the card's crop, that slot's row band, from the crop's edge on its
  *    side to past the end of its text, is left out of the card's pixels, ink and shape on both sides. A slot that stays
  *    in its own cell never reaches a neighbour's crop (the crop is the cell and 8 CSS px; cells are 24 px apart), so
- *    every other card keeps every pixel.
+ *    every other card keeps every pixel. The report gives each card's covered share ([coveredShare]); past
+ *    [MAX_COVERED], the card isn't judged ([unjudged]).
  *  - [onAnotherCard]: the card's own text that runs onto another slot's cell isn't weighed (its weight and width are read
  *    from the screen's pixels in its box, and there they hold the other card's too). Its text is still checked as text.
  *
@@ -66,7 +68,38 @@ internal object NeighbourSpill {
         }
     }
 
-    /** Whether [box] (screen px) lies on any of [cells] but [slot]'s. */
+    /**
+     * The most of a card's crop [masks] may leave out and the card still be judged: half. A band runs the neighbour's
+     * whole row from the crop's edge, so at 150 px one spilled tile can take most of a card, and the gates score what's
+     * left as if it were the card (ink share and shape are means over the pixels they keep). Past half, the part left
+     * out is larger than the part judged, and a match there says little about the card: such a card is unsettled, not
+     * judged ([unjudged]), and keeps its `device-known.json` entry as it is.
+     */
+    const val MAX_COVERED = 0.5
+
+    /** The share of a [w] x [h] crop that [masks] (crop px, x, y, w, h) cover together, each pixel once. */
+    fun coveredShare(masks: List<IntArray>, w: Int, h: Int): Double {
+        if (masks.isEmpty() || w <= 0 || h <= 0) return 0.0
+        val hit = BooleanArray(w * h)
+        for (r in masks) {
+            for (y in maxOf(0, r[1]) until minOf(h, r[1] + r[3])) for (x in maxOf(0, r[0]) until minOf(w, r[0] + r[2])) hit[y * w + x] = true
+        }
+        return hit.count { it }.toDouble() / (w * h)
+    }
+
+    /** Why a card whose crop other cards' content covers [share] of can't be judged, or null when it can ([MAX_COVERED]). */
+    fun unjudged(share: Double): String? =
+        if (share > MAX_COVERED) "$UNJUDGED ${(share * 100).roundToInt()}% of its crop, past the ${(MAX_COVERED * 100).roundToInt()}% a card is judged with" else null
+
+    /** How [unjudged]'s reason starts, for the report to find such cards. */
+    const val UNJUDGED = "another card's content covers"
+
+    /**
+     * Whether [box] (screen px) lies on any of [cells] but [slot]'s. A card's own run that does isn't weighed, but its
+     * overflow is still judged: the text gates ([ParityGates.matchTexts]: `text-cut` when one side cuts it with an
+     * ellipsis and the other runs it out of its box, `text-chars` when other characters show), the `size` gate when its
+     * box differs, and ink and shape on its own pixels in its crop (only *other* slots' text masks anything).
+     */
     fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>): Boolean =
         box != null && cells.indices.any { it != slot && overlaps(box, cells[it]) }
 

@@ -165,6 +165,8 @@ class DeviceParityReportTest {
         val unsettled: String? = null,
         /** A More Info case's dialog (its screen's `more_info`): HA's dialog against Vitro's sheet, at no card width. */
         val dialog: Boolean = false,
+        /** The most of any of its slots' crops other cards' content covers, left out of its score ([NeighbourSpill]). */
+        val covered: Double = 0.0,
     ) {
         /** Where it was drawn, as reports and device-known.json key it: `w320`, `view`, or `dialog` for a More Info case. */
         val unit: String get() = if (dialog) DIALOG else widthKey(width)
@@ -252,8 +254,8 @@ class DeviceParityReportTest {
                 ?: listOf(Triple(batch.getJSONArray("cases").getString(0), null, null))
             for ((id, width, si) in units) {
                 // This unit's row: at its width, or a More Info case's dialog.
-                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog)
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -313,6 +315,7 @@ class DeviceParityReportTest {
                 // One row per case and width: its slots, worst over them.
                 var gates: Gates? = null
                 var image: String? = null
+                var covered = 0.0
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
                     val wr = webPx(ws[wi]); val vr = vitroPx(vs[vi])
@@ -338,7 +341,7 @@ class DeviceParityReportTest {
                         .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
-                    if (spill.isNotEmpty() && n == 0) notes += "another card's content runs into it: that band is left out"
+                    covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
                     val masked = maskBoxes + spill
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
@@ -387,6 +390,7 @@ class DeviceParityReportTest {
                         File(outDir, image).apply { parentFile.mkdirs() }.outputStream().use { side.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     }
                 }
+                if (covered > 0) notes += "another card's content runs into it: that band, ${pct(covered)} of its crop, is left out"
                 // An island of the card that wasn't drawn (DeviceParityRun's `undrawnIslands`, slot indices): one that was
                 // missed at the capture (`missedIslands`) leaves the card uncompared; one whose page draws nothing where
                 // HA's card shows more leaves it unsettled (IslandMiss, #1442).
@@ -402,6 +406,8 @@ class DeviceParityReportTest {
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
                     "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
                     "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
+                    // Most of its crop another card's content: what's left can't stand for the card ([NeighbourSpill.MAX_COVERED]).
+                    NeighbourSpill.unjudged(covered),
                     // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
                     // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
                     "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
@@ -412,10 +418,10 @@ class DeviceParityReportTest {
                 ).joinToString("; ").ifEmpty { null }
                 if (columnFinding != null && slotFinding == null) {
                     notes += "the gates aren't scored: slots pair up in order, and the columns differ"
-                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled)
+                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered)
                     continue
                 }
-                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled)
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered)
             }
         }
         cards += unsettled
@@ -452,6 +458,10 @@ class DeviceParityReportTest {
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
         if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
             "drew no frame after its layout: " + unframed.joinToString { it.key })
+        // Not judged either: cards another card's content mostly covers on this run's screens ([NeighbourSpill.unjudged]).
+        val covered = cards.filter { it.unsettled?.contains(NeighbourSpill.UNJUDGED) == true }
+        if (covered.isNotEmpty()) println("::warning title=Vitro device parity::${covered.size} card-width(s) not judged: another card's content " +
+            "covers most of their crop on this run's screens: " + covered.joinToString { "${it.key} (${pct(it.covered)})" })
         val stale = verdicts.filter { it.value.stale.isNotEmpty() }
         if (stale.isNotEmpty()) {
             val checks = stale.values.sumOf { it.stale.size }
@@ -470,6 +480,11 @@ class DeviceParityReportTest {
         // rather than let the bisect cap hide a regression in the very cases the pull request can change.
         if (affected != null) unsettled.filter { it.case in affected }.forEach { c ->
             errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect"
+        }
+        // The same for a pull request's own card another card's content mostly covers: a card the run couldn't judge can't
+        // pass it. Its packing is this run's selection's (lib/batches.mjs); a run with the `device-full` label packs it anew.
+        if (affected != null) covered.filter { it.case in affected }.forEach { c ->
+            errors += "${c.key}: not judged (${c.unsettled}), and it's a case this pull request can affect (a `device-full` run packs it with other neighbours)"
         }
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += "${c.key}: ${v.unlisted.joinToString()} fail${if (v.unlisted.size == 1) "s" else ""} by a clear margin, and ${knownFile.name} doesn't hold the card (${c.fails.joinToString("; ")})" }
@@ -568,7 +583,7 @@ class DeviceParityReportTest {
         File(dir, "report.json").writeText(JSONObject().put("source", "device").put("widths", JSONArray(WIDTHS))
             .put("staleRule", if (staleFailsRun) "fail" else "warn").put("results", results).put("cards", JSONArray(sorted.map { c ->
             JSONObject().put("case", c.case).put("width", c.unit).put("batch", c.batch).put("verdict", verdicts.getValue(c).status)
-                .put("device", c.gates?.json() ?: JSONObject.NULL).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
+                .put("device", c.gates?.json() ?: JSONObject.NULL).put("covered", c.covered).put("notes", JSONArray(c.notes + listOfNotNull(c.unsettled?.let { "unsettled, not judged: $it" }))).put("error", c.error ?: JSONObject.NULL)
                 .put("image", c.image ?: JSONObject.NULL)
         })).put("skipped", JSONObject(skipped as Map<*, *>)).toString(1) + "\n")
         val counts = sorted.groupingBy { verdicts.getValue(it).status }.eachCount().entries.joinToString(", ") { "${it.value} ${it.key}" }
