@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { FrameDesign } from "@glassworks/frame-card";
 import { FrameCard } from "./FrameCard";
 import { Chip } from "./Manage";
-import { CLARITY, clarityFor } from "@/lib/clarity";
+import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
+import { VitroChip } from "./clarity/Clarity";
 import s from "./FrameGrid.module.css";
 
 /** The frames as 3D cards under a section head. `children` are more grid items, such as "Your panel". */
@@ -16,16 +17,20 @@ export function FrameGrid({ id, title, aside, frames, children }: { id: string; 
       <ul className={s.grid}>
         {frames.map((f) => {
           const c = clarityFor(f.id);
+          const v = vitroFor(f);
           return (
             <li key={f.id}>
               <FrameCard f={f}>
-                {c.state === "graded" && (
+                {(c.state === "graded" || v) && (
                   <span className={s.line}>
-                    <Chip>
-                      <b>
-                        {CLARITY} {c.grade.grade}
-                      </b>
-                    </Chip>
+                    {c.state === "graded" && (
+                      <Chip>
+                        <b>
+                          {CLARITY} {c.grade.grade}
+                        </b>
+                      </Chip>
+                    )}
+                    <VitroChip c={v} />
                   </span>
                 )}
               </FrameCard>

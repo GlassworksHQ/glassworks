@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, engineProblems, factProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
-import { CLARITY, FRAMES, MEASURED, RENDERS } from '../src/frames/catalog';
+import { CLARITY, FRAMES, MEASURED, RENDERS, VITRO_CLARITY, VITRO_MEASURED } from '../src/frames/catalog';
 
 const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
 const folders = readdirSync(frames, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -118,6 +118,16 @@ describe('frame designs', () => {
         expect(['re-measure', 'not-comparable']).toContain(c?.state);
         expect(c?.why, id).toMatch(/\S/);
       }
+    }
+  });
+
+  it('knows which frames have a Vitro Clarity result, and shows it only where frame.json publishes it', () => {
+    const measured = folders.filter((d) => existsSync(join(frames, d, 'clarity', 'vitro', 'clarity.json')));
+    expect([...VITRO_MEASURED].sort(), 'change VITRO_SUMMARIES in packages/frames/src/catalog.ts').toEqual(measured.sort());
+    for (const id of Object.keys(VITRO_CLARITY)) {
+      const vitro = read(id).engines?.find((e) => e.id === 'vitro');
+      expect(vitro, id).toBeDefined();
+      expect(vitro?.published, `${id}: Vitro's grade shown while frame.json says published: false`).not.toBe(false);
     }
   });
 });

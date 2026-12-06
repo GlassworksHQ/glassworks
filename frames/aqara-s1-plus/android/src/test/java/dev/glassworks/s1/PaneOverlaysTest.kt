@@ -83,6 +83,15 @@ class PaneOverlaysTest {
     }
 
     @Suppress("DEPRECATION")
+    @Test fun backWithNothingToGoBackToKeepsTheKioskOpen() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        // The kiosk never leaves on Back (#1001): with no history, layer or menu to close, Back does nothing at all.
+        h.navigation.onCanGoBack(h.session, false)
+        h.activity.onBackPressed()
+        h.idle()
+        assertFalse("the kiosk is still open", h.activity.isFinishing)
+    }
+
+    @Suppress("DEPRECATION")
     @Test fun theSettingsMenuOverAnOpenViewGetsBackFirst() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
         val (hub, c) = center(h)
         try {

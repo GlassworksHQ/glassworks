@@ -48,10 +48,10 @@ internal object CoverFeatures {
 internal enum class CoverMode(val attribute: String) { POSITION("current_position"), TILT("current_tilt_position") }
 
 /** A command the dialog sends (`CoverCommand`): open, close, stop, or set [value]. */
-internal data class CoverCommand(val mode: CoverMode, val action: String, val value: Int? = null)
+internal data class CoverCommand(val mode: CoverMode, val action: String, val value: Double? = null)
 
 /** A value asked for and not reached yet (`CoverRequest`). */
-internal data class CoverRequest(val mode: CoverMode, val value: Int)
+internal data class CoverRequest(val mode: CoverMode, val value: Double)
 
 /** A drag on the drawing (`CoverDrag`): its value, and for an open/close-only cover the swipe it is. */
 internal data class CoverDrag(val value: Double, val swipe: CoverSwipe? = null)
@@ -183,11 +183,11 @@ internal class CoverRequests(private val onChange: () -> Unit) {
 
     private fun rounded(s: EntityState?, mode: CoverMode): Int? = CoverLogic.currentValue(s, mode)?.let { CoverLogic.jsRound(it) }
 
-    private fun endValue(action: String, mode: CoverMode, s: EntityState?): Int = when {
-        mode == CoverMode.TILT && action == "open" -> CoverLogic.jsRound(CoverLogic.openTilt(s))
-        mode == CoverMode.TILT -> CoverLogic.jsRound(CoverLogic.closedTilts(s).first())
-        action == "open" -> 100
-        else -> 0
+    private fun endValue(action: String, mode: CoverMode, s: EntityState?): Double = when {
+        mode == CoverMode.TILT && action == "open" -> CoverLogic.openTilt(s)
+        mode == CoverMode.TILT -> CoverLogic.closedTilts(s).first()
+        action == "open" -> 100.0
+        else -> 0.0
     }
 
     fun clear() = set(null)
@@ -199,14 +199,14 @@ internal class CoverRequests(private val onChange: () -> Unit) {
         }
         val value = command.value ?: endValue(command.action, command.mode, s)
         val start = rounded(s, command.mode)
-        set(if (start == value) null else CoverRequest(command.mode, value))
+        set(if (start?.toDouble() == value) null else CoverRequest(command.mode, value))
         startValue = start
     }
 
     fun stateChanged(s: EntityState?) {
         val r = request ?: return
         val value = rounded(s, r.mode)
-        if (value == r.value) return set(null)
+        if (value?.toDouble() == r.value) return set(null)
         if (CoverLogic.isMoving(s)) {
             moving = true
             return
