@@ -1,0 +1,340 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.text.TextUtils
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * mini-graph-card 0.13.0's boxes (`src/style.js`) in CSS px, measured in Home Assistant's frontend
+ * (`tools/vitro-parity/debug/mini-graph-probe.mjs`, docs/research/vitro-mini-graph.md): `ha-card`'s 16 px top padding,
+ * then each `ha-card > div` with 16 px sides and a 16 px bottom (none on the last), the graph (`order: 10`) last with
+ * its legend (`order: -1`) above it. Every box sits at its fractional CSS position, snapped to the nearest device px.
+ */
+internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg: MiniGraphConfig) : ViewGroup(ctx.context) {
+    class Header(val name: TextView?, val icon: MdiIconView?)
+    class StateRow(val indicator: Dot?, val value: TextView, val uom: TextView)
+    class LegendItem(val dot: Dot, val text: TextView) { var index = 0 }
+    class InfoItem(val type: TextView, val value: TextView, val time: TextView)
+
+    var header: Header? = null
+    var primary: StateRow? = null
+    var secondary: StateRow? = null
+    var legend: List<LegendItem> = emptyList()
+        set(v) { field = v; v.forEach { addView(it.dot); addView(it.text) }; requestLayout() }
+    var info: List<InfoItem> = emptyList()
+        set(v) { field = v; v.forEach { addView(it.type); addView(it.value); addView(it.time) }; requestLayout() }
+    lateinit var chart: MiniGraphChart
+    var labels: Labels? = null
+        set(v) { field = v; requestLayout() }
+    var labelsSecondary: Labels? = null
+        set(v) { field = v; requestLayout() }
+
+    private val dp = ctx.dp
+    private val fs = mg.fontSize.toFloat()
+    private val fh = mg.fontSizeHeader.toFloat()
+
+    /** Line heights by view, for [lineBoxOf]: each text is one CSS line box of its `line-height`. */
+    private val lineHeights = HashMap<TextView, Pair<Float, Float>>()
+
+    fun text(size: Float, color: Int, weight: Int, lineHeight: Float, cut: Boolean = false): TextView =
+        cssText(ctx, size, color, weight).apply {
+            maxLines = 1
+            if (cut) ellipsize = TextUtils.TruncateAt.END
+            lineHeights[this] = size to lineHeight
+        }
+
+    /** Makes [tv]'s current text one CSS line box (`lineBox`), after each new text. */
+    fun lineBoxOf(tv: TextView) {
+        val (size, lh) = lineHeights[tv] ?: return
+        lineBox(ctx, tv, size, lh)
+    }
+
+    fun addAll() {
+        header?.let { h -> h.name?.let(::addView); h.icon?.let(::addView) }
+        for (row in listOfNotNull(primary, secondary)) { row.indicator?.let(::addView); addView(row.value); addView(row.uom) }
+        addView(chart)
+        // The labels sit over the graph (`position: absolute`, style.js:322-334).
+        labels?.let(::addView)
+        labelsSecondary?.let(::addView)
+    }
+
+    /** `.graph__legend__item`: its 10 px dot and its name at .75 (`style.js:349-363`). */
+    fun legendItem(size: Float, color: Int): LegendItem =
+        LegendItem(Dot(context), text(size, color, Inter.REGULAR, 1.6f, cut = true).apply { alpha = 0.75f })
+
+    /** `.info__item`: the type (500, .9, capitalized), the value and the time (.75) (`style.js:368-389`). */
+    fun infoItem(size: Float, color: Int): InfoItem = InfoItem(
+        text(size, color, Inter.MEDIUM, 1.6f).apply { alpha = 0.9f },
+        text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f },
+        text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f },
+    )
+
+    private fun px(css: Float): Int = (css * dp).roundToInt()
+
+    private fun measureText(tv: TextView, maxCss: Float) {
+        tv.measure(MeasureSpec.makeMeasureSpec(px(maxCss).coerceAtLeast(0), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    }
+
+    private fun widthCss(v: View): Float = v.measuredWidth / dp
+
+    /** Each child's box, CSS px from the card's padding box, set by [onMeasure] and placed by [onLayout]. */
+    private val boxes = HashMap<View, RectF>()
+
+    private fun place(v: View, x: Float, y: Float, w: Float = widthCss(v), h: Float = v.measuredHeight / dp) {
+        boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val wPx = MeasureSpec.getSize(widthMeasureSpec)
+        val w = wPx / dp
+        var y = 16f
+        header?.let { h -> y += measureHeader(h, w, y) + 16f }
+        primary?.let { p ->
+            // `.states`: the state's line box is the value's 1.2em of 2.4em (style.js:197-202).
+            val rowH = 2.88f * fs
+            var x = 16f
+            p.indicator?.let { d ->
+                d.measure(MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY))
+                place(d, x, y + (rowH - 10f) / 2, 10f, 10f)
+                x += 10f
+            }
+            measureState(p, x, y, w - 16f - x, rowH, rightAligned = false)
+            secondary?.let { measureState(it, 0f, y, w - 32f, rowH, rightAligned = true, right = w - 16f) }
+            y += rowH + 16f
+        }
+        if (info.isNotEmpty()) y += measureInfo(w, y)
+        if (legend.isNotEmpty()) y += measureLegend(w, y)
+        chart.measure(MeasureSpec.makeMeasureSpec(wPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val chartH = chart.measuredHeight / dp
+        place(chart, 0f, y, w, chartH)
+        labels?.let { measureLabels(it, y, chartH, w, right = false) }
+        labelsSecondary?.let { measureLabels(it, y, chartH, w, right = true) }
+        y += chartH
+        setMeasuredDimension(wPx, px(y))
+    }
+
+    /**
+     * `.header` (`style.js:73-111`): the name (1.2em, line box 1.4em, centered) and the icon, whose box is
+     * `flex: 0 0 1.7em` (at least its 24 px glyph) and whose glyph sits in a line box of the header's font,
+     * `vertical-align: middle` (ha-svg-icon). With the name hidden the icon is the only item, at the start.
+     */
+    private fun measureHeader(h: Header, w: Float, y: Float): Float {
+        val nameH = 1.68f * fh
+        // Blink's line box: its ascent and descent rounded, half the 1.6 line-height's leading each side; the 24 px
+        // icon's middle on the baseline's x-height middle (measured: 0.275em above it, Roboto).
+        val asc = Math.round(0.927734375f * fh).toFloat()
+        val desc = Math.round(0.244140625f * fh).toFloat()
+        val half = (1.6f * fh - asc - desc) / 2
+        val iconAbove = 12f + 0.275f * fh
+        val lineAbove = max(asc + half, iconAbove)
+        val lineH = lineAbove + max(desc + half, 24f - iconAbove)
+        val rowH = max(if (h.name != null) nameH else 0f, if (h.icon != null) lineH else 0f)
+        val iconBox = max(24f, 1.7f * fh)
+        h.name?.let { n ->
+            measureText(n, w - 32f - (if (h.icon != null) iconBox else 0f))
+            place(n, 16f, y + (rowH - nameH) / 2)
+        }
+        h.icon?.let { ic ->
+            ic.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
+            val boxX = if (h.name != null) w - 16f - iconBox else 16f
+            place(ic, boxX + (iconBox - 24f) / 2, y + lineAbove - iconAbove, 24f, 24f)
+        }
+        return rowH
+    }
+
+    /** `.state`: the value, `.25rem` (3.5 px), then the unit at .6 on the line box's bottom (`style.js:162-216`). */
+    private fun measureState(row: StateRow, x: Float, y: Float, maxW: Float, rowH: Float, rightAligned: Boolean, right: Float = 0f) {
+        measureText(row.uom, maxW)
+        measureText(row.value, (maxW - 3.5f - widthCss(row.uom)).coerceAtLeast(0f))
+        val uomH = 2.24f * fs
+        if (!rightAligned) {
+            place(row.value, x, y)
+            place(row.uom, x + widthCss(row.value) + 3.5f, y + rowH - uomH)
+        } else {
+            val ux = right - widthCss(row.uom)
+            place(row.uom, ux, y + rowH - uomH)
+            place(row.value, ux - 3.5f - widthCss(row.value), y)
+        }
+    }
+
+    /**
+     * `.info` (`style.js:364-389`): its items spread with `space-between`, the first to the left, the last to the right
+     * and a middle one centered on its own lines; three lines of 1.6em (two for the average alone), and no bottom padding
+     * as the card's last `div`.
+     */
+    private fun measureInfo(w: Float, y: Float): Float {
+        val lh = 1.6f * fs
+        val widths = FloatArray(info.size)
+        info.forEachIndexed { k, it ->
+            for (t in listOf(it.type, it.value, it.time)) measureText(t, w - 32f)
+            widths[k] = listOf(it.type, it.value, it.time).maxOf { t -> widthCss(t) }
+        }
+        val gap = if (info.size > 1) (w - 32f - widths.sum()) / (info.size - 1) else 0f
+        var x = 16f
+        var rows = 2
+        info.forEachIndexed { k, it ->
+            val first = k == 0
+            val last = k == info.size - 1 && !first
+            val lines = listOf(it.type, it.value, it.time)
+            lines.forEachIndexed { row, t ->
+                val tx = when {
+                    first -> x
+                    last -> x + widths[k] - widthCss(t)
+                    else -> x + (widths[k] - widthCss(t)) / 2
+                }
+                place(t, tx, y + row * lh)
+            }
+            if (it.time.text.isNotEmpty()) rows = 3
+            x += widths[k] + gap
+        }
+        return rows * lh
+    }
+
+    /**
+     * `.graph__legend` (`style.js:45-48`, `342-363`): rows of items spread `space-evenly`, each a 10 px dot and its
+     * name, `.4em` around each item, 8 px under the last row.
+     */
+    private fun measureLegend(w: Float, y: Float): Float {
+        val m = 0.4f * fs
+        val lh = 1.6f * fs
+        val avail = w - 32f
+        val itemH = max(lh, 10f)
+        val outer = FloatArray(legend.size)
+        legend.forEachIndexed { k, it ->
+            it.dot.measure(MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY))
+            measureText(it.text, avail - 2 * m - 10f - m)
+            outer[k] = m + 10f + m + widthCss(it.text) + m
+        }
+        var rowY = y
+        var k = 0
+        while (k < legend.size) {
+            var end = k
+            var sum = 0f
+            while (end < legend.size && (end == k || sum + outer[end] <= avail)) { sum += outer[end]; end++ }
+            val gap = ((avail - sum) / (end - k + 1)).coerceAtLeast(0f)
+            var x = 16f + gap
+            for (i in k until end) {
+                val it = legend[i]
+                place(it.dot, x + m, rowY + m + (itemH - 10f) / 2, 10f, 10f)
+                place(it.text, x + m + 10f + m, rowY + m + (itemH - lh) / 2)
+                x += outer[i] + gap
+            }
+            rowY += itemH + 2 * m
+            k = end
+        }
+        return rowY - y + 8f
+    }
+
+    /** `.graph__labels` (`style.js:317-341`): `.6em` in, the max at the top and the min at the bottom. */
+    private fun measureLabels(l: Labels, y: Float, h: Float, w: Float, right: Boolean) {
+        l.chartHeightPx = px(h)
+        l.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val lw = l.measuredWidth / dp
+        place(l, if (right) w - lw else 0f, y, lw, h)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for ((v, box) in boxes) {
+            if (v.parent !== this) continue
+            val x = px(box.left)
+            val y = px(box.top)
+            v.layout(x, y, x + v.measuredWidth, y + if (v is Labels) px(box.height()) else v.measuredHeight)
+        }
+    }
+
+    /** `.graph__container`'s 10 px dot of a color: the legend's and a state's indicator (`style.js:169-172`, `360-363`). */
+    class Dot(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var color: Int = 0
+            set(v) { if (field != v) { field = v; paint.color = v; invalidate() } }
+
+        override fun onDraw(canvas: Canvas) {
+            val r = width / 2f
+            canvas.drawCircle(r, height / 2f, r, paint)
+        }
+    }
+
+    /**
+     * One axis' bound labels (`renderLabels`, `main.js:602-620`): the max and the min in `.graph__labels > span` chips,
+     * `calc(.15em + 8.5px)` text, `.2em .6em` padding, a 1em radius on the page's background with its shadow, all at .75.
+     */
+    inner class Labels(colors: Int, private val size: Float) : ViewGroup(ctx.context) {
+        private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors
+            setShadowLayer(1.5f * dp, 0f, 1f * dp, 0x3D000000)
+        }
+        private val top = text(size, ctx.theme.primaryTextColor, Inter.REGULAR, 1.6f)
+        private val bottom = text(size, ctx.theme.primaryTextColor, Inter.REGULAR, 1.6f)
+        var chartHeightPx = 0
+        val hasValues: Boolean get() = top.text.isNotEmpty()
+        private val rect = RectF()
+
+        init {
+            alpha = 0.75f
+            setWillNotDraw(false)
+            addView(top)
+            addView(bottom)
+        }
+
+        fun set(maxText: String, minText: String) {
+            for ((tv, s) in listOf(top to maxText, bottom to minText)) {
+                if (tv.tag == s) continue
+                tv.tag = s
+                tv.text = s
+                lineBoxOf(tv)
+            }
+            requestLayout()
+        }
+
+        private fun chipW(tv: TextView) = tv.measuredWidth + 2 * (0.6f * size * dp).roundToInt()
+        private fun chipH(tv: TextView) = tv.measuredHeight + 2 * (0.2f * size * dp).roundToInt()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            for (tv in listOf(top, bottom)) tv.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val pad = (0.6f * size * dp).roundToInt()
+            setMeasuredDimension(kotlin.math.max(chipW(top), chipW(bottom)) + 2 * pad, chartHeightPx)
+        }
+
+        private val right: Boolean get() = this === labelsSecondary
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val pad = (0.6f * size * dp).roundToInt()
+            val padX = pad
+            val padY = (0.2f * size * dp).roundToInt()
+            val w = r - l
+            for ((tv, top) in listOf(top to pad, bottom to (b - t) - pad - chipH(bottom))) {
+                val x = if (right) w - pad - chipW(tv) + padX else pad + padX
+                tv.layout(x, top + padY, x + tv.measuredWidth, top + padY + tv.measuredHeight)
+            }
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            // No chips until the bounds are known: the card draws its spinner, not the labels, before its history.
+            if (!hasValues) return
+            val r = size * dp
+            val pad = 0.6f * size * dp
+            chip(canvas, top, pad, r)
+            chip(canvas, bottom, pad, r)
+            super.dispatchDraw(canvas)
+        }
+
+        private fun chip(canvas: Canvas, tv: TextView, pad: Float, r: Float) {
+            rect.set(tv.left - pad, tv.top - 0.2f * size * dp, tv.right + pad, tv.bottom + 0.2f * size * dp)
+            canvas.drawRoundRect(rect, r, r, bg)
+        }
+    }
+}
