@@ -173,6 +173,9 @@ internal class MiniGraphChart(
             else fillPaint.color = if (fade) 0xFF000000.toInt() else alpha(0xFF000000.toInt(), FILL_OPACITY)
             canvas.drawPath(path, fillPaint)
         }
+        // `stroke-width: 0` and `r: 0` draw nothing in the card's SVG, where Android strokes a width of 0 as a one-pixel
+        // hairline: with `line_width: 0` there is no line and no point (main.js:439, 459).
+        if (lineWidth <= 0.0) return
         for (i in series.indices) {
             val path = linePaths[i] ?: continue
             val shader = lineShaders[i]

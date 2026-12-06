@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HistoryPoint
@@ -114,7 +115,28 @@ class MiniGraphCardNarrowTest {
         val minValue = card.findAllTexts().first { it.text.toString().startsWith("19.98") }
         assertEquals("19.98 °C wraps onto two lines", 2, minValue.lineCount)
         assertTrue("…inside its item's box", span(minValue).last < span(avg).first)
+        // The times wrap too: the browser's toLocaleString writes a breakable space before AM/PM (the device run's
+        // GeckoView wrapped "4:50 PM" onto two lines, CI on #1580 at 312aff481), never ICU's U+202F.
+        val times = card.findAllTexts().filter { it.text.endsWith("AM") || it.text.endsWith("PM") }
+        assertEquals("the min's and the max's times", 2, times.size)
+        for (t in times) {
+            assertTrue("${t.text} has a plain space", ' ' in t.text && ' ' !in t.text)
+            assertEquals("${t.text} wraps onto two lines", 2, t.lineCount)
+        }
+    }
 
+    @Test
+    fun theExtremaRowsStandOneLineHeightApart() {
+        // At 324 px nothing wraps, and the rows stand 1.6em (22.4 px) apart as HA's line boxes do: stacking each
+        // view's rounded height drifted the third row ~1 device px down (CI on #1580 at 312aff481, w324).
+        val card = card("""{"type": "custom:mini-graph-card", "show": {"extrema": true}, "entities": ["sensor.temp"]}""",
+            mapOf("sensor.temp" to ("21.4" to "°C")), widthCss = 324)
+        val layout = generateSequence(text(card, "Min").parent) { it.parent }.filterIsInstance<MiniGraphLayout>().first()
+        val min = layout.cssBox(text(card, "Min"))!!
+        val value = layout.cssBox(card.findAllTexts().first { it.text.startsWith("19.98") })!!
+        val time = layout.cssBox(card.findAllTexts().first { it.text.endsWith("PM") || it.text.endsWith("AM") })!!
+        assertEquals("the value's row is one 22.4 px line under the type's", 22.4f, value.top - min.top, 0.001f)
+        assertEquals("the time's row is two 22.4 px lines under the type's", 44.8f, time.top - min.top, 0.001f)
     }
 
     private fun View.findAllTexts(): List<TextView> {

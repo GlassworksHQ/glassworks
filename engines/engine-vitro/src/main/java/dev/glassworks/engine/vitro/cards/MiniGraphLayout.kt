@@ -105,6 +105,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
     /** Each child's box, CSS px from the card's padding box, set by [onMeasure] and placed by [onLayout]. */
     private val boxes = HashMap<View, RectF>()
 
+    /** [v]'s box in CSS px from the card's padding box, as the last measure placed it (tests). */
+    internal fun cssBox(v: View): RectF? = boxes[v]
+
     private fun place(v: View, x: Float, y: Float, w: Float = widthCss(v), h: Float = v.measuredHeight / dp) {
         boxes.getOrPut(v) { RectF() }.set(x, y, x + w, y + h)
     }
@@ -277,8 +280,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             for (t in listOf(it.type, it.value, it.time)) {
                 t.gravity = align
                 measureExactly(t, width[k])
-                // An empty span is a block with no line: no height (the average's time).
-                val h = if (t.text.isEmpty()) 0f else t.measuredHeight / dp
+                // Each line is one 1.6em line box, stacked unrounded as the page stacks them (not each view's rounded
+                // height, which drifts a device px down three rows); an empty span has no line (the average's time).
+                val h = if (t.text.isEmpty()) 0f else t.lineCount.coerceAtLeast(1) * 1.6f * fs
                 place(t, x, ty, width[k], h)
                 ty += h
             }

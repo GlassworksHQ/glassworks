@@ -262,7 +262,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val avg = ex.avg
         val uom = computeUom(0)
         val locale = HaLocale.current.copy(timeFormat = if (mg.hour24) "24" else "12", timeZone = "local")
-        fun time(p: HistoryPoint) = HaFormat.formatTime((p.epochSec * 1000).toLong(), locale)
+        // `getTime` is the browser's `toLocaleString` (utils.js:13), which writes a plain, breakable space before AM/PM:
+        // HA's page wraps "4:50" over "PM" in a narrow item (the device run's GeckoView, and the host's Chromium). The
+        // tables HaFormat formats from hold ICU's narrow no-break space (U+202F) there, which never breaks.
+        fun time(p: HistoryPoint) = HaFormat.formatTime((p.epochSec * 1000).toLong(), locale).replace('\u202F', ' ')
         val entries = buildList {
             if (mg.showExtrema) add(Triple("Min", formatState(lo.value.toString()), time(lo)))
             if (mg.showAverage) add(Triple("Avg", formatState(avg.toString()), ""))
