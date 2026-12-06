@@ -2130,8 +2130,8 @@
         "why": "HA's computeCssColor: a theme color name or a CSS color; Vitro parses these names, hex, and comma rgb()/hsl() only"
       },
       "imageUrl": {
-        "pattern": "^\\s*(?!media-source://)\\S",
-        "why": "a media-source image (or the object form the UI writes) needs HA's media resolver"
+        "pattern": "^\\s*(?!media-source://|data:)\\S",
+        "why": "a media-source image (or the object form the UI writes) needs HA's media resolver; a data: image (HA's generated person initials) isn't loaded natively yet"
       },
       "aspectRatio": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",

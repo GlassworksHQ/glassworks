@@ -1759,7 +1759,7 @@ class HaDashboardClientTest {
         server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()).put("entity_categories", JSONObject())
         server.deviceRegistry = org.json.JSONArray()
         server.titleTranslations = JSONObject().put("component.light.title", "Light")
-        connected(dashboardPath = "wall-test")
+        val c = connected(dashboardPath = "wall-test")
         val first = listener.configs.last().second
         assertFalse(first.strategy)
         val cards = first.views.single().cards
@@ -1773,6 +1773,36 @@ class HaDashboardClientTest {
         awaitCondition("generated again") { listener.configs.size > before }
         val again = listener.configs.last().second.views.single().cards
         assertTrue("an area card titled Lounge: $again", again.any { it.raw.optString("title") == "Lounge" })
+
+        // The page goes to HA's frontend (/history) and comes back from its cache: generated again, and kept up again.
+        c.releaseDashboard()
+        val asked = server.commands("lovelace/config").size
+        val shown = listener.configs.size
+        c.claimDashboard("wall-test")
+        awaitCondition("fetched and generated again") { server.commands("lovelace/config").size > asked && listener.configs.size > shown }
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject()).put("entities", org.json.JSONArray())
+        val beforeMove = listener.configs.size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("still generated on a registry change") { listener.configs.size > beforeMove }
+        assertFalse(listener.configs.last().second.views.single().cards.any { it.raw.optString("title") == "Lounge" })
+    }
+
+    @Test
+    fun aConnectionLostWhileCheckingForTheLovelaceDashboardIsNoProofItIsMissing() {
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        server.holdTypes += "lovelace/dashboards/list"
+        val listed = server.commands("lovelace/dashboards/list").size
+        c.fetchDashboard("lovelace")
+        awaitCondition("asked for the dashboards") { server.commands("lovelace/dashboards/list").size > listed }
+        val configAsked = server.commands("lovelace/config").size
+        server.dropConnection()
+        // Reconnected, the dashboard is asked for again; HA's answer, not the lost connection, decides.
+        awaitCondition("asked again after the reconnect") { server.commands("lovelace/config").size > configAsked }
+        server.release("lovelace/dashboards/list")
+        awaitCondition("HA's answer") { listener.failedConfigs.isNotEmpty() }
+        Thread.sleep(200)
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
     }
 
     @Test

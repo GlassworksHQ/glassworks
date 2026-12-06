@@ -315,7 +315,8 @@ internal class HaBootstrapMetadata(
             dashboardActive = false
             hasDelivered = false
         }
-        generated.stop()
+        // A generated dashboard isn't regenerated while the fallback shows: coming back fetches and generates it again.
+        if (generated.stop()) pathLock.locked { missedRefetch = true }
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`), made here instead. */
@@ -336,6 +337,8 @@ internal class HaBootstrapMetadata(
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
+            // The connection, not HA, failed: the reconnect fetches the dashboard again.
+            if (isTransportError(res)) return@request
             val list = res.optJSONArray("result") ?: JSONArray()
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
             if (!stillShown(urlPath)) return@request

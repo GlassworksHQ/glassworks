@@ -1268,7 +1268,9 @@ async function capture() {
             // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
             // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
             ...(usesOriginalStates(config) ? { strategy_inputs: {
-              states: await ha.call({ type: 'get_states' }),
+              // Scrubbed as the case's own states are: a real home's private attributes (coordinates, ids, keys)
+              // never enter a reference; the fake HA's made-up ones are kept whole.
+              states: strategyStates(await ha.call({ type: 'get_states' }), creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }),
               entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
               // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
               devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
@@ -1348,3 +1350,13 @@ try {
   fail(`capture.mjs ${args.cmd}: ${e?.stack || e}`);
 }
 process.exit(0);
+
+/**
+ * `get_states`' answer for a reference's `strategy_inputs`: in HA's order, each state scrubbed by `scrubStates` (as the
+ * case's own `states` are), as `{entity_id, state, attributes}`, what Vitro's generator reads.
+ */
+function strategyStates(list, creds, opts) {
+  const compressed = Object.fromEntries(list.map((st) => [st.entity_id, { s: st.state, a: st.attributes }]));
+  const scrubbed = scrubStates(compressed, creds, opts);
+  return list.map((st) => ({ entity_id: st.entity_id, state: scrubbed[st.entity_id].s, attributes: scrubbed[st.entity_id].a }));
+}

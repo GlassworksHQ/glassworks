@@ -97,6 +97,18 @@ class OriginalStatesStrategyTest {
     }
 
     @Test
+    fun aPersonWithNoPictureSendsTheViewToHaFrontendUntilVitroDrawsInitials() {
+        // HA's initials are a `data:image/svg+xml` picture, which Vitro's picture card doesn't load yet: the card isn't
+        // claimed natively, so the view goes to HA's frontend (WebFallback). A person's own picture stays native.
+        val cards = generated("groups").second.toString()
+        val grid = Regex(""""image":"(data:[^"]+)"""").find(cards)!!.groupValues[1]
+        val initials = JSONObject().put("type", "picture-entity").put("entity", "person.sam").put("image", grid)
+        assertTrue(dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", initials).isNotEmpty())
+        val picture = JSONObject(initials.toString()).put("image", "/api/image/serve/abc/512x512")
+        assertEquals(emptyList<String>(), dev.glassworks.engine.vitro.compat.NativeOptions.cardReasons("picture-entity", picture))
+    }
+
+    @Test
     fun aStartingOrRecoveringHomeAssistantGetsHaOwnCards() {
         val fx = fixture("home")
         val starting = OriginalStatesStrategy.generateView(JSONObject(), GeneratedDashboards.inputsOf(fx.getJSONArray("states"), fx.getJSONObject("entities"), fx.getJSONArray("devices"), fx.getJSONArray("areas"), null, running = false, ui = { _, _ -> "" }))

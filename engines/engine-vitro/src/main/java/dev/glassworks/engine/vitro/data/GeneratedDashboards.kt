@@ -68,8 +68,11 @@ internal class GeneratedDashboards(
         if (!keep) handle()
     }
 
-    /** Stops regenerating (another dashboard, a config without the strategy, or the page left the dashboards). */
-    fun stop() {
+    /**
+     * Stops regenerating (another dashboard, a config without the strategy, or the page left the dashboards). True when
+     * a dashboard was being generated: one the page comes back to must be fetched and generated again.
+     */
+    fun stop(): Boolean {
         val handle = lock.locked {
             epoch++
             running = false
@@ -77,6 +80,7 @@ internal class GeneratedDashboards(
             unwatch.also { unwatch = null }
         }
         handle?.invoke()
+        return handle != null
     }
 
     private fun generate(mine: Int, raw: JSONObject, stillShown: () -> Boolean, deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit, fail: (String) -> Unit) {
