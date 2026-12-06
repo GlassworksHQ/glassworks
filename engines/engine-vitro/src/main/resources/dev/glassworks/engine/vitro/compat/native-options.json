@@ -343,6 +343,34 @@
           "default": "(unset)",
           "why": "without a style HA draws a slider; Vitro draws the buttons",
           "cases": {"buttons": {"keys": {"type": "any", "style": "any"}}}
+        },
+        "climate-hvac-modes": {
+          "keys": {
+            "type": "any",
+            "style": {"values": ["icons"], "why": "Vitro draws the icons only"},
+            "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
+          }
+        },
+        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons"], "why": "Vitro draws the buttons only"}}},
+        "cover-position": {"keys": {"type": "any"}},
+        "light-color-temp": {"keys": {"type": "any"}},
+        "media-player-volume-slider": {"keys": {"type": "any", "show_mute_button": {"values": [true, false]}}},
+        "media-player-playback": {
+          "keys": {
+            "type": "any",
+            "controls": {
+              "list": {
+                "values": [
+                  "turn_on", "turn_off", "power", "media_play", "media_pause", "media_play_pause", "media_stop",
+                  "media_previous_track", "media_next_track", "volume_down", "volume_up", "volume_mute", "shuffle", "repeat"
+                ]
+              }
+            },
+            "hide_disabled_controls": {"values": [true, false]}
+          }
+        },
+        "vacuum-commands": {
+          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
         }
       }
     },

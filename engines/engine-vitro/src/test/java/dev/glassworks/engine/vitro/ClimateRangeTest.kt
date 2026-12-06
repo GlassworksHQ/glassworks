@@ -479,12 +479,72 @@ class ClimateRangeTest {
             """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
         ))
         ShadowLooper.idleMainLooper()
-        assertTrue(tile.all().any { it.visible() && it.contentDescription == "Lower target temperature, 20.0 °C" })
-        tile.byDescription("Decrease upper target temperature").performClick()
-        assertRange(calls.last(), 20.0, 23.5)
-        // Through the shared optimistic write: the store shows it at once, and a second press steps from it.
-        assertEquals(23.5, st["climate.hall"]!!.attributes["target_temp_high"])
-        tile.byDescription("Decrease upper target temperature").performClick()
+        // HA's ha-control-number-buttons: the value is a spin button named by the attribute it sets
+        // (formatEntityAttributeName), with − and + named `ui.components.number-buttons.decrement` / `increment`.
+        val lowName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_low")
+        val highName = dev.glassworks.engine.vitro.data.HaDisplay.attributeName(st["climate.hall"]!!, "target_temp_high")
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$lowName, 20.0 °C" })
+        /** The − (0) or + (1) of the buttons whose value is named [name]. */
+        fun button(name: String, plus: Boolean): View {
+            val value = tile.all().single { it.visible() && it.contentDescription?.toString()?.startsWith("$name, ") == true }
+            val b = (value.parent as ViewGroup).getChildAt(if (plus) 2 else 1)
+            assertEquals(if (plus) "Increment" else "Decrement", b.contentDescription)
+            return b
+        }
+        val before = calls.size
+        button(highName, plus = false).performClick()
+        // HA's debounce: the buttons show the new end at once, and nothing is sent until a second after the last press.
+        assertEquals(before, calls.size)
+        assertTrue(tile.all().any { it.visible() && it.contentDescription == "$highName, 23.5 °C" })
+        button(highName, plus = false).performClick()
+        ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(before, calls.size)
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // One call for both presses, through the shared optimistic write: the store shows it at once.
+        assertEquals(before + 1, calls.size)
         assertRange(calls.last(), 20.0, 23.0)
+        assertEquals(23.0, st["climate.hall"]!!.attributes["target_temp_high"])
+        // The low end stops at the high one: its + is disabled there and sends nothing.
+        st.putLocal(heatCool("target_temp_low" to 23.0, "target_temp_high" to 23.0))
+        ShadowLooper.idleMainLooper()
+        val lowPlus = button(lowName, plus = true)
+        assertFalse(lowPlus.isEnabled)
+        lowPlus.performClick()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(before + 1, calls.size)
     }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun targetTemperatureGlyphsSitWhereGeckoViewSnapsThem() {
+        // ha-control-number-buttons centres its 16 px − and + in 35 × 42 px buttons: 13 px down is 19.5 px at the S1's
+        // 1.5, which GeckoView draws at 20 (Android's gravity floors it to 19), and 9.5 px in is 14.25, at 14. At w150
+        // the range's buttons are narrow enough for the glyphs to overlap the values, so a px off changes how heavy
+        // "24.0" looks (device parity, w150/t-feature-target-temperature-state-heat-to-heat-cool, weight +13.9%).
+        assertEquals(1.5f, activity.resources.displayMetrics.density)
+        val heat = EntityState("climate.hall", "heat", heatCool().attributes - "target_temp_low" - "target_temp_high" +
+            mapOf("hvac_modes" to listOf("off", "heat", "heat_cool"), "supported_features" to 387, "temperature" to 21.0))
+        val st = store(heat)
+        val tile = TileCardView(context(st), card(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
+        ))
+        fun layOut() {
+            tile.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
+        }
+        layOut()
+        st.putLocal(heatCool().copy(attributes = heatCool().attributes + ("supported_features" to 387)))
+        ShadowLooper.idleMainLooper()
+        layOut()
+        ShadowLooper.idleMainLooper()
+        layOut()
+        val steps = tile.all().filter { it.visible() && (it.contentDescription == "Increment" || it.contentDescription == "Decrement") }
+        assertEquals("the range's two pairs", 4, steps.size)
+        for (b in steps) {
+            val glyph = (b as ViewGroup).getChildAt(0)
+            assertEquals("${b.contentDescription}: 35 × 42 px", 52 to 63, b.width to b.height)
+            assertEquals("${b.contentDescription}'s glyph", 14 to 20, glyph.left to glyph.top)
+        }
+    }
+
 }
