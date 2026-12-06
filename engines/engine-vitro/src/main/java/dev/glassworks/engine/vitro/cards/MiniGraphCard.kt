@@ -70,6 +70,13 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val historyRefresh = Runnable { loadHistory() }
     private var lastStateRead = 0L
 
+    /**
+     * When the last read started ([VitroCardContext.now]), so a card that resumes reads only once a refresh is due.
+     * Declared before `init`, whose read sets it: an initializer after `init` would run later and reset it to 0, and the
+     * card's first resume would then read again at once.
+     */
+    private var lastReadAt = 0L
+
     init {
         layout.header = if (mg.showName || mg.showIcon) MiniGraphLayout.Header(if (mg.showName) name else null, if (mg.showIcon) icon else null) else null
         layout.primary = if (mg.showState) MiniGraphLayout.StateRow(primary.indicator, primary.value, primary.uom) else null
@@ -286,9 +293,6 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     private var historyShown = false
     private var attachedBefore = false
-
-    /** When the last read started ([VitroCardContext.now]), so a card that resumes reads only once a refresh is due. */
-    private var lastReadAt = 0L
 
     /**
      * Hidden (a cached view not shown) or culled: the refresh stops, and an answer already on its way still lands. On
