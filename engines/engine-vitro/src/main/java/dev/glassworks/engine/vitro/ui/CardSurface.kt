@@ -652,8 +652,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             setBorderInset(0)
         }
         theme.cardMod.opacity?.let { alpha = it }
-        baselineElevationDp = theme.cardElevationDp
+        baselineElevationDp = if (shadowless) 0f else theme.cardElevationDp
         elevation = baselineElevationDp * ctx.dp
+        if (borderless) dropBorder()
     }
 
     /**
@@ -685,6 +686,36 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * its own `ha-card` (an island's page) styles it as the container does.
      */
     protected open fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) {}
+
+    /** True once vertical-stack-in-card took this card's shadow and border off ([makeBorderless]). */
+    var borderless: Boolean = false
+        private set
+
+    /**
+     * vertical-stack-in-card 1.1.4's inline style on the `ha-card` of a card it holds, `box-shadow: none; border:
+     * none` (vertical-stack-in-card.js:234-235): inline, so no card_mod brings either back, while the card keeps its
+     * own fill and corners (VerticalStackInCardView). An island's page styles its `ha-card` the same ([onMadeBorderless]).
+     */
+    fun makeBorderless() {
+        borderless = true
+        shadowless = true
+        baselineElevationDp = 0f
+        elevation = 0f
+        dropBorder()
+        onMadeBorderless()
+    }
+
+    protected open fun onMadeBorderless() {}
+
+    /** The border off the surface, but on the sides card_mod sets `!important` ([importantBorderSides]); fill and radius kept. */
+    private fun dropBorder() {
+        val kept = importantBorderSides(activeCardCss)
+        if (kept.all { it }) return
+        val sides = if (kept.any { it }) sideBorders(activeCardMod, ctx.theme) else null
+        val widths = IntArray(4) { i -> if (kept[i]) sides?.first?.get(i) ?: 0 else 0 }
+        keepBorderSides(background, widths, sides?.second)
+        setBorderInsets(widths)
+    }
 
     /**
      * stack-in-card's style on a card it holds is inline (`box-shadow: none; background: transparent;
@@ -877,6 +908,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             previous.opacity != null -> alpha = ctx.theme.cardMod.opacity?.coerceIn(0f, 1f) ?: 1f
         }
         if (seamless) applySeamlessSurface(mod)
+        if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
         if (!shadowless) elevation = (mod.elevationDp ?: baselineElevationDp) * ctx.dp
         onCardModApplied(mod)

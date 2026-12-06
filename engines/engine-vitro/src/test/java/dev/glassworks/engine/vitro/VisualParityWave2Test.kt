@@ -22,7 +22,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BarCardView
 import dev.glassworks.engine.vitro.cards.ClockCardView
-import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -93,61 +92,6 @@ class VisualParityWave2Test {
 
     // ---- Clock ----
 
-    // ---- custom:modern-circular-gauge ----
-
-    @Test
-    fun gaugeTypesSetTheSweep() {
-        val full = ModernCircularGaugeCardView(context(), card("""{"type": "custom:modern-circular-gauge", "entity": "sensor.x", "gauge_type": "full"}"""))
-        assertEquals("full", full.gaugeType)
-        assertEquals(360f, full.ring.sweep)
-        val std = ModernCircularGaugeCardView(context(), card("""{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""))
-        assertEquals("standard", std.gaugeType)
-        assertEquals(270f, std.ring.sweep)
-        val half = ModernCircularGaugeCardView(context(), card("""{"type": "custom:modern-circular-gauge", "entity": "sensor.x", "gauge_type": "half"}"""))
-        assertEquals(180f, half.ring.sweep)
-    }
-
-    @Test
-    fun gaugeFollowsTheStoreWithSegmentColorsAndRange() {
-        val store = EntityStore()
-        store.putLocal(sensor("sensor.co2", "600", "ppm"))
-        val view = ModernCircularGaugeCardView(
-            context(store),
-            card(
-                """{"type": "custom:modern-circular-gauge", "entity": "sensor.co2", "min": 400, "max": 1400,
-                   "segments": [{"from": 400, "color": "#00ff00"}, {"from": 1000, "color": [255, 0, 0]}],
-                   "secondary": {"entity": "sensor.temp", "unit": "°C"}}""",
-            ),
-        )
-        assertEquals(400.0, view.minVal, 0.0)
-        assertEquals(1400.0, view.maxVal, 0.0)
-        assertEquals(2, view.segments.size)
-        assertEquals(0.2f, view.ring.targetFraction, 1e-4f)
-        assertEquals(0xFF00FF00.toInt(), view.ring.activeColor)
-        assertEquals("600", view.ring.valueText)
-        assertEquals("ppm", view.ring.unitText)
-
-        store.putLocal(sensor("sensor.co2", "1150", "ppm"))
-        store.putLocal(sensor("sensor.temp", "21.5"))
-        ShadowLooper.idleMainLooper()
-        assertEquals(0.75f, view.ring.targetFraction, 1e-4f)
-        assertEquals(0xFFFF0000.toInt(), view.ring.activeColor)
-        assertEquals("1,150", view.ring.valueText)
-        assertEquals("21.5 °C", view.ring.secondaryText)
-        assertEquals("co2", view.nameView.text.toString())
-    }
-
-    @Test
-    fun smoothSegmentsBlendBetweenStops() {
-        val segs = ModernCircularGaugeCardView.parseSegments(
-            org.json.JSONArray("""[{"from": 0, "color": "#000000"}, {"from": 100, "color": "#ffffff"}]"""),
-        )
-        assertEquals(0xFF000000.toInt(), ModernCircularGaugeCardView.segmentColor(segs, 50.0, smooth = false))
-        val mid = ModernCircularGaugeCardView.segmentColor(segs, 50.0, smooth = true)!!
-        assertTrue(Color.red(mid) in 120..135)
-        assertEquals(0xFFFFFFFF.toInt(), ModernCircularGaugeCardView.segmentColor(segs, 150.0, smooth = true))
-    }
-
     // ---- custom:bar-card ----
 
     @Test
@@ -204,12 +148,14 @@ class VisualParityWave2Test {
 
     @Test
     fun bothCardsAreTierTwo() {
-        // Neither matches its card yet (a `gap` in native-options.json): the island draws them when a Lovelace resource
-        // provides their script, and Vitro's fast path only when none does.
-        for (t in listOf("custom:modern-circular-gauge", "custom:bar-card")) {
-            assertEquals("$t is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$t"}"""), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
-            assertEquals("$t with its script", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$t"}""")))
-        }
+        // bar-card doesn't match its card yet (a `gap` in native-options.json): the island draws it when a Lovelace
+        // resource provides its script, and Vitro's fast path only when none does.
+        val bar = "custom:bar-card"
+        assertEquals("$bar is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$bar"}"""), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
+        assertEquals("$bar with its script", CardTier.WEB_ISLAND, CardRouter.tier(card("""{"type": "$bar"}""")))
+        // modern-circular-gauge 0.15.0's standard ring is drawn natively, its script a resource or not.
+        val gauge = """{"type": "custom:modern-circular-gauge", "entity": "sensor.x"}"""
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card(gauge)))
         assertEquals(30, CardRouter.NATIVE_HACS_TYPES.size)
     }
 

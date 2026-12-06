@@ -16,7 +16,7 @@ it stayed a note.
 
 - `x-<container>-<child>-<mod>-<theme>`: every container Vitro handles (vertical-stack, horizontal-stack, grid,
   conditional, stack-in-card, vertical-stack-in-card, layout-card, and a sections grid with no container at all) x a
-  native child (a tile) and an island child (Mushroom's lock card, which Vitro hands to an island) x with or without
+  native child (a tile) and an island child (Mushroom's media player card, which Vitro hands to an island) x with or without
   card_mod on the child x HA's light and dark theme and a named theme of the home's (Vitro Glass). On the S1.
 - `r-<name>`: whole dashboards shaped like real tablet and wall-panel homes (a media cluster in stack-in-card, rooms of
   Mushroom template cards, chips, a to-do list, camera tiles with features, a subview), with made-up entities. On every
@@ -41,15 +41,16 @@ import sweep  # noqa: E402
 CORPUS = sweep.CORPUS
 MARK = "tools/vitro-parity/combos.py"
 E = sweep.E
-LIGHT, LOCK = ("light", "on-dimmed"), ("lock", "locked")
+LIGHT, PLAYER = ("light", "on-dimmed"), ("media_player", "idle")
 
 # What stack-in-card's own docs and real dashboards put on a card inside it: no background, no border.
 CARD_MOD = {"style": "ha-card { background: none; border: none; }"}
 
 CHILDREN = {
     "tile": lambda: ({"type": "tile", "entity": E(*LIGHT)}, [LIGHT]),
-    # Mushroom's lock card is a gap in native-options.json: Vitro always hands it to an island.
-    "island": lambda: ({"type": "custom:mushroom-lock-card", "entity": E(*LOCK)}, [LOCK]),
+    # Mushroom's media player card is a gap in native-options.json: Vitro always hands it to an island. (Until Vitro
+    # drew Mushroom's lock card natively, this was the lock card.)
+    "island": lambda: ({"type": "custom:mushroom-media-player-card", "entity": E(*PLAYER)}, [PLAYER]),
 }
 SIBLING = ({"type": "tile", "entity": E("switch", "on")}, [("switch", "on")])
 
@@ -610,6 +611,15 @@ def _attrs(fx, eid, **attrs):
 def _mushroom_light(e, name):
     return {"type": "custom:mushroom-light-card", "entity": e, "name": name, "layout": "horizontal", "fill_container": True,
             "show_brightness_control": True}
+
+
+# Island shapes Vitro has learned to draw natively since they were picked (mini-graph-card's line graph,
+# docs/research/vitro-mini-graph.md). They keep their place and `"islands": true`, so every card's script is still a
+# Lovelace resource and an option Vitro doesn't draw would still send them to the island, but their route is native.
+NATIVE_SINCE = {
+    "mini-graph-card-week-line-no-icon", "mini-graph-card-thresholds-24h", "mini-graph-card-two-axes-labels",
+    "mini-graph-card-bounds-small",
+}
 
 
 def census_islands():

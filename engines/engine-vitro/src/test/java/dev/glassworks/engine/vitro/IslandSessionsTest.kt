@@ -710,6 +710,7 @@ class IslandSessionsTest {
         calls: MutableList<String> = ArrayList(),
         tokenWatchers: MutableSet<() -> Unit> = HashSet(),
         onWatchAll: () -> Unit = {},
+        watched: MutableList<String> = ArrayList(),
     ) = VitroCardContext(
         context = activity, haBase = base, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), dark),
         resources = emptyList(), accessToken = token, callService = { d, s, _, _ -> calls += "$d.$s" }, navigate = {},
@@ -718,6 +719,7 @@ class IslandSessionsTest {
         watchAllEntities = { calls += "watchAll"; onWatchAll() },
         watchRegistries = { _ -> calls += "registries"; { calls += "registries released" } },
         watchToken = { onChange -> tokenWatchers += onChange; { tokenWatchers -= onChange } },
+        watchEntity = { watched += it },
     )
 
     private fun lamp(state: String) = dev.glassworks.engine.vitro.data.EntityState("light.lounge_lamp", state, emptyMap())
@@ -829,6 +831,68 @@ class IslandSessionsTest {
         next.release()
         assertTrue(page.closed)
         assertTrue(slots(islands).isEmpty())
+    }
+
+    @Test fun aHandedOffPageKeepsTheEntitiesItReadAtRuntime() {
+        // The page asks for an entity once per bridge, as its card first reads it: the next build of the card seeds and
+        // follows what the page read under the card before it, so the page never loses a state on a hand-over.
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore().apply {
+            putLocal(lamp("on"))
+            putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.hall", "21", emptyMap()))
+            putLocal(dev.glassworks.engine.vitro.data.EntityState("light.kitchen", "off", emptyMap()))
+        }
+        val old = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val first = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { first += it }
+        slots(islands).values.single().onConnected(send)
+        assertEquals(setOf("light.lounge_lamp"), first.single { it.getString("type") == "snapshot" }.getJSONObject("states").keys().asSequence().toSet())
+        old.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "sensor.hall"), send)
+        val handed = old.handOff()!!
+        assertEquals(setOf("light.lounge_lamp", "sensor.hall"), handed.watchedEntities)
+        // While it waits for the next build, the page reads another: its parked slot keeps the id.
+        slots(islands).values.single().onMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen")) {}
+        slots(islands).values.single().onMessage(JSONObject().put("type", "watch").put("entity_id", "Not an id")) {}
+        assertEquals(setOf("light.lounge_lamp", "sensor.hall", "light.kitchen"), handed.watchedEntities)
+
+        val watched = ArrayList<String>()
+        val next = WebIslandCardView(context(store, islands, dark = true, pages, watched = watched), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
+        idle()
+        assertEquals("the read entities join the new build's subscription, once each", setOf("sensor.hall", "light.kitchen"), watched.toSet())
+        assertEquals(2, watched.size)
+        val sent = ArrayList<JSONObject>()
+        slots(islands).values.single().onConnected { sent += it }
+        assertEquals(setOf("light.lounge_lamp", "sensor.hall", "light.kitchen"), sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").keys().asSequence().toSet())
+        assertNotNull(next.patchFor(setOf("sensor.hall")))
+        assertNotNull(next.patchFor(setOf("light.kitchen")))
+        next.release()
+    }
+
+    @Test fun aPageThatConnectsBeforeTheParkedReadsAreCarriedStillGetsThem() {
+        // The swap to the next build's slot ends the parked page's socket, and the page connects again at once: its
+        // socket can be seeded before the build carries the ids the page read while parked (the second carryWatched).
+        // The socket gets their states then; its own `watch` for them would find them added already.
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore().apply {
+            putLocal(lamp("on"))
+            putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.hall", "21", emptyMap()))
+        }
+        val old = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val handed = old.handOff()!!
+        val next = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
+        val sent = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { sent += it }
+        slots(islands).values.single().onConnected(send)
+        assertFalse(sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").has("sensor.hall"))
+        sent.clear()
+        // The parked page's read lands in the build's carry after that seed.
+        next.carryWatched(setOf("sensor.hall"))
+        assertEquals("21", sent.single { it.getString("type") == "patch" }.getJSONObject("states").getJSONObject("sensor.hall").getString("state"))
+        next.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "sensor.hall"), send)
+        assertEquals("sent once", 1, sent.count { it.getString("type") == "patch" })
+        next.release()
     }
 
     @Test fun anIslandInAStackInCardGetsTheStacksLookAndTheVariablesAroundIt() {

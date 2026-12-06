@@ -18,14 +18,17 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
 
 /**
- * A card of a masonry view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its column in
- * place of the empty slot that held its place there. A card is placed in the step that makes it, so it's never out
- * of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the view.
+ * A card of a masonry or sections view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its
+ * column or grid section in place of the slot that held its place there. A card is placed in the chunk that makes it,
+ * so it's never out of its view's tree: whatever it opens (an island's page, its subscriptions, a camera) goes with the
+ * view. [joinsNext]: the next step's card shares a grid row with this one ([buildSectionsLayout]), so the same chunk
+ * makes it, up to [BuildScheduler.JOINED_OVERRUN] budgets: a row whose height a card placed later changed would stretch
+ * the cards placed before it in it again.
  */
-internal class CardStep(val card: CardConfig, val make: () -> View, val place: (card: View) -> Unit)
+internal class CardStep(val card: CardConfig, val make: () -> View, val place: (card: View) -> Unit, val joinsNext: Boolean = false)
 
 /**
- * A masonry view on screen whose cards below its first screen are still being added. Home Assistant's masonry
+ * A masonry or sections view on screen whose cards below its first screen are still being added. Home Assistant's masonry
  * view (`hui-masonry-view.ts` `_createColumns`) puts its columns up first and adds every card in 16 ms slices with
  * a frame between, which on a panel draws the first screen over many frames and stretches the whole build.
  * Vitro builds the first screen in one pass instead ([buildMasonryLayout]: the cards whose column, decided from
@@ -37,7 +40,9 @@ internal class CardStep(val card: CardConfig, val make: () -> View, val place: (
  * frame about the size of its chunk. (Keeping them all for one pass at the end made that one frame lay out and draw
  * the whole rest at once: 0.7-1.0 s on the S1.) A card placed later lays out none of the others again: it fills an
  * empty slot, and the cards above it keep their place and size. The finished view is the one a build in one go
- * makes, as every card's column is decided before any is built ([HaMasonry.place]). What waits for the whole view
+ * makes, as every card's column is decided before any is built ([HaMasonry.place]). A sections view works the same way
+ * ([buildSectionsLayout]): a card below the first screen holds its grid slot with a placeholder of the same span and
+ * rows, and a chunk never splits a grid row ([CardStep.joinsNext]). What waits for the whole view
  * (the islands no card took back, the readiness and metrics, the rebuild for guessed states) waits for its last
  * chunk ([finishBuild]).
  */
@@ -290,10 +295,16 @@ internal class BuildScheduler(private val view: VitroView) {
     var buildingIndex = -1
 
     /**
-     * The cards below a masonry view's first screen, in config order, collected while [VitroView.buildViewTree] runs:
+     * The cards below a masonry or sections view's first screen, in config order, collected while [VitroView.buildViewTree] runs:
      * [renderView] hands them to a [SlicedBuild]. Null outside a build.
      */
     var pendingSteps: MutableList<CardStep>? = null
+
+    /**
+     * A sections view leaves the cards below its first screen for later chunks ([sectionSlices]). False: it builds
+     * every card in its first pass, as before (tests compare the two).
+     */
+    var sliceSections = true
 
     /** Pinned cards collected while [VitroView.buildViewTree] runs, with their layout params in the overlay. */
     var pendingPinned: MutableList<Pair<View, FrameLayout.LayoutParams>>? = null
@@ -420,9 +431,18 @@ internal class BuildScheduler(private val view: VitroView) {
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
             while (building === b && b.steps.isNotEmpty()) {
-                if ((made.isNotEmpty() || from != began) && sliceClock() - from > budgetMs) break
-                // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
-                if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                val counted = made.isNotEmpty() || from != began
+                if (made.lastOrNull()?.first?.joinsNext != true) {
+                    if (counted && sliceClock() - from > budgetMs) break
+                    // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
+                    if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
+                    // A card that shares a grid row with the one before it comes with it, past the budget, up to
+                    // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
+                    // which would otherwise make the whole section in one frame. Past that, the chain is split, and the
+                    // next chunk stretches the cards of the row it splits once more.
+                    break
+                }
                 val step = b.steps.removeFirst()
                 made += step to step.make()
             }
@@ -439,8 +459,12 @@ internal class BuildScheduler(private val view: VitroView) {
             split.chunkMakeNs += placeFrom - madeFrom
         }
         // A card whose build ended this one: the cards this chunk made are never placed, so never attached or detached.
+        // What they listen to ends, and the islands they opened close: no build takes them back from outside the tree.
         if (building !== b) {
-            made.forEach { releaseBuildListeners(it.second) }
+            made.forEach {
+                releaseBuildListeners(it.second)
+                releaseIslandsIn(it.second)
+            }
             return
         }
         // Into their columns, in config order: the next frame lays out and draws these.
@@ -487,6 +511,12 @@ internal class BuildScheduler(private val view: VitroView) {
 
         /** A chunk and the frame before it together: under Clarity's 50 ms, less a margin for the frame's own jitter ([restBudget]). */
         const val FRAME_TARGET_MS = 44L
+
+        /**
+         * How many budgets a chunk may run to while the cards it makes share grid rows ([CardStep.joinsNext]): a row of a
+         * few cards always comes whole, a chain of staggered multi-row cards is split ([runSlice]).
+         */
+        const val JOINED_OVERRUN = 2
 
         /** The least a chunk gets however long its frame was ([restBudget]): one card or a few, not a frame each. */
         const val MIN_REST_SLICE_MS = 8L

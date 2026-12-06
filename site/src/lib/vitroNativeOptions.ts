@@ -99,7 +99,7 @@ class Walk {
       for (const k of Object.keys(value)) {
         const v = value[k];
         if (v === null || v === undefined) continue;
-        const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : undefined;
+        const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : has(spec, "others") ? (spec.others as Spec) : undefined;
         const at = path === "" ? k : `${path}.${k}`;
         if (sub === undefined) this.fail(SAFE.test(k) ? at : join(path, "an option"), null, why);
         else this.check(v, sub, at, null);

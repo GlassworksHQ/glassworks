@@ -1,0 +1,151 @@
+{
+ "title": "mini-graph-card: three entities with their own colors, a secondary state in its color, one on a second axis with its labels, one unfilled and one out of the legend",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "House",
+  "hours_to_show": 12,
+  "points_per_hour": 4,
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "name": "Temperature",
+    "color": "#e67e22"
+   },
+   {
+    "entity": "sensor.house_humidity",
+    "name": "Humidity",
+    "show_state": true,
+    "state_adaptive_color": true,
+    "y_axis": "secondary",
+    "show_fill": false
+   },
+   {
+    "entity": "sensor.sensor_battery_low",
+    "name": "Battery",
+    "color": "green",
+    "show_legend": false,
+    "smoothing": false
+   }
+  ],
+  "lower_bound_secondary": 40,
+  "upper_bound_secondary": 90,
+  "min_bound_range": 6,
+  "show": {
+   "labels_secondary": true,
+   "name_adaptive_color": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.40",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.house_humidity": {
+    "state": "67",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "House Humidity"
+    }
+   },
+   "sensor.sensor_battery_low": {
+    "state": "12",
+    "last_changed": -7200,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_battery_low",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.9,
+     "max": 22.8,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 3.1
+    }
+   },
+   "sensor.house_humidity": {
+    "wave": {
+     "min": 58,
+     "max": 74,
+     "period": "24h",
+     "step": "20m",
+     "decimals": 0,
+     "phase": 0.4
+    }
+   },
+   "sensor.sensor_battery_low": {
+    "steps": [
+     [
+      "-24h",
+      "19"
+     ],
+     [
+      "-17h",
+      "17"
+     ],
+     [
+      "-9h",
+      "14"
+     ],
+     [
+      "-2h",
+      "12"
+     ]
+    ]
+   }
+  }
+ }
+}

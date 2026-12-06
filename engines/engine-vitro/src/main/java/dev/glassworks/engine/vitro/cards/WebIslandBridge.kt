@@ -10,11 +10,14 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.ConfigEntities
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -27,8 +30,17 @@ abstract class WebIslandBridge internal constructor(
     ctx: VitroCardContext,
     /** The card the island draws: its config, card_mod included, is what the island page receives. */
     internal val config: CardConfig,
+    /**
+     * The entities the page read at runtime under the card before this one, which handed it its page
+     * ([WebIslandCardView.Island.watchedEntities]): seeded and followed from the start, so the page keeps them.
+     */
+    carriedEntities: Set<String> = emptySet(),
 ) : CardSurface(ctx) {
-    private val watchedEntities = CopyOnWriteArraySet<String>()
+    /**
+     * The entities the page holds and hears of: the card's own ([initialEntities]) and those it read at runtime
+     * (`watch`). Read per changed entity on HA's event thread ([patchFor]): a hash set, never a scan.
+     */
+    private val watchedEntities: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** The senders of the bridge sockets open for this island (a replacement can connect before the old one closes). */
     protected val senders = CopyOnWriteArraySet<(JSONObject) -> Unit>()
@@ -53,6 +65,12 @@ abstract class WebIslandBridge internal constructor(
      */
     protected val incompleteSeeds = LinkedHashSet<(JSONObject) -> Unit>()
 
+    /**
+     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
+     * them changes nothing. Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
+     */
+    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
+
     /** The connection watcher's handle: on for as long as the island is this card's, a move in the layout included. */
     @Volatile protected var connectionWatch: (() -> Unit)? = null
 
@@ -64,8 +82,9 @@ abstract class WebIslandBridge internal constructor(
     protected var configSent = false
 
     /**
-     * Whether the card picks its entities at runtime (`auto-entities` filters, `button-card` JS templates, a card
-     * that names none up front): such a card follows every entity in the store, not only the ones it read.
+     * Whether the card picks its entities at runtime (`auto-entities` filters, a card that names none up front): such
+     * a card is seeded with and follows every entity in the store, not only the ones it read. A template that names
+     * entities inside its text names them as the card's own ([ConfigEntities.templateEntities]).
      */
     internal val followsAllEntities: Boolean by lazy {
         config.raw.has("filter") || referencedEntities().isEmpty()
@@ -108,26 +127,103 @@ abstract class WebIslandBridge internal constructor(
 
     private fun referencedEntities(): Set<String> = configEntities
 
+    /** The card's config as the island server remembers a card that walked `hass.states` by ([VitroIslandServer.walkedCards]). */
+    private val walkKey: String by lazy { config.raw.toString() }
+
+    init {
+        // A page of this card walked `hass.states` before: this one holds every state from its first render, as a card
+        // that walks them once and keeps what it found needs. Its view follows every entity once the page is up
+        // (WebIslandCardView, where a handed-over page's walk is kept up too).
+        if (!followsAllEntities && ctx.islandServer?.walkedCards?.contains(walkKey) == true) walksAllStates = true
+        carryWatched(carriedEntities)
+    }
+
     /**
-     * The `snapshot` an island gets when its socket connects, empty too: every entity in the store, as HA's own
-     * frontend hands every card the whole `hass.states`, so filter and template cards find what they look for. It
-     * replaces the island's states, so an entity removed while the bridge was down doesn't linger.
+     * The entities the page read under the card before this one ([WebIslandCardView.Island.watchedEntities]): seeded
+     * and followed by this one. Idempotent: called again once the slot answers to this card, for any the page read
+     * while it waited for it. A socket that connected and was seeded in between (the swap ends the parked sockets, and
+     * the page connects again at once) gets each new one's state now: its own `watch` for it would find it added.
+     */
+    internal fun carryWatched(ids: Set<String>) = synchronized(seedLock) {
+        for (id in ids) if (watchedEntities.add(id)) {
+            followBeyondConfig(id)
+            sendNewlyWatched(id, senders)
+        }
+    }
+
+    /**
+     * Under [seedLock]: the state of [id], just added to [watchedEntities], to [to], less the sockets seeded with the
+     * whole store, which hold it. Nothing for an entity the store lacks: HA's first state for it comes as a patch.
+     */
+    private fun sendNewlyWatched(id: String, to: Set<(JSONObject) -> Unit>) {
+        val state = ctx.store[id] ?: return
+        val patch = JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
+            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL))
+        for (send in to) if (send !in fullSeeds) send(patch)
+    }
+
+    /**
+     * The page holds [id], which the card's config doesn't name: the entity subscription takes it in, so its state is
+     * live. The store can hold states nobody follows any more (a view that followed every entity, an earlier
+     * dashboard): a page seeded with one of those must not show it frozen. The engine follows each id once.
+     */
+    private fun followBeyondConfig(id: String) {
+        if (!followsAllEntities && id !in configEntities) ctx.watchEntity(id)
+    }
+
+    /**
+     * The entities the page is seeded with up front: the ones the card's config names (a template's included,
+     * [ConfigEntities.templateEntities]), and the members of any of those that is a group (`entity_id`) the store has, which
+     * a card that draws a group's members reads with it, one level deep.
+     */
+    internal fun initialEntities(): Set<String> {
+        val out = LinkedHashSet(configEntities)
+        for (id in configEntities) {
+            val members = ctx.store[id]?.attributes?.get("entity_id") ?: continue
+            val list = when (members) {
+                is List<*> -> members
+                is org.json.JSONArray -> (0 until members.length()).map { members.opt(it) }
+                else -> continue
+            }
+            for (m in list) if (m is String && m.length <= 255 && ctx.store[m] != null) out += m
+        }
+        return out
+    }
+
+    /**
+     * The `snapshot` an island gets when its socket connects, empty too: the states of the card's entities
+     * ([initialEntities]) and of those its page read since (`watch`); every entity in the store, in HA's order, for a
+     * card that follows or walks them all ([followsAllEntities], [walksAllStates]), as HA's own frontend hands every
+     * card the whole `hass.states`. A lookup of any other entity is the page's `watch`, answered with a patch. It
+     * replaces the island's states, so an entity removed while the bridge was down doesn't linger. Under [seedLock].
      */
     internal fun seedInitialStates(send: (JSONObject) -> Unit) {
-        watchedEntities.addAll(referencedEntities())
+        for (id in initialEntities()) if (watchedEntities.add(id)) followBeyondConfig(id)
+        val all = followsAllEntities || walksAllStates
         val seed = JSONObject()
         val icons = JSONObject()
         // In HA's `hass.states` order: a card that walks it (auto-entities) lists what it finds in that order.
         for (state in ctx.store.ordered()) {
+            if (!all && state.entityId !in watchedEntities) continue
             seed.put(state.entityId, state.toHassJson())
             islandIcon(state)?.let { icons.put(state.entityId, it) }
         }
+        if (all) fullSeeds += send else fullSeeds -= send
         val complete = statesComplete()
         // Not HA's answer yet (the store fills as HA's snapshot lands): the page waits to make its card, and this
-        // socket gets the whole store again once it is ([completeSeeds]).
+        // socket is seeded again once it is ([completeSeeds]).
         if (!complete) incompleteSeeds += send
         send(JSONObject().put("type", "snapshot").put("states", seed).put("icons", icons).put("complete", complete))
     }
+
+    /** Under [seedLock]: a socket that closed is no longer seeded. */
+    protected fun forgetSeed(send: (JSONObject) -> Unit) {
+        incompleteSeeds -= send
+        fullSeeds -= send
+    }
+
+    /** The entities the page holds and hears of now: handed with the page to the card that takes it ([carriedEntities]). */
+    protected fun watchedNow(): Set<String> = HashSet(watchedEntities)
 
     /**
      * True when HA has answered for every entity the card names (a state, or HA's word that it has none); for a card
@@ -171,21 +267,25 @@ abstract class WebIslandBridge internal constructor(
                 val id = msg.optString("entity_id", "")
                 if (id.isBlank()) return
                 // Under the observer's lock: the value read here goes out before any newer patch for it, never after.
-                val added = synchronized(seedLock) {
-                    if (!watchedEntities.add(id)) return
-                    ctx.store[id]?.let { state ->
-                        send(JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
-                            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL)))
-                    }
-                    true
+                // One the page holds already (seeded) gets no patch. A new one goes to every open socket of the slot
+                // (two tabs, a hand-off), not only the one that asked: another's own `watch` for it finds it added.
+                synchronized(seedLock) {
+                    if (watchedEntities.add(id)) sendNewlyWatched(id, senders + send)
                 }
-                // Read at runtime, beyond what the config names: the entity subscription takes it in.
-                if (added && !followsAllEntities) ctx.watchEntity(id)
+                // Read at runtime, beyond what the config names: the entity subscription takes it in, a seeded one
+                // too (the page asks once per bridge; the engine follows each id once).
+                followBeyondConfig(id)
             }
             "watchAll" -> {
                 // Every change reaches the card now, and its view follows every entity while it shows, so the
-                // states it walks are all of HA's, as in HA's frontend.
-                walksAllStates = true
+                // states it walks are all of HA's, as in HA's frontend. A page seeded with its card's entities only
+                // gets the whole store now, in HA's order (under the lock: before any newer patch).
+                synchronized(seedLock) {
+                    walksAllStates = true
+                    if (send in senders && send !in fullSeeds) seedInitialStates(send)
+                }
+                // The next page of this card holds every state from the start.
+                ctx.islandServer?.walkedCards?.let { if (it.size < VitroIslandServer.MAX_WALKED_CARDS) it += walkKey }
                 ctx.watchAllEntities()
             }
             "registries" -> askRegistries()
@@ -474,6 +574,23 @@ abstract class WebIslandBridge internal constructor(
 
         /** The most tags a `needsFrontend` report keeps: they only name the reason in the log. */
         const val MAX_FRONTEND_TAGS = 12
+
+        /** The most entity ids a parked page's reads add ([parkedFor]). */
+        private const val MAX_PARKED_WATCHES = 256
+
+        /**
+         * [parked] (a slot that answers to no card), keeping the ids of the entities the page asks for (`watch`) into
+         * [watched]: the next build of the card seeds and follows them ([WebIslandCardView.Island.watchedEntities]).
+         * Nothing else the page says reaches anything.
+         */
+        internal fun parkedFor(parked: VitroIslandServer.SlotHandler, watched: MutableSet<String>) =
+            object : VitroIslandServer.SlotHandler by parked {
+                override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
+                    if (msg.optString("type") != "watch") return
+                    val id = msg.optString("entity_id", "")
+                    if (CardRouter.isEntityId(id) && watched.size < MAX_PARKED_WATCHES) watched += id
+                }
+            }
 
         /** The bridge message with Home Assistant's config (`hass.config`). */
         internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
