@@ -18,7 +18,7 @@
       "switch": "sendspin_enabled",
       "state": "sendspin",
       "ram_pss_max_kb": 49152,
-      "size_max_bytes": 150000
+      "size_max_bytes": 175000
     },
     "timers": {
       "not_switched": "it comes only with the voice assistant and has no switch of its own, so it is inside assist's share",

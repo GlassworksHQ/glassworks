@@ -22,7 +22,7 @@
       "switch": "sendspin_enabled",
       "state": "sendspin",
       "ram_pss_max_kb": 49152,
-      "size_max_bytes": 150000
+      "size_max_bytes": 175000
     },
     "radio": {
       "not_switched": "its on/off is the radio mode, which Clarity leaves as it is so the panel's Zigbee or Thread network stays up",

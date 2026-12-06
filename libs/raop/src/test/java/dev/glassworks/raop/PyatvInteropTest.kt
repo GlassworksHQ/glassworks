@@ -29,11 +29,14 @@ class PyatvInteropTest {
     private val atvremote = System.getenv("RAOP_ATVREMOTE")
     private val chunks = CopyOnWriteArrayList<Pair<ShortArray, Long>>()
     private val stopped = CountDownLatch(1)
+    private val remotes = CopyOnWriteArrayList<DacpRemote>()
     private val receiver = RaopReceiver("Interop", byteArrayOf(0x02, 0x11, 0x22, 0x33, 0x44, 0x55), object : RaopReceiver.Output {
         override fun start(sampleRate: Int, channels: Int) { assertEquals(44100, sampleRate); assertEquals(2, channels) }
         override fun write(pcm: ShortArray, frames: Int, presentAtNanos: Long) { chunks += pcm.copyOf() to presentAtNanos }
         override fun flush() {}
         override fun stop() = stopped.countDown()
+    }, object : RaopReceiver.Listener {
+        override fun onRemote(remote: DacpRemote) { remotes += remote }
     })
 
     @After fun stop() = receiver.stop()
@@ -58,6 +61,14 @@ class PyatvInteropTest {
         assertTrue("got ${got.size} samples, sent ${want.size}", got.size >= want.size)
         assertArrayEquals(want, got.copyOf(want.size))
         assertTrue(got.drop(want.size).all { it == 0.toShort() })
+
+        // pyatv names a remote control as iOS does (DACP-ID in hex, Active-Remote a number), though it serves none.
+        assertEquals(1, remotes.size)
+        val r = remotes.single()
+        assertTrue(r.dacpId, Regex("^[0-9A-F]{1,16}$").matches(r.dacpId))
+        assertTrue(Regex("^[0-9]{1,10}$").matches(r.activeRemote))
+        assertEquals("iTunes_Ctrl_${r.dacpId}", r.serviceName)
+        assertEquals("127.0.0.1", r.sender.hostAddress)
     }
 
     @Test fun pyatvPairsTransientlyAndReadsInfoEncrypted() {

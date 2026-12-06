@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Process
 import android.util.Log
+import dev.glassworks.raop.DacpRemote
 import dev.glassworks.raop.RaopReceiver
 import dev.glassworks.syncedaudio.AudioSink
 import dev.glassworks.syncedaudio.AudioTrackSink
@@ -35,7 +36,21 @@ class AirPlaySpeaker(
     private val newSink: () -> AudioSink = { AudioTrackSink() },
     private val announce: Boolean = true,
     private val clock: () -> Long = System::nanoTime,
+    /** Finds the sender's remote control: over mDNS in the app ([AirPlayRemote.mdns]). */
+    findRemote: (DacpRemote) -> AirPlayRemote.Found? = AirPlayRemote.mdns(context),
 ) {
+    /** The sender's remote control, once found: the halo's Play/Pause and skip buttons go through it. */
+    private val remote = AirPlayRemote(findRemote, onChanged = { onNowPlaying() })
+
+    /** The sender's remote control is found and answers: it can be paused and skipped from the panel ([send]). */
+    val controllable: Boolean get() = remote.ready
+
+    /**
+     * Asks the sender to carry out [command] (DACP), on the remote's own queue: returns at once, false when it can't be
+     * controlled now. A sender that doesn't take it turns [controllable] false until the next sender.
+     */
+    fun send(command: DacpRemote.Command): Boolean = remote.send(command)
+
     /**
      * What the settings page, Home Assistant and the Now playing card show. [paused]: a sender is connected but sends no
      * audio. [announced]: false when mDNS refused the announcement, so senders can't find the panel. [problem]: why it
@@ -100,6 +115,7 @@ class AirPlaySpeaker(
             senderGain = 1f
             Run().also { run = it; applyGain(it) }
         }
+        remote.open(r) // before anything of the run can name a remote or fail
         r.audioThread.start()
         val receiver = RaopReceiver(name(), hardwareId(), output(r), listener(r))
         val port = try {
@@ -134,6 +150,7 @@ class AirPlaySpeaker(
 
     fun stop() {
         val r = synchronized(lock) { run?.also { run = null; status = Status(false) } } ?: return
+        remote.close(r)
         release(r)
         onPlaying()
         onChanged()
@@ -157,6 +174,7 @@ class AirPlaySpeaker(
     /** [r] stopped by itself: it goes, and the status says why until the switch or the pane starts it again. */
     private fun fail(r: Run, problem: String) {
         if (synchronized(lock) { if (run !== r) false else { run = null; status = Status(false, problem = problem); true } }) {
+            remote.close(r)
             release(r)
             onPlaying()
             onChanged()
@@ -207,8 +225,12 @@ class AirPlaySpeaker(
                 applyGain(r)
                 status = Status(true, announced = status.announced)
             }
+            remote.use(r, null)
             changed(playing = false)
         }
+
+        // Only while r runs: stop() closes it in the remote, so a late callback can't bring a stopped sender's back.
+        override fun onRemote(remote: DacpRemote) = this@AirPlaySpeaker.remote.use(r, remote)
 
         override fun onVolume(db: Float) = synchronized(lock) {
             if (run !== r) return@synchronized

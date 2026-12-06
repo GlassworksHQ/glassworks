@@ -91,7 +91,7 @@ class MusicOverlayTest {
         assertNull(o.halo.rect(AudioHalo.Part.NEXT))
         now = now.copy(source = MusicNow.Source.AIRPLAY)
         o.refresh(); draw(o)
-        assertNull("AirPlay: none either", o.halo.rect(AudioHalo.Part.PLAY))
+        assertNull("AirPlay: none either, until its remote answers", o.halo.rect(AudioHalo.Part.PLAY))
     }
 
     @Test fun musicAssistantsTransportGoesToItsGroup() {
@@ -122,6 +122,19 @@ class MusicOverlayTest {
         p.performAction(nodes.getValue("Next track"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
         p.performAction(nodes.getValue("Pause"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
         assertEquals(listOf(MusicNow.Command.NEXT, MusicNow.Command.PAUSE), sent.map { it.second })
+    }
+
+    @Test fun anAirPlaySenderWhoseRemoteAnswersCanBePausedAndSkipped() {
+        now = now.copy(source = MusicNow.Source.AIRPLAY, commands = all)
+        val o = overlay()
+        openSheet(o)
+        press(o, AudioHalo.Part.PLAY)
+        press(o, AudioHalo.Part.NEXT)
+        assertEquals(listOf(MusicNow.Source.AIRPLAY to MusicNow.Command.PAUSE, MusicNow.Source.AIRPLAY to MusicNow.Command.NEXT), sent)
+        // The remote stopped answering: the buttons go, and the sheet says where to pause and skip.
+        now = now.copy(commands = emptySet())
+        o.refresh(); draw(o)
+        assertNull(o.halo.rect(AudioHalo.Part.PLAY))
     }
 
     @Test fun onlyWhatTheGroupAcceptsIsDrawn() {

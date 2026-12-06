@@ -12,6 +12,7 @@ import dev.glassworks.esphome.SendspinApi
 import dev.glassworks.esphome.SendspinTokenSource
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.esphome.TextSensorEntity
+import dev.glassworks.raop.DacpRemote
 import dev.glassworks.sendspin.SendspinPlayer
 import java.util.concurrent.Executors
 
@@ -71,10 +72,13 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     init {
         player.outputTap = sendspinLoudness::feed
         hub.level = { source -> if (source == MusicNow.Source.AIRPLAY) airplayLoudness.take() else sendspinLoudness.take() }
-        // The halo's buttons, off the main thread: a send writes Music Assistant's socket. AirPlay has none yet.
+        // The halo's buttons, off the main thread: a send writes Music Assistant's socket, or asks the AirPlay sender.
         hub.command = { source, c ->
-            if (source == MusicNow.Source.SENDSPIN) {
-                runCatching { work.execute { player.send(c.toSendspin()) } } // refused once the pane has stopped
+            when (source) {
+                // Refused once the pane has stopped.
+                MusicNow.Source.SENDSPIN -> runCatching { work.execute { player.send(c.toSendspin()) } }
+                // On the remote's own queue: a sender slow to answer doesn't hold up the switches or stop.
+                MusicNow.Source.AIRPLAY -> airplay.send(c.toDacp())
             }
         }
     }
@@ -210,12 +214,17 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         }
         val playing = when (source) {
             MusicNow.Source.SENDSPIN -> sendspinNow(player.track, true, player.commands)
-            MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, true)
+            MusicNow.Source.AIRPLAY -> airplayNow(airplay.status, true, airplay.controllable)
             null -> null
         }
         val now = synchronized(speaker) { lastPlayed.next(playing) }
-        // A paused Music Assistant track can be played again from the halo: what the group accepts now, not then.
-        if (now.source == MusicNow.Source.SENDSPIN && !now.playing) now.copy(commands = musicCommands(player.commands)) else now
+        // A paused track can be played again from the halo: what the source accepts now, not then.
+        when {
+            now.playing -> now
+            now.source == MusicNow.Source.SENDSPIN -> now.copy(commands = musicCommands(player.commands))
+            now.source == MusicNow.Source.AIRPLAY -> now.copy(commands = if (airplay.controllable) AIRPLAY_COMMANDS else emptySet())
+            else -> now
+        }
     }
 
     /** Runs [block] on the pane's thread and waits for it, so start and stop keep their order with the switches'. */
@@ -294,6 +303,20 @@ private fun SendspinPlayer.Command.toMusic(): MusicNow.Command? = when (this) {
     SendspinPlayer.Command.STOP -> null
 }
 
+/**
+ * What the halo asks an AirPlay sender (DACP): play and pause by name, not the toggle, as the halo knows the sender
+ * paused only once its audio stops coming; a second press of Pause can't start it again.
+ */
+private fun MusicNow.Command.toDacp(): DacpRemote.Command = when (this) {
+    MusicNow.Command.PLAY -> DacpRemote.Command.PLAY
+    MusicNow.Command.PAUSE -> DacpRemote.Command.PAUSE
+    MusicNow.Command.PREVIOUS -> DacpRemote.Command.PREVIOUS
+    MusicNow.Command.NEXT -> DacpRemote.Command.NEXT
+}
+
+/** What a sender whose remote control answers can do from the halo. */
+internal val AIRPLAY_COMMANDS = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE, MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT)
+
 private fun MusicNow.Command.toSendspin(): SendspinPlayer.Command = when (this) {
     MusicNow.Command.PLAY -> SendspinPlayer.Command.PLAY
     MusicNow.Command.PAUSE -> SendspinPlayer.Command.PAUSE
@@ -323,12 +346,13 @@ internal class LastPlayed {
  * nothing when it pauses: the speaker stops the position while no audio comes and moves it on from there when it
  * does ([AirPlaySpeaker.Progress]).
  */
-internal fun airplayNow(s: AirPlaySpeaker.Status, playing: Boolean): MusicNow {
+internal fun airplayNow(s: AirPlaySpeaker.Status, playing: Boolean, controllable: Boolean = false): MusicNow {
     val t = s.track
     val p = s.progress
     return MusicNow(
         MusicNow.Source.AIRPLAY, playing, t?.title, t?.artist, t?.album, s.cover,
         positionMs = p?.positionMs ?: -1, durationMs = p?.durationMs ?: 0, speed = if (p?.paused == true) 0f else 1f, atMs = (p?.atNanos ?: 0) / 1_000_000,
+        commands = if (controllable) AIRPLAY_COMMANDS else emptySet(),
     )
 }
 

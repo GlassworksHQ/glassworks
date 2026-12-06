@@ -17,8 +17,8 @@ import dev.glassworks.ui.halo.AudioHalo
  * dashboard. On a frame with no touch (the Mirror) there's no tab or sheet: the peek rises by itself.
  *
  * The sheet has Play/Pause, and previous and next, when the source can carry them out ([MusicNow.commands]): Music
- * Assistant when the Sendspin player has the group's controller role. AirPlay can't be controlled from the panel yet
- * (the receiver doesn't speak DACP back to the sender); its sheet says where to pause and skip instead.
+ * Assistant when the Sendspin player has the group's controller role, and AirPlay once the sender's remote control
+ * (DACP) is found and answers. Otherwise the sheet says where to pause and skip instead.
  *
  * At 11.5 dp, over the edge light (11 dp) and under the timers (12 dp), the notifications (14 dp) and the voice orb
  * (16 dp); 13 dp while the sheet is open. It hides while the video pane shows anything ([covered]). Main thread.
