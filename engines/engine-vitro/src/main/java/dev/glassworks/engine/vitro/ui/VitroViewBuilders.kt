@@ -324,6 +324,8 @@ internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardConte
     }
     applyColumns()
     grid.onChildVisibilityChanged = ::applyColumns
+    // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
+    if (slices != null) settleHiddenSections(view, ctx, ::columnsFor, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
     // the long one's last. Each section's own cards stay in config order (their tops only grow), and a band's cards
     // stay together, so a chunk still never splits a row ([CardStep.joinsNext]).

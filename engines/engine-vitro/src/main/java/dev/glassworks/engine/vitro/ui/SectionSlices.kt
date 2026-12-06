@@ -4,12 +4,14 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.view.View
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
+import java.util.IdentityHashMap
 
 // A sections view's sliced build: which cards wait for a chunk ([sectionSlices]), read by [buildSection] and
 // [buildSectionsLayout] in VitroViewBuilders.kt.
@@ -19,9 +21,11 @@ import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
  * which of those its chunk must make with the next one ([joinsNext]: they share a grid row), where a chunk queues them
  * ([queueAt]: their band's planned top in the view, the whole view's cards in that order), which are pinned
  * ([pinned]: card-mod `position: fixed`, [pinIfFixed]), and the height a placeholder of a card with `rows: auto` holds
- * until it's made ([autoHeightPx]). Indexed as the section's cards.
+ * until it's made ([autoHeightPx]). Indexed as the section's cards. [placed]: the plan gave the section a place (it
+ * shows now, as far as the config says).
  */
 internal class SectionSlices(
+    val placed: Boolean,
     val later: BooleanArray,
     val joinsNext: BooleanArray,
     val queueAt: IntArray,
@@ -51,9 +55,16 @@ internal class SectionSlices(
  * Every card of a band with a live camera is made at once, so its stream starts with the view, as in
  * [buildMasonryLayout]. A card hidden now ([shownNow]) goes with the band before it; a section hidden now has no
  * place, so its cards wait (but a live camera's). A pinned card is never left for later ([pinIfFixed]): it's built for
- * the overlay, and its empty slot is in the grid from the first pass.
+ * the overlay, and its empty slot is in the grid from the first pass. The sections in [gone] hid themselves as the
+ * first pass built them ([settleHiddenSections]): no place.
  */
-internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, columnsFor: (Int) -> Int, viewRowGapDp: Float): List<SectionSlices> {
+internal fun VitroView.sectionSlices(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    columnsFor: (Int) -> Int,
+    viewRowGapDp: Float,
+    gone: Set<Int> = emptySet(),
+): List<SectionSlices> {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val gapDp = dim("ha-section-grid-row-gap", 8f)
@@ -62,7 +73,7 @@ internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, co
     val shownCards = sections.map { s -> BooleanArray(s.cards.size) { shownNow(s.cards[it], ctx) } }
     // As the build will find them: a section's conditions, then whether it shows a card ([sectionContentHidden]).
     val sectionShown = sections.mapIndexed { i, s ->
-        conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
+        i !in gone && conditionsHoldNow(s.visibility, ctx) && !(s.title == null && s.cards.isNotEmpty() && shownCards[i].none { it })
     }
     val cols = columnsFor(sections.indices.sumOf { if (sectionShown[it]) sections[it].columnSpan else 0 })
     val pinned = sections.map { s ->
@@ -187,7 +198,49 @@ internal fun VitroView.sectionSlices(view: ViewConfig, ctx: VitroCardContext, co
             val next = (k + 1 until n).firstOrNull { !pinned[i][it] } ?: continue
             joinsNext[k] = later[next] && band[next] == band[k]
         }
-        SectionSlices(later, joinsNext, queueAt, pinned[i]) { k -> autoHeight(i, k) }
+        SectionSlices(plan != null, later, joinsNext, queueAt, pinned[i]) { k -> autoHeight(i, k) }
+    }
+}
+
+/**
+ * A section the plan placed can hide itself as the first pass builds it ([buildSection]: an untitled section whose
+ * cards all hid themselves, an empty auto-entities with `show_empty: false`), which only building it tells. It then
+ * takes no room, and what the plan put below it comes up: planned again without it ([sectionSlices]'s `gone`), the
+ * cards that are now on the first screen are made at once, as the first pass would have made them, and the rest wait
+ * with their new places in the queue ([steps], [CardStep.joinsNext]). A card made now can hide its section too: again,
+ * until no placed section is hidden. A view whose sections all show as planned costs a look at each section.
+ */
+internal fun VitroView.settleHiddenSections(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    columnsFor: (Int) -> Int,
+    viewRowGapDp: Float,
+    sectionViews: List<View>,
+    first: List<SectionSlices>,
+    steps: MutableList<Pair<Int, CardStep>>,
+) {
+    var plan = first
+    val gone = HashSet<Int>()
+    val at = IdentityHashMap<CardConfig, Pair<Int, Int>>()
+    while (true) {
+        val newly = view.sections.indices.filter { plan[it].placed && sectionViews[it].visibility == View.GONE }
+        if (newly.isEmpty()) return
+        gone += newly
+        plan = sectionSlices(view, ctx, columnsFor, viewRowGapDp, gone)
+        if (at.isEmpty()) view.sections.forEachIndexed { i, s -> s.cards.forEachIndexed { k, c -> at[c] = i to k } }
+        val now = ArrayList<CardStep>()
+        val queued = steps.listIterator()
+        while (queued.hasNext()) {
+            val step = queued.next().second
+            val (i, k) = at[step.card] ?: continue
+            if (!plan[i].later[k]) {
+                queued.remove()
+                now += step
+            } else {
+                queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k]))
+            }
+        }
+        for (step in now) step.place(step.make())
     }
 }
 

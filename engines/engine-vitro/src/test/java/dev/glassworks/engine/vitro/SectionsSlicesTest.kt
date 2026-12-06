@@ -589,4 +589,64 @@ class SectionsSlicesTest {
         assertTrue("each chunk bounded (two budgets): $sizes", sizes.all { it <= 12 })
         assertEquals(once, layoutDump(vv))
     }
+
+    // A section that hides itself as its cards build (an empty auto-entities with `show_empty: false`, nothing else)
+    // takes no room, so the plan of the first screen doesn't count it: the section below it comes up into the first
+    // screen and is built in the first pass, not left as placeholders at the top (the review's case: 30 rows reserved).
+    @Test
+    fun aSectionThatHidesItselfAsItBuildsLeavesNoPlaceholderOnTheFirstScreen() {
+        val empty = JSONObject().put("type", "custom:auto-entities").put("show_empty", false)
+            .put("filter", JSONObject().put("include", JSONArray().put(JSONObject().put("entity_id", "switch.none*").put("state", "on"))))
+            .put("grid_options", JSONObject().put("rows", 30))
+        val all = JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().put(empty))).apply {
+            val rest = sections(1)
+            put(rest.getJSONObject(0))
+        }
+        val config = dashboard(sectionsView("home", all).put("max_columns", 1))
+        val vv = vitroView(config, sliced = true)
+        assertTrue(vv.buildInProgress)
+        layOut(vv)
+        val (hidden, shown) = sectionGrids(vv)
+        assertEquals("the empty card hid its section", View.GONE, hidden.visibility)
+        val onScreen = (0 until shown.childCount).map { shown.getChildAt(it) }
+            .filter { it.visibility != View.GONE && placeIn(it, vv).second < 720 }
+        assertTrue("the first screen has cards", onScreen.isNotEmpty())
+        assertEquals("placeholders on the first screen", 0, onScreen.count(::isPlaceholder))
+        assertTrue("the rest still waits", placeholders(vv) > 0)
+        val once = layoutDump(vitroView(config, sliced = false))
+        while (vv.buildInProgress) chunk()
+        assertEquals(once, layoutDump(vv))
+    }
+
+    // A card that hides moves the cards after it in its section without changing the section's bounds (a tall card
+    // beside it keeps the height): the culling looks again, and the card that came up into the band is drawn.
+    @Test
+    fun aCardMovedUpInsideItsSectionIsDrawnAgain() {
+        val store = store().apply { putLocal(EntityState("input_boolean.guest", "on", emptyMap())) }
+        fun sized(name: String, rows: Int) = tile("light.l1").put("name", name)
+            .put("grid_options", JSONObject().put("columns", 6).put("rows", rows))
+        val gated = sized("c card 1", 20)
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "input_boolean.guest").put("state", "on")))
+        val cards = JSONArray().put(sized("x card 0", 40)).put(gated).put(sized("d card 2", 2))
+        val config = dashboard(sectionsView("home", JSONArray().put(JSONObject().put("type", "grid").put("cards", cards))).put("max_columns", 1))
+        val vv = vitroView(config, sliced = false, store = store)
+        layOut(vv)
+        ShadowLooper.idleMainLooper()
+        val cull = requireNotNull(vv.currentCull())
+        cull.update()
+        val section = sectionGrids(vv).single()
+        val label = all(section).filterIsInstance<TextView>().first { it.text.toString() == "d card 2" }
+        var slot: View = label
+        while (slot.parent !== section) slot = slot.parent as View
+        assertTrue("below the band, it isn't drawn", cull.skips(slot))
+        val height = section.height
+
+        store.putLocal(EntityState("input_boolean.guest", "off", emptyMap()))
+        ShadowLooper.idleMainLooper(1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        layOut(vv)
+        ShadowLooper.idleMainLooper()
+        assertEquals("the section keeps its height", height, section.height)
+        assertTrue("it came up into the band: ${placeIn(slot, vv)}", placeIn(slot, vv).second < 720)
+        assertFalse("and it's drawn", cull.skips(slot))
+    }
 }
