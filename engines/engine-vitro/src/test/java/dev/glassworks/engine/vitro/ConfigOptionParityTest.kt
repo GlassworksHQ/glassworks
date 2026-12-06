@@ -18,7 +18,7 @@ import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
-import dev.glassworks.engine.vitro.cards.SensorGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.cards.StatisticCardView
@@ -311,7 +311,7 @@ class ConfigOptionParityTest {
     @Test
     fun miniGraphCardFallsBackOnAnEmptyNameAsItsRenderNameDoes() {
         // mini-graph-card 0.13.0: `config.name || computeName(0)`, so an empty name is the entity's.
-        val graph = SensorGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "name": "",
+        val graph = MiniGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "name": "",
             "entities": [{"entity": "sensor.humidity", "name": ""}]}"""))
         assertTrue(shownTexts(graph).toString(), "Humidity" in shownTexts(graph))
     }

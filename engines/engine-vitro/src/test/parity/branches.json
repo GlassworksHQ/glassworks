@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "63d0742d91f083e7a75bd0cd24d6d7d67f7e85276b16b37ee722f3ad94573c80",
+  "native-options.json": "442b99d8881926ac0428c8ceef3b99ed6b9621c648e0d433a2a9b828c12a2423",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -4905,7 +4905,7 @@
    }
   },
   "card:custom:mini-graph-card": {
-   "gap": "Vitro's graph doesn't match mini-graph-card 0.13.0: no smoothed, filled line, a smaller state and extra min/max labels",
+   "unpinned": "cards.json pins no source for it, so the harness can't load it in HA either",
    "fields": {}
   },
   "card:custom:mini-media-player": {
