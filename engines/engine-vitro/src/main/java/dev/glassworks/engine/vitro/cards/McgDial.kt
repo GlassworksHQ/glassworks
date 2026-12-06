@@ -79,6 +79,9 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
     /** How many sweeps the arc has started (for tests: an update that leaves the arc starts none). */
     internal var sweepsStarted = 0
         private set
+
+    /** The arc as drawn now, partway through a sweep or at its value (for tests). */
+    internal val shownArc: Arc get() = Arc(shownStart, shownEnd, arc.visible)
     private var gaugeColor = 0
     private var text: String? = null
     private var unit = ""
@@ -98,12 +101,17 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
 
     /** A gauge with a numeric state: the arc, its color, the state and unit (null text: `show_state: false`), the icon. */
     fun show(fraction: Arc, color: Int, text: String?, unit: String, icon: String?, iconCenter: Boolean, iconColor: Int) {
+        // Back from a warning: upstream's `render` (card/modern-circular-gauge.ts l. 279-330) swaps its whole template
+        // for `_renderWarning`'s (l. 452-503) and back, so Lit replaces the gauge element, and the one that returns draws
+        // its arc's first `stroke-dasharray`, which starts no transition: the ring shows its value at once, with no sweep,
+        // and none cut short by the warning stays half drawn.
+        val fromWarning = warning
         warning = false
         gaugeColor = color
         setTexts(text, unit)
         setIcon(icon, iconCenter, iconColor)
-        val wasShown = arc.visible
-        val unchanged = fraction == arc
+        val wasShown = arc.visible && !fromWarning
+        val unchanged = fraction == arc && !fromWarning
         arc = fraction
         // The arc's dash only moves when its value does: Lit sets the same `stroke-dasharray` again for an update that
         // leaves it (another attribute, the unit), which starts no new transition, so a sweep under way runs on.
