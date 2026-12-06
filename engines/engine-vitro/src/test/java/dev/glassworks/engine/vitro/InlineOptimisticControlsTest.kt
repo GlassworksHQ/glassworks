@@ -213,10 +213,30 @@ class InlineOptimisticControlsTest {
     @Test fun tileCoverPosition() {
         put("cover.blind", "open", "supported_features" to 15, "current_position" to 100)
         val s = slider(tile("cover.blind", """{"type": "cover-position"}"""))
-        contract("tile cover position", "cover.set_cover_position", 50, 25, 80, { drop(s, it.toDouble()) }, { shown(s) },
+        // HA's slider is inverted: a position of p sits (100 - p) % from the left.
+        contract("tile cover position", "cover.set_cover_position", 50, 25, 80, { drop(s, 100.0 - it) }, { shown(s) },
             { ha("cover.blind", null, "current_position" to it) }, percent)
-        // The cover's own state (opening, closing) is the cover's to say.
+        // The state of a cover that's already open (opening, closing) is the cover's to say.
         assertEquals("open", store["cover.blind"]!!.state)
+    }
+
+    @Test fun tileCoverPositionOnAClosedCoverHoldsTheDrop() {
+        // HA's feature shows current_position only while the cover is active, 0 otherwise. A drop on a closed cover
+        // proposes it opening, so the dropped position stays instead of snapping back to 0; HA's state wins after.
+        put("cover.blind", "closed", "supported_features" to 15, "current_position" to 0)
+        val s = slider(tile("cover.blind", """{"type": "cover-position"}"""))
+        drop(s, 50.0); idle()
+        assertEquals(50, calls.single().data.getInt("position"))
+        assertEquals(50, shown(s))
+        assertEquals("opening", store["cover.blind"]!!.state)
+        calls.removeAt(0).done(true); idle()
+        assertEquals(50, shown(s))
+        store.putLocal(ha("cover.blind", "open", "current_position" to 30)); idle()
+        assertEquals(30, shown(s))
+        // The whole contract, starting closed, with HA reporting the cover open at each position.
+        store.putLocal(ha("cover.blind", "closed", "current_position" to 0)); idle()
+        contract("tile cover position, closed", "cover.set_cover_position", 50, 25, 80, { drop(s, 100.0 - it) }, { shown(s) },
+            { ha("cover.blind", "open", "current_position" to it) }, percent)
     }
 
     @Test fun tileFanSpeedSlider() {
@@ -280,7 +300,10 @@ class InlineOptimisticControlsTest {
     @Test fun tileHvacModes() {
         put("climate.hall", "off", "hvac_modes" to listOf("off", "heat", "cool", "auto"))
         val t = tile("climate.hall", """{"type": "climate-hvac-modes"}""")
-        val label = mapOf("heat" to "Heat", "cool" to "Cool", "auto" to "Auto", "off" to "Off")
+        // Each option is named by the mode's state name (formatEntityState), the mode itself before HA's are in.
+        val label = listOf("heat", "cool", "auto", "off").associateWith { m ->
+            HaDisplay.stateLabel(EntityState("climate.hall", m, emptyMap())) ?: m
+        }
         fun button(mode: String) = all(t).single { it.contentDescription?.toString() == label[mode] }
         contract("tile HVAC modes", "climate.set_hvac_mode", "heat", "cool", "auto", { button(it).performClick() },
             { label.keys.single { button(it).background != null } }, { ha("climate.hall", it) })
@@ -441,7 +464,8 @@ class InlineOptimisticControlsTest {
     @Test fun anUnavailableEntitysPickersSendNothing() {
         put("climate.hall", "unavailable", "hvac_modes" to listOf("off", "heat"))
         val t = tile("climate.hall", """{"type": "climate-hvac-modes"}""")
-        all(t).single { it.contentDescription?.toString() == "Heat" }.performClick(); idle()
+        val heat = HaDisplay.stateLabel(EntityState("climate.hall", "heat", emptyMap())) ?: "heat"
+        all(t).single { it.contentDescription?.toString() == heat }.performClick(); idle()
         put("number.target", "unavailable", "min" to 0, "max" to 10, "step" to 1)
         val n = tile("number.target", """{"type": "numeric-input"}""")
         all(n).single { it.contentDescription?.toString() == "Increase" }.performClick(); idle()
