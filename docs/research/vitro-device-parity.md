@@ -10679,6 +10679,11 @@ draw shows it.
 - A run of the card's own text that lies on another section's cell, or whose box touches such a band on either side
   (`NeighbourSpill.underBand`: inside its own cell, its weight would still be read over the neighbour's same-colored
   text), isn't weighed (its weight and width); it's still checked as text, for missing, extra and cut characters.
+- Weight and width a capture left unmeasured are neither a pass nor a fail (`Gates.unmeasured`, a note "weight and
+  width not measured: on or under a neighbour's spill"): a check a run did measure still fails, but neither passes by a
+  clear margin, so a known `weight` or `width` entry is never stale on such a capture, and neither `--prune-known` nor
+  `--update-known` drops it until a capture weighs every run. Without it, a card whose only run was left out counted
+  its missing weight as a clear pass (Greptile on #1594). Other gates are unchanged.
 
 A card that stays in its section never reaches another's crop (sections are 24 CSS px apart), so it keeps every pixel.
 
@@ -10720,6 +10725,12 @@ the layout-card margin and max-cols cases and the Mushroom title.
   first fails again. Re-scoring the three sets and `exp/vitro`'s whole-corpus run 47639969699 (7,148 card-widths, at
   `1eb7803a1`) on the previous head and this one: no verdict and no covered share changed; 8, 7, 10 and 31 cards' notes
   name more runs left unweighed (runs under a band).
+- Unmeasured weight (**verified** 2026-12-06, WSL): `DeviceKnownTest.aWeightNoRunMeasuredIsNeitherStaleNorPruned`, a
+  card with a known `weight` entry whose only run went unweighed, isn't stale, keeps its entry through a prune and a
+  rewrite, and a card weighed clean still is stale. With staleness and the rewrite ignoring the flag it fails
+  (`expected:<[]> but was:<[weight]>`); with the rewrite alone ignoring it, it fails again (the entry is gone).
+  Re-scoring the four sets on 8be1b1db0 and on this change: no verdict and no stale list changed; 8, 7, 10 and 31 cards
+  carry the flag.
 - The threshold (**verified** 2026-12-06, WSL): a neighbour's text 140 px into the crop makes a band of 198 of its 249
   px, 63%, and the card is unjudged with that number; the 27% band is judged; 50% exactly is judged, just past it isn't;
   two bands over the same pixels count them once. With `coveredShare` and `unjudged` stubbed, both new tests fail

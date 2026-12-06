@@ -97,6 +97,13 @@ class DeviceParityReportTest {
         val textProblems: List<String>, val size: Double?,
         /** The weight gate for [weightText]'s run: wider for a run of a few glyphs ([weightTolerance]). */
         val weightTol: Double = ParityGates.MAX_WEIGHT,
+        /**
+         * Whether some of the card's text went unweighed: on another section's card or under its spill ([NeighbourSpill]).
+         * Its weight and width are then neither a pass nor a fail where it isn't measured: a check a run did measure
+         * still fails, but neither passes by a clear margin, so a known entry for them is never stale until a clean
+         * capture weighs every run.
+         */
+        val unmeasured: Boolean = false,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -133,14 +140,15 @@ class DeviceParityReportTest {
          * past it to fail the run ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region under Δ 0.077, weight
          * and width within their gate over 1.3, size under 1.54 px), so a known entry dropped for it can't fail the next
          * run by landing on the gate's other side. Text is exact: it passes when the card shows none of that kind. A weight
-         * or width no run measured passes only when the texts match (else the runs weren't compared at all).
+         * or width no run measured passes only when the texts match (else the runs weren't compared at all), and never on a
+         * capture that left some of the card's text unweighed ([unmeasured]): it wasn't measured.
          */
         fun clearlyPasses(check: String): Boolean = when (check) {
             "ink" -> ink <= ParityGates.MAX_INK_SHARE / CLEAR_MARGIN
             "shape" -> ssim >= ParityGates.MIN_SSIM + (CLEAR_MARGIN - 1) * (1 - ParityGates.MIN_SSIM)
             "region" -> region <= ParityGates.MAX_REGION / CLEAR_MARGIN
-            "weight" -> weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty()
-            "width" -> width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty()
+            "weight" -> !unmeasured && (weight?.let { abs(it) <= weightTol / CLEAR_MARGIN } ?: textProblems.isEmpty())
+            "width" -> !unmeasured && (width?.let { abs(it) <= ParityGates.MAX_WIDTH / CLEAR_MARGIN } ?: textProblems.isEmpty())
             "size" -> this@Gates.size.let { it != null && it <= 2.0 / CLEAR_MARGIN }
             else -> textProblems.none { textCheck(it) == check }
         }
@@ -149,6 +157,7 @@ class DeviceParityReportTest {
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL).put("weightTol", weightTol)
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
+            .put("unmeasured", unmeasured)
     }
 
     data class Card(
@@ -185,6 +194,9 @@ class DeviceParityReportTest {
         /** Whether [check] passes by a clear margin ([Gates.clearlyPasses]); a card with no gates (nothing compared) passes none. */
         fun clearlyPasses(check: String): Boolean =
             if (check == "cards") finding == null && gates != null else gates?.clearlyPasses(check) ?: false
+
+        /** The checks this capture couldn't measure whole ([Gates.unmeasured]): a known entry for them stays as it is. */
+        val unmeasured: Set<String> get() = if (gates?.unmeasured == true) setOf("weight", "width") else emptySet()
     }
 
     @Test
@@ -385,12 +397,15 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !NeighbourSpill.underBand(webBox(p.web), spill) && !NeighbourSpill.underBand(p.vitro?.let(::vitroBox), spill)
                     }
-                    if (weighed.size < pairs.size) notes += "its text on another card or under its spill isn't weighed: ${pairs.filter { it !in weighed }.joinToString { "\"${it.web.visible.trim()}\"" }}"
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    val leftOut = pairs.filter { it !in weighed }
+                    // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
+                    if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
+                        ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
-                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT)
+                        pairs.flatMap { it.problems }, size, wt?.third ?: ParityGates.MAX_WEIGHT, unmeasured = leftOut.isNotEmpty())
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     if (n == 0) {
                         val unit = if (dialog) DIALOG else widthKey(width)
@@ -567,7 +582,7 @@ class DeviceParityReportTest {
             max(a.pixel, b.pixel), max(a.ink, b.ink), max(a.region, b.region), minOf(a.ssim, b.ssim),
             w.weight, w.weightText,
             listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
-            a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol,
+            a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
         )
     }
 
@@ -723,9 +738,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             val out = TreeMap<String, Map<String, String>>()
             for (k in keys) if (k !in drawn) out[k] = entry(k)
             for ((k, c) in drawn) {
-                val checks = c.checks
-                if (checks.isEmpty()) continue
                 val mine = entry(k)
+                // A known weight or width this capture couldn't measure ([Card.unmeasured]) stays until one does.
+                val checks = c.checks + mine.keys.filter { it in c.unmeasured }
+                if (checks.isEmpty()) continue
                 val sibling = keys.filter { it.substringAfter('/') == c.case }.flatMap { entry(it).entries }.associate { it.key to it.value }
                 out[k] = checks.sorted().associateWith { mine[it] ?: sibling[it] ?: "" }
             }
