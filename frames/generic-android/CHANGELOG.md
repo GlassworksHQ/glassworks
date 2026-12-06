@@ -118,9 +118,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 ### Fixed
 - **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
   nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
-  hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture. A camera playing HLS that tries WebRTC
-  again, after Home Assistant's connection comes back, now moves to WebRTC even while four cameras already play video,
-  instead of dropping to MJPEG.
+  hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.
+  A camera that plays HLS keeps showing it when it tries WebRTC again, after the screen wakes or Home Assistant's
+  connection comes back, instead of dropping to MJPEG while four cameras already play video.
 - **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
   Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
   get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and

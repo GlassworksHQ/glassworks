@@ -55,10 +55,12 @@ import org.json.JSONObject
  * - HLS loads beside WebRTC only after WebRTC has gone [EXTRA_DELAY_MS] without video, and stops as soon as WebRTC
  *   has video: HA runs both until both have loaded, and then shows WebRTC (muted, as here), so the second decoder and
  *   HA's HLS stream worker would only cost.
- * - WebRTC playing alone (no slot for HLS beside it) gets [ALONE_TIMEOUT_MS], from the moment its view has a
- *   surface to draw on, to show video before HLS takes over,
- *   rather than the player's own 20 s; a camera whose WebRTC failed to connect plays HLS first for a while
- *   ([CameraKnowledge.webRtcFailedRecently]).
+ * - WebRTC playing alone (no slot for HLS beside it) gets [ALONE_TIMEOUT_MS], from the moment its view has a surface
+ *   to draw on, to show video before HLS takes over, rather than the player's own 20 s; a camera whose WebRTC failed to
+ *   connect plays HLS first for a while ([CameraKnowledge.webRtcFailedRecently]).
+ * - A camera that shows HLS keeps it as its main player: WebRTC loads beside it only in a spare slot ([mainOf]).
+ * - Vitro's own, where what shows does change: HLS with no first frame for 30 s fails, and the choice moves on
+ *   ([dev.glassworks.engine.vitro.camera.HlsCameraStream.NO_VIDEO_MS]); HA's `ha-hls-player` waits for good.
  * - [foreground] (More Info's) takes a slot from a card behind it when every slot is held ([CameraVideoBudget]).
  * - Off screen ([setOnScreen] false: its card scrolled out of sight) the players stop drawing, and after [PARK_MS]
  *   its slot goes to a camera on screen that waits for one.
@@ -660,10 +662,8 @@ internal class LiveCameraFeed(
             // The main player (the kind HA settles on) takes its slot first; the one HA loads beside it is an extra.
             val main = mainOf(video.map { it.kind })
             val extra = video.firstOrNull { it.kind != main }?.kind
-            // The camera's main player until now that loads beside the new one (HLS, once WebRTC can play) holds its slot
-            // as an extra from here, before the new one asks: with every slot held, its slot goes over to the camera's
-            // new main player rather than the camera dropping to MJPEG, and it gives way to another camera's main player
-            // as any extra does. False: a camera waits for a main player, so it gave its slot back.
+            // A main player until now that loads beside the new one (HLS with no video yet, once WebRTC can play) is an
+            // extra from here, before the new one asks, so a full budget hands its slot over. False: a camera waited.
             val extraLost = extra != null && extra in held && !acquireSlot(extra, extra = true)
             if (capped || !acquireSlot(main, extra = false)) {
                 capped = true
@@ -938,11 +938,13 @@ internal class LiveCameraFeed(
     }
 
     /**
-     * The camera's main player among [kinds]: WebRTC when it's there, the kind HA's `ha-camera-stream` settles on once
-     * both have loaded (`_streams`, frontend 20261028.8); else the one video kind.
+     * The camera's main player among [kinds]: HLS while it shows video as the main player (HA shows HLS until WebRTC has
+     * loaded, so a full budget never trades that picture for a WebRTC that may not connect); else WebRTC when it's there
+     * (HA's `_streams` settles on it once both have loaded, frontend 20261028.8); else the one video kind.
      */
     private fun mainOf(kinds: List<CameraStreamKind>): CameraStreamKind =
-        if (CameraStreamKind.WEB_RTC in kinds) CameraStreamKind.WEB_RTC else kinds.first()
+        if (CameraStreamKind.HLS in kinds && hlsVideo == true && CameraVideoBudget.holdsMain(this to CameraStreamKind.HLS)) CameraStreamKind.HLS
+        else if (CameraStreamKind.WEB_RTC in kinds) CameraStreamKind.WEB_RTC else kinds.first()
 
     /** Gives back the slots held, keeping this camera's place among the waiters. */
     private fun releaseHeld() {

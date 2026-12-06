@@ -129,6 +129,9 @@ object CameraVideoBudget {
     /** The slots extras hold (tests). */
     val extrasInUse: Int get() = holders.values.count { it.extra }
 
+    /** True when [owner] holds a slot as a main player, not an extra. */
+    fun holdsMain(owner: Any): Boolean = holders[owner]?.extra == false
+
     /** Cameras waiting for a main player's slot (tests). */
     val waiting: Int get() = waiters.size
 

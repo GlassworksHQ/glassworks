@@ -51,7 +51,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Fallen behind the live window, it goes back to the live edge, as hls.js does; any other playback error, and
  *   `camera/stream` failing, is the stream failing (HA's `hasVideo: false`).
  * - No first frame within [NO_VIDEO_MS] of getting the address (a playlist polled that never brings a segment in) is
- *   the stream failing too, as WebRTC's player gives up without video: the camera's choice moves on and tries video
+ *   the stream failing too, as WebRTC's player gives up without video. This wait is Vitro's own: HA's `ha-hls-player`
+ *   (frontend 20261125.1) has no first-frame timeout and waits for good. Here the camera's choice moves on and tries video
  *   again later, rather than keep a player that plays nothing. The wait counts from the moment its view has a surface
  *   (a view not drawn yet could show no frame), so a surface that comes late still gets the whole wait.
  *
