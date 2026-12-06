@@ -10,6 +10,10 @@ Home Assistant shows on the update card.
 ## [Unreleased]
 
 ### Fixed
+- **Kiln Undo no longer wipes `/data` via `misc` on the Shelly Wall Display XL.** Real-panel testing showed that
+  Android's `recovery --wipe_data` deletes Shelly's `shellyCloudDeviceKey` in `/data`, leaving Shelly's launcher stuck
+  on a `ShellyProvisioning` error. Kiln now restores stock `boot` and U-Boot without touching `misc`, leaving Shelly's
+  own in-app Factory reset to clear user settings safely. Comes with Kiln; the panel needs no update.
 - **Kiln now installs Glassworks on the Shelly Wall Display XL from the latest GitHub release.** Before, clicking **Install Glassworks** at **Set up → App** failed with `installer file xl-apk is not in the manifest`. Comes with Kiln; the panel needs no update.
 
 ### Changed

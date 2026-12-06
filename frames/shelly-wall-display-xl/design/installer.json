@@ -21,7 +21,7 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep", "factory"],
-    "wipe": { "part": "misc", "why": "factory: after the restore Kiln writes Android's bootloader message to misc (recovery --wipe_data), so the panel's own recovery erases it at its next start. Only over an empty message, read back (kiln-core wipe.ts). Keep comes first: getting the original software back is what most people undo for, and a reset stays one choice away" }
+    "why": "No recovery --wipe_data via misc: real-panel verification (2026-12-06) and Stargate.apk decompilation showed wiping /data deletes shellyCloudDeviceKey, leaving Shelly's launcher stuck on its factory ShellyProvisioning dialog (research/hardware.md). Keep removes Glassworks and restores Shelly's launcher over ADB before flashing; factory stays as a recovery-only fallback when Android won't start, without erasing /data."
   },
   "words": {
     "name": "Shelly Wall Display XL",
@@ -74,9 +74,9 @@
     },
     "undo": {
       "factory": {
-        "title": "Reset to Shelly factory settings",
-        "detail": "Restores Shelly's original software and erases the panel so it starts like new. Wi-Fi, settings, and pairing will be removed.",
-        "restored": "Your panel is restarting to erase itself. In a few minutes, Shelly's first-time setup will appear just like on a new panel. Keep it plugged in until then."
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores Shelly's original software directly in recovery mode—use this if Android won't start. Leaves your data intact so Shelly's cloud provisioning key is preserved; use Factory reset in Shelly's settings afterward to start fresh.",
+        "restored": "Your panel is restarting with Shelly's original software. To factory reset while keeping Shelly Cloud provisioning intact, use Factory reset in Shelly's settings."
       },
       "keep": {
         "title": "Keep your settings",

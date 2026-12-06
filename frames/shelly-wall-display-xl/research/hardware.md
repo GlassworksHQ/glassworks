@@ -440,9 +440,32 @@ Nothing in these steps writes `recovery`, `vbmeta`, `trust`, `security`, `misc`,
    with 40 MiB read-back verify + stock Copy-A restore, and rebooted. Android booted in 13 s with
    `magisk on /odm/media/bootanimation.zip` live-mounted (`7.2M`).
 
-## Factory reset through misc (2026-12-02, read; untested on a panel)
+## Factory reset through misc (2026-12-02, read; 2026-12-06, verified dead end — removed from Kiln Undo)
 
-**The problem.** Kiln's Undo has two depths. "Keep its settings" gives the screen back to Stargate
+> **Dead end (2026-12-06, verified on a real panel + read from `Stargate.apk`).** Writing
+> `boot-recovery` / `recovery\n--wipe_data\n` to `misc` **does** trigger stock recovery and erase
+> `/data` on the Wall Display XL, **but erasing `/data` breaks stock Shelly software** by deleting
+> Shelly's per-device cloud provisioning key (`shellyCloudDeviceKey`).
+>
+> Decompiling `/system/priv-app/Stargate/Stargate.apk` (`2.5.0-579773b3`, `jadx`) confirms:
+> - `CloudSocket` loads `cloudKey` exclusively from Stargate's default `SharedPreferences` in
+>   `/data` (`Constants.PREF_KEY_SHELLY_CLOUD_DEVICE_KEY = "shellyCloudDeviceKey"`, `CloudSocket.java:101`).
+> - Stargate's own soft/factory reset (`SplashActivity.doPerformReset()` →
+>   `Preferences.deleteSettingsForSoftReset()`) explicitly preserves `PREF_KEY_SHELLY_CLOUD_DEVICE_KEY`,
+>   `PREF_KEY_DEVICE_ID`, `PREF_KEY_SERIAL_NUMBER`, and `PREF_KEY_WAS_ON_CLOUD` in
+>   `Preferences.KEEP_THESE_PREFERENCES_ON_RESET` (`Preferences.java:35-44`).
+> - When `/data` is wiped by Android recovery, `CloudSocket.isDeviceProvisioned()` returns `false`
+>   (`cloudKey.isEmpty()`), and `MainActivity.checkProvisioning()` (`MainActivity.java:4370-4423`)
+>   scans 10 times for Shelly's factory Wi-Fi SSID `ShellyProvisioning` and then blocks the screen
+>   on a modal `"Device Provisioning Failed"` dialog with no Cancel button (unless Stargate debug
+>   mode is enabled).
+>
+> **Decision:** `wayBack.wipe` (`misc`) is removed from `design/installer.json` and `misc` is
+> removed from `XL_LAYOUT.writable` (`installer/src/layout.ts`). Kiln's Undo restores stock `boot`
+> and `uboot_a` without wiping `/data`; users who want a clean Shelly reset afterward should use
+> **Factory reset** inside Shelly's own settings so `shellyCloudDeviceKey` is preserved.
+
+**The problem (2026-12-02, superseded above).** Kiln's Undo has two depths. "Keep its settings" gives the screen back to Stargate
 over adb, then restores `boot` and Copy A. "As it came from Shelly" only restored them and told the
 person to factory-reset from Shelly's settings. That last step couldn't be reached: the install turns
 Stargate and its placeholder off for user 0 (`pm disable-user`), and Glassworks stays installed as
@@ -516,9 +539,9 @@ Recovery zeroes the message when it's done, so `misc` ends byte for byte as Kiln
 read-back mismatch puts back what was read. The RockUSB layout lists `misc` (start and size checked
 at connect) and allows writing it (`writable`).
 
-**Untested:** a real panel through Undo → "Reset to Shelly factory settings" (named "As it came
-from Shelly" when this note was written). To verify it: run it, confirm the
-panel starts recovery, wipes and comes back to Stargate's first-run setup, then read `misc` back
-(`rkdeveloptool rl 32768 4 misc-head.img`) and check its first 2 KiB are zero again. Also still
-unread: what the stock recovery wipes beyond `/data` and `/cache` (`metadata`?), and whether it
-shows a confirmation screen for a `--wipe_data` from the message (AOSP's doesn't).
+**Real-panel test result (2026-12-06, verified):** Running Undo → "Reset to Shelly factory
+settings" on a real Shelly Wall Display XL confirmed U-Boot reads offset 0 and stock recovery
+erases `/data` without prompting, after which Stargate booted directly into the blocking
+`ShellyProvisioning` error described above. Based on this result and the `Stargate.apk` audit,
+`misc` wiping is disabled in Kiln (`wayBack.wipe` removed and `misc` no longer writable in
+`XL_LAYOUT`).

@@ -51,7 +51,7 @@ describe('before anything is written', () => {
     expect(XL_LAYOUT.parts.boot).toEqual({ startLba: 51200, sectors: 81920 }); // 40 MiB
     expect(XL_LAYOUT.parts.recovery).toEqual({ startLba: 133120, sectors: 262144 }); // 128 MiB
     expect(XL_LAYOUT.parts.misc).toEqual({ startLba: 32768, sectors: 8192 }); // 16 MiB in, 4 MiB: under the read wall
-    expect(XL_LAYOUT.writable).toEqual(['boot', 'misc']);
+    expect(XL_LAYOUT.writable).toEqual(['boot']);
   });
 });
 
