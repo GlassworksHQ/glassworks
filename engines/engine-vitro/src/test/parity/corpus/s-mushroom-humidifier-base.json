@@ -1,0 +1,98 @@
+{
+ "title": "card:custom:mushroom-humidifier-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "collapsible_controls",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "humidifier-humidifier-on"
+  },
+  {
+   "field": "fill_container",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_type",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "primary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "show_target_humidity_control",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "humidifier.humidifier_on": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-humidifier-card",
+  "entity": "humidifier.humidifier_on"
+ },
+ "fixture": {
+  "states": {
+   "humidifier.humidifier_on": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "humidifying",
+     "device_class": "humidifier",
+     "supported_features": 1,
+     "friendly_name": "Nursery Humidifier"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "humidifier.humidifier_on",
+    "pl": "demo",
+    "di": "dev-nursery",
+    "en": "Humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-nursery",
+    "name": "Nursery"
+   }
+  ]
+ }
+}

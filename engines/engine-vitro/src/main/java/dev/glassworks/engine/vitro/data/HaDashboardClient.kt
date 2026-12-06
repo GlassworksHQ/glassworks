@@ -206,7 +206,7 @@ class HaDashboardClient(
         listener = listener,
         closed = closed,
         storeWriteLock = storeWriteLock,
-        displayPending = displayPending,
+        displayCount = DisplayCount(displayPending) { transport.generation },
         configRetryMs = configRetryMs,
         fileProbe = fileProbe,
         requester = this,

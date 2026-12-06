@@ -9,6 +9,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
+  natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows
+  Mushroom's home, away and zone badge in its colors, the lock card shows the same buttons as Mushroom for each state
+  (lock, unlock, open, and the clock while it locks or unlocks), and the humidifier card shows the current humidity,
+  its action badge, a tap that turns it on or off and the target humidity slider.
 - **Vitro draws vertical-stack-in-card and modern-circular-gauge itself.** With Vitro on, a vertical-stack-in-card
   shows its cards as one card with no gaps or borders between them, each keeping its own background, as Home
   Assistant does, and a view that holds one with Home Assistant's own cards inside it no longer opens in Home
