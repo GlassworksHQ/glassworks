@@ -360,12 +360,12 @@ class VitroView(
      * Visibility re-checks for `time` and `user` conditions, run just after each minute boundary.
      * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
      */
-    internal val periodicChecks = LinkedHashSet<() -> Unit>()
+    internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
     /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
             // Each check alone: one that throws is logged and dropped, and the others and the next tick still run.
-            for (check in periodicChecks.toList()) try { check() } catch (e: Exception) { VitroFailures.report("tick", null, e) }
+            for (check in periodicChecks.toList()) try { check(false) } catch (e: Exception) { VitroFailures.report("tick", null, e) }
             scheduleTick()
         }
     }
@@ -923,6 +923,7 @@ class VitroView(
             field = v
             updateIslandsShown()
             updateCardsHidden()
+            followPeriodicChecks()
         }
 
     /**
@@ -936,6 +937,7 @@ class VitroView(
             field = v
             updateIslandsShown()
             updateCardsHidden()
+            followPeriodicChecks()
         }
 
     /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
@@ -950,6 +952,8 @@ class VitroView(
         if (activityShown || !dashboardShown) return draw()
         drawingCurrent = true
         updateCardsHidden()
+        // The `time` and `user` conditions as they are now, too: their checks wait with the activity behind.
+        periodicChecks.toList().forEach { it(true) }
         try {
             draw()
         } finally {
@@ -1105,7 +1109,7 @@ class VitroView(
      * Seconds of the day that `time` conditions start or end at off the minute (`08:00:30`), per check.
      * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
      */
-    internal val checkBoundaries = HashMap<() -> Unit, List<Int>>()
+    internal val checkBoundaries = HashMap<PeriodicCheck, List<Int>>()
 
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)

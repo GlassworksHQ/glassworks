@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -56,7 +57,12 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     internal var value: Double? = null
         private set
     private var running = false
-    private val refetch = Runnable { fetch(); scheduleRefetch() }
+
+    /**
+     * The value is read again every five minutes while attached. It waits while the card does ([paused]), and reads at
+     * once on resume if five minutes went by meanwhile.
+     */
+    private val refetch = PausableTimer(ctx.main) { fetch(); scheduleRefetch() }
 
     init {
         val header = LinearLayout(ctx.context).apply {
@@ -195,8 +201,15 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     }
 
     private fun scheduleRefetch() {
-        ctx.main.removeCallbacks(refetch)
-        if (running) ctx.main.postDelayed(refetch, 5 * 60_000L)
+        if (running) refetch.schedule(5 * 60_000L) else refetch.cancel()
+    }
+
+    /** Whether the next read is posted (tests: nothing is while the card waits). */
+    internal val refetchPosted: Boolean get() = refetch.isPosted
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        refetch.setPaused(paused)
     }
 
     /** Attached before: a later attach (a layout that moved the card) fetches again, as HA does on reconnect. */
@@ -205,6 +218,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         running = true
+        refetch.setPaused(paused)
         if (attachedBefore) fetch()
         attachedBefore = true
         scheduleRefetch()
@@ -212,7 +226,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override fun onDetachedFromWindow() {
         running = false
-        ctx.main.removeCallbacks(refetch)
+        refetch.cancel()
         super.onDetachedFromWindow()
     }
 }

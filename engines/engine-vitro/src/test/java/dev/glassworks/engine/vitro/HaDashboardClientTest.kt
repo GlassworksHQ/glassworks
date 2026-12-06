@@ -10,6 +10,8 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
+import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -1914,6 +1916,66 @@ class HaDashboardClientTest {
         assertEquals("the other registries aren't read again", entitiesAsked, server.commands("config/entity_registry/list_for_display").size)
     }
 
+    /** A started client on [clock] with its startup done and the registries read once: their first set, and [sets]. */
+    private fun registriesOnClock(clock: ManualClock, sets: MutableList<JSONObject>): HaDashboardClient {
+        withRegistries()
+        val c = newClient(clock = clock)
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("startup sequence") { server.commands("subscribe_entities").isNotEmpty() && listener.configs.isNotEmpty() }
+        c.watchRegistries { sets += it }
+        awaitCondition("the registries") { sets.size == 1 }
+        return c
+    }
+
+    /** Sends one device registry update and waits for the client to have set its timer. */
+    private fun deviceRegistryUpdated(clock: ManualClock) {
+        val waiting = clock.waiting()
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated").put("data", JSONObject()))
+        awaitCondition("the update is in") { clock.waiting() > waiting }
+    }
+
+    @Test
+    fun aRegistryBurstLongerThanTheDebounceIsReadOnceAfterItsLastEvent() {
+        val clock = ManualClock()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        registriesOnClock(clock, sets)
+        val asked = server.commands("config/device_registry/list").size
+        // An integration reload: an update every 300 ms for 1.2 s, longer than the 500 ms debounce. A leading window
+        // read it at 500 ms, 1,100 ms and 1,700 ms; a trailing one waits for the burst to end.
+        repeat(5) { i ->
+            if (i > 0) clock.advance(300)
+            deviceRegistryUpdated(clock)
+        }
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS - 1)
+        Thread.sleep(200)
+        assertEquals("nothing read while the burst goes on", asked, server.commands("config/device_registry/list").size)
+        clock.advance(1)
+        awaitCondition("read after the last update") { server.commands("config/device_registry/list").size == asked + 1 }
+        awaitCondition("the new set") { sets.size == 2 }
+        // The burst's cap comes after it ended: it reads nothing more.
+        clock.advance(REGISTRY_DEBOUNCE_MAX_MS)
+        Thread.sleep(200)
+        assertEquals("one read for the burst", asked + 1, server.commands("config/device_registry/list").size)
+    }
+
+    @Test
+    fun aRegistryUpdateStreamThatNeverPausesIsStillReadEveryTwoSeconds() {
+        val clock = ManualClock()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        registriesOnClock(clock, sets)
+        val asked = server.commands("config/device_registry/list").size
+        // An update every 300 ms for 3 s: never 500 ms apart.
+        deviceRegistryUpdated(clock)
+        repeat(10) {
+            clock.advance(300)
+            deviceRegistryUpdated(clock)
+        }
+        awaitCondition("read at the cap, 2 s after the stream started") { server.commands("config/device_registry/list").size == asked + 1 }
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
+        awaitCondition("and once more after it ends") { server.commands("config/device_registry/list").size == asked + 2 }
+    }
+
     @Test
     fun aRefetchStillWaitingWhenTheLastWatcherGoesIsNeverSent() {
         withRegistries()
@@ -1926,7 +1988,10 @@ class HaDashboardClientTest {
         server.pushEvent(sub, JSONObject().put("event_type", "floor_registry_updated").put("data", JSONObject()))
         // The registry feed is HaBootstrapMetadata's, behind the client.
         val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        awaitCondition("the event is in") { metadata.javaClass.getDeclaredField("registryDue").apply { isAccessible = true }.let { (it.get(metadata) as Set<*>).isNotEmpty() } }
+        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        awaitCondition("the event is in") {
+            (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked { (field("registryBursts") as Map<*, *>).isNotEmpty() }
+        }
         release()
         Thread.sleep(HaDashboardClient.REGISTRY_DEBOUNCE_MS + 300)
         assertEquals(floorsAsked, server.commands("config/floor_registry/list").size)
