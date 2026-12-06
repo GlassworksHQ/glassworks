@@ -277,6 +277,8 @@ class HaDashboardClient(
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
         storeWriteLock.locked { closed.set(true) }
+        // And a change to the entity subscriptions in progress, outside the store lock ([HaEntitySync.drain]).
+        entities.drain()
         // The connection, the writer, the reader's backoff and the timer.
         transport.close()
         metadata.close()

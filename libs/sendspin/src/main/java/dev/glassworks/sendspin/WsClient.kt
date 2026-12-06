@@ -53,20 +53,35 @@ public class WsClient private constructor(
         public val prefix: ByteArray,
         /** True when the whole message was read past and the connection can carry on. */
         public val resumable: Boolean,
+        /**
+         * Its last bytes, up to 64, when [resumable] (else empty): for a message that names itself at its end, as Home
+         * Assistant's live events do (`…,"id":12}`).
+         */
+        public val suffix: ByteArray,
     ) : IOException("WebSocket message too large: $size bytes, over $limit")
 
     /**
      * The longest message [receive] returns, in bytes: 4 MiB unless set. A longer one throws
-     * [MessageTooLargeException] and is never held in memory. Set it before the first [receive].
+     * [MessageTooLargeException] and is never held in memory. Control frames (ping, pong, close) aren't messages: they
+     * may carry up to 125 bytes whatever this is (RFC 6455 §5.5). Set it before the first [receive]; from 0 to
+     * `Int.MAX_VALUE - 8`, the most one array holds, else [IllegalArgumentException].
      */
     public var maxMessageBytes: Long = MAX_MESSAGE
+        set(value) {
+            require(value in 0..MAX_ARRAY_BYTES) { "maxMessageBytes must be within 0..$MAX_ARRAY_BYTES: $value" }
+            field = value
+        }
 
     /**
      * How long a message over [maxMessageBytes] may be for [receive] to read past it, without keeping it, and leave the
      * connection in step ([MessageTooLargeException.resumable]). 0, the default, gives up on such a message at once.
-     * Set it before the first [receive].
+     * Set it before the first [receive]; not negative, else [IllegalArgumentException].
      */
     public var skipOversizeUpTo: Long = 0
+        set(value) {
+            require(value >= 0) { "skipOversizeUpTo must not be negative: $value" }
+            field = value
+        }
 
     private val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
     private val writeLock = Any()
@@ -112,6 +127,7 @@ public class WsClient private constructor(
         var single: ByteArray? = null
         var frames: ByteArrayOutputStream? = null
         var dropping: ByteArray? = null
+        var tail: Tail? = null
         var size = 0L
         while (true) {
             val b0 = input.read()
@@ -127,7 +143,8 @@ public class WsClient private constructor(
             if (len < 0) throw IOException("WebSocket frame too large: $len")
             when (opcode) {
                 0x8, 0x9, 0xA -> {
-                    if (len > maxMessageBytes) throw IOException("WebSocket frame too large: $len")
+                    // Their own bound, not the message limit: a ping is answered whatever that is.
+                    if (len > MAX_CONTROL_PAYLOAD) throw IOException("WebSocket control frame too long: $len")
                     val payload = readFully(len.toInt())
                     if (opcode == 0x8) { // close: echo and stop
                         try { sendFrame(0x8, payload.copyOfRange(0, minOf(2, payload.size))) } catch (_: IOException) {}
@@ -147,8 +164,8 @@ public class WsClient private constructor(
             val total = size + len
             when {
                 dropping != null -> {
-                    if (total > skipOversizeUpTo) throw MessageTooLargeException(total, maxMessageBytes, dropping, resumable = false)
-                    skip(len)
+                    if (total > skipOversizeUpTo) throw MessageTooLargeException(total, maxMessageBytes, dropping, false, ByteArray(0))
+                    skip(len, tail)
                 }
                 total > maxMessageBytes -> {
                     // Over the limit: never held. Its first bytes say which message it was; the rest is read past, or
@@ -159,11 +176,14 @@ public class WsClient private constructor(
                     val keep = minOf(PREFIX_BYTES.toLong(), total).toInt()
                     val head = sofar.copyOf(keep)
                     if (total > skipOversizeUpTo) {
-                        throw MessageTooLargeException(total, maxMessageBytes, head.copyOf(minOf(sofar.size, keep)), resumable = false)
+                        throw MessageTooLargeException(total, maxMessageBytes, head.copyOf(minOf(sofar.size, keep)), false, ByteArray(0))
                     }
                     val fromFrame = keep - minOf(sofar.size, keep)
                     readFully(head, keep - fromFrame, fromFrame)
-                    skip(len - fromFrame)
+                    // Its last bytes too, from what was held, what was just read and what is read past.
+                    val end = Tail().also { it.add(sofar, 0, sofar.size); it.add(head, keep - fromFrame, fromFrame) }
+                    skip(len - fromFrame, end)
+                    tail = end
                     dropping = head
                 }
                 single == null && frames == null -> single = readFully(len.toInt())
@@ -176,7 +196,7 @@ public class WsClient private constructor(
             }
             size = total
             if (fin) {
-                dropping?.let { throw MessageTooLargeException(size, maxMessageBytes, it, resumable = true) }
+                dropping?.let { throw MessageTooLargeException(size, maxMessageBytes, it, true, tail?.bytes() ?: ByteArray(0)) }
                 return Message(msgOpcode == 0x1, single ?: frames?.toByteArray() ?: ByteArray(0), System.nanoTime())
             }
         }
@@ -218,15 +238,31 @@ public class WsClient private constructor(
         }
     }
 
-    /** Reads [n] bytes and drops them, a buffer at a time. */
-    private fun skip(n: Long) {
+    /** Reads [n] bytes and drops them, a buffer at a time, keeping the last of them in [tail]. */
+    private fun skip(n: Long, tail: Tail?) {
         if (n <= 0) return
         val scratch = ByteArray(minOf(n, 64L * 1024).toInt())
         var left = n
         while (left > 0) {
             val r = input.read(scratch, 0, minOf(left, scratch.size.toLong()).toInt())
             if (r < 0) throw EOFException("WebSocket closed mid-frame")
+            tail?.add(scratch, 0, r)
             left -= r
+        }
+    }
+
+    /** The last [SUFFIX_BYTES] bytes of what is [add]ed: a ring. */
+    private class Tail {
+        private val ring = ByteArray(SUFFIX_BYTES)
+        private var written = 0L
+
+        fun add(b: ByteArray, off: Int, len: Int) {
+            for (i in maxOf(off, off + len - SUFFIX_BYTES) until off + len) ring[(written++ % SUFFIX_BYTES).toInt()] = b[i]
+        }
+
+        fun bytes(): ByteArray {
+            val n = minOf(written, SUFFIX_BYTES.toLong()).toInt()
+            return ByteArray(n) { j -> ring[((written - n + j) % SUFFIX_BYTES).toInt()] }
         }
     }
 
@@ -237,6 +273,15 @@ public class WsClient private constructor(
 
         /** How much of a message over the limit [MessageTooLargeException.prefix] keeps. */
         internal const val PREFIX_BYTES = 256
+
+        /** How much of its end [MessageTooLargeException.suffix] keeps. */
+        internal const val SUFFIX_BYTES = 64
+
+        /** The longest payload of a control frame (RFC 6455 §5.5). */
+        internal const val MAX_CONTROL_PAYLOAD = 125L
+
+        /** The longest message one array holds: what [maxMessageBytes] may be set to. */
+        internal const val MAX_ARRAY_BYTES = Int.MAX_VALUE - 8L
 
         /**
          * Opens `ws://host:port/path` (or `wss://`, TLS with the system's trusted CAs and hostname

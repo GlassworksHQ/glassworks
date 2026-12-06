@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * ## Locks
  *
  * - [entitySubLock] guards every change to the subscriptions. Taken before the transport's queue lock (it subscribes
- *   and unsubscribes under it) and before the [EntityStore]'s own; never inside another lock of the client's.
+ *   and unsubscribes under it) and before the [EntityStore]'s own; never inside another lock of the client's. The
+ *   client's close() drains it ([drain]) after setting `closed`, so no change lands after close() returns.
  * - [storeWriteLock] is the client's (its close sets `closed` under it): held while an entity event is written to the
  *   store, so no write lands after close() returns. Under it, a first snapshot asks for its display data
  *   ([onSnapshot]), which sends (the transport's queue lock) and takes no other lock of the client's.
@@ -223,8 +224,8 @@ internal class HaEntitySync(
             }
         }
         return transport.subscribeWithId(msg, onError = onError) { subId, ev ->
-            // Its snapshot was over the socket's limit and never held: a stand-in came instead ([HaOversize]).
-            if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId)
+            // An event over the socket's limit, never held: a stand-in came instead ([HaOversize]).
+            if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId, snapshot = first.get())
             storeWriteLock.locked {
                 // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
                 if (closed.get() || entityOwner !== owner) return@subscribeWithId
@@ -239,54 +240,76 @@ internal class HaEntitySync(
     }
 
     /**
-     * Subscription [subId]'s first snapshot, of [filter], came over the socket's limit ([HaOversize]). Home Assistant has
-     * started it and would send every change after, so it ends. Asked again it would come as large, so it isn't:
+     * An event of subscription [subId], for [filter], came over the socket's limit ([HaOversize]). Home Assistant would
+     * go on sending it every change, so it ends.
+     *
+     * A live change ([snapshot] false) leaves the store behind HA: the same entities are asked for again, and a new
+     * snapshot puts it right (or comes over the limit itself). A first snapshot would come as large if asked again, so it
+     * isn't:
      *
      * - Every entity: this Home Assistant's states are too large to follow at once ([everyEntityTooLarge]). The page
      *   follows what it followed before (the dashboard's entities, or none), and the client's listener sends the views
      *   that need every entity to HA's frontend ([onEveryEntityTooLarge]).
      * - Some (heavy attributes): asked for in two halves, each split again if it is still too large.
-     * - One: no message carries it, so it is missing.
+     * - One: no message carries it, so it is missing: a state it had before goes, as HA's frontend never shows an old
+     *   state as the current one.
      *
-     * On the reader thread, as its event; takes [entitySubLock], never inside [storeWriteLock].
+     * On the reader thread, as its event. Its subscriptions change under [entitySubLock], which close() drains ([drain]);
+     * the store's write under [storeWriteLock] after it, never inside it.
      */
-    private fun oversized(filter: Set<String>, owner: Any?, gen: Int, subId: Int) {
-        val everyEntity = entitySubLock.locked {
+    private fun oversized(filter: Set<String>, owner: Any?, gen: Int, subId: Int, snapshot: Boolean) {
+        var everyEntity = false
+        var missing = false
+        entitySubLock.locked {
             val live = entitySubs
             // Replaced since, or the connection went: whatever followed it already unsubscribed it, or never will need to.
             if (closed.get() || entityOwner !== owner || live == null || live.gen != gen || subId !in live.ids) return
             transport.unsubscribe(subId)
             val left = live.ids - subId
             entitySubs = EntitySubs(gen, left, live.cover)
-            when {
+            val parts: List<Collection<String>> = when {
+                !snapshot -> listOf(filter)
                 filter.isEmpty() -> {
                     everyEntityTooLarge = true
+                    everyEntity = true
                     activeEntityFilter = lastScope
                     priorityEntities = lastPriority
                     replaceEntitySubs()
-                    true
+                    emptyList()
                 }
                 filter.size == 1 -> {
-                    store.markSnapshot(filter, owner)
-                    false
+                    missing = true
+                    emptyList()
                 }
-                else -> {
-                    val ids = ArrayList(left)
-                    val half = filter.size / 2
-                    for (part in listOf(filter.take(half), filter.drop(half))) {
-                        val id = subscribeEntityPart(part.toCollection(LinkedHashSet()), owner, gen)
-                        // Not sent: the connection is going, and the next one asks for everything again.
-                        if (id <= 0) {
-                            entitySubs = null
-                            return
-                        }
-                        ids += id
+                else -> filter.size.let { n -> listOf(filter.take(n / 2), filter.drop(n / 2)) }
+            }
+            if (parts.isNotEmpty()) {
+                val ids = ArrayList(left)
+                for (part in parts) {
+                    val id = subscribeEntityPart(part.toCollection(LinkedHashSet()), owner, gen)
+                    // Not sent: the connection is going, and the next one asks for everything again.
+                    if (id <= 0) {
+                        entitySubs = null
+                        return
                     }
-                    entitySubs = EntitySubs(gen, ids, live.cover)
-                    false
+                    ids += id
                 }
+                entitySubs = EntitySubs(gen, ids, live.cover)
+            }
+        }
+        if (missing) {
+            storeWriteLock.locked {
+                if (closed.get() || entityOwner !== owner) return
+                store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
+                store.markSnapshot(filter, owner)
             }
         }
         if (everyEntity) onEveryEntityTooLarge()
     }
+
+    /**
+     * Waits out a change to the subscriptions in progress ([oversized] on the reader thread). The client's close() calls
+     * it once `closed` is set, outside [storeWriteLock]: none lands after close() returns, and none starts after it.
+     */
+    fun drain() = entitySubLock.locked {}
 }

@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaOversize
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
@@ -206,8 +207,8 @@ class HaOversizeTest {
     fun aStandInSaysWhoseMessageItWas() {
         // HA's JSON, written with single quotes.
         fun j(s: String) = s.replace('\'', '"')
-        fun tooLarge(prefix: String, resumable: Boolean = true) =
-            WsClient.MessageTooLargeException(9_000_000, HaOversize.MAX_MESSAGE, prefix.toByteArray(), resumable)
+        fun tooLarge(prefix: String, resumable: Boolean = true, suffix: String = "") =
+            WsClient.MessageTooLargeException(9_000_000, HaOversize.MAX_MESSAGE, prefix.toByteArray(), resumable, suffix.toByteArray())
         val event = JSONObject(HaOversize.standIn(tooLarge(j("{'id':12,'type':'event','event':{'a':{'light.x':")))!!)
         assertEquals(12, event.getInt("id"))
         assertEquals("event", event.getString("type"))
@@ -217,12 +218,95 @@ class HaOversizeTest {
         assertEquals(5, result.getInt("id"))
         assertEquals(false, result.getBoolean("success"))
         assertEquals(HaOversize.CODE, result.getJSONObject("error").getString("code"))
-        // A message that doesn't start with its id and type, or one the socket couldn't read past: the connection ends.
+        // A live event: `type` first, its id at the end.
+        val live = JSONObject(HaOversize.standIn(tooLarge(j("{'type':'event','event':{'c':{'sensor.x':"), suffix = j("xxxx'}}}},'id':7}")))!!)
+        assertEquals(7, live.getInt("id"))
+        assertEquals("event", live.getString("type"))
+        assertTrue(HaOversize.isStandIn(live.getJSONObject("event")))
+        assertEquals(null, HaOversize.standIn(tooLarge(j("{'type':'event','event':{'c':{"), suffix = j("}}}"))))
+        // A message whose first bytes say neither, or one the socket couldn't read past: the connection ends.
         assertEquals(null, HaOversize.standIn(tooLarge(j("{'event':{'a':{}},'id':3,'type':'event'}"))))
         assertEquals(null, HaOversize.standIn(tooLarge(j("[{'id':3,'type':'event'}]"))))
         assertEquals(null, HaOversize.standIn(tooLarge(j("{'id':3,'type':'event',"), resumable = false)))
         // A real entity event is never taken for one.
         assertEquals(false, HaOversize.isStandIn(JSONObject().put("a", JSONObject())))
+    }
+
+    /** A change to [entity] over the socket's limit: a 5 MB attribute, as Home Assistant sends a live diff. */
+    private fun giantChange(entity: String): JSONObject = JSONObject().put("c", JSONObject().put(entity,
+        JSONObject().put("+", JSONObject().put("s", "off").put("a", JSONObject().put("raw", "x".repeat(5 * 1024 * 1024))))))
+
+    @Test
+    fun aLiveEventOverTheLimitAsksForItsEntitiesAgain() {
+        val wanted = setOf("light.lounge_lamp", "sensor.kitchen_temp")
+        val c = client()
+        c.followEntities(wanted)
+        c.start(null)
+        awaitCondition("the states") { wanted.all { store[it] != null } }
+        val sub = server.lastId("subscribe_entities")!!
+        // Home Assistant writes a live event `type` first, its id last.
+        bridge.liveEventsTypeFirst = true
+        server.pushEvent(sub, giantChange("light.lounge_lamp"))
+        // That subscription ends and the same entities are asked for again: the new snapshot puts the store right.
+        awaitCondition("asked again") { server.commands("subscribe_entities").size == 2 }
+        assertEquals(wanted, ids(server.commands("subscribe_entities")[1]))
+        awaitCondition("unsubscribed") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub } }
+        awaitCondition("the lamp as HA has it") { store["light.lounge_lamp"]?.state == "on" }
+        staysConnected()
+        assertEquals(0, tooLarge.get())
+    }
+
+    @Test
+    fun aLiveEventOverTheLimitDoesNotGiveUpEveryEntity() {
+        val c = client()
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("every state") { store.all().size == 4 }
+        bridge.liveEventsTypeFirst = true
+        server.pushEvent(server.lastId("subscribe_entities")!!, giantChange("light.lounge_lamp"))
+        // The snapshot fit: a change too large is asked for again, every entity, not given up.
+        awaitCondition("every entity asked again") { followAllCommands().size == 2 }
+        staysConnected()
+        assertEquals(0, tooLarge.get())
+        assertEquals(false, c.everyEntityTooLarge)
+    }
+
+    @Test
+    fun anEntityShownBeforeThatComesOverTheLimitIsMissingNotStale() {
+        val home = JSONObject(FakeHaServer.ENTITIES_JSON).put("sensor.giant", priceSensor(0))
+        server.initialEntities = home
+        val c = client()
+        c.followEntities(setOf("sensor.giant", "light.lounge_lamp"))
+        c.start(null)
+        awaitCondition("the giant, small for now") { store["sensor.giant"] != null }
+        // It grows past what one message carries; the next snapshot asks for it on its own, and it can't come.
+        server.initialEntities = JSONObject(home.toString()).put("sensor.giant", priceSensor(0, extraBytes = 5 * 1024 * 1024))
+        c.followEntities(setOf("sensor.giant", "light.lounge_lamp", "sensor.kitchen_temp"))
+        awaitCondition("the giant is missing, its old state gone", timeoutMs = 20_000) {
+            store["sensor.giant"] == null && store.isMissing("sensor.giant")
+        }
+        awaitCondition("the rest") { store["sensor.kitchen_temp"] != null && store["light.lounge_lamp"] != null }
+        staysConnected()
+    }
+
+    @Test
+    fun closeWaitsOutASubscriptionChangeInProgress() {
+        val c = client()
+        // The entity subscriptions' lock, held as the reader holds it while it handles a snapshot over the limit.
+        val sync = HaDashboardClient::class.java.getDeclaredField("entities").apply { isAccessible = true }.get(c)
+        val lock = sync.javaClass.getDeclaredField("entitySubLock").apply { isAccessible = true }.get(sync)
+            as dev.glassworks.engine.vitro.data.OrderedLock
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val reader = Thread { lock.locked { held.countDown(); release.await() } }.apply { isDaemon = true; start() }
+        held.await()
+        val closed = java.util.concurrent.CountDownLatch(1)
+        Thread { c.close(); closed.countDown() }.apply { isDaemon = true; start() }
+        // close() must not return while a change to the subscriptions can still land on the (shared) store.
+        assertEquals(false, closed.await(500, java.util.concurrent.TimeUnit.MILLISECONDS))
+        release.countDown()
+        assertTrue("close() returns once it is done", closed.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        reader.join(1_000)
     }
 
     @Test
@@ -256,6 +340,12 @@ class WsBridge(private val fake: FakeHaServer) {
     private val listen = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val open = CopyOnWriteArrayList<Socket>()
     @Volatile private var closed = false
+
+    /**
+     * True: an `event` goes out as Home Assistant writes a live one (a state diff, a bus event), `type` first and `id`
+     * last (`cached_event_message`). False, the default: `id` first, as its `subscribe_entities` snapshot.
+     */
+    @Volatile var liveEventsTypeFirst = false
 
     val url: String get() = "ws://127.0.0.1:${listen.localPort}/api/websocket"
 
@@ -298,7 +388,7 @@ class WsBridge(private val fake: FakeHaServer) {
                 runCatching {
                     while (true) {
                         val msg = ha.receive() ?: break
-                        writeText(out, haOrder(msg))
+                        writeText(out, haOrder(msg, typeFirst = liveEventsTypeFirst))
                     }
                 }
                 runCatching { s.close() }
@@ -369,8 +459,11 @@ class WsBridge(private val fake: FakeHaServer) {
     }
 
     companion object {
-        /** [json] as Home Assistant writes a message: `id`, then `type`, then the rest. */
-        fun haOrder(json: String): String {
+        /**
+         * [json] as Home Assistant writes a message: `id`, then `type`, then the rest; or, for an event with [typeFirst],
+         * `type`, the rest, then `id`.
+         */
+        fun haOrder(json: String, typeFirst: Boolean = false): String {
             val o = JSONObject(json)
             if (!o.has("type")) return json
             val sb = StringBuilder("{")
@@ -380,9 +473,11 @@ class WsBridge(private val fake: FakeHaServer) {
                 val v = org.json.JSONArray().put(o.get(k)).toString()
                 sb.append(JSONObject.quote(k)).append(':').append(v, 1, v.length - 1)
             }
-            if (o.has("id")) key("id")
+            val last = typeFirst && o.optString("type") == "event"
+            if (o.has("id") && !last) key("id")
             key("type")
             for (k in o.keys().asSequence().toList()) if (k != "id" && k != "type") key(k)
+            if (o.has("id") && last) key("id")
             return sb.append('}').toString()
         }
     }

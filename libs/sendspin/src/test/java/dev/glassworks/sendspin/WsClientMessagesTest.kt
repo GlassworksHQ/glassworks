@@ -136,6 +136,7 @@ class WsClientMessagesTest {
             assertTrue(e.resumable)
             assertEquals(big.length.toLong(), e.size)
             assertEquals(big.take(256), String(e.prefix, Charsets.UTF_8))
+            assertEquals(big.takeLast(64), String(e.suffix, Charsets.UTF_8))
         }
         assertEquals("""{"id":8}""", String(c.receive()!!.data, Charsets.UTF_8))
     }
@@ -157,6 +158,7 @@ class WsClientMessagesTest {
             assertEquals(24L + 600 + 600 + 601, e.size)
             assertEquals(256, e.prefix.size)
             assertTrue(String(e.prefix).startsWith("""{"id":3,"type":"result","""))
+            assertEquals("c".repeat(63) + "}", String(e.suffix))
         }
         assertEquals("next", String(c.receive()!!.data, Charsets.UTF_8))
         assertEquals(0xA, clientFrame(s.getInputStream()).first)
@@ -172,6 +174,50 @@ class WsClientMessagesTest {
         } catch (e: WsClient.MessageTooLargeException) {
             assertFalse(e.resumable)
         }
+    }
+
+    @Test
+    fun pingsAreAnsweredWhateverTheMessageLimit() {
+        // A control frame isn't a message: a two-byte ping passes a one-byte limit, and the message after it comes.
+        val (c, s) = open(max = 1)
+        frame(s.getOutputStream(), 0x9, text("hi"))
+        frame(s.getOutputStream(), 0x1, text("x"))
+        assertEquals("x", String(c.receive()!!.data, Charsets.UTF_8))
+        assertEquals(0xA to "hi", clientFrame(s.getInputStream()).let { it.first to String(it.second) })
+    }
+
+    @Test
+    fun aControlFrameOverItsProtocolBoundEndsTheConnection() {
+        // RFC 6455 §5.5: at most 125 bytes, whatever the message limit.
+        val (c, s) = open(max = 1_000)
+        frame(s.getOutputStream(), 0x9, ByteArray(126))
+        try {
+            c.receive()
+            fail()
+        } catch (e: java.io.IOException) {
+            assertFalse(e is WsClient.MessageTooLargeException)
+        }
+    }
+
+    @Test
+    fun aLimitNoArrayHoldsIsRefused() {
+        val (c, _) = open(max = 1_000)
+        for (bad in listOf(Int.MAX_VALUE.toLong() + 1, Int.MAX_VALUE.toLong() - 7, -1L)) {
+            try {
+                c.maxMessageBytes = bad
+                fail("maxMessageBytes = $bad")
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+        assertEquals(1_000L, c.maxMessageBytes)
+        c.maxMessageBytes = Int.MAX_VALUE - 8L
+        assertEquals(Int.MAX_VALUE - 8L, c.maxMessageBytes)
+        try {
+            c.skipOversizeUpTo = -1
+            fail("skipOversizeUpTo = -1")
+        } catch (_: IllegalArgumentException) {
+        }
+        c.skipOversizeUpTo = Long.MAX_VALUE
     }
 
     private fun readLine(input: InputStream): String {
