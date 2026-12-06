@@ -206,11 +206,12 @@ export async function pageProbe(opts, topLevelViewCards) {
   // over the whole positioned `.value`): CSS color #e1e1e1, painted #c2c2c2, which is what Vitro paints and reports,
   // and the weight gate weighs each side's ink against its color. The probe models that one shape only: a single
   // translucent `::before` or `::after`, absolutely positioned, filling its own positioned and untransformed element's
-  // whole padding box in one color (no filter or blend mode) and the text's whole box, on the text's own element or an
-  // ancestor short of the first stacking context, over opaque text no element fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the
-  // text, it doesn't guess: `paint` is "unknown: <why>" and the color stays the CSS one, which the probe reported for
-  // every text before. A fill that surely misses the text's box is no overlay of it. `paint` is left out for a text
-  // with no overlay ("css").
+  // whole padding box in one color (no filter, blend mode, clip or mask) and the text's whole box, clear of its rounded
+  // corners, on the text's own element or an ancestor short of the first stacking context, over opaque text no element
+  // fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the text, it doesn't
+  // guess: `paint` is "unknown: <why>" and the color stays the CSS one, which the probe reported for every text before.
+  // A fill that surely misses the text's box is no overlay of it, and a hidden one paints nothing. `paint` is left out
+  // for a text with no overlay ("css").
   // A stacking context: past one, an ancestor's fill paints under the text or over it by CSS paint order, which the
   // probe doesn't follow. HA's control buttons lay the same 20% fill over their label, but give the label `opacity:
   // .95` (`.button ::slotted(*)`), a stacking context painted after the fill: the More Info cover dialog's "Open",
@@ -238,6 +239,17 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!(w >= 0 && h >= 0)) return null;
     if (Math.abs(pb.r - px(ps.right) - px(ps.marginRight) - (l + w)) > 1 || Math.abs(pb.b - px(ps.bottom) - px(ps.marginBottom) - (t + h)) > 1) return null;
     return { l, t, r: l + w, b: t + h };
+  };
+  // Whether the text's box [r] lies clear of the rounded corners of a fill with border box [box]: inside the box inset by
+  // its largest corner radius across or down.
+  const clearOfCorners = (ps, box, r) => {
+    const w = box.r - box.l; const h = box.b - box.t;
+    let rad = 0;
+    for (const k of ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']) {
+      String(ps[k] || '0').split(/\s+/).forEach((v, i) => { rad = Math.max(rad, v.endsWith('%') ? parseFloat(v) / 100 * (i ? h : w) : parseFloat(v) || 0); });
+    }
+    if (!(rad > 0)) return true;
+    return (r.left >= box.l + rad && r.right <= box.r - rad) || (r.top >= box.t + rad && r.bottom <= box.b - rad);
   };
   const paintedColor = (el, color, r) => {
     const c = rgba(color);
@@ -273,6 +285,11 @@ export async function pageProbe(opts, topLevelViewCards) {
         // CSS px, a glyph box's overhang) takes its color.
         else if (box.l > r.left + 1 || box.r < r.right - 1 || box.t > r.top + 1 || box.b < r.bottom - 1) reason = 'text past its fill';
         else if (ps.filter !== 'none' || (ps.backdropFilter && ps.backdropFilter !== 'none') || ps.mixBlendMode !== 'normal') reason = 'a filter';
+        // A clip or a mask hides part of the fill, or all of it, and its box doesn't show which.
+        else if ((ps.clip && ps.clip !== 'auto') || (ps.clipPath && ps.clipPath !== 'none') || (ps.maskImage && ps.maskImage !== 'none')
+          || (ps.webkitMaskImage && ps.webkitMaskImage !== 'none') || (ps.maskBorderSource && ps.maskBorderSource !== 'none')) reason = 'a clip or mask';
+        // Rounded corners leave the fill's corners out: the text must lie clear of them.
+        else if (!clearOfCorners(ps, box, r)) reason = 'a rounded corner';
         else if (image) reason = 'an image fill';
         else if (overlay) reason = 'several overlays';
         if (reason) { why = why || reason; continue; }

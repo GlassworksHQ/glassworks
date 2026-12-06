@@ -32,6 +32,8 @@ MUTANTS = [
     ('a hidden fill', "        if (ps.visibility !== 'visible') continue;\n", ''),
     ('a filter', " reason = 'a filter';", ' reason = null;'),
     ('text past its fill', " reason = 'text past its fill';", ' reason = null;'),
+    ('a clip or mask', " reason = 'a clip or mask';", ' reason = null;'),
+    ('a rounded corner', " reason = 'a rounded corner';", ' reason = null;'),
     ('a faded text', "      if (parseFloat(es.opacity) < 1) why = why || 'opacity';\n", ''),
     ('a translucent text color', "    if (overlay && c.a < 1) why = why || 'a translucent text color';\n", ''),
     ('several overlays', "        else if (overlay) reason = 'several overlays';\n", ''),

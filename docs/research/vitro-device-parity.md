@@ -10366,6 +10366,15 @@ dumps can't count the two mask cases (42 of its 812 masks span more than one lin
 lines). `debug/probe_mutants.py` now names its reporters (spec for the tests' names, TAP for Node's own totals) and stops
 when the two disagree: on Node 22 piped output gets TAP by default, and the spec-only reading would have counted nothing.
 
+**A third review: clips, masks and corners (2026-12-06).** A fill can hide part of itself, or all of it, without its box
+showing it: `clip-path: inset(100%)` on the number buttons' fill left the text #e1e1e1 and the probe still read #c2c2c2.
+A fill with `clip`, `clip-path`, a mask image or a mask border is now "unknown: a clip or mask". Rounded corners leave a
+fill's corners out too, but HA's buttons are rounded, so a rounded fill still blends text that lies clear of its
+corners (inside its box inset by its largest radius, across or down), and text in a corner is "unknown: a rounded
+corner". Over the corpus again (193 screens, 24,474 texts; a few faded states come and go between runs): 22,241 "css",
+1,267 "blended", 519 "unknown: opacity", 447 "unknown: past a stacking context", the two new reasons none, and the same
+1,110 of the PR run's 1,112 painted blends still blend to that color (**verified**).
+
 ### The fix
 
 - `lib/devicepage.mjs`: `read` collects `peek`, the part inside the clip of every character the clip drops (not the ones

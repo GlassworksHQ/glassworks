@@ -989,3 +989,25 @@ test('text masks: a text cut at its top and its bottom gets a mask for each, not
     await browser.close();
   }
 });
+unmodeled('a fill clipped away (clip-path)', '.clp:before{clip-path:inset(100%)}', '<div class="b fill clp"><span>Test</span></div>', 'a clip or mask');
+unmodeled('a masked fill', '.msk:before{-webkit-mask-image:linear-gradient(transparent,transparent);mask-image:linear-gradient(transparent,transparent)}',
+  '<div class="b fill msk"><span>Test</span></div>', 'a clip or mask');
+unmodeled('text in a rounded fill\'s corner', '.rnd:before{border-radius:20px}.rnd{justify-content:flex-start;align-items:flex-start}',
+  '<div class="b fill rnd"><span>Test</span></div>', 'a rounded corner');
+
+test('text color: a rounded fill still blends text clear of its corners, as HA\'s rounded number buttons are', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif;color:rgb(225,225,225);background:#242424}
+      .value{position:relative;z-index:0;width:120px;height:40px;display:flex;align-items:center;justify-content:center}
+      .value:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2;border-radius:10px}</style>
+      <masonry-layout><hui-card><div><div class="value"><span>24.0</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.texts[0].color, 'rgb(194, 194, 194)');
+    assert.equal(r.texts[0].paint, 'blended');
+  } finally {
+    await browser.close();
+  }
+});
