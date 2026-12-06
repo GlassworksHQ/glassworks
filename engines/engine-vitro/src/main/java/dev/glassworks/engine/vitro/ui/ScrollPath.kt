@@ -11,8 +11,8 @@ package dev.glassworks.engine.vitro.ui
  */
 internal object ScrollPath {
     /**
-     * Masonry columns draw only the cards in a band around the viewport ([ViewportCull]). False: every card is drawn,
-     * as before. Read when a view is built.
+     * Masonry and sidebar columns, and a sections view's grid sections, draw only the cards in a band around the viewport
+     * ([ViewportCull]). False: every card is drawn, as before. Read when a view is built.
      */
     @Volatile
     @JvmField

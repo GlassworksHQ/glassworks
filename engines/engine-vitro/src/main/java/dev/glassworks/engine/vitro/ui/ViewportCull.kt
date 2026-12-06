@@ -16,7 +16,21 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * A masonry view's columns draw only the cards in a band around the viewport ([ScrollPath.cull]).
+ * A view whose children are cards that [ViewportCull] may leave out of its drawing: a masonry or sidebar column
+ * ([CardColumn]) and a sections view's grid section ([HaGridLayout] with [HaGridLayout.cullsChildren]). Its
+ * `drawChild` draws no child the culling [skips], and the culling finds it under the view's scroller.
+ */
+internal interface CullableContainer {
+    /** The view's culling, once it found this container; null: every child drawn. */
+    var cull: ViewportCull?
+
+    /** Whether its children are culled one by one; false: the walk looks for containers inside it. */
+    val cullsChildren: Boolean get() = true
+}
+
+/**
+ * A masonry or sidebar view's columns, and a sections view's grid sections, draw only the cards in a band around the
+ * viewport ([ScrollPath.cull]).
  *
  * On the S1 the render thread's `prepareTree` walks every render node the window's display lists reach, each frame:
  * on Clarity's heavy view (about 2,000 views, most of them far off screen) that was 6.6 ms of a scroll frame, and
@@ -28,7 +42,14 @@ import java.util.WeakHashMap
  * accessibility tree, `isShown` (which cards read to pause and refetch), Clarity's probes and the cameras' on-screen
  * logic are as before. Its live changes wait while it's out of the band ([CardSurface.setCulled]) and catch up before
  * it's drawn again. A card with a camera, an island or a frame of its own (a SurfaceView or a TextureView, whose
- * picture follows its view's drawing) is always drawn.
+ * picture follows its view's drawing) is always drawn. A card whose content paints past its bounds
+ * ([LayerPool.spillsPastCard]: a grid section doesn't clip its cells, so a big clock's digits show outside its cell)
+ * is culled like any other: what spills is a few px, mostly sideways, and the band reaches [MARGIN_PERCENT] of a screen
+ * past the viewport, so it's drawn long before its spill could show. (Drawing them always kept every clock, which
+ * marks itself as spilling, ticking off screen.)
+ *
+ * A sections view's grid sections are culled card by card; the sections grid round them isn't (a section is most of a
+ * screen tall), and neither are the view's badges, which sit above the grid.
  *
  * The band is the viewport and [MARGIN_PERCENT] of its height above and below. It's checked as the view scrolls and
  * after each layout; a column records itself again only when a card crosses the band's edge, so a view at rest costs
@@ -49,7 +70,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
     /** Cards always drawn (a camera, an island, a surface), as found the first time. */
     private val keep = WeakHashMap<View, Boolean>()
 
-    private var columns: List<CardColumn>? = null
+    private var columns: List<ViewGroup>? = null
 
     private val updateTask = Runnable { update() }
     private var updatePosted = false
@@ -115,12 +136,12 @@ internal class ViewportCull(private val scroll: ScrollView) {
     fun contentChanged(card: View) {
         var child: View = card
         var parent = card.parent
-        while (parent is View && parent !is CardColumn) {
+        while (parent is View && !(parent is CullableContainer && parent.cullsChildren)) {
             child = parent
             parent = parent.parent
         }
-        val col = parent as? CardColumn ?: return
-        if (col.cull !== this) return
+        if (parent !is CullableContainer || parent.cull !== this) return
+        val col = parent as ViewGroup
         keep.remove(child)
         if (child !in skipped) return
         if (cullable(child)) {
@@ -154,13 +175,13 @@ internal class ViewportCull(private val scroll: ScrollView) {
         return drawn to left
     }
 
-    private fun columns(content: View): List<CardColumn> = columns ?: ArrayList<CardColumn>().also { found ->
+    private fun columns(content: View): List<ViewGroup> = columns ?: ArrayList<ViewGroup>().also { found ->
         fun walk(v: View, depth: Int) {
-            if (v is CardColumn) {
+            if (v is CullableContainer && v.cullsChildren && v is ViewGroup) {
                 found += v
                 if (v.cull !== this) {
                     v.cull = this
-                    // A card that grows, a chunk of the masonry that lands: the places in the column change.
+                    // A card that grows, a chunk of the build that lands: the places in the column change.
                     v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onLayout() }
                 }
                 return
@@ -199,13 +220,12 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     companion object {
         /**
-         * [card] replaced its content ([contentChanged]): tells the culling of the masonry view it's in, if any.
-         * Main thread.
+         * [card] replaced its content ([contentChanged]): tells the culling of the view it's in, if any. Main thread.
          */
         fun contentChanged(card: View) {
             var p = card.parent
             while (p is View) {
-                if (p is CardColumn) {
+                if (p is CullableContainer && p.cullsChildren) {
                     p.cull?.contentChanged(card)
                     return
                 }
@@ -213,7 +233,10 @@ internal class ViewportCull(private val scroll: ScrollView) {
             }
         }
 
-        /** How deep under the scroller columns are looked for (a masonry view's are 2 or 3 down). */
+        /**
+         * How deep under the scroller containers are looked for (a masonry view's columns are 2 or 3 down, a sections
+         * view's grid sections 3 or 4).
+         */
         private const val MAX_DEPTH = 6
 
         /**
