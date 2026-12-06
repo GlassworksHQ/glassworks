@@ -194,6 +194,27 @@ class OAuthTest {
     }
 
     @Test
+    fun aRefreshOfTheReplacedSignInNeverCachesOverTheNewOne() {
+        // HaAuth.accessToken and onSignedIn, interleaved in the order that lost the new sign-in's token: the refresh
+        // reads the sign-in (and its generation), the panel is signed in again as another user, then the refresh's
+        // answer for the old sign-in comes back.
+        val c = AccessTokenCache(clock = { 0L })
+        c.replace("old-user-token", 1800)
+        val refreshFor = c.generation()
+        c.replace("new-user-token", 1800)
+        assertFalse("the old sign-in's refresh is dropped", c.putIf(refreshFor, "old-user-refreshed", 1800))
+        assertEquals("new-user-token", c.get())
+        // A refresh of the sign-in that is still the panel's is cached as before.
+        assertTrue(c.putIf(c.generation(), "new-user-refreshed", 1800))
+        assertEquals("new-user-refreshed", c.get())
+        // Signed out meanwhile: nothing goes back into the cache either.
+        val beforeSignOut = c.generation()
+        c.clear()
+        assertFalse(c.putIf(beforeSignOut, "new-user-refreshed-again", 1800))
+        assertNull(c.get())
+    }
+
+    @Test
     fun storedAuthToStringHidesTheToken() {
         assertFalse(StoredAuth("http://ha", "cid", "SECRET").toString().contains("SECRET"))
     }

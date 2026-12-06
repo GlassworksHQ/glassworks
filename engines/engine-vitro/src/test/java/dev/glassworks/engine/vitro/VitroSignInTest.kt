@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -181,6 +182,22 @@ class VitroSignInTest {
         // The new user's access decides: the admin-only dashboard is no longer drawn natively, HA's frontend takes it.
         awaitMain("the admin-only dashboard goes to HA's frontend") { fb.pages.any { it.loads.contains(living) } }
         assertEquals("kid-user", client(p)?.currentUser?.optString("id"))
+    }
+
+    @Test fun aNewSignInDropsTheOldUsersStatesAndViewsBeforeItConnects() {
+        val p = readyPage()
+        val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
+        assertNotNull("the old user's states", store["light.lounge_lamp"])
+        assertNotNull("the old user's dashboard", vitroView(p).dashboard)
+        // The new sign-in's connection can't reach HA yet: nothing of the new user arrives meanwhile, so whatever the
+        // page still holds is the old user's.
+        server.refuseConnections = true
+        cached = HaToken.Ok("kid-token", signIn = 1)
+        p.load(living)
+        idle()
+        assertNotNull("a new client, connecting as the new sign-in", client(p))
+        assertNull("no state of the old user's stays", store["light.lounge_lamp"])
+        assertNull("no view built from them stays", vitroView(p).dashboard)
     }
 
     @Test fun aNewSignInIsFollowedWithoutALoadOnTheNextTokenCheck() {

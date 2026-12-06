@@ -1084,21 +1084,7 @@ class VitroEngine(
             }
 
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
-            if (origin != currentOrigin) {
-                if (currentOrigin != null) vitroView.resetForServer()
-                // The service names the last Home Assistant's confirmations read are its own.
-                currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
-                // Nothing of the previous Home Assistant carries over: not its token, entity states or images. Its
-                // client closes first: once close() returns it writes nothing more, so the clear below sticks.
-                client?.close()
-                cachedToken = null
-                cachedSession = null
-                store.clear()
-                VitroCardContext.clearImageCache()
-                webDashboards.clear()
-                webDashboardReasons.clear()
-                failedDashboards.clear()
-            }
+            if (origin != currentOrigin) forgetServer()
             currentOrigin = origin
             // The page's session for this Home Assistant: the cards built from now on share it. One for another origin
             // (or none yet) is replaced, before the new client starts; the same origin keeps its own (a restart).
@@ -1370,10 +1356,24 @@ class VitroEngine(
             client = null
         }
 
-        /** The panel signed in again ([VitroSignIn.Watch]): the page connects again as that sign-in, and builds again. */
+        /** Nothing of the last Home Assistant or sign-in carries over: views, token, states, images, service names. Its
+         *  client closes first: once close() returns it writes nothing more, so the clears below stick. */
+        private fun forgetServer() {
+            if (currentOrigin != null) vitroView.resetForServer()
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
+            client?.close()
+            cachedToken = null; cachedSession = null
+            store.clear()
+            VitroCardContext.clearImageCache()
+            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear()
+        }
+
+        /** The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, as for another Home
+         *  Assistant, and the page connects again as the new sign-in. */
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
             dropClient(currentOrigin ?: return)
+            forgetServer()
             if (nativeActive) currentUrl?.let(::load)
         }
 

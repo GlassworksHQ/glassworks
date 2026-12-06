@@ -20,7 +20,6 @@ import dev.glassworks.setup.LanSetup
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -32,8 +31,8 @@ object HaAuth {
     /** Result for the frontend's `externalAuthSetToken(success, data)` callback. */
     sealed class Access {
         /**
-         * [signIn] names the stored sign-in the token belongs to ([signInEpoch]): it changes when the panel is signed in
-         * again (as another user, or the same one anew), never when the token is only refreshed.
+         * [signIn] names the stored sign-in the token belongs to ([AccessTokenCache.generation]): it changes when the
+         * panel is signed in again (as another user, or the same one anew), never when the token is only refreshed.
          */
         data class Ok(val accessToken: String, val expiresIn: Long, val signIn: Long = 0L) : Access() {
             override fun toString() = "Ok(expiresIn=$expiresIn, signIn=$signIn)"
@@ -55,13 +54,6 @@ object HaAuth {
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
-
-    /**
-     * Counts the changes of the stored sign-in in this process ([Access.Ok.signIn]): bumped after a new one is stored
-     * and its token cached, and when it is deleted. A connection that authenticated with an earlier sign-in's token
-     * (Vitro's) can tell it now runs as the wrong user.
-     */
-    private val signInEpoch = AtomicLong(0L)
     /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
     @Volatile var dashboardClient: (base: String, token: String) -> List<Dashboard>? = { base, token ->
         HaGatewayClient(tokens) { url ->
@@ -256,8 +248,9 @@ object HaAuth {
     private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
         val replaced = prefs.auth
         prefs.auth = auth
-        cache.put(first.accessToken, first.expiresIn)
-        signInEpoch.incrementAndGet()
+        // A new generation: a refresh of the replaced sign-in still on its way no longer caches its token (putIf), and
+        // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
+        cache.replace(first.accessToken, first.expiresIn)
         AuthLog.i("Refresh token stored for ${auth.haBase}")
         // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
         // then closes every connection still authenticated with it, so none runs on as the old user.
@@ -276,7 +269,6 @@ object HaAuth {
      */
     fun signInStored(how: String) {
         cache.clear()
-        signInEpoch.incrementAndGet()
         dashboardsFetchedFor.set(null)
         AuthLog.i("$how${signedInBase?.let { " for $it" } ?: ""}")
         notifyChanged()
@@ -322,8 +314,9 @@ object HaAuth {
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) {
         exec.execute {
-            // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own.
-            val epoch = signInEpoch.get()
+            // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
+            // refresh caches its answer only while this is still the sign-in (putIf).
+            val epoch = cache.generation()
             val auth = prefs.auth
             if (auth == null) { done(Access.Failed("not signed in", signedOut = true)); return@execute }
             // Before the cache: a cached token must not go out either.
@@ -332,7 +325,7 @@ object HaAuth {
             when (val r = tokens.refresh(auth)) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
-                    if (prefs.auth == auth) cache.put(r.accessToken, r.expiresIn)
+                    cache.putIf(epoch, r.accessToken, r.expiresIn)
                     done(Access.Ok(r.accessToken, r.expiresIn, epoch))
                 }
                 is TokenResult.Error -> {
@@ -371,7 +364,6 @@ object HaAuth {
         val had = prefs.hasAuth
         val cleared = try { prefs.auth = null; true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
         cache.clear()
-        signInEpoch.incrementAndGet()
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
         if (had) notifyChanged()

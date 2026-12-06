@@ -344,10 +344,38 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     private var token: String? = null
     private var expiresAt = 0L
 
+    /**
+     * The sign-in the cached token is for: a new one starts with [replace], and [clear] ends one. A refresh reads it
+     * before it reads the sign-in it refreshes, and caches its answer only while it still holds ([putIf]).
+     */
+    private var generation = 0L
+
+    @Synchronized
+    fun generation(): Long = generation
+
     @Synchronized
     fun put(accessToken: String, expiresInSec: Long) {
         token = accessToken
         expiresAt = clock() + expiresInSec * 1000L
+    }
+
+    /** A new sign-in's first token: it replaces what was cached, and starts the next [generation]. */
+    @Synchronized
+    fun replace(accessToken: String, expiresInSec: Long) {
+        put(accessToken, expiresInSec)
+        generation++
+    }
+
+    /**
+     * Caches a refreshed token, unless a sign-in replaced or cleared the cache since [generation] was read: a refresh
+     * of the old sign-in that finishes late never puts its token over the new one's. Checked and written under one
+     * lock, the lock [replace] and [clear] take.
+     */
+    @Synchronized
+    fun putIf(generation: Long, accessToken: String, expiresInSec: Long): Boolean {
+        if (generation != this.generation) return false
+        put(accessToken, expiresInSec)
+        return true
     }
 
     /** The cached token if it is still valid for at least the margin. */
@@ -358,8 +386,9 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     @Synchronized
     fun secondsLeft(): Long = ((expiresAt - clock()) / 1000L).coerceAtLeast(0L)
 
+    /** Ends the sign-in's cache (signed out, or a sign-in stored another way): the next [generation] starts. */
     @Synchronized
-    fun clear() { token = null; expiresAt = 0L }
+    fun clear() { token = null; expiresAt = 0L; generation++ }
 }
 
 /** What is stored after a successful sign-in. Never log [refreshToken]. */
