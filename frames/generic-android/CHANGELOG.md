@@ -133,6 +133,9 @@ line of each version is what Home Assistant shows on the update card. A change o
   ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
 
 ### Fixed
+- **Vitro's modern-circular-gauge no longer stays half drawn after its sensor comes back.** With Vitro on, a gauge
+  whose sensor went unavailable partway through its ring's sweep, then came back at the same value, kept the ring where
+  the sweep stopped. Now the ring shows the value at once when the warning clears, as Home Assistant's card does.
 - **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
   nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
   hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.

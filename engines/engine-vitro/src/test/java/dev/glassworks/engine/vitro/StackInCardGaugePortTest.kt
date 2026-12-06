@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.McgDialView
 import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
 import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -282,6 +283,34 @@ class StackInCardGaugePortTest {
         st.putLocal(sensor("20", "icon" to "mdi:water"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertEquals(2, gauge.dial.sweepsStarted)
+    }
+
+    @Test
+    fun theGaugeShowsItsValueAtOnceWhenAWarningClears() {
+        val dial = McgDialView(context(EntityStore()))
+        activity.setContentView(dial)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        fun at(v: Double) = McgDialView.Arc.of(v, 0.0, 100.0, false)
+        fun show(v: Double) = dial.show(at(v), Color.BLUE, v.toInt().toString(), "%", null, false, Color.GRAY)
+        show(40.0)
+        // 80 starts a sweep from 40. The looper runs no frame until it idles, so the arc is where the sweep starts: a
+        // sweep under way, as when the entity goes unavailable half way through it.
+        show(80.0)
+        assertEquals(1, dial.sweepsStarted)
+        assertEquals("the sweep hasn't moved yet", 0.4f, dial.shownArc.end, 0.001f)
+        dial.showWarning("Unavailable", null, Color.GRAY)
+        // It comes back at the same value: HA's card draws a new gauge, at 80 at once, not the arc the sweep stopped at.
+        show(80.0)
+        assertEquals(0.8f, dial.shownArc.end, 0.001f)
+        assertEquals("no sweep: a new gauge's first dash starts no transition", 1, dial.sweepsStarted)
+        // Back at another value: there at once too.
+        dial.showWarning("Unavailable", null, Color.GRAY)
+        show(30.0)
+        assertEquals(0.3f, dial.shownArc.end, 0.001f)
+        assertEquals(1, dial.sweepsStarted)
+        // A new value with no warning between sweeps as before.
+        show(60.0)
+        assertEquals(2, dial.sweepsStarted)
     }
 
     @Test
