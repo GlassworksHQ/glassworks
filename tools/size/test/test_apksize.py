@@ -393,7 +393,7 @@ class Comment(unittest.TestCase):
         an engine row whose id isn't an id."""
         rep = self.rep()
         a = rep["abis"]["armeabi-v7a"]
-        a["rows"] = {"engine": a["rows"]["engine"], "engine:vitro": dict(a["rows"]["core"]), **a["rows"]}
+        a["rows"] = {**a["rows"], "engine:vitro": dict(a["rows"]["core"])}  # after the spread: this branch's report already has a Vitro row
         a["base_rows"] = {"engine:vitro": dict(a["rows"]["core"], total=a["rows"]["core"]["total"] - 1000)}
         md = A.markdown(rep)
         self.assertIn("| Engine (Vitro) |", md)
