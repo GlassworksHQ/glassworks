@@ -5,7 +5,6 @@
   "s1"
  ],
  "islands": true,
- "route": "island",
  "card": {
   "type": "custom:mini-graph-card",
   "name": "Lounge",
