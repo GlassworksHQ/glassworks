@@ -135,9 +135,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
-- **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream shows nothing
-  for 30 seconds moves on to the next stream it can play, WebRTC if it hasn't failed yet, else the camera's MJPEG
-  stream, and tries video again later, instead of waiting on a blank picture. A camera playing HLS that tries WebRTC
+- **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
+  nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
+  hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture. A camera playing HLS that tries WebRTC
   again, after Home Assistant's connection comes back, now moves to WebRTC even while four cameras already play video,
   instead of dropping to MJPEG.
 - **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),

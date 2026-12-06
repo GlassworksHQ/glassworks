@@ -167,7 +167,11 @@ object CameraVideoBudget {
                     tellWaiters()
                     return false
                 }
-                grant(owner, Holder(true, onYield, false, null, onFree))
+                grant(owner, Holder(true, onYield, false, null, onFree).apply {
+                    // Still off screen: it gives way before an extra on screen does, as an extra (only its player closes).
+                    parked = held.parked
+                    parkedYield = if (held.parked) onYield else null
+                })
             }
             return true
         }
