@@ -1,0 +1,126 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/**
+ * mini-graph-card on a card 150 px wide, as the device run draws every card (CI job on #1580 at 1b6ea30): its states
+ * and extrema shrink as CSS flex items do (style.js:115-216, 364-389) instead of running into each other.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MiniGraphCardNarrowTest {
+    private val now = 1_794_499_680_000L
+
+    private fun card(json: String, states: Map<String, Pair<String, String>>, widthCss: Int = 150): MiniGraphCardView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        for ((id, s) in states) store.putLocal(EntityState(id, s.first, mapOf("friendly_name" to id, "unit_of_measurement" to s.second)))
+        fun series(lo: Double, hi: Double) = (0..24).map { HistoryPoint((now - (24 - it) * 3_600_000L) / 1000.0, lo + (hi - lo) * (it % 5) / 4.0) }
+        val ctx = VitroCardContext(
+            context = activity, haBase = "http://192.0.2.1", store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { ids, _, done -> done(ids.associateWith { series(19.98, 22.72) }) }, subscribeTemplate = { _, _ -> {} },
+            now = { now },
+        )
+        val card = MiniGraphCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
+        ShadowLooper.idleMainLooper()
+        val w = (widthCss * activity.resources.displayMetrics.density).toInt()
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        return card
+    }
+
+    private fun text(v: View, s: String): TextView {
+        if (v is TextView && v.text.toString() == s) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) runCatching { return text(v.getChildAt(i), s) }
+        throw NoSuchElementException(s)
+    }
+
+    private fun natural(tv: TextView): Int = Math.ceil(tv.paint.measureText(tv.text.toString()).toDouble()).toInt()
+
+    /** [tv]'s left and right in the card's coordinates. */
+    private fun span(tv: TextView): IntRange {
+        var x = tv.left
+        var p = tv.parent
+        while (p is View && p !is MiniGraphCardView) { x += p.left; p = p.parent }
+        return x until x + tv.width
+    }
+
+    @Test
+    fun oneStateKeepsItsValueWholeAndCutsTheUnit() {
+        // corpus x-census-mini-graph-card-week-line-no-icon: HA shows "2,026.3" whole and what's left of "W".
+        val card = card("""{"type": "custom:mini-graph-card", "name": "Load", "show": {"icon": false}, "entities": ["sensor.power"]}""",
+            mapOf("sensor.power" to ("2026.3" to "W")))
+        val value = text(card, "2,026.3")
+        val unit = text(card, "W")
+        assertTrue("the value is as wide as its text (${value.width} for ${natural(value)})", value.width >= natural(value))
+
+        assertTrue("the unit gets what's left, under its own width (${unit.width} < ${natural(unit)})", unit.width < natural(unit))
+    }
+
+    @Test
+    fun twoStatesShrinkInProportionWithoutOverlapping() {
+        // corpus mini-graph-card-three-series: HA shows "2…" and "67", the units cut to nothing.
+        val card = card("""{"type": "custom:mini-graph-card", "name": "House", "show": {"icon": false},
+            "entities": [{"entity": "sensor.temp"}, {"entity": "sensor.hum", "show_state": true}]}""",
+            mapOf("sensor.temp" to ("21.4" to "°C"), "sensor.hum" to ("67" to "%")))
+        val primary = text(card, "21.4")
+        val secondary = text(card, "67")
+        assertTrue("the primary value's box is narrower than its text (${primary.width} < ${natural(primary)})", primary.width < natural(primary))
+        assertTrue("the primary state (${span(primary)}) ends before the secondary (${span(secondary)}) starts",
+            span(text(card, "°C")).last < span(secondary).first)
+    }
+
+    @Test
+    fun theExtremaWrapInsteadOfRunningIntoEachOther() {
+        // corpus mini-graph-card-extrema-average: HA shows "19.98" over "°C", and "4:50" over "PM".
+        val card = card("""{"type": "custom:mini-graph-card", "show": {"extrema": true, "average": true}, "entities": ["sensor.temp"]}""",
+            mapOf("sensor.temp" to ("21.4" to "°C")))
+        val min = text(card, "Min")
+        val avg = text(card, "Avg")
+        val max = text(card, "Max")
+
+        assertTrue("Min (${span(min)}) ends before Avg (${span(avg)}) starts", span(min).last < span(avg).first)
+        assertTrue("Avg (${span(avg)}) ends before Max (${span(max)}) starts", span(avg).last < span(max).first)
+        val minValue = card.findAllTexts().first { it.text.toString().startsWith("19.98") }
+        assertEquals("19.98 °C wraps onto two lines", 2, minValue.lineCount)
+        assertTrue("…inside its item's box", span(minValue).last < span(avg).first)
+
+    }
+
+    private fun View.findAllTexts(): List<TextView> {
+        val out = ArrayList<TextView>()
+        fun walk(v: View) {
+            if (v is TextView) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(this)
+        return out
+    }
+}

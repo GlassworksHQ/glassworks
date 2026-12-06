@@ -57,10 +57,13 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             lineHeights[this] = size to lineHeight
         }
 
-    /** Makes [tv]'s current text one CSS line box (`lineBox`), after each new text. */
+    /** Texts that wrap ([infoItem]'s): their lines stack, each one CSS line box. */
+    private val wrapping = HashSet<TextView>()
+
+    /** Makes [tv]'s current text one CSS line box (`lineBox`), or a stack of them for a wrapping text, after each new text. */
     fun lineBoxOf(tv: TextView) {
         val (size, lh) = lineHeights[tv] ?: return
-        lineBox(ctx, tv, size, lh)
+        lineBox(ctx, tv, size, lh, cumulative = tv in wrapping)
     }
 
     fun addAll() {
@@ -78,10 +81,18 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
 
     /** `.info__item`: the type (500, .9, capitalized), the value and the time (.75) (`style.js:368-389`). */
     fun infoItem(size: Float, color: Int): InfoItem = InfoItem(
-        text(size, color, Inter.MEDIUM, 1.6f).apply { alpha = 0.9f },
-        text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f },
-        text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f },
+        wraps(text(size, color, Inter.MEDIUM, 1.6f).apply { alpha = 0.9f }),
+        wraps(text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f }),
+        wraps(text(size, color, Inter.REGULAR, 1.6f).apply { alpha = 0.75f }),
     )
+
+    /** A `white-space: normal` text: its lines break between words when its item is narrower than the text. */
+    private fun wraps(tv: TextView): TextView = tv.apply {
+        maxLines = Int.MAX_VALUE
+        ellipsize = null
+        cssWrap()
+        wrapping += this
+    }
 
     private fun px(css: Float): Int = (css * dp).roundToInt()
 
@@ -109,11 +120,9 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             var x = 16f
             p.indicator?.let { d ->
                 d.measure(MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(10f), MeasureSpec.EXACTLY))
-                place(d, x, y + (rowH - 10f) / 2, 10f, 10f)
                 x += 10f
             }
-            measureState(p, x, y, w - 16f - x, rowH, rightAligned = false)
-            secondary?.let { measureState(it, 0f, y, w - 32f, rowH, rightAligned = true, right = w - 16f) }
+            measureStates(p, secondary, x - 16f, y, w, rowH)
             y += rowH + 16f
         }
         if (info.isNotEmpty()) y += measureInfo(w, y)
@@ -156,54 +165,128 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
         return rowH
     }
 
-    /** `.state`: the value, `.25rem` (3.5 px), then the unit at .6 on the line box's bottom (`style.js:162-216`). */
-    private fun measureState(row: StateRow, x: Float, y: Float, maxW: Float, rowH: Float, rightAligned: Boolean, right: Float = 0f) {
-        measureText(row.uom, maxW)
-        measureText(row.value, (maxW - 3.5f - widthCss(row.uom)).coerceAtLeast(0f))
-        val uomH = 2.24f * fs
-        if (!rightAligned) {
-            place(row.value, x, y)
-            place(row.uom, x + widthCss(row.value) + 3.5f, y + rowH - uomH)
+    /** [tv]'s max-content width, CSS px: its text on one line. */
+    private fun natural(tv: TextView): Float {
+        tv.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return widthCss(tv)
+    }
+
+    private fun measureExactly(tv: TextView, widthCss: Float) {
+        tv.measure(MeasureSpec.makeMeasureSpec(px(widthCss).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+    }
+
+    /**
+     * `.states` (`style.js:115-158`), a flex row with `justify-content: space-between`: the primary `.state` at the start
+     * and the secondary one (`.states--secondary`, `margin-left: 1.4em`) at the end, each its max-content wide (the
+     * indicator, the value, `.25rem` and the unit). When they don't fit, both shrink in proportion to that width (both
+     * have `min-width: 0`), as a 150 px card shows them; the primary alone is at most the row wide (`max-width: 100%`).
+     */
+    private fun measureStates(p: StateRow, s: StateRow?, indicator: Float, y: Float, w: Float, rowH: Float) {
+        val avail = w - 32f
+        val pv = natural(p.value)
+        val pu = natural(p.uom)
+        val pBasis = indicator + pv + 3.5f + pu
+        var pw = pBasis
+        if (s == null) {
+            pw = minOf(pBasis, avail)
         } else {
-            val ux = right - widthCss(row.uom)
-            place(row.uom, ux, y + rowH - uomH)
-            place(row.value, ux - 3.5f - widthCss(row.value), y)
+            val sv = natural(s.value)
+            val su = natural(s.uom)
+            val sBasis = sv + 3.5f + su
+            var sw = sBasis
+            val over = pBasis + 1.4f * fs + sBasis - avail
+            if (over > 0 && pBasis + sBasis > 0) {
+                pw = pBasis - over * pBasis / (pBasis + sBasis)
+                sw = sBasis - over * sBasis / (pBasis + sBasis)
+            }
+            sw = sw.coerceAtLeast(0f)
+            layoutState(s, w - 16f - sw, y, sw, 0f, sv, rowH)
         }
+        layoutState(p, 16f, y, pw.coerceAtLeast(0f), indicator, pv, rowH)
+    }
+
+    /**
+     * One `.state` [width] wide (`style.js:162-216`): its value keeps its own width while it fits (`flex: 0 1 auto`,
+     * ellipsized past it) and the unit (`flex: 1`, a basis of 0) takes what's left after `.25rem`, cut where it doesn't
+     * fit, on the line box's bottom at .6. The indicator dot (`style.js:169-172`) leads it, centered.
+     */
+    private fun layoutState(row: StateRow, x: Float, y: Float, width: Float, indicator: Float, valueNatural: Float, rowH: Float) {
+        row.indicator?.let { place(it, x, y + (rowH - 10f) / 2, 10f, 10f) }
+        val inner = (width - indicator).coerceAtLeast(0f)
+        val vw = minOf(valueNatural, (inner - 3.5f).coerceAtLeast(0f))
+        val uw = (inner - vw - 3.5f).coerceAtLeast(0f)
+        measureExactly(row.value, vw)
+        measureExactly(row.uom, uw)
+        place(row.value, x + indicator, y, vw)
+        place(row.uom, x + indicator + vw + 3.5f, y + rowH - 2.24f * fs, uw)
     }
 
     /**
      * `.info` (`style.js:364-389`): its items spread with `space-between`, the first to the left, the last to the right
-     * and a middle one centered on its own lines; three lines of 1.6em (two for the average alone), and no bottom padding
-     * as the card's last `div`.
+     * and a middle one centered on its own lines, with no bottom padding as the card's last `div`. Each item
+     * (`flex: 0 1 auto`, `min-width: auto`) is as wide as its widest line, and when they don't fit they shrink in
+     * proportion to that, down to their longest word (CSS's flexible-length resolution), their lines wrapping: a 150 px
+     * card shows "19.98" over "°C".
      */
     private fun measureInfo(w: Float, y: Float): Float {
-        val lh = 1.6f * fs
-        val widths = FloatArray(info.size)
+        val avail = w - 32f
+        val n = info.size
+        val basis = FloatArray(n)
+        val minContent = FloatArray(n)
         info.forEachIndexed { k, it ->
-            for (t in listOf(it.type, it.value, it.time)) measureText(t, w - 32f)
-            widths[k] = listOf(it.type, it.value, it.time).maxOf { t -> widthCss(t) }
+            for (t in listOf(it.type, it.value, it.time)) {
+                basis[k] = max(basis[k], natural(t))
+                for (word in t.text.toString().split(' ')) minContent[k] = max(minContent[k], t.paint.measureText(word) / dp)
+            }
         }
-        val gap = if (info.size > 1) (w - 32f - widths.sum()) / (info.size - 1) else 0f
+        val width = basis.copyOf()
+        if (basis.sum() > avail) {
+            // Shrink by basis-weighted shares; an item that would go under its min-content freezes there, and the rest
+            // share the overflow again.
+            val frozen = BooleanArray(n)
+            while (true) {
+                val fixed = (0 until n).filter { frozen[it] }.sumOf { width[it].toDouble() }.toFloat()
+                val open = (0 until n).filter { !frozen[it] }
+                val openBasis = open.sumOf { basis[it].toDouble() }.toFloat()
+                if (open.isEmpty() || openBasis <= 0f) break
+                val over = fixed + openBasis - avail
+                var changed = false
+                for (k in open) {
+                    width[k] = basis[k] - over * basis[k] / openBasis
+                    if (width[k] < minContent[k]) {
+                        width[k] = minContent[k]
+                        frozen[k] = true
+                        changed = true
+                    }
+                }
+                if (!changed) break
+            }
+        }
+        val gap = if (n > 1) ((avail - width.sum()) / (n - 1)).coerceAtLeast(0f) else 0f
         var x = 16f
-        var rows = 2
+        var height = 0f
         info.forEachIndexed { k, it ->
             val first = k == 0
-            val last = k == info.size - 1 && !first
-            val lines = listOf(it.type, it.value, it.time)
-            lines.forEachIndexed { row, t ->
-                val tx = when {
-                    first -> x
-                    last -> x + widths[k] - widthCss(t)
-                    else -> x + (widths[k] - widthCss(t)) / 2
-                }
-                place(t, tx, y + row * lh)
+            val last = k == n - 1 && !first
+            val align = when {
+                first -> android.view.Gravity.START
+                last -> android.view.Gravity.END
+                else -> android.view.Gravity.CENTER_HORIZONTAL
             }
-            if (it.time.text.isNotEmpty()) rows = 3
-            x += widths[k] + gap
+            var ty = y
+            for (t in listOf(it.type, it.value, it.time)) {
+                t.gravity = align
+                measureExactly(t, width[k])
+                // An empty span is a block with no line: no height (the average's time).
+                val h = if (t.text.isEmpty()) 0f else t.measuredHeight / dp
+                place(t, x, ty, width[k], h)
+                ty += h
+            }
+            height = max(height, ty - y)
+            x += width[k] + gap
         }
-        return rows * lh
+        return height
     }
-
     /**
      * `.graph__legend` (`style.js:45-48`, `342-363`): rows of items spread `space-evenly`, each a 10 px dot and its
      * name, `.4em` around each item, 8 px under the last row.
