@@ -1129,6 +1129,54 @@
         }
       }
     },
+    "mcgSegment": {
+      "note": "modern-circular-gauge 0.15.0's SegmentsConfig: `from` and `color` (computeCssColor, or `[r, g, b]` through rgbToHex); a `label` replaces the state's text, which Vitro doesn't draw",
+      "keys": {
+        "from": {"range": [null, null]},
+        "color": {"anyOf": ["@cssColor", {"list": {"range": [0, 255]}}]}
+      },
+      "required": ["from", "color"]
+    },
+    "mcgName": {
+      "anyOf": [
+        {"pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))", "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"},
+        "@namePart",
+        {"list": "@namePart"}
+      ]
+    },
+    "vsicCard": {
+      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
+      "keys": {
+        "type": "@vsicCardType",
+        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
+      },
+      "others": "any"
+    },
+    "vsicRowCard": {
+      "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
+      "keys": {
+        "type": "@vsicCardType",
+        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
+        "grid_options": {
+          "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+          "others": "any"
+        }
+      },
+      "others": "any"
+    },
+    "vsicCardType": {
+      "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
+      "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
+    },
+    "vsicOwnGrid": {
+      "note": "vertical-stack-in-card 1.1.4's getGridOptions is `rows: 'auto'`; a fixed height makes its ha-card's `height: 100%` and the cards' flex weights fill a box Vitro sizes differently",
+      "keys": {"rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
+      "others": "any"
+    },
+    "vsicOwnLayout": {
+      "keys": {"grid_rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
+      "others": "any"
+    },
     "stackInCardKeep": {
       "why": "Vitro draws only these combinations of stack-in-card's keep options as it does",
       "anyOf": [
@@ -1856,10 +1904,53 @@
       "gap": "Vitro's graph doesn't match mini-graph-card 0.13.0: no smoothed, filled line, a smaller state and extra min/max labels"
     },
     "custom:clock-weather-card": {"gap": "Vitro draws HA's weather forecast, without the clock, the date or the temperature bars"},
-    "custom:modern-circular-gauge": {"gap": "Vitro draws the gauge at its own size instead of filling its slot"},
+    "custom:modern-circular-gauge": {
+      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, and the warning it draws for a missing, unavailable or non-numeric entity. Parity cases modern-circular-gauge*. A timer or timestamp entity (a countdown), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+      "keys": {
+        "entity": {"entity": ["sensor", "number", "input_number", "counter"], "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"},
+        "name": "@mcgName",
+        "icon": "@icon",
+        "unit": "text",
+        "min": {"range": [null, null], "why": "a number, not a template"},
+        "max": {"range": [null, null], "why": "a number, not a template"},
+        "decimals": {"range": [0, 20]},
+        "segments": {"list": "@mcgSegment"},
+        "smooth_segments": {"values": [false]},
+        "start_from_zero": {"values": [true, false]},
+        "show_header": {"values": [true, false]},
+        "show_state": {"values": [true, false]},
+        "show_icon": {"values": [true, false]},
+        "show_unit": {"values": [true, false]},
+        "gauge_type": {"values": ["standard"], "why": "Vitro draws the standard 270° gauge only"},
+        "header_position": {"values": ["bottom"]},
+        "needle": {"values": [false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:bar-card": {"gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title"},
     "custom:mini-media-player": {"gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12"},
-    "custom:vertical-stack-in-card": {"gap": "Vitro keeps the inner cards' borders and gaps, which vertical-stack-in-card removes"},
+    "custom:vertical-stack-in-card": {
+      "note": "vertical-stack-in-card 1.1.4 (VerticalStackInCardView, cards/VerticalStackInCard.kt): one ha-card with the title as its header, the cards in a flex column, or a row with `horizontal`, with no gap, each card's ha-card without its shadow and border, its fill and corners kept. Parity cases vertical-stack-in-card* and x-vertical-stack-in-card-*. Its `styles` (inline CSS on each card's ha-card) aren't drawn, and neither is a title over a horizontal stack, whose row takes the card's whole height under the header (`height: 100%`) and spills past it in HA",
+      "by": "horizontal",
+      "default": "false",
+      "why": "vertical-stack-in-card stacks its cards horizontally only for `horizontal: true`",
+      "cases": {
+        "false": {
+          "keys": {"cards": {"list": "@vsicCard"}, "title": "text", "horizontal": "any", "grid_options": "@vsicOwnGrid", "layout_options": "@vsicOwnLayout"}
+        },
+        "true": {
+          "keys": {
+            "cards": {"list": "@vsicRowCard"},
+            "title": {"gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA"},
+            "horizontal": "any",
+            "grid_options": "@vsicOwnGrid",
+            "layout_options": "@vsicOwnLayout"
+          }
+        }
+      }
+    },
     "custom:auto-entities": {
       "keys": {
         "card": "any",

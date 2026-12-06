@@ -1,0 +1,217 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
+import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * vertical-stack-in-card 1.1.4 and modern-circular-gauge 0.15.0, as ported from their sources: the stack takes its
+ * cards' borders and shadows off and keeps their fill, with no gap; the gauge fills the slot it's given.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StackInCardGaugePortTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun context(store: EntityStore) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+
+    /** A stand-in for VitroView.buildCard: a card with the theme's surface, 56 px tall, its card_mod applied. */
+    private fun builder(store: EntityStore): (CardConfig) -> View = { c ->
+        object : CardSurface(context(store)) {}.apply {
+            addView(View(context), android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, 56))
+            applyCardMod(c)
+        }
+    }
+
+    private fun View.layoutAt(widthPx: Int, heightPx: Int? = null) {
+        measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            heightPx?.let { View.MeasureSpec.makeMeasureSpec(it, View.MeasureSpec.EXACTLY) } ?: View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        layout(0, 0, measuredWidth, measuredHeight)
+    }
+
+    @Test
+    fun verticalStackInCardTakesItsCardsBordersAndShadowsOffAndKeepsTheirFill() {
+        val st = EntityStore()
+        val theme = context(st).theme
+        val stack = VerticalStackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:vertical-stack-in-card", "title": "Lights", "cards": [
+                   {"type": "tile", "entity": "light.a"},
+                   {"type": "tile", "entity": "light.b", "card_mod": {"style": "ha-card { border: 3px solid red; background: #0000ff; }"}}]}""",
+            ),
+            builder(st),
+        )
+        assertEquals(2, stack.children.size)
+        for ((i, child) in stack.children.withIndex()) {
+            val surface = child as CardSurface
+            // `box-shadow: none; border: none` inline (vertical-stack-in-card.js:234-235): no card_mod brings them back.
+            assertTrue("card $i is borderless", surface.borderless)
+            assertEquals("card $i has no border", 0, surface.drawnBorderSides.sum())
+            assertEquals("card $i has no shadow", 0f, child.elevation, 0f)
+            // Its fill and its corners stay: vertical-stack-in-card doesn't touch them.
+            val fill = child.background as GradientDrawable
+            assertNotEquals("card $i keeps its fill", Color.TRANSPARENT, fill.color!!.defaultColor)
+            assertTrue("card $i keeps its corners", fill.cornerRadius > 0f)
+        }
+        assertEquals("the theme's fill", theme.cardBackgroundColor, (stack.children[0].background as GradientDrawable).color!!.defaultColor)
+        assertEquals("the card's own card_mod fill", Color.BLUE, (stack.children[1].background as GradientDrawable).color!!.defaultColor)
+        // The stack's own ha-card keeps the theme's border, and the title is its header.
+        assertTrue(stack.drawnBorderSides.sum() > 0)
+        assertTrue(stack.texts().contains("Lights"))
+        // No gap: each card starts where the one before ends, each 56 px tall now that its border is gone.
+        stack.layoutAt(400)
+        assertEquals(stack.children[0].bottom, stack.children[1].top)
+        assertEquals(56, stack.children[0].height)
+    }
+
+    @Test
+    fun verticalStackInCardLeavesTheCardsOfAStackInsideItAlone() {
+        val st = EntityStore()
+        // HA's page draws a vertical stack inside it with its cards' borders and its gap (vertical-stack-in-card-nested):
+        // _styleCard runs before the stack's hui-cards have built their cards.
+        val inner = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        val build: (CardConfig) -> View = { c ->
+            if (c.type == "vertical-stack") inner.apply { c.childCards.forEach { addView(builder(st)(it)) } } else builder(st)(c)
+        }
+        val stack = VerticalStackInCardView(
+            context(st),
+            card("""{"type": "custom:vertical-stack-in-card", "cards": [{"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "tile"}]}, {"type": "tile"}]}"""),
+            build,
+        )
+        for (i in 0 until inner.childCount) {
+            val c = inner.getChildAt(i) as CardSurface
+            assertTrue("the stack's card $i keeps its border", !c.borderless && c.drawnBorderSides.sum() > 0)
+        }
+        assertTrue("a card of its own loses it", (stack.children[1] as CardSurface).borderless)
+    }
+
+    @Test
+    fun verticalStackInCardWeighsARowByColumns() {
+        val st = EntityStore()
+        val stack = VerticalStackInCardView(
+            context(st),
+            card(
+                """{"type": "custom:vertical-stack-in-card", "horizontal": true, "cards": [
+                   {"type": "tile", "grid_options": {"columns": 9}}, {"type": "tile", "grid_options": {"columns": 3}}]}""",
+            ),
+            builder(st),
+        )
+        stack.layoutAt(402)
+        // `flex: cols cols 0; min-width: 0` (vertical-stack-in-card.js:172-176) inside the stack's 1 px border, no gap.
+        assertEquals(300, stack.children[0].width)
+        assertEquals(100, stack.children[1].width)
+        assertEquals(stack.children[0].right, stack.children[1].left)
+    }
+
+    private fun humidity() = EntityStore().apply {
+        putLocal(
+            EntityState(
+                "sensor.living_room_humidity", "47.3",
+                mapOf("unit_of_measurement" to "%", "device_class" to "humidity", "friendly_name" to "Living Room Humidity"),
+            ),
+        )
+    }
+
+    private val gaugeConfig = """{"type": "custom:modern-circular-gauge", "entity": "sensor.living_room_humidity", "min": 0, "max": 100, "name": "Humidity"}"""
+
+    /** The view the ring is drawn in: the card's biggest view that isn't a text or a layout. */
+    private fun View.drawing(): View = all().filter { it !is TextView && it !is ViewGroup }.maxByOrNull { it.width * it.height }!!
+
+    @Test
+    fun theGaugeFillsTheSlotItIsGiven() {
+        val gauge = ModernCircularGaugeCardView(context(humidity()), card(gaugeConfig))
+        // A sections slot of 6 columns by 4 rows on the S1 (246 x 248 CSS px; density 1 here).
+        gauge.layoutAt(246, 248)
+        val border = gauge.drawnBorderSides
+        // `ha-card { width: 100%; height: 100%; padding: 10px }`: the ring's box is the card less its border and padding.
+        assertEquals(246 - border[0] - border[2] - 20, gauge.drawing().width)
+        assertEquals(248 - border[1] - border[3] - 20, gauge.drawing().height)
+        // Its 270° ring of radius 47 (stroke 6) fills that box's square: the top of the ring's track at the box's top.
+        val bmp = Bitmap.createBitmap(246, 248, Bitmap.Config.ARGB_8888)
+        gauge.draw(Canvas(bmp))
+        val box = gauge.drawing()
+        val square = minOf(box.width, box.height)
+        val top = border[1] + 10 + (box.height - square) / 2
+        val trackY = top + Math.round(square * (50 - 47) / 100f)
+        assertEquals("the track at the ring's top", 0xFF111111.toInt(), bmp.getPixel(123, trackY))
+        // The value is on the left of the ring (47 % of 270° from the bottom left): its color at the ring's left.
+        assertEquals("the value's arc at the ring's left", 0xFF03A9F4.toInt(), bmp.getPixel(border[0] + 10 + (box.width - square) / 2 + Math.round(square * 3 / 100f), top + square / 2))
+        // The name sits at the bottom of the content box.
+        assertEquals(box.bottom, gauge.nameView.bottom)
+        assertEquals("Humidity", gauge.nameView.text.toString())
+        // No display precision here: the state as it came, with its unit after it.
+        assertEquals("47.3 %", box.contentDescription.toString())
+    }
+
+    @Test
+    fun theGaugeIsAsTallAsItIsWideWhereNothingFixesItsHeight() {
+        val gauge = ModernCircularGaugeCardView(context(humidity()), card(gaugeConfig))
+        // A masonry column: the SVG's square viewBox at `height: 100%` of an auto height.
+        gauge.layoutAt(300)
+        val box = gauge.drawing()
+        assertEquals(box.width, box.height)
+        assertEquals(300 - gauge.drawnBorderSides[0] - gauge.drawnBorderSides[2] - 20, box.width)
+    }
+
+    @Test
+    fun theGaugeShowsHomeAssistantsWarningForAnUnavailableEntity() {
+        val st = EntityStore().apply {
+            putLocal(EntityState("sensor.living_room_humidity", "unavailable", mapOf("friendly_name" to "Living Room Humidity")))
+        }
+        val gauge = ModernCircularGaugeCardView(context(st), card(gaugeConfig.replace("}", ", \"show_header\": false}")))
+        gauge.layoutAt(246, 248)
+        // `_renderWarning`: the header always, the bare track, "Unavailable" as the state.
+        assertEquals(View.VISIBLE, gauge.nameView.visibility)
+        assertEquals(dev.glassworks.engine.vitro.data.HaText.ui("state.default.unavailable"), gauge.drawing().contentDescription.toString())
+    }
+
+    private fun View.all(): List<View> {
+        val out = ArrayList<View>()
+        out += this
+        if (this is ViewGroup) for (i in 0 until childCount) out += getChildAt(i).all()
+        return out
+    }
+
+    private fun View.texts(): List<String> = all().filterIsInstance<TextView>().map { it.text.toString() }
+}
