@@ -21,6 +21,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -711,7 +712,7 @@ class TextHumidityEngineTest {
         server.initialEntities = JSONObject("""{"weather.home": {"s": "cloudy", "a": {"friendly_name": "Home", "humidity": "65"}, "lc": 1700000000.0}}""")
         val e = VitroEngine(
             fallback = RecordingEngine(), settings = { settings }, enabled = { true },
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) }, socketFactory = server::connect,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engine = it }
         val p = e.open(activity, host, Color.BLACK).also { page = it }
         activity.setContentView(p.view)

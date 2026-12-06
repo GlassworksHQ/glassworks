@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
@@ -95,7 +96,7 @@ class WebFallbackTest {
     private fun page(): Page {
         val engine = VitroEngine(
             fallback = fallback, settings = { settings }, enabled = { true },
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) }, socketFactory = server::connect,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
         ).also { engines += it }
         return engine.open(activity, host, Color.BLACK).also {
             opened += it

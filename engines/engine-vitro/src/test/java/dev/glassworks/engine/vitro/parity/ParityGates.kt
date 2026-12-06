@@ -300,6 +300,7 @@ object ParityGates {
             out[i] = TextPair(wr, v, p)
         }
         cutLines(web, vitro, shown, left, out)
+        linesOfOneView(web, vitro, shown, left, out)
         for ((i, wr) in web.withIndex()) {
             if (out[i] != null) continue
             out[i] = partOrNone(wr)
@@ -417,6 +418,59 @@ object ParityGates {
                     break
                 }
                 i++
+            }
+        }
+    }
+
+    /**
+     * Lines HA writes as separate nodes and Vitro in one view, each line cut on its own: a Markdown paragraph with
+     * `white-space: nowrap; text-overflow: ellipsis` and a `<br>` ("Now playing: Short<br>Up next: A very long song…").
+     * The web probe reads one run per text node, so the `<br>` makes two runs on two lines, while Vitro's dump reads
+     * one run per view, both lines joined by a space. A web run is looked for inside a longer run only where that run
+     * has no ellipsis, so neither line would pair. Here the web runs that aren't paired yet, one under another, are
+     * laid over an unclaimed Vitro run of as many lines that has an ellipsis, line by line from its start: a web line
+     * shown whole must be there as it is, and a cut one (on either side) takes the Vitro text up to its next "…". The
+     * web runs must use up the whole Vitro run, one line each. Each line is then judged as one line on its own: the
+     * same text, or a cut within [cutWithinSlack]. A line cut elsewhere is reported as "cut differently".
+     */
+    private fun linesOfOneView(web: List<Run>, vitro: List<Run>, shown: List<String>, left: MutableList<String>, out: Array<TextPair?>) {
+        // The next web line starts below the one before it (null boxes: in order).
+        fun below(a: IntArray?, b: IntArray?) = a == null || b == null || b[1] >= a[1] + a[3] / 2.0
+        fun stem(s: String) = s.removeSuffix("…").trimEnd()
+        for (k in vitro.indices) {
+            val target = shown[k]
+            if (left[k] != target || vitro[k].lines < 2 || !target.contains('…')) continue
+            for (i in web.indices) {
+                if (out[i] != null) continue
+                val pieces = ArrayList<Pair<Int, String>>()
+                var rest = target
+                var j = i
+                while (rest.isNotEmpty() && j < web.size && out[j] == null && web[j].lines == 1 &&
+                    (j == i || below(web[j - 1].box, web[j].box))) {
+                    val wv = norm(web[j].visible)
+                    val piece = when {
+                        rest == wv || rest.startsWith("$wv ") -> wv
+                        rest.contains('…') -> rest.substring(0, rest.indexOf('…') + 1)
+                        else -> break
+                    }
+                    // Two cuts of one line share their start; a line that shares none is another line.
+                    val a = stem(wv)
+                    val b = stem(piece)
+                    if (a.isEmpty() || b.isEmpty() || !(a.startsWith(b) || b.startsWith(a))) break
+                    pieces += j to piece
+                    rest = rest.substring(piece.length).trimStart()
+                    j++
+                }
+                if (rest.isNotEmpty() || pieces.size != vitro[k].lines) continue
+                for ((n, piece) in pieces) {
+                    val wr = web[n]
+                    val wv = norm(wr.visible)
+                    val line = Run(piece, piece, 1, null, vitro[k].size, vitro[k].weight)
+                    val why = if (piece == wv || cutWithinSlack(wr, line)) null else "cut differently: web “${wv.take(60)}”, Vitro “${piece.take(60)}”"
+                    out[n] = TextPair(wr, vitro[k], listOfNotNull(why))
+                }
+                left[k] = " ".repeat(left[k].length)
+                break
             }
         }
     }

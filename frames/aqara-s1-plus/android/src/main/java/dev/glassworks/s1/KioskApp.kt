@@ -2,11 +2,11 @@ package dev.glassworks.s1
 
 import android.app.Application
 import android.util.Log
-import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
@@ -70,9 +70,7 @@ class KioskApp : Application(), GlassworksApp {
             return VitroEngine(
                 fallback = gecko,
                 settings = { context -> engineSettings(context, build) },
-                tokenProvider = { force, done ->
-                    HaAuth.accessToken(force) { a -> done((a as? HaAuth.Access.Ok)?.accessToken) }
-                },
+                tokenProvider = HaToken.panel,
             )
         }
     }

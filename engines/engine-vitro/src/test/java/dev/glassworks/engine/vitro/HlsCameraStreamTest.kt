@@ -83,6 +83,7 @@ class HlsCameraStreamTest {
     private fun stream(
         answer: (JSONObject) -> Triple<Boolean, Any?, JSONObject?> = { Triple(true, JSONObject().put("url", "/api/hls/t0k3n/master_playlist.m3u8"), null) },
         source: () -> MediaSource = { FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT) },
+        surface: () -> Boolean = { true },
     ) = HlsCameraStream(
         activity, main, "camera.porch", "http://192.0.2.10:8123",
         callWs = { msg, done ->
@@ -94,6 +95,7 @@ class HlsCameraStreamTest {
         newSource = { url -> sources += url; source() },
         attachOutput = { p, _ -> outputs += "attach"; p.setVideoSurface(Surface(SurfaceTexture(1))) },
         detachOutput = { p, _ -> outputs += "detach"; p.clearVideoSurface() },
+        hasSurface = { surface() },
     )
 
     @Test
@@ -217,6 +219,89 @@ class HlsCameraStreamTest {
         RobolectricUtil.runMainLooperUntil { events.log.isNotEmpty() }
         assertTrue(events.log.single(), events.log.single().startsWith("error hls: "))
         assertTrue(players.single().isReleased)
+    }
+
+    /** A source whose playlist never brings a segment in: the player buffers for good, with no error of its own. */
+    private fun stuck(): MediaSource = FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT).apply { setAllowPreparation(false) }
+
+    private fun advance(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+
+    @Test
+    fun aStreamThatShowsNoVideoInTimeFailsAndFreesThePlayer() {
+        val s = stream(source = ::stuck)
+        val events = Events()
+        s.listener = events
+        s.start()
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, players.size)
+        assertTrue(s.noVideoPending)
+        advance(HlsCameraStream.NO_VIDEO_MS - 1)
+        assertTrue("not yet", events.log.isEmpty())
+        advance(1)
+        assertEquals(listOf("error hls: no_video"), events.log)
+        assertTrue(players.single().isReleased)
+        assertFalse(s.noVideoPending)
+    }
+
+    @Test
+    fun withoutASurfaceTheWaitForVideoStartsOver() {
+        var surface = false
+        val s = stream(source = ::stuck, surface = { surface })
+        val events = Events()
+        s.listener = events
+        s.start()
+        ShadowLooper.idleMainLooper()
+        advance(HlsCameraStream.NO_VIDEO_MS * 3)
+        assertTrue("nothing could show without a surface", events.log.isEmpty())
+        assertTrue(s.noVideoPending)
+        surface = true
+        // Seen at the next look (within SURFACE_POLL_MS), then the whole wait.
+        advance(HlsCameraStream.NO_VIDEO_MS + HlsCameraStream.SURFACE_POLL_MS)
+        assertEquals(listOf("error hls: no_video"), events.log)
+        s.close()
+    }
+
+    @Test
+    fun aSurfaceThatComesJustBeforeTheDeadlineGetsTheWholeWait() {
+        var surface = false
+        val s = stream(source = ::stuck, surface = { surface })
+        val events = Events()
+        s.listener = events
+        s.start()
+        ShadowLooper.idleMainLooper()
+        // The view gets its surface a second before a deadline would have come.
+        advance(HlsCameraStream.NO_VIDEO_MS * 3 - 1_000)
+        surface = true
+        advance(1_000)
+        assertTrue("a second with a surface isn't the wait", events.log.isEmpty())
+        advance(HlsCameraStream.NO_VIDEO_MS - 3_000)
+        assertTrue("still within the wait counted from the surface", events.log.isEmpty())
+        advance(4_000)
+        assertEquals(listOf("error hls: no_video"), events.log)
+        s.close()
+    }
+
+    @Test
+    fun theFirstFrameOrAPauseEndsTheWaitForVideo() {
+        val s = stream()
+        val events = Events()
+        s.listener = events
+        s.start()
+        RobolectricUtil.runMainLooperUntil { events.log.isNotEmpty() }
+        assertEquals(listOf("first"), events.log)
+        assertFalse("its first frame ended the wait", s.noVideoPending)
+        val paused = stream(source = ::stuck)
+        val pausedEvents = Events()
+        paused.listener = pausedEvents
+        paused.start()
+        ShadowLooper.idleMainLooper()
+        assertTrue(paused.noVideoPending)
+        paused.setActive(false)
+        assertFalse("paused: its wait went with its player", paused.noVideoPending)
+        advance(HlsCameraStream.NO_VIDEO_MS * 2)
+        assertTrue(pausedEvents.log.isEmpty())
+        s.close()
+        paused.close()
     }
 
     @Test

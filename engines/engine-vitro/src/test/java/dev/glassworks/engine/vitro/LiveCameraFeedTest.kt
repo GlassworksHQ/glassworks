@@ -143,7 +143,11 @@ class LiveCameraFeedTest {
     fun setUp() = CameraVideoBudget.reset()
 
     @After
-    fun tearDown() = CameraVideoBudget.reset()
+    fun tearDown() {
+        // Feeds a test left running would hear what a later test class does (a player registering).
+        LiveCameraFeed.stopAllForTests()
+        CameraVideoBudget.reset()
+    }
 
     private fun factory(kinds: Set<CameraStreamKind>) = CameraPlayers(
         kinds.associateWith {

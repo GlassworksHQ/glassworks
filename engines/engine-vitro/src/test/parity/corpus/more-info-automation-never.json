@@ -1,0 +1,39 @@
+{
+ "title": "More Info of an automation that has never run: \"Last triggered\" never",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "automation.garden_watering"
+ },
+ "more_info": "automation.garden_watering",
+ "expect": {
+  "automation.garden_watering": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "automation.garden_watering": {
+    "state": "on",
+    "last_changed": -3600,
+    "attributes": {
+     "id": "1700000000003",
+     "last_triggered": null,
+     "mode": "restart",
+     "current": 0,
+     "friendly_name": "Garden watering"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.garden_watering",
+    "pl": "automation",
+    "en": "Garden watering"
+   }
+  ]
+ }
+}

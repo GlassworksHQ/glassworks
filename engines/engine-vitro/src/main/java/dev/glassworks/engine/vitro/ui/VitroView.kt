@@ -167,13 +167,8 @@ class VitroView(
         set(v) {
             if (field == v) return
             field = v
+            // Only the tabs follow it: a subview keeps HA's toolbar either way (subviewBackRow, #1001), so no view rebuilds.
             updateTabVisibility()
-            // Subviews draw their back row only while the header shows: drop the cached ones, rebuild the current.
-            val views = dashboard?.views ?: return
-            viewCache.keys.filter { views.getOrNull(it)?.subview == true && it != currentViewIndex }.forEach { idx ->
-                dropView(idx, keepIslands = false)
-            }
-            if (views.getOrNull(currentViewIndex)?.subview == true) renderView(currentViewIndex, forceRebuild = true)
         }
     /**
      * The dashboard's Lovelace resources. Islands load them into their page, and a card-mod-only fallback routes on
@@ -331,6 +326,9 @@ class VitroView(
      * uses it, so the arrow and the host's back key walk the same history. Null on a view with no page.
      */
     var pageBack: (() -> Boolean)? = null
+
+    /** The dashboard's root path on its Home Assistant (`/wall-test`, HA's `route.prefix`): [subviewBack]'s fallback. */
+    var dashboardRoot: () -> String? = { null }
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
 
     /**
@@ -593,8 +591,8 @@ class VitroView(
     /** The loading or connecting status covers the view. */
     internal val statusShowing: Boolean get() = statusLabel.visibility == VISIBLE
 
-    /** The view on screen's scrolling container, if it scrolls (a panel view doesn't). */
-    internal fun currentScroll(): ScrollView? = viewCache[currentViewIndex] as? ScrollView
+    /** The view on screen's scrolling container, if it scrolls (a panel view doesn't); a subview's is under its toolbar. */
+    internal fun currentScroll(): ScrollView? = viewCache[currentViewIndex].let { it as? ScrollView ?: (it as? SubviewFrame)?.scroll }
 
     /** The view on screen's culling (tests and measures); null with [ScrollPath.cull] off. */
     internal fun currentCull(): ViewportCull? = (currentScroll() as? ViewportCull.Scroller)?.cull
@@ -1008,11 +1006,11 @@ class VitroView(
             val frame = FrameLayout(context).apply {
                 addView(wrapVisibility(card, buildCard(card, ctx, fillViewport = true), ctx), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
-            // A panel subview keeps its back arrow while the header shows; the card fills the rest.
-            if (!view.subview || hideHeader) return frame
+            // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
+            if (!view.subview) return frame
             return LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(subviewBackRow(view, ctx, px(ctx.theme.viewPaddingDp)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             }
         }
@@ -1031,7 +1029,6 @@ class VitroView(
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
         }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
-        val outerPad = px(ctx.theme.viewPaddingDp)
 
         val layoutCard = view.layoutCardType
         val container: View = when {
@@ -1071,18 +1068,9 @@ class VitroView(
         } else {
             container
         }
-        // HA's subview back arrow is part of its toolbar, so a hidden header (the kiosk's) hides it too.
-        val body = if (view.subview && !hideHeader) {
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(subviewBackRow(view, ctx, outerPad), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(withBadges, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-        } else {
-            withBadges
-        }
-        scroll.addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        return scroll
+        scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
+        return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
     }
 
     /** The cards' hardware layers and their budget ([LayerPool]). Main thread. */
