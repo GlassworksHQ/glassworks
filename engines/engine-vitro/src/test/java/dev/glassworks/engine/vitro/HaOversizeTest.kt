@@ -236,7 +236,8 @@ class HaOversizeTest {
         c.start(null)
         awaitCondition("every state", timeoutMs = 20_000) { store.all().size == count + 4 }
         assertEquals("0.${(count - 1) % 100}", store["sensor.energy_price_${count - 1}"]?.state)
-        assertEquals(1, configs.get())
+        // The dashboard's config comes as before (once HA has said who the user is, so maybe after the states).
+        awaitCondition("the dashboard's config") { configs.get() == 1 }
         assertEquals(0, tooLarge.get())
         assertEquals(false, c.everyEntityTooLarge)
         assertEquals(1, followAllCommands().size)
