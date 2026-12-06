@@ -612,6 +612,15 @@ def _mushroom_light(e, name):
             "show_brightness_control": True}
 
 
+# Island shapes Vitro has learned to draw natively since they were picked (mini-graph-card's line graph,
+# docs/research/vitro-mini-graph.md). They keep their place and `"islands": true`, so every card's script is still a
+# Lovelace resource and an option Vitro doesn't draw would still send them to the island, but their route is native.
+NATIVE_SINCE = {
+    "mini-graph-card-week-line-no-icon", "mini-graph-card-thresholds-24h", "mini-graph-card-two-axes-labels",
+    "mini-graph-card-bounds-small",
+}
+
+
 def census_islands():
     return [
         ("mushroom-template-cardmod-nav-vertical", 36, 1, "a vertical Mushroom template card with only an icon and a name, card_mod making it a bare navigation button",
