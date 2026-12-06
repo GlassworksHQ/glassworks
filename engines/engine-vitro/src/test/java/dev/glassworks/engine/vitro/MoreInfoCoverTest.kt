@@ -87,7 +87,7 @@ class MoreInfoCoverTest {
         assertTrue("the state with the position", "Open · 60%" in s.texts())
         assertEquals(listOf("Open cover" to true, "Stop cover" to true, "Close cover" to true), v.buttons())
         assertEquals("the entry was read", "config/entity_registry/get", ws.single().getString("type"))
-        assertEquals(listOf(0, 25, 75, 100), v.favoriteValues)
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), v.favoriteValues)
         assertEquals("no mode toggle without tilt", View.GONE, v.modeGroup.visibility)
         s.button("Open cover").performClick()
         s.button("Stop cover").performClick()
@@ -129,9 +129,9 @@ class MoreInfoCoverTest {
         val entry = JSONObject().put("options", JSONObject().put("cover", JSONObject()
             .put("favorite_positions", JSONArray(listOf(10, "50", 120, 10, "x", -5)))
             .put("favorite_tilt_positions", JSONArray(listOf(30)))))
-        assertEquals(listOf(10, 50, 100, 0), MoreInfoCoverView.favoritesOf(entry, CoverMode.POSITION))
-        assertEquals(listOf(30), MoreInfoCoverView.favoritesOf(entry, CoverMode.TILT))
-        assertEquals(listOf(0, 25, 75, 100), MoreInfoCoverView.favoritesOf(JSONObject(), CoverMode.TILT))
+        assertEquals(listOf(10.0, 50.0, 100.0, 0.0), MoreInfoCoverView.favoritesOf(entry, CoverMode.POSITION))
+        assertEquals(listOf(30.0), MoreInfoCoverView.favoritesOf(entry, CoverMode.TILT))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), MoreInfoCoverView.favoritesOf(JSONObject(), CoverMode.TILT))
     }
 
     @Test
@@ -243,6 +243,95 @@ class MoreInfoCoverTest {
             val (x, y) = shape.handleAt(40.0)
             assertEquals(40.0, shape.valueAt(x, y), 1e-9)
         }
+    }
+
+    // ---- touch: the drawing as HA's pointer handlers read it ----
+
+    /** A touch on the control at [units] of its 200-unit height. */
+    private fun touch(v: View, action: Int, units: Double, at: Long = 0L): Boolean {
+        val y = (units / 200.0 * v.height).toFloat()
+        val e = android.view.MotionEvent.obtain(0L, at, action, v.width / 2f, y, 0)
+        return v.dispatchTouchEvent(e).also { e.recycle() }
+    }
+
+    /** Where the roller's handle is for [value] (coverBottom, 2 units over the edge). */
+    private fun rollerUnits(value: Double) = 190 - 1.7 * value - 2
+
+    @Test
+    fun draggingTheShadeSetsWhereItWasDropped() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        assertTrue(c.height > 0)
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(60.0))
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(45.0), 10)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 20)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("the header shows what the drop sets", "30%" in s.texts())
+        assertTrue(calls.isEmpty())
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
+        assertEquals("cover.set_cover_position", calls.single().first)
+        assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun aTapSetsTheValueUnderIt() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(25.0))
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(25.0), 5)
+        assertEquals(25, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun anOpenCloseOnlyCoverOpensOnASwipePastHalfway() {
+        val s = sheet(cover("closed", 3, "device_class" to "garage"))
+        val c = s.view()!!.controlView
+        // Closed (0): a swipe opens it; short of halfway, nothing is sent.
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0))
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 10)
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 20)
+        assertTrue(calls.isEmpty())
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0), 100)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(40.0), 110)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(80.0), 120)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("past halfway: it says so", "Opens on release" in s.texts())
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(80.0), 130)
+        assertEquals("cover.open_cover", calls.single().first)
+    }
+
+    @Test
+    fun stopClearsTheRequest() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "25%" }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("Requested 25%" in s.texts())
+        s.button("Stop cover").performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("Requested 25%" in s.texts())
+        assertEquals(listOf("cover.set_cover_position", "cover.stop_cover"), calls.map { it.first })
+    }
+
+    @Test
+    fun aRequestStaysWhileTheCoverMovesAndGoesWhenItStopsElsewhere() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "25%" }.performClick()
+        store.putLocal(cover("closing", 15, "device_class" to "shade", "current_position" to 50))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("moving toward it", "Requested 25%" in s.texts())
+        store.putLocal(cover("open", 15, "device_class" to "shade", "current_position" to 40))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("stopped short: the request is over", "Requested 25%" in s.texts())
+    }
+
+    @Test
+    fun aFractionalFavoriteIsShownAndSentAsHas() {
+        val entry = JSONObject().put("options", JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(listOf(33.5, 50)))))
+        val s = sheet(cover("open", 15, "current_position" to 33.5), ctx(entry = entry))
+        val pill = all(s).filterIsInstance<TextView>().single { it.text.toString() == "33.5%" }
+        pill.performClick()
+        assertEquals(33.5, calls.single().second!!.getDouble("position"), 0.0)
+        assertEquals(listOf(33.5, 50.0), s.view()!!.favoriteValues)
     }
 
     private companion object {

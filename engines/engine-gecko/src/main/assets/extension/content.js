@@ -53,10 +53,21 @@
   // With the header hidden, its height is 0 for everything under hui-root too: cards that size
   // themselves as `calc(100vh - var(--header-height))` otherwise end 56 CSS px short and leave a
   // blank strip at the bottom of the screen (issue #7).
+  //
+  // A subview keeps HA's toolbar, its back arrow and title, so a panel that opens one can always
+  // leave it (#1001). hui-root (frontend 20261125.1) marks a subview only by what it draws: a
+  // `ha-icon-button-arrow-prev` in its `.header` where a view has the menu button. So every rule
+  // that hides the header is scoped to hui-root's top `div` not holding that arrow (:has, Gecko 121+;
+  // the legacy engine's GeckoView 144 has it too), and HA's own header height and view padding stay
+  // on a subview. Its search, Assist and menu buttons stay hidden: the kiosk keeps HA's menus away.
+  // The same string is in tools/vitro-parity/capture.mjs, the parity extension
+  // (engines/engine-vitro/src/androidTest/assets/parity-extension/content.js) and
+  // tools/showcase/render.mjs; Vitro draws the subview's toolbar to match (subviewBackRow).
   const HUI_CSS = `
-    :host { --header-height: 0px !important; }
-    .header { display: none !important; }
-    #view { padding-top: 0 !important; min-height: 100vh !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; }
+    .header .action-items { display: none !important; }
   `;
 
   function sr(el) { return el && el.shadowRoot; }

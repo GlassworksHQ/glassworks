@@ -24,9 +24,9 @@ internal object MoreInfoRoute {
      * ([MoreInfoPresenters]) decides for itself ([MoreInfoPresenter.handOff]); for the rest, the sheet draws HA's
      * default dialog unless HA has a dialog of its own for them.
      */
-    fun handOff(entityId: String, s: EntityState?, haVersion: String? = null): String? {
+    fun handOff(entityId: String, s: EntityState?): String? {
         val domain = entityId.substringBefore('.')
-        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s, haVersion) }
+        MoreInfoPresenters[domain]?.let { return it.handOff(entityId, s) }
         customUi(s)?.let { return it }
         return if (domain in HA_DIALOGS || domain in HA_ROW_CONTROLS) "$domain's dialog" else null
     }
@@ -46,13 +46,13 @@ internal object MoreInfoRoute {
     fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
 
     /**
-     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Automation's and humidifier's
-     * are decided by their presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
+     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Humidifier's is decided by its
+     * presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
      * features.
      */
     internal val HA_DIALOGS = setOf(
         "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
-        "lawn_mower", "person", "remote", "sun", "time", "timer",
+        "lawn_mower", "person", "remote", "sun", "time",
         // HA 2026.12's timer list (more-info-timer_list).
         "timer_list", "valve", "water_heater", "weather",
     )

@@ -289,8 +289,7 @@ how likely the device is to work with Glassworks and which entry points to test 
 ### Phase 5 — Kiln browser installer (frame-as-data)
 
 14. **Plug into Kiln's shared engine without putting frame names in engine code.**
-    Read [docs/design/kiln/frames-as-data.md](../design/kiln/frames-as-data.md) and
-    [kiln/AGENTS.md](../../kiln/AGENTS.md#one-engine-frames-as-data).
+    Read [docs/design/kiln/frames-as-data.md](../design/kiln/frames-as-data.md).
     - Put any new reusable USB transport (such as `@glassworks/rockusb`) in `kiln/packages/` with zero
       frame names, full BOT/transport serialization, nonzero CSW residue rejection, timeout session
       poisoning, and a `Fake*Device` simulator.

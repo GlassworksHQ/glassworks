@@ -1,0 +1,39 @@
+{
+ "title": "More Info of an unavailable timer: \"Unavailable\", the duration field and no actions",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.laundry"
+ },
+ "more_info": "timer.laundry",
+ "expect": {
+  "timer.laundry": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.laundry": {
+    "state": "unavailable",
+    "last_changed": -3600,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:15:00",
+     "remaining": "0:15:00",
+     "friendly_name": "Laundry"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.laundry",
+    "pl": "timer",
+    "en": "Laundry"
+   }
+  ]
+ }
+}
