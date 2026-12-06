@@ -10213,3 +10213,230 @@ python3 -I tools/vitro-parity/debug/island_black_line.py /tmp/run/s8/build/vitro
 grep 'islands: ' /tmp/run/s8/build/vitro-parity-device/logcat-*.txt
 gh run view <run> --repo GlassworksHQ/glassworks --log | grep 'vitro load over'
 ```
+
+## A card's score and its place on the screen: Gecko picture tiles, and a painted color (2026-12-05)
+
+### Question
+
+A bundle of eight pull requests into exp/vitro (CI run 47549894283), none touching the logbook or `device-known.json`,
+failed `w150/t-logbook-unavailable-to-available` on its shape: `shape SSIM 0.28`, where exp/vitro's own run at
+202b9df26 (47540872414, shard 9) matched it at 0.858. A re-run gave the same 0.28. The same bundle failed
+`w150/t-feature-target-temperature-state-heat-to-heat-cool` on the weight of "24.0", +13.9%, with Vitro's drawing
+unchanged. Were these Vitro differences, or the harness scoring a card by where its screen put it? #1481 had already
+seen a spilling w150 card's weight hang on its batch neighbor.
+
+### How we got here
+
+**The first hypothesis: a fractional offset.** The bundle adds corpus cases, so `lib/batches.mjs` packs the cards onto
+other screens: the logbook went from `b141`, section 18, to `b144`, section 21. HA's card in GeckoView might then land
+at a fractional CSS offset and antialias its text differently, where Vitro snaps to whole pixels. The dumps rule that
+out. HA's slot sat at 45, 4905.333 CSS px in one run and 552, 4788.667 in the other. At 1.5 px a CSS px that's 7358.0
+and 7183.0 device px (and 294,320 and 287,320 app units, both whole multiples of the 40 a device px holds), so the card
+starts on a whole device pixel in both (**verified**, `web.json`).
+
+**Nor a neighbor.** The w150 grid leaves 24 CSS px between cards, and every changed pixel lies inside the card's own
+rect, so no neighbor's spill reached the crop. #1481 is a different cause: a card whose own text runs past its slot.
+
+**What changed.** The report's crop for the card (`img/w150/…png`, HA | Vitro | diff) has Vitro's third pixel-identical
+in both runs. HA's third differs in 606 pixels, almost all by one level (a text line a shade lighter or darker), plus
+one run of 17 pixels by up to 120 levels. A port of `worstSsim`, as `debug/slot_ssim.py` ports it, reproduced both
+scores to the digit, 0.8581125558119 and 0.2796494871211769, and put the failing square at crop (210, 534), the
+card's bottom-right corner. It wasn't on the "mb" of "November 11": the magenta box in the report's diff is the pixel
+diff's worst region, not the shape gate's square. In that square HA's luma variance was 0.0 and Vitro's 150. The flat
+guard skips a square only when both sides are flat (variance under 64), so a square with nothing on one side and a thin
+line on the other scored 0.28.
+
+**The 120-level run is a clipped row.** A w150 logbook cuts its fourth entry at the card's bottom edge. One device row
+of that entry's time, the tops of its glyphs, shows below the clip line. Crop row 550 holds it. In exp/vitro's run HA
+drew that row across the card. In the bundle's run HA drew it up to crop x 207 and dropped it from crop x 208 on.
+Crop x 208 there is screen x 828 − 12 + 208 = **1024**. And the card's right-hand edge column (screen x 1053) changed by
+one level from screen y **7680 = 15 × 512** down. Those are WebRender's default picture tile seams (1024 × 512 px,
+`TILE_SIZE_DEFAULT`). GeckoView rasterizes each tile on its own, and the tile to the right of x 1024 dropped a row the
+tile to its left drew (**verified**, `debug/crop_drift.py` on both artifacts). The mechanism inside WebRender (a clip
+rounded per tile, or a tile left from an earlier frame) is **untested**, but the seams are where the difference starts.
+
+**The rest is GeckoView's run-to-run drift.** Of the 26 card-widths both downloaded shards drew, HA's crop changed in
+every one, from 2 to 3,169 pixels, even where the card sat at the very same screen position (w324 logbook at 1089, 36:
+145 pixels), while Vitro's crop changed in one. Only the logbook's score moved: the others' drift is a level here and
+there that no gate reads.
+
+**Dead end: bigger tiles.** `gfx.webrender.picture-tile-width` and `-height` exist (StaticPrefList.yaml), but
+WebRender clamps a tile to 4096 px (`renderer/init.rs`: `min(4096)`), so an 8100 px canvas always keeps a seam across
+it, and the run-to-run drift stays. A Gecko pref can't make a card's score independent of its place.
+
+**Dead end: a sliver rule in the shape gate.** Scoring only squares whose ink spans one CSS px down and across on
+either side fixed the bundle's 0.28 (0.986), but it also moved exp/vitro's own run from 0.858 to 0.986: that run's worst
+square was the logbook's timeline, a 1 px line both engines draw, which the shape gate must keep judging. A hairline
+Vitro forgot would have gone unseen.
+
+**The fix that fits the gates' own rule.** The shape and ink gates already leave every text box to the text gates,
+because a glyph's subpixel placement differs between the engines by design. The clipped row is text, but it is in no
+run: the probe (`lib/devicepage.mjs`) keeps a character only when its middle is inside every clip, and every character of
+that line has its middle below the clip. So the probe now reports what the clip lets show of the characters it drops
+(`textMasks`: each run's box of those parts, inside the clip), and `DeviceParityReportTest` leaves those boxes out of the
+ink and shape gates as it leaves out the runs. With the mask where the probe puts it (the fourth entry's time line,
+inside the clip), both runs score 0.8581 on the same square, the timeline (**verified**, the port on both artifacts; the
+probe's box itself is **untested** on the device until this pull request's run).
+
+**The weight: a reported color brighter than the painted one.** `inkProfile` weighs a run's ink as shares of its peak,
+at most the contrast of the text color its dump reports. In `b137`, slot 59 (the tile's target temperature buttons at
+w150), HA's dump reports the value's CSS color, rgb(225, 225, 225), and Vitro's the #c2c2c2 (194) it paints. In both
+screenshots the glyphs' fully covered pixels are 194 (120 and 105 pixels of the box), and the − and + icons over the
+value's ends are 225 (66 pixels in each side's box) (**verified**, the boxes' histograms). The icons lifted HA's peak to
+its reported color: against 225, HA's glyph pixels counted 0.84 each, against 194 Vitro's counted 1.0, and "24.0" read
++13.9% and "19.0" +12.7% over the same pixels. Weighed against 194 on both sides, they're −0.7% and −1.4%. At w324 and
+wider, HA has "24.0" and "°C" as two runs and Vitro one, so the gate never paired them; at w150 the unit is dropped and
+both sides show "24.0".
+
+**Why HA paints 194.** The pinned frontend's `ha-control-number-buttons` (20261125.1, read from its built
+`frontend_latest/35352.*.js`) styles `.value{position:relative;z-index:0;…}` and
+`.value:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:var(--control-number-buttons-background-color);opacity:var(--control-number-buttons-background-opacity)}`,
+with the opacity at .2. A positioned pseudo-element paints above its element's in-flow content, so the fill lies over the
+text: 225 × 0.8 + 70 × 0.2 = 194, a #464646 fill (**read**; the fill's value is the arithmetic's, not read from the
+theme). Vitro draws the value in 194 on purpose and reports what it paints.
+
+**Dead end: the painted color from the pixels.** The first fix took each run's peak from its pixels: the most common
+exact color among its ink at half the reported contrast or more, when it held a quarter of them, never above the reported
+color. It weighed the tile's value right (−0.7%), but replayed over exp/vitro's whole run (47540872414, 6,882 cards) it
+changed 49 card-widths and failed 28 that had matched, all calendars: a 14 px "11" or "+1" has few fully covered pixels
+(Vitro's "11": 4 pixels at its #e1e1e1, 24 at #d4d4d4), so the most common color was an edge shade on one side and
+not the other ("11" −8% → −23%, "+1 more" −9% → +17%). Pixels can't tell a glyph's color on text that small.
+
+**The fix: the probe reports the painted color.** For each text the probe now looks at the `::before` and `::after` of
+the text's element and its ancestors up to the first positioned one (or the card): a positioned one, not under the
+content (z-index auto or 0 and up), with a translucent background over the text's middle blends its color into the
+text's, and the probe reports the result (`paintedColor` in `lib/devicepage.mjs`). HA's value then reports rgb(194, 194,
+194), as Vitro does. The gate itself doesn't change, and a text with no such overlay reports its CSS color as before.
+
+**The first device run: a stacking context (PR run 47578794367, 2026-12-05).** The probe's first `paintedColor`
+stopped climbing only at a positioned element, and nine shards failed on one family: the More Info cover dialog's
+"Open", "Stop" and "Close" at weight −8.3% to −9.5%. HA's `ha-control-button` lays the same 20% fill over its label
+(`.button:before`), but `.button ::slotted(*)` gives the label `opacity: .95`, which makes it a stacking context of its
+own, painted after the fill in tree order, so above it: the labels paint 216 (225 at .95 over the dialog's 36), and the
+probe read 194. Across the whole run the new probe changed the reported color of 1,140 texts against exp/vitro's run.
+Against each box's most common strong color in the screenshot, 1,112 match it exactly (the number buttons' 194, and
+error and warning cards' tinted fills, `rgb(224, 206, 205)` and `rgb(229, 218, 198)`, which the probe had missed), and
+the 28 that don't are all those cover dialog labels (**verified**, `debug/text_colors.py` over the run's 12 shards). The climb
+now stops at the first element that forms a stacking context of any kind (position, opacity under 1, a transform, a
+filter, isolation, a z-index on a flex or grid item, …): past one, an ancestor's overlay paints under the text.
+
+**The review: masks under an ellipsis, and a probe that doesn't guess (2026-12-05).** A review of the probe at
+adc5929d6 raised ten cases. One was a real gap in the masks: `peek` took the characters the clip drops on any line,
+and on a line an ellipsis cuts, the characters past the "…" are dropped too, but GeckoView draws none of them. So a
+mask covered the strip from the "…" to the clip, where a side that drew text the other cut would go unjudged. In the PR
+run's own dumps, 578 of its 812 masks lay on an ellipsized line (569 distinct texts and places), most of them a
+couple of px over the "…" (**verified**, the run's 12 shards). `peek` now takes only the characters the clip drops on a
+line no ellipsis or line clamp cuts.
+
+The other nine were places where `paintedColor` didn't follow CSS painting: an overlay anchored right or bottom, one
+whose owner is static (its containing block is further up), a relative pseudo-element, a transformed owner, a text
+faded by `opacity`, a translucent text color, two overlays whose order is unclear, and fills past a positioned box or a
+container query box. Emulating all of CSS painting isn't worth it for one weight gate, and a guessed color is worse than
+the old one. So the probe now models one shape: a single translucent `::before` or `::after`, absolutely positioned,
+filling the whole padding box of its own positioned, untransformed element in one color, on the text's element or an
+ancestor short of the first stacking context, over opaque text that no element fades. That's HA's number buttons, and the
+same fill over the alarm panel's keys and the More Info cover dialog's position presets, whose blends the PR run's
+screenshots paint. There the text reports the blend and `paint: "blended"`. Where anything else may lie over the text, it reports its CSS color, as
+every text reported before, and `paint: "unknown: <why>"`. A fill that surely misses the text's box isn't an overlay of
+it, and a hidden one (`visibility: hidden`) paints nothing.
+
+`debug/text_paint.mjs` runs the probe on every screen of the run's plan in headless Chromium on the parity fake
+(193 screens, the transitions pushed, each screen in its own light or dark mode). It reads computed styles and boxes,
+which Chromium and GeckoView agree on; the painted colors are the device's. Of 24,405 texts, 22,180 have no overlay ("css"), 1,267 blend, 511 are "unknown:
+opacity" (faded with an element: the cover dialog's labels, mini-graph-card's state, the clock card's ticks, Bubble
+Card's sensor states, …), and 447 "unknown: past a stacking context" (alert cards' badges, the alarm panel's state
+badge, …). The other seven reasons (a translucent text color, several overlays, a partial fill, a static owner, a
+relative pseudo-element, a transform, past a container query box) hold no text in the corpus (**verified**, 2026-12-05).
+
+`text_colors.py --paint` checks it against the PR run's pixels: of the 1,112 texts whose new color the run's screenshots
+paint, 1,110 still blend to that same color, and two, More Info's "Press" buttons, are
+"unknown: opacity" and report their CSS color, as they did when those cards matched. The 28 labels the previous probe
+read wrong report their CSS color again ("unknown: opacity") (**verified**).
+
+**A second review (2026-12-06).** It found three more ways a blend could be wrong, and two more ways a mask could
+hide a difference. The blend: a hidden fill is now skipped, a fill with a filter or blend mode is "unknown: a filter", and
+a text that runs past its fill (a nowrap label wider than its button) is "unknown: text past its fill", since the fill
+must now cover the text's box as well as its element's, to within a CSS px. The masks: an ellipsized line the clip shows
+only a sliver of (no character's middle inside it, so the run doesn't read it) is still cut by its ellipsis, so its
+characters past the "…" leave the mask too. And the mask is one box per line, so a text cut at both its top and its
+bottom no longer gets one box over the line between. Over the corpus again (193 screens, 24,446 texts): 22,224 "css",
+1,267 "blended", 508 "unknown: opacity", 447 "unknown: past a stacking context", the two new reasons none. Of the 1,112
+texts whose blend the PR run's screenshots paint, the same 1,110 still blend to that color (**verified**). The PR run's
+dumps can't count the two mask cases (42 of its 812 masks span more than one line, all narrow columns of one-letter
+lines). `debug/probe_mutants.py` now names its reporters (spec for the tests' names, TAP for Node's own totals) and stops
+when the two disagree: on Node 22 piped output gets TAP by default, and the spec-only reading would have counted nothing.
+
+**A third review: clips, masks and corners (2026-12-06).** A fill can hide part of itself, or all of it, without its box
+showing it: `clip-path: inset(100%)` on the number buttons' fill left the text #e1e1e1 and the probe still read #c2c2c2.
+A fill with `clip`, `clip-path`, a mask image or a mask border is now "unknown: a clip or mask". Rounded corners leave a
+fill's corners out too, but HA's buttons are rounded, so a rounded fill still blends text that lies clear of its
+corners (inside its box inset by its largest radius, across or down), and text in a corner is "unknown: a rounded
+corner". Over the corpus again (193 screens, 24,474 texts; a few faded states come and go between runs): 22,241 "css",
+1,267 "blended", 519 "unknown: opacity", 447 "unknown: past a stacking context", the two new reasons none, and the same
+1,110 of the PR run's 1,112 painted blends still blend to that color (**verified**).
+
+### The fix
+
+- `lib/devicepage.mjs`: `read` collects `peek`, the part inside the clip of every character the clip drops (not the ones
+  an ellipsis or a line clamp cuts, on any line), one box a line, and the probe returns them as `textMasks` (`{slot,
+  box}`, CSS px in the viewport).
+- `DeviceParityReportTest.textMasks`: a slot's masks in screen px, widened to whole pixels; the report adds them to the
+  boxes the ink and shape gates leave out.
+- `lib/devicepage.mjs`: `paintedColor`, a text's color under the one overlay shape the probe models, with `paint`
+  "blended"; where an overlay it doesn't model may lie over the text, the CSS color and `paint: "unknown: <why>"`.
+
+### What it rules out
+
+- A fractional CSS offset, and a neighbor's spill, for this card: both slots sat on whole device pixels, and every
+  changed pixel was inside the card.
+- A Gecko pref as the fix: tiles are at most 4096 px, and GeckoView's raster drifts run to run at the same place.
+- Changing Vitro's reported color: it reports what it paints. HA's report is the one the pixels contradict.
+- Reading a run's color from its pixels: it fails on short calendar texts, whose glyphs have too few fully covered pixels.
+
+### Tests
+
+- `ClippedSliverTest`: a clipped row one side drops fails the shape gate with the runs alone masked (the old
+  behavior), and scores the same, and passes, with the probe's mask, wherever the screen put the card; a 1 px line Vitro
+  doesn't draw still fails it. `textMasks` maps a slot's masks to whole pixels and ignores other slots'.
+- `devicepage.e2e.test.mjs` (Chromium, `GW_VITRO_DEVICEPAGE_E2E=1`): a list cut 3 px into its second entry reads
+  "Off" alone and reports one mask, from the cut line's top to the clip, across its glyphs; a value under the number
+  buttons' 20% overlay reports rgb(194, 194, 194), and one whose overlay is under the content (z-index −1) or beside
+  the text, and plain text, report their CSS color. Both fail on the probe before this change (no `textMasks`; "rgb(225,
+  225, 225)"). A label that is its own stacking context (opacity .95, a transform, isolation) over a button's fill
+  reports its CSS color, and a plain one in the same button the blend; it failed on the first `paintedColor` ("rgb(194,
+  194, 194)"). An ellipsized name in a padded box and a clamped block report no mask; it failed on adc5929d6 (a 0.64 px
+  mask at the padding edge). One case each for the overlays the probe doesn't model (a faded text or ancestor, a
+  translucent text color, two fills, a partial fill, a static owner, a relative pseudo-element, a transformed owner, a
+  fill past a positioned box, a fill past a container query box): `paint` names it, the color stays the CSS one, and a
+  plain box with the modeled fill still blends. `debug/probe_mutants.py` takes each condition out in turn: every
+  mutant fails its case but one, opacity in `stacks`, which can't change a result, since a faded text is already unknown.
+- `DeviceParityReportTest` replayed over two whole CI runs, every shard's folder merged into one (2026-12-05): exp/vitro's
+  47540872414 (6,882 cards) and the bundle's 47549894283 (7,090). Their dumps hold no `textMasks` and the old colors,
+  and the new report gives the old one's output in every field of every card (**verified**). The bundle's two failing
+  screens again, with what the new probe adds to HA's dump: the logbook's mask (the fourth entry's time, placed by the
+  dump's own entry spacing and cut at the row under the sliver) and the value's color as the probe's Chromium test
+  computes it. `w150/t-logbook-unavailable-to-available` goes from shape 0.28 to 0.86 (ink 2.4% to 1.2%), what
+  exp/vitro's run scored at its other place (0.858, 1.17%), and the tile's "24.0" from +13.9% to +1.5%: 100 of 100 cards
+  match (**simulated**: only the device run reads what the probe reports).
+- The pull request's own device run: the whole corpus in 12 shards (the probe is the device harness).
+
+### How to reproduce
+
+```sh
+gh run download 47540872414 --repo GlassworksHQ/glassworks -n vitro-parity-9 -D /tmp/a
+gh run download 47549894283 --repo GlassworksHQ/glassworks -n vitro-parity-0 -D /tmp/b
+# Which side's crop changed, and where on the screen: HA's row 550 from the x 1024 seam on
+python3 -I tools/vitro-parity/debug/crop_drift.py /tmp/a/build/vitro-parity-device /tmp/b/build/vitro-parity-device \
+  t-logbook-unavailable-to-available 150
+# The shape gate's worst squares in each (b141 section 18, b144 section 21): 0.86, and 0.32 on the corner square
+# (the port reads within a few hundredths of the report; it leaves out the run's textMasks, as the report does now)
+python3 -I tools/vitro-parity/debug/slot_ssim.py /tmp/a/build/vitro-parity-device/b141 18
+python3 -I tools/vitro-parity/debug/slot_ssim.py /tmp/b/build/vitro-parity-device/b144 21
+# The weight, one text at a time (run 47549894283, shard 5)
+gh run download 47549894283 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/c
+python3 -I tools/vitro-parity/debug/text_weight.py /tmp/c/build/vitro-parity-device/b137 \
+  t-feature-target-temperature-state-heat-to-heat-cool 150 '\d+\.\d'
+# The report replayed over a whole run (every shard's build/vitro-parity-device merged into one folder)
+./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<merged> \
+  -PvitroDeviceParityReport=<out>
+```
