@@ -34,6 +34,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * HA's `clock` card (digital style), built from the same DOM and styles as `hui-clock-card` and
@@ -350,7 +351,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
         private var held = false
 
-        private val frame = Runnable { step() }
+        private val frame = guardedRunnable("frame") { step() }
 
         init {
             addView(text)

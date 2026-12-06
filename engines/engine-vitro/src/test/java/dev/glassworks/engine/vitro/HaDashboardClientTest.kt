@@ -8,6 +8,7 @@ import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
 import dev.glassworks.engine.vitro.data.locked
@@ -123,11 +124,12 @@ class HaDashboardClientTest {
     private fun newClient(
         haBase: String = FakeHaServer.BASE,
         connect: (String) -> HaSocket = server::connect,
-        tokens: (force: Boolean, done: (String?) -> Unit) -> Unit = { force, done ->
+        tokens: (force: Boolean, done: (HaToken) -> Unit) -> Unit = { force, done ->
             tokenCalls += force
-            done(FakeHaServer.TOKEN)
+            done(HaToken.Ok(FakeHaServer.TOKEN))
         },
         authTimeoutMs: Long = HaDashboardClient.AUTH_TIMEOUT_MS,
+        tokenWaitMs: Long = HaDashboardClient.TOKEN_WAIT_MS,
         keepAliveMs: Long = HaDashboardClient.KEEP_ALIVE_MS,
         pongTimeoutMs: Long = HaDashboardClient.PONG_TIMEOUT_MS,
         configRetryMs: LongArray = HaDashboardClient.CONFIG_RETRY_MS,
@@ -141,6 +143,7 @@ class HaDashboardClientTest {
             connect = connect,
             listener = listener,
             authTimeoutMs = authTimeoutMs,
+            tokenWaitMs = tokenWaitMs,
             keepAliveMs = keepAliveMs,
             pongTimeoutMs = pongTimeoutMs,
             configRetryMs = configRetryMs,
@@ -1349,14 +1352,103 @@ class HaDashboardClientTest {
     // ---- Authentication problems ----
 
     @Test
-    fun rejectedTokenAsksForARefreshOnceThenReportsAuthRequired() {
+    fun aRejectedTokenWhoseRefreshFindsNoSignInReportsAuthRequired() {
         server.acceptedTokens = emptySet()
-        newClient().start(null)
+        // HA refused the refresh token too (`invalid_grant`): the panel is signed out.
+        newClient(tokens = { force, done ->
+            tokenCalls += force
+            done(if (force) HaToken.SignedOut("invalid_grant") else HaToken.Ok(FakeHaServer.TOKEN))
+        }).start(null)
         awaitCondition("auth required") { listener.authRequired.get() == 1 }
         assertEquals(listOf(false, true), tokenCalls.toList()) // the second call forces a refresh
         assertTrue(listener.connected.isEmpty())
         assertEquals(1, server.connectUrls.size) // the same token is not retried
         assertEquals(1, server.commands("auth").size)
+    }
+
+    @Test
+    fun aRejectedTokenWhoseRefreshGivesTheSameOneReportsAuthRequired() {
+        server.acceptedTokens = emptySet()
+        newClient().start(null) // the provider hands out the same token, forced or not
+        awaitCondition("auth required") { listener.authRequired.get() == 1 }
+        assertEquals(listOf(false, true), tokenCalls.toList())
+        assertEquals(1, server.connectUrls.size)
+    }
+
+    @Test
+    fun aRejectedTokenWhoseRefreshFailsForAMomentReconnectsAfterABackoff() {
+        // The cached token expired at HA (across an HA restart, or the clock stepped back), and the one forced refresh
+        // fails on a network blip. The panel is still signed in: its sign-in screen never shows, so a hand-off would
+        // leave the dashboard frozen for good. The client waits it out as a lost connection, and tries again.
+        server.acceptedTokens = setOf("fresh-token")
+        val forced = AtomicInteger(0)
+        newClient(tokens = { force, done ->
+            tokenCalls += force
+            when {
+                !force -> done(HaToken.Ok("expired-token"))
+                forced.incrementAndGet() == 1 -> done(HaToken.Transient("timeout"))
+                else -> done(HaToken.Ok("fresh-token"))
+            }
+        }).start(null)
+        awaitCondition("connected with the fresh token") { listener.connected.isNotEmpty() }
+        assertEquals("no hand-off", 0, listener.authRequired.get())
+        assertTrue(listener.disconnected.toString(), listener.disconnected.single().contains("No Home Assistant token for now: timeout"))
+        // The refused token isn't sent again: the retry asks for a refresh first.
+        assertEquals(listOf("expired-token", "fresh-token"), server.commands("auth").map { it.getString("access_token") })
+        assertEquals(listOf(false, true, false, true), tokenCalls.toList())
+    }
+
+    @Test
+    fun aRefreshSlowerThanTheOldWaitIsWaitedFor() {
+        // The core's token request may take 20 s (10 s to connect, 10 s to read); the handshake waited 15 s, then took
+        // the missing answer for a failed sign-in.
+        server.acceptedTokens = setOf("fresh-token")
+        newClient(tokens = { force, done ->
+            if (!force) done(HaToken.Ok("expired-token"))
+            else Thread({ Thread.sleep(17_000); done(HaToken.Ok("fresh-token")) }, "slow-refresh").apply { isDaemon = true }.start()
+        }).start(null)
+        awaitCondition("connected with the slow refresh's token", timeoutMs = 30_000) { listener.connected.isNotEmpty() }
+        assertEquals(0, listener.authRequired.get())
+        assertTrue(listener.disconnected.toString(), listener.disconnected.isEmpty())
+        assertEquals(listOf("expired-token", "fresh-token"), server.commands("auth").map { it.getString("access_token") })
+    }
+
+    @Test
+    fun theTokenWaitOutlastsTheCoresTokenRequest() {
+        // UrlConnectionPoster's 10 s connect and 10 s read, with one request ahead of it on the core's auth thread.
+        assertTrue(HaDashboardClient.TOKEN_WAIT_MS > 2 * (10_000L + 10_000L))
+    }
+
+    @Test
+    fun aTokenThatDoesNotComeInTimeIsTriedAgainNotHandedOff() {
+        val asked = AtomicInteger(0)
+        newClient(tokenWaitMs = 200, tokens = { _, done ->
+            // The first answer never comes; the next is on time.
+            if (asked.incrementAndGet() > 1) done(HaToken.Ok(FakeHaServer.TOKEN))
+        }).start(null)
+        awaitCondition("connected") { listener.connected.isNotEmpty() }
+        assertEquals(0, listener.authRequired.get())
+        assertTrue(listener.disconnected.toString(), listener.disconnected.single().contains("no token within"))
+        assertEquals("nothing went to HA without a token", listOf(FakeHaServer.TOKEN), server.commands("auth").map { it.getString("access_token") })
+    }
+
+    @Test
+    fun noSignInAtTheStartHandsOffWithoutSendingAnEmptyToken() {
+        newClient(tokens = { _, done -> done(HaToken.SignedOut("not signed in")) }).start(null)
+        awaitCondition("auth required") { listener.authRequired.get() == 1 }
+        Thread.sleep(300)
+        assertEquals("no login HA would count as a failed one", 0, server.connectUrls.size)
+    }
+
+    @Test
+    fun aTokenThatCannotBeHadAtTheStartIsTriedAgain() {
+        val asked = AtomicInteger(0)
+        newClient(tokens = { _, done ->
+            done(if (asked.incrementAndGet() == 1) HaToken.Transient("network") else HaToken.Ok(FakeHaServer.TOKEN))
+        }).start(null)
+        awaitCondition("connected") { listener.connected.isNotEmpty() }
+        assertEquals(0, listener.authRequired.get())
+        assertEquals(listOf(FakeHaServer.TOKEN), server.commands("auth").map { it.getString("access_token") })
     }
 
     @Test
@@ -1366,7 +1458,7 @@ class HaDashboardClientTest {
         val c = newClient(tokens = { force, done ->
             tokenCalls += force
             if (force) token = "new-token"
-            done(token)
+            done(HaToken.Ok(token))
         })
         c.start(null)
         awaitCondition("connected with the fresh token") { listener.connected.isNotEmpty() }
@@ -1381,7 +1473,7 @@ class HaDashboardClientTest {
     @Test
     fun theRefreshedTokenIsUsedEvenWhenThePlainProviderStillHasTheOldOne() {
         server.acceptedTokens = setOf("new-token")
-        newClient(tokens = { force, done -> done(if (force) "new-token" else "old-token") }).start(null)
+        newClient(tokens = { force, done -> done(HaToken.Ok(if (force) "new-token" else "old-token")) }).start(null)
         awaitCondition("connected with the refreshed token") { listener.connected.isNotEmpty() }
         assertEquals(listOf("old-token", "new-token"), server.commands("auth").map { it.getString("access_token") })
         assertEquals(0, listener.authRequired.get())
@@ -1390,7 +1482,7 @@ class HaDashboardClientTest {
     @Test
     fun aRejectedRefreshedTokenReportsAuthRequiredOnce() {
         server.acceptedTokens = emptySet()
-        newClient(tokens = { force, done -> done(if (force) "new-token" else "old-token") }).start(null)
+        newClient(tokens = { force, done -> done(HaToken.Ok(if (force) "new-token" else "old-token")) }).start(null)
         awaitCondition("auth required") { listener.authRequired.get() == 1 }
         assertEquals(listOf("old-token", "new-token"), server.commands("auth").map { it.getString("access_token") })
         assertEquals(2, server.connectUrls.size)
@@ -2334,7 +2426,7 @@ class HaDashboardClientTest {
             tokenCalls += force
             val t = if (tokenCalls.size > 2) "refreshed-token" else FakeHaServer.TOKEN
             given += t
-            done(t)
+            done(HaToken.Ok(t))
         })
         c.start(null)
         awaitCondition("asked again on the live connection", tick = { clock.advance(100) }) { given.contains("refreshed-token") }

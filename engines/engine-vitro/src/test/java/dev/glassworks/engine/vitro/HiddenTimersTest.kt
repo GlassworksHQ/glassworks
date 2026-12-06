@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
-import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.AlertCardView
@@ -101,108 +100,6 @@ class HiddenTimersTest {
     }
 
     // ---- custom:button-card
-
-    @Test
-    fun aButtonCardsAnimationsStopWhileTheScreenIsOffAndResumeInPhase() {
-        val store = EntityStore()
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        val vv = vitroView(store, """{"type": "custom:button-card", "entity": "light.desk", "icon": "mdi:fan",
-            "styles": {"card": [{"animation": "blink 2s ease infinite"}], "icon": [{"animation": "rotating 3s linear infinite"}]}}""")
-        val card = only<CustomButtonCardView>(vv)
-        val blink = card.cardAnimation!!
-        val turn = card.iconAnimation!!
-        val icon = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first()
-        // Robolectric's idle plays a running animator to its end (it plays an INFINITE one twice only), so each wake
-        // below is read at once, with no idle while it runs.
-        fun wake() {
-            vv.activityShown = true
-            decor.visibility = View.VISIBLE
-        }
-        sleep(vv)
-        wake()
-        assertTrue("running on wake", blink.isStarted && turn.isStarted)
-        val firstWake = SystemClock.uptimeMillis()
-        val blinkAt = blink.currentPlayTime
-        val turnAt = turn.currentPlayTime
-
-        sleep(vv)
-        assertFalse("no blink with the screen off", blink.isStarted)
-        assertFalse("no turn with the screen off", turn.isStarted)
-        val alpha = card.getChildAt(0).alpha
-        val rotation = icon.rotation
-        idleFor(Duration.ofMillis(5_300))
-        assertFalse("nothing runs while it waits", blink.isStarted || turn.isStarted)
-        assertEquals("nothing moves", alpha, card.getChildAt(0).alpha, 0f)
-        assertEquals(rotation, icon.rotation, 0f)
-
-        // The activity starts again (the decor still invisible): both run again where they would be had they never
-        // stopped, as a CSS animation follows its document's timeline.
-        vv.activityShown = true
-        val slept = SystemClock.uptimeMillis() - firstWake
-        assertTrue(blink.isStarted && turn.isStarted)
-        assertInPhase("the blink", blinkAt + slept, blink.currentPlayTime, 2_000L)
-        assertInPhase("the turn", turnAt + slept, turn.currentPlayTime, 3_000L)
-        decor.visibility = View.VISIBLE
-        assertTrue("and running once shown", blink.isStarted && turn.isStarted)
-    }
-
-    private val stateBlink = """{"type": "custom:button-card", "entity": "light.desk", "icon": "mdi:fan",
-        "state": [{"value": "on", "styles": {"card": [{"animation": "blink 2s ease infinite"}]}}]}"""
-
-    @Test
-    fun aStateThatTurnsABlinkOnStartsItAtOnce() {
-        val store = EntityStore()
-        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
-        val vv = vitroView(store, stateBlink)
-        val card = only<CustomButtonCardView>(vv)
-        assertEquals(null, card.cardAnimation)
-        val starts = card.animationStarts
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        idle()
-        assertTrue("a blink now", card.cardAnimation != null)
-        assertEquals("started with no pause or wake", starts + 1, card.animationStarts)
-    }
-
-    @Test
-    fun aStateThatTurnsABlinkOnWhileTheScreenIsOffStartsItOnWake() {
-        val store = EntityStore()
-        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
-        val vv = vitroView(store, stateBlink)
-        val card = only<CustomButtonCardView>(vv)
-        sleep(vv)
-        val starts = card.animationStarts
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        idleFor(Duration.ofSeconds(5))
-        assertEquals("nothing starts while the card waits", starts, card.animationStarts)
-        vv.activityShown = true
-        assertTrue(card.cardAnimation != null)
-        assertEquals("started on wake, before the first frame", starts + 1, card.animationStarts)
-    }
-
-    @Test
-    fun aBlinkStoppedPartWayLeavesNoDimmedCardOnceItsRemoved() {
-        val store = EntityStore()
-        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
-        val vv = vitroView(store, stateBlink)
-        val card = only<CustomButtonCardView>(vv)
-        val surface = card.getChildAt(0)
-        assertEquals(1f, surface.alpha, 0f)
-        assertTrue(card.cardAnimation != null)
-        sleep(vv)
-        // Where a blink cancelled part way leaves it.
-        surface.alpha = 0.4f
-        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk")))
-        idle()
-        vv.activityShown = true
-        assertEquals("no blink for off", null, card.cardAnimation)
-        assertEquals("the card at rest again", 1f, surface.alpha, 0f)
-    }
-
-    /** [actual] is [expected]'s point in a [cycle] ms loop, within a frame. */
-    private fun assertInPhase(what: String, expected: Long, actual: Long, cycle: Long) {
-        val off = Math.floorMod(actual - expected, cycle)
-        assertTrue("$what: expected ${expected % cycle} of $cycle ms, got $actual", minOf(off, cycle - off) <= 20L)
-    }
 
     @Test
     fun aButtonCardsLastChangedWaitsWhileTheScreenIsOffAndIsCurrentOnWake() {

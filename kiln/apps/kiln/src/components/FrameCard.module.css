@@ -67,3 +67,12 @@
 .c_none {
   color: var(--muted);
 }
+
+/* Vitro's grade: the dashboard's light, sky to violet, as on glassworks.dev */
+.vitroChip {
+  color: var(--fg);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg-2), var(--bg-2)) padding-box,
+    var(--lit-gradient) border-box;
+}

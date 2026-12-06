@@ -1,0 +1,40 @@
+{
+ "title": "More Info of a running timer: the time left counting down (12:34), the duration field still at the configured 30 minutes, and Set, Pause, Cancel and Finish",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.pasta"
+ },
+ "more_info": "timer.pasta",
+ "expect": {
+  "timer.pasta": "active"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.pasta": {
+    "state": "active",
+    "last_changed": -600,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:30:00",
+     "remaining": "0:30:00",
+     "finishes_at": "@+12m34s",
+     "friendly_name": "Pasta"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   }
+  ]
+ }
+}

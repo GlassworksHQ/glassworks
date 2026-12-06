@@ -11,6 +11,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -84,7 +85,7 @@ object Subjects {
             fallback = gecko,
             settings = { settings(dashboard(ha)) },
             enabled = { enabled },
-            tokenProvider = { _, done -> done(FakeHomeAssistant.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHomeAssistant.TOKEN)) },
         )
         // Vitro draws dashboards in the app's own process; its fallback's pages render in the fallback's processes.
         return Subject(vitro, geckoCapabilities.copy(fallback = true), gecko)

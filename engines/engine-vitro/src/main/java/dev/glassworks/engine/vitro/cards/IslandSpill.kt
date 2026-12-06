@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.engine.vitro.GuardedHandler
 import android.os.SystemClock
 import android.view.SurfaceView
 import android.view.TextureView
@@ -742,7 +743,8 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         /** Rounding slack for a page card's edge in device px: an edge within it of a whole pixel is on that pixel. */
         private const val EDGE = 0.01
 
-        private val main = Handler(Looper.getMainLooper())
+        /** An encode's answer ([encoded]) runs here: one that throws is logged and dropped ([GuardedHandler]). */
+        private val main: Handler = GuardedHandler(Looper.getMainLooper())
 
         /**
          * Where a spill's PNG, base64 and bridge line are made ([WebIslandCardView.spillLine]): one background thread

@@ -74,7 +74,7 @@ If your panel is on a separate VLAN where mDNS does not reach Home Assistant, cl
 
 ## 3. Pick your dashboard
 
-By default, Glassworks loads your default Home Assistant dashboard and hides the Home Assistant header and sidebar so the view fills the screen cleanly.
+By default, Glassworks loads your default Home Assistant dashboard and hides the Home Assistant header and sidebar so the view fills the screen cleanly. A subview keeps its header, with the back arrow and title, so you can always get back to your dashboard.
 
 To display a specific dashboard:
 

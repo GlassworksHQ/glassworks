@@ -45,8 +45,7 @@ python3 tools/check-status.py                        # status labels agree with 
 - Add a line to `CHANGELOG.md` under **[Unreleased]** if people running a panel will notice it.
 - Changes to the boot patch, root helper or radio need testing on a real panel before merge.
 - **UI changes need screenshots** in the PR: before and after for a changed screen, after for a new
-  one. Without a panel, use the app's mockup tests or the installer's `?demo=` states
-  ([AGENTS.md](AGENTS.md#pull-requests)).
+  one. Without a panel, use the app's mockup tests or the installer's `?demo=` states.
 - **A frame that uses someone else's image, exploit, tool or research credits them** in its
   `frame.json` `credits`, and its Kiln recipe names the credits its steps use
   ([frames/README.md](frames/README.md#credits)).

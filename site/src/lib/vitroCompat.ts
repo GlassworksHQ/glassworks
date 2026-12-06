@@ -1277,6 +1277,8 @@ function pinnedGeometryProblem(placement: Record<string, string>): string | null
   return null;
 }
 
+const isClock = (sheet: Sheet): boolean => sheet === "clockCard" || sheet === "clockDigital";
+
 /** Why a value in a Markdown or clock sheet can't be drawn, or null when it can. */
 function checkCascadeValue(sheet: Sheet, name: string, value: string, position: string | undefined, shown: () => string, notes: Set<string>): string | null {
   switch (name) {
@@ -1285,9 +1287,16 @@ function checkCascadeValue(sheet: Sheet, name: string, value: string, position: 
     case "background":
     case "background-color":
       return backgroundProblem(value, false);
+    // Markdown draws these; the clock's lines don't, so there they are notes, and a clamp isn't drawn at all.
     case "white-space":
-      if (value === "nowrap") notes.add(gap("white-space: nowrap", shown()));
+      if (value === "nowrap" && isClock(sheet)) notes.add(gap("white-space: nowrap", shown()));
       return null;
+    case "text-overflow":
+      if (isClock(sheet)) notes.add(gap("text-overflow", shown()));
+      return null;
+    case "-webkit-line-clamp":
+    case "-webkit-box-orient":
+      return isClock(sheet) ? "isn't drawn natively" : null;
     case "position":
       if (value === "static" || value === "initial" || value === "unset") return null;
       if (value === "relative") {

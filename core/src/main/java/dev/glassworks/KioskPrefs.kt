@@ -148,7 +148,7 @@ class KioskPrefs(
         get() = sp.getBoolean(KEY_VITRO_ENABLED, false)
         set(v) {
             val e = sp.edit().putBoolean(KEY_VITRO_ENABLED, v)
-            if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_NOTICE)
+            if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_NOTICE)
             // On or off, the last start's marker goes: it belonged to the setting before this one.
             e.remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             e.commit()
@@ -159,6 +159,16 @@ class KioskPrefs(
         get() = sp.getInt(KEY_VITRO_STRIKES, 0)
         set(v) {
             if (v == 0) sp.edit().remove(KEY_VITRO_STRIKES).commit() else sp.edit().putInt(KEY_VITRO_STRIKES, v).commit()
+        }
+
+    /**
+     * Crashes in Vitro's own code in a row, each after the start window but within [VitroSentinel.LATE_WINDOW_MS] of its
+     * start (a card's minute tick that throws); 0 once a start stays up through that, or crashes outside Vitro.
+     */
+    var vitroLateStrikes: Int
+        get() = sp.getInt(KEY_VITRO_LATE_STRIKES, 0)
+        set(v) {
+            if (v == 0) sp.edit().remove(KEY_VITRO_LATE_STRIKES).commit() else sp.edit().putInt(KEY_VITRO_LATE_STRIKES, v).commit()
         }
 
     /**
@@ -218,7 +228,7 @@ class KioskPrefs(
      * Labs page and a notice at the next start. One commit(), from the crashing thread: the process ends right after.
      */
     fun turnVitroOffAfterCrashes(reason: String, atMs: Long): Boolean =
-        sp.edit().putBoolean(KEY_VITRO_ENABLED, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+        sp.edit().putBoolean(KEY_VITRO_ENABLED, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
 
@@ -673,6 +683,7 @@ class KioskPrefs(
         const val KEY_URL = "url"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
+        private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
         private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"
         private const val KEY_VITRO_OFF_AT = "vitro_off_at"
         private const val KEY_VITRO_OFF_NOTICE = "vitro_off_notice"

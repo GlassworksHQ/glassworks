@@ -6,13 +6,15 @@
 import { FrameCardBody, STAGE_TEXT, frameCardClass, ships, useTilt, type FrameDesign } from '@glassworks/frame-card';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useId, type MouseEvent } from 'react';
-import { CLARITY, RENDERS, kilnRoute } from '../frames/catalog';
+import { CLARITY, RENDERS, VITRO_CLARITY, kilnRoute } from '../frames/catalog';
 import s from './FrameCard.module.css';
 
 export function FrameCard({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const tilt = useTilt<HTMLButtonElement>();
   const installable = ships(f.status) && !!kilnRoute(f);
   const clarity = CLARITY[f.id];
+  // Vitro's grade beside it, where the frame's data publishes it
+  const vitro = VITRO_CLARITY[f.id];
   const id = useId();
   const stage = f.status === 'stable' ? '' : `, ${STAGE_TEXT[f.status]}`;
   return (
@@ -36,6 +38,11 @@ export function FrameCard({ f, onActivate }: { f: FrameDesign; onActivate?: (e: 
           ) : (
             <span className={`${s.clarityChip} ${s.c_none}`}>
               {clarity.name} · {clarity.state === 'not-comparable' ? 'not comparable' : 're-measure'}
+            </span>
+          )}
+          {vitro?.state === 'graded' && (
+            <span className={`${s.clarityChip} ${s.vitroChip}`}>
+              Vitro <b>{vitro.grade}</b>{vitro.provisional ? ' (provisional)' : ''}
             </span>
           )}
         </span>
