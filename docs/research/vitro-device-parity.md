@@ -10556,53 +10556,64 @@ desktop Firefox with HA's own frontend (`debug/firefox-sections-columns.mjs`, b1
 ResizeObserver held 3 s), the 498 px donut is 150 x 288 while the view is one column, then 498 x 288 once it widens
 (**verified**).
 
-**Why it stayed.** Not reproduced. In Firefox the donut redraws at 498 x 451 within 150 ms of the widening (apexcharts'
-parent ResizeObserver, debounced), with the view's report held for 0.8 to 3 s. apexcharts 5 (bundled in apexcharts-card
-2.2.3, **read**) redraws on its parent's resize only once `animationEnded` (`_parentResizeCallback`) and drops a resize
-that comes before, so a widening that lands while its opening animation runs on a slow emulator would never be redrawn.
-That fits the device run but is **untested**: on the desktop, this donut's zero-valued series ends its animation at once.
-The fix doesn't depend on which path apexcharts took, since it removes the one-column state the card was laid out in.
+**Why it stayed.** apexcharts 5 (bundled in apexcharts-card 2.2.3, **read**) draws a chart of width '100%' at its
+element's width and draws it again when its parent resizes, but only once `animationEnded`
+(`_parentResizeCallback`): a resize that comes during the opening animation is dropped for good. In desktop Firefox the
+donut redraws at 498 x 451 within 150 ms of the widening (its zero-valued series ends its animation at once), so the
+device's dropped resize is **untested** there. The state it leaves is reproduced by hand on HA's real page (a donut
+redrawn at 300 px, its parent's resize then dropped): the card 498 x 288 with a 300 px svg, the failing dump's height
+(**verified**).
 
-**Three cards, one cause.** The sensor graph's footer (#1587), this donut, and the media control card that the parity
-extension already attaches again when "measured while its section was still being laid out" all sized themselves in the
-view's one-column moment.
+**Three cards, one start.** The sensor graph's footer (#1587), this donut, and the media control card that the parity
+extension already attaches again all sized themselves in the view's one-column moment.
+
+### A first fix that changed HA's reference: `sectionColumns()` (rejected)
+
+#1590's first commits gave HA's sections view its real column count on its first update (a parity-extension hook that
+asked HA's own column callback for the view's width). It fixed the donut and the footers, but #1590's device run
+(47630108122) then failed 18 media player playback cards: `s-feature-media-player-playback-{base,
+hide_disabled_controls-false, hide_disabled_controls-true}` at 324, 498 and 672 px (shard 5, ink ~69%) and
+`t-feature-media-player-playback-{available-to-unavailable, state-playing-to-paused, unavailable-to-available}` (shard 3,
+ink 43–69%). HA's side changed: four buttons (power, previous, pause, next) where `exp/vitro`'s run (47622633210, the
+first with #1531's cases) drew two, as Vitro does.
+
+HA's playback feature measures its card once, on its first update (`willUpdate(){ this.hasUpdated ||
+this._measureCard() }`), and under 200 px drops previous and next (`_filterNarrow`, frontend 20261125.1, **read**). That
+first update runs in the same task as the view's first render, always before the view's ResizeObserver reports, so on
+every panel's first load the feature is narrow at every width. In Firefox, without the hook, every playback feature on
+#1590's screen b101 measured `_narrow: true` (two loads, all 16 cards); with the hook, the ones at 324 px and up were
+wide, with four buttons (**verified**). Vitro draws the narrow one on purpose (#1531, "decided once, on the feature's
+first render"). So the hook didn't settle a race; it changed what HA shows, and it was removed.
 
 ### Fix
 
-The parity extension (`content.js`, `sectionColumns()`) gives HA's sections view its real column count on its first
-update. When the view's first update is done, it asks HA's own callback for the view's width, as the observer's first
-report would, sets the controller's value and has the view update again. That happens before any card measures (each one
-measures in a later task: its history, its chart, its first frame). The observer's own report, when it comes, gives the
-same count. It's hooked where the view attaches its shadow root, as `holdMarquee` is. A frontend without
-`_columnsController` is left as it is, with a console warning.
+`lib/devicepage.mjs` (`apexSettle`, in the device probe): an apexcharts-card chart whose drawn width
+(`w.globals.svgWidth`) differs from its element's (clientWidth less padding) by more than 1 px is drawn again by
+apexcharts' own resize path (`_windowResize`, what a window resize calls: a redraw 150 ms later at the element's width),
+once per width. It counts in `chartsPending` until it has, so the settle loop waits for it, and a capture's probe does the
+same (the view can widen after the settle loop's last probe, as with #1587's footers). A chart with its own width in its
+config is left alone, and so are HA's ECharts charts. The web dump records each chart (`apexcharts`: its element's
+`width`, the width it was `drawn` at, whether it was `resized`).
 
-It can't hide a real difference: the page ends where HA's own observer puts it. In Firefox, without any delay, the
-footers' paths and the donut come out the same with and without the hook (footers `a79937532179afb4` on b137, the donut
-498 x 451). With the view's report held 3 s, the hook gives the same from the first frame on all three failing screens
-(b137, #1580's b127b and b173), and without it they're the failing dumps' values.
-
-#1587's capture probe (a footer whose points were laid out for another width is laid out again: "Sensor graphs captured with 149 px points", above) stays as a backstop.
+It can't hide a real difference: on a normal load in Firefox it does nothing (both of b173's charts drawn at their
+element's width), and on the stuck donut it gives the 498 x 451 that apexcharts draws once it handles the resize, the
+passing run's card. HA's sections view and every card that measures on its first update are left as HA has them.
 
 ### Tests
 
-`node --test tools/vitro-parity/test/parity-extension.test.mjs` (**verified** 2026-12-06), on a stub of the view's
-lifecycle (ResizeController value 1 until a report, HA's callback on a width):
-
-- "without the hook, ... one 150 px column until its ResizeObserver reports (the control)": passes either way.
-- "HA's sections view has its real column count from its first update": 5 columns of a 972 px view before any report, a
-  4-column section 672 px wide; the report changes nothing. Failed before the hook was injected.
-- "the column hook changes nothing where HA already knows its columns, has no width yet, or isn't the frontend it
-  reads": a one-column view updates once, a 0 px view is left to the observer, other shadow roots are untouched, and a
-  frontend without the controller runs its own `firstUpdated` and warns. Failed before the hook was injected.
-- Mutants: without `view.requestUpdate()`, without `ctrl.value = columns`, and not injected each fail the second test (the
-  last also the third).
+`GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs` (Chromium, a stand-in chart
+with apexcharts' `w.globals.svgWidth`, `el` and `_windowResize`; **verified** 2026-12-06): a chart at its element's
+width is left alone; one drawn at 300 in a 496 px element is redrawn once (a second probe meanwhile asks for no second
+redraw), the screen waits (`chartsPending` 1) until it is 496; a capture's probe redraws one too; a chart with a fixed
+width is left alone. All three failed before `apexSettle` (no `apexcharts` in the dump). Mutants: without
+`_windowResize()` two tests fail; without counting it in `chartsPending`, one; a capture probe that skips, one; a fixed
+width not skipped, one.
 
 ### How to reproduce
 
 ```sh
 gh run download 47600060702 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/d
+# 150 x 288 until the view's report, then 498 (Firefox catches up; the emulator didn't)
 node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
-  --ro-delay 3000 --ro-only hui-sections-view          # 150 x 288 until the report, then 498
-node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
-  --ro-delay 3000 --ro-only hui-sections-view --hook   # 498 x 451 from the first frame
+  --ro-delay 3000 --ro-only hui-sections-view
 ```

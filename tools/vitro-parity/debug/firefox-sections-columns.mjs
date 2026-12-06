@@ -6,16 +6,14 @@
 // logs every graph footer ([width, last point's x, viewBox]) and apexcharts card ([width, height, svg size]) whenever
 // they change. HA's sections view renders one 150 px column until its ResizeObserver first reports; `--ro-delay <ms>`
 // holds ResizeObserver callbacks until that long after the page started (with `--ro-only hui-sections-view`, the view's
-// alone), as a slow emulator's late first report. `--hook` first injects the parity extension's own `sectionColumns()`
-// (engine-vitro's androidTest parity-extension/content.js), which gives the view its real column count on its first
-// update. At the end it runs graphSettle as a capture's probe and prints a hash of the footers' paths
-// (vitro-device-parity.md, "HA's sections view at one column").
+// alone), as a slow emulator's late first report. At the end it runs graphSettle as a capture's probe and prints a
+// hash of the footers' paths (vitro-device-parity.md, "HA's sections view at one column").
 //
-//   node tools/vitro-parity/debug/firefox-sections-columns.mjs <batch.json> [--ro-delay 3000] [--ro-only hui-sections-view] [--hook]
+//   node tools/vitro-parity/debug/firefox-sections-columns.mjs <batch.json> [--ro-delay 3000] [--ro-only hui-sections-view]
 //
 // Touches: the fake HA (tools/perf/fakeha.py with fakehome.py) on 127.0.0.1 and a throwaway headless Firefox with a
 // profile in the OS's temp folder (removed at the end), driven over WebDriver BiDi on 127.0.0.1:9334; both end with this process.
-// FIREFOX=<path> if it isn't in its usual folder. No real HA, no device. Reads the corpus, the batch and content.js.
+// FIREFOX=<path> if it isn't in its usual folder. No real HA, no device. Reads the corpus and the batch.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,20 +29,13 @@ const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 if (!argv[0] || argv[0].startsWith('--')) {
-  console.error('usage: firefox-sections-columns.mjs <batch.json> [--ro-delay <ms>] [--ro-only <element>] [--hook] [--settle-every <ms>]');
+  console.error('usage: firefox-sections-columns.mjs <batch.json> [--ro-delay <ms>] [--ro-only <element>] [--settle-every <ms>]');
   process.exit(2);
 }
 const batch = JSON.parse(readFileSync(argv[0], 'utf8'));
 const roDelay = Number(opt('--ro-delay', 0));
 const settleEvery = Number(opt('--settle-every', 0));
 const roOnly = opt('--ro-only', '');
-let hook = '';
-if (argv.includes('--hook')) {
-  const content = readFileSync(join(ROOT, 'engines', 'engine-vitro', 'src', 'androidTest', 'assets', 'parity-extension', 'content.js'), 'utf8');
-  const m = content.match(/function sectionColumns\(\) \{\n {4}return `([\s\S]*?)`;\n {2}\}/);
-  if (!m) { console.error("content.js has no sectionColumns() to inject"); process.exit(1); }
-  hook = m[1].replace(/\\`/g, '`');
-}
 const fixture = {};
 // The screen's own stylesheets: the batch's when it names them, else its cases' (one set a screen: they're in its batch
 // key), which the fake lists as Lovelace resources, as the device run does.
@@ -100,10 +91,9 @@ try {
       class FixedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
       window.Date = FixedDate;
       const t0 = performance.now(), delay = ${roDelay}, RO = window.ResizeObserver;
-      const only = ${JSON.stringify(roOnly)}; window.__ro = [];
-      if (delay) window.ResizeObserver = class extends RO { constructor(cb) { let tag = ''; super((e, o) => { window.__ro.push([Math.round(performance.now() - t0), tag || (e[0] && e[0].target.localName), e[0] && Math.round(e[0].contentRect.width)]); const left = delay - (performance.now() - t0); (!only || tag === only) && left > 0 ? setTimeout(() => cb(e, o), left) : cb(e, o); }); const ob = this.observe.bind(this); this.observe = (t, ...a) => { tag = tag || t.localName; return ob(t, ...a); }; } };
-      ${hook}
-      if (location.origin !== ${JSON.stringify(fake.origin)}) return;
+      const only = ${JSON.stringify(roOnly)};
+      if (delay) window.ResizeObserver = class extends RO { constructor(cb) { let tag = ''; super((e, o) => { const left = delay - (performance.now() - t0); (!only || tag === only) && left > 0 ? setTimeout(() => cb(e, o), left) : cb(e, o); }); const ob = this.observe.bind(this); this.observe = (t, ...a) => { tag = tag || t.localName; return ob(t, ...a); }; } };
+        if (location.origin !== ${JSON.stringify(fake.origin)}) return;
       try {
         localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'probe', token_type: 'Bearer', expires_in: 1e9, hassUrl: ${JSON.stringify(fake.origin)}, clientId: ${JSON.stringify(fake.origin)} + '/', expires: RealDate.now() + 1e12, refresh_token: 'x' }));
         localStorage.setItem('dockedSidebar', '"always_hidden"');
@@ -141,7 +131,6 @@ try {
   await new Promise((r) => setTimeout(r, 1500));
   const after = await evaluate(paths);
   console.log(`capture probe: ${g.reset} measured again; footers ${hash(before)} before, ${hash(after)} after`);
-  console.log('columns', await evaluate(`(() => { const o = []; const w = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'hui-sections-view') o.push(e.__gwColumns); if (e.shadowRoot) w(e.shadowRoot); } }; w(document); return JSON.stringify(o); })()`));
   console.log('after:', JSON.parse(after).map((a) => `${a[0]}:${a[1]}`).join(', '));
 } catch (e) {
   console.error(e.message || e);
