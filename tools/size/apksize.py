@@ -295,7 +295,7 @@ def signed(n):
 def label(key):
     kind, _, rid = key.partition(":")
     return {"engine": "Engine (GeckoView)", "core": "Core", "zip-overhead": "Zip overhead"}.get(key) or \
-        (f"Pane `{rid}`" if kind == "pane" else f"Shared library `{rid}`")
+        (f"Engine ({rid.capitalize()})" if kind == "engine" else f"Pane `{rid}`" if kind == "pane" else f"Shared library `{rid}`")
 
 
 def validate(rep):
@@ -320,7 +320,7 @@ def validate(rep):
                 raise ValueError(f"{abi}: more than {MAX_ROWS} rows")
             for key, r in rs.items():
                 kind, _, rid = key.partition(":")
-                if key not in ("engine", "core", "zip-overhead") and not (kind in ("pane", "shared") and ID_RE.match(rid)):
+                if key not in ("engine", "core", "zip-overhead") and not (kind in ("engine", "pane", "shared") and ID_RE.match(rid)):
                     raise ValueError(f"bad row {key!r}")
                 for k in KINDS + ("total",):
                     if not isinstance(r.get(k), int) or isinstance(r.get(k), bool):
