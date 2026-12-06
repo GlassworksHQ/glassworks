@@ -69,8 +69,8 @@ export default async function DevelopersPage() {
 
       <section aria-labelledby="why">
         <div className={s.whyHead}>
-          <h2 id="why">Why MPL-2.0</h2>
-          <span>Glassworks stays open while your product stays yours.</span>
+          <h2 id="why">MPL-2.0 core, MIT libraries</h2>
+          <span>Core improvements stay open; standalone libraries and your own frames stay flexible.</span>
         </div>
         <Tiles className={m.trio}>
           <Tile value="Port it" sub="Write a frame for any Android wall panel, smart mirror, or tablet." />
