@@ -615,5 +615,11 @@ if [ "$REAL" = 1 ]; then
 fi
 
 thermal end
+# The fake writes its log on a thread of its own: everything logged is on disk before the report reads it, or the
+# report says the log is incomplete (fakeha-flush.json: ok, the last line's number, lines lost).
+if [ -n "$SERVER_PID" ]; then
+  curl -s --max-time 150 "$HA_URL/clarity/flush?timeout=120" >"$OUT/fakeha-flush.json" \
+    || echo '{"ok": false, "error": "the fake did not answer /clarity/flush"}' >"$OUT/fakeha-flush.json"
+fi
 python3 "$HERE/report.py" "$OUT" ${APKS[@]+"${APKS[@]}"}
 log "report: $OUT/report.json and $OUT/report.md"

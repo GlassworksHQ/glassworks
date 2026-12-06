@@ -476,6 +476,38 @@
   "missingText": 0,
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro now follows): on Android's Roboto, a 1.32 em OS/2 typo line rounded to a device px, so HA's headings sit on taller lines than in Chromium, which takes the 1.17 em hhea one and which this reference was captured in (the 28 px h1 is 37 CSS px, not 33). The device run matches GeckoView line for line; against Chromium the card is 3.2 px taller (2026-11-30, fake HA, #1235)"
  },
+ "tablet/more-info-automation-never": {
+  "pixel": 0.0113,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.24,
+  "reason": "GeckoView's `line-height: normal` (#1235): the automation's \"Last triggered\" row sits on Android Roboto's 1.32 em line as GeckoView lays it out (18.5 CSS px for 14 px at 2x), against the Chrome-drawn reference's 16 px, so the dialog is 2.5 px taller; the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-automation-off-light": {
+  "pixel": 0.0547,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.25,
+  "reason": "GeckoView's `line-height: normal` (#1235): the automation's \"Last triggered\" row sits on Android Roboto's 1.32 em line as GeckoView lays it out (18.5 CSS px for 14 px at 2x), against the Chrome-drawn reference's 16 px, so the dialog is 2.5 px taller; the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-automation-on": {
+  "pixel": 0.0118,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.24,
+  "reason": "GeckoView's `line-height: normal` (#1235): the automation's \"Last triggered\" row sits on Android Roboto's 1.32 em line as GeckoView lays it out (18.5 CSS px for 14 px at 2x), against the Chrome-drawn reference's 16 px, so the dialog is 2.5 px taller; the device run judges the look (2026-12-05, fake HA)"
+ },
+ "tablet/more-info-automation-unavailable": {
+  "pixel": 0.0073,
+  "bounds": 2.5,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.09,
+  "reason": "GeckoView's `line-height: normal` (#1235): the automation's \"Last triggered\" row sits on Android Roboto's 1.32 em line as GeckoView lays it out (18.5 CSS px for 14 px at 2x), against the Chrome-drawn reference's 16 px, so the dialog is 2.5 px taller; the device run judges the look (2026-12-05, fake HA)"
+ },
  "tablet/more-info-update-installing": {
   "pixel": 0,
   "bounds": 7.8,

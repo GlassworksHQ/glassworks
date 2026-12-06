@@ -92,8 +92,14 @@ internal class MoreInfoStateHeader(private val ctx: VitroCardContext) : LinearLa
         changedMs = changedOverrideMs ?: ((s?.lastChanged ?: 0.0) * 1000).toLong()
         this.changedText = changedText
         timeText.isClickable = changedText == null
+        // HA's visually hidden `aria-live="polite"` span with the hint ("Requested 25%"): TalkBack hears it when it
+        // changes, and nothing while the row shows the time.
+        timeText.accessibilityLiveRegion = if (changedText != null) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
         showTime()
     }
+
+    /** The state's color now: a timer's finish pulse runs it through `--error-color` and back. */
+    fun setStateColor(color: Int) = stateText.setTextColor(color)
 
     private fun showTime() {
         val t = when {
