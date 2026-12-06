@@ -10521,3 +10521,95 @@ python3 -c "import json;[print(g) for g in json.load(open('/tmp/f/build/vitro-pa
 node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json --ro-delay 3000
 node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json
 ```
+
+## A neighbour's spill in a card's score: the batch packing, not the code (2026-12-06)
+
+### Question
+
+Pull requests with no code in common failed w150 cards on the device run that `exp/vitro`'s push runs passed, and a
+rerun of each failed the same cards with identical numbers:
+
+| Pull request, run | Card | Failure |
+|---|---|---|
+| #1582, 47628374440 shard 8 | `w150/x-layout-card-tile-plain-light` | weight +159.2% ("Patio Heater"), width +29.4% ("On") |
+| #1582, 47628374440 shard 8 | `w150/x-sections-tile-cardmod-light` | ink 57.0%, SSIM 0.00, weight +46.5% ("Kitchen Pe…") |
+| #1582, 47628374440 shard 10 | `w150/x-layout-card-island-plain-glass` | ink 20.2%, SSIM −0.04, region color Δ0.56 |
+| #1584, 47627937607 shard 11 | `w150/s-layout-layout-padding-4px-0px-4px-0px` | weight −24.7%, width +32.9% ("Reading Lamp Reading") |
+| #1573, 47631562302 shard 11 | `w150/s-mushroom-title-alignment-empty` | ink 28.3% |
+
+Is it one cause, and is it any of the pull requests' code? #1481 had already named the class (2026-12-04): a w150 card
+that spills past its slot is scored against whichever card the batch puts next to it.
+
+### How we got here
+
+**Not timing.** Identical numbers on every rerun, and the screens settled (`stable`) on both sides.
+
+**The packing.** A pull request's device run draws only the cases `affected.py` selects and packs those
+(`lib/batches.mjs`), so its screens differ from a push run's whole-corpus screens. Each dump says where each slot sits and
+which slot each text belongs to (**verified** from the artifacts, 2026-12-06). In every failing card, a w150 layout-card's
+second tile runs past its 150 px section into the next one: its grid puts that tile in a column at its min-content width.
+
+- #1582 shard 8, b008: `x-layout-card-tile-plain-light` sits mid-row (x 567) with `x-sections-tile-cardmod-light`
+  next to it (x 828): its tile's "Patio Heater" lies at x 930 in Vitro, on the sections card. On `exp/vitro`'s run
+  47629302937 the layout-card case is the last of its row (x 1350), its tile at x 1713 past the 1620 px canvas, and the
+  sections case starts the next row. Two more cases on #1582's screen moved them.
+- #1582 shard 10, b190: the cardmod layout-card's tile runs 142 px into the plain one's island, which on this screen is
+  the last of its row. `exp/vitro`'s run 47609154331 packed the same pair the same way mid-row and Vitro drew the spill
+  there; here it didn't. Why the island's spill didn't show at the row's end isn't known (**untested**: no emulator here).
+- #1584 and #1573: the bundle's screens, drawn on `exp/vitro`'s code on a local emulator, failed the same way, and the
+  same card alone matched at every width. `device.sh --compare-only` scores #1573's captures 28.3% on `exp/vitro`'s code
+  too. In both, a w150 layout-card's grid text runs into the failing card's crop.
+
+**What the engines do with a spill.** They stack it differently: HA paints the later section over it, while Vitro paints
+an earlier card's spill into an island's page under the island's card (`IslandSpill`) or draws it under a transparent
+card. And a spilling card's own text is weighed from the screen's pixels in its box, where they hold the neighbour's too
+(+159% for "Patio Heater" over the sections card's text).
+
+**Packing alone can't keep spills apart.** The three 150 px slots of a trio share a row, and a spiller's spill only falls
+off the canvas in the row's last column. The layout-card sweep cases (`s-layout-*`) sort together and fill whole screens
+of spillers, more than a screen has row ends. And a packing change can't be proven on the captures we have: only a new
+draw shows it.
+
+### Fix
+
+`NeighbourSpill`, next to `DeviceParityReportTest`, scores a card without another card's content:
+
+- Where another slot's text reaches into the card's crop (its cell and 8 CSS px), that slot's row band, from the crop's
+  edge on its side to 12 CSS px past its text (a tile's padding), is left out of the pixels, ink and shape on both
+  sides, as a case's own masks are. Above or below, its text's box and 12 px round it.
+- A run of the card's own text that lies on another slot's cell isn't weighed (its weight and width); it's still checked
+  as text, for missing, extra and cut characters.
+
+A card that stays in its section never reaches another's crop (sections are 24 CSS px apart), so it keeps every pixel.
+
+### Tests
+
+- `NeighbourSpillTest` (**verified** 2026-12-06, WSL): synthetic crops at density 1.5, a left neighbour's tile (fill,
+  icon, text) on Vitro's side only. With the card's own text masked alone, the shape gate fails; with `masks`, it passes,
+  and the band is the crop's edge to 12 CSS px past the neighbour's text, in its row. The card's own icon beside the band
+  is still judged (Vitro without it fails); a neighbour inside its own cell masks nothing; a right neighbour is masked
+  from the right edge; a run ending on the next cell isn't weighed, one in the gap is. With `NeighbourSpill` stubbed
+  (`masks` empty, `onAnotherCard` false: `exp/vitro`'s scoring), three of its five tests fail.
+- The real captures, re-scored with `--compare-only` (`DeviceParityReportTest`, `-PvitroDeviceParity`):
+
+| Captures | With the helper stubbed | With the fix |
+|---|---|---|
+| #1573, 47631562302 shard 0 | 1 regression (`s-layout-layout-padding-4px…`), 1 open (#1481), 719 match | 721 match |
+| #1573, 47631562302 shard 11 | 1 regression (`s-mushroom-title-alignment-empty`, ink 28.3%), 827 match | 828 match |
+| #1584, 47627937607 shard 11 | 1 regression (`s-layout-layout-padding-4px…`), 1 open (#1481), 618 match | 620 match |
+
+  On #1584's shard, 12 of 620 cards got a band or an unweighed run, all at 150 px and next to a layout-card. The only
+  `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
+  removed. #1582's own captures were replaced when its jobs were rerun with the `device-full` label, so they couldn't be
+  re-scored.
+
+### How to reproduce
+
+```sh
+gh run download 47631562302 --repo GlassworksHQ/glassworks -n vitro-parity-11 -D /tmp/c
+./gradlew --max-workers=2 --no-daemon :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' \
+  -PvitroDeviceParity=/tmp/c/build/vitro-parity-device
+# A card's slot and the slot each text belongs to: who spills where
+b=$(grep -l s-mushroom-title-alignment-empty /tmp/c/build/vitro-parity-device/b*/batch.json | head -1 | xargs dirname)
+python3 -c "import json,sys;d=json.load(open(sys.argv[1]))['dump'];print(d['slots'][:3]);print(d['texts'][:3])" "$b/vitro.json"
+```

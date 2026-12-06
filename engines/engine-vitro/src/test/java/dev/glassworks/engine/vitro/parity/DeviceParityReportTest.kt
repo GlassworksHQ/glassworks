@@ -241,6 +241,8 @@ class DeviceParityReportTest {
             fun vitroPx(o: JSONObject) = intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
             val ws = wd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            // Every card's cell on each side, screen px: where another card's content lands ([NeighbourSpill]).
+            val webCells = ws.map(::webPx); val vitroCells = vs.map(::vitroPx)
             // What each section holds ({case, width}, lib/batches.mjs's batchSections), or none for a whole view: one
             // case, every slot, drawn at the canvas's width. A More Info screen (`more_info`) is its case's dialog alone:
             // the one slot each side's dump holds once it opened (DeviceParityRun), whatever sections its cards sat in.
@@ -328,6 +330,16 @@ class DeviceParityReportTest {
                         val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]
                         intArrayOf(m + (x * density).roundToInt(), m + (r[1] * density).roundToInt(), (r[2] * density).roundToInt(), (r[3] * density).roundToInt())
                     }
+                    // Another card's content that runs into this crop (a w150 layout-card's second tile, on the next
+                    // section): its band left out on both sides, as a case's masks are ([NeighbourSpill]). What lands
+                    // there is the packing's, not this card's, and the engines stack it differently.
+                    val spillPad = (NeighbourSpill.PAD_CSS * density).roundToInt()
+                    val spill = NeighbourSpill.masks(wd, wi, intArrayOf(wr[0] - m, wr[1] - m, cw, ch), webCells, ::webPx, spillPad)
+                        .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
+                        NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad)
+                            .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
+                    if (spill.isNotEmpty() && n == 0) notes += "another card's content runs into it: that band is left out"
+                    val masked = maskBoxes + spill
                     val webRuns = runs(wd, wi, ::webPx); val vitroRuns = runs(vd, vi, ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
                     // them out (a glyph's subpixel placement differs between the engines by design).
@@ -344,7 +356,7 @@ class DeviceParityReportTest {
                             p.web.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) },
                             p.vitro?.box?.let { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) },
                         ) }
-                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (maskBoxes + slackCuts).map { b ->
+                    val pixel = ParityDiff.compare(ab, cb, sw, sh, (masked + slackCuts).map { b ->
                         Rect(floor(b[0] / density).toInt(), floor(b[1] / density).toInt(), ceil((b[0] + b[2]) / density).toInt(), ceil((b[1] + b[3]) / density).toInt())
                     })
                     if (maskBoxes.isNotEmpty() && n == 0) notes += "masked as the case says: ${caseMaskWhy(id).joinToString("; ")}"
@@ -355,11 +367,14 @@ class DeviceParityReportTest {
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
-                        ParityGates.boxMask(textBoxes + maskBoxes, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
+                        ParityGates.boxMask(textBoxes + masked, sw, sh, cw.toDouble() / sw, ch.toDouble() / sh))
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + maskBoxes)
+                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                    val prof = profiles(pairs, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
+                    // A run of this card that lies on another card's cell is weighed over that card's pixels too: not weighed.
+                    val weighed = pairs.filter { p -> !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells) }
+                    if (weighed.size < pairs.size && n == 0) notes += "its text on another card isn't weighed: ${pairs.filter { it !in weighed }.joinToString { "\"${it.web.visible.trim()}\"" }}"
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
                     val g = Gates(pixel.tolerant, ink.share, pixel.region, shape.ssim, wt?.first, wt?.second, wd2?.first, wd2?.second,
