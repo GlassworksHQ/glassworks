@@ -9,6 +9,7 @@ import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.BubbleModules
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -66,19 +67,21 @@ class HaDashboardClientApiTest {
     fun theConstructorDefaultsStay() {
         val c = HaDashboardClient(
             haBase = "http://192.0.2.10:8123",
-            tokenProvider = { _, done -> done(null) },
+            tokenProvider = { _, done -> done(HaToken.SignedOut("not signed in")) },
             store = EntityStore(),
             listener = object : HaDashboardClient.Listener {},
         )
         try {
             val transport = field(c, "transport")!!
             assertEquals(HaDashboardClient.AUTH_TIMEOUT_MS, field(transport, "authTimeoutMs"))
+            assertEquals(HaDashboardClient.TOKEN_WAIT_MS, field(transport, "tokenWaitMs"))
             assertEquals(HaDashboardClient.KEEP_ALIVE_MS, field(transport, "keepAliveMs"))
             assertEquals(HaDashboardClient.PONG_TIMEOUT_MS, field(transport, "pongTimeoutMs"))
             assertNull("no scheduler: the client's own timer", field(transport, "scheduler"))
             assertSame(HaDashboardClient.CONFIG_RETRY_MS, field(c, "configRetryMs"))
             // The values the defaults stand for.
             assertEquals(20_000L, HaDashboardClient.AUTH_TIMEOUT_MS)
+            assertEquals(45_000L, HaDashboardClient.TOKEN_WAIT_MS)
             assertEquals(30_000L, HaDashboardClient.KEEP_ALIVE_MS)
             assertEquals(10_000L, HaDashboardClient.PONG_TIMEOUT_MS)
             assertEquals(20_000, HaDashboardClient.UPGRADE_TIMEOUT_MS)

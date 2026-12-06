@@ -1,0 +1,51 @@
+{
+ "title": "Light theme: More Info of an idle timer with presets in its registry options (45 seconds, 1:00, 5:00, 15:00, 1:00:00), each a pill that starts the timer for that long",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "timer.tea"
+ },
+ "more_info": "timer.tea",
+ "expect": {
+  "timer.tea": "idle"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.tea": {
+    "state": "idle",
+    "last_changed": -1800,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:03:00",
+     "remaining": "0:03:00",
+     "friendly_name": "Tea"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       900,
+       3600
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

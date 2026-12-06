@@ -1,0 +1,38 @@
+{
+ "title": "Mushroom chips: a chip's own card_mod sets its --chip-* variables (a big switch glyph between small round buttons)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "alignment": "center",
+  "card_mod": {
+   "style": "ha-card { --chip-border-radius: 99px; }"
+  },
+  "chips": [
+   {
+    "type": "action",
+    "icon": "mdi:minus"
+   },
+   {
+    "type": "action",
+    "icon": "mdi:toggle-switch-off-outline",
+    "card_mod": {
+     "style": "ha-card { --chip-icon-size: 52px; --chip-height: 56px; --chip-background: transparent; --chip-border-width: 0; --chip-spacing: 40px; }"
+    }
+   },
+   {
+    "type": "template",
+    "icon": "mdi:plus",
+    "content": "Fan",
+    "card_mod": {
+     "style": ":host { --chip-font-size: 18px; --chip-font-weight: 400; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

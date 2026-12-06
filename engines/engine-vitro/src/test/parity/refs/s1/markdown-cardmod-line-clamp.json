@@ -1,0 +1,91 @@
+{
+ "case": "markdown-cardmod-line-clamp",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 167
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 150.34,
+   "type": "hui-markdown-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
+   "x": 4,
+   "y": 5,
+   "w": 489.28,
+   "h": 60.78,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Now playing: Track one",
+   "x": 4,
+   "y": 55.78,
+   "w": 143.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
+   "x": 4,
+   "y": 84.17,
+   "w": 489.28,
+   "h": 60.78,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ }
+}

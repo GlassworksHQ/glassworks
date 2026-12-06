@@ -30,6 +30,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.platform.Platform
 import org.json.JSONObject
@@ -106,7 +107,10 @@ class VitroTestActivity : Activity() {
             fallback = StubFallbackEngine,
             settings = { EngineSettings(secureHosts = emptyList(), zoom = 0f, remoteDebugging = false, dashboard = url) },
             enabled = { true },
-            tokenProvider = { _, done -> done(prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }) },
+            tokenProvider = { _, done ->
+                val token = prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }
+                done(if (token != null) HaToken.Ok(token) else HaToken.SignedOut("no token set"))
+            },
         )
         CameraProbe.install()
 

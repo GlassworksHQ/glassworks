@@ -13,6 +13,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.VitroView
 import android.view.ViewGroup
 import org.json.JSONObject
@@ -74,7 +75,7 @@ class VitroDrawingTest {
 
     private fun engine(enabled: Boolean = true) = VitroEngine(
         fallback = fallback, settings = { settings }, enabled = { enabled },
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) }, socketFactory = server::connect,
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
     ).also { engines += it }
 
     private fun open(engine: VitroEngine): Page = engine.open(activity, host, Color.BLACK).also {

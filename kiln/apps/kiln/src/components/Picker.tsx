@@ -18,7 +18,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { INSTALLERS, type Installer } from '@glassworks/frames/catalog';
-import { CLARITY, FRAMES, RENDERS, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
+import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
 import { registry } from '../wizard/registry';
 import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
 import { FrameCard } from './FrameCard';
@@ -70,6 +70,7 @@ function clarityShortLabel(c: FrameClarity): string {
 function matchesSearch(f: FrameDesign, q: string): boolean {
   if (!q) return true;
   const c = CLARITY[f.id];
+  const v = VITRO_CLARITY[f.id];
   const hay = [
     f.name,
     f.brand ?? '',
@@ -78,6 +79,7 @@ function matchesSearch(f: FrameDesign, q: string): boolean {
     f.tested ? testedText(f.tested) : '',
     cardCredit(f) ?? '',
     c ? clarityShortLabel(c) : '',
+    v?.state === 'graded' ? `Vitro ${v.grade}` : '',
   ].join(' ').toLowerCase();
   return hay.includes(q);
 }
@@ -165,7 +167,8 @@ function BasePick({ f, onActivate }: { f: FrameDesign; onActivate?: (e: MouseEve
   );
 }
 
-function ClarityBlock({ frameId, clarity }: { frameId: string; clarity?: FrameClarity }) {
+/** A frame's Clarity in the inspector. `vitro`: its grade on Vitro, shown under the frame's own where frame.json publishes it. */
+function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; clarity?: FrameClarity; vitro?: boolean }) {
   if (!clarity) {
     return (
       <div className={p.clarityRow}>
@@ -199,11 +202,11 @@ function ClarityBlock({ frameId, clarity }: { frameId: string; clarity?: FrameCl
   }
   return (
     <div className={p.clarityRow}>
-      <div className={p.claritySeal} aria-label={clarityShortLabel(clarity)}>{clarity.grade}</div>
+      <div className={p.claritySeal} aria-label={`${clarityShortLabel(clarity)}${vitro ? ' with Vitro' : ''}`}>{clarity.grade}</div>
       <div className={p.clarityText}>
         <div className={p.clarityTop}>
           <span className={p.clarityLabel}>
-            {clarity.name} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
+            {clarity.name}{vitro ? ' with Vitro' : ''} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
           </span>
           <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
             Full report ↗
@@ -265,6 +268,7 @@ function Inspector({
       </div>
 
       <ClarityBlock frameId={design.id} clarity={clarity} />
+      {VITRO_CLARITY[design.id]?.state === 'graded' && <ClarityBlock frameId={design.id} clarity={VITRO_CLARITY[design.id]} vitro />}
 
       {data?.picker && (
         <div className={p.needs} role="group" aria-labelledby={needsId}>

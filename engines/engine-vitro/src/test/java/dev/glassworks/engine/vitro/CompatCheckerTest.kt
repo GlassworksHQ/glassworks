@@ -256,10 +256,30 @@ class CompatCheckerTest {
                   """.trimIndent())}
                 }}}""",
         )
-        // Rendered natively, with the not-yet-exact parts on record.
-        assertTrue(v.notes.any { "text-overflow" in it })
-        assertTrue(v.notes.any { "white-space: nowrap" in it })
+        // Rendered natively, with the not-yet-exact parts on record. Markdown draws a cut line exactly: no note.
+        assertFalse(v.notes.toString(), v.notes.any { "text-overflow" in it })
+        assertFalse(v.notes.toString(), v.notes.any { "white-space: nowrap" in it })
         assertTrue(v.notes.any { "position: relative" in it })
+    }
+
+    @Test
+    fun markdownLineClampIsNativeAndTheUnprefixedOneIsBenign() {
+        val v = assertNative(
+            """{"type": "markdown", "text_only": true, "content": "Milk, eggs, bread, butter",
+                "card_mod": {"style": {"ha-markdown$": ${style("ha-markdown-element p { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis }")}}}}""",
+        )
+        assertTrue(v.notes.toString(), v.notes.none { "clamp" in it || "text-overflow" in it || "-webkit-box" in it })
+    }
+
+    @Test
+    fun theClockKeepsItsCutLinesAsGapsAndDoesntClamp() {
+        val digital = { css: String ->
+            """{"type": "clock", "card_mod": {"style": {"hui-clock-card-digital$": ${style(css)}}}}"""
+        }
+        val v = assertNative(digital("div.time-parts { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }"))
+        assertTrue(v.notes.toString(), v.notes.any { "text-overflow" in it && "known gap" in it })
+        assertTrue(v.notes.toString(), v.notes.any { "white-space: nowrap" in it && "known gap" in it })
+        assertIsland(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "-webkit-line-clamp")
     }
 
     @Test
