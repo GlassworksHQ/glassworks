@@ -72,8 +72,8 @@ while it updates. The few that draw without it (a heading, Mushroom's chips and 
 auto-entities and swipe-card containers) each sit inside a small guard that catches those failures and shows the error
 card in their place. When one of those throws while it updates, the update is logged and skipped.
 
-If something still gets past the cards and the app stops twice in a row within a minute of starting, the app turns
-Vitro off for the next start, which runs on the browser engine. The panel says so once when it starts, the Labs page
+If something still gets past the cards and the app stops twice in a row within a minute of starting, or crashes in
+Vitro's own code three times in a row within ten minutes of starting, the app turns Vitro off for the next start, which runs on the browser engine. The panel says so once when it starts, the Labs page
 explains why on the panel and on its Manage page, and the Manage overview's Engine tile points there. Turning Vitro on
 again in Labs gives it a fresh start. A single crash, or a restart, never turns it off.
 

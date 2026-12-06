@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`,
@@ -743,11 +744,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000L
             interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener {
-                val on = it.animatedFraction < 1f && timerBlinkShowsError((it.animatedValue as Float) * 1000f)
-                if (on == showingError) return@addUpdateListener
-                showingError = on
-                paintTileIcon(if (on) error else null)
+            addUpdateListener { a ->
+                runGuarded("frame") {
+                    val on = a.animatedFraction < 1f && timerBlinkShowsError((a.animatedValue as Float) * 1000f)
+                    if (on != showingError) {
+                        showingError = on
+                        paintTileIcon(if (on) error else null)
+                    }
+                }
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {

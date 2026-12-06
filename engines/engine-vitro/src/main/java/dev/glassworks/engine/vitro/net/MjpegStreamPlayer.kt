@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.engine.vitro.GuardedHandler
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -45,7 +46,8 @@ class MjpegStreamPlayer(
     private var thread: Thread? = null
     private val frameInFlight = AtomicBoolean(false)
     private val errorSent = AtomicBoolean(false)
-    private val main = Handler(Looper.getMainLooper())
+    /** The card's frame and error callbacks run here: one that throws is logged and dropped ([GuardedHandler]). */
+    private val main: Handler = GuardedHandler(Looper.getMainLooper())
 
     val isRunning: Boolean get() = running
 

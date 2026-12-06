@@ -139,6 +139,24 @@ line of each version is what Home Assistant shows on the update card. A change o
   has one) now leaves a subview the way Home Assistant's back arrow does: to the view's `back_path` if it has one,
   else to the view you came from, else to the dashboard's first view. On the dashboard's first view, Back still does
   nothing.
+- **Vitro stays connected when a sign-in refresh fails for a moment.** With Vitro on, a dashboard whose Home Assistant
+  sign-in needed refreshing (after Home Assistant restarted, or the clock was corrected) could freeze on its last
+  states for good with "Connection lost. Reconnecting…" if that one refresh failed on a network blip or a slow Home
+  Assistant. Vitro now waits and tries again, as after any lost connection, and only shows the sign-in when the panel
+  really is signed out.
+- **Signing the panel in as another user takes effect at once in Vitro.** With Vitro on, signing the panel in again
+  from the Manage page, as another Home Assistant user, kept the dashboard connected as the old user until the
+  connection next dropped, with the old user's dashboards and admin rights. Vitro now reconnects as the new user right
+  away, and the panel tells Home Assistant to forget the sign-in it replaced.
+- **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
+  dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
+  action" message.
+- **A Vitro card that fails on its own timer shows an error instead of restarting the app.** With Vitro on, a card
+  that updates on a timer, such as a button-card showing when its entity last changed or Mushroom chips that hide by
+  time or user, now shows Home Assistant's error card if that update fails, where the app used to stop about once a
+  minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
+  three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
+  the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller
