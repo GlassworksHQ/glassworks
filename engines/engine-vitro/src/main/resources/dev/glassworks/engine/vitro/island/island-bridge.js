@@ -1648,6 +1648,9 @@ function wireResize() {
 // none` and `border-radius: 0` once the card has rendered, and `background: transparent` half a second later (unless
 // a `keep` option or the card's `--keep-background: true` says otherwise). Inline, so card_mod's own sheet can't bring
 // them back, as in HA. A card that holds its cards in a #root or #card (a stack of its own) gets it on each of them.
+// vertical-stack-in-card 1.1.4's style (`vsic` in the panel's `stack`, vertical-stack-in-card.js:229-278) walks the
+// same way but sets `box-shadow: none; border: none` once, and `border-radius: 0` only on an ha-card that isn't in a
+// shadow root; the fill stays.
 let vitroStackKeep = null;
 // Each element stack-in-card's style is on, with its own inline values from before: they come back when the style
 // changes or goes. An element the card dropped from the page is forgotten.
@@ -1660,6 +1663,10 @@ const VITRO_STACK_PROPS = [
   'background-repeat', 'background-attachment', 'background-origin', 'background-clip',
   'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius',
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
+  'border-top-style', 'border-right-style', 'border-bottom-style', 'border-left-style',
+  'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'border-image-source', 'border-image-slice', 'border-image-width', 'border-image-outset', 'border-image-repeat',
 ];
 function vitroStackRemember(e) {
   if (!vitroStackStyled.has(e)) vitroStackStyled.set(e, VITRO_STACK_PROPS.map((p) => [p, e.style.getPropertyValue(p), e.style.getPropertyPriority(p)]));
@@ -1673,10 +1680,16 @@ function vitroStackRestore() {
 function vitroStackPrune() {
   vitroStackStyled.forEach((_, e) => { if (!e.isConnected) vitroStackStyled.delete(e); });
 }
-function vitroStackStyleOne(e, withBg) {
+function vitroStackStyleOne(e, withBg, light) {
   if (!e || !e.style) return;
   vitroStackRemember(e);
   const keep = vitroStackKeep || {};
+  if (keep.vsic) {
+    e.style.boxShadow = 'none';
+    if (light) e.style.borderRadius = '0';
+    e.style.border = 'none';
+    return;
+  }
   if (!keep.box_shadow) e.style.boxShadow = 'none';
   if (!keep.background && withBg && getComputedStyle(e).getPropertyValue('--keep-background').trim() !== 'true') e.style.background = 'transparent';
   if (!keep.border_radius) e.style.borderRadius = '0';
@@ -1684,7 +1697,7 @@ function vitroStackStyleOne(e, withBg) {
 function vitroStackChildren(e, withBg, depth) {
   if (!e || depth > 8) return;
   const visit = (root) => root.childNodes.forEach((c) => {
-    if (c.tagName === 'STACK-IN-CARD') return;
+    if (c.tagName === 'STACK-IN-CARD' && !(vitroStackKeep && vitroStackKeep.vsic)) return;
     if (c.style && !(vitroStackKeep && vitroStackKeep.margin)) { vitroStackRemember(c); c.style.margin = '0px'; }
     vitroStackWait(c, withBg, depth + 1);
   });
@@ -1694,7 +1707,7 @@ function vitroStackChildren(e, withBg, depth) {
     const root = e.shadowRoot.getElementById('root') || e.shadowRoot.getElementById('card');
     if (root) visit(root);
   } else {
-    if (typeof e.querySelector === 'function') { const card = e.querySelector('ha-card'); if (card) vitroStackStyleOne(card, withBg); }
+    if (typeof e.querySelector === 'function') { const card = e.querySelector('ha-card'); if (card) vitroStackStyleOne(card, withBg, true); }
     if (e.childNodes) visit(e);
   }
 }

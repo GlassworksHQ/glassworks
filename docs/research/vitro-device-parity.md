@@ -10521,3 +10521,263 @@ python3 -c "import json;[print(g) for g in json.load(open('/tmp/f/build/vitro-pa
 node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json --ro-delay 3000
 node tools/vitro-parity/debug/firefox-graph-footer-race.mjs /tmp/f/build/vitro-parity-device/b137/batch.json
 ```
+
+## HA's sections view at one column: the apexcharts donut at 498 px (2026-12-06)
+
+### Question
+
+`w498/x-census-apexcharts-card-donut-title` failed on unrelated PRs with the same numbers every time: size Δ162.7 px, ink
+87.7% and region Δ0.40 (#1580's runs 47600060702 and 47620370192, shard 5, screen b173), ink 90.2% and region Δ0.39
+(#1573's run 47624490255, shard 0, b180). `exp/vitro`'s runs pass it (47609154331, shard 4, b172). Which side differs,
+what is the 162.7 px, and is it apexcharts' own layout racing the capture, or island compositing (#1442)?
+
+### How we got here
+
+**Which side.** HA's. The card's slots, CSS px (**verified** from the dumps, 2026-12-06):
+
+| Run, screen | Web w498 | Web w150 | Vitro w498 |
+|---|---|---|---|
+| 47600060702 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47620370192 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47624490255 s0 b180 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47609154331 s4 b172 (passes) | 497.8 x 450.9 | 150 x 287.9 | 498 x 450.7 |
+
+Vitro's card is the same in every run. On a failing screen HA's 498 px card is exactly as tall as its 150 px one: the
+chart was laid out for a 150 px card (its svg 300 x 248, the narrow card's) and its legend wraps in two lines at the
+left, as in a narrow card, inside a card that is 498 px wide. The 162.7 px is Vitro's 450.7 less the web's 287.9.
+
+**Not island compositing.** Vitro draws apexcharts-card in an island, and #1584's run had islands composited only down
+to a line (#1442), but here Vitro's side is the same picture in the passing and the failing runs, and the web dump
+reports no undrawn or missed islands. The difference is in HA's own page, which has no islands.
+
+**Why 150 px: the same state as the sensor graphs' (#1587).** HA's sections view renders `_columnsController.value ?? 1`
+columns until its ResizeObserver first reports (frontend 20261125.1, **read**): every section one 150 px column. In
+desktop Firefox with HA's own frontend (`debug/firefox-sections-columns.mjs`, b173's `batch.json`, the view's
+ResizeObserver held 3 s), the 498 px donut is 150 x 288 while the view is one column, then 498 x 288 once it widens
+(**verified**).
+
+**Why it stayed.** apexcharts 5 (bundled in apexcharts-card 2.2.3, **read**) draws a chart of width '100%' at its
+element's width and draws it again when its parent resizes, but only once `animationEnded`
+(`_parentResizeCallback`): a resize that comes during the opening animation is dropped for good. In desktop Firefox the
+donut redraws at 498 x 451 within 150 ms of the widening (its zero-valued series ends its animation at once), so the
+device's dropped resize is **untested** there. The state it leaves is reproduced by hand on HA's real page (a donut
+redrawn at 300 px, its parent's resize then dropped): the card 498 x 288 with a 300 px svg, the failing dump's height
+(**verified**).
+
+**Three cards, one start.** The sensor graph's footer (#1587), this donut, and the media control card that the parity
+extension already attaches again all sized themselves in the view's one-column moment.
+
+### A first fix that changed HA's reference: `sectionColumns()` (rejected)
+
+#1590's first commits gave HA's sections view its real column count on its first update (a parity-extension hook that
+asked HA's own column callback for the view's width). It fixed the donut and the footers, but #1590's device run
+(47630108122) then failed 18 media player playback cards: `s-feature-media-player-playback-{base,
+hide_disabled_controls-false, hide_disabled_controls-true}` at 324, 498 and 672 px (shard 5, ink ~69%) and
+`t-feature-media-player-playback-{available-to-unavailable, state-playing-to-paused, unavailable-to-available}` (shard 3,
+ink 43–69%). HA's side changed: four buttons (power, previous, pause, next) where `exp/vitro`'s run (47622633210, the
+first with #1531's cases) drew two, as Vitro does.
+
+HA's playback feature measures its card once, on its first update (`willUpdate(){ this.hasUpdated ||
+this._measureCard() }`), and under 200 px drops previous and next (`_filterNarrow`, frontend 20261125.1, **read**). That
+first update runs in the same task as the view's first render, always before the view's ResizeObserver reports, so on
+every panel's first load the feature is narrow at every width. In Firefox, without the hook, every playback feature on
+#1590's screen b101 measured `_narrow: true` (two loads, all 16 cards); with the hook, the ones at 324 px and up were
+wide, with four buttons (**verified**). Vitro draws the narrow one on purpose (#1531, "decided once, on the feature's
+first render"). So the hook didn't settle a race; it changed what HA shows, and it was removed.
+
+### Fix
+
+`lib/devicepage.mjs` (`apexSettle`, in the device probe): an apexcharts-card chart whose drawn width
+(`w.globals.svgWidth`) differs from its element's (clientWidth less padding) by more than 1 px is drawn again by
+apexcharts' own resize path (`_windowResize`, what a window resize calls: a redraw 150 ms later at the element's width),
+once per width. It counts in `chartsPending` until it has, so the settle loop waits for it, and a capture's probe does the
+same (the view can widen after the settle loop's last probe, as with #1587's footers). A chart with its own width in its
+config is left alone, and so are HA's ECharts charts. The web dump records each chart (`apexcharts`: its element's
+`width`, the width it was `drawn` at, whether it was `resized`).
+
+It can't hide a real difference: on a normal load in Firefox it does nothing (both of b173's charts drawn at their
+element's width), and on the stuck donut it gives the 498 x 451 that apexcharts draws once it handles the resize, the
+passing run's card. HA's sections view and every card that measures on its first update are left as HA has them.
+
+### Tests
+
+`GW_VITRO_DEVICEPAGE_E2E=1 node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs` (Chromium, a stand-in chart
+with apexcharts' `w.globals.svgWidth`, `el` and `_windowResize`; **verified** 2026-12-06): a chart at its element's
+width is left alone; one drawn at 300 in a 496 px element is redrawn once (a second probe meanwhile asks for no second
+redraw), the screen waits (`chartsPending` 1) until it is 496; a capture's probe redraws one too; a chart with a fixed
+width is left alone. All three failed before `apexSettle` (no `apexcharts` in the dump). Mutants: without
+`_windowResize()` two tests fail; without counting it in `chartsPending`, one; a capture probe that skips, one; a fixed
+width not skipped, one.
+
+### How to reproduce
+
+```sh
+gh run download 47600060702 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/d
+# 150 x 288 until the view's report, then 498 (Firefox catches up; the emulator didn't)
+node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
+  --ro-delay 3000 --ro-only hui-sections-view
+```
+
+## A neighbour's spill in a card's score: the batch packing, not the code (2026-12-06)
+
+### Question
+
+Pull requests with no code in common failed w150 cards on the device run that `exp/vitro`'s push runs passed, and a
+rerun of each failed the same cards with identical numbers:
+
+| Pull request, run | Card | Failure |
+|---|---|---|
+| #1582, 47628374440 shard 8 | `w150/x-layout-card-tile-plain-light` | weight +159.2% ("Patio Heater"), width +29.4% ("On") |
+| #1582, 47628374440 shard 8 | `w150/x-sections-tile-cardmod-light` | ink 57.0%, SSIM 0.00, weight +46.5% ("Kitchen Pe…") |
+| #1582, 47628374440 shard 10 | `w150/x-layout-card-island-plain-glass` | ink 20.2%, SSIM −0.04, region color Δ0.56 |
+| #1584, 47627937607 shard 11 | `w150/s-layout-layout-padding-4px-0px-4px-0px` | weight −24.7%, width +32.9% ("Reading Lamp Reading") |
+| #1573, 47631562302 shard 11 | `w150/s-mushroom-title-alignment-empty` | ink 28.3% |
+
+Is it one cause, and is it any of the pull requests' code? #1481 had already named the class (2026-12-04): a w150 card
+that spills past its slot is scored against whichever card the batch puts next to it.
+
+### How we got here
+
+**Not timing.** Identical numbers on every rerun, and the screens settled (`stable`) on both sides.
+
+**The packing.** A pull request's device run draws only the cases `affected.py` selects and packs those
+(`lib/batches.mjs`), so its screens differ from a push run's whole-corpus screens. Each dump says where each slot sits and
+which slot each text belongs to (**verified** from the artifacts, 2026-12-06). In every failing card, a w150 layout-card's
+second tile runs past its 150 px section into the next one: its grid puts that tile in a column at its min-content width.
+
+- #1582 shard 8, b008: `x-layout-card-tile-plain-light` sits mid-row (x 567) with `x-sections-tile-cardmod-light`
+  next to it (x 828): its tile's "Patio Heater" lies at x 930 in Vitro, on the sections card. On `exp/vitro`'s run
+  47629302937 the layout-card case is the last of its row (x 1350), its tile at x 1713 past the 1620 px canvas, and the
+  sections case starts the next row. Two more cases on #1582's screen moved them.
+- #1582 shard 10, b190: the cardmod layout-card's tile runs 142 px into the plain one's island, which on this screen is
+  the last of its row. `exp/vitro`'s run 47609154331 packed the same pair the same way mid-row and Vitro drew the spill
+  there; here it didn't. Why the island's spill didn't show at the row's end isn't known (**untested**: no emulator here).
+- #1584 and #1573: the bundle's screens, drawn on `exp/vitro`'s code on a local emulator, failed the same way, and the
+  same card alone matched at every width. `device.sh --compare-only` scores #1573's captures 28.3% on `exp/vitro`'s code
+  too. In both, a w150 layout-card's grid text runs into the failing card's crop.
+
+**What the engines do with a spill.** They stack it differently: HA paints the later section over it, while Vitro paints
+an earlier card's spill into an island's page under the island's card (`IslandSpill`) or draws it under a transparent
+card. And a spilling card's own text is weighed from the screen's pixels in its box, where they hold the neighbour's too
+(+159% for "Patio Heater" over the sections card's text).
+
+**Packing alone can't keep spills apart.** The three 150 px slots of a trio share a row, and a spiller's spill only falls
+off the canvas in the row's last column. The layout-card sweep cases (`s-layout-*`) sort together and fill whole screens
+of spillers, more than a screen has row ends. And a packing change can't be proven on the captures we have: only a new
+draw shows it.
+
+### Fix
+
+`NeighbourSpill`, next to `DeviceParityReportTest`, scores a card without another card's content:
+
+- Only on a packed screen, and only another section's slots (`NeighbourSpill.packedNeighbours`): on a whole view or a
+  More Info screen, and between one case's own cards in its section, the neighbours are the dashboard under test, and a
+  spill there is a layout result to judge, not to mask. Whole views keep every pixel.
+- Where another section's text reaches into the card's crop (its cell and 8 CSS px), that slot's row band, from the
+  crop's edge on its side to 12 CSS px past its text (a tile's padding), is left out of the pixels, ink and shape on both
+  sides, as a case's own masks are. Above or below, its text's box and 12 px round it.
+- A run of the card's own text that lies on another section's cell, or whose box touches such a band on either side
+  (`NeighbourSpill.underBand`: inside its own cell, its weight would still be read over the neighbour's same-colored
+  text), isn't weighed (its weight and width); it's still checked as text, for missing, extra and cut characters.
+- Weight and width a capture left unmeasured are neither a pass nor a fail (`Gates.unmeasured`, a note "weight and
+  width not measured: on or under a neighbour's spill"): a check a run did measure still fails, but neither passes by a
+  clear margin, so a known `weight` or `width` entry is never stale on such a capture, and neither `--prune-known` nor
+  `--update-known` drops it until a capture weighs every run. Without it, a card whose only run was left out counted
+  its missing weight as a clear pass (Greptile on #1594). Other gates are unchanged.
+
+A card that stays in its section never reaches another's crop (sections are 24 CSS px apart), so it keeps every pixel.
+
+**A band can cover most of a card.** It runs the neighbour's whole row from the crop's edge, and at 150 px one spilled
+tile can take most of the crop. The gates score what's left as if it were the card (ink share and shape are means over
+the pixels they keep), so a card 89% covered "matched" on the 11% left, and a regression under the band would never
+show on a run that packs it that way. So the report records each card's covered share (`NeighbourSpill.coveredShare`:
+the union of both sides' bands, each pixel once, the worst of the card's slots), in a note and as `covered` in
+`report.json`. **Past half its crop, the card isn't judged** (`NeighbourSpill.unjudged`): it's *unsettled*, "another
+card's content covers 89% of its crop, past the 50% a card is judged with", with a `::warning`, and its
+`device-known.json` entry stays as it is (an unsettled card is never stale). On a push and on a pull request alike, the
+run warns and doesn't fail (`DeviceKnown.unjudgedFailing`), even for a case the pull request can affect, where one whose
+halvings ran out fails it: such a card had only ever been scored with its neighbour's pixels in it, so not judging it
+loses nothing a run could see, and any run's packing, `device-full` included, puts the same spill there (#1597 is the
+packing that would judge them again).
+
+Why half: past it, the part left out is larger than the part judged, so the verdict says more about what wasn't looked
+at than what was. It is a judgement call, not a measured edge (**read**): on these captures the shares fall in three
+groups, 8.9–33%, 48–57% and 82–89%, and four cards sit just under half (48.2–48.8%), so 40% would also leave out
+the layout-card margin and max-cols cases and the Mushroom title.
+
+- The card's own text that lies on another slot's cell isn't weighed, but its overflow is still judged: the text gates
+  (`ParityGates.matchTexts`: `text-cut` when one side cuts it with an ellipsis and the other runs it out of its box,
+  `text-chars` when other characters show), the `size` gate when its box differs, and ink and shape on its own pixels,
+  since only other slots' text masks anything.
+
+### Tests
+
+- `NeighbourSpillTest` (**verified** 2026-12-06, WSL): synthetic crops at density 1.5, a left neighbour's tile (fill,
+  icon, text) on Vitro's side only. With the card's own text masked alone, the shape gate fails; with `masks`, it passes,
+  and the band is the crop's edge to 12 CSS px past the neighbour's text, in its row. The card's own icon beside the band
+  is still judged (Vitro without it fails); a neighbour inside its own cell masks nothing; a right neighbour is masked
+  from the right edge; a run ending on the next cell isn't weighed, one in the gap is. With `NeighbourSpill` stubbed
+  (`masks` empty, `onAnotherCard` false: `exp/vitro`'s scoring), three of its five tests fail.
+- Packed screens only, and a run under a band (**verified** 2026-12-06, WSL): a whole view whose slot spills over a
+  card masks nothing, counts no run as on another card, and the card still fails its shape; on a packed screen a slot of
+  the card's own section masks nothing, another section's does. A run in the card's own cell that touches the band isn't
+  weighed; one clear of it is. With `packedNeighbours` counting every other slot and `underBand` false, both tests fail
+  (`expected:<[]> but was:<[[288, 100, 86, 90]]>`); with `packedNeighbours` mutated to count slots on a whole view, the
+  first fails again. Re-scoring the three sets and `exp/vitro`'s whole-corpus run 47639969699 (7,148 card-widths, at
+  `1eb7803a1`) on the previous head and this one: no verdict and no covered share changed; 8, 7, 10 and 31 cards' notes
+  name more runs left unweighed (runs under a band).
+- Unmeasured weight (**verified** 2026-12-06, WSL): `DeviceKnownTest.aWeightNoRunMeasuredIsNeitherStaleNorPruned`, a
+  card with a known `weight` entry whose only run went unweighed, isn't stale, keeps its entry through a prune and a
+  rewrite, and a card weighed clean still is stale. With staleness and the rewrite ignoring the flag it fails
+  (`expected:<[]> but was:<[weight]>`); with the rewrite alone ignoring it, it fails again (the entry is gone).
+  Re-scoring the four sets on 8be1b1db0 and on this change: no verdict and no stale list changed; 8, 7, 10 and 31 cards
+  carry the flag.
+- The threshold (**verified** 2026-12-06, WSL): a neighbour's text 140 px into the crop makes a band of 198 of its 249
+  px, 63%, and the card is unjudged with that number; the 27% band is judged; 50% exactly is judged, just past it isn't;
+  two bands over the same pixels count them once. With `coveredShare` and `unjudged` stubbed, both new tests fail
+  (`expected 0.2727 but was 0.0`); with `MAX_COVERED` at 1.0, the threshold test fails (`expected "another card's
+  content covers 63% …" but was null`).
+- The real captures, re-scored with `--compare-only` (`DeviceParityReportTest`, `-PvitroDeviceParity`):
+
+| Captures | With the helper stubbed | With the fix |
+|---|---|---|
+| #1573, 47631562302 shard 0 | 1 regression (`s-layout-layout-padding-4px…`), 1 open (#1481), 719 match | 721 match |
+| #1573, 47631562302 shard 11 | 1 regression (`s-mushroom-title-alignment-empty`, ink 28.3%), 827 match | 828 match |
+| #1584, 47627937607 shard 11 | 1 regression (`s-layout-layout-padding-4px…`), 1 open (#1481), 618 match | 620 match |
+
+  On #1584's shard, 12 of 620 cards got a band or an unweighed run, all at 150 px and next to a layout-card.
+
+  With the threshold, each card's covered share (push semantics: no regression, every set passes; the unjudged cards
+  are unsettled, and on #1573's shard 11 three more cards are unsettled because they moved on the web side):
+
+| Captures | Past half: unsettled | Under half: judged, match |
+|---|---|---|
+| #1573, shard 0 | `s-layout-layout-padding-4px-0px-4px-0px` 56.8%, `s-light-name-empty` 55.1% | `s-layout-layout-max-cols-1` 48.8%, `s-layout-layout-margin-0px-4px-0px-4px` 48.6%, `s-layout-layout-card-margin-16px-4px` 29.1%, `x-census-entities-ids-titled-no-header-toggle` 26.5%, `x-census-button-card-states-size` (w498) 11.9% |
+| #1573, shard 11 | `s-light-entity-unset` 88.9% | `s-mushroom-title-alignment-empty` 48.2%, `t-light-available-to-unavailable` 32.9%, `t-layout-available-to-unavailable` 32.4%, `t-layout-removed-to-added` 32.3%, `t-layout-unavailable-to-available` 32.3%, `m-bubble-state-fan-on-speed` 8.9% |
+| #1584, shard 11 | `x-sections-tile-cardmod-dark` 88.9%, `x-layout-card-tile-plain-dark` 82.5%, `s-layout-layout-padding-4px-0px-4px-0px` 56.8%, `s-light-name-empty` 55.1% | `s-layout-layout-max-cols-1` 48.8%, `s-layout-layout-margin-0px-4px-0px-4px` 48.6%, `s-layout-layout-card-margin-16px-4px` 29.1%, `m-bubble-state-cover-open-position` 8.9% |
+
+  All at w150 unless named. The Mushroom title that failed #1573 (ink 28.3%) is 48.2% covered: just under half, so it
+  is judged on the rest, and matches. The only `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
+  removed. #1582's own captures were replaced when its jobs were rerun with the `device-full` label, so they couldn't be
+  re-scored.
+- **On `exp/vitro`'s own whole-corpus packing** (run 47639969699), 13 card-widths are covered past half and unsettled:
+  `x-sections-island-*` (four, 93–94%), `x-layout-card-island-plain-glass` and `-light` (87–89%),
+  `x-layout-card-tile-plain-*` (three, 82–85%), `x-sections-tile-cardmod-dark` (89%),
+  `s-layout-layout-margin-0px-16px-0px-16px` (90%), `s-layout-layout-padding-4px-0px-4px-0px` (57%) and
+  `layout-card-horizontal` (51%). A `device-full` run packs them the same way. A first version failed a pull request
+  that could affect such a case; since they had only ever been scored with their neighbour's pixels in them, the run
+  now warns instead (**verified**, `DeviceKnownTest.aPullRequestWarnsOnASpillCoveredCaseAndFailsOnAHalvedOne`; with the
+  spill filter dropped from `unjudgedFailing` it fails; #1584's shard 11 scored as a pull request that can affect its
+  four covered cases passes and warns: "4 of them this pull request's own case(s), reported, not failed"). Packing them
+  away from the spill is #1597 (**open**).
+
+### How to reproduce
+
+```sh
+gh run download 47631562302 --repo GlassworksHQ/glassworks -n vitro-parity-11 -D /tmp/c
+./gradlew --max-workers=2 --no-daemon :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' \
+  -PvitroDeviceParity=/tmp/c/build/vitro-parity-device
+# A card's slot and the slot each text belongs to: who spills where
+b=$(grep -l s-mushroom-title-alignment-empty /tmp/c/build/vitro-parity-device/b*/batch.json | head -1 | xargs dirname)
+python3 -c "import json,sys;d=json.load(open(sys.argv[1]))['dump'];print(d['slots'][:3]);print(d['texts'][:3])" "$b/vitro.json"
+```

@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
 import dev.glassworks.engine.vitro.cards.StackInCardView
-import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -722,14 +721,6 @@ class HacsParityWaveTest {
         assertNotNull("the stack keeps its own surface", stack.background)
         val row = stack.children[0].parent as LinearLayout
         assertEquals(LinearLayout.HORIZONTAL, row.orientation)
-
-        val kept = VerticalStackInCardView(
-            context(st),
-            card("""{"type": "custom:vertical-stack-in-card", "keep": {"background": true}, "cards": [{"type": "tile"}, {"type": "tile"}]}"""),
-            builder(st),
-        )
-        assertNotNull(kept.children[0].background)
-        assertEquals(LinearLayout.VERTICAL, (kept.children[0].parent as LinearLayout).orientation)
     }
 
     @Test

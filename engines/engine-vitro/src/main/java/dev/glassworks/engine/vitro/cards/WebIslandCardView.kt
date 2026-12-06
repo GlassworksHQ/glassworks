@@ -1092,9 +1092,16 @@ class WebIslandCardView(
         .put("name", ctx.theme.name)
         .put("stack", stackKeep ?: JSONObject.NULL)
 
-    override fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) {
+    // vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:229-278): box-shadow and border off, the fill and the
+    // corners kept, but `border-radius: 0` on a card whose `ha-card` isn't in a shadow root (island-bridge.js).
+    override fun onMadeBorderless() = onMadeSeamless(keepBackground = true, keepRadius = true, keepBoxShadow = false, keepMargin = false, vsic = true)
+
+    override fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean) =
+        onMadeSeamless(keepBackground, keepRadius, keepBoxShadow, keepMargin, vsic = false)
+
+    private fun onMadeSeamless(keepBackground: Boolean, keepRadius: Boolean, keepBoxShadow: Boolean, keepMargin: Boolean, vsic: Boolean) {
         stackKeep = JSONObject().put("background", keepBackground).put("border_radius", keepRadius)
-            .put("box_shadow", keepBoxShadow).put("margin", keepMargin)
+            .put("box_shadow", keepBoxShadow).put("margin", keepMargin).apply { if (vsic) put("vsic", true) }
         // The stack builds its cards before it holds them, and before the island is attached, which is where the
         // backdrop is read ([updateBackdrop]): until then it is the stack's own card fill, the theme's, so the page's
         // first paint (its HTML) already shows that, not the view's color. The stack's card_mod is read on attach.
