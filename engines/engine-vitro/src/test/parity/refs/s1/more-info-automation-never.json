@@ -1,0 +1,227 @@
+{
+ "case": "more-info-automation-never",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden watering",
+   "x": 56,
+   "y": 22,
+   "w": 148,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden watering",
+   "x": 72,
+   "y": 92.41,
+   "w": 104,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 hour ago",
+   "x": 72,
+   "y": 112.2,
+   "w": 67,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Last triggered",
+   "x": 24,
+   "y": 181,
+   "w": 87,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": ":",
+   "x": 111,
+   "y": 181,
+   "w": 3,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Never",
+   "x": 890,
+   "y": 181,
+   "w": 36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Run actions",
+   "x": 437.5,
+   "y": 213,
+   "w": 75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "automation.garden_watering": {
+   "s": "on",
+   "a": {
+    "id": "1700000000003",
+    "last_triggered": null,
+    "mode": "restart",
+    "current": 0,
+    "friendly_name": "Garden watering"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "automation.garden_watering",
+    "pl": "automation",
+    "en": "Garden watering"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "automation"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "automation": {
+     "_": {
+      "default": "mdi:robot",
+      "state": {
+       "off": "mdi:robot-off",
+       "unavailable": "mdi:robot-confused"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.automation.entity_component._.state.off": "Off",
+    "component.automation.entity_component._.state.on": "On",
+    "component.automation.entity_component._.state_attributes.current.name": "Running automations",
+    "component.automation.entity_component._.state_attributes.id.name": "ID",
+    "component.automation.entity_component._.state_attributes.last_triggered.name": "Last triggered",
+    "component.automation.entity_component._.state_attributes.max.name": "Max running automations",
+    "component.automation.entity_component._.state_attributes.mode.name": "Run mode",
+    "component.automation.entity_component._.state_attributes.mode.state.parallel": "Parallel",
+    "component.automation.entity_component._.state_attributes.mode.state.queued": "Queued",
+    "component.automation.entity_component._.state_attributes.mode.state.restart": "Restart",
+    "component.automation.entity_component._.state_attributes.mode.state.single": "Single"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "automation.garden_watering"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "automation.garden_watering",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-automation-garden_watering",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Garden watering",
+    "platform": "automation",
+    "translation_key": null,
+    "unique_id": "automation.garden_watering",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "title": "Masonry subview without back_path, light theme, the kiosk's header hidden: the toolbar in HA's light header colors (#1001)",
+ "dark": false,
+ "view_config": {
+  "title": "Hallway",
+  "path": "view-subview-masonry",
+  "subview": true,
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Hallway",
+    "entities": [
+     "light.hall_lamp",
+     "light.porch_lamp"
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

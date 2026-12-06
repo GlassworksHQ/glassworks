@@ -9,6 +9,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
+  instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
+- **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
+  waiting for Home Assistant's: the time left counting down, the hours, minutes and seconds to start it for, Start,
+  Pause, Set, Cancel and Finish as the timer allows, and your presets. Editing the presets still opens Home
+  Assistant's dialog.
+- **Vitro's centered details dialogs cast Home Assistant's shadow.** On a wide screen with Android 9 or later, every
+  details dialog Vitro draws itself (lights, covers, timers, updates and the rest) now has the soft shadow Home
+  Assistant gives its dialogs, and it fades in and out with the dialog.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
@@ -130,6 +139,14 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
   their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
   speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
+- **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
+  Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
+  get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
+  Vitro. Other views still fill the screen with no header.
+- **Back always leaves a subview in Vitro.** With Vitro on, Back (the key, the button or the gesture, where the device
+  has one) now leaves a subview the way Home Assistant's back arrow does: to the view's `back_path` if it has one,
+  else to the view you came from, else to the dashboard's first view. On the dashboard's first view, Back still does
+  nothing.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

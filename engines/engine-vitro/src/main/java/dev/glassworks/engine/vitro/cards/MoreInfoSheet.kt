@@ -244,12 +244,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         this.entityId = entityId
         showingHistory = false
         dismissed = false
+        routed = ctx.store[entityId] != null
         val domain = entityId.substringBefore('.')
         // `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either).
         val tab = historyLoaded() || HaLogbook.shows(entityId, ctx.store[entityId], ctx.haConfig())
         historyButton.visibility = if (MoreInfoPresenters.forDomain(domain).hasHistoryTab && tab) VISIBLE else GONE
         buildBody()
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) updater?.invoke(s) } }
+        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) onState(entityId, s) } }
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
@@ -265,6 +266,32 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         playEnter()
         // A keyboard lands in the sheet, as in HA's dialog, and TalkBack announces it by the entity's name.
         closeButton?.requestFocus()
+    }
+
+    /**
+     * Whether the dialog was chosen with the entity's state. VitroView decides between the sheet and HA's dialog
+     * ([MoreInfoRoute.handOff]) when More Info opens; an entity outside the dashboard's has no state yet then.
+     */
+    private var routed = false
+
+    /**
+     * A state for the entity showing: the first one of a sheet opened without one decides the route again, and goes
+     * to HA's dialog for what only HA draws (a custom more-info element, a group's members), as HA's dialog renders
+     * what the state asks for. A sheet opened with a state keeps its dialog. Clarity's harness ([trace]) times the
+     * sheet whatever the route.
+     */
+    private fun onState(id: String, s: EntityState?) {
+        if (!routed && s != null) {
+            routed = true
+            val handOff = inFrontend
+            if (trace == null && handOff != null) {
+                MoreInfoRoute.handOff(id, s)?.let { reason ->
+                    handOff(id, "info", "More Info: $reason")
+                    return
+                }
+            }
+        }
+        updater?.invoke(s)
     }
 
     /** Back and Escape close the sheet, as Escape closes HA's dialog. */
@@ -465,6 +492,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         scrimAnimator = null
     }
 
+    /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
+    private val dialogShadow = if (wide) DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) else null
+
+    override fun dispatchDraw(canvas: Canvas) {
+        dialogShadow?.draw(canvas, panel)
+        super.dispatchDraw(canvas)
+    }
+
     override fun onDetachedFromWindow() {
         cancelMotion()
         release()
@@ -496,6 +531,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         releasers.clear()
     }
 
+    /** The body's padding for [padding] (the History tab has its own). */
+    private fun pad(padding: MoreInfoPadding) = when (padding) {
+        MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
+        MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
+        MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
+        MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+    }
+
     private fun buildBody() {
         val id = entityId ?: return
         releaseBody()
@@ -512,12 +555,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
         if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
-        else when (presenter.padding) {
-            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
-        }
+        else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
@@ -585,6 +623,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override fun relativeTime(s: EntityState?): String = this@MoreInfoSheet.relativeTime(s)
 
         override fun historyLoaded(): Boolean = this@MoreInfoSheet.historyLoaded()
+
+        override fun pad(padding: MoreInfoPadding) = this@MoreInfoSheet.pad(padding)
     }
 
     private val host = SheetHost()
@@ -613,19 +653,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** more-info-siren: the toggle; the tones, volume and duration open a view of their own ("More controls"). */
         val SIREN: MoreInfoPresenter = object : Adapter(setOf("siren"), build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+            override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.entityGap("siren", state)
                     ?: if (state.supports(SIREN_TONES or SIREN_VOLUME or SIREN_DURATION)) "siren's advanced controls" else null
         }
 
         /**
-         * more-info-automation (last triggered, Run actions) and more-info-humidifier (the target humidity dial) are
-         * HA's, which the route always hands off; the toggle is what the sheet draws where nothing routes (no HA page
-         * to hand off to, or Clarity's run), without a History button.
+         * more-info-humidifier (the target humidity dial) is HA's, which the route always hands off; the toggle is what
+         * the sheet draws where nothing routes (no HA page to hand off to, or Clarity's run), without a History button.
+         * An automation's dialog is [MoreInfoAutomationPresenter]'s.
          */
-        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("automation", "humidifier"), hasHistoryTab = false,
+        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("humidifier"), hasHistoryTab = false,
             build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+            override fun handOff(entityId: String, state: EntityState?): String? =
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
         }
 
@@ -661,8 +701,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         /** HA's default dialog for a domain without a presenter ([MoreInfoPresenters.fallback]); not registered. */
         val DEFAULT: MoreInfoPresenter = object : Adapter(emptySet(), MoreInfoPadding.SENSOR, hasHistoryTab = false,
             build = { id, _, _ -> buildSensor(id, stateRow = true) }) {
-            override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
-                MoreInfoRoute.handOff(entityId, state, haVersion)
+            override fun handOff(entityId: String, state: EntityState?): String? =
+                MoreInfoRoute.handOff(entityId, state)
         }
 
         /** HA's `SirenEntityFeature` bits behind its advanced controls. */

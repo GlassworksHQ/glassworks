@@ -1,5 +1,5 @@
 import { STAGE_TEXT } from "@glassworks/frame-card";
-import { clarityFor } from "./clarity";
+import { clarityFor, vitroFor } from "./clarity";
 import { SOURCES } from "./docs/sources";
 import { KILN, frames, installLink } from "./frames";
 import libraries from "./libraries.json";
@@ -14,7 +14,10 @@ import { links, panes, SITE } from "./site";
 export function buildLlmsTxt(): string {
   const frameLines = frames.map((f) => {
     const clarity = clarityFor(f.id);
-    const grade = clarity.state === "graded" ? `Clarity ${clarity.grade.grade}` : "Clarity unmeasured";
+    const vitro = vitroFor(f);
+    const grade =
+      (clarity.state === "graded" ? `Clarity ${clarity.grade.grade}` : "Clarity unmeasured") +
+      (vitro ? `, ${vitro.state === "graded" ? `Vitro ${vitro.grade.grade}` : "Vitro not graded yet"}` : "");
     const install = installLink(f);
     const via = install ? (install.kiln ? `Kiln: ${install.href}` : `Install: ${install.href}`) : "No installer yet";
     return `- [${f.name}](${SITE}/frames/${f.id}) (${STAGE_TEXT[f.status]}, ${grade}): ${f.summary} ${via}`;
