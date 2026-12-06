@@ -2018,15 +2018,21 @@ class HaDashboardClientTest {
         }
     }
 
-    /** The client's registry bursts (HaBootstrapMetadata, behind it): each one, and how many events it counted. */
+    /** The client's registry bursts (HaBootstrapMetadata's RegistryBursts, behind it): each one, and how many events it counted. */
     private fun registryBursts(c: HaDashboardClient): Map<Any?, Pair<Any, Int>> {
-        val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        val field = burstsField(c)
         return (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked {
             (field("registryBursts") as Map<*, *>).entries.associate { (k, burst) ->
                 k to (burst!! to burst.javaClass.getDeclaredField("events").apply { isAccessible = true }.getInt(burst))
             }
         }
+    }
+
+    /** A field of the client's RegistryBursts (HaBootstrapMetadata's `bursts`), by name. */
+    private fun burstsField(c: HaDashboardClient): (String) -> Any? {
+        val get = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val bursts = get(get(c, "metadata")!!, "bursts")!!
+        return { name -> get(bursts, name) }
     }
 
     @Test
@@ -2081,8 +2087,7 @@ class HaDashboardClientTest {
         val sub = server.eventSubscriptionId("floor_registry_updated")!!
         server.pushEvent(sub, JSONObject().put("event_type", "floor_registry_updated").put("data", JSONObject()))
         // The registry feed is HaBootstrapMetadata's, behind the client.
-        val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
-        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        val field = burstsField(c)
         awaitCondition("the event is in") {
             (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked { (field("registryBursts") as Map<*, *>).isNotEmpty() }
         }
