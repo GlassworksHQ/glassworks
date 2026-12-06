@@ -36,10 +36,16 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Vitro's centered details dialogs cast Home Assistant's shadow.** On a wide screen with Android 9 or later, every
   details dialog Vitro draws itself (lights, covers, timers, updates and the rest) now has the soft shadow Home
   Assistant gives its dialogs, and it fades in and out with the dialog.
+- **Vitro starts faster after a restart.** Your theme shows right away and your dashboard appears as soon as its
+  states arrive, because Vitro keeps the last layout, theme and custom card list on the device. It never keeps the
+  state of your home or your sign-in.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
   entity IDs, so automations and dashboards keep working.
+- **Vitro opens large sections dashboards faster.** With Vitro on, a sections view shows its first screen right away
+  and adds the cards below it a few at a time, as masonry views already did, and it draws only the cards near the
+  screen as you scroll. The first screen stays put while the cards below it fill in.
 - **Vitro draws a cover's details itself on Home Assistant 2026.12.** With Vitro on, tapping a cover opens Vitro's
   own details again instead of waiting for Home Assistant's, and they look like 2026.12's redesign: the cover drawn as
   what it is (a shade, a blind, a curtain, a garage door, a gate or an awning) at its position, a handle you drag to
@@ -201,6 +207,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   When Home Assistant's states are too large to load at once, that view opens in Home Assistant's own frontend and
   the rest of the dashboard stays native. The same goes for a dashboard whose config is too large: Home Assistant's
   frontend shows it.
+- **TalkBack names Vitro's buttons that show no name.** With Vitro on, a button card with its name hidden reads its
+  entity's name, as Home Assistant's button does, and a button-card that shows only an icon reads its entity's name or
+  the icon's. An area card's picture reads the area, or the camera it opens. An empty button card with nothing to show
+  or do is skipped instead of read as an unnamed button.
+- **A long state with a unit wraps in a narrow entities row.** With Vitro on, a value such as "27.6 Mbit/s" in a
+  narrow column wraps after the slash onto a second line, as in Home Assistant, instead of being cut off.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

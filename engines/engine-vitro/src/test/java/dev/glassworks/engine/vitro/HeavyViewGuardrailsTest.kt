@@ -93,13 +93,10 @@ class HeavyViewGuardrailsTest {
         val store = EntityStore()
         store.applyCompressedEvent(JSONObject().put("a", JSONObject(resource("clarity-states.json"))), snapshotScope = emptySet())
         val vv = VitroView(activity, store, 0xFF111111.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = { NOW },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            now = { NOW },
+        )
         if (chunked) {
             var t = 0L
             vv.scheduler.sliceClock = { t += 5; t }
@@ -181,9 +178,8 @@ class HeavyViewGuardrailsTest {
         assertTrue("features on a spaced label without fi or fl: $off", off.isEmpty())
     }
 
-    // The sections view is held to the same bars as masonry, at its own numbers. What is known to differ, not fixed
-    // here: a sections view builds every card in one pass, and draws every card (ViewportCull culls a masonry view's
-    // columns only).
+    // The sections view is held to the same bars as masonry, at its own numbers. Built here in one pass (Robolectric's
+    // clock stands still, so its first chunk makes every card).
     @Test
     fun theSectionsViewBuildsAndMeasuresNoMoreThanBefore() {
         val vv = heavySections()
@@ -196,11 +192,11 @@ class HeavyViewGuardrailsTest {
         assertTrue("the sections view holds $views views, past $SECTIONS_VIEWS", views <= SECTIONS_VIEWS)
     }
 
-    // Built as on a panel, with the build's clock running and its chunks queued as masonry's are: a sections view
-    // queues none today, so it builds in one pass. Any chunk it does queue is held to the chunk check above; once
-    // sections builds in chunks, raise SECTIONS_CHUNKS to the count and the check runs on every one of them.
+    // Built as on a panel, with the build's clock running and its chunks queued as masonry's are: the cards below its
+    // first screen come in chunks, each held to the chunk check above (a grid row is never split between two chunks, and
+    // a stretched card beside the ones placed isn't measured again).
     @Test
-    fun theSectionsViewBuildsInOnePassToday() {
+    fun aSectionsChunkMeasuresOnlyTheCardsItPlaced() {
         val queued = ArrayDeque<Runnable>()
         val chunks = chunksMeasuringOnlyTheirCards(heavySections(chunked = true, queued = queued), queued)
         assertEquals("chunks the sections view's build took after its first pass", SECTIONS_CHUNKS, chunks)
@@ -239,8 +235,8 @@ class HeavyViewGuardrailsTest {
         const val SECTIONS_PATH = "heavy-sections"
         const val CARDS_PER_SECTION = 10
 
-        /** Chunks after the first pass: none, a sections view builds every card at once. */
-        const val SECTIONS_CHUNKS = 0
+        /** Chunks after the first pass on the stepping clock, 2026-12-05: a change here is a change to the cut or the budget. */
+        const val SECTIONS_CHUNKS = 25
 
         /** The sections view's cards, every one built: heavy's 122 ([SECTIONS_MEASURES]'s count). */
         const val SECTIONS_CARDS = 122

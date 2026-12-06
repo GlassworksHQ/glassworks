@@ -15,7 +15,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
  */
 data class ViewBuildTag(
     /** The dashboard's resources (its custom cards' scripts and stylesheets) when the view was built. */
-    val resources: List<LovelaceResource>,
+    val resources: List<LovelaceResource> = emptyList(),
     /** The index of the view being built; -1 when unknown (outside the engine). */
     val viewIndex: Int = -1,
     /** The engine's walk generation when the view was built: a later walk of `hass.states` starts a new one. */
@@ -58,8 +58,24 @@ data class CardScope(
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
-    /** This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. */
-    fun withFontFamily(fontFamily: String): CardScope = copy(context = VitroFontContext(context, fontFamily))
+    /**
+     * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
+     * when the nearest [VitroFontContext] around it (a card's, or the view root's theme font) has that very font
+     * already, so nested wrappers of one font share one. The global [VitroFonts.family] is never compared: a font set
+     * on a wrapper stays put when the page's changes.
+     */
+    fun withFontFamily(fontFamily: String): CardScope =
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily))
+
+    /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
+    private fun cardFontFamily(): String? {
+        var c: Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is VitroFontContext) return c.fontFamily
+            c = c.baseContext
+        }
+        return null
+    }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme)

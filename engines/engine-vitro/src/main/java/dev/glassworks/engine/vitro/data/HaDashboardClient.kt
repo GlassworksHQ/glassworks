@@ -122,6 +122,13 @@ class HaDashboardClient(
         fun onDashboardRefused(urlPath: String?) {}
 
         /**
+         * Home Assistant has said, on this connection, who the user is and which panels they have ([mayOpen] answers
+         * from what it said), after any config that waited for it went to [onDashboardConfig] or [onDashboardRefused].
+         * Again when a `panels_updated` brought the panels anew. The socket's thread.
+         */
+        fun onAccessKnown() {}
+
+        /**
          * The theme this user picked in HA's profile (`core` user data `selectedTheme`), or `null` to follow the
          * server default. [dark] is the explicit light/dark choice, `null` for auto.
          */
@@ -253,6 +260,12 @@ class HaDashboardClient(
      * user: only the user's panels (`get_panels`), every one for an administrator ([HaBootstrapMetadata.mayOpen]).
      */
     fun mayOpen(urlPath: String?): Boolean = metadata.mayOpen(urlPath)
+
+    /** Whether [urlPath]'s dashboard is one of the panels HA listed for this user ([HaBootstrapMetadata.isPanel]). */
+    fun isPanel(urlPath: String?): Boolean = metadata.isPanel(urlPath)
+
+    /** Whether [mayOpen] answers from what Home Assistant said on this connection ([Listener.onAccessKnown]). */
+    fun accessKnown(): Boolean = metadata.accessKnownNow()
 
     /** Sends an arbitrary HA WebSocket command (used by Tier 3 custom card `hass.callWS` bridge). */
     fun callWs(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {

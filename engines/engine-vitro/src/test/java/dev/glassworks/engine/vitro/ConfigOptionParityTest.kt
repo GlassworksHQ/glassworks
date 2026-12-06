@@ -329,13 +329,9 @@ class ConfigOptionParityTest {
     @Test
     fun mushroomsEmptyCardHoldsItsGridSlotAsACardNotAPlaceholder() {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections",
             "sections": [{"type": "grid", "cards": [{"type": "custom:mushroom-empty-card"}]}]}]}""")), null)
         shadowOf(android.os.Looper.getMainLooper()).idle()

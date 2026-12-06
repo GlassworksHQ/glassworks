@@ -58,14 +58,10 @@ class SectionsHiddenTest {
     private fun sectionsView(vararg sections: JSONObject, maxColumns: Int? = null): VitroView {
         for (n in listOf("a", "b", "c", "x", "y")) store.putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to n.uppercase())))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-                haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
+        )
         val view = JSONObject().put("type", "sections").put("title", "Home").apply { maxColumns?.let { put("max_columns", it) } }
             .put("sections", JSONArray().also { a -> sections.forEach(a::put) })
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)

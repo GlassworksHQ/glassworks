@@ -1466,7 +1466,7 @@ class LiveCameraFeedTest {
         feed(context(s))
         idle()
         val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, s, 0xFF000000.toInt())
-        vv.contextFactory = { _ -> context(s) }
+        vv.useTestSession(context(s).session)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Cams", "cards": [
             {"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"},
             {"type": "picture-entity", "entity": "camera.porch", "camera_view": "live",

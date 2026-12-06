@@ -100,18 +100,15 @@ class GuardedCardCallbacksTest {
 
     private fun view(views: JSONArray, testCards: ((dev.glassworks.engine.vitro.model.CardConfig, VitroCardContext) -> View?)? = null): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, cb -> cb("x"); {} },
-                haUser = {
-                    userReads++
-                    if (userThrows) throw IllegalStateException("the user can't be read")
-                    JSONObject().put("id", "u1").put("is_admin", true)
-                },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, cb -> cb("x"); {} },
+            haUser = {
+                userReads++
+                if (userThrows) throw IllegalStateException("the user can't be read")
+                JSONObject().put("id", "u1").put("is_admin", true)
+            },
+        )
         vv.testCards = testCards
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
         activity.setContentView(vv)

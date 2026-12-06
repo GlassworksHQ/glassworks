@@ -65,7 +65,7 @@ class WallUxMockups {
         store.putLocal(EntityState("light.hall", "off", mapOf("friendly_name" to "Hall")))
         store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
         val vv = VitroView(activity, store, if (dark) 0xFF111111.toInt() else 0xFFFAFAFA.toInt())
-        vv.contextFactory = { theme -> ctx(theme) }
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
         vv.setThemes(ThemeCatalog())
         vv.setUserTheme(null, dark)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections", "sections": [

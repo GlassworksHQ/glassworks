@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -91,6 +93,17 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var lastRender: EntityState? = null
     private val animKeys = HashMap<ValueAnimator, String?>()
     private var rendered = false
+
+    /**
+     * `ha-relative-time`'s minute refresh: a render guarded as a state update's ([CardSurface.guardedCallback]), ending at an error
+     * card; it waits while the card does ([CardSurface.paused]: culled, hidden, the screen off) and catches up as it resumes.
+     */
+    private val lastChangedTick: PausableTimer = PausableTimer(ctx.main) {
+        if (surface.failure == null && (!rendered || surface.guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) })) lastChangedTick.schedule(60_000L)
+    }
+
+    /** Whether the minute tick of `show_last_changed` is posted (tests: nothing is while the card waits). */
+    internal val lastChangedTickPosted: Boolean get() = lastChangedTick.isPosted
 
     init {
         // `vw` and `vh` are the panel's screen, the kiosk's full-screen viewport, in CSS px.
@@ -312,6 +325,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             setText(tv, shown, emptyMap(), decls, cardStyle, cardVars, showEmpty = true)
             (tv.layoutParams as ButtonGridLayout.Params).area = decls["grid-area"]?.value?.trim() ?: key
         }
+        // button-card's `ha-card` has no name of its own: TalkBack reads the texts it shows. One that shows none (an icon
+        // alone, `show_name: false`) is read by its name, as HA's own button card's `aria-label` names it, else its
+        // entity's, else the words of its icon.
+        // A text a style hides (`display: none`) shows nothing either.
+        val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrBlank() }
+        surface.contentDescription = if (showsText) null else
+            ((configState?.opt("name") as? String)?.takeIf { it.isNotBlank() } ?: (raw.opt("name") as? String)?.takeIf { it.isNotBlank() })
+                ?.let { ButtonCardCompat.decodeText(ButtonCardJs.literal(it)) }
+                ?: s?.displayName ?: VitroAccess.iconWords(iconName).ifEmpty { null }
         lockOverlay?.style(ButtonCardCss.part(raw, configState, "lock"), fontColor, cardVars)
         requestLayout()
         invalidate()
@@ -752,7 +774,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun stopOwnTimers() {
         cardAnimator?.cancel()
         iconAnimator?.cancel()
-        removeCallbacks(tick)
+        lastChangedTick.cancel()
     }
 
     override fun onDetachedFromWindow() {
@@ -764,18 +786,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         super.onAttachedToWindow()
         cardAnimator?.let(::runAnimation)
         iconAnimator?.let(::runAnimation)
-        if (raw.optBoolean("show_last_changed", false) && surface.failure == null) postDelayed(tick, 60_000L)
-    }
-
-    /**
-     * `ha-relative-time` refreshes once a minute: a render like a state update's, guarded as one ([CardSurface.guardedCallback]),
-     * so a state the render can't take shows the error card instead of ending the app a minute later. It stops there.
-     */
-    private val tick: Runnable = object : Runnable {
-        override fun run() {
-            if (surface.failure != null) return
-            if (rendered && !surface.guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) }) return
-            postDelayed(this, 60_000L)
+        if (raw.optBoolean("show_last_changed", false) && surface.failure == null) {
+            lastChangedTick.setPaused(surface.paused)
+            lastChangedTick.schedule(60_000L)
         }
     }
 
@@ -786,7 +799,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private inner class Surface : CardSurface(ctx) {
         private var ownCss = ""
 
-        override fun onPausedChanged(paused: Boolean) = pauseAnimations(paused)
+        override fun onPausedChanged(paused: Boolean) {
+            pauseAnimations(paused)
+            lastChangedTick.setPaused(paused)
+        }
 
         override fun onCardFailed() {
             stopOwnTimers()

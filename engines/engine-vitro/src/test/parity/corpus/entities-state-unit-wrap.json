@@ -1,0 +1,22 @@
+{
+ "title": "Entities: a state and its unit (\"27.6 Mbit/s\") that a narrow row wraps after the unit's slash",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.wan_download"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.wan_download": {
+    "state": "27.6",
+    "last_changed": "-20m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "Mbit/s",
+     "friendly_name": "WAN download"
+    }
+   }
+  }
+ }
+}

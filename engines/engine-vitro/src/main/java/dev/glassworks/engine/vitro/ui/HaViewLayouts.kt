@@ -186,13 +186,13 @@ internal class SidebarStackLayout(context: Context) : LinearLayout(context) {
  * parent (media control's) would stretch to the bottom of the screen and push the cards under it out. The column
  * measures its cards unbounded instead.
  */
-internal class CardColumn(context: Context, private val firstTopPx: Int, private val restTopPx: Int) : LinearLayout(context) {
+internal class CardColumn(context: Context, private val firstTopPx: Int, private val restTopPx: Int) : LinearLayout(context), CullableContainer {
     init {
         orientation = VERTICAL
     }
 
     /** The view's culling ([ViewportCull]), once it found this column; null: every card drawn. */
-    internal var cull: ViewportCull? = null
+    override var cull: ViewportCull? = null
 
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
         if (cull?.skips(child) == true) return false
