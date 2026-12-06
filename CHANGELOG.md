@@ -140,6 +140,10 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.
   A camera that plays HLS keeps showing it when it tries WebRTC again, after the screen wakes or Home Assistant's
   connection comes back, instead of dropping to MJPEG while four cameras already play video.
+- **Vitro centers a device's controls in a tall details sheet.** With Vitro on, on a portrait screen such as the
+  lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
+  their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
+  speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
 - **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
   Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
   get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
