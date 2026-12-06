@@ -1928,24 +1928,47 @@ class HaDashboardClientTest {
         return c
     }
 
-    /** Sends one device registry update and waits for the client to have set its timer. */
-    private fun deviceRegistryUpdated(clock: ManualClock) {
+    /**
+     * Sends one device registry update and waits until the client has taken it in: its burst counted the event, and every
+     * timer it sets for it is on the clock (a burst's first event sets two, its debounce and its cap; a later one its
+     * debounce). Waiting only for the clock's count to grow returned between a first event's two timers, so the next
+     * update could be read before the client had handled this one, and the updates fell behind the clock: a debounce
+     * then read mid-stream (CI on #1584, a loaded runner).
+     */
+    private fun deviceRegistryUpdated(c: HaDashboardClient, clock: ManualClock) {
+        val before = registryBursts(c)
         val waiting = clock.waiting()
         server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated").put("data", JSONObject()))
-        awaitCondition("the update is in") { clock.waiting() > waiting }
+        awaitCondition("the update is in") {
+            val after = registryBursts(c)
+            val changed = after.entries.firstOrNull { (k, v) -> before[k] != v } ?: return@awaitCondition false
+            val newBurst = before[changed.key]?.first !== changed.value.first
+            clock.waiting() >= waiting + if (newBurst) 2 else 1
+        }
+    }
+
+    /** The client's registry bursts (HaBootstrapMetadata, behind it): each one, and how many events it counted. */
+    private fun registryBursts(c: HaDashboardClient): Map<Any?, Pair<Any, Int>> {
+        val metadata = c.javaClass.getDeclaredField("metadata").apply { isAccessible = true }.get(c)
+        val field = { name: String -> metadata.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(metadata) }
+        return (field("burstLock") as dev.glassworks.engine.vitro.data.OrderedLock).locked {
+            (field("registryBursts") as Map<*, *>).entries.associate { (k, burst) ->
+                k to (burst!! to burst.javaClass.getDeclaredField("events").apply { isAccessible = true }.getInt(burst))
+            }
+        }
     }
 
     @Test
     fun aRegistryBurstLongerThanTheDebounceIsReadOnceAfterItsLastEvent() {
         val clock = ManualClock()
         val sets = CopyOnWriteArrayList<JSONObject>()
-        registriesOnClock(clock, sets)
+        val c = registriesOnClock(clock, sets)
         val asked = server.commands("config/device_registry/list").size
         // An integration reload: an update every 300 ms for 1.2 s, longer than the 500 ms debounce. A leading window
         // read it at 500 ms, 1,100 ms and 1,700 ms; a trailing one waits for the burst to end.
         repeat(5) { i ->
             if (i > 0) clock.advance(300)
-            deviceRegistryUpdated(clock)
+            deviceRegistryUpdated(c, clock)
         }
         clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS - 1)
         Thread.sleep(200)
@@ -1963,13 +1986,13 @@ class HaDashboardClientTest {
     fun aRegistryUpdateStreamThatNeverPausesIsStillReadEveryTwoSeconds() {
         val clock = ManualClock()
         val sets = CopyOnWriteArrayList<JSONObject>()
-        registriesOnClock(clock, sets)
+        val c = registriesOnClock(clock, sets)
         val asked = server.commands("config/device_registry/list").size
         // An update every 300 ms for 3 s: never 500 ms apart.
-        deviceRegistryUpdated(clock)
+        deviceRegistryUpdated(c, clock)
         repeat(10) {
             clock.advance(300)
-            deviceRegistryUpdated(clock)
+            deviceRegistryUpdated(c, clock)
         }
         awaitCondition("read at the cap, 2 s after the stream started") { server.commands("config/device_registry/list").size == asked + 1 }
         clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
