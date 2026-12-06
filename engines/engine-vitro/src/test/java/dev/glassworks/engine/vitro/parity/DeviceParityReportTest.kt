@@ -316,6 +316,8 @@ class DeviceParityReportTest {
                 var gates: Gates? = null
                 var image: String? = null
                 var covered = 0.0
+                // Which slots are another case's card, on each side ([NeighbourSpill.packedNeighbours]): none on a whole view.
+                val webNeighbour = NeighbourSpill.packedNeighbours(ws, si); val vitroNeighbour = NeighbourSpill.packedNeighbours(vs, si)
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
                     val wr = webPx(ws[wi]); val vr = vitroPx(vs[vi])
@@ -337,9 +339,10 @@ class DeviceParityReportTest {
                     // section): its band left out on both sides, as a case's masks are ([NeighbourSpill]). What lands
                     // there is the packing's, not this card's, and the engines stack it differently.
                     val spillPad = (NeighbourSpill.PAD_CSS * density).roundToInt()
-                    val spill = NeighbourSpill.masks(wd, wi, intArrayOf(wr[0] - m, wr[1] - m, cw, ch), webCells, ::webPx, spillPad)
+                    // Only on a packed screen, and only another section's: a whole view's neighbours are the dashboard.
+                    val spill = NeighbourSpill.masks(wd, wi, intArrayOf(wr[0] - m, wr[1] - m, cw, ch), webCells, ::webPx, spillPad, webNeighbour)
                         .map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
-                        NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad)
+                        NeighbourSpill.masks(vd, vi, intArrayOf(vr[0] - m, vr[1] - m, cw, ch), vitroCells, ::vitroPx, spillPad, vitroNeighbour)
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     covered = maxOf(covered, NeighbourSpill.coveredShare(spill, cw, ch))
                     val masked = maskBoxes + spill
@@ -374,9 +377,15 @@ class DeviceParityReportTest {
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
                     val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
-                    // A run of this card that lies on another card's cell is weighed over that card's pixels too: not weighed.
-                    val weighed = pairs.filter { p -> !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells) }
-                    if (weighed.size < pairs.size && n == 0) notes += "its text on another card isn't weighed: ${pairs.filter { it !in weighed }.joinToString { "\"${it.web.visible.trim()}\"" }}"
+                    // A run of this card that lies on another card's cell, or under a band of another card's spill on either
+                    // side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
+                    fun webBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (wr[0] - m), it[1] - (wr[1] - m), it[2], it[3]) }
+                    fun vitroBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (vr[0] - m), it[1] - (vr[1] - m), it[2], it[3]) }
+                    val weighed = pairs.filter { p ->
+                        !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
+                            !NeighbourSpill.underBand(webBox(p.web), spill) && !NeighbourSpill.underBand(p.vitro?.let(::vitroBox), spill)
+                    }
+                    if (weighed.size < pairs.size) notes += "its text on another card or under its spill isn't weighed: ${pairs.filter { it !in weighed }.joinToString { "\"${it.web.visible.trim()}\"" }}"
                     val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density)
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
                     val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()

@@ -10670,11 +10670,15 @@ draw shows it.
 
 `NeighbourSpill`, next to `DeviceParityReportTest`, scores a card without another card's content:
 
-- Where another slot's text reaches into the card's crop (its cell and 8 CSS px), that slot's row band, from the crop's
-  edge on its side to 12 CSS px past its text (a tile's padding), is left out of the pixels, ink and shape on both
+- Only on a packed screen, and only another section's slots (`NeighbourSpill.packedNeighbours`): on a whole view or a
+  More Info screen, and between one case's own cards in its section, the neighbours are the dashboard under test, and a
+  spill there is a layout result to judge, not to mask. Whole views keep every pixel.
+- Where another section's text reaches into the card's crop (its cell and 8 CSS px), that slot's row band, from the
+  crop's edge on its side to 12 CSS px past its text (a tile's padding), is left out of the pixels, ink and shape on both
   sides, as a case's own masks are. Above or below, its text's box and 12 px round it.
-- A run of the card's own text that lies on another slot's cell isn't weighed (its weight and width); it's still checked
-  as text, for missing, extra and cut characters.
+- A run of the card's own text that lies on another section's cell, or whose box touches such a band on either side
+  (`NeighbourSpill.underBand`: inside its own cell, its weight would still be read over the neighbour's same-colored
+  text), isn't weighed (its weight and width); it's still checked as text, for missing, extra and cut characters.
 
 A card that stays in its section never reaches another's crop (sections are 24 CSS px apart), so it keeps every pixel.
 
@@ -10708,6 +10712,14 @@ the layout-card margin and max-cols cases and the Mushroom title.
   is still judged (Vitro without it fails); a neighbour inside its own cell masks nothing; a right neighbour is masked
   from the right edge; a run ending on the next cell isn't weighed, one in the gap is. With `NeighbourSpill` stubbed
   (`masks` empty, `onAnotherCard` false: `exp/vitro`'s scoring), three of its five tests fail.
+- Packed screens only, and a run under a band (**verified** 2026-12-06, WSL): a whole view whose slot spills over a
+  card masks nothing, counts no run as on another card, and the card still fails its shape; on a packed screen a slot of
+  the card's own section masks nothing, another section's does. A run in the card's own cell that touches the band isn't
+  weighed; one clear of it is. With `packedNeighbours` counting every other slot and `underBand` false, both tests fail
+  (`expected:<[]> but was:<[[288, 100, 86, 90]]>`); with `packedNeighbours` mutated to count slots on a whole view, the
+  first fails again. Re-scoring the three sets and `exp/vitro`'s whole-corpus run 47639969699 (7,148 card-widths, at
+  `1eb7803a1`) on the previous head and this one: no verdict and no covered share changed; 8, 7, 10 and 31 cards' notes
+  name more runs left unweighed (runs under a band).
 - The threshold (**verified** 2026-12-06, WSL): a neighbour's text 140 px into the crop makes a band of 198 of its 249
   px, 63%, and the card is unjudged with that number; the 27% band is judged; 50% exactly is judged, just past it isn't;
   two bands over the same pixels count them once. With `coveredShare` and `unjudged` stubbed, both new tests fail
@@ -10724,7 +10736,7 @@ the layout-card margin and max-cols cases and the Mushroom title.
   On #1584's shard, 12 of 620 cards got a band or an unweighed run, all at 150 px and next to a layout-card.
 
   With the threshold, each card's covered share (push semantics: no regression, every set passes; the unjudged cards
-  are unsettled):
+  are unsettled, and on #1573's shard 11 three more cards are unsettled because they moved on the web side):
 
 | Captures | Past half: unsettled | Under half: judged, match |
 |---|---|---|
@@ -10737,7 +10749,13 @@ the layout-card margin and max-cols cases and the Mushroom title.
   one line a card: `w150/s-light-entity-unset: not judged (another card's content covers 89% of its crop, past the 50%
   a card is judged with), and it's a case this pull request can affect (a device-full run packs it with other
   neighbours)` (the label's backticks dropped here). Whether these cases were in #1573's and #1584's own affected sets isn't known here: the selection job's
-  list isn't in the artifacts. The only
+  list isn't in the artifacts.
+
+  **On `exp/vitro`'s own whole-corpus packing** (run 47639969699), 13 card-widths are covered past half and unsettled:
+  `x-sections-island-*` (five, 93–94%), `x-layout-card-tile-plain-*` (three, 82–85%), `x-layout-card-island-plain-glass`
+  and `-light` (87–89%), `x-sections-tile-cardmod-dark` (89%), `s-layout-layout-margin-0px-16px-0px-16px` (90%) and
+  `layout-card-horizontal` (51%). A `device-full` run packs them the same way, so a pull request that can affect them
+  fails on them until the packing keeps their neighbours' spill off them (**open**). The only
   `device-known.json` entry the fix turns stale is #1481's (`w150/s-layout-layout-padding-16px-0px-16px-0px`, weight),
   removed. #1582's own captures were replaced when its jobs were rerun with the `device-full` label, so they couldn't be
   re-scored.

@@ -16,7 +16,9 @@ import kotlin.math.roundToInt
  * pull request draws only the cases it can affect, and packs those): the same card passed on one run and failed on
  * another with neither engine changed. The two engines also stack such a spill differently: HA paints the later section
  * over it, Vitro paints it into an island's page under the island's card ([dev.glassworks.engine.vitro.cards.IslandSpill])
- * or over a transparent card. So a card's score must not read another card's content:
+ * or over a transparent card. So a card's score must not read another card's content, and only on a packed screen
+ * ([packedNeighbours]: another section's card, another case the packing put there; on a whole view or a More Info screen
+ * the neighbours are the dashboard under test, and a spill there is its layout's, a result the gates judge):
  *
  *  - [masks]: where another slot's text reaches into the card's crop, that slot's row band, from the crop's edge on its
  *    side to past the end of its text, is left out of the card's pixels, ink and shape on both sides. A slot that stays
@@ -38,15 +40,16 @@ internal object NeighbourSpill {
      * The parts of [crop] (screen px, x, y, w, h) other slots of [dump] paint into: for each slot but [slot] with a text
      * run reaching into the crop, the band of its row (its cell's top to bottom, [cells] by slot, screen px) from the
      * crop's edge on its side to [pad] px past its runs there; for a slot above or below, its runs' box [pad] px around.
-     * Screen px, clamped to the crop. [toPx] reads a run's `box` as screen px.
+     * Screen px, clamped to the crop. [toPx] reads a run's `box` as screen px. Only slots [neighbour] holds count
+     * ([packedNeighbours]).
      */
-    fun masks(dump: JSONObject, slot: Int, crop: IntArray, cells: List<IntArray>, toPx: (JSONObject) -> IntArray?, pad: Int): List<IntArray> {
+    fun masks(dump: JSONObject, slot: Int, crop: IntArray, cells: List<IntArray>, toPx: (JSONObject) -> IntArray?, pad: Int, neighbour: (Int) -> Boolean): List<IntArray> {
         val texts = dump.optJSONArray("texts") ?: return emptyList()
         val reaching = LinkedHashMap<Int, MutableList<IntArray>>()
         for (i in 0 until texts.length()) {
             val t = texts.optJSONObject(i) ?: continue
             val j = t.optInt("slot", -1)
-            if (j == slot || j !in cells.indices) continue
+            if (j == slot || j !in cells.indices || !neighbour(j)) continue
             val box = t.optJSONObject("box")?.let(toPx) ?: continue
             if (overlaps(box, crop)) reaching.getOrPut(j) { ArrayList() } += box
         }
@@ -67,6 +70,22 @@ internal object NeighbourSpill {
             if (l < r && t < b) intArrayOf(l, t, r - l, b - t) else null
         }
     }
+
+    /**
+     * Which of a screen's [slots] are another case's card for a card of [section] (each slot's `section`, as both dumps
+     * give it): on a packed screen, a slot of another section, which the packing put there. On a whole view or a More
+     * Info screen ([section] null), none: every card is the dashboard under test, and a card it spills over is a
+     * layout to judge, not to mask. Nor a slot of the card's own section, the same case's other cards.
+     */
+    fun packedNeighbours(slots: List<JSONObject>, section: Int?): (Int) -> Boolean =
+        { j -> section != null && j in slots.indices && slots[j].optInt("section", -1) != section }
+
+    /**
+     * Whether a run's [box] touches any of [bands] (both in one crop's px): its weight and width are read from the
+     * screen's pixels in its box, and under a band those hold the neighbour's spill too, so it isn't weighed. Its text
+     * is still checked as text.
+     */
+    fun underBand(box: IntArray?, bands: List<IntArray>): Boolean = box != null && bands.any { overlaps(box, it) }
 
     /**
      * The most of a card's crop [masks] may leave out and the card still be judged: half. A band runs the neighbour's
@@ -95,13 +114,13 @@ internal object NeighbourSpill {
     const val UNJUDGED = "another card's content covers"
 
     /**
-     * Whether [box] (screen px) lies on any of [cells] but [slot]'s. A card's own run that does isn't weighed, but its
+     * Whether [box] (screen px) lies on the cell of any slot [neighbour] holds but [slot] ([packedNeighbours]). A card's own run that does isn't weighed, but its
      * overflow is still judged: the text gates ([ParityGates.matchTexts]: `text-cut` when one side cuts it with an
      * ellipsis and the other runs it out of its box, `text-chars` when other characters show), the `size` gate when its
      * box differs, and ink and shape on its own pixels in its crop (only *other* slots' text masks anything).
      */
-    fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>): Boolean =
-        box != null && cells.indices.any { it != slot && overlaps(box, cells[it]) }
+    fun onAnotherCard(box: IntArray?, slot: Int, cells: List<IntArray>, neighbour: (Int) -> Boolean): Boolean =
+        box != null && cells.indices.any { it != slot && neighbour(it) && overlaps(box, cells[it]) }
 
     private fun edges(r: IntArray) = listOf(r[0], r[1], r[0] + r[2], r[1] + r[3])
 

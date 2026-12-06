@@ -32,6 +32,10 @@ class NeighbourSpillTest {
     private val right = intArrayOf(561, 100, 225, 90)
     private val cells = listOf(own, left, right)
 
+    /** A packed screen: the card in section 0, its neighbours in sections 1 and 2, other cases the packing put there. */
+    private val slots = listOf(0, 1, 2).map { JSONObject().put("section", it) }
+    private val packed = NeighbourSpill.packedNeighbours(slots, 0)
+
     private val bg = 0xFF111111.toInt()
     private val card = 0xFF1C1C1C.toInt()
     private val tile = 0xFF2A2A2A.toInt()
@@ -74,7 +78,7 @@ class NeighbourSpillTest {
     private val px = { o: JSONObject -> intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h")) }
 
     /** [NeighbourSpill.masks] in the crop's own px, as the report hands them to the gates. */
-    private fun masksInCrop(dump: JSONObject) = NeighbourSpill.masks(dump, 0, crop, cells, px, pad).map {
+    private fun masksInCrop(dump: JSONObject) = NeighbourSpill.masks(dump, 0, crop, cells, px, pad, packed).map {
         intArrayOf(it[0] - crop[0], it[1] - crop[1], it[2], it[3])
     }
 
@@ -105,15 +109,15 @@ class NeighbourSpillTest {
     fun aNeighbourInItsOwnCellMasksNothing() {
         // The neighbour's text inside its own cell never reaches the card's crop.
         val dump = JSONObject().put("texts", JSONArray().put(text(1, 150, 130, 100, 14)).put(text(0, 420, 118, 80, 14)))
-        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(dump, 0, crop, cells, px, pad).map { it.toList() })
-        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(JSONObject(), 0, crop, cells, px, pad).map { it.toList() })
+        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(dump, 0, crop, cells, px, pad, packed).map { it.toList() })
+        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(JSONObject(), 0, crop, cells, px, pad, packed).map { it.toList() })
     }
 
     @Test
     fun aRightNeighboursSpillIsMaskedFromTheRightEdge() {
         // A neighbour to the right whose text reaches back into the crop: the band runs from before its text to the edge.
         val dump = JSONObject().put("texts", JSONArray().put(text(2, 500, 120, 30, 14)))
-        assertEquals(listOf(listOf(500 - pad, 100, crop[0] + crop[2] - (500 - pad), 90)), NeighbourSpill.masks(dump, 0, crop, cells, px, pad).map { it.toList() })
+        assertEquals(listOf(listOf(500 - pad, 100, crop[0] + crop[2] - (500 - pad), 90)), NeighbourSpill.masks(dump, 0, crop, cells, px, pad, packed).map { it.toList() })
     }
 
     @Test
@@ -146,12 +150,44 @@ class NeighbourSpillTest {
     }
 
     @Test
+    fun aWholeViewKeepsEveryPixel() {
+        // A whole view (or a More Info screen): no batch sections, every card the dashboard under test. Its slot 1
+        // spilling over the card is the view's own layout, to judge, not to mask: no band, no covered share, its runs
+        // weighed.
+        val whole = NeighbourSpill.packedNeighbours(listOf(-1, -1, -1).map { JSONObject().put("section", it) }, null)
+        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(vitroDump, 0, crop, cells, px, pad, whole).map { it.toList() })
+        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(480, 130, 90, 14), 0, cells, whole))
+        val web = pixels(spill = false)
+        val vitro = pixels(spill = true)
+        // The spill stays in the score, and the card fails as it should.
+        assertTrue(ParityGates.worstSsim(web, vitro, w, h, density, listOf(label)).ssim < ParityGates.MIN_SSIM)
+        // On a packed screen, a slot of the card's own section is the same case's card: not masked either. Another
+        // section's is.
+        val sameCase = NeighbourSpill.packedNeighbours(listOf(0, 0, 2).map { JSONObject().put("section", it) }, 0)
+        assertEquals(emptyList<List<Int>>(), NeighbourSpill.masks(vitroDump, 0, crop, cells, px, pad, sameCase).map { it.toList() })
+        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(10, 130, 90, 14), 0, cells, sameCase))
+        assertTrue(NeighbourSpill.onAnotherCard(intArrayOf(480, 130, 90, 14), 0, cells, sameCase))
+    }
+
+    @Test
+    fun aRunUnderAnIncomingBandIsNotWeighed() {
+        // The card's own run, inside its own cell, under the left neighbour's band (crop px 0..86): its weight and width
+        // would be read over the neighbour's same-colored text there, so it isn't weighed. One clear of the band is.
+        val band = masksInCrop(vitroDump)
+        assertTrue(NeighbourSpill.underBand(intArrayOf(60, 30, 50, 14), band))
+        assertFalse(NeighbourSpill.underBand(intArrayOf(label[0], label[1], label[2], label[3]), band))
+        assertFalse(NeighbourSpill.underBand(intArrayOf(86, 30, 40, 14), band))
+        assertFalse(NeighbourSpill.underBand(null, band))
+        assertFalse(NeighbourSpill.underBand(intArrayOf(60, 30, 50, 14), emptyList()))
+    }
+
+    @Test
     fun theCardsOwnTextOnAnotherCardIsNotWeighed() {
         // The card's run that ends inside the right neighbour's cell (#1582: "Patio Heater", weighed over the next card's
         // pixels at +159%) isn't weighed; one in its own cell, or in the gap, is.
-        assertTrue(NeighbourSpill.onAnotherCard(intArrayOf(480, 130, 90, 14), 0, cells))
-        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(420, 130, 90, 14), 0, cells))
-        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(500, 130, 40, 14), 0, cells))
-        assertFalse(NeighbourSpill.onAnotherCard(null, 0, cells))
+        assertTrue(NeighbourSpill.onAnotherCard(intArrayOf(480, 130, 90, 14), 0, cells, packed))
+        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(420, 130, 90, 14), 0, cells, packed))
+        assertFalse(NeighbourSpill.onAnotherCard(intArrayOf(500, 130, 40, 14), 0, cells, packed))
+        assertFalse(NeighbourSpill.onAnotherCard(null, 0, cells, packed))
     }
 }
