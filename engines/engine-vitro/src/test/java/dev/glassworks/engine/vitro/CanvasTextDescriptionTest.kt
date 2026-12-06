@@ -199,7 +199,7 @@ class CanvasTextDescriptionTest {
 
         val kelvins = ArrayList<Int>()
         val bar = dev.glassworks.engine.vitro.cards.HaColorTempBarView(context()) { kelvins += it }
-        bar.bind(2000, 6500, 4250, on = true)
+        bar.bind(2000, 6500, 4250, active = true, disabled = false)
         val barInfo = android.view.accessibility.AccessibilityNodeInfo.obtain()
         bar.onInitializeAccessibilityNodeInfo(barInfo)
         assertEquals(4250f, barInfo.rangeInfo.current, 1f)

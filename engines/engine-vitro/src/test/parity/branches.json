@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "ac4bdd9c1fe8822acddcabc6e436877fc9bd48c11f29987e982f3d7c5b9d7eb0",
+  "native-options.json": "63d0742d91f083e7a75bd0cd24d6d7d67f7e85276b16b37ee722f3ad94573c80",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -4913,7 +4913,7 @@
    "fields": {}
   },
   "card:custom:modern-circular-gauge": {
-   "unpinned": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
+   "gap": "Vitro draws the gauge at its own size instead of filling its slot",
    "fields": {}
   },
   "card:custom:mushroom-alarm-control-panel-card": {
@@ -10546,7 +10546,7 @@
    "fields": {}
   },
   "card:custom:vertical-stack-in-card": {
-   "unpinned": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
+   "gap": "Vitro keeps the inner cards' borders and gaps, which vertical-stack-in-card removes",
    "fields": {}
   },
   "card:custom:weather-card": {
@@ -19839,6 +19839,46 @@
     }
    }
   },
+  "feature:climate-hvac-modes": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "hvac_modes": {
+     "kind": "any",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:58",
+      "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:111"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:58 read",
+        "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:111 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:58 read",
+        "src/panels/lovelace/card-features/hui-climate-hvac-modes-card-feature.ts:111 read"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    }
+   }
+  },
   "feature:cover-open-close": {
    "source": "frontend",
    "type": "CoverOpenCloseCardFeatureConfig",
@@ -19849,6 +19889,18 @@
     "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:129 disabled",
     "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:144 disabled",
     "src/panels/lovelace/card-features/hui-cover-open-close-card-feature.ts:157 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:cover-position": {
+   "source": "frontend",
+   "type": "CoverPositionCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-position-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-cover-position-card-feature.ts:147 disabled",
+    "src/panels/lovelace/card-features/hui-cover-position-card-feature.ts:147 UNAVAILABLE"
    ],
    "fields": {}
   },
@@ -19918,6 +19970,121 @@
    ],
    "fields": {}
   },
+  "feature:light-color-temp": {
+   "source": "frontend",
+   "type": "LightColorTempCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:125 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:133 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:media-player-playback": {
+   "source": "frontend",
+   "type": "MediaPlayerPlaybackCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:127 disabled"
+   ],
+   "fields": {
+    "controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:150"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:150 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:150 default"
+       ]
+      }
+     ]
+    },
+    "hide_disabled_controls": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-media-player-playback-card-feature-editor.ts:53 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-playback-card-feature.ts:154 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-media-player-playback-card-feature-editor.ts:53 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:media-player-volume-slider": {
+   "source": "frontend",
+   "type": "MediaPlayerVolumeSliderCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts:127 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts:144 disabled"
+   ],
+   "fields": {
+    "show_mute_button": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts:152"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts:152 read"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-slider-card-feature-editor.ts:34 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/card-features/hui-media-player-volume-slider-card-feature.ts:152 read",
+        "src/panels/lovelace/editor/config-elements/hui-media-player-volume-slider-card-feature-editor.ts:34 editor-option"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:numeric-input": {
    "source": "frontend",
    "type": "NumericInputCardFeatureConfig",
@@ -19977,6 +20144,61 @@
     }
    }
   },
+  "feature:target-temperature": {
+   "source": "frontend",
+   "type": "TargetTemperatureCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:278 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:320 disabled",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:320 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:332 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:396 disabled",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:396 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:419 disabled",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:419 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:447 disabled",
+    "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:447 UNAVAILABLE"
+   ],
+   "fields": {
+    "style": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:280",
+      "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:334",
+      "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:427"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:280 compare",
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:334 compare",
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:427 compare"
+       ]
+      },
+      {
+       "value": "buttons",
+       "from": [
+        "TargetTemperatureCardFeatureConfig.style: type"
+       ]
+      },
+      {
+       "value": "slider",
+       "from": [
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:280 compare",
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:334 compare",
+        "src/panels/lovelace/card-features/hui-target-temperature-card-feature.ts:427 compare",
+        "TargetTemperatureCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:toggle": {
    "source": "frontend",
    "type": "ToggleCardFeatureConfig",
@@ -19992,6 +20214,40 @@
     "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:202 UNAVAILABLE"
    ],
    "fields": {}
+  },
+  "feature:vacuum-commands": {
+   "source": "frontend",
+   "type": "VacuumCommandsCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:229 disabled",
+    "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:229 UNAVAILABLE"
+   ],
+   "fields": {
+    "commands": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:213"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:213 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-vacuum-commands-card-feature.ts:213 default"
+       ]
+      }
+     ]
+    }
+   }
   },
   "row:(entity)": {
    "source": "frontend",
