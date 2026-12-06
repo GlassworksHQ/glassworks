@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.TimerBoard
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.Bakery
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +38,8 @@ class TimerDoneLayoutTest {
     @After fun tearDown() {
         TimerBoard.reset()
         ShadowChoreographer.setPaused(false)
+        // Its orb's layers bake on the real bake thread: they mustn't land, on this test's views, in the next test.
+        Bakery.forget()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))

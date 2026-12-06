@@ -15,6 +15,7 @@ import dev.glassworks.edge.EdgeLights
 import dev.glassworks.edge.Rank
 import dev.glassworks.edge.Side
 import dev.glassworks.edge.Stretch
+import dev.glassworks.ui.Bakery
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,6 +44,9 @@ import java.time.Duration
 class TimerEdgeLightsTest {
 
     @Before fun setUp() {
+        // An earlier test's bake (an orb, on a real thread every test shares) can finish during this one and lay out
+        // that test's views, which holds this one's posts back a frame per step: wait for those bakes, drop them.
+        Bakery.forget()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)

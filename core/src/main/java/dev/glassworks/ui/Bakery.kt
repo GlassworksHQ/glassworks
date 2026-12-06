@@ -4,7 +4,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** One background thread for baking bitmaps (backdrop, voice orb layers); results come back on the main thread. */
 object Bakery {
@@ -20,5 +22,18 @@ object Bakery {
             Log.i("Glassworks", "baked $what in ${(System.nanoTime() - t0) / 1_000_000} ms")
             main.post { done(result) }
         }
+    }
+
+    /**
+     * Test hook: waits for every bake asked for so far, then drops the results that haven't reached the main thread.
+     * This thread is a real one that every test in a JVM shares, so a bake one test starts can finish during a later
+     * test and run there on the main looper, against the earlier test's views, among the later test's frames. A test
+     * that counts frames calls this first. Public for tests.
+     */
+    fun forget() {
+        val idle = CountDownLatch(1)
+        exec.execute { idle.countDown() } // one thread, in order: once this runs, every earlier bake has posted
+        check(idle.await(60, TimeUnit.SECONDS)) { "bakes still running after 60 s" }
+        main.removeCallbacksAndMessages(null)
     }
 }
