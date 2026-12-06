@@ -385,6 +385,9 @@ boot)
     elif command -v resetprop >/dev/null 2>&1; then resetprop ro.adb.secure 1 && say "boot: ro.adb.secure=1"
     else say "boot: resetprop not found; ro.adb.secure left as $(getprop ro.adb.secure)"; fi
   fi
+  if command -v frame_boot >/dev/null 2>&1; then
+    frame_boot
+  fi
   say "boot: done: frame $fv, bundle $state${why:+ ($why)}, boot animation ${z:-stock}"
   exit 0 ;;
 

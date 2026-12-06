@@ -279,5 +279,53 @@ rm -rf "$T"
 # The service installs one package only: fixed in glassworks_frame.sh, no input names another.
 eq "update: the package is fixed in the frame config" "$(grep -c '^PKG=dev.glassworks.shelly_xl$' "$ROOT_DIR/glassworks_frame.sh")" 1
 
+# --- Shelly 2.8.5+ device owner clearing (frame_boot + frame_firstboot_pre_adb) ---------------------------------
+fresh
+mkdir -p "$T/sys/users/0"
+printf '<root><device-owner package="cloud.shelly.stargate" component="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></root>\n' > "$T/sys/device_owner_2.xml"
+printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/sys/device_admins.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "frame_boot: replaces Shelly device_owner_2.xml with empty root" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+eq "frame_boot: removes cloud.shelly.stargate from device_owner_2.xml" "$(grep -c 'cloud.shelly.stargate' "$T/sys/device_owner_2.xml" || true)" 0
+has "frame_boot: replaces Shelly device_admins.xml with empty admins" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+eq "frame_boot: removes Shelly device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+has "frame_boot: logs clearing Shelly device owner" "$(cat "$T/say")" "cleared Shelly Stargate device owner"
+
+# frame_firstboot_pre_adb disables both Stargate and placeholder, and cleans up empty placeholders
+mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"'
+mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+has "firstboot pre_adb: disables cloud.shelly.stargate" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.stargate"
+has "firstboot pre_adb: disables cloud.shelly.placeholder" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.placeholder"
+has "firstboot pre_adb: force-stops cloud.shelly.stargate" "$(cat "$T/am-calls")" "force-stop cloud.shelly.stargate"
+eq "firstboot pre_adb: cleans up empty device_owner_2.xml placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
+eq "firstboot pre_adb: cleans up empty device_admins.xml placeholder" "$([ -e "$T/sys/device_admins.xml" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# frame_firstboot_pre_adb keeps placeholders if disabling Stargate fails (avoids reboot loop)
+fresh
+mkdir -p "$T/sys"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$T/sys/device_admins.xml"
+mock pm 'echo "SecurityException: Cannot disable a protected package: $4" >&2; exit 255'
+mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+has "firstboot pre_adb (disable fails): logs failure" "$(cat "$T/fb-log")" "disable cloud.shelly.stargate failed:"
+eq "firstboot pre_adb (disable fails): keeps device_owner_2.xml placeholder" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+eq "firstboot pre_adb (disable fails): keeps device_admins.xml placeholder" "$([ -f "$T/sys/device_admins.xml" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
+# frame_boot never touches Glassworks' own Device Owner
+fresh
+mkdir -p "$T/sys/users/0"
+GW_OWNER='<root><device-owner package="dev.glassworks.shelly_xl" component="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver" /></root>'
+printf '%s\n' "$GW_OWNER" > "$T/sys/device_owner_2.xml"
+printf '<policies><admin name="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot: preserves Glassworks device_owner_2.xml" "$(cat "$T/sys/device_owner_2.xml")" "$GW_OWNER"
+eq "frame_boot: preserves Glassworks device_policies.xml" "$([ -f "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

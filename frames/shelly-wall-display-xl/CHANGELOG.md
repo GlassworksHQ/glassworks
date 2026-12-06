@@ -10,6 +10,7 @@ Home Assistant shows on the update card.
 ## [Unreleased]
 
 ### Fixed
+- **Kiln now installs cleanly on Shelly Wall Display XL panels running Shelly firmware `2.8.5` (`20261108-215335`) and newer.** Shelly `2.8.5` writes `/data/system/device_owner_2.xml` to claim Android Device Owner for `cloud.shelly.stargate`, which caused Android to protect Stargate from `pm disable-user`, leaving Stargate running and turning USB ADB off mid-install. Glassworks' boot loader now clears Shelly's Device Owner files at `post-fs-data` (never touching Glassworks' own owner) so first-boot disables Stargate cleanly and Glassworks claims Device Owner without manual steps. Comes with Kiln's boot patch.
 - **Kiln Undo no longer wipes `/data` via `misc` on the Shelly Wall Display XL.** Real-panel testing showed that
   Android's `recovery --wipe_data` deletes Shelly's `shellyCloudDeviceKey` in `/data`, leaving Shelly's launcher stuck
   on a `ShellyProvisioning` error. Kiln now restores stock `boot` and U-Boot without touching `misc`, leaving Shelly's

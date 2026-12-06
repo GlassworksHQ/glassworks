@@ -404,7 +404,7 @@ skip straight to the write step.
 
 Nothing in these steps writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
 `userdata`. (Kiln's Undo now writes one message to `misc` for its factory reset: see
-[Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-untested-on-a-panel).)
+[Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-2026-12-06-verified-dead-end--removed-from-kiln-undo).)
 
 ## Open questions
 
@@ -545,3 +545,80 @@ erases `/data` without prompting, after which Stargate booted directly into the 
 `ShellyProvisioning` error described above. Based on this result and the `Stargate.apk` audit,
 `misc` wiping is disabled in Kiln (`wayBack.wipe` removed and `misc` no longer writable in
 `XL_LAYOUT`).
+
+### Shelly firmware `2.8.5` (`20261108-215335`) Device Owner lock (2026-12-06, verified)
+
+**Observation.** Upgrading a stock Wall Display XL from `2.5.0-579773b3` to `2.8.5-b566114e7`
+(`20261108-215335`, an app-only OTA in `/data/app/` — OS build stays `vBlake.7a04f24`) caused Kiln
+installs to stall at "Copying the app to the panel": the panel showed Glassworks' boot splash and
+boot animation, then booted to Shelly's homescreen with USB flipped back to MTP (`2207:0007`).
+
+**Cause (`read` from `Stargate 2.8.5` and `services.jar`, `verified` on hardware).** Pulling the
+updated APK and framework JAR from the panel and decompiling with `jadx 1.5.6`:
+
+```text
+$ adb shell pm path cloud.shelly.stargate
+package:/data/app/~~.../cloud.shelly.stargate-.../base.apk
+$ adb pull <apk-path> Stargate-2.8.5.apk && jadx -d stargate_285 Stargate-2.8.5.apk
+$ adb pull /system/framework/services.jar services.jar
+$ jadx --single-class com.android.server.pm.ProtectedPackages -d pms_src services.jar
+$ jadx --single-class com.android.server.devicepolicy.Owners -d pms_src services.jar
+```
+
+`Stargate 2.8.5` added `DeviceAdminBridge.lockLauncher()` (`DeviceAdminBridge.java:19–77`, called
+from `MainActivity.java:5329,5385–5392`) and `ShellyDeviceAdminReceiver`: on launch (with
+`IGNORE_BOOT_COMPLETED` defaulting to `true` on `Blake`, `Constants.java:1121–1126`), Stargate
+(running as `android.uid.system`) writes `/data/system/device_owner_2.xml` and
+`/data/system/device_admins.xml` directly and reboots (`DeviceAdminBridge.java:41–43`) so
+`DevicePolicyManagerService` loads `cloud.shelly.stargate` as Android Device Owner (`read`). Once
+loaded (`verified` on hardware):
+
+```text
+$ adb shell dumpsys device_policy
+  Device Owner:
+    admin=ComponentInfo{cloud.shelly.stargate/cloud.shelly.stargate.helpers.ShellyDeviceAdminReceiver}
+    package=cloud.shelly.stargate
+
+$ adb shell pm disable-user --user 0 cloud.shelly.stargate
+java.lang.SecurityException: Cannot disable a protected package: cloud.shelly.stargate
+```
+
+`ProtectedPackages.isPackageStateProtected()` (`ProtectedPackages.java:70–72`, checked in
+`PackageManagerService.setEnabledSetting()`) rejects `pm disable-user` for any caller except
+`Process.SYSTEM_UID` (including `root` in `glassworks_firstboot`), so `am force-stop` is immediately
+undone by Android relaunching the HOME app, Stargate sets `adb_enabled=0`
+(`MainActivity.java:5330`), and `dpm set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver`
+also fails (`read`, `verified`).
+
+**Fix and reproduction/undo (`verified` on authorized test hardware, `2.8.5-b566114e7`).**
+`glassworks_loader.sh boot` invokes an optional `frame_boot()` hook at `post-fs-data` (before
+`system_server` starts). On XL:
+- **Writes at `post-fs-data` (`frame_boot`):** only when `/data/system/device_owner_2.xml` exists
+  and names `cloud.shelly.stargate` (never touching `dev.glassworks.shelly_xl`), overwrites
+  `/data/system/device_owner_2.xml` with valid empty XML (`<root />`, accepted by
+  `Owners.DeviceOwnerReadWriter.readFromFileLocked()`, `Owners.java:633–668`), overwrites
+  `/data/system/device_admins.xml` with `<admins />` if it names `cloud.shelly.stargate` (non-zero
+  length so Stargate's `!exists || length==0` guard in `DeviceAdminBridge.java:26,35` does not
+  trigger a reboot loop if it launches before `sys.boot_completed=1`), and removes
+  `/data/system/users/0/device_policies.xml` if it names `cloud.shelly.stargate`.
+- **Writes at `sys.boot_completed=1` (`frame_firstboot_pre_adb`):** disables and force-stops
+  `cloud.shelly.stargate` and `cloud.shelly.placeholder`, and removes the empty `<root />` /
+  `<admins />` placeholders only after `pm disable-user --user 0 cloud.shelly.stargate` succeeds.
+- **Undo:** standard Kiln Undo (`pm enable` for both Shelly packages, `remove_admin` + `pm uninstall
+  dev.glassworks.shelly_xl`, read-back-verified restore of stock `boot.img` and `uboot` Copy A
+  without wiping `/data`). On stock boot without Glassworks' `boot.img`, Stargate `2.8.5` boots
+  straight to its homescreen with provisioning intact and re-initializes its own Device Owner XML.
+
+Verified end-to-end on real `2.8.5` hardware: Shelly Device Owner cleared at `post-fs-data`, both
+Shelly packages disabled, ADB stayed up (`sys.usb.config=adb`), `dpm set-device-owner
+dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver` succeeded and persisted across reboot, and
+Undo restored stock Shelly `2.8.5` cleanly.
+
+**`Blake-Security` OTA (`2026-11-07-vBlake.6038126`, `read`).** Queried
+`https://updates.shelly.cloud/update/Blake-Security` (endpoint from
+`DeviceSettings.getSecurityUpdateApp()`, `DeviceSettings.java:5105–5107`, authenticated with
+Stargate's bundled `res/raw/ca_roots` via Python `urllib`/`zipfile`), inspected the 7.11 MiB zip
+central directory, `META-INF/com/android/metadata`, `manifest.json`, `dynamic_partitions_op_list`,
+and `META-INF/com/google/android/updater-script`: it only patches the `odm` dynamic partition
+(`odm.new.dat.br`, resized to `16,785,408` bytes) and does not touch `uboot`, `boot`, `recovery`,
+`vbmeta`, `system`, or `vendor`.
