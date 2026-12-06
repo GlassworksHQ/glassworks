@@ -404,7 +404,7 @@ skip straight to the write step.
 
 Nothing in these steps writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
 `userdata`. (Kiln's Undo now writes one message to `misc` for its factory reset: see
-[Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-untested-on-a-panel).)
+[Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-2026-12-06-verified-dead-end--removed-from-kiln-undo).)
 
 ## Open questions
 
