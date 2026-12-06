@@ -206,8 +206,16 @@ export async function pageProbe(opts, topLevelViewCards) {
   // element's content (z-index auto or 0 and up), paints above the element's in-flow content, the text, as HA's number
   // buttons lay a 20% `--control-number-buttons-background-color` over their value: CSS color #e1e1e1, painted
   // #c2c2c2, which is what Vitro paints and reports, and the weight gate weighs each side's ink against its color.
-  // From the text's own element up to its first positioned one (whose pseudo-elements are the last that surely paint
-  // above it) or the card; only an overlay whose box holds the text's middle.
+  // From the text's own element up to its first positioned one or stacking context (whose pseudo-elements are the last
+  // that surely paint above it) or the card; only an overlay whose box holds the text's middle. Past a stacking context
+  // the overlay paints under the text: HA's control buttons lay the same 20% fill over their label, but give the
+  // label `opacity: .95` (`.button ::slotted(*)`), a stacking context painted after the fill, so the More Info cover
+  // dialog's "Open", "Stop" and "Close" paint #d8d8d8, which the probe once read as #c2c2c2 (weight -9.5% on 9 cards).
+  const stacks = (e, es) => es.position !== 'static' || parseFloat(es.opacity) < 1 || es.transform !== 'none' || es.filter !== 'none'
+    || (es.backdropFilter && es.backdropFilter !== 'none') || es.perspective !== 'none' || es.clipPath !== 'none'
+    || (es.maskImage && es.maskImage !== 'none') || es.mixBlendMode !== 'normal' || es.isolation === 'isolate'
+    || (es.zIndex !== 'auto' && up(e) && /(flex|grid)$/.test(getComputedStyle(up(e)).display)) || /\b(paint|layout|strict|content)\b/.test(es.contain || '')
+    || /\b(opacity|transform|filter|perspective|clip-path|mask|isolation|mix-blend-mode|z-index|position)\b/.test(es.willChange || '');
   const paintedColor = (el, color, r) => {
     let c = rgba(color);
     if (!c || !r) return color;
@@ -234,7 +242,7 @@ export async function pageProbe(opts, topLevelViewCards) {
         c = { r: c.r + (bg.r - c.r) * alpha, g: c.g + (bg.g - c.g) * alpha, b: c.b + (bg.b - c.b) * alpha, a: c.a };
         changed = true;
       }
-      if (es.position !== 'static' || e.localName === 'ha-card') break;
+      if (stacks(e, es) || e.localName === 'ha-card') break;
     }
     if (!changed) return color;
     const v = [c.r, c.g, c.b].map((x) => Math.round(Math.min(255, Math.max(0, x))));

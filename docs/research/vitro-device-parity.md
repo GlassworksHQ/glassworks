@@ -10308,6 +10308,18 @@ content (z-index auto or 0 and up), with a translucent background over the text'
 text's, and the probe reports the result (`paintedColor` in `lib/devicepage.mjs`). HA's value then reports rgb(194, 194,
 194), as Vitro does. The gate itself doesn't change, and a text with no such overlay reports its CSS color as before.
 
+**The first device run: a stacking context (PR run 47578794367, 2026-12-05).** The probe's first `paintedColor`
+stopped climbing only at a positioned element, and nine shards failed on one family: the More Info cover dialog's
+"Open", "Stop" and "Close" at weight −8.3% to −9.5%. HA's `ha-control-button` lays the same 20% fill over its label
+(`.button:before`), but `.button ::slotted(*)` gives the label `opacity: .95`, which makes it a stacking context of its
+own, painted after the fill in tree order, so above it: the labels paint 216 (225 at .95 over the dialog's 36), and the
+probe read 194. Across the whole run the new probe changed the reported color of 1,140 texts against exp/vitro's run.
+Against each box's most common strong color in the screenshot, 1,112 match it exactly (the number buttons' 194, and
+error and warning cards' tinted fills, `rgb(224, 206, 205)` and `rgb(229, 218, 198)`, which the probe had missed), and
+the 28 that don't are all those cover dialog labels (**verified**, `debug/text_colors.py` over the run's 12 shards). The climb
+now stops at the first element that forms a stacking context of any kind (position, opacity under 1, a transform, a
+filter, isolation, a z-index on a flex or grid item, …): past one, an ancestor's overlay paints under the text.
+
 ### The fix
 
 - `lib/devicepage.mjs`: `read` collects `peek`, the part inside the clip of every character the clip drops (not the ones
@@ -10334,7 +10346,9 @@ text's, and the probe reports the result (`paintedColor` in `lib/devicepage.mjs`
   "Off" alone and reports one mask, from the cut line's top to the clip, across its glyphs; a value under the number
   buttons' 20% overlay reports rgb(194, 194, 194), and one whose overlay is under the content (z-index −1) or beside
   the text, and plain text, report their CSS color. Both fail on the probe before this change (no `textMasks`; "rgb(225,
-  225, 225)").
+  225, 225)"). A label that is its own stacking context (opacity .95, a transform, isolation) over a button's fill
+  reports its CSS color, and a plain one in the same button the blend; it failed on the first `paintedColor` ("rgb(194,
+  194, 194)"), and fails again with any of those three conditions taken out of `stacks`.
 - `DeviceParityReportTest` replayed over two whole CI runs, every shard's folder merged into one (2026-12-05): exp/vitro's
   47540872414 (6,882 cards) and the bundle's 47549894283 (7,090). Their dumps hold no `textMasks` and the old colors,
   and the new report gives the old one's output in every field of every card (**verified**). The bundle's two failing

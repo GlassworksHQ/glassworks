@@ -824,3 +824,31 @@ test('text color: what a translucent overlay over the text paints, as HA\'s numb
     await browser.close();
   }
 });
+
+test('text color: an overlay under a label that is its own stacking context, as HA\'s control buttons draw their label', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // ha-control-button (frontend 20261125.1): `.button` is positioned and its `:before` lays a 20% fill over it, but
+    // `.button ::slotted(*)` gives the label `opacity: .95`, which makes it a stacking context of its own, painted after
+    // the `:before` in tree order: above the fill. The More Info cover dialog's "Open", "Stop" and "Close" paint #d8d8d8
+    // (225 at .95 over the dialog), not #c2c2c2. So does a label that is transformed, or isolated, above a fill.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif;color:rgb(225,225,225);background:#242424}
+      .button{position:relative;width:120px;height:40px;display:flex;align-items:center;justify-content:center}
+      .button:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}
+      .faded{opacity:.95}.moved{transform:translateX(0)}.alone{isolation:isolate}</style>
+      <masonry-layout><hui-card><div><div class="button"><span class="faded">Stop</span></div>
+      <div class="button"><span class="moved">Open</span></div><div class="button"><span class="alone">Close</span></div>
+      <div class="button"><span>Toggle</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const color = Object.fromEntries(r.texts.map((t) => [t.visible, t.color]));
+    assert.equal(color.Stop, 'rgb(225, 225, 225)');
+    assert.equal(color.Open, 'rgb(225, 225, 225)');
+    assert.equal(color.Close, 'rgb(225, 225, 225)');
+    // A plain span in the same button is under the fill.
+    assert.equal(color.Toggle, 'rgb(194, 194, 194)');
+  } finally {
+    await browser.close();
+  }
+});
