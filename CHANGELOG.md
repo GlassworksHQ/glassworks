@@ -9,6 +9,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
+  temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
+  playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
+  looks and acts as Home Assistant's does: the controls appear only for an entity that supports them, and a button that
+  can't act right now is grayed out. The climate modes as a dropdown, the target temperature as a slider and a light's
+  favorite colors still open in Home Assistant's frontend.
 - **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
   instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
 - **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
@@ -170,6 +176,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
   three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
   the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
+- **Vitro keeps the dashboard up on a very large Home Assistant.** With Vitro on, a view that follows every entity
+  (auto-entities, an area card's sensors and alerts, a shopping list with no entity, a custom card that reads every
+  state) on a home with many thousands of entities no longer leaves the whole dashboard reconnecting over and over.
+  When Home Assistant's states are too large to load at once, that view opens in Home Assistant's own frontend and
+  the rest of the dashboard stays native. The same goes for a dashboard whose config is too large: Home Assistant's
+  frontend shows it.
 - **TalkBack names Vitro's buttons that show no name.** With Vitro on, a button card with its name hidden reads its
   entity's name, as Home Assistant's button does, and a button-card that shows only an icon reads its entity's name or
   the icon's. An area card's picture reads the area, or the camera it opens. An empty button card with nothing to show

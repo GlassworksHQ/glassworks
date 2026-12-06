@@ -1168,6 +1168,16 @@ object CardRouter {
      */
     fun referencedEntities(view: ViewConfig): Set<String> = view.referencedEntities
 
+    /** Every entity [config]'s views and subviews reference ([referencedEntities]), or null once there are more than [max]. */
+    fun dashboardEntities(config: DashboardConfig, max: Int): Set<String>? {
+        val out = LinkedHashSet<String>()
+        for (v in config.views) {
+            out += referencedEntities(v)
+            if (out.size > max) return null
+        }
+        return out
+    }
+
     internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()

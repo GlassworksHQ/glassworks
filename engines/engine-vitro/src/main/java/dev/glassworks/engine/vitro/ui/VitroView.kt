@@ -279,6 +279,13 @@ class VitroView(
     var haOrigin: () -> String? = { null }
 
     /**
+     * Why a view goes to HA's frontend for the entities it follows, or null: one that needs every entity, once this
+     * Home Assistant's states are too many to follow at once (more than the socket takes in one message). The engine
+     * sets it. Any thread.
+     */
+    @Volatile var entityReason: (ViewConfig) -> String? = { null }
+
+    /**
      * The island cards' state across builds, and what the view learns from their reports ([IslandCoordinator]). Main
      * thread, but for what it says.
      */
