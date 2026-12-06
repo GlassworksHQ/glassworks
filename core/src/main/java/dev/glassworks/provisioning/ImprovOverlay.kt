@@ -219,7 +219,7 @@ class ImprovOverlay(private val ctx: Context) {
 
     /** The Bluetooth rune in a rounded tile (like the dashboard's `.room .ic`). */
     /** The card's mark on its tinted tile: the Bluetooth rune, or the Wi-Fi fan. */
-    private class MarkGlyph(ctx: Context) : View(ctx) {
+    internal class MarkGlyph(ctx: Context) : View(ctx) {
         var color: Int = SKY
             set(v) { field = v; invalidate() }
         var mark = ImprovDone.Mark.BLUETOOTH
@@ -230,6 +230,8 @@ class ImprovOverlay(private val ctx: Context) {
                 if (v) startSpin() else { spin?.cancel(); spin = null; phase = 0f; invalidate() }
             }
         private var spin: ValueAnimator? = null
+        /** Whether the busy tile's glow loops (MotionTest). */
+        internal val looping: Boolean get() = spin?.isStarted == true
         private var phase = 0f
         private val d = ctx.resources.displayMetrics.density
         private val tile = Paint(Paint.ANTI_ALIAS_FLAG)
