@@ -341,7 +341,7 @@ export function StackStory({
             >
               <HeroModel f={panel.frame} />
               <figcaption className={s.caption}>
-                <a href={panel.page}>{panel.frame.name}</a> · a made-up home
+                <a href={panel.page}>{panel.frame.name}</a>
               </figcaption>
             </figure>
           )}
