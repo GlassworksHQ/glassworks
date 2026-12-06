@@ -61,8 +61,9 @@ const DEFAULT_CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'par
 /** CSS px of page around each card in the reference crop, so an offset card still shows. */
 const MARGIN = 8;
 
-// The kiosk's own CSS (engines/engine-gecko/src/main/assets/extension/content.js, HUI_CSS): no header.
-const HUI_CSS = ':host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }';
+// The kiosk's own CSS (engines/engine-gecko/src/main/assets/extension/content.js, HUI_CSS, the same string): no header, but a
+// subview keeps HA's toolbar, its back arrow and title (#1001). content.test.mjs checks that the copies match.
+const HUI_CSS = ':host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; } .header .action-items { display: none !important; }';
 
 // The HA the capture talks to: ha.json's in real HA mode, the fake's (set by startFake) otherwise.
 let creds = null;

@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { FrameDesign } from "@glassworks/frame-card";
 import {
   CLARITY,
   PAGES,
@@ -13,17 +14,25 @@ import {
   lostText,
   notGraded,
   measured,
+  measuredAlone,
   nextLetter,
   notesFor,
   pageLevel,
   pageName,
   restartText,
   rubric,
+  taskFactor,
+  taskNumber,
   tone,
+  vitroFor,
+  vitroMaturity,
+  type Clarity,
   type Graded,
 } from "@/lib/clarity";
 import { CopySnippet } from "@/components/CopySnippet";
+import { manage as m } from "@/components/Manage";
 import { SITE, readmeImage } from "@/lib/site";
+import { EngineTabs, PageSwitch } from "./EngineTabs";
 import s from "./Clarity.module.css";
 
 /*
@@ -33,7 +42,8 @@ import s from "./Clarity.module.css";
  */
 
 /** The Clarity seal. With `live`, the ring draws in, the glint lands and the letter comes into focus, once. */
-export function Seal({ letter, size, live = false, id }: { letter: string | null; size: number; live?: boolean; id: string }) {
+/** `quiet`: the ring and letter in the page's muted ink, for the grade beside a lit one (the web engine's beside Vitro's). */
+export function Seal({ letter, size, live = false, quiet = false, id }: { letter: string | null; size: number; live?: boolean; quiet?: boolean; id: string }) {
   const r = 44;
   const c = 2 * Math.PI * r;
   return (
@@ -41,7 +51,7 @@ export function Seal({ letter, size, live = false, id }: { letter: string | null
       viewBox="0 0 100 100"
       width={size}
       height={size}
-      className={`${s.seal} ${live ? s.live : ""} ${letter ? "" : s.sealOff}`}
+      className={`${s.seal} ${live ? s.live : ""} ${letter ? "" : s.sealOff} ${quiet ? s.quiet : ""}`}
       role="img"
       aria-label={letter ? `${CLARITY} ${letter}` : `${CLARITY}, no grade`}
     >
@@ -59,18 +69,18 @@ export function Seal({ letter, size, live = false, id }: { letter: string | null
           <circle cx="50" cy="50" r={r - 4} />
         </clipPath>
       </defs>
-      <circle cx="50" cy="50" r={r} fill={`url(#${id}-glass)`} />
+      {!quiet && <circle cx="50" cy="50" r={r} fill={`url(#${id}-glass)`} />}
       <circle
         cx="50"
         cy="50"
         r={r}
         className={s.ring}
-        stroke={letter ? `url(#${id}-lit)` : undefined}
+        stroke={letter && !quiet ? `url(#${id}-lit)` : undefined}
         strokeDasharray={letter ? c : "3 5"}
         style={{ "--c": c } as CSSProperties}
         transform="rotate(-90 50 50)"
       />
-      {letter && <path d="M26 38 A 26 26 0 0 1 44 23" className={s.glint} stroke={`url(#${id}-lit)`} />}
+      {letter && !quiet && <path d="M26 38 A 26 26 0 0 1 44 23" className={s.glint} stroke={`url(#${id}-lit)`} />}
       {live && (
         <g clipPath={`url(#${id}-clip)`}>
           <rect x="-30" y="0" width="16" height="100" className={s.sweep} />
@@ -337,16 +347,54 @@ function BadgeSnippet({ frameId }: { frameId: string }) {
   );
 }
 
-/** The frame page's Clarity panel: the seal and the levels, and the details when opened */
-export function ClarityPanel({ frameId }: { frameId: string }) {
-  const c = clarityFor(frameId);
+/** Why a frame has no letter on an engine, in words */
+function whyNot(c: Exclude<Clarity, Graded>) {
+  return c.state === "none"
+    ? "Not measured yet"
+    : c.state === "re-measure"
+      ? `Re-measure: ${(c.grade.why ?? "measured with another protocol").replace(/:\s*re-measure\.?$/i, "")}`
+      : (c.grade.why ?? "Not comparable");
+}
+
+const ABOUT = `${CLARITY} grades a frame as a wall panel, from A+ to E: how fast taps answer, how smoothly it scrolls, how quickly
+changes reach the screen, how long a view takes to draw and how long it stays blocked after that, and how cameras play, on a
+light dashboard, a typical one without and with a camera, and a heavy one.`;
+
+/** An engine's details: the notes, every task on every page, the facts and where the numbers come from */
+function EngineBody({ c }: { c: Clarity }) {
   if (c.state !== "graded") {
-    const why =
-      c.state === "none"
-        ? "Not measured yet"
-        : c.state === "re-measure"
-          ? `Re-measure: ${(c.grade.why ?? "measured with another protocol").replace(/:\s*re-measure\.?$/i, "")}`
-          : (c.grade.why ?? "Not comparable");
+    return (
+      <div className={s.engineBody}>
+        <p className={s.about}>{ABOUT}</p>
+        {c.state !== "none" && reportUrl(c.summary) && (
+          <p className={s.meta}>
+            <a href={reportUrl(c.summary)!}>Full report</a>
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className={s.engineBody}>
+      {notesFor(c.summary) && <p className={s.about}>{notesFor(c.summary)}</p>}
+      <Detail c={c} />
+      <Facts c={c} />
+      <Meta c={c} />
+    </div>
+  );
+}
+
+/**
+ * The frame page's Clarity panel: the seal and the levels, and the details when opened. With Vitro published for the
+ * frame (frame.json's engines), both engines' seals side by side, and tabs for what Vitro changes and each engine's
+ * details; without, the frame's grade alone, as before Vitro.
+ */
+export function ClarityPanel({ frame, vitroHref }: { frame: FrameDesign; vitroHref?: string }) {
+  const c = clarityFor(frame.id);
+  const v = vitroFor(frame);
+  if (v) return <TwoEngines frame={frame} web={c} vitro={v} vitroHref={vitroHref} />;
+  const frameId = frame.id;
+  if (c.state !== "graded") {
     return (
       <section className={s.section} aria-labelledby="clarity">
         <details id="clarity-panel" className={`glass ${s.panel}`}>
@@ -357,17 +405,13 @@ export function ClarityPanel({ frameId }: { frameId: string }) {
                 <span id="clarity" className={s.word}>
                   {CLARITY}
                 </span>
-                <span className={s.emptyText}>{why}</span>
+                <span className={s.emptyText}>{whyNot(c)}</span>
               </span>
             </span>
             <More />
           </summary>
           <div className={s.body}>
-            <p className={s.about}>
-              {CLARITY} grades a frame as a wall panel, from A+ to E: how fast taps answer, how smoothly it scrolls, how quickly
-              changes reach the screen, how long a view takes to draw and how long it stays blocked after that, and how cameras
-              play, on a light dashboard, a typical one without and with a camera, and a heavy one.
-            </p>
+            <p className={s.about}>{ABOUT}</p>
             {c.state !== "none" && reportUrl(c.summary) && (
               <p className={s.meta}>
                 <a href={reportUrl(c.summary)!}>Full report</a>
@@ -408,6 +452,229 @@ export function ClarityPanel({ frameId }: { frameId: string }) {
         </div>
       </details>
     </section>
+  );
+}
+
+/** Vitro's mark (public/brand/vitro.svg), beside its name */
+export function VitroMark({ size = 16 }: { size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element -- the brand's own SVG, drawn as is
+  return <img src="/brand/vitro.svg" alt="" width={size} height={size} className={s.mark} />;
+}
+
+/**
+ * A frame's Vitro grade as a chip, lit beside the frame's own: "Vitro A+", or "Vitro, not graded yet" while it is
+ * published but not measured. Null when Vitro isn't published for the frame.
+ */
+export function VitroChip({ c }: { c: Clarity | null }) {
+  if (!c) return null;
+  return (
+    <span className={`${m.chip} ${c.state === "graded" ? s.vitroChip : s.vitroChipOff}`}>
+      <VitroMark size={14} />
+      {c.state === "graded" ? (
+        <>
+          Vitro <b>{c.grade.grade}</b>
+        </>
+      ) : (
+        "Vitro, not graded yet"
+      )}
+    </span>
+  );
+}
+
+/** One engine's seal and words in the panel's head: its name and tag, what the letter means, the levels */
+function EngineHead({ c, id, name, tag, lit, cta }: { c: Clarity; id: string; name: ReactNode; tag?: string; lit?: boolean; cta?: ReactNode }) {
+  const graded = c.state === "graded";
+  return (
+    <span className={`${s.engine} ${lit ? s.engineLit : ""}`}>
+      <Seal letter={graded ? c.grade.grade : null} size={104} live={graded && lit} quiet={!lit} id={id} />
+      <span className={s.headText}>
+        <span className={s.engineName}>
+          {name}
+          {tag && <span className={`${s.tag} ${lit ? s.tagLit : ""}`}>{tag}</span>}
+        </span>
+        {graded ? (
+          <>
+            <span className={s.meaning}>
+              {cap(c.grade.meaning ?? "")}
+              {c.grade.provisional && <span className={s.prov}>Provisional</span>}
+            </span>
+            <Levels c={c} />
+          </>
+        ) : (
+          <span className={s.emptyText}>{whyNot(c)}</span>
+        )}
+        {cta}
+      </span>
+    </span>
+  );
+}
+
+/** The frame's grade on the web engine, its default, beside its grade on Vitro: both the same size, Vitro's lit */
+function TwoEngines({ frame, web, vitro, vitroHref }: { frame: FrameDesign; web: Clarity; vitro: Clarity; vitroHref?: string }) {
+  const labs = vitroMaturity(frame) === "labs";
+  const both = web.state === "graded" && vitro.state === "graded";
+  const views = [
+    ...(both
+      ? [
+          {
+            id: "compare",
+            label: (
+              <>
+                <VitroMark /> What Vitro changes
+              </>
+            ),
+            panel: <Compare web={web} vitro={vitro} />,
+          },
+        ]
+      : []),
+    { id: "vitro", label: "Vitro", panel: <EngineBody c={vitro} /> },
+    { id: "web", label: "Web engine", panel: <EngineBody c={web} /> },
+  ];
+  return (
+    <section className={s.section} aria-labelledby="clarity">
+      <details id="clarity-panel" className={`glass ${s.panel}`}>
+        <summary className={s.summary}>
+          <span className={s.twoHead}>
+            <span id="clarity" className={s.word}>
+              {CLARITY}
+            </span>
+            <span className={s.engines}>
+              <EngineHead c={web} id="panel-web" name="Web engine" tag="Default" />
+              <EngineHead
+                c={vitro}
+                id="panel-vitro"
+                lit
+                name={
+                  <>
+                    <VitroMark /> Vitro
+                  </>
+                }
+                tag={labs ? "Labs" : undefined}
+                cta={
+                  vitroHref && (
+                    <a href={vitroHref} className={s.cta}>
+                      Turn on Vitro <span aria-hidden="true">→</span>
+                    </a>
+                  )
+                }
+              />
+            </span>
+          </span>
+          <More />
+        </summary>
+        <div className={s.body}>
+          <EngineTabs views={views} />
+          <BadgeSnippet frameId={frame.id} />
+        </div>
+      </details>
+    </section>
+  );
+}
+
+/** "3.2× faster", "About the same", or null when either engine wasn't measured; with its tone */
+function change(task: string, f: number | null): { text: string; tone: "ok" | "bad" | "none" } | null {
+  if (f == null) return null;
+  const x = (n: number) => `${n >= 10 ? Math.round(n) : +n.toFixed(1)}×`;
+  if (f >= 1.1) return { text: `${x(f)} ${task === "scroll" ? "the frames" : "faster"}`, tone: "ok" };
+  if (f <= 1 / 1.1) return { text: `${x(1 / f)} ${task === "scroll" ? "fewer frames" : "slower"}`, tone: "bad" };
+  return { text: "About the same", tone: "none" };
+}
+
+/** One page's tasks on both engines, with the change from the web engine to Vitro */
+function CompareTable({ web, vitro, page }: { web: Graded; vitro: Graded; page: string }) {
+  const wp = web.summary.pages?.[page];
+  const vp = vitro.summary.pages?.[page];
+  const value = (c: Graded, pg: typeof wp, t: string) => {
+    const band = c.grade.bands?.[page]?.[t] ?? null;
+    return (
+      <>
+        <span className={`${s.dot} ${s[tone(band)]}`} aria-hidden="true" />
+        {notGraded(band) ? levelName(band) : (measuredAlone(pg, t) ?? "Not measured")}
+        {!notGraded(band) && <span className="visually-hidden">, {levelName(band)}</span>}
+      </>
+    );
+  };
+  return (
+    <table className={s.cmp}>
+      <thead>
+        <tr>
+          <th scope="col">
+            <span className="visually-hidden">Task</span>
+          </th>
+          <th scope="col">Web engine</th>
+          <th scope="col">Vitro</th>
+          <th scope="col" className={s.cmpChange}>
+            Change
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {ROWS.flat().map((t) => {
+          const skip = notGraded(web.grade.bands?.[page]?.[t]) && notGraded(vitro.grade.bands?.[page]?.[t]);
+          const ch = skip ? null : change(t, taskFactor(t, taskNumber(wp, t), taskNumber(vp, t)));
+          return (
+            <tr key={t}>
+              <th scope="row">{TASK_NAME[t]}</th>
+              <td className={s.cmpWeb}>{value(web, wp, t)}</td>
+              <td className={s.cmpVitro}>{value(vitro, vp, t)}</td>
+              <td className={s.cmpChange}>{ch && <span className={`${s.gain} ${s[ch.tone]}`}>{ch.text}</span>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** What Vitro changes on this frame: every task, a dashboard at a time, and the facts beside each other */
+function Compare({ web, vitro }: { web: Graded; vitro: Graded }) {
+  const mb = (kb: number) => `${Math.round(kb / 1024)} MB`;
+  const pair = (a: string | null, b: string | null) =>
+    a && b ? (
+      <>
+        <s className={s.was}>{a}</s> {b}
+      </>
+    ) : (
+      (b ?? a ?? "Not measured")
+    );
+  const restart = (c: Graded) => (c.summary.restart_ms == null ? null : restartText(c.summary.restart_ms));
+  const peak = (c: Graded) => (c.summary.ram?.peak_app_pss_kb == null ? null : mb(c.summary.ram.peak_app_pss_kb));
+  const legend = (
+    <span className={s.legend}>
+      <span>
+        <i className={s.legendWeb} aria-hidden="true" />
+        Web engine
+      </span>
+      <span>
+        <i className={s.legendVitro} aria-hidden="true" />
+        Vitro
+      </span>
+    </span>
+  );
+  return (
+    <div className={s.engineBody}>
+      <PageSwitch
+        views={PAGES.map((p) => ({ id: p, label: pageName(p), panel: <CompareTable web={web} vitro={vitro} page={p} /> }))}
+        initial={PAGES[PAGES.length - 1]}
+        legend={legend}
+      />
+      <dl className={s.facts}>
+        <div>
+          <dt>Restart</dt>
+          <dd>{pair(restart(web), restart(vitro))}</dd>
+        </div>
+        <div>
+          <dt>RAM, peak</dt>
+          <dd>{pair(peak(web), peak(vitro))}</dd>
+        </div>
+        <div>
+          <dt>Measured</dt>
+          <dd>
+            Web engine {web.summary.measured_on ?? "—"} · Vitro {vitro.summary.measured_on ?? "—"}
+          </dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
