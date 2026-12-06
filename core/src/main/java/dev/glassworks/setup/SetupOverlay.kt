@@ -44,6 +44,7 @@ import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
@@ -1270,8 +1271,11 @@ class SetupOverlay(
             addUpdateListener { t = it.animatedValue as Float; invalidate() }
         }
 
-        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached.
-        private fun follow() { if (isShown && isAttachedToWindow) { if (!anim.isStarted) anim.start() } else anim.cancel() }
+        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached. With
+        // animations off it holds still (Motion.animatorsOn).
+        private fun follow() {
+            if (isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!anim.isStarted) anim.start() } else anim.cancel()
+        }
         override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
         override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
         override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }

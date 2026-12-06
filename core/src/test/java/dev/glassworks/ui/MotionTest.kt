@@ -1,0 +1,60 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.ui
+
+import android.app.Activity
+import android.app.Application
+import android.provider.Settings
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * With animations off, the core's looping views hold still. Android 6 and 7 run an INFINITE ValueAnimator a whole
+ * cycle per frame at animator scale 0, forever, so the main thread never went idle and the conformance test couldn't
+ * launch MainActivity on CI's API 23 emulator (core-emulators.yml).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MotionTest {
+    private val app = RuntimeEnvironment.getApplication()
+
+    private fun scale(s: Float) = Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, s)
+
+    @After fun reset() { scale(1f) }
+
+    private fun risingStack(): StackView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        return StackView(activity).also { activity.setContentView(it); it.rising = true }
+    }
+
+    @Test fun animatorsFollowTheSystemsScale() {
+        scale(0f)
+        assertFalse(Motion.animatorsOn(app))
+        scale(0.5f)
+        assertTrue(Motion.animatorsOn(app))
+    }
+
+    @Test fun theRisingLightHoldsStillWithAnimationsOff() {
+        scale(0f)
+        val stack = risingStack()
+        assertTrue(stack.rising)
+        assertFalse("no loop at animator scale 0", stack.looping)
+    }
+
+    @Test fun theRisingLightLoopsWithAnimationsOn() {
+        scale(1f)
+        val stack = risingStack()
+        assertTrue(stack.looping)
+        stack.rising = false
+        assertFalse(stack.looping)
+    }
+}

@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.glassworks
+import dev.glassworks.ui.Motion
 
 /**
  * "Allow Wi-Fi setup over Bluetooth?" card, styled like the user's tablet-home-card (design tokens
@@ -238,7 +239,7 @@ class ImprovOverlay(private val ctx: Context) {
         private val path = Path()
 
         private fun startSpin() {
-            if (spin != null) return
+            if (spin != null || !Motion.animatorsOn(context)) return // with animations off the tile holds still
             spin = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 1200; repeatCount = ValueAnimator.INFINITE
                 addUpdateListener { phase = it.animatedValue as Float; invalidate() }
