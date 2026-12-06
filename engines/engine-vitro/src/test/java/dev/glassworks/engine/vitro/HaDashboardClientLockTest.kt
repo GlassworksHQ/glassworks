@@ -253,6 +253,47 @@ class HaDashboardClientLockTest {
         assertEquals("nor counted", 0, displayPending(c))
     }
 
+    /**
+     * A stale display batch reserves nothing for the next connection (CodeRabbit on #1595): a batch that picked its
+     * domains after its connection ended marked them asked on the next connection's set, sent nothing, and that
+     * connection then never asked for them, so their icons and state words stayed missing. The batch holds before it
+     * reads its entity ids while its connection ends; the next connection's batch for the same entity must still ask.
+     */
+    @Test
+    fun aStaleDisplayBatchLeavesTheNextConnectionFreeToAskForItsDomains() {
+        val server = FakeHaServer().also { servers += it }
+        val c = client(server, Connections(), ManualClock())
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected, the startup display reads settled") {
+            server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0
+        }
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val metadata = field(c, "metadata") as HaBootstrapMetadata
+        val transport = field(c, "transport") as HaWsTransport
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val ids = object : AbstractCollection<String>() {
+            override val size = 1
+            override fun iterator(): Iterator<String> {
+                reading.countDown()
+                go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                return listOf("vacuum.hallway_robot").iterator()
+            }
+        }
+        val stale = Thread { metadata.loadDisplayFor(ids) }.apply { start() }
+        assertTrue("the batch reads its ids", reading.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        // Its connection ends meanwhile: the generation bumped, then the counts and the asked set reset.
+        (field(transport, "connectionGen") as AtomicInteger).incrementAndGet()
+        metadata.connectionEnded()
+        go.countDown()
+        stale.join(TIMEOUT_MS)
+        val nextId = field(transport, "nextId") as AtomicInteger
+        val idsBefore = nextId.get()
+        metadata.loadDisplayFor(listOf("vacuum.hallway_robot"))
+        assertTrue("the next connection asks for the vacuum domain's icons and words", nextId.get() > idsBefore)
+    }
+
     @Test
     fun anEntityScopeChangeRacingADisconnectIsWhatTheNextConnectionSubscribes() {
         val server = FakeHaServer().also { servers += it }
