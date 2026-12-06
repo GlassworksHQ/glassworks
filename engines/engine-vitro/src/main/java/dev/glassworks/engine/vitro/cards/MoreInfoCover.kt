@@ -61,7 +61,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
         val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
-        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.mount(host, view)
         return MoreInfoBinding(view::update)
     }
 }
@@ -110,12 +110,14 @@ internal class MoreInfoCoverView(
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // .controls: a centred column.
+        // .controls: a centred column, in the middle of what the header leaves ([MoreInfoFlex]).
         val controls = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
+        MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.addGap(this)
         val size = controlSizePx()
         mainControl.addView(control, LayoutParams(size, size))
         // .main-control's 16 px gap.

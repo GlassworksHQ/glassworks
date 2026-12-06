@@ -88,6 +88,12 @@ internal interface MoreInfoHost {
     /** The scrolling body the dialog's views go in, a vertical [LinearLayout]. */
     val body: LinearLayout
 
+    /**
+     * The body fills the sheet's height while its content is shorter, so weighted views share what is left
+     * ([MoreInfoFlex], HA's `.controls { flex: 1 }`). Until the body is drawn again.
+     */
+    fun fillHeight()
+
     /** The closed sheet, or one closing (its exit may still run). */
     val isDismissed: Boolean
 

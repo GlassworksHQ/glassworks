@@ -523,6 +523,7 @@ The native More Info sheet (`cards/MoreInfoSheet.kt`) draws a domain's dialog th
 
 1. Write the dialog's view and an `internal object <Name>MoreInfoPresenter : MoreInfoPresenter` in a file of its own, as `cards/MoreInfoVacuum.kt` does. An overridden `handOff` checks `MoreInfoRoute.customUi` too (or calls `MoreInfoRoute.entityGap`, which the default uses), first unless a check has always come before it: the cover's HA 2026.12 gate does.
 2. Add the presenter to the list in `cards/MoreInfoPresenters.kt`, and take its domain out of `MoreInfoRoute`'s `HA_DIALOGS` if it was there. `MoreInfoPresentersTest` fails while a domain has two presenters or is in both.
+3. If HA's dialog has a `.controls` (`flex: 1`, from `more-info-control-style.ts`), put a `MoreInfoFlex` gap over the controls and one under them, and mount the dialog with `MoreInfoFlex.mount` (or call `fillHeight`). On a tall bottom sheet, such as the Mirror's, the controls then sit in the middle of what the header and the rows under them leave, as in HA. `MoreInfoTallSheetTest` checks this at the Mirror's, the S1's and the tablet's sizes.
 
 ### The parity harness
 
