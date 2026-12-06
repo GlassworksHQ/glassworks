@@ -416,7 +416,9 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             // GeckoView draws the lines past the chip, above and below it, centered on the row.
             setMeasuredDimension(Math.round(width), outerHeight)
             val rowH = outerHeight - paddingTop - paddingBottom
-            if (label.visibility != GONE && label.lineCount * label.textSize > rowH + 0.5f) spill.spill() else spill.unspill()
+            // The label's own box, not its lines times the font size: lines that fill the row exactly still have the
+            // last one's descent and the first one's accents past it.
+            if (label.visibility != GONE && label.measuredHeight > rowH) spill.spill() else spill.unspill()
         }
 
         /** The label's lines run past the chip ([onMeasure]). */

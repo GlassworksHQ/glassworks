@@ -471,6 +471,34 @@ class MarkdownLineCutTest {
     }
 
     @Test
+    fun aLabelWhoseLinesExactlyFillTheChipIsNotClippedToIt() {
+        // Lines a font size apart (`line-height: 1`) that fill the chip's row exactly: the label's own box is still a
+        // little taller (the last line's descent, the first line's accents), so it passes the chip's edges. A chip that
+        // still clips would cut it there; the label's real height decides, not lines times the font size.
+        val label = "Ágyp Ágyp Ágyp Ágyp Ágyp Ágyp Ágyp Ágyp Ágyp"
+        var checked = 0
+        for (widthCss in 150..320 step 10) {
+            val json = """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "icon": "mdi:cart", "content": "$label",
+                "card_mod": {"style": "ha-card { --chip-height: 48px; --chip-font-size: 16px; }"}}]}"""
+            val view = MushroomChipsCardView(context(), card(json))
+            val host = android.widget.FrameLayout(activity).apply { addView(view, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+            activity.setContentView(host, ViewGroup.LayoutParams((widthCss * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            val chip = view.getChildAt(0) as ViewGroup
+            val tv = chip.all().filterIsInstance<TextView>().single()
+            val rowH = chip.height - chip.paddingTop - chip.paddingBottom
+            if (tv.lineCount < 2 || kotlin.math.abs(tv.lineCount * tv.textSize - rowH) > 0.5f) continue
+            checked++
+            val inside = tv.top >= 0 && tv.bottom <= chip.height
+            assertTrue(
+                "at $widthCss px the label (${tv.top}..${tv.bottom}) passes the ${chip.height} px chip, which still clips",
+                inside || (!view.clipChildren && !chip.clipChildren),
+            )
+        }
+        assertTrue("a width where the lines fill the row exactly", checked > 0)
+    }
+
+    @Test
     fun aChipWithoutChipVariablesSharesTheCardsStyle() {
         val view = chips(
             """{"type": "custom:mushroom-chips-card",
