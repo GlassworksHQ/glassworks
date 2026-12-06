@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.web.HaPageData
@@ -76,7 +77,7 @@ class WarmStartMeasureTest {
         val engine = VitroEngine(
             fallback = RecordingEngine(),
             settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl) },
-            tokenProvider = { _, done -> done(WarmStartTest.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(WarmStartTest.TOKEN)) },
             socketFactory = server::connect,
             testDashboard = { null },
         ).also {

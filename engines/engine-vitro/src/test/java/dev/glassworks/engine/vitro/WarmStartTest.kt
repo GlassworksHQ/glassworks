@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -99,7 +100,8 @@ class WarmStartTest {
         settings = {
             EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
         },
-        tokenProvider = { _, done -> done(tokenNow()) },
+        // #1572's HaToken: a token, or signed out when there is none.
+        tokenProvider = { _, done -> done(tokenNow()?.let { HaToken.Ok(it) } ?: HaToken.SignedOut("signed out")) },
         socketFactory = server::connect,
         testDashboard = { null },
     ).also {
