@@ -55,18 +55,22 @@ def ws_accept(key):
     return base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
 
 
-def ws_read(sock):
-    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks."""
+def ws_read(sock, deadline=None, limit=None):
+    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks. With `deadline` (monotonic),
+    the whole message must come by then (TimeoutError), however slowly its bytes trickle in; with `limit`, a message
+    longer than that many bytes is refused (ValueError) before it is read."""
     data, op0 = b"", None
     while True:
-        h = _recv(sock, 2)
+        h = _recv(sock, 2, deadline)
         fin, op, masked, n = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x80, h[1] & 0x7F
         if n == 126:
-            n = struct.unpack(">H", _recv(sock, 2))[0]
+            n = struct.unpack(">H", _recv(sock, 2, deadline))[0]
         elif n == 127:
-            n = struct.unpack(">Q", _recv(sock, 8))[0]
-        mask = _recv(sock, 4) if masked else b"\0\0\0\0"
-        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n)))
+            n = struct.unpack(">Q", _recv(sock, 8, deadline))[0]
+        if limit is not None and len(data) + n > limit:
+            raise ValueError("message too long")
+        mask = _recv(sock, 4, deadline) if masked else b"\0\0\0\0"
+        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n, deadline)))
         if op in (8, 9, 10):              # control frames come whole, between fragments
             return op, payload
         op0 = op0 if op == 0 else op
@@ -75,9 +79,14 @@ def ws_read(sock):
             return op0, data
 
 
-def _recv(sock, n):
+def _recv(sock, n, deadline=None):
     buf = b""
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("too slow")
+            sock.settimeout(left)
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise ConnectionError("closed")
@@ -99,48 +108,113 @@ def ws_frame(payload, op=1):
 
 # ---- the log
 
+# Lines waiting for the log writer, at most (LogWriter): about 100 s of a busy run's logging.
+LOG_PENDING_MAX = 100_000
+
+
 class LogWriter:
     """Writes the fake's log (--log, JSON lines) on a thread of its own. Whoever logs (the live stream, a
     websocket, the WebRTC peer) only queues the line, and never waits on the disk. Before, each caller wrote and
     flushed it under the hub's lock, which every state change takes: on METIS (2026-12-05) the host's disk stalled
     100-600 ms, the live stream waited behind it, and 1-2 changes in about 5,000 went out 219-416 ms late. The
-    lines keep the order they were logged in, and each is written within milliseconds."""
+    lines keep the order they were logged in, and each is written within milliseconds.
+
+    A line it can't write is lost, never silently: `lost` counts them, the first loss is said once on stderr
+    (run.sh keeps it in server.log), and flush() is False from then on. The report reads this log, so a short one
+    must not pass for a whole one. A writer that stopped (an error it can't go on from) says so on stderr too.
+
+    Each entry gets the next `seq` (1, 2, ...), so a line lost anywhere shows as a gap, and report.py checks the
+    sequence. At most LOG_PENDING_MAX lines wait: past that (a disk stalled for minutes) a line is lost and counted,
+    never a wait for the caller."""
 
     def __init__(self, f):
         self.log, self.q = f, queue.SimpleQueue()
+        self.lost, self.stopped, self.said, self.seq, self.queued = 0, None, set(), 0, 0
+        self.said_lock = threading.Lock()
         self.thread = threading.Thread(target=self._run, daemon=True, name="fakeha-log")
         self.thread.start()
 
+    def entry(self, e):
+        """Queues one entry (a dict) as a line, numbered: the numbers are in the order the lines are queued."""
+        body = json.dumps(e)
+        self.put(lambda seq: body[:-1] + (", " if len(body) > 2 else "") + f'"seq": {seq}}}\n')
+
     def put(self, line):
-        self.q.put(line)
+        """Queues a line (or a function of its number that makes it)."""
+        with self.said_lock:
+            if callable(line):
+                self.seq += 1
+                line = line(self.seq)
+            why = (repr(self.stopped) if self.stopped is not None else
+                   f"more than {LOG_PENDING_MAX} lines waiting" if self.queued >= LOG_PENDING_MAX else None)
+            if why is None:
+                self.queued += 1
+                self.q.put(line)
+        if why is not None:
+            self._lose(1, why)
 
     def flush(self, timeout=5):
-        """Waits until every line queued before this call is written. False if that took longer than `timeout`."""
+        """Waits until every line queued before this call is written. False if that took longer than `timeout`, if
+        the writer has stopped, or if any line was lost."""
+        if self.stopped is not None or not self.thread.is_alive():
+            self._say("stopped", f"fakeha: the log writer has stopped ({self.stopped!r}); nothing more is logged")
+            return False
         done = threading.Event()
         self.q.put(done)
-        return done.wait(timeout)
+        return done.wait(timeout) and self.lost == 0
+
+    def _say(self, key, text):
+        """Prints `text` on stderr once for `key`."""
+        with self.said_lock:
+            if key in self.said:
+                return
+            self.said.add(key)
+        print(text, file=sys.stderr, flush=True)
+
+    def _lose(self, n, why):
+        with self.said_lock:
+            self.lost += n
+        self._say("lost", f"fakeha: can't write the log ({why!r}): its lines are lost from here on, and the report "
+                          f"will miss them (LogWriter.lost counts them)")
 
     def _run(self):
-        while True:
-            items = [self.q.get()]
-            try:
-                while len(items) < 1000:
-                    items.append(self.q.get_nowait())
-            except queue.Empty:
-                pass
-            lines = [i for i in items if isinstance(i, str)]
-            if lines:
+        try:
+            while True:
+                items = [self.q.get()]
                 try:
-                    self.log.write("".join(lines))
-                    self.log.flush()
-                except (OSError, ValueError):
-                    pass                    # a log that can't be written loses lines; the fake still serves
-            for i in items:
-                if isinstance(i, threading.Event):
-                    i.set()
+                    while len(items) < 1000:
+                        items.append(self.q.get_nowait())
+                except queue.Empty:
+                    pass
+                lines = [i for i in items if isinstance(i, str)]
+                with self.said_lock:
+                    self.queued -= len(lines)
+                if lines:
+                    try:
+                        self.log.write("".join(lines))
+                        self.log.flush()
+                    except Exception as e:  # a log that can't be written loses lines; the fake still serves
+                        self._lose(len(lines), e)
+                for i in items:
+                    if isinstance(i, threading.Event):
+                        i.set()
+        except BaseException as e:          # never expected: say so, and let every later flush() know at once
+            self.stopped = e
+            self._say("stopped", f"fakeha: the log writer has stopped ({e!r}); nothing more is logged")
+            raise
 
 
 # ---- Home Assistant's websocket API
+
+# How long a reset waits for its states to reach every frontend before the next view (Hub.reset), and a stopped
+# stream for its last changes to (Hub.stream), and a reset for the log to catch up. Together well under the runner's
+# 10 s for a request: an open may wait for a stop still settling, resetting and flushing.
+RESET_WAIT_S = 2
+SETTLE_S = 4
+RESET_FLUSH_S = 1
+# The sign-in message, at most: HA's frontend sends about 60 bytes.
+AUTH_MAX_BYTES = 16 << 10
+
 
 class Hub:
     """The fixed home: states, dashboards, the update stream, and every open connection."""
@@ -157,6 +231,10 @@ class Hub:
         # One start or stop at a time (a cancel can meet a page's still): the join below runs outside
         # self.lock, which the worker's set_state needs, but inside this one.
         self.stream_lock = threading.Lock()
+        # A view's stop (/clarity/still, /clarity/cancel) and the next view's open take turns (Handler.do_GET).
+        self.view_lock = threading.Lock()
+        # The views whose stream was stopped (their nonces): a late start or stop for one of them is stale.
+        self.stopped = set()
         # The runner's current command for the harness (open a view). It stays until that view's
         # stream stops (/clarity/still): a page asks for one other than the last it ran, so a request
         # left behind by a page that died (a force-stopped frontend's long poll) can't use it up.
@@ -227,12 +305,9 @@ class Hub:
             conns = list(self.conns)
         for c in conns:
             for mid, kind in list(c.event_subs.items()):
-                if kind in (event_type, None):
-                    try:
-                        c.event(mid, {"event_type": event_type, "data": data, "origin": "LOCAL", "time_fired": _iso_now(),
-                                      "context": {"id": D.context(), "parent_id": None, "user_id": None}})
-                    except OSError:
-                        break           # a frontend that went (its run loop drops it): the others still get it
+                if kind in (event_type, None):     # queued: a frontend that went drops it (Conn._queue)
+                    c.event(mid, {"event_type": event_type, "data": data, "origin": "LOCAL", "time_fired": _iso_now(),
+                                  "context": {"id": D.context(), "parent_id": None, "user_id": None}})
 
     def ws_note(self, down=0, up=0, send_ms=0.0, wait_ms=0.0):
         with self.ws_lock:
@@ -284,12 +359,22 @@ class Hub:
             back = [e for e, st in first.items() if self.states[e]["state"] != st["state"]]
         for e in back:
             self.set_state(e, first[e]["state"])
-        self.record({"t": time.time(), "reset": len(back)})
+        # The states going back reach every frontend before the next view opens, as when the fake wrote them itself:
+        # one behind a backed-up connection would land in the next view's measurement.
+        unsent = 0
+        if back:
+            with self.lock:
+                conns = list(self.conns)
+            barriers = [b for b in (c.barrier() for c in conns) if b]
+            end = time.monotonic() + RESET_WAIT_S
+            unsent = sum(not b.wait(max(0.0, end - time.monotonic())) for b in barriers)
+        self.record(dict({"t": time.time(), "reset": len(back)}, **({"reset_unsent": unsent} if unsent else {})))
         # Between views, the view's log is on disk before the runner moves on, as when every line was written at
         # once: a fake the runner ends with a kill (on Windows, TerminateProcess: no handler runs) loses nothing.
+        # One that can't be is said (LogWriter); /clarity/flush, before the report, says whether it caught up.
         w = getattr(self, "log_writer", None)
         if w:
-            w.flush(2)
+            w.flush(RESET_FLUSH_S)
         return len(back)
 
     def open_view(self, cmd):
@@ -327,16 +412,22 @@ class Hub:
             if old:
                 old.stop.set()
         if old and old.thread:
-            end = time.monotonic() + 5
-            old.thread.join(timeout=5)
+            end = time.monotonic() + SETTLE_S
+            old.thread.join(timeout=SETTLE_S)
             # And its last changes have gone out to every frontend (and are logged), as when the worker sent them itself.
-            getattr(old, "settle", lambda t: True)(max(0.0, end - time.monotonic()))
+            # A frontend that took longer still gets them during the next view: said in the log, which makes the
+            # report provisional (report.py), and its changes still go to their own view (their generation's).
+            if not getattr(old, "settle", lambda t: True)(max(0.0, end - time.monotonic())):
+                self.record({"t": time.time(), "unsettled": old.gen, "unsent": old.unsent})
         with self.lock:
             if on:
                 self.gen += 1
                 gen = self.gen
                 self._stream = D.Stream(self.set_state, self.states, gen=gen,
                                         record=lambda e: self.record(dict(e, t=time.time(), gen=gen)))
+                # The generation's start, after the view's `open` line: report.py gives each change to the view its
+                # generation started in (a change sent long after, behind a backed-up frontend, is still that view's).
+                self.record({"t": time.time(), "live": gen})
                 self._stream.thread = threading.Thread(target=self._stream.run, daemon=True)
                 self._stream.thread.start()
                 return {"gen": gen, "start_ms": round(self._stream.start * 1000, 3)}
@@ -346,13 +437,13 @@ class Hub:
         """One line in the log (--log): queued for its writer (LogWriter), never written by the caller."""
         w = getattr(self, "log_writer", None)
         if w:
-            w.put(json.dumps(entry) + "\n")
+            w.entry(entry)
 
     def set_state(self, entity_id, state, attributes=None, context=None):
         """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff). Each
         connection gets the change in the order the states changed, and sends it on its own thread (Conn).
-        A live change's context (dashboards.Slot) is stamped when the first connection writes it, or now if
-        no connection takes it."""
+        A live change's context (dashboards.Slot) is stamped when the first connection writes it; one no
+        frontend receives (none subscribed, or every frame discarded) is logged as dropped, never as sent."""
         now = time.time()
         with self.lock:
             s = self.states[entity_id]
@@ -367,9 +458,12 @@ class Hub:
             hook = getattr(D, "states_changed", None)
             after = {e: dict(v) for e, v in self.states.items()} if hook else None
             # Queued under the lock, so two changes to one entity reach every frontend in the order they were made.
-            taken = sum(c.entities_changed({entity_id: diff}) or 0 for c in conns)
-        if not taken and hasattr(context, "stamp"):
-            context.stamp()
+            for c in conns:
+                c.entities_changed({entity_id: diff})
+        if hasattr(context, "let_go"):    # a live change: handed over to every connection that takes it
+            # Its frames hold it until each is sent or discarded; when the last lets go, the stream logs it as sent
+            # (a frame was delivered) or dropped (none was: no frontend subscribed, or each was discarded).
+            context.let_go()
         if hook:        # a home that answers more of HA on a change (the parity harness's subscribe_condition)
             hook(conns, after)
 
@@ -383,85 +477,133 @@ def compressed(state):
 # Messages queued for one frontend when the fake gives the connection up, as HA's websocket API does
 # (homeassistant/components/websocket_api/const.py MAX_PENDING_MSG, 4096 at 2026.11.0): a frontend that stopped reading.
 PENDING_MAX = 4096
+# And bytes: a frontend that stops reading while it asks for every state again and again would otherwise hold
+# thousands of large answers. HA has no such limit; no frontend Clarity runs comes near it.
+PENDING_BYTES_MAX = 64 << 20
+# A live change's frame is made when it is written; it is counted at this size until then.
+LAZY_FRAME_BYTES = 512
+# Websockets that haven't signed in yet, at most, and how long one may take to: the fake has no real sign-in, and with
+# --bind (run.sh --ha-transport lan) anyone on the LAN reaches it for the run. A connection holds one thread until
+# it signs in, and gets its writer thread only once it has.
+PREAUTH_MAX = 16
+AUTH_TIMEOUT_S = 10
+_preauth = threading.BoundedSemaphore(PREAUTH_MAX)
 
 
 class Conn:
     """One frontend connection. What it sends goes through a queue that a writer thread of its own empties,
     as HA queues each connection's messages: whoever sends (the live stream, the WebRTC peer, another
     request's thread) never waits on this frontend's socket. Before, the live stream wrote to every socket
-    itself, and a backed-up one held every later change."""
+    itself, and a backed-up one held every later change.
+
+    A live change (dashboards.Slot) is held by each frame that carries it until the frame is sent or dropped, so a
+    stopped stream knows when every frontend has its changes. A frame dropped because the fake gave the connection
+    up (`gave_up`: too far behind) doesn't count as sent; one the frontend closed on counts as sent then, as before
+    the queues, when a send to a closed socket failed at once."""
 
     def __init__(self, hub, sock):
         self.hub, self.sock = hub, sock
         self.entity_subs = []
         self.event_subs = {}        # subscribe_events id -> its event type (None: every event)
         self.webrtc = {}            # camera/webrtc/offer subscription id -> its session
-        # Each item: (a frame's bytes, or a function that makes the message when it's written; the live
-        # changes' Slots in it; when it was queued). None ends the writer.
-        self.out, self.out_lock, self.closed = queue.SimpleQueue(), threading.Lock(), False
-        self.pending = 0
+        # Each item: (a frame's bytes, a function that makes the message when it's written, or a barrier Event;
+        # the live changes' Slots in it; when it was queued; its counted size). None ends the writer.
+        self.out, self.out_lock, self.closed, self.gave_up = queue.SimpleQueue(), threading.Lock(), False, False
+        self.pending = self.pending_bytes = 0
+        self.preauth = False        # holds a place among the connections not signed in yet (Handler.websocket)
         self.writer = threading.Thread(target=self._write, daemon=True, name="fakeha-ws-out")
-        self.writer.start()
 
     def _queue(self, data, slots=()):
-        """Queues a frame (bytes) or a message maker; False if the connection is closed (its live changes are
-        then stamped now: nobody will send them)."""
+        """Queues a frame (bytes) or a message maker; False if the connection is closed or too far behind."""
+        size = len(data) if isinstance(data, (bytes, bytearray)) else LAZY_FRAME_BYTES
         with self.out_lock:
-            if not self.closed:
+            if not self.closed and self.pending + 1 < PENDING_MAX and self.pending_bytes + size <= PENDING_BYTES_MAX:
                 self.pending += 1
-                if self.pending < PENDING_MAX:
-                    self.out.put((data, slots, time.monotonic()))
-                    return True
-        for s in slots:
-            s.stamp()
-        if not self.closed:
-            self.hub.record({"t": time.time(), "ws_closed": "backlog", "pending": self.pending})
-            self.close()
-        return False
+                self.pending_bytes += size
+                for s in slots:
+                    s.hold()
+                self.out.put((data, slots, time.monotonic(), size))
+                return True
+            behind = not self.closed
+        if behind:
+            self.hub.record({"t": time.time(), "ws_closed": "backlog", "pending": self.pending + 1,
+                             "pending_kb": round((self.pending_bytes + size) / 1024)})
+            self.close(gave_up=True)
+        return False                    # not held: unless another frontend gets it, the change ends as dropped
 
-    def close(self):
+    def barrier(self):
+        """An Event the writer sets once everything queued before it is sent (or dropped); None if closed."""
+        done = threading.Event()
+        with self.out_lock:
+            if self.closed:
+                return None
+            self.pending += 1
+            self.out.put((done, (), time.monotonic(), 0))
+        return done
+
+    def close(self, gave_up=False):
         """Ends the writer (what it hasn't sent is dropped) and the socket, which ends the reader too."""
         with self.out_lock:
             if self.closed:
                 return
-            self.closed = True
+            self.gave_up, self.closed = gave_up, True
             self.out.put(None)
+        if not self.writer.is_alive():      # never signed in: nothing queued, no writer to end
+            self._drop_left()
         try:
             self.sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
+
+    def _drop(self, data, slots):
+        """A queued item that won't be sent: a live change's frame lets go of it undelivered."""
+        if isinstance(data, threading.Event):
+            data.set()
+        for s in slots:
+            s.let_go()
+
+    def _drop_left(self):
+        while True:
+            try:
+                item = self.out.get_nowait()
+            except queue.Empty:
+                return
+            if item:
+                self._drop(item[0], item[1])
 
     def _write(self):
         while True:
             item = self.out.get()
             if item is None:
                 break
-            data, slots, queued = item
+            data, slots, queued, size = item
             with self.out_lock:
                 self.pending -= 1
+                self.pending_bytes -= size
             if self.closed:
-                for s in slots:
-                    s.stamp()
+                self._drop(data, slots)
+                continue
+            if isinstance(data, threading.Event):
+                data.set()
                 continue
             if callable(data):              # a live change: its context is stamped now, as it goes out
                 try:
                     data = ws_frame(json.dumps(data(), separators=(",", ":")).encode())
                 except Exception as e:      # never end the writer: the connection would hang
                     self.hub.record({"t": time.time(), "failed": "ws_send", "error": repr(e)})
+                    self._drop(None, slots)
                     continue
             try:
                 t0 = time.monotonic()
                 self.sock.sendall(data)
                 self.hub.ws_note(down=len(data), send_ms=(time.monotonic() - t0) * 1000, wait_ms=(t0 - queued) * 1000)
+                for s in slots:
+                    s.deliver()             # written whole: this frontend has it
             except OSError:
                 self.close()
-        while True:                         # stamp what was left, so the stream's log has every change
-            try:
-                item = self.out.get_nowait()
-            except queue.Empty:
-                return
-            for s in (item or (None, ()))[1]:
-                s.stamp()
+            for s in slots:
+                s.let_go()
+        self._drop_left()                   # what was left: so a stopped stream's settle and log see every change
 
     def send(self, msg):
         self._queue(ws_frame(json.dumps(msg, separators=(",", ":")).encode()))
@@ -489,15 +631,36 @@ class Conn:
                 for e, d in changes.items()}}}
         return sum(self._queue(made(mid), slots) for mid in list(self.entity_subs))
 
+    def release_preauth(self):
+        """Gives back this connection's place among the ones not signed in yet (Handler.websocket took it)."""
+        with self.out_lock:
+            held, self.preauth = self.preauth, False
+        if held:
+            _preauth.release()
+
+    def _send_now(self, msg):
+        """Before sign-in, nothing else sends to this frontend: written here, with no writer thread yet."""
+        data = ws_frame(json.dumps(msg, separators=(",", ":")).encode())
+        self.sock.sendall(data)
+        self.hub.ws_note(down=len(data))
+
     def run(self):
         # A home module that pins its own frontend says which HA serves it (the parity harness's).
         version = getattr(D, "HA_VERSION", HA_VERSION)
-        self.send({"type": "auth_required", "ha_version": version})
-        op, data = ws_read(self.sock)
-        msg = json.loads(data)
-        if msg.get("type") != "auth":
-            return
-        self.send({"type": "auth_ok", "ha_version": version})
+        try:
+            # One deadline for the whole sign-in: a client that trickles its bytes can't hold its place longer.
+            deadline = time.monotonic() + AUTH_TIMEOUT_S
+            self.sock.settimeout(AUTH_TIMEOUT_S)
+            self._send_now({"type": "auth_required", "ha_version": version})
+            op, data = ws_read(self.sock, deadline, AUTH_MAX_BYTES)
+            msg = json.loads(data)
+            if msg.get("type") != "auth":
+                return
+            self._send_now({"type": "auth_ok", "ha_version": version})
+            self.sock.settimeout(None)
+        finally:
+            self.release_preauth()
+        self.writer.start()
         self.hub.conns.add(self)
         try:
             while True:
@@ -817,14 +980,41 @@ class Handler(BaseHTTPRequestHandler):
             # A view's stop that comes after the next view opened (a busy page holds it: protocol 8
             # doesn't wait for it; the runner sends one too) mustn't stop or cancel that one.
             nonce = urllib.parse.parse_qs(url.query).get("nonce", [""])[0]
-            cur = Handler.hub.cmd
-            if path.endswith("still") and nonce and cur is not None and cur.get("nonce") != nonce:
-                return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
-            out = Handler.hub.stream(path.endswith("live"))
-            if path.endswith("still"):
-                Handler.hub.done_view()
-                Handler.hub.reset()
+            # A stop waits for its stream's last changes and its reset (seconds, behind a backed-up frontend), and the
+            # runner may open the next view meanwhile: starts, stops and opens take turns (view_lock), so a request
+            # always applies to its own view. One for a view that isn't the current command's, or whose stream was
+            # already stopped (a late request from a page that moved on), changes nothing: `stale` (a stale start
+            # gets no generation, so that page measures nothing).
+            with Handler.hub.view_lock:
+                cur = Handler.hub.cmd
+                if nonce and ((cur is not None and cur.get("nonce") != nonce) or nonce in Handler.hub.stopped):
+                    return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
+                if path.endswith("live"):
+                    out = Handler.hub.stream(True)
+                else:
+                    out = Handler.hub.stream(False)
+                    Handler.hub.done_view()
+                    Handler.hub.reset()
+                    if nonce:
+                        Handler.hub.stopped.add(nonce)
             return self.send_bytes(200, json.dumps(out).encode(), "application/json")
+        if path == "/clarity/flush":
+            # The runner, before the report: every line logged so far is on disk (`ok`), or why not. `seq` is the last
+            # line's number the log must reach, `lost` the lines it can't have (report.py checks all three).
+            w = Handler.hub.log_writer
+            if w is None:
+                return self.send_bytes(200, json.dumps({"ok": False, "error": "no log (--log)"}).encode(), "application/json")
+            try:
+                timeout = min(120.0, float(urllib.parse.parse_qs(url.query).get("timeout", ["30"])[0]))
+            except ValueError:
+                timeout = 30.0
+            # The run is over: no stream may log after the count is taken (one still running is stopped and settled
+            # first), and one flush at a time (view_lock).
+            with Handler.hub.view_lock:
+                Handler.hub.stream(False)
+                seq = w.seq
+                ok = w.flush(timeout)
+            return self.send_bytes(200, json.dumps({"ok": ok, "seq": seq, "lost": w.lost}).encode(), "application/json")
         if path == "/clarity/time":
             # The fake's monotonic clock, for the harness to tie its own clock to (round trips).
             return self.send_bytes(200, json.dumps({"ms": round(time.monotonic() * 1000, 3)}).encode(), "application/json")
@@ -836,8 +1026,16 @@ class Handler(BaseHTTPRequestHandler):
                   and all(re.fullmatch(r"[0-9.]{1,12}", q.get(k, "0")) for k in ("run", "taps", "swipes", "dialogs", "vsync", "warmup")))
             if not ok:
                 return self.send_bytes(400, b"bad command", "text/plain")
-            Handler.hub.reset()          # a no-op unless something changed after the last view
-            Handler.hub.open_view(q)
+            with Handler.hub.view_lock:     # after a stop still running (its settle and reset), never during it
+                # A view whose stop hasn't come (or will come late) doesn't stream into this one: its stream stops and
+                # settles here, before the reset, and its own late stop or start is stale.
+                prev = Handler.hub.cmd
+                if Handler.hub._stream is not None:
+                    Handler.hub.stream(False)
+                if prev and prev.get("nonce"):
+                    Handler.hub.stopped.add(prev["nonce"])
+                Handler.hub.reset()          # a no-op unless something changed after the last view
+                Handler.hub.open_view(q)
             return self.send_bytes(204, b"", "text/plain")
         if path.startswith("/api/hls/"):
             return self.hls(path)
@@ -857,9 +1055,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/clarity/cancel":
             # The runner, before each restart: a view that was cut short leaves no command, no stream
             # and no changed state behind, as /clarity/still would have.
-            Handler.hub.done_view()
-            Handler.hub.stream(False)
-            Handler.hub.reset()
+            with Handler.hub.view_lock:
+                prev = Handler.hub.cmd
+                Handler.hub.done_view()
+                Handler.hub.stream(False)
+                Handler.hub.reset()
+                if prev and prev.get("nonce"):
+                    Handler.hub.stopped.add(prev["nonce"])
             return self.send_bytes(204, b"", "text/plain")
         if path == "/clarity/next":
             after = urllib.parse.parse_qs(url.query).get("after", [""])[0]
@@ -1031,22 +1233,33 @@ class Handler(BaseHTTPRequestHandler):
         refused = getattr(D, "ws_refused", None)
         if refused and refused():
             return self.send_bytes(503, b"", "text/plain")
+        # Websockets not signed in yet, at most PREAUTH_MAX (Conn): one more is refused as HA refuses when it's busy.
+        if not _preauth.acquire(blocking=False):
+            Handler.hub.record({"t": time.time(), "ws_refused": "preauth", "max": PREAUTH_MAX})
+            self.close_connection = True
+            return self.send_bytes(503, b"", "text/plain", extra={"Connection": "close"})
+        conn = Conn(Handler.hub, self.connection)
+        conn.preauth = True
+        try:
+            self.upgrade(key, conn)
+        finally:
+            conn.release_preauth()
+        self.close_connection = True
+
+    def upgrade(self, key, conn):
         self.send_response(101)
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
         self.send_header("Sec-WebSocket-Accept", ws_accept(key))
         self.end_headers()
         self.wfile.flush()
-        sock = self.connection
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        conn = Conn(Handler.hub, sock)
+        self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         try:
             conn.run()
         except (ConnectionError, OSError, ValueError):
             pass
         finally:
             conn.close()
-        self.close_connection = True
 
 
 def render_index(front, harness_url):
@@ -1131,8 +1344,8 @@ def main():
     try:
         srv.serve_forever()
     finally:
-        if Handler.hub.log_writer:
-            Handler.hub.log_writer.flush(2)
+        if Handler.hub.log_writer and not Handler.hub.log_writer.flush(2):
+            print("fakeha: the log hadn't caught up when the fake stopped (LogWriter)", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
