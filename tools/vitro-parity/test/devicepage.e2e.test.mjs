@@ -919,3 +919,73 @@ unmodeled('a fill past a positioned box (z-index auto) that holds the text', '.a
   '<div class="anc"><div class="pos"><span>Test</span></div></div>', 'past a stacking context');
 unmodeled('a fill past a container query box that holds the text', '.anc{position:relative}.anc:after{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}.cq{container-type:inline-size;width:120px;height:40px}',
   '<div class="anc"><div class="cq"><span>Test</span></div></div>', 'past a container');
+unmodeled('a fill with a filter', '.flt:before{filter:opacity(0)}', '<div class="b fill flt"><span>Test</span></div>', 'a filter');
+unmodeled('a nowrap label that runs past its fill', '.nar{width:20px;justify-content:flex-start}.nar span{white-space:nowrap;flex:none}',
+  '<div class="b fill nar"><span>Test</span></div>', 'text past its fill');
+
+test('text color: a hidden fill paints nothing, so the text keeps its CSS color', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // The number buttons' fill with `visibility: hidden`: it keeps its box and draws nothing.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif;color:rgb(225,225,225);background:#242424}
+      .value{position:relative;z-index:0;width:120px;height:40px;display:flex;align-items:center;justify-content:center}
+      .value:before{content:"";position:absolute;top:0;left:0;width:100%;height:100%;background-color:rgb(70,70,70);opacity:.2}
+      .gone:before{visibility:hidden}</style>
+      <masonry-layout><hui-card><div><div class="value gone"><span>24.0</span></div><div class="value"><span>19.0</span></div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const by = Object.fromEntries(r.texts.map((t) => [t.visible, t]));
+    assert.equal(by['24.0'].color, 'rgb(225, 225, 225)');
+    assert.equal(by['24.0'].paint, undefined);
+    assert.equal(by['19.0'].color, 'rgb(194, 194, 194)');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('text masks: a line the clip shows a sliver of keeps no mask past its "…"', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // A list cut 3 px into its second row, a name too long for its 120 px, cut by an ellipsis. The row's tops show,
+    // but no character's middle is inside the clip, so the row isn't read; its characters past the "…" aren't drawn,
+    // so the mask stops where the "…" begins, short of the clip's right edge.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.list{height:23px;overflow:hidden;width:120px}
+      .row{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style>
+      <masonry-layout><hui-card><div class="list"><div>Off</div><div class="row" id="cut">Hallway ceiling light ring</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.deepEqual(r.texts.map((t) => t.visible), ['Off']);
+    assert.equal(r.textMasks.length, 1, JSON.stringify(r.textMasks));
+    const ell = await page.evaluate(() => {
+      const s = document.createElement('span'); s.textContent = '…'; s.style.cssText = 'position:absolute;white-space:pre';
+      document.body.appendChild(s); const w = s.getBoundingClientRect().width; s.remove(); return w;
+    });
+    const right = r.textMasks[0].box.x + r.textMasks[0].box.w;
+    assert.ok(right <= 120 - ell + 0.5, `mask ends at ${right}, the "…" starts by ${120 - ell}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('text masks: a text cut at its top and its bottom gets a mask for each, not one over the line between', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // Three lines of one text node, 20 px each, scrolled 17 px up in a 30 px box: the first line's bottom and the third
+    // line's top show, the second line is read. A mask around both slivers would cover the second line too.
+    await page.setContent(`<style>body{margin:0;font:16px/20px sans-serif}.box{height:30px;overflow:hidden;width:60px}
+      .in{margin-top:-17px}</style>
+      <masonry-layout><hui-card><div class="box"><div class="in">alpha bravo delta</div></div></hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.equal(r.texts.length, 1);
+    assert.equal(r.texts[0].visible, 'bravo');
+    const masks = r.textMasks.map((m) => [m.box.y, m.box.y + m.box.h]).sort((a, b) => a[0] - b[0]);
+    assert.equal(masks.length, 2, JSON.stringify(r.textMasks));
+    assert.ok(masks[0][1] <= 3.5 && masks[1][0] >= 22.5, JSON.stringify(masks));
+  } finally {
+    await browser.close();
+  }
+});

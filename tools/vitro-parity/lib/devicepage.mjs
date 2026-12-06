@@ -206,8 +206,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   // over the whole positioned `.value`): CSS color #e1e1e1, painted #c2c2c2, which is what Vitro paints and reports,
   // and the weight gate weighs each side's ink against its color. The probe models that one shape only: a single
   // translucent `::before` or `::after`, absolutely positioned, filling its own positioned and untransformed element's
-  // whole padding box in one color, on the text's own element or an ancestor short of the first stacking context, over
-  // opaque text no element fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the
+  // whole padding box in one color (no filter or blend mode) and the text's whole box, on the text's own element or an
+  // ancestor short of the first stacking context, over opaque text no element fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the
   // text, it doesn't guess: `paint` is "unknown: <why>" and the color stays the CSS one, which the probe reported for
   // every text before. A fill that surely misses the text's box is no overlay of it. `paint` is left out for a text
   // with no overlay ("css").
@@ -251,6 +251,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       for (const pseudo of ['::before', '::after']) {
         const ps = getComputedStyle(e, pseudo);
         if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
+        // A hidden pseudo-element keeps its box and paints nothing.
+        if (ps.visibility !== 'visible') continue;
         const bg = rgba(ps.backgroundColor);
         const alpha = bg ? bg.a * (parseFloat(ps.opacity) || 0) : 0;
         const image = !!ps.backgroundImage && ps.backgroundImage !== 'none';
@@ -267,6 +269,10 @@ export async function pageProbe(opts, topLevelViewCards) {
         else if (es.position === 'static') reason = 'a static owner';
         else if (!pb || ps.transform !== 'none') reason = 'a transform';
         else if (!box || Math.abs(box.l - pb.l) > 0.5 || Math.abs(box.t - pb.t) > 0.5 || Math.abs(box.r - pb.r) > 0.5 || Math.abs(box.b - pb.b) > 0.5) reason = 'a partial fill';
+        // A nowrap label can run past its element, and the fill with it: only text the fill covers whole (to within a
+        // CSS px, a glyph box's overhang) takes its color.
+        else if (box.l > r.left + 1 || box.r < r.right - 1 || box.t > r.top + 1 || box.b < r.bottom - 1) reason = 'text past its fill';
+        else if (ps.filter !== 'none' || (ps.backdropFilter && ps.backdropFilter !== 'none') || ps.mixBlendMode !== 'normal') reason = 'a filter';
         else if (image) reason = 'an image fill';
         else if (overlay) reason = 'several overlays';
         if (reason) { why = why || reason; continue; }
@@ -471,6 +477,8 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
       // The characters the clip drops (their middle is past it), for `peek` below.
       const clipped = chars.map((c) => !!(c.r && !shown(c.r)));
+      // The characters an ellipsis leaves undrawn on a line the clip shows only a sliver of (below).
+      const unseen = chars.map(() => false);
       // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
       if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
       if (ell) {
@@ -493,6 +501,16 @@ export async function pageProbe(opts, topLevelViewCards) {
           cutLines.add(line);
           chars[on[on.length - 1][1]].ellipsisAfter = true;
         }
+        // A line the clip shows only a sliver of (no character's middle inside it) is cut all the same: its characters
+        // past the "…" aren't drawn, so nothing of them shows; unless none fits before the "…", when GeckoView draws
+        // the text clipped (as above).
+        for (const line of linesAll) {
+          if (linesShown.includes(line)) continue;
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
+        }
       } else if (cutLine >= 0) {
         ellipsized = true;
       }
@@ -503,14 +521,18 @@ export async function pageProbe(opts, topLevelViewCards) {
       // does every text box (`textMasks`), so a card's score doesn't hang on where its screen put it. Not on a line an
       // ellipsis or a line clamp cuts: GeckoView draws none of its characters past the "…", so nothing of them shows,
       // and a mask there would hide what one side draws where the other cut.
-      let peek = null;
+      // One box a line: a text cut at both its top and its bottom shows two slivers, and one box around both would
+      // cover whatever lies between them.
+      const peeks = new Map();
       chars.forEach((c, i) => {
-        if (!clipped[i] || /\s/.test(c.ch) || cutLines.has(c.line) || (cutLine >= 0 && c.line >= cutLine)) return;
+        if (!clipped[i] || unseen[i] || /\s/.test(c.ch) || cutLines.has(c.line) || (cutLine >= 0 && c.line >= cutLine)) return;
         const l = Math.max(c.r.left, clip.l); const t = Math.max(c.r.top, clip.t);
         const r = Math.min(c.r.right, clip.r); const b = Math.min(c.r.bottom, clip.b);
         if (r <= l || b <= t) return;
-        peek = peek ? { l: Math.min(peek.l, l), t: Math.min(peek.t, t), r: Math.max(peek.r, r), b: Math.max(peek.b, b) } : { l, t, r, b };
+        const p = peeks.get(c.line);
+        peeks.set(c.line, p ? { l: Math.min(p.l, l), t: Math.min(p.t, t), r: Math.max(p.r, r), b: Math.max(p.b, b) } : { l, t, r, b });
       });
+      const peek = [...peeks.values()];
       // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
       // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
       // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
@@ -592,7 +614,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
     const { out, ellipsized, lines, bx, peek } = res;
-    if (peek) textMasks.push({ slot, box: { x: peek.l, y: peek.t, w: peek.r - peek.l, h: peek.b - peek.t } });
+    for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const letter = firstLetter(n, box);
     const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);

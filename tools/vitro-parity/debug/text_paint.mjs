@@ -47,6 +47,8 @@ const now = Math.round(res.now * 1000);
 const browser = await launch();
 const probe = probeSource(topLevelViewCards);
 const texts = [];
+// Screens the probe never read (every evaluation threw): listed, and the run exits 1.
+const failed = [];
 const counts = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
@@ -71,12 +73,16 @@ try {
     await page.goto(`${fake.origin}/vitro-harness/${b.id}`, { waitUntil: 'load' }).catch(() => {});
     const opts = b.more_info ? { moreInfo: b.more_info } : {};
     // The page's own readiness flags, as the run waits on them (DeviceParityRun), with a cap.
+    // The last reading the probe gave (an empty page's too), or null with the last error when none succeeded.
+    let error = null;
     const settle = async () => {
       let r = null;
       const t0 = Date.now();
       while (Date.now() - t0 < waitS * 1000) {
         await sleep(1500);
-        r = await page.evaluate(`(${probe})(${JSON.stringify(opts)})`).catch(() => null);
+        const got = await page.evaluate(`(${probe})(${JSON.stringify(opts)})`).then((v) => ({ v }), (e) => ({ e }));
+        if (got.e) { error = String(got.e.message || got.e).split('\n')[0]; continue; }
+        r = got.v;
         if (r && r.loaded && r.slots.length && !r.iconsPending && !r.updating && !r.chartsPending && !r.cardModPending && !r.masonryPending) break;
       }
       return r;
@@ -87,6 +93,12 @@ try {
       await fake.post('/vitro-parity/transition', { states: b.transition });
       r = await settle();
     }
+    if (!r) {
+      failed.push({ screen: b.id, cases: b.cases, error });
+      console.log(`${b.id} (${k + 1}/${screens.length}): the probe never read it: ${error}`);
+      await ctx.close();
+      continue;
+    }
     const sections = batchSections(b.cases.map((id) => byId.get(id)));
     for (const t of r?.texts || []) {
       const s = r.slots[t.slot];
@@ -96,7 +108,7 @@ try {
       counts[paint] = (counts[paint] || 0) + 1;
       texts.push({ case: key[0], width: key[1], visible: t.visible, color: t.color, paint, screen: b.id });
     }
-    console.log(`${b.id} (${k + 1}/${screens.length}): ${r?.texts?.length ?? 0} texts${r && !r.loaded ? ', not loaded' : ''}`);
+    console.log(`${b.id} (${k + 1}/${screens.length}): ${r.texts.length} texts${!r.loaded ? ', not loaded' : ''}`);
     await ctx.close();
   }
 } finally {
@@ -104,8 +116,9 @@ try {
   try { fake.child.kill(); } catch {}
 }
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ screens: screens.length, counts, texts }, null, 1));
+writeFileSync(out, JSON.stringify({ screens: screens.length, counts, failed, texts }, null, 1));
 console.log(`${texts.length} texts on ${screens.length} screens:`);
 for (const [p, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(6)}  ${p}`);
 console.log(`text-paint: ${out}`);
-process.exit(0);
+if (failed.length) console.log(`${failed.length} screen(s) the probe never read: ${failed.map((f) => f.screen).join(', ')}`);
+process.exit(failed.length ? 1 : 0);

@@ -52,13 +52,14 @@ def load(root):
                 key = (secs[s['section']]['case'], secs[s['section']]['width'])
             else:
                 key = ((b.get('cases') or [b.get('id')])[0] if dialog else b.get('id'), 'dialog' if dialog else 'view')
-            out.setdefault(key + (t['visible'],), (t, d, w.get('dpr', 1.5)))
+            out.setdefault(key + (t['visible'],), (t, d, w.get('dpr', 1.5), w.get('viewX', 0), w.get('viewY', 0)))
     return out
 
 
-def painted(img, box, dpr):
-    x, y, w, h = rnd(box['x'] * dpr), rnd(box['y'] * dpr), rnd(box['w'] * dpr), rnd(box['h'] * dpr)
-    sub = img[y:y + h, x:x + w].reshape(-1, 3)
+def painted(img, box, dpr, vx=0, vy=0):
+    # The box is CSS px in the viewport; the screenshot holds the view at (viewX, viewY), as the report reads it.
+    x, y, w, h = rnd(box['x'] * dpr) + vx, rnd(box['y'] * dpr) + vy, rnd(box['w'] * dpr), rnd(box['h'] * dpr)
+    sub = img[y:y + h, x:x + w].reshape(-1, 3).astype(int)
     if not len(sub):
         return None
     vals, cnt = np.unique(sub, axis=0, return_counts=True)
@@ -85,25 +86,29 @@ def main():
     images = {}
     changes = collections.defaultdict(list)
     for k in sorted(set(a) & set(b)):
-        ta, (tb, d, dpr) = a[k][0], b[k]
+        ta, (tb, d, dpr, vx, vy) = a[k][0], b[k]
         if ta.get('color') == tb.get('color') or not tb.get('box'):
             continue
         if d not in images:
-            images[d] = np.asarray(Image.open(os.path.join(d, 'web.png')).convert('RGB')).astype(int)
-        changes[(ta.get('color'), tb.get('color'))].append((k, painted(images[d], tb['box'], dpr)))
+            images[d] = np.asarray(Image.open(os.path.join(d, 'web.png')).convert('RGB'))
+        changes[(ta.get('color'), tb.get('color'))].append((k, painted(images[d], tb['box'], dpr, vx, vy)))
     total = sum(len(v) for v in changes.values())
     print(f'{len(set(a) & set(b))} texts in both runs; {total} with another reported color in run B')
     off = []
+    unmeasured = []
     matched = []
     for (old, new), lst in sorted(changes.items(), key=lambda x: -len(x[1])):
         want = [int(v) for v in re.findall(r'\d+', new or '')][:3]
         good = lambda p: p and len(want) == 3 and max(abs(x - y) for x, y in zip(p, want)) <= 2
         print(f'  {len(lst):5d}  {old} -> {new}: {sum(1 for _, p in lst if good(p))} paint it')
-        off += [(k, old, new, p) for k, p in lst if not good(p)]
+        off += [(k, old, new, p) for k, p in lst if p is not None and not good(p)]
+        unmeasured += [k for k, p in lst if p is None]
         matched += [(k, new) for k, p in lst if good(p)]
     print(f'{len(off)} reported more than 2 levels off what they paint:')
     for k, old, new, p in off:
         print(f'  {k}: was {old}, now {new}, paints {p}')
+    if unmeasured:
+        print(f'{len(unmeasured)} not measured (an empty or one-color box in the screenshot): ' + ', '.join(map(str, unmeasured[:20])))
     if paint is None:
         return
     now = collections.defaultdict(list)
