@@ -713,13 +713,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (kept.all { it }) return
         val sides = if (kept.any { it }) sideBorders(activeCardMod, ctx.theme) else null
         val widths = IntArray(4) { i -> if (kept[i]) sides?.first?.get(i) ?: 0 else 0 }
-        fun strip(d: android.graphics.drawable.Drawable?) {
-            when (d) {
-                is HaCardDrawable -> (d.mutate() as HaCardDrawable).apply { setStroke(0, Color.TRANSPARENT); setBorderSides(widths.takeIf { w -> w.any { it > 0 } }, sides?.second) }
-                is android.graphics.drawable.LayerDrawable -> for (i in 0 until d.numberOfLayers) strip(d.getDrawable(i))
-            }
-        }
-        strip(background)
+        keepBorderSides(background, widths, sides?.second)
         setBorderInsets(widths)
     }
 

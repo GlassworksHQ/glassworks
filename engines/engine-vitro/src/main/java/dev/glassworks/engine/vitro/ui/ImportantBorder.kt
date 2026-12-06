@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
@@ -31,6 +34,18 @@ internal fun importantBorderSides(css: String?): BooleanArray {
         }
     }
     return kept
+}
+
+/**
+ * The border on a card's surface drawable [d] (its [HaCardDrawable], also inside a [LayerDrawable]) cut down to [widths]
+ * (left, top, right, bottom, px) in [colors]: no border at all when every width is 0. The fill and radius stay
+ * ([CardSurface.makeBorderless]).
+ */
+internal fun keepBorderSides(d: Drawable?, widths: IntArray, colors: IntArray?) {
+    when (d) {
+        is HaCardDrawable -> (d.mutate() as HaCardDrawable).apply { setStroke(0, Color.TRANSPARENT); setBorderSides(widths.takeIf { w -> w.any { it > 0 } }, colors) }
+        is LayerDrawable -> for (i in 0 until d.numberOfLayers) keepBorderSides(d.getDrawable(i), widths, colors)
+    }
 }
 
 private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card")
