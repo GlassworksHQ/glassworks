@@ -85,10 +85,10 @@ export default async function Home() {
           <div className={s.sectionIntro}>
             <span className={s.eyebrow}>SUPPORTED HARDWARE</span>
             <h2 id="devices-heading" className={s.sectionH2}>
-              Real wall hardware—and the tablet in your drawer
+              Unlocked wall panels, plus the tablet already in your drawer
             </h2>
             <p className={s.sectionLede}>
-              Turn wall switches, full-length mirrors, and Android 6+ tablets (no root required) into dedicated Home Assistant panels. Glassworks runs as a full-screen kiosk launcher with its own browser engine, even where stock WebView is too old.
+              Repurpose locked-down wall switches and smart mirrors, or drop the zero-root APK onto any Android 6+ tablet you already own. Glassworks boots as a full-screen kiosk launcher with its own bundled browser engine, even where stock WebView is years out of date.
             </p>
           </div>
           <FrameGrid
@@ -104,11 +104,11 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={`${s.eyebrow} ${s.eyebrowEmber}`}>KILN WEB INSTALLER</span>
             <h2 id="kiln-heading" className={s.sectionH2}>
-              Install from your browser, with a way back
+              Flash from Chrome, with a real way back
             </h2>
             <p className={s.sectionLede}>
-              Plug in over USB and open Kiln in Chrome or Edge. There are no terminal commands and no vendor cloud—just a{" "}
-              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> on Windows for the Aqara S1 Plus. Every install has a tested way back.
+              Plug in over USB and open Kiln in Chrome or Edge. No command-line tools and no vendor cloud (Windows just needs a{" "}
+              <Link href="/docs/frames/aqara-s1-plus/install#one-time-setup-for-your-computer">one-time USB driver</Link> for the Aqara S1 Plus). Every supported install has a tested path back.
             </p>
             <div className={s.actions}>
               <a href={KILN} className={s.kilnBtn}>
@@ -189,10 +189,10 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={s.eyebrow}>NATIVE ESPHOME</span>
             <h2 id="esphome-heading" className={s.sectionH2}>
-              Updates, sensors, and settings right where they belong
+              Home Assistant is the brain
             </h2>
             <p className={s.sectionLede}>
-              Home Assistant discovers each panel automatically over the encrypted native ESPHome API—no HACS, no custom integration, and no cloud. Automate brightness, volume, dashboards, spoken TTS announcements, video playback (alpha), and sensors like presence and battery. Even updates appear under <em>Settings → Updates</em>.
+              Home Assistant discovers each panel automatically over the encrypted native ESPHome API, with no HACS, no custom integration, and no cloud in the middle. Automate brightness, volume, dashboards, spoken TTS announcements, video playback (alpha), and sensors like presence and battery. Even updates show up under <em>Settings → Updates</em>.
             </p>
             <div className={s.actions}>
               <Link href="/docs/esphome" className={s.textLink}>
@@ -210,10 +210,10 @@ export default async function Home() {
           <div className={s.splitCopy}>
             <span className={s.eyebrow}>CLARITY BENCHMARK</span>
             <h2 id="clarity-heading" className={s.sectionH2}>
-              Honest performance grades, nothing hidden
+              Real grades, even when they hurt
             </h2>
             <p className={s.sectionLede}>
-              We test every panel on the real Home Assistant frontend using the same reference dashboards. Clarity measures tap latency, scrolling, live state updates, and camera streams so you know what to expect before you buy. Untested devices stay marked pending.
+              We benchmark every panel against real Home Assistant dashboards, measuring tap latency, scroll fps, live state updates, and camera streams so you see how hardware actually behaves before you buy it. Untested devices stay pending until we run the numbers.
             </p>
             <div className={s.actions}>
               <Link href={clarityPost ? clarityPost.url : "/docs/clarity"} className={s.textLink}>
@@ -272,10 +272,10 @@ export default async function Home() {
           <div className={s.sectionIntro}>
             <span className={s.eyebrow}>CORE, PANES &amp; BLUEPRINTS</span>
             <h2 id="panes-heading" className={s.sectionH2}>
-              Everything your panel can do
+              One core, hardware features layered on top
             </h2>
             <p className={s.sectionLede}>
-              Every panel includes kiosk mode, display controls, and remote browser management. Hardware and media features ship as modular panes matched to your device—optional ones like active Bluetooth proxy (for sensors, beacons, locks, and buttons), AirPlay audio, and alpha Video/FCast playback stay off until you turn them on. Ready-to-import blueprints cover common automations.
+              Every panel starts with kiosk mode, display controls, and browser-based management. Hardware and media features plug in as panes matched to what the device actually has. Optional panes like active Bluetooth proxy (for sensors, beacons, locks, and buttons), AirPlay audio, and alpha Video/FCast playback stay off until you turn them on, and blueprints cover common automations.
             </p>
           </div>
           <Tiles className={m.trio}>
@@ -287,12 +287,12 @@ export default async function Home() {
             <Tile
               href="/docs/manage"
               value="Browser Manage & multi-panel"
-              sub="Change settings, read 7-day logs, and export redacted diagnostics from any browser via Home Assistant sign-in. View all panels in one tab and copy settings between them—no central server."
+              sub="Change settings, read 7-day logs, and export redacted diagnostics from any browser via Home Assistant sign-in. View all panels in one tab and copy settings between them with no central server."
             />
             <Tile
               href="/docs/esphome"
               value="Bundled engine & display"
-              sub="Bundles its own GeckoView browser engine—no broken stock WebView and no root on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
+              sub="Bundles its own GeckoView engine so you never fight an outdated stock WebView, with no root needed on Android 6+ (legacy build on 6–7). Includes auto brightness, presence wake, rotation, and dashboard switching."
             />
           </Tiles>
           <ListCard
@@ -330,10 +330,10 @@ export default async function Home() {
 
           <div className={`glass ${s.devCallout}`}>
             <div className={s.devCopy}>
-              <span className={s.eyebrow}>OPEN CORE · MPL-2.0</span>
-              <h2>Port Glassworks to new hardware, or build with our MIT libraries</h2>
+              <span className={s.eyebrow}>MPL-2.0 CORE · MIT LIBRARIES</span>
+              <h2>Bring up new hardware, or reuse our MIT libraries</h2>
               <p>
-                Bringing up a new wall panel or writing your own smart-home software? Read the 6-layer architecture and Pane API docs, drop our standalone protocol libraries into your project, or ship Glassworks on your hardware under MPL-2.0.
+                The panel core is MPL-2.0, and the protocol and WebUSB pieces are standalone MIT libraries you can drop into any project: ESPHome native API, Sendspin, Improv Wi-Fi, Bluetooth proxy, Allwinner FEL, RockUSB, Fastboot, and ext4 in the browser.
               </p>
             </div>
             <div className={s.devActions}>
