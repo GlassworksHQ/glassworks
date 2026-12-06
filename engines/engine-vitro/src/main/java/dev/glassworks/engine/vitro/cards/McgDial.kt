@@ -76,8 +76,9 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
     private var shownEnd = 0f
     private var animator: ValueAnimator? = null
 
-    /** The arc's sweep under way, or null once it settled (for tests). */
-    internal val sweep: ValueAnimator? get() = animator
+    /** How many sweeps the arc has started (for tests: an update that leaves the arc starts none). */
+    internal var sweepsStarted = 0
+        private set
     private var gaugeColor = 0
     private var text: String? = null
     private var unit = ""
@@ -146,6 +147,7 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
             shownEnd = target.end
             return
         }
+        sweepsStarted++
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = SWEEP_MS
             // CSS's `ease`.

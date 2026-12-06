@@ -273,12 +273,15 @@ class StackInCardGaugePortTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         st.putLocal(sensor("80"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        val sweep = gauge.dial.sweep
-        assertTrue("a new value sweeps the arc", sweep != null && sweep.isRunning)
-        // Another attribute, the same value: the sweep under way runs on.
+        assertEquals("a new value sweeps the arc", 1, gauge.dial.sweepsStarted)
+        // Another attribute, the same value: no new sweep, so one under way runs on.
         st.putLocal(sensor("80", "icon" to "mdi:water"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        assertTrue("the same sweep", gauge.dial.sweep === sweep && sweep!!.isRunning)
+        assertEquals("no second sweep", 1, gauge.dial.sweepsStarted)
+        // A new value sweeps again.
+        st.putLocal(sensor("20", "icon" to "mdi:water"))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(2, gauge.dial.sweepsStarted)
     }
 
     @Test
