@@ -303,6 +303,19 @@ eq "firstboot pre_adb: cleans up empty device_owner_2.xml placeholder" "$([ -e "
 eq "firstboot pre_adb: cleans up empty device_admins.xml placeholder" "$([ -e "$T/sys/device_admins.xml" ] && echo yes || echo no)" no
 rm -rf "$T"
 
+# frame_firstboot_pre_adb keeps placeholders if disabling Stargate fails (avoids reboot loop)
+fresh
+mkdir -p "$T/sys"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$T/sys/device_admins.xml"
+mock pm 'echo "SecurityException: Cannot disable a protected package: $4" >&2; exit 255'
+mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
+"$SH" -c "log() { printf '%s\n' \"\$*\" >> '$T/fb-log'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_firstboot_pre_adb"
+has "firstboot pre_adb (disable fails): logs failure" "$(cat "$T/fb-log")" "disable cloud.shelly.stargate failed:"
+eq "firstboot pre_adb (disable fails): keeps device_owner_2.xml placeholder" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+eq "firstboot pre_adb (disable fails): keeps device_admins.xml placeholder" "$([ -f "$T/sys/device_admins.xml" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
 # frame_boot never touches Glassworks' own Device Owner
 fresh
 mkdir -p "$T/sys/users/0"

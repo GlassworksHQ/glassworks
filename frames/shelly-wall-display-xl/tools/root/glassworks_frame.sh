@@ -50,12 +50,20 @@ frame_boot() {
 # provision step disables it anyway, and Undo re-enables it.
 frame_firstboot_pre_adb() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
+  _stargate_disabled=0
   for _pkg in cloud.shelly.stargate cloud.shelly.placeholder; do
-    _out=$(pm disable-user --user 0 "$_pkg" 2>&1) || log "disable $_pkg failed: $_out"
+    if _out=$(pm disable-user --user 0 "$_pkg" 2>&1); then
+      [ "$_pkg" = cloud.shelly.stargate ] && _stargate_disabled=1
+    else
+      log "disable $_pkg failed: $_out"
+    fi
     am force-stop "$_pkg" >/dev/null 2>&1
   done
-  # Remove the empty placeholder XML written by frame_boot once Stargate is disabled so /data/system
-  # is clean for `dpm set-device-owner` and Undo.
-  [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
-  [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
+  # Remove the empty placeholder XML written by frame_boot only after Stargate is disabled so
+  # /data/system is clean for `dpm set-device-owner` and Undo (keeping it on failure prevents
+  # Stargate's `!exists || length==0` guard from triggering a reboot loop if HOME relaunches it).
+  if [ "$_stargate_disabled" = 1 ]; then
+    [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
+    [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
+  fi
 }
