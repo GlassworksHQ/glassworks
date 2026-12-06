@@ -64,7 +64,7 @@ class HiddenTimersTest {
         VitroClock.freeze(ms)
     }
 
-    private fun vitroView(store: EntityStore, cards: String): VitroView {
+    private fun vitroView(store: EntityStore, cards: String, view: String = """{"title": "One", "path": "one", "cards": [$cards]}"""): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
         vv.contextFactory = { theme ->
@@ -75,7 +75,7 @@ class HiddenTimersTest {
                 fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, now = { now },
             )
         }
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "One", "path": "one", "cards": [$cards]}]}""")), null)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
         activity.setContentView(vv)
         idle()
         return vv
@@ -313,6 +313,62 @@ class HiddenTimersTest {
         assertTrue("not checked with the screen off", shownWithin(hall, vv))
         vv.activityShown = true
         assertFalse("gone before the first frame, with no fade", shownWithin(hall, vv))
+    }
+
+    /**
+     * A card shown on wake by its `time` condition, alone in an untitled section that was hidden because its only card
+     * was: the section comes back with it, at once. Nobody saw the change happen, so neither fades in, and a capture
+     * with the screen off doesn't draw the section at zero opacity.
+     */
+    @Test
+    fun aSectionShownOnWakeByItsCardsTimeConditionComesBackWithNoFade() {
+        setNow(NOW)
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.kitchen", "20.0", mapOf("friendly_name" to "Kitchen")))
+        store.putLocal(EntityState("sensor.hall", "15.0", mapOf("friendly_name" to "Hall")))
+        // The hall's card is shown only from NOW + 1 min; its section has no title, so it's hidden with it until then.
+        val vv = vitroView(store, "", """{"title": "One", "path": "one", "type": "sections", "sections": [
+            {"type": "grid", "cards": [{"type": "entities", "entities": ["sensor.kitchen"]}]},
+            {"type": "grid", "cards": [{"type": "entities", "entities": ["sensor.hall"],
+              "visibility": [{"condition": "time", "after": "${hhmm(NOW + 60_000L)}"}]}]}]}""")
+        val hall = all(vv).filterIsInstance<EntitiesCardView>().single { "15.0" in texts(it) }
+        assertFalse(shownWithin(hall, vv))
+        sleep(vv)
+        setNow(NOW + 5 * 60_000L)
+        idleFor(Duration.ofMinutes(3))
+        vv.activityShown = true
+        assertTrue("shown before the first frame", shownWithin(hall, vv))
+        val faded = generateSequence(hall as View) { it.parent as? View }.takeWhile { it !== vv }.filter { it.alpha < 1f }.toList()
+        assertEquals("nothing between the card and the view fades in", emptyList<View>(), faded)
+    }
+
+    /** One `time` check that throws on wake stops neither the others nor the minute tick after it. */
+    @Test
+    fun aCatchUpCheckThatThrowsOnWakeStopsNeitherTheOthersNorTheMinuteTick() {
+        setNow(NOW)
+        val vv = vitroView(EntityStore(), """{"type": "markdown", "content": "a"}""")
+        val ran = ArrayList<Boolean>()
+        vv.periodicChecks += { throw IllegalStateException("check boom") }
+        vv.periodicChecks += { catchUp -> ran += catchUp }
+        sleep(vv)
+        vv.activityShown = true
+        assertEquals("the other check caught up on wake", listOf(true), ran)
+        setNow(NOW + 61_000L)
+        idleFor(Duration.ofSeconds(61))
+        assertEquals("and the minute tick goes on", listOf(true, false), ran.take(2))
+    }
+
+    /** One that throws in a capture with the screen off: the capture still draws, and the cards wait again after it. */
+    @Test
+    fun aCatchUpCheckThatThrowsInAScreenOffCaptureStillDrawsAndEndsTheCapture() {
+        setNow(NOW)
+        val vv = vitroView(EntityStore(), """{"type": "markdown", "content": "a"}""")
+        sleep(vv)
+        vv.periodicChecks += { throw IllegalStateException("check boom") }
+        var drawn = false
+        vv.drawCurrent { drawn = true }
+        assertTrue("the capture drew", drawn)
+        assertFalse("and ended", vv.drawingCurrent)
     }
 
     private fun hhmm(ms: Long): String =

@@ -298,14 +298,14 @@ internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardConte
     for ((i, sec) in view.sections.withIndex()) {
         val span = sec.columnSpan.coerceIn(1, cols)
         val inner = buildSection(sec, ctx, span, slices?.get(i), steps)
-        var recheck: (() -> Unit)? = null
+        var recheck: ((Boolean) -> Unit)? = null
         wrapConditions(
             sec.visibility, inner, ctx,
             contentShown = { !sectionContentHidden(sec, inner) },
             onRecheck = { recheck = it },
         )
         // A card of the section shown or hidden: the section drops out of the grid or comes back.
-        inner.onChildVisibilityChanged = { recheck?.invoke() }
+        inner.onChildVisibilityChanged = { snap -> recheck?.invoke(snap) }
         sectionViews += inner
         grid.addView(inner, HaGridLayout.LayoutParams(span))
     }
@@ -323,7 +323,7 @@ internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardConte
         }
     }
     applyColumns()
-    grid.onChildVisibilityChanged = ::applyColumns
+    grid.onChildVisibilityChanged = { applyColumns() }
     // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
     if (slices != null) settleHiddenSections(view, ctx, ::columnsFor, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after

@@ -447,7 +447,7 @@ internal fun VitroView.wrapConditions(
     ctx: VitroCardContext,
     transitionMs: Long? = null,
     contentShown: (() -> Boolean)? = null,
-    onRecheck: (((() -> Unit)) -> Unit)? = null,
+    onRecheck: ((((snap: Boolean) -> Unit)) -> Unit)? = null,
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
     val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
@@ -474,7 +474,7 @@ internal fun VitroView.wrapConditions(
     // saw the change happen, so there's no fade on the first frame.
     val tick: PeriodicCheck = { catchUp -> check(snap = catchUp) }
     update()
-    onRecheck?.invoke(update)
+    onRecheck?.invoke { snap -> check(snap) }
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
     fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
@@ -553,12 +553,15 @@ internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
 internal fun VitroView.snapVisibility(view: View, show: Boolean) {
     view.visibility = if (show) VISIBLE else GONE
     view.alpha = if (show) restingAlpha(view) else 0f
-    notifyGrid(view)
+    notifyGrid(view, snap = true)
 }
 
-/** A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). */
-internal fun VitroView.notifyGrid(view: View) {
-    (view.parent as? HaGridLayout)?.childVisibilityChanged()
+/**
+ * A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). [snap]:
+ * it changed with no fade, so its section doesn't fade either (a card shown on wake brings its section back at once).
+ */
+internal fun VitroView.notifyGrid(view: View, snap: Boolean = false) {
+    (view.parent as? HaGridLayout)?.childVisibilityChanged(snap)
 }
 
 /**
@@ -596,8 +599,13 @@ internal fun VitroView.followPeriodicChecks() {
         return
     }
     if (periodicChecks.isEmpty() || !isAttachedToWindow) return
-    periodicChecks.toList().forEach { it(true) }
+    runPeriodicChecks(catchUp = true)
     scheduleTick()
+}
+
+/** Every [VitroView.periodicChecks] alone: one that throws is logged and dropped, and the others and the next tick run. */
+internal fun VitroView.runPeriodicChecks(catchUp: Boolean) {
+    for (check in periodicChecks.toList()) try { check(catchUp) } catch (e: Exception) { VitroFailures.report("tick", null, e) }
 }
 
 /** The `time` bounds in [conds] (nested ones too) that don't fall on a minute: the minute tick would miss them. */

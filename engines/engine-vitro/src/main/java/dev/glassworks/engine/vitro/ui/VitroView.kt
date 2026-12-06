@@ -379,8 +379,7 @@ class VitroView(
     /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val periodicTick = object : Runnable {
         override fun run() {
-            // Each check alone: one that throws is logged and dropped, and the others and the next tick still run.
-            for (check in periodicChecks.toList()) try { check(false) } catch (e: Exception) { VitroFailures.report("tick", null, e) }
+            runPeriodicChecks(catchUp = false)
             scheduleTick()
         }
     }
@@ -970,10 +969,10 @@ class VitroView(
     fun drawCurrent(draw: () -> Unit) {
         if (activityShown || !dashboardShown) return draw()
         drawingCurrent = true
-        updateCardsHidden()
-        // The `time` and `user` conditions as they are now, too: their checks wait with the activity behind.
-        periodicChecks.toList().forEach { it(true) }
         try {
+            updateCardsHidden()
+            // The `time` and `user` conditions as they are now, too: their checks wait with the activity behind.
+            runPeriodicChecks(catchUp = true)
             draw()
         } finally {
             drawingCurrent = false
