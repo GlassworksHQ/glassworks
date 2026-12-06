@@ -7,6 +7,13 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **`WsClient` limits per connection, and can read past a message that's too large.** `maxMessageBytes` sets the
+  longest message `receive()` returns (4 MiB as before). A longer one throws `WsClient.MessageTooLargeException`
+  with its size and first bytes, and is never held. With `skipOversizeUpTo` set, `receive()` reads past such a
+  message and the connection carries on (`resumable`); by default it gives up at once, as before. A message in one
+  frame is now returned without a copy.
+
 ### Changed
 - **Playback moved to `dev.glassworks:synced-audio`.** The jitter buffer, the playback scheduler and the
   `AudioTrack` output are now their own library, for other sources to share. The player plays as

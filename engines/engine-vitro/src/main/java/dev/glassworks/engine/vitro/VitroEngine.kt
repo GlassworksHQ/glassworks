@@ -61,6 +61,7 @@ import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
@@ -559,7 +560,7 @@ class VitroEngine(
         private var selectedFollowsAll = false
 
         /**
-         * Every entity the shown dashboard references, in all its views and subviews ([dashboardEntitiesOf]): what the
+         * Every entity the shown dashboard references, in all its views and subviews ([CardRouter.dashboardEntities]): what the
          * client follows, once per connection, so a view switch asks HA for nothing. Null above
          * [MAX_DASHBOARD_ENTITIES]: then each view follows its own, as it is selected. Computed for
          * [dashboardEntitiesFor], the config on screen.
@@ -580,7 +581,7 @@ class VitroEngine(
          * as HA's frontend hands a card every state, also when shown again from the cache (the island asks only once).
          * Cleared with the dashboard.
          */
-        private val walkedViews = HashSet<Int>()
+        private val walkedViews: MutableSet<Int> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
         /** Bumped with every dashboard config: a walk an island of the previous one reported late is dropped. */
         private var walkGeneration = 0
@@ -592,6 +593,7 @@ class VitroEngine(
         private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) {
             // -1: an island outside any view (More Info's), which no view's subscription follows for.
             if (disposed || viewIndex < 0 || generation != walkGeneration || !walkedViews.add(viewIndex)) return
+            if (client?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
             if (viewIndex != vitroView.currentViewIndex || selectedFollowsAll) return
             selectedFollowsAll = true
             subscribeSelectedView()
@@ -662,16 +664,6 @@ class VitroEngine(
                 all != null -> c.followEntities(all + runtimeEntities, first = selectedRefs, additive = true)
                 else -> c.followEntities(selectedRefs + runtimeEntities, additive = additive)
             }
-        }
-
-        /** [config]'s entities ([dashboardEntities]), or null when there are more than [MAX_DASHBOARD_ENTITIES]. */
-        private fun dashboardEntitiesOf(config: DashboardConfig): Set<String>? {
-            val out = LinkedHashSet<String>()
-            for (v in config.views) {
-                out += CardRouter.referencedEntities(v)
-                if (out.size > MAX_DASHBOARD_ENTITIES) return null
-            }
-            return out
         }
 
         private fun watchRuntimeEntity(id: String) {
@@ -945,7 +937,7 @@ class VitroEngine(
                 val shown = vitroView.dashboard
                 if (shown !== dashboardEntitiesFor) {
                     dashboardEntitiesFor = shown
-                    dashboardEntities = shown?.let(::dashboardEntitiesOf)
+                    dashboardEntities = shown?.let { CardRouter.dashboardEntities(it, MAX_DASHBOARD_ENTITIES) }
                 }
                 subscribeSelectedView()
                 // Only the dashboard that owns the route reports a location: one still on screen while another loads
@@ -1003,6 +995,8 @@ class VitroEngine(
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
+            vitroView.entityReason = { v -> VitroDrawing.EVERY_ENTITY.takeIf {
+                client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in walkedViews) } }
             vitroView.walkGen = { walkGeneration }
             main.post { host.onConnect(port) }
         }
@@ -1500,7 +1494,7 @@ class VitroEngine(
             drawing = VitroDrawing.of(
                 front ?: nativeDrawn, index, dashboard, currentUserId(), IslandScripts.of(view.resourcesList), view.islandBudget,
                 runCatching { view.haOrigin() }.getOrNull(),
-            ) { v -> view.gaveUpReason(v) ?: view.learnedViewReason(v) }
+            ) { v -> view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
         }
 
         /** A dashboard Vitro leaves whole to HA's frontend, for [reason]. */
@@ -1595,7 +1589,7 @@ class VitroEngine(
                     CardRouter.followsAllEntities(view) -> emptySet<String>() to emptySet()
                     else -> {
                         val refs = CardRouter.referencedEntities(view)
-                        dashboardEntitiesOf(config)?.let { it to refs } ?: (refs to emptySet())
+                        CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
                     }
                 }
                 if (c.followEntitiesIfUnscoped(follow, first)) {
@@ -1821,6 +1815,11 @@ class VitroEngine(
                         host.onPageStop(false)
                     }
                 }
+            }
+
+            override fun onEveryEntityTooLarge() {
+                Log.w(logTag, "Home Assistant's states are too large to follow at once: views that need every entity open in its frontend")
+                post { vitroView.leaveForFrontend() }
             }
 
             /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */

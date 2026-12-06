@@ -196,9 +196,13 @@ public final class dev/glassworks/sendspin/WsClient {
 	public final fun close (I)V
 	public static synthetic fun close$default (Ldev/glassworks/sendspin/WsClient;IILjava/lang/Object;)V
 	public final fun getClosed ()Z
+	public final fun getMaxMessageBytes ()J
+	public final fun getSkipOversizeUpTo ()J
 	public final fun receive ()Ldev/glassworks/sendspin/WsClient$Message;
 	public final fun sendBinary ([B)V
 	public final fun sendText (Ljava/lang/String;)V
+	public final fun setMaxMessageBytes (J)V
+	public final fun setSkipOversizeUpTo (J)V
 }
 
 public final class dev/glassworks/sendspin/WsClient$Companion {
@@ -212,5 +216,14 @@ public final class dev/glassworks/sendspin/WsClient$Message {
 	public final fun getData ()[B
 	public final fun getReceivedNanos ()J
 	public final fun getText ()Z
+}
+
+public final class dev/glassworks/sendspin/WsClient$MessageTooLargeException : java/io/IOException {
+	public fun <init> (JJ[BZ[B)V
+	public final fun getLimit ()J
+	public final fun getPrefix ()[B
+	public final fun getResumable ()Z
+	public final fun getSize ()J
+	public final fun getSuffix ()[B
 }
 
