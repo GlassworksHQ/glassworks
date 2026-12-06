@@ -1360,7 +1360,7 @@ test('a card that throws on an entity it asked for isn\'t sent away before the a
   assert.equal(page.sent('watch').filter((m) => m.entity_id === 'sensor.other').length, 1);
 });
 
-test('a card whose first hass throws on an entity it wasn't seeded with is still mounted, and draws with the answer', async () => {
+test('a card whose first hass throws on an entity it was never seeded with is still mounted, and draws with the answer', async () => {
   const card = (el) => {
     el.setConfig = () => {};
     // A plain element's setter, as HA's custom card docs write one: unguarded, so the throw leaves the setter.

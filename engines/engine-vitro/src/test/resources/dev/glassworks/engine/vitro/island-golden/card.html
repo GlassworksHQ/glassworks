@@ -3513,7 +3513,9 @@ async function boot() {
   // (vitroCardModHook), never from its ha-card (the ha-card shim above).
   el.__vitroIslandCard = true;
   cardEl = el;
-  feedCard();
+  // A first hass that throws (a setter reading `states[id].state` of an entity the page wasn't seeded with) counts as
+  // any update's throw does, and the card is still mounted: the answer to its watch feeds it again.
+  try { feedCard(); } catch (e) { vitroOnCardThrow(e); }
   document.getElementById('mount').appendChild(cardEl);
   wireEvents();
   if (!resizeWired) wireResize();
