@@ -351,7 +351,7 @@ class DeviceParityReportTest {
                     // Text Vitro shows and the web doesn't stays in the ink and shape checks: only text both sides show
                     // is left to the text gates. A Vitro run that holds both keeps its matched part masked.
                     val extra = pairs.filter { p -> p.problems.any { it.startsWith(ParityGates.EXTRA) } }.associate { it.web to it.extra }
-                    val textBoxes = webRuns.mapNotNull { it.box?.let { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } } +
+                    val textBoxes = (webRuns.mapNotNull { it.box } + textMasks(wd, wi, dpr, vx, vy)).map { r -> intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]) } +
                         vitroRuns.flatMap { run -> extra[run]?.let { ParityGates.matchedBoxes(run, it) } ?: listOfNotNull(run.box) }
                             .map { r -> intArrayOf(r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]) }
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs,
@@ -748,6 +748,22 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
     }
 
     companion object {
+        /**
+         * The web dump's `textMasks` of [slot] (lib/devicepage.mjs: what HA's clip lets show of characters no run reads,
+         * such as the top device row of a logbook's last entry where the card cuts it), in screen px: CSS px times [dpr],
+         * moved by the view's offset ([vx], [vy]), and widened to whole pixels so the row they touch is inside. The ink and
+         * shape gates leave them out as they leave out every text box: GeckoView draws such a sliver or drops it by where
+         * its picture tiles cut the card, so with it in the shape gate a card's score hung on its place on the screen.
+         */
+        internal fun textMasks(dump: JSONObject, slot: Int, dpr: Double, vx: Int, vy: Int): List<IntArray> {
+            val a = dump.optJSONArray("textMasks") ?: return emptyList()
+            return (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optInt("slot", -1) == slot }.mapNotNull { it.optJSONObject("box") }.map { b ->
+                val x0 = floor(b.getDouble("x") * dpr).toInt(); val y0 = floor(b.getDouble("y") * dpr).toInt()
+                val x1 = ceil((b.getDouble("x") + b.getDouble("w")) * dpr).toInt(); val y1 = ceil((b.getDouble("y") + b.getDouble("h")) * dpr).toInt()
+                intArrayOf(x0 + vx, y0 + vy, x1 - x0, y1 - y0)
+            }
+        }
+
         /** One side's capture: its pixels, [w] x [h], and each slot's rect in them ([rect]: x, y, w, h in screen px). */
         class Capture(val px: IntArray, val w: Int, val h: Int, val rect: (slot: Int) -> IntArray)
 

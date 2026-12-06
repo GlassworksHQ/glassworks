@@ -15,6 +15,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -73,7 +74,7 @@ class VitroFallbackReturnTest {
 
     private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings) = VitroEngine(
         fallback = fb, settings = { cfg }, enabled = { true },
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) }, socketFactory = server::connect,
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
     ).also { engines += it }
 
     private fun page(e: VitroEngine): Page = e.open(activity, host, Color.BLACK).also {

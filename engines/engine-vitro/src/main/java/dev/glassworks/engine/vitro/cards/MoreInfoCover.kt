@@ -473,19 +473,24 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     }
 
     /** Android's "Remove animations", as `prefers-reduced-motion: reduce` is HA's: everything jumps. */
-    private fun reducedMotion(): Boolean = runCatching {
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }.getOrDefault(false)
+    private fun reducedMotion(): Boolean = !AnimatorScale.animating(context)
+
+    /** [reducedMotion] as the springs' loop last started: its frames don't read the setting again ([AnimatorScale]). */
+    private var reducedLoop = false
+
+    /** True while the moving hint asks for its own next frame, the setting read as it started. */
+    private var hintLooping = false
 
     private val tick = guardedRunnable("frame") { step(SystemClock.uptimeMillis()) }
 
     private fun startLoop() {
-        if (reducedMotion()) {
+        if (looping) return
+        reducedLoop = reducedMotion()
+        if (reducedLoop) {
             // Every spring jumps: the drawing is final at once.
             step(lastFrameMs)
             return
         }
-        if (looping) return
         looping = true
         lastFrameMs = SystemClock.uptimeMillis()
         postOnAnimation(tick)
@@ -495,7 +500,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         looping = false
         val dt = min(100L, (now - lastFrameMs).coerceAtLeast(0L)) / 1000.0
         lastFrameMs = now
-        val reduced = reducedMotion()
+        val reduced = reducedLoop
         var changed = false
         for (m in CoverMode.values()) {
             val goal = drawingGoal(m)
@@ -713,6 +718,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         removeCallbacks(tick)
         removeCallbacks(keyCommit)
         looping = false
+        hintLooping = false
         super.onDetachedFromWindow()
     }
 
@@ -746,8 +752,14 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         setMeasuredDimension(w, w)
     }
 
-    private val frameRect = RectF()
-    private val edgeRect = RectF()
+    /** The opening, and its edge a half unit out: fixed in the drawing's 200-unit space, so made once. */
+    private val frameRect = RectF(CoverShapes.LEFT.toFloat(), CoverShapes.TOP.toFloat(), CoverShapes.RIGHT.toFloat(), CoverShapes.BOTTOM.toFloat())
+    private val openingClip = Path().apply { addRoundRect(frameRect, 12f, 12f, Path.Direction.CW) }
+    private val edgePath = Path().apply {
+        addRoundRect(RectF(frameRect.left - 0.5f, frameRect.top - 0.5f, frameRect.right + 0.5f, frameRect.bottom + 0.5f), 12.5f, 12.5f, Path.Direction.CW)
+    }
+    private var painter: CoverPainter? = null
+    private val handleRect = RectF()
 
     override fun onDraw(canvas: Canvas) {
         val st = s ?: return
@@ -760,7 +772,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         val withHandle = interactive() && (!unknown || changing)
         val withTarget = changing && (unknown || abs(handle - cover) > 1)
         val input = CoverShapeInput(coverSprings[CoverMode.POSITION.ordinal].value, drawnTiltOpenness(st), wave)
-        val p = CoverPainter(canvas, palette)
+        val p = painter?.also { it.canvas = canvas } ?: CoverPainter(canvas, palette).also { painter = it }
 
         canvas.save()
         canvas.scale(k, k)
@@ -772,8 +784,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             canvas.scale(-1f, 1f)
         }
         canvas.save()
-        frameRect.set(CoverShapes.LEFT.toFloat(), CoverShapes.TOP.toFloat(), CoverShapes.RIGHT.toFloat(), CoverShapes.BOTTOM.toFloat())
-        canvas.clipPath(Path().apply { addRoundRect(frameRect, 12f, 12f, Path.Direction.CW) })
+        canvas.clipPath(openingClip)
         CoverShapes.sky(p)
         if (!unknown) shape.drawCover(p, input)
         shape.drawFront(p, input)
@@ -790,9 +801,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         }
         canvas.restore()
         // .opening-edge: the frame's color over the opening's edge.
-        edgeRect.set(frameRect.left - 0.5f, frameRect.top - 0.5f, frameRect.right + 0.5f, frameRect.bottom + 0.5f)
-        p.stroke(Path().apply { addRoundRect(edgeRect, 12.5f, 12.5f, Path.Direction.CW) }, palette.frame, 3.0)
-        movingHintAngle(shape, unknown)?.let { drawMovingHint(canvas, p, it) }
+        p.stroke(edgePath, palette.frame, 3.0)
+        val hint = movingHintAngle(shape, unknown)
+        if (hint != null) drawMovingHint(canvas, p, hint) else hintLooping = false
         if (withHandle) drawHandle(canvas, p, shape, handle)
         if (flip) canvas.restore()
         canvas.restore()
@@ -820,7 +831,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     /** The two chevrons at the centre, pointing where the cover goes; drifting and fading as HA's `drift` does. */
     private fun drawMovingHint(canvas: Canvas, p: CoverPainter, angle: Float) {
-        val reduced = reducedMotion()
+        val reduced = !hintLooping && reducedMotion()
         var dy = 0f
         var groupOpacity = 1.0
         if (!reduced) {
@@ -832,12 +843,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         canvas.translate(CoverShapes.CENTER_X.toFloat(), CoverShapes.CENTER_Y.toFloat())
         canvas.rotate(angle)
         canvas.translate(0f, dy)
-        fun chevron(y0: Float, opacity: Double) {
-            val path = Path().apply {
-                moveTo(-6f, y0)
-                lineTo(0f, y0 - 6f)
-                lineTo(6f, y0)
-            }
+        fun chevron(path: Path, opacity: Double) {
             p.withShadow(1.0, 1.5, palette.handleShadow, { paint -> canvas.drawPath(path, paint) }) {
                 style = Paint.Style.STROKE
                 strokeWidth = 2.5f
@@ -846,18 +852,20 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
                 color = CoverPainter.withOpacity(palette.handle, opacity * groupOpacity)
             }
         }
-        chevron(6.5f, 0.45)
-        chevron(-0.5f, 0.8)
+        chevron(CHEVRON_BACK, 0.45)
+        chevron(CHEVRON_FRONT, 0.8)
         canvas.restore()
-        if (!reduced && isAttachedToWindow) postInvalidateOnAnimation()
+        hintLooping = !reduced && isAttachedToWindow
+        if (hintLooping) postInvalidateOnAnimation()
     }
 
     /** The pill across the cover's edge, or for the slats the gauge: a rail and its ball. */
     private fun drawHandle(canvas: Canvas, p: CoverPainter, shape: CoverShape, value: Double) {
         val (cx, cy) = shape.handleAt(value)
         if (!shape.gauge) {
-            val r = if (shape.horizontal) RectF((cx - 4).toFloat(), (cy - 22).toFloat(), (cx + 4).toFloat(), (cy + 22).toFloat())
-            else RectF((cx - 24).toFloat(), (cy - 4).toFloat(), (cx + 24).toFloat(), (cy + 4).toFloat())
+            val r = handleRect
+            if (shape.horizontal) r.set((cx - 4).toFloat(), (cy - 22).toFloat(), (cx + 4).toFloat(), (cy + 22).toFloat())
+            else r.set((cx - 24).toFloat(), (cy - 4).toFloat(), (cx + 24).toFloat(), (cy + 4).toFloat())
             p.withShadow(1.0, 2.0, palette.handleShadow, { paint -> canvas.drawRoundRect(r, 4f, 4f, paint) }) {
                 style = Paint.Style.FILL
                 color = palette.handle
@@ -879,6 +887,16 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     private companion object {
         const val DRAG_THRESHOLD_CSS = 6f
         const val KEY_COMMIT_DELAY_MS = 500L
+
+        /** A chevron of the moving hint, its arms' ends at [y0] and its point 6 units over them. */
+        fun chevronAt(y0: Float) = Path().apply {
+            moveTo(-6f, y0)
+            lineTo(0f, y0 - 6f)
+            lineTo(6f, y0)
+        }
+
+        val CHEVRON_BACK = chevronAt(6.5f)
+        val CHEVRON_FRONT = chevronAt(-0.5f)
     }
 }
 
