@@ -119,6 +119,13 @@ GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_PUB="$T/root-owned/pub"
   "$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
 eq "loader boot: adb_auth=off skips resetprop" "$(prop ro.adb.secure)" ""
 
+# optional frame_boot() hook runs at post-fs-data
+printf 'frame_boot() { setprop test.frame_boot ran; }\n' >> "$T/boot/glassworks_frame.sh"
+GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_PUB="$T/root-owned/pub" \
+  GW_ADB_KEYS="$T/adb/adb_keys" GW_KMSG="$T/kmsg" \
+  "$SH" "$T/boot/glassworks_loader.sh" boot >/dev/null 2>&1
+eq "loader boot: runs frame_boot hook" "$(prop test.frame_boot)" ran
+
 # slot validation
 printf '#!/bin/sh\nsetprop test.slot "${GW_SOURCE}|${GW_BOOT}"\n' > "$T/boot/glassworks_extra.sh"
 GW_SH="$SH" GW_ROOT="$T/root-owned/gw" GW_RUN="$T/root-owned/run" GW_KMSG="$T/kmsg" \
