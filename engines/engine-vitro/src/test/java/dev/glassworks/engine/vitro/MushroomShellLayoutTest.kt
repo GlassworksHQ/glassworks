@@ -135,13 +135,9 @@ class MushroomShellLayoutTest {
         val dims = mapOf("supported_color_modes" to listOf("brightness"), "brightness" to 166)
         put("light.pendant", "on", dims)
         val vv = VitroView(activity, store, 0xFF000000.toInt())
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+        )
         val cards = JSONArray().put(JSONObject("""{"type": "custom:mushroom-light-card", "entity": "light.pendant", "collapsible_controls": true, "show_brightness_control": true}"""))
         val view = JSONObject().put("type", "sections").put("title", "Home")
             .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", cards)))
