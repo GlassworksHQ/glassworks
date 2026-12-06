@@ -26,10 +26,13 @@ class MusicOverlayTest {
         positionMs = 30_000, durationMs = 200_000, atMs = 0)
     private var clock = 1_000L
     private var on = true
+    private val sent = ArrayList<Pair<MusicNow.Source, MusicNow.Command>>()
+    private val all = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE, MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT)
 
     private fun overlay(input: Input = Input.TOUCH): MusicOverlay {
         val hub = MusicHub()
         hub.attach { now }
+        hub.command = { s, c -> sent += s to c }
         val o = Mockup.show(MusicOverlay(Mockup.activity(), hub))
         o.input = input
         o.enabled = { on }
@@ -69,13 +72,68 @@ class MusicOverlayTest {
         assertTrue("the tab takes its own", down(o, o.halo.tabCenterX(), tabY(o)))
     }
 
-    @Test fun theSheetHasCloseAndNoButtonsTheSourcesCantCarryOut() {
-        val o = overlay()
+    private fun openSheet(o: MusicOverlay) {
         tap(o, o.halo.tabCenterX(), tabY(o))
         draw(o)
         assertTrue(o.halo.isOpen)
-        assertNull("no Play/Pause: Sendspin has no controller role yet", o.halo.rect(AudioHalo.Part.PLAY))
+    }
+
+    private fun press(o: MusicOverlay, part: AudioHalo.Part) {
+        val r = o.halo.rect(part)!!
+        tap(o, r.centerX(), r.centerY())
+        draw(o)
+    }
+
+    @Test fun theSheetHasCloseAndNoButtonsTheSourcesCantCarryOut() {
+        val o = overlay()
+        openSheet(o)
+        assertNull("no Play/Pause: the server gave no controller role", o.halo.rect(AudioHalo.Part.PLAY))
         assertNull(o.halo.rect(AudioHalo.Part.NEXT))
+        now = now.copy(source = MusicNow.Source.AIRPLAY)
+        o.refresh(); draw(o)
+        assertNull("AirPlay: none either", o.halo.rect(AudioHalo.Part.PLAY))
+    }
+
+    @Test fun musicAssistantsTransportGoesToItsGroup() {
+        now = now.copy(commands = all)
+        val o = overlay()
+        openSheet(o)
+        press(o, AudioHalo.Part.NEXT)
+        press(o, AudioHalo.Part.PREVIOUS)
+        press(o, AudioHalo.Part.PLAY)
+        assertEquals(listOf(MusicNow.Command.NEXT, MusicNow.Command.PREVIOUS, MusicNow.Command.PAUSE), sent.map { it.second })
+        assertTrue(sent.all { it.first == MusicNow.Source.SENDSPIN })
+        // Music Assistant paused: the sheet stays up with Play while someone might press it, then lingers as before.
+        now = now.copy(playing = false)
+        clock += 1_000; o.refresh(); draw(o)
+        clock += MusicCard.LINGER_MS * 2; o.refresh(); draw(o)
+        assertEquals("still up while the sheet is open", View.VISIBLE, o.visibility)
+        press(o, AudioHalo.Part.PLAY)
+        assertEquals(MusicNow.Command.PLAY, sent.last().second)
+    }
+
+    @Test fun talkBackReachesMusicAssistantsTransport() {
+        now = now.copy(commands = all)
+        val o = overlay()
+        openSheet(o)
+        val p = o.halo.accessibilityNodeProvider!!
+        val nodes = AudioHalo.Part.values().indices.mapNotNull { id -> p.createAccessibilityNodeInfo(id)?.let { it.contentDescription.toString() to id } }.toMap()
+        assertTrue(nodes.keys.containsAll(listOf("Previous track", "Pause", "Next track")))
+        p.performAction(nodes.getValue("Next track"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        p.performAction(nodes.getValue("Pause"), android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals(listOf(MusicNow.Command.NEXT, MusicNow.Command.PAUSE), sent.map { it.second })
+    }
+
+    @Test fun onlyWhatTheGroupAcceptsIsDrawn() {
+        now = now.copy(commands = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE))
+        val o = overlay()
+        openSheet(o)
+        assertTrue(o.halo.rect(AudioHalo.Part.PLAY) != null)
+        assertNull("no skipping without both", o.halo.rect(AudioHalo.Part.NEXT))
+        now = now.copy(commands = setOf(MusicNow.Command.NEXT, MusicNow.Command.PREVIOUS, MusicNow.Command.PAUSE))
+        o.refresh(); draw(o)
+        assertNull("no Play/Pause that could only pause", o.halo.rect(AudioHalo.Part.PLAY))
+        assertTrue(o.halo.rect(AudioHalo.Part.NEXT) != null)
     }
 
     @Test fun closeHidesItUntilTheNextTrack() {
@@ -108,9 +166,12 @@ class MusicOverlayTest {
     }
 
     @Test fun theMirrorsHaloTakesNoTouchAndPeeksByItself() {
+        now = now.copy(commands = all)
         val o = overlay(Input.NONE)
         assertEquals(View.VISIBLE, o.visibility)
         assertFalse(down(o, o.width / 2f, o.height - 10f))
         assertTrue(o.halo.peeking)
+        o.halo.draw(Canvas(Bitmap.createBitmap(o.width, o.height, Bitmap.Config.ARGB_8888)))
+        assertNull("no sheet, so no buttons", o.halo.rect(AudioHalo.Part.PLAY))
     }
 }

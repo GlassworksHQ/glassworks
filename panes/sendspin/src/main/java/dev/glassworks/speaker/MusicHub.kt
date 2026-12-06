@@ -9,6 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * @property playing The source sends audio now. A paused or stopped one keeps its track for a few seconds of halo.
  * @property positionMs Where the track was at [atMs] (`System.nanoTime` in ms), moving at [speed]; -1 when unknown.
  * @property durationMs The track's length, or 0 when unknown or endless.
+ * @property commands What the panel can tell the source to do now ([MusicHub.command]); empty when it can't.
  */
 data class MusicNow(
     val source: Source? = null,
@@ -21,7 +22,11 @@ data class MusicNow(
     val durationMs: Long = 0,
     val speed: Float = 1f,
     val atMs: Long = 0,
+    val commands: Set<Command> = emptySet(),
 ) {
+    /** What the halo's buttons ask a source to do. */
+    enum class Command { PLAY, PAUSE, PREVIOUS, NEXT }
+
     /** Where the music comes from; [label] is what the halo says when the track has no name. */
     enum class Source(val label: String) { SENDSPIN("Music Assistant"), AIRPLAY("AirPlay") }
 
@@ -64,6 +69,9 @@ class MusicHub {
 
     /** How loud [MusicNow.Source] plays now, 0 to 1, or null when it doesn't say: the halo breathes with it. */
     @Volatile var level: (MusicNow.Source) -> Float? = { null }
+
+    /** Asks [MusicNow.Source] to carry out a command from [MusicNow.commands]. Main thread; returns at once. */
+    @Volatile var command: (MusicNow.Source, MusicNow.Command) -> Unit = { _, _ -> }
 
     fun attach(s: () -> MusicNow) { source = s; changed() }
 

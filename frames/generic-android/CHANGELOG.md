@@ -16,8 +16,8 @@ line of each version is what Home Assistant shows on the update card. A change o
   (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
   Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
   title, the artist and the cover; drag the tab in the middle of the glow up to see the track, its progress and the
-  panel's volume. The dashboard stays usable everywhere else, Close hides it until the next track, and it leaves a few
-  seconds after the music stops. It's off by default, so music playing through the whole house doesn't change your
+  panel's volume, with Play, Pause, Previous and Next for Music Assistant. The dashboard stays usable everywhere else,
+  Close hides it until the next track, and it leaves a few seconds after the music stops. It's off by default, so music playing through the whole house doesn't change your
   dashboard unless you ask.
 - **The panel can play a video or audio link from Home Assistant.** Turn on the new **Video** pane under
   **Settings → Panes → Video**, then call the panel's `play_media` action from a script or automation. A video plays

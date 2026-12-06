@@ -45,6 +45,21 @@ class MusicCardTest {
         assertNotNull("back when it plays again", c.update(track, 20_000, enabled = true, covered = false))
     }
 
+    @Test fun anOpenSheetKeepsAPausedTrackAndTheWaitStartsWhenItCloses() {
+        val c = MusicCard()
+        c.update(track, 0, enabled = true, covered = false, held = true)
+        val paused = track.copy(playing = false)
+        c.update(paused, 1_000, enabled = true, covered = false, held = true) // Pause, pressed on the sheet
+        assertNotNull("someone may press Play", c.update(paused, 30_000, enabled = true, covered = false, held = true))
+        // The sheet closes 900 ms after the last held update: the full wait runs from the first update after that.
+        assertNotNull("the sheet closed: it lingers from here", c.update(paused, 30_900, enabled = true, covered = false))
+        assertNotNull("a whole wait after it closed", c.update(paused, 30_900 + MusicCard.LINGER_MS - 1, enabled = true, covered = false))
+        assertNull("then it goes", c.update(paused, 30_900 + MusicCard.LINGER_MS, enabled = true, covered = false))
+        assertNull(c.update(paused, 31_000 + MusicCard.LINGER_MS, enabled = true, covered = false))
+        assertEquals("the position stands where the music stopped", 1_000, c.positionTime(40_000))
+        assertNull("a paused track at the start doesn't show, held or not", MusicCard().update(paused, 0, enabled = true, covered = false, held = true))
+    }
+
     @Test fun closeHidesItUntilTheNextTrackOrStart() {
         val c = MusicCard()
         c.update(track, 0, enabled = true, covered = false)
@@ -104,6 +119,10 @@ class MusicCardTest {
         assertEquals(Cover.Link("http://192.0.2.30:8095/imageproxy?path=a.jpg"), ss.cover)
         assertEquals(61_000, ss.positionAt(9_000))
         assertEquals("no metadata yet", MusicNow(MusicNow.Source.SENDSPIN, true), sendspinNow(null, true))
+        assertEquals("no controller role: nothing to ask", emptySet<MusicNow.Command>(), ss.commands)
+        val controlled = sendspinNow(null, true, SendspinPlayer.Command.entries.toSet())
+        assertEquals("Music Assistant's transport, less Stop (the halo pauses)",
+            setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE, MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT), controlled.commands)
 
         val image = Cover.Image(3, byteArrayOf(1, 2, 3))
         val status = AirPlaySpeaker.Status(true, "192.0.2.40", RaopReceiver.Metadata("Low Tide", "The Example Trio", "Night Ferry"),
