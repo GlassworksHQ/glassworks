@@ -62,6 +62,12 @@ class TransitionConsistencyTest {
         for (c in listOf("t-logbook-added-to-removed", "t-logbook-removed-to-added")) for (d in listOf("forward", "backward")) {
             put("$c $d", "HA's logbook keeps the dots of the entity as it was when the entries came")
         }
+        // hui-media-player-playback-card-feature measures its width once, on its first render: built with its card it
+        // reads 0 on the panel's GeckoView and drops previous and next; a player that appears in the laid-out card
+        // (where HA's not-found warning stood) measures the card's real width and keeps all four (device parity run
+        // 47549894283: HA shows four buttons after removed-to-added, two in every other playback case).
+        put("t-feature-media-player-playback-removed-to-added forward", "HA's playback feature measures its width on its first render")
+        put("t-feature-media-player-playback-added-to-removed backward", "HA's playback feature measures its width on its first render")
         // A history graph built while its entity is missing asks for history the reference recorded no answer to (HA's
         // page drew it with the entity there), so it waits on "Loading state history…": a gap in this test's inputs.
         for (d in listOf("forward", "backward")) {

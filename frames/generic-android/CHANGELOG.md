@@ -69,6 +69,12 @@ line of each version is what Home Assistant shows on the update card. A change o
   page's Engine tile says the same in a few words and opens Labs.
 
 ### Changed
+- **Vitro draws seven more tile features itself.** With Vitro on, a tile with the climate mode buttons, the target
+  temperature buttons, a cover's position slider, a light's color temperature slider, a media player's volume slider or
+  playback buttons, or a vacuum's commands stays in Vitro instead of opening its view in Home Assistant's frontend, and
+  looks and acts as Home Assistant's does: the controls appear only for an entity that supports them, and a button that
+  can't act right now is grayed out. The climate modes as a dropdown, the target temperature as a slider and a light's
+  favorite colors still open in Home Assistant's frontend.
 - **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
   instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
 - **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
