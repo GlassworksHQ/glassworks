@@ -23,9 +23,11 @@ the next paint on the web, the end of the first frame drawn after the handlers o
 both reports to the repo so every number has a source (the published frames/aqara-s1-plus/clarity
 is the 2026-11-17 web run), one re-grade of both engines from the same Clarity commit and build
 line, island memory on the S1 and the Mirror (Clarity's dashboards have no custom cards).
+The web run (46587b0) wasn't ART-compiled and the Vitro run was, so the official re-grade must compile both.
 performance-comparison.webp and architecture.webp are rendered from the HTML in src/ with
 `node src/render.mjs` (how to run it is in its header). Change the numbers or the text there and
 render again, never edit the images by hand.
+parity-cases.webp is rendered with `python3 src/build-parity-mosaic.py`.
 Text in [brackets] waits on release day. Once `exp/vitro` merges to `main`, update the GitHub links
 to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../docs/vitro.md`,
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
@@ -70,11 +72,11 @@ So Vitro handles cards in three automatic tiers without asking you to configure 
 
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
-| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **41 built-in HA cards**, native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
-| **Tier 2: Native HACS** | **30 popular HACS cards**: all 17 Mushroom cards, `custom:button-card` (standard configs), Bubble Card's separator and buttons, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card` | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
-| **Tier 3: Micro-Islands** | Any other `custom:*` card, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
+| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **40 built-in HA cards** (and the `iframe` card, whose page runs in a GeckoView island), native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
+| **Tier 2: Native HACS** | **30 popular HACS cards** have a native renderer: all 17 Mushroom cards, `custom:button-card` (standard configs), Bubble Card's separator and buttons, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `vertical-stack-in-card`, and `layout-card`. **10 of them don't match their card yet**, so they fall back until they do: Mushroom's person, lock, media player and humidifier cards, `mini-graph-card`, `mini-media-player`, `clock-weather-card`, `modern-circular-gauge`, `bar-card`, and `vertical-stack-in-card` (with a built-in card inside, its whole view opens in Home Assistant's frontend, because an island can't draw built-in cards) | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
+| **Tier 3: Micro-Islands** | Any other `custom:*` card, the HACS cards above that don't match yet, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
-If your view stays in Tier 1 and Tier 2, **GeckoView never even starts**. Not a single browser process boots. And if you do have one exotic chart card in the corner, only that single card spins up an island while the rest of your screen stays native. Vitro never falls back to Android's outdated system WebView.
+If every card on your view draws natively, **GeckoView never even starts**. Not a single browser process boots. And if you do have one exotic chart card in the corner, only that single card spins up an island while the rest of your screen stays native. Vitro never falls back to Android's outdated system WebView.
 
 ## If it looks 85% right, it feels broken
 
@@ -87,7 +89,7 @@ Every pull request runs `tools/vitro-parity` across **more than 2,000 card, layo
 - **Host structural checks** compare headless Chromium against Robolectric for bounds, slot counts, font sizes, disabled states, accessibility, and live entity updates.
 - **On-device Android visual parity** splits across 12 CI shards, rendering real Home Assistant in GeckoView right next to real Vitro at four card widths (`150`, `324`, `498`, and `672 px`) and diffing ink, shapes, visible text, ellipsis cuts, weight, and size.
 
-![Animated scrolling mosaic of real Home Assistant cards tested by Vitro's 2,004-case parity suite across four widths and twelve Android CI shards](./parity-cases.webp)
+![Animated scrolling mosaic of real Home Assistant cards tested by Vitro's parity suite of more than 2,000 cases across four widths and twelve Android CI shards](./parity-cases.webp)
 
 ### When Home Assistant breaks, Vitro breaks the same way
 
@@ -100,7 +102,7 @@ Following that rule literally led to some of the funniest debugging sessions I'v
 
 ### And then we fixed them upstream
 
-Going through every single copied behavior across Home Assistant frontend, Mushroom, Bubble Card, ECharts, formatjs, and Gecko turned up **138 quirks** and **37 real user-facing bugs** (plus a few of our own, like missing localized strings on FullCalendar cards).
+Going through every single copied behavior across Home Assistant frontend, Mushroom, Bubble Card, ECharts, formatjs, and Gecko turned up **122 quirks** copied from upstream, **37** of them real user-facing bugs. Another 16 came from our own test harness, and a few were Vitro's own mistakes, like missing localized strings on FullCalendar cards.
 
 Instead of quietly working around them, we started sending fixes back upstream. **Five PRs from Vitro's parity audit are already merged:**
 
@@ -110,7 +112,7 @@ Instead of quietly working around them, we started sending fixes back upstream. 
 - **Fixing thermostat and humidifier dial sizing when an entity appears after load** ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260))
 - **Fixing the Mushroom select card when an entity has no options** ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
 
-As those land in Home Assistant and Mushroom releases, every user benefits, and Vitro already ships the fixes today without making you wait.
+As those land in Home Assistant and Mushroom releases, every user benefits. Vitro already avoids three of the five bugs: it formats numbers in your profile's language from the start, sizes the thermostat and humidifier dials once the entity appears, and handles a select entity with no options. The other two it still copies on purpose, because Home Assistant's own render is the spec: a long name in a picture-entity footer is cut with no "…", and a duration shown in a browser island can read a minute short ("1h 8m" for 1.15 h). Vitro keeps copying those two until the fixes ship in a Home Assistant release.
 
 ## D to A+ on the exact same light switch
 
@@ -127,31 +129,31 @@ Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls ri
 C:\Users\Eduardo\scratch\vitro-video\compose\vitro-vs-web-cut-1280.mp4 (76 s, 5.1 MB, on METIS).]
 -->
 
-![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) on the heavy dashboard: ready to use, scrolling, tap latency, live state change, first camera frame, and idle memory](./performance-comparison.webp)
+![Clarity performance comparison on the Aqara S1 Plus: Web engine (GeckoView, grade D) versus Vitro (Labs, grade A+ premium) on the heavy dashboard: ready to use, scrolling, tap latency, live state change, first camera frame, and idle memory on the typical dashboard](./performance-comparison.webp)
 
 Both engines ran the same version of Clarity on the same four dashboards and the same panel, with every camera playing over WebRTC.
 
 | Metric (Aqara S1 Plus) | Web engine (GeckoView) | Vitro (Labs) | Improvement |
 |---|---|---|---|
 | **Clarity grade** | **D** *(light dashboards)* | **A+ premium** *(all four tiers)* | **Top possible grade** |
-| **Heavy: view drawn** | 1.42 s | **0.28 s** | **80% less time** |
-| **Heavy: blocked frames after it's drawn** *(each frame's time past 50 ms, added up)* | 36.3 s | **0.23 s** | **99% less time** |
-| **Heavy: usable** | 42.3 s | **2.3 s** | **95% less time** |
-| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **+1,574% fps** |
-| **Heavy: tap latency** *(timed differently, see below)* | 440 ms | **56 ms** | **87% less time** |
-| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **97% less time** |
-| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **78% less time** |
+| **Heavy: view drawn** | 1.42 s | **0.28 s** | **5.1× faster** |
+| **Heavy: blocked frames after it's drawn** *(each frame's time past 50 ms, added up)* | 36.3 s | **0.23 s** | **158× less** |
+| **Heavy: usable** | 42.3 s | **2.3 s** | **18× faster** |
+| **Heavy: scrolling** | 3.5 fps *(p95 550 ms)* | **58.6 fps** *(p95 16.7 ms)* | **17× higher fps** |
+| **Heavy: tap latency** *(timed differently, see below)* | 440 ms | **56 ms** | **7.9× faster** |
+| **Heavy: live state change** *(p95)* | 1,945 ms | **49 ms** | **40× faster** |
+| **Heavy: first camera frame** | 5.8 s | **1.3 s** | **4.5× faster** |
 | **Heavy: camera frames shown** *(counted differently, see below)* | 100% | **98.2%** | **Not directly comparable** |
-| **Typical: view drawn** | 1.34 s | **0.19 s** | **86% less time** |
-| **Typical: usable** | 6.8 s | **0.53 s** | **92% less time** |
-| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **+152% fps** |
-| **Restart** | 15.2 s | **2.6 s** | **83% less time** |
+| **Typical: view drawn** | 1.34 s | **0.19 s** | **7.1× faster** |
+| **Typical: usable** | 6.8 s | **0.53 s** | **13× faster** |
+| **Typical: scrolling** | 23.6 fps | **59.5 fps** | **2.5× higher fps** |
+| **Restart** | 15.2 s | **2.6 s** | **5.8× faster** |
 
 Two rows don't measure exactly the same thing on both engines. Tap latency on the web engine is the browser's Event Timing up to the next paint; on Vitro it ends with the first frame drawn after the tap's handlers run. Camera frames shown counts decoded frames on the web engine and drawn pictures on Vitro.
 
 If you saw an earlier preview showing **5.7 fps** on the web engine, that run used Clarity's older HLS camera path while Vitro used WebRTC. To keep this comparison strictly like for like, we re-ran both engines under the same Clarity protocol with all four cameras playing over WebRTC (WebRTC puts a heavier load on GeckoView on the S1 Plus, bringing its heavy scroll to 3.5 fps).
 
-Memory is where dropping the browser shows most. On the same dashboards, the app sat idle at about **264 MB** with Vitro against **956 MB** with the web engine, about 72% less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
+Memory is where dropping the browser shows most. At idle on the typical dashboard, the app sat at about **264 MB** with Vitro against **956 MB** with the web engine, about 72% less. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
 
 *[Add final official post-merge S1 RAM/restart numbers, Pixel Tablet comparison, and lululemon Mirror before/after numbers once the official re-grades finish.]*
 
@@ -159,7 +161,7 @@ Hitting **A+ premium** doesn't mean we're pretending everything is perfect, eith
 
 ## What's coming next
 
-To avoid guessing which cards to build next, we ran a census across **60 real community Home Assistant dashboards** ([read the island census](https://github.com/GlassworksHQ/glassworks/blob/main/docs/research/vitro-island-census.md)). Roughly **77% of cards** were already native before our latest wave of HACS renderers, and adding `custom:button-card`, `entity-button`, `mushroom-empty-card`, `weather-card`, and `swipe-card` cut the remaining island share roughly in half.
+To avoid guessing which cards to build next, we ran a census across **60 real community Home Assistant dashboards** ([read the island census](https://github.com/GlassworksHQ/glassworks/blob/main/docs/research/vitro-island-census.md)). Roughly **77% of cards** were already native before our latest wave of HACS renderers, and adding `custom:button-card`, `entity-button`, `mushroom-empty-card`, `weather-card`, and `swipe-card` cut the island share from 22.9% to 14.9% of the sample's cards, about a third fewer island cards.
 
 Here is where we're taking it from here:
 

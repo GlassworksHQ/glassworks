@@ -3,7 +3,9 @@
   Source of ../architecture.webp (1200×680). Render with `node render.mjs` in this folder.
   Self-contained: inline CSS and SVG, no network. Fonts: Inter and JetBrains Mono when installed
   (the site's fonts), else the system stacks below.
-  The counts match the tier table in ../index.md: 41 built-in cards, 30 HACS cards (17 Mushroom),
+  The counts match the tier table in ../index.md: 40 built-in cards (iframe runs in an island), 30 HACS
+  cards with a renderer (17 Mushroom), of which 10 fall back until they match (the one number to edit
+  when a gap closes),
   7,447 MDI icons, more than 2,000 parity cases.
 -->
 <html lang="en">
@@ -181,18 +183,18 @@
   <div class="item"><b>One subscribe_entities</b><span>your dashboard's entities, once (view by view above 2,000; auto-entities views follow all)</span></div>
   <div class="item"><b>O(changed) EntityStore</b><span>one sensor ticks, one card redraws</span></div>
   <div class="item"><b>Themes + @font-face</b><span>var(--…) chains, gradients, your fonts</span></div>
-  <div class="item"><b>Card → tier routing</b><span>native if it matches HA, else an island</span></div>
+  <div class="item"><b>Card → tier routing</b><span>native if it matches HA, else an island (or HA view)</span></div>
 </div>
 
 <div class="abs tier t1">
   <div class="hd"><span class="n">TIER 1</span><h4>Native core</h4></div>
   <div class="pill">0 JS</div>
-  <p>Android Views + Canvas. <b>41 built-in cards</b>, layouts, native More-Info dialogs, WebRTC / HLS / MJPEG cameras, all <b>7,447</b> MDI icons.</p>
+  <p>Android Views + Canvas. <b>40 built-in cards</b> (+ <code>iframe</code> island), layouts, More-Info dialogs, WebRTC/HLS/MJPEG cameras, <b>7,447</b> MDI icons.</p>
 </div>
 <div class="abs tier t2">
   <div class="hd"><span class="n">TIER 2</span><h4>Native HACS</h4></div>
   <div class="pill">0 JS</div>
-  <p>Kotlin renderers for <b>30 HACS cards</b>: Mushroom (17), <code>button-card</code>, Bubble Card's buttons, <code>mini-graph-card</code> and more. Jinja through HA's own <code>render_template</code>.</p>
+  <p>Kotlin renderers for <b>30 HACS cards</b>: Mushroom (17), <code>button-card</code>, Bubble Card's buttons and more; <b>10</b> fall back until they match. Jinja through HA's own <code>render_template</code>.</p>
 </div>
 <div class="abs tier t3">
   <div class="hd"><span class="n">TIER 3</span><h4>Micro-island</h4><span class="when">· only when needed</span></div>
@@ -202,7 +204,7 @@
 
 <div class="abs stat" style="left:40px;width:560px">
   <div class="big">0</div>
-  <div><b>Stay in Tiers 1–2 and GeckoView never starts</b><span>No tab process, no browser GPU process, no JS runtime.</span></div>
+  <div><b>All cards native and GeckoView never starts</b><span>No tab process, no browser GPU process, no JS runtime.</span></div>
 </div>
 <div class="abs stat" style="left:620px;width:540px">
   <div class="big">2,000+</div>
