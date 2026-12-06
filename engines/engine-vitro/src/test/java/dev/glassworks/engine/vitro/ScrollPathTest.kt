@@ -316,14 +316,35 @@ class ScrollPathTest {
 
     /** A masonry view of [n] entity cards (one sensor each) at the S1's size, with culling [cull]. */
     private fun masonry(n: Int, cull: Boolean, host: ViewGroup? = null): dev.glassworks.engine.vitro.ui.VitroView {
-        ScrollPath.cull = cull
+        val dash = JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", "v").put("cards", entityCards(n))))
+        return open(dash, cull, host)
+    }
+
+    /** A sections view of the same cards as [masonry]'s, ten to a grid section, with culling [cull]. */
+    private fun sections(n: Int, cull: Boolean): dev.glassworks.engine.vitro.ui.VitroView {
+        val cards = entityCards(n)
+        val sections = org.json.JSONArray()
+        for (from in 0 until n step 10) {
+            sections.put(JSONObject().put("type", "grid").put("cards", org.json.JSONArray().apply { for (i in from until minOf(n, from + 10)) put(cards.get(i)) }))
+        }
+        val view = JSONObject().put("path", "v").put("type", "sections").put("sections", sections)
+        return open(JSONObject().put("views", org.json.JSONArray().put(view)), cull, null)
+    }
+
+    /** [n] entity and entities cards, one sensor each. */
+    private fun entityCards(n: Int): org.json.JSONArray {
         val cards = org.json.JSONArray()
         for (i in 0 until n) {
             store.putLocal(state("sensor.s$i", "${10 + i}", mapOf("unit_of_measurement" to "W")))
             cards.put(JSONObject().put("type", if (i % 3 == 0) "entities" else "entity")
                 .apply { if (i % 3 == 0) put("entities", org.json.JSONArray().put("sensor.s$i").put("switch.fan")) else put("entity", "sensor.s$i") })
         }
-        val dash = JSONObject().put("views", org.json.JSONArray().put(JSONObject().put("path", "v").put("cards", cards)))
+        return cards
+    }
+
+    /** [dash]'s view at the S1's size, with culling [cull]. */
+    private fun open(dash: JSONObject, cull: Boolean, host: ViewGroup?): dev.glassworks.engine.vitro.ui.VitroView {
+        ScrollPath.cull = cull
         val vv = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF111111.toInt())
         vv.useTestSession(
             accessToken = { FakeHaServer.TOKEN },
@@ -362,6 +383,26 @@ class ScrollPathTest {
             cull.update()
             val (drawn, left) = cull.counts()
             assertTrue("some cards left out at $y: $drawn drawn, $left left", left > drawn)
+            assertTrue("the same screen at $y", screenOf(on).contentEquals(screenOf(off)))
+        }
+        cull.release()
+    }
+
+    // A sections view's grid sections are culled card by card, as masonry's columns are: the same screen, far cards
+    // left out (the sections grid round them, and the view's badges, never are).
+    @Test
+    fun cullingLeavesFarSectionCardsOutAndDrawsTheSameScreen() {
+        seed()
+        val off = sections(90, cull = false)
+        val on = sections(90, cull = true)
+        val cull = requireNotNull(on.currentCull())
+        for (y in listOf(0, 1_500, 3_000)) {
+            off.currentScroll()!!.scrollTo(0, y)
+            on.currentScroll()!!.scrollTo(0, y)
+            idle()
+            cull.update()
+            val (drawn, left) = cull.counts()
+            assertTrue("some cards left out at $y: $drawn drawn, $left left", left > 0)
             assertTrue("the same screen at $y", screenOf(on).contentEquals(screenOf(off)))
         }
         cull.release()
