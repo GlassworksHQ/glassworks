@@ -249,7 +249,11 @@ object CardCompat {
     // -------------------------------------------------------------------------------------------------------------
 
     /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
-    private enum class Sheet { CARD, STACK, MARKDOWN_CARD, MARKDOWN_CONTENT, CLOCK_CARD, CLOCK_DIGITAL }
+    private enum class Sheet {
+        CARD, STACK, MARKDOWN_CARD, MARKDOWN_CONTENT, CLOCK_CARD, CLOCK_DIGITAL;
+
+        val isClock: Boolean get() = this == CLOCK_CARD || this == CLOCK_DIGITAL
+    }
 
     private fun checkCardMod(card: CardConfig, reasons: MutableSet<String>, notes: MutableSet<String>) {
         val cardMod = card.raw.optJSONObject("card_mod") ?: return
@@ -765,10 +769,16 @@ object CardCompat {
         "display" -> if (sheet == Sheet.CLOCK_CARD || sheet == Sheet.CLOCK_DIGITAL || value in VitroSupport.MARKDOWN_DISPLAY) null
         else "isn't laid out natively"
         "background", "background-color" -> backgroundProblem(value, allowGradient = false)
+        // Markdown draws these; the clock's lines don't, so there they are notes, and a clamp isn't drawn at all.
         "white-space" -> {
-            if (value == "nowrap") notes += gap("white-space: nowrap", shown())
+            if (value == "nowrap" && sheet.isClock) notes += gap("white-space: nowrap", shown())
             null
         }
+        "text-overflow" -> {
+            if (sheet.isClock) notes += gap("text-overflow", shown())
+            null
+        }
+        "-webkit-line-clamp", "-webkit-box-orient" -> if (sheet.isClock) "isn't drawn natively" else null
         "position" -> when (value) {
             "static", "initial", "unset" -> null
             "relative" -> {

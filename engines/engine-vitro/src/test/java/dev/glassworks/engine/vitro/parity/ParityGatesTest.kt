@@ -286,6 +286,36 @@ class ParityGatesTest {
     }
 
     @Test
+    fun linesOneViewCutsOnTheirOwnPairLineByLine() {
+        // `markdown-cardmod-ellipsis` (nowrap + text-overflow: ellipsis, "Now playing: Short<br>Up next: …"), device run
+        // 47568096095: GeckoView's probe reads the two text nodes as two runs on two lines, Vitro's dump the one view
+        // as one run of two lines. At 150 px both cut the second line at "long", at 324 px a character apart.
+        val short = "Now playing: Short"
+        val song = "Up next: A very long song title from an even longer album name, live"
+        val w150 = listOf(at(short, 208, 117, y = 4467, h = 17, text = short), at("Up next: A very long …", 208, 135, y = 4490, h = 17, text = song))
+        val v150 = listOf(at("$short Up next: A very long…", 312, 198, y = 6702, h = 60, lines = 2))
+        val pairs = ParityGates.matchTexts(w150, v150)
+        assertTrue(pairs.toString(), pairs.all { it.problems.isEmpty() })
+        assertEquals(2, pairs.size)
+        assertTrue(pairs.all { it.vitro === v150[0] })
+        val w324 = listOf(at(short, 730, 117, y = 1191, h = 17, text = short), at("Up next: A very long song title from an even longe…", 730, 315, y = 1214, h = 17, text = song))
+        val v324 = listOf(at("$short Up next: A very long song title from an even long…", 1095, 463, y = 1786, h = 60, lines = 2))
+        assertTrue(ParityGates.matchTexts(w324, v324).all { it.problems.isEmpty() })
+
+        // A real cut difference still fails: Vitro keeps four characters fewer than the web on the second line.
+        val fewer = ParityGates.matchTexts(w324, listOf(at("$short Up next: A very long song title from an even…", 1095, 430, y = 1786, h = 60, lines = 2)))
+        assertTrue(fewer.toString(), fewer.flatMap { it.problems }.single().startsWith("cut differently"))
+        // So does a whole first line that Vitro cuts, and a line Vitro leaves out (one line fewer).
+        val firstCut = ParityGates.matchTexts(w150, listOf(at("Now playing: Sh… Up next: A very long…", 312, 198, y = 6702, h = 60, lines = 2)))
+        assertTrue(firstCut.toString(), firstCut.any { p -> p.problems.any { it.startsWith("cut differently") } })
+        val oneLine = ParityGates.matchTexts(w150, listOf(at("$short Up next: A very long…", 312, 198, y = 6702, h = 30, lines = 1)))
+        assertTrue(oneLine.toString(), oneLine.any { it.problems.isNotEmpty() })
+        // Lines side by side on one line aren't lines of a block: left to the other checks.
+        val sideBySide = listOf(at(short, 208, 117, y = 4467, h = 17, text = short), at("Up next: A very long …", 330, 135, y = 4467, h = 17, text = song))
+        assertTrue(ParityGates.matchTexts(sideBySide, v150).any { it.problems.isNotEmpty() })
+    }
+
+    @Test
     fun exactMatchesAreReservedBeforePartialOnes() {
         // "Light" comes first and sits inside "Hall Light": the exact pair is "Hall Light"'s, and "Light" has no run left.
         val pairs = ParityGates.matchTexts(listOf(run("Light"), run("Hall Light")), listOf(run("Hall Light")))

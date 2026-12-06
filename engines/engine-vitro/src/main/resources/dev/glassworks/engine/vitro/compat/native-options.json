@@ -815,6 +815,7 @@
             "content_info": {"values": ["state", "name", "last-changed", "none"]},
             "icon": "text",
             "use_entity_picture": {"values": [false]},
+            "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -827,6 +828,7 @@
             "content": "@mushroomTemplate",
             "icon": "@mushroomTemplateIcon",
             "icon_color": "@mushroomTemplateRgbColor",
+            "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -838,6 +840,7 @@
             "entity": {"entity": ["weather"]},
             "show_conditions": {"values": [true, false]},
             "show_temperature": {"values": [true, false]},
+            "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -848,6 +851,7 @@
             "type": "any",
             "icon": "text",
             "icon_color": "@mushroomRgbColor",
+            "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
@@ -858,6 +862,9 @@
         "back": {"gap": "Vitro's back chip does nothing on tap"},
         "menu": {"gap": "Vitro's menu chip does nothing on tap"}
       }
+    },
+    "mushroomChipCardMod": {
+      "keys": {"style": {"pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$", "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"}}
     },
     "mushroomChip": {
       "anyOf": [
