@@ -11,11 +11,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CoverActionButton
+import dev.glassworks.engine.vitro.cards.CoverControlView
 import dev.glassworks.engine.vitro.cards.CoverLogic
 import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.CoverShapes
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.PercentSpring
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -332,6 +334,28 @@ class MoreInfoCoverTest {
         pill.performClick()
         assertEquals(33.5, calls.single().second!!.getDouble("position"), 0.0)
         assertEquals(listOf(33.5, 50.0), s.view()!!.favoriteValues)
+    }
+
+    @Test
+    fun aPositionThatIsntAFiniteNumberSettlesInsteadOfAnimatingForever() {
+        // HA's JSON can't carry NaN, but a number attribute can be one: no position, and the drawing at rest.
+        assertNull(CoverLogic.number(cover("open", 15, "current_position" to Double.NaN), "current_position"))
+        assertNull(CoverLogic.number(cover("open", 15, "current_position" to Double.POSITIVE_INFINITY), "current_position"))
+        val spring = PercentSpring()
+        spring.jumpTo(40.0)
+        assertFalse("no goal: the spring stays where it is, at rest", spring.moveTo(Double.NaN, 0.016))
+        assertEquals(40.0, spring.value, 0.0)
+        assertFalse(spring.jumpTo(Double.NaN))
+        assertEquals(40.0, spring.value, 0.0)
+        // A real goal after that still settles: within a few seconds of 16 ms steps, it says it's at rest.
+        assertTrue((0 until 600).any { !spring.moveTo(70.0, 0.016) })
+        assertEquals(70.0, spring.value, 0.0)
+        // The sheet for such a cover: its frame loop ends.
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to Double.NaN))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        val looping = CoverControlView::class.java.getDeclaredField("looping").apply { isAccessible = true }
+            .getBoolean(all(s).filterIsInstance<CoverControlView>().single())
+        assertFalse("the cover's springs came to rest", looping)
     }
 
     private companion object {

@@ -64,7 +64,8 @@ internal object CoverLogic {
     private val POSITION_FEATURES = intArrayOf(CoverFeatures.OPEN, CoverFeatures.CLOSE, CoverFeatures.STOP, CoverFeatures.SET_POSITION)
     private val TILT_FEATURES = intArrayOf(CoverFeatures.OPEN_TILT, CoverFeatures.CLOSE_TILT, CoverFeatures.STOP_TILT, CoverFeatures.SET_TILT_POSITION)
 
-    fun number(s: EntityState?, key: String): Double? = (s?.attributes?.get(key) as? Number)?.toDouble()
+    /** A finite number only: a NaN or an infinity is no position (a NaN goal would keep the cover's springs moving for good). */
+    fun number(s: EntityState?, key: String): Double? = (s?.attributes?.get(key) as? Number)?.toDouble()?.takeIf { it.isFinite() }
 
     fun supportsSetValue(s: EntityState?, mode: CoverMode): Boolean =
         s.supports(if (mode == CoverMode.TILT) CoverFeatures.SET_TILT_POSITION else CoverFeatures.SET_POSITION)
@@ -228,12 +229,14 @@ internal class PercentSpring {
 
     fun jumpTo(v: Double): Boolean {
         velocity = 0.0
-        if (value == v) return false
+        if (value == v || !v.isFinite()) return false
         value = v
         return true
     }
 
     fun moveTo(goal: Double, dt: Double, stiffness: Double = 7.0, damping: Double = 1.0): Boolean {
+        // No goal to move to (NaN never comes within rest of anything): the spring stays where it is, at rest.
+        if (!goal.isFinite()) return jumpTo(value)
         if (abs(goal - value) < REST_DISTANCE && abs(velocity) < REST_VELOCITY) return jumpTo(goal)
         var left = dt
         while (left > 0) {
