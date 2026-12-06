@@ -432,7 +432,8 @@ private fun TileCardView.addExtraFeatures(
                         fontFeatureSettings = "tnum"
                         maxLines = 1
                     }
-                    fun stepButton(iconName: String, sign: Int) = FrameLayout(ctx.context).apply {
+                    // The glyph where GeckoView snaps it (19.5 -> 20 px down at the S1's 1.5), as numeric-input's.
+                    fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
                         isClickable = true
                         isFocusable = true
                         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)

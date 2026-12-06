@@ -514,4 +514,37 @@ class ClimateRangeTest {
         assertEquals(before + 1, calls.size)
     }
 
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun targetTemperatureGlyphsSitWhereGeckoViewSnapsThem() {
+        // ha-control-number-buttons centres its 16 px − and + in 35 × 42 px buttons: 13 px down is 19.5 px at the S1's
+        // 1.5, which GeckoView draws at 20 (Android's gravity floors it to 19), and 9.5 px in is 14.25, at 14. At w150
+        // the range's buttons are narrow enough for the glyphs to overlap the values, so a px off changes how heavy
+        // "24.0" looks (device parity, w150/t-feature-target-temperature-state-heat-to-heat-cool, weight +13.9%).
+        assertEquals(1.5f, activity.resources.displayMetrics.density)
+        val heat = EntityState("climate.hall", "heat", heatCool().attributes - "target_temp_low" - "target_temp_high" +
+            mapOf("hvac_modes" to listOf("off", "heat", "heat_cool"), "supported_features" to 387, "temperature" to 21.0))
+        val st = store(heat)
+        val tile = TileCardView(context(st), card(
+            """{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""",
+        ))
+        fun layOut() {
+            tile.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            tile.layout(0, 0, tile.measuredWidth, tile.measuredHeight)
+        }
+        layOut()
+        st.putLocal(heatCool().copy(attributes = heatCool().attributes + ("supported_features" to 387)))
+        ShadowLooper.idleMainLooper()
+        layOut()
+        ShadowLooper.idleMainLooper()
+        layOut()
+        val steps = tile.all().filter { it.visible() && (it.contentDescription == "Increment" || it.contentDescription == "Decrement") }
+        assertEquals("the range's two pairs", 4, steps.size)
+        for (b in steps) {
+            val glyph = (b as ViewGroup).getChildAt(0)
+            assertEquals("${b.contentDescription}: 35 × 42 px", 52 to 63, b.width to b.height)
+            assertEquals("${b.contentDescription}'s glyph", 14 to 20, glyph.left to glyph.top)
+        }
+    }
+
 }
