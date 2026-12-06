@@ -18,6 +18,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
+import dev.glassworks.ui.Bakery
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,9 @@ import java.time.Duration
 class TimerEdgeGlowTest {
 
     @Before fun setUp() {
+        // An earlier test's bake (an orb, on a real thread every test shares) can finish during this one and lay out
+        // that test's views, which holds this one's posts back a frame per step: wait for those bakes, drop them.
+        Bakery.forget()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         setAnimatorScale(0f)
