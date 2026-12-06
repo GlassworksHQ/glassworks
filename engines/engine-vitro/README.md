@@ -133,13 +133,13 @@ The way back from such a page always leads to the native dashboard:
 |---|---|
 | Back | Goes back within that page first, for example from `/config/energy` to `/energy`. After that, it returns to the dashboard view you came from |
 | Reload dashboard (the panel menu, the Manage page or Home Assistant's button) | Returns to the dashboard view the panel last showed, or to the dashboard it's set to |
-| A tap in Home Assistant's sidebar or a link to a dashboard | Vitro draws that dashboard natively. A dashboard with no saved config stays in Home Assistant's own frontend, which is the one that draws it |
+| A tap in Home Assistant's sidebar or a link to a dashboard | Vitro draws that dashboard natively, a dashboard with no saved config too (see [Dashboards Home Assistant generates](#dashboards-home-assistant-generates)). The default dashboard with no config, when Home Assistant has no `lovelace` dashboard, is Home Assistant's Home panel, which stays in its own frontend |
 
 Each page Vitro opens this way starts with no history of its own, and Home Assistant's frontend stops once the panel is back on the native view. While a page is open, the dashboard's islands stay hidden behind it.
 
 Some dashboards and views go to that fallback too, so the panel shows them as Home Assistant draws them instead of an empty page:
 
-- **Dashboards, views and sections made from a strategy**, such as the Areas or Map dashboards, or a custom strategy. Home Assistant's frontend builds their cards in JavaScript, and Home Assistant has no API that returns what it builds, so Vitro has no cards to draw. A strategy on the dashboard sends the whole dashboard; a strategy on a view or a section sends only that view.
+- **Dashboards, views and sections made from a strategy**, such as the Areas or Map dashboards, or a custom strategy, except the `original-states` one, which Vitro generates itself (below). Home Assistant's frontend builds their cards in JavaScript, and Home Assistant has no API that returns what it builds, so Vitro has no cards to draw. A strategy on the dashboard sends the whole dashboard; a strategy on a view or a section sends only that view.
 - **Views with a built-in card Vitro doesn't draw yet**, such as `map` or the energy cards. Islands can't draw Home Assistant's built-in cards, so the view opens in Home Assistant's frontend, which draws all of it with one browser session. So does a view with a `shortcut` card that has no `label` or `icon` of its own and opens a dashboard, a view or a panel, or runs an action: Home Assistant names it after that page or action, which only its frontend knows. A `statistic` card that follows the energy dashboard's date picker goes there too.
 - **Views with a built-in card whose config has something Vitro doesn't draw exactly as Home Assistant does**, such as an `entities` row of a domain whose control Vitro doesn't draw yet (a `cover` or `climate` row), an `attribute`, `cast` or `section` row, a tile feature Vitro doesn't have or an hourly forecast. The same goes for a custom container Vitro draws (stack-in-card, vertical-stack-in-card, layout-card) when an option it doesn't draw sits around a built-in card, and for the view's own header, footer, badges and sections. The rule is described under [What Vitro draws natively](#what-vitro-draws-natively).
 - **Views with more islands than the device runs at once**, and views whose island card was given up on (see the table above).
@@ -149,6 +149,17 @@ Some dashboards and views go to that fallback too, so the panel shows them as Ho
 The other views of the dashboard stay native. A view never goes back and forth: once it opens in Home Assistant's frontend for a card like that, Vitro doesn't take it back to draw the card again. The way back from one of these pages works as from any other Home Assistant page: Back, Reload dashboard and a tap on a dashboard return to the native view.
 
 The island server only serves islands. Its proxy forwards what a card loads (`/api/`, `/local/`, `/hacsfiles/`, Home Assistant's static files and media, and the folders of the dashboard's own Lovelace resources), and only to an island page, whose address holds a random key, so other apps on the device can't use it. On the legacy engine, which loads only the dashboard's origin, the island server's loopback address is the one other origin it allows, and each page stays on its own origin: Home Assistant's pages never reach the island server, and islands never reach Home Assistant except through it.
+
+### Dashboards Home Assistant generates
+
+Two kinds of dashboard have no cards saved in Home Assistant. Its frontend makes them up as it opens them, and Vitro makes them up the same way, then draws them like any other dashboard:
+
+| Dashboard | What Vitro draws |
+|---|---|
+| A dashboard with no saved config | Home Assistant's default for it: one sections view, its one section headed "New section" in your language. The default dashboard (`/lovelace`) with no config, when Home Assistant has no dashboard called `lovelace`, is Home Assistant's Home panel instead, which still opens in its own frontend |
+| A dashboard or view saved as `strategy: {type: original-states}` (Home Assistant's old auto-generated Overview) | The cards Home Assistant generates: a card for each area, then legacy groups, the energy card, people, one card per domain (helpers together) and one per device without an area, with the same order, titles and hidden entities. It's ported from Home Assistant's own `generate-lovelace-config.ts` (2026.12), and `OriginalStatesStrategyTest` checks it against what Home Assistant's code generates for the same home (`tools/vitro-parity/original-states-oracle.mjs`). It's generated again whenever an entity, device or area changes in Home Assistant's registries, as Home Assistant's view is |
+
+What the generated view holds is drawn by the usual rules: a card or option Vitro doesn't draw yet, such as a scene's buttons under an entities card, a thermostat's mode buttons, the energy card or the map, opens that view in Home Assistant's frontend. A person without a picture shows initials in Home Assistant's default theme colors, not your theme's.
 
 ## What works
 

@@ -1727,11 +1727,52 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun aDashboardHaRejectsIsReported() {
+    fun aDashboardWithNoConfigGetsHaDefaultViewNatively() {
+        // HA's frontend shows a dashboard with no saved config as one sections view headed "New section".
         val c = connected()
         c.fetchDashboard("missing")
+        awaitCondition("the default config") { listener.configs.any { it.first == "missing" } }
+        val view = listener.configs.last { it.first == "missing" }.second.views.single()
+        assertEquals("sections", view.type)
+        assertEquals("heading", view.sections.single().cards.single().type)
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun theDefaultDashboardWithNoConfigGoesToHaHomePanelWhenHaHasNoLovelaceDashboard() {
+        // `ha-panel-lovelace.ts`: no config and no dashboard called `lovelace` redirects to /home, HA's own panel.
+        server.missingDashboards = setOf("lovelace")
+        val c = connected(dashboardPath = "wall-test")
+        c.fetchDashboard("lovelace")
         awaitCondition("failure reported") { listener.failedConfigs.isNotEmpty() }
-        assertEquals(listOf<Pair<String?, String>>("missing" to "config_not_found"), listener.failedConfigs.toList())
+        assertEquals(listOf<Pair<String?, String>>("lovelace" to "config_not_found"), listener.failedConfigs.toList())
+        // With a `lovelace` dashboard, HA's frontend shows its default view, and so does Vitro.
+        server.dashboards = org.json.JSONArray().put(JSONObject().put("url_path", "lovelace").put("title", "Overview"))
+        c.fetchDashboard("lovelace")
+        awaitCondition("the default config") { listener.configs.any { it.first == "lovelace" } }
+        assertEquals("sections", listener.configs.last().second.views.single().type)
+    }
+
+    @Test
+    fun anOriginalStatesDashboardIsGeneratedAndGeneratedAgainWhenARegistryChanges() {
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = org.json.JSONArray()
+        server.titleTranslations = JSONObject().put("component.light.title", "Light")
+        connected(dashboardPath = "wall-test")
+        val first = listener.configs.last().second
+        assertFalse(first.strategy)
+        val cards = first.views.single().cards
+        assertTrue("the lounge lamp in a generated card: $cards", cards.any { "light.lounge_lamp" in it.raw.toString() })
+        assertTrue(server.commands("get_states").isNotEmpty())
+        // The lamp moves to an area: HA's view is generated again, with an area card for it.
+        server.entityRegistryDisplay = JSONObject().put("entity_categories", JSONObject())
+            .put("entities", org.json.JSONArray().put(JSONObject().put("ei", "light.lounge_lamp").put("ai", "lounge")))
+        val before = listener.configs.size
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitCondition("generated again") { listener.configs.size > before }
+        val again = listener.configs.last().second.views.single().cards
+        assertTrue("an area card titled Lounge: $again", again.any { it.raw.optString("title") == "Lounge" })
     }
 
     @Test

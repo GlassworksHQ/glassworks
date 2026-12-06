@@ -43,7 +43,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, checkDenylist, findPrivate, hasMacFragment, scrubGraphCalls } from './lib/scrub.mjs';
 import { parseArgs, pick } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { applyEntityEvent, followsAllEntities, snapshotStates, unmetExpectations } from './lib/states.mjs';
+import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { imageOutcomes, noteSaved } from './lib/images.mjs';
 import { buildDisplay, referencedAreas } from './lib/display.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall } from './lib/wsdata.mjs';
@@ -1265,6 +1265,16 @@ async function capture() {
             viewport: { width: frame.width, height: frame.height, density: frame.density, ...(capturedWithTouch(mode) ? { touch: true } : {}) },
             clip, docSize: { width: info.docW, height: info.docH }, slots: slots.map(roundRect), texts,
             states: caseStates, templates, display,
+            // A view HA's `original-states` strategy generates: the answers Vitro's generator reads (GeneratedDashboards),
+            // from the same fake HA the page generated its view from, so Vitro's own generation is what's compared.
+            ...(usesOriginalStates(config) ? { strategy_inputs: {
+              states: await ha.call({ type: 'get_states' }),
+              entities: await ha.call({ type: 'config/entity_registry/list_for_display' }),
+              // Only the fields the generator reads: a device's serial number, connections and the like never enter a reference.
+              devices: (await ha.call({ type: 'config/device_registry/list' })).map((d) => pickKeys(d, STRATEGY_DEVICE_KEYS)),
+              areas: (await ha.call({ type: 'config/area_registry/list' })).map((a) => pickKeys(a, ['area_id', 'name'])),
+              titles: (await ha.call({ type: 'frontend/get_translations', language, category: 'title' })).resources,
+            } } : {}),
             // A transition case: the states the card drew first, and the controls HA's card has after the change and
             // how many of them it leaves enabled (a tap on one HA disables must not act in Vitro either).
             ...(statesBefore ? { statesBefore: scrubStates(statesBefore, creds, { keepPictures: !committed || fakeMode, synthetic: fakeMode }), controls: await page.evaluate(CONTROLS_JS) } : {}),

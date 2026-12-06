@@ -8,6 +8,13 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+### Added
+- **Vitro draws generated dashboards itself.** With Vitro on, a dashboard with no saved config shows Home Assistant's
+  empty "New section" view natively, and a dashboard or view saved as Home Assistant's original auto-generated
+  Overview (`strategy: original-states`) is generated on the panel the way Home Assistant generates it, from the same
+  areas, devices and entities, and drawn natively instead of in Home Assistant's frontend. A card in it that Vitro
+  doesn't draw yet, such as a scene's buttons or the energy card, still opens that view in Home Assistant's frontend.
+
 ### Changed
 - **Vitro draws Mushroom's person, lock and humidifier cards itself.** With Vitro on, these three cards are drawn
   natively the way Mushroom draws them, instead of in a small web page inside the dashboard. The person card shows

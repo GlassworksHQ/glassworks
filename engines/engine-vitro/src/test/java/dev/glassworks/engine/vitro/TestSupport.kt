@@ -214,6 +214,9 @@ class FakeHaServer {
     /** `frontend/get_translations`'s `exceptions` resources (flat keys, as HA answers); other categories fail as before. */
     @Volatile var exceptionTranslations: JSONObject = JSONObject()
 
+    /** `frontend/get_translations`'s `title` resources (`component.<domain>.title`). */
+    @Volatile var titleTranslations: JSONObject = JSONObject()
+
     @Volatile var haConfig: JSONObject = JSONObject(
         """{"location_name": "Test Home", "time_zone": "UTC", "unit_system": {"temperature": "°C", "length": "km"}}""",
     )
@@ -527,7 +530,8 @@ class FakeHaServer {
             "lovelace/config" -> {
                 val error = configError ?: configFailures.poll()
                 when {
-                    m.optString("url_path") in missingDashboards -> fail(sock, id, "config_not_found")
+                    // No url_path is the default dashboard, `lovelace`.
+                    m.optString("url_path").ifEmpty { "lovelace" } in missingDashboards -> fail(sock, id, "config_not_found")
                     error != null -> fail(sock, id, error)
                     else -> ok(sock, id, dashboardConfig)
                 }
@@ -550,9 +554,18 @@ class FakeHaServer {
             "call_service" -> callServiceError?.let { error ->
                 sock.push(JSONObject().put("id", id).put("type", "result").put("success", false).put("error", error))
             } ?: ok(sock, id, JSONObject().put("context", JSONObject().put("id", "ctx-1")))
-            "frontend/get_translations" ->
-                if (m.optString("category") == "exceptions") ok(sock, id, JSONObject().put("resources", exceptionTranslations))
-                else fail(sock, id, "unknown_command")
+            "frontend/get_translations" -> when (m.optString("category")) {
+                "exceptions" -> ok(sock, id, JSONObject().put("resources", exceptionTranslations))
+                "title" -> ok(sock, id, JSONObject().put("resources", titleTranslations))
+                else -> fail(sock, id, "unknown_command")
+            }
+            // `hass.states` as a list, from the same states `subscribe_entities` answers with.
+            "get_states" -> ok(sock, id, org.json.JSONArray().apply {
+                for (k in initialEntities.keys()) {
+                    val e = initialEntities.getJSONObject(k)
+                    put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
+                }
+            })
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
             "weather/subscribe_forecast" -> {
                 ok(sock, id, JSONObject.NULL)

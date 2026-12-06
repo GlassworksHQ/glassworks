@@ -235,7 +235,8 @@ class WebFallbackTest {
     }
 
     @Test fun aDefaultViewThatIsAStrategyOpensByItsIndex() {
-        server.dashboardConfig = views("""{"title": "Overview", "strategy": {"type": "original-states"}}""")
+        // A view strategy Vitro doesn't generate (it generates `original-states` itself).
+        server.dashboardConfig = views("""{"title": "Areas", "strategy": {"type": "areas"}}""")
         page().load("$base/wall-test")
         awaitMain("fallback") { pageFallback() != null }
         assertEquals(listOf("$base/wall-test/0"), pageFallback()!!.loads)

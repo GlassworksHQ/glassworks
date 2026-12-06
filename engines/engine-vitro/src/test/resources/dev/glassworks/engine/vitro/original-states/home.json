@@ -1,0 +1,694 @@
+{
+ "about": "A made-up home: two areas, devices with and without an area, hidden and categorized entities, people, helpers, a scene and a weather entity. A sensor named before its area's control still sorts after it.",
+ "is_admin": true,
+ "css_vars": {
+  "--light-primary-color": "#b3e5fc",
+  "--text-light-primary-color": "#212121",
+  "--primary-text-color": "#212121"
+ },
+ "ui": {
+  "ui.panel.lovelace.strategy.original-states.helpers": "Helpers",
+  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Welcome Home",
+  "ui.panel.lovelace.strategy.original-states.empty_state_content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
+  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Go to the integrations page",
+  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Energy distribution today"
+ },
+ "titles": {
+  "component.light.title": "Light",
+  "component.switch.title": "Switch",
+  "component.sensor.title": "Sensor",
+  "component.binary_sensor.title": "Binary sensor",
+  "component.climate.title": "Climate",
+  "component.media_player.title": "Media player",
+  "component.scene.title": "Scene",
+  "component.cover.title": "Cover",
+  "component.lock.title": "Lock",
+  "component.fan.title": "Fan",
+  "component.weather.title": "Weather",
+  "component.camera.title": "Camera",
+  "component.person.title": "Person"
+ },
+ "areas": [
+  {
+   "area_id": "living_room",
+   "name": "Living Room"
+  },
+  {
+   "area_id": "kitchen",
+   "name": "Kitchen"
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic"
+  }
+ ],
+ "devices": [
+  {
+   "id": "dev_ceiling",
+   "name": "Ceiling light",
+   "name_by_user": null,
+   "area_id": "kitchen",
+   "entry_type": null
+  },
+  {
+   "id": "dev_thermo",
+   "name": "Thermostat",
+   "name_by_user": "Lounge thermostat",
+   "area_id": "living_room",
+   "entry_type": null
+  },
+  {
+   "id": "dev_strip",
+   "name": "Power strip 10",
+   "name_by_user": null,
+   "area_id": null,
+   "entry_type": null
+  },
+  {
+   "id": "dev_strip2",
+   "name": "Power strip 2",
+   "name_by_user": null,
+   "area_id": null,
+   "entry_type": null
+  },
+  {
+   "id": "dev_plug",
+   "name": "Garage plug",
+   "name_by_user": null,
+   "area_id": null,
+   "entry_type": null
+  },
+  {
+   "id": "dev_noname",
+   "name": null,
+   "name_by_user": null,
+   "area_id": null,
+   "entry_type": "service"
+  },
+  {
+   "id": "dev_router",
+   "name": "Router",
+   "name_by_user": null,
+   "area_id": "living_room",
+   "entry_type": null
+  }
+ ],
+ "entities": {
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_ceiling",
+    "di": "dev_ceiling",
+    "pl": "hue"
+   },
+   {
+    "ei": "climate.lounge",
+    "di": "dev_thermo",
+    "pl": "ecobee",
+    "en": "Heating",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.lounge_temperature",
+    "di": "dev_thermo",
+    "pl": "ecobee",
+    "en": "Temperature",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.lounge_battery",
+    "di": "dev_thermo",
+    "pl": "ecobee",
+    "en": "Battery",
+    "ec": 1
+   },
+   {
+    "ei": "switch.lounge_lock",
+    "di": "dev_thermo",
+    "pl": "ecobee",
+    "en": "Child lock",
+    "ec": 0
+   },
+   {
+    "ei": "switch.strip_outlet_1",
+    "di": "dev_strip",
+    "pl": "tplink",
+    "en": "Outlet 1"
+   },
+   {
+    "ei": "switch.strip_outlet_2",
+    "di": "dev_strip",
+    "pl": "tplink",
+    "en": "Outlet 2"
+   },
+   {
+    "ei": "sensor.strip_power",
+    "di": "dev_strip",
+    "pl": "tplink",
+    "en": "Power"
+   },
+   {
+    "ei": "switch.strip2_outlet",
+    "di": "dev_strip2",
+    "pl": "tplink",
+    "en": "outlet"
+   },
+   {
+    "ei": "switch.strip2_led",
+    "di": "dev_strip2",
+    "pl": "tplink",
+    "en": "LED"
+   },
+   {
+    "ei": "switch.garage_plug",
+    "di": "dev_plug",
+    "pl": "tplink"
+   },
+   {
+    "ei": "sensor.noname_uptime",
+    "di": "dev_noname",
+    "pl": "uptime",
+    "en": "Uptime"
+   },
+   {
+    "ei": "sensor.noname_version",
+    "di": "dev_noname",
+    "pl": "uptime",
+    "en": "Version"
+   },
+   {
+    "ei": "binary_sensor.router_wan",
+    "di": "dev_router",
+    "pl": "upnp",
+    "en": "WAN status",
+    "ai": "attic"
+   },
+   {
+    "ei": "sensor.router_speed",
+    "di": "dev_router",
+    "pl": "upnp",
+    "en": "Speed"
+   },
+   {
+    "ei": "light.porch",
+    "pl": "template",
+    "en": "Porch light"
+   },
+   {
+    "ei": "light.hallway",
+    "pl": "template",
+    "en": "hallway",
+    "hb": true
+   },
+   {
+    "ei": "sensor.backup_state",
+    "pl": "backup",
+    "en": "Backup"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "mobile_app",
+    "en": "Phone battery"
+   },
+   {
+    "ei": "media_player.living_tv",
+    "pl": "cast",
+    "en": "TV",
+    "ai": "living_room"
+   },
+   {
+    "ei": "scene.movie_night",
+    "pl": "homeassistant",
+    "en": "Movie night"
+   },
+   {
+    "ei": "person.alex",
+    "pl": "person"
+   },
+   {
+    "ei": "weather.home",
+    "pl": "met",
+    "en": "Home"
+   },
+   {
+    "ei": "input_boolean.guest_mode",
+    "pl": "input_boolean"
+   },
+   {
+    "ei": "counter.coffee",
+    "pl": "counter"
+   },
+   {
+    "ei": "alarm_control_panel.house",
+    "pl": "manual",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.kitchen_air_quality",
+    "pl": "airthings",
+    "ai": "kitchen",
+    "en": "Air quality"
+   }
+  ]
+ },
+ "states": [
+  {
+   "entity_id": "sun.sun",
+   "state": "above_horizon",
+   "attributes": {
+    "friendly_name": "Sun"
+   }
+  },
+  {
+   "entity_id": "light.kitchen_ceiling",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Ceiling light"
+   }
+  },
+  {
+   "entity_id": "climate.lounge",
+   "state": "heat",
+   "attributes": {
+    "friendly_name": "Lounge thermostat Heating",
+    "hvac_modes": [
+     "off",
+     "heat",
+     "cool"
+    ]
+   }
+  },
+  {
+   "entity_id": "sensor.lounge_temperature",
+   "state": "21.5",
+   "attributes": {
+    "friendly_name": "Lounge thermostat Temperature",
+    "unit_of_measurement": "°C"
+   }
+  },
+  {
+   "entity_id": "sensor.lounge_battery",
+   "state": "88",
+   "attributes": {
+    "friendly_name": "Lounge thermostat Battery"
+   }
+  },
+  {
+   "entity_id": "switch.lounge_lock",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Lounge thermostat Child lock"
+   }
+  },
+  {
+   "entity_id": "switch.strip_outlet_2",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Power strip 10 Outlet 2"
+   }
+  },
+  {
+   "entity_id": "switch.strip_outlet_1",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Power strip 10 Outlet 1"
+   }
+  },
+  {
+   "entity_id": "sensor.strip_power",
+   "state": "12",
+   "attributes": {
+    "friendly_name": "Power strip 10 Power"
+   }
+  },
+  {
+   "entity_id": "switch.strip2_outlet",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Power strip 2 outlet"
+   }
+  },
+  {
+   "entity_id": "switch.strip2_led",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Power strip 2 LED"
+   }
+  },
+  {
+   "entity_id": "switch.garage_plug",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Garage plug"
+   }
+  },
+  {
+   "entity_id": "sensor.noname_uptime",
+   "state": "3",
+   "attributes": {
+    "friendly_name": "Uptime"
+   }
+  },
+  {
+   "entity_id": "sensor.noname_version",
+   "state": "1.0",
+   "attributes": {
+    "friendly_name": "Version"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.router_wan",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Router WAN status"
+   }
+  },
+  {
+   "entity_id": "sensor.router_speed",
+   "state": "100",
+   "attributes": {
+    "friendly_name": "Router Speed"
+   }
+  },
+  {
+   "entity_id": "light.porch",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Porch light"
+   }
+  },
+  {
+   "entity_id": "light.hallway",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "hallway"
+   }
+  },
+  {
+   "entity_id": "light.no_registry",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "garden lights"
+   }
+  },
+  {
+   "entity_id": "light.no_friendly_name",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "sensor.backup_state",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Backup"
+   }
+  },
+  {
+   "entity_id": "sensor.phone_battery",
+   "state": "50",
+   "attributes": {
+    "friendly_name": "Phone battery"
+   }
+  },
+  {
+   "entity_id": "automation.morning",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Morning"
+   }
+  },
+  {
+   "entity_id": "script.bedtime",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Bedtime"
+   }
+  },
+  {
+   "entity_id": "media_player.living_tv",
+   "state": "playing",
+   "attributes": {
+    "friendly_name": "TV"
+   }
+  },
+  {
+   "entity_id": "scene.movie_night",
+   "state": "2026-12-01T20:00:00+00:00",
+   "attributes": {
+    "friendly_name": "Movie night"
+   }
+  },
+  {
+   "entity_id": "person.alex",
+   "state": "home",
+   "attributes": {
+    "friendly_name": "Alex"
+   }
+  },
+  {
+   "entity_id": "weather.home",
+   "state": "sunny",
+   "attributes": {
+    "friendly_name": "Home"
+   }
+  },
+  {
+   "entity_id": "input_boolean.guest_mode",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Guest mode"
+   }
+  },
+  {
+   "entity_id": "counter.coffee",
+   "state": "3",
+   "attributes": {
+    "friendly_name": "Coffee"
+   }
+  },
+  {
+   "entity_id": "alarm_control_panel.house",
+   "state": "disarmed",
+   "attributes": {
+    "friendly_name": "House"
+   }
+  },
+  {
+   "entity_id": "cover.garage_door",
+   "state": "closed",
+   "attributes": {
+    "friendly_name": "Garage door"
+   }
+  },
+  {
+   "entity_id": "lock.front_door",
+   "state": "locked",
+   "attributes": {
+    "friendly_name": "Front door"
+   }
+  },
+  {
+   "entity_id": "camera.driveway",
+   "state": "idle",
+   "attributes": {
+    "friendly_name": "Driveway"
+   }
+  },
+  {
+   "entity_id": "sensor.kitchen_air_quality",
+   "state": "12",
+   "attributes": {
+    "friendly_name": "Air quality"
+   }
+  }
+ ],
+ "expected": {
+  "path": "default_view",
+  "title": "Home",
+  "cards": [
+   {
+    "type": "grid",
+    "square": false,
+    "columns": 1,
+    "cards": [
+     {
+      "type": "entities",
+      "entities": [
+       "sensor.lounge_temperature",
+       "sensor.router_speed"
+      ],
+      "title": "Living Room"
+     },
+     {
+      "type": "thermostat",
+      "entity": "climate.lounge",
+      "features": [
+       {
+        "type": "climate-hvac-modes",
+        "hvac_modes": [
+         "off",
+         "heat",
+         "cool"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "media-control",
+      "entity": "media_player.living_tv"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "square": false,
+    "columns": 1,
+    "cards": [
+     {
+      "type": "entities",
+      "entities": [
+       "light.kitchen_ceiling",
+       "sensor.kitchen_air_quality"
+      ],
+      "title": "Kitchen"
+     },
+     {
+      "type": "alarm-panel",
+      "entity": "alarm_control_panel.house"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "binary_sensor.router_wan"
+    ],
+    "title": "Attic"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "person.alex"
+    ]
+   },
+   {
+    "type": "picture-entity",
+    "entity": "camera.driveway"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "cover.garage_door"
+    ],
+    "title": "cover"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "counter.coffee",
+     "input_boolean.guest_mode"
+    ],
+    "title": "Helpers"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.no_registry",
+     "light.no_friendly_name",
+     "light.porch"
+    ],
+    "title": "light"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "lock.front_door"
+    ],
+    "title": "lock"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "scene.movie_night"
+    ],
+    "title": "scene"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "switch.garage_plug"
+    ],
+    "title": "switch"
+   },
+   {
+    "type": "weather-forecast",
+    "entity": "weather.home",
+    "show_forecast": false
+   },
+   {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "sensor.noname_uptime",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "entity": "sensor.noname_version",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ],
+    "title": ""
+   },
+   {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "switch.strip2_led",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "entity": "switch.strip2_outlet",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ],
+    "title": "Power strip 2"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     {
+      "entity": "switch.strip_outlet_1",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "entity": "switch.strip_outlet_2",
+      "name": {
+       "type": "entity"
+      }
+     },
+     {
+      "entity": "sensor.strip_power",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ],
+    "title": "Power strip 10"
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

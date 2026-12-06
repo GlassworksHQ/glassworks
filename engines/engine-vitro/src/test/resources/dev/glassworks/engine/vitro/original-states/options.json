@@ -1,0 +1,188 @@
+{
+ "about": "hide_entities_without_area, energy with a grid, a geo_location entity and a climate entity with one hvac mode.",
+ "is_admin": true,
+ "css_vars": {
+  "--light-primary-color": "#b3e5fc",
+  "--text-light-primary-color": "#212121",
+  "--primary-text-color": "#212121"
+ },
+ "ui": {
+  "ui.panel.lovelace.strategy.original-states.helpers": "Helpers",
+  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Welcome Home",
+  "ui.panel.lovelace.strategy.original-states.empty_state_content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
+  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Go to the integrations page",
+  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Energy distribution today"
+ },
+ "titles": {
+  "component.light.title": "Light",
+  "component.switch.title": "Switch",
+  "component.sensor.title": "Sensor",
+  "component.binary_sensor.title": "Binary sensor",
+  "component.climate.title": "Climate",
+  "component.media_player.title": "Media player",
+  "component.scene.title": "Scene",
+  "component.cover.title": "Cover",
+  "component.lock.title": "Lock",
+  "component.fan.title": "Fan",
+  "component.weather.title": "Weather",
+  "component.camera.title": "Camera",
+  "component.person.title": "Person"
+ },
+ "strategy": {
+  "type": "original-states",
+  "hide_entities_without_area": true
+ },
+ "energy_prefs": {
+  "energy_sources": [
+   {
+    "type": "solar",
+    "stat_energy_from": "sensor.solar"
+   },
+   {
+    "type": "grid",
+    "stat_energy_from": "sensor.grid_in",
+    "stat_energy_to": null
+   }
+  ],
+  "device_consumption": []
+ },
+ "areas": [
+  {
+   "area_id": "lounge",
+   "name": "Lounge"
+  }
+ ],
+ "devices": [
+  {
+   "id": "dev_ac",
+   "name": "AC",
+   "name_by_user": null,
+   "area_id": "lounge",
+   "entry_type": null
+  }
+ ],
+ "entities": {
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  },
+  "entities": [
+   {
+    "ei": "climate.ac",
+    "di": "dev_ac",
+    "pl": "daikin"
+   },
+   {
+    "ei": "humidifier.lounge",
+    "pl": "tuya",
+    "ai": "lounge",
+    "en": "Humidifier"
+   },
+   {
+    "ei": "image.doorbell",
+    "pl": "ring",
+    "ai": "lounge",
+    "en": "Doorbell"
+   },
+   {
+    "ei": "plant.fern",
+    "pl": "plant",
+    "ai": "lounge",
+    "en": "Fern"
+   }
+  ]
+ },
+ "states": [
+  {
+   "entity_id": "climate.ac",
+   "state": "cool",
+   "attributes": {
+    "friendly_name": "AC",
+    "hvac_modes": [
+     "cool"
+    ]
+   }
+  },
+  {
+   "entity_id": "humidifier.lounge",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Humidifier"
+   }
+  },
+  {
+   "entity_id": "image.doorbell",
+   "state": "2026-12-01T20:00:00+00:00",
+   "attributes": {
+    "friendly_name": "Doorbell"
+   }
+  },
+  {
+   "entity_id": "plant.fern",
+   "state": "ok",
+   "attributes": {
+    "friendly_name": "Fern"
+   }
+  },
+  {
+   "entity_id": "light.outside_area",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Outside"
+   }
+  },
+  {
+   "entity_id": "geo_location.quake",
+   "state": "12",
+   "attributes": {
+    "friendly_name": "Quake"
+   }
+  }
+ ],
+ "expected": {
+  "path": "default_view",
+  "title": "Home",
+  "cards": [
+   {
+    "type": "grid",
+    "square": false,
+    "columns": 1,
+    "cards": [
+     {
+      "type": "thermostat",
+      "entity": "climate.ac"
+     },
+     {
+      "type": "humidifier",
+      "entity": "humidifier.lounge",
+      "features": [
+       {
+        "type": "humidifier-toggle"
+       }
+      ]
+     },
+     {
+      "type": "picture",
+      "image_entity": "image.doorbell"
+     },
+     {
+      "type": "plant-status",
+      "entity": "plant.fern"
+     }
+    ]
+   },
+   {
+    "title": "Energy distribution today",
+    "type": "energy-distribution",
+    "link_dashboard": true
+   },
+   {
+    "type": "map",
+    "geo_location_sources": [
+     "all"
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}

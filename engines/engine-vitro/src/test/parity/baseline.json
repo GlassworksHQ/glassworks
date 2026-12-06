@@ -48,6 +48,12 @@
   "region": 0.54,
   "reason": "Mushroom's media card while playing with use_media_info: HA shows the title, artist and volume, the controls in one row with a volume button; Vitro drops the info row and draws the controls as three big buttons over a volume slider (2026-11-25, fake HA)"
  },
+ "mirror/original-states-view": {
+  "bounds": 3.2,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
+ },
  "mirror/r-tablet-home": {
   "pixel": 0.0242,
   "bounds": 4.4,
@@ -55,6 +61,12 @@
   "missingText": 0,
   "region": 0.08,
   "reason": "chips at GeckoView's height: Vitro now draws a Mushroom chip as GeckoView does on the panel (its 1 px border rounded down to one device pixel before layout), so the chips row and the chip-topped stack are under a pixel shorter than in the Chrome-drawn reference, and the slots below it sit up to 2.2 px higher on the Mirror. The device run judges the look (2026-11-30, fake HA). GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so every bordered card on this dashboard is a device px shorter than in the Chrome-drawn reference and the cards below move up by the sum; the device run judges the look (2026-11-30, fake HA)"
+ },
+ "s1/original-states-view": {
+  "bounds": 2.4,
+  "font": 0,
+  "missingText": 0,
+  "reason": "GeckoView's 1 px card border, not Chromium's (#1284): GeckoView rounds a card's 1 px border to 1 device px at 1.5x, so each entities card HA's original-states strategy generates is 0.8 CSS px shorter than in the Chrome-drawn reference (170 against 170.8) and the cards in a column move up by the sum; the tablet, at another density, matches. The cards, their order, titles and texts match (25 of 25); the device run judges the look (2026-12-06, fake HA)"
  },
  "s1/view-masonry": {
   "pixel": 0,

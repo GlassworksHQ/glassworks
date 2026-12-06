@@ -1,0 +1,87 @@
+{
+ "about": "Nothing to show: only entities HA leaves out. HA shows its empty state, with a button for an administrator.",
+ "is_admin": true,
+ "css_vars": {
+  "--light-primary-color": "#b3e5fc",
+  "--text-light-primary-color": "#212121",
+  "--primary-text-color": "#212121"
+ },
+ "ui": {
+  "ui.panel.lovelace.strategy.original-states.helpers": "Helpers",
+  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Welcome Home",
+  "ui.panel.lovelace.strategy.original-states.empty_state_content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
+  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Go to the integrations page",
+  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Energy distribution today"
+ },
+ "titles": {
+  "component.light.title": "Light",
+  "component.switch.title": "Switch",
+  "component.sensor.title": "Sensor",
+  "component.binary_sensor.title": "Binary sensor",
+  "component.climate.title": "Climate",
+  "component.media_player.title": "Media player",
+  "component.scene.title": "Scene",
+  "component.cover.title": "Cover",
+  "component.lock.title": "Lock",
+  "component.fan.title": "Fan",
+  "component.weather.title": "Weather",
+  "component.camera.title": "Camera",
+  "component.person.title": "Person"
+ },
+ "areas": [],
+ "devices": [],
+ "entities": {
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  },
+  "entities": []
+ },
+ "states": [
+  {
+   "entity_id": "sun.sun",
+   "state": "above_horizon",
+   "attributes": {
+    "friendly_name": "Sun"
+   }
+  },
+  {
+   "entity_id": "zone.home",
+   "state": "0",
+   "attributes": {
+    "friendly_name": "Home"
+   }
+  },
+  {
+   "entity_id": "automation.a",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "A"
+   }
+  }
+ ],
+ "expected": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:home-assistant",
+    "content_only": true,
+    "title": "Welcome Home",
+    "content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
+    "buttons": [
+     {
+      "text": "Go to the integrations page",
+      "appearance": "filled",
+      "variant": "brand",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/config/integrations/dashboard"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261125.1"
+}
