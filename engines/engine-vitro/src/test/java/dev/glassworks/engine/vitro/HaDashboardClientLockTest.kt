@@ -8,6 +8,7 @@ import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaToken
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,7 +67,7 @@ class HaDashboardClientLockTest {
         connect: (String) -> HaSocket = server::connect,
     ): HaDashboardClient = HaDashboardClient(
         haBase = FakeHaServer.BASE,
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
         store = EntityStore(),
         connect = connect,
         listener = listener,

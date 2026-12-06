@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -66,6 +67,8 @@ import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
+import dev.glassworks.engine.vitro.ui.onSubview
+import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
@@ -84,7 +87,7 @@ class VitroEngine(
     val fallback: Engine,
     private val settings: (Context) -> EngineSettings,
     private val enabled: (Context) -> Boolean = { true },
-    private val tokenProvider: (force: Boolean, done: (String?) -> Unit) -> Unit = { _, done -> done(null) },
+    private val tokenProvider: (force: Boolean, done: (HaToken) -> Unit) -> Unit = { _, done -> done(HaToken.SignedOut("no sign-in")) },
     private val socketFactory: (String) -> HaSocket = HaDashboardClient::connectLongLived,
     private val logTag: String = "Glassworks.Vitro",
     /**
@@ -225,6 +228,7 @@ class VitroEngine(
         private val vitroView = VitroView(activity, store, backgroundColor)
         private var fallbackPage: Page? = null
         private var client: HaDashboardClient? = null
+        private val signIn = VitroSignIn(main)
 
         /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
@@ -731,6 +735,7 @@ class VitroEngine(
             // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
+            signIn.cancel()
             retireClient()
             detachRegistries()
             registryWatchers.clear()
@@ -785,9 +790,7 @@ class VitroEngine(
             haConfig = { client?.haConfig ?: JSONObject() },
             pageUrl = { lastNativeUrl ?: currentUrl },
             haUser = { client?.currentUser ?: JSONObject() },
-            callService = { domain, service, data, target ->
-                client?.callService(domain, service, data, target)
-            },
+            callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
             // the engine's to drop.
@@ -797,10 +800,7 @@ class VitroEngine(
                 tokenWatchers += onChange
                 ({ tokenWatchers -= onChange })
             },
-            callServiceThen = { domain, service, data, target, done ->
-                val c = client
-                if (c != null) c.callService(domain, service, data, target, done) else done(false)
-            },
+            callServiceThen = { domain, service, data, target, done -> callService(domain, service, data, target, done) },
             callWs = { msg, done ->
                 val c = client
                 if (c != null) c.callWs(msg, done) else done(false, null, null)
@@ -1000,6 +1000,7 @@ class VitroEngine(
             // One chronological history for back: a tab tap goes in it like a load does.
             vitroView.onTabNavigation = { currentUrl?.let(::remember) }
             vitroView.pageBack = { backInHistory() }
+            vitroView.dashboardRoot = { "/" + (currentDashboardPath?.takeUnless { it == NO_DASHBOARD } ?: "lovelace") }
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
@@ -1065,6 +1066,8 @@ class VitroEngine(
             host.onPageStart(url)
             host.onLocationChange(url)
 
+            // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
+            if (origin == currentOrigin) client?.refreshToken(force = false) {}
             // Same HA origin + same dashboard already shown -> instant in-memory view switch! The shown config's own key
             // counts, not the last request's: that one may still be loading while the old dashboard is on screen.
             if (origin == currentOrigin && displayedDashboard == (origin to dashPath) && vitroView.dashboard != null && client != null) {
@@ -1088,21 +1091,7 @@ class VitroEngine(
             }
 
             // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
-            if (origin != currentOrigin) {
-                if (currentOrigin != null) vitroView.resetForServer()
-                // The service names the last Home Assistant's confirmations read are its own.
-                currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
-                // Nothing of the previous Home Assistant carries over: not its token, entity states or images. Its
-                // client closes first: once close() returns it writes nothing more, so the clear below sticks.
-                client?.close()
-                cachedToken = null
-                cachedSession = null
-                store.clear()
-                VitroCardContext.clearImageCache()
-                webDashboards.clear()
-                webDashboardReasons.clear()
-                failedDashboards.clear()
-            }
+            if (origin != currentOrigin) forgetServer()
             currentOrigin = origin
             // The page's session for this Home Assistant: the cards built from now on share it. One for another origin
             // (or none yet) is replaced, before the new client starts; the same origin keeps its own (a restart).
@@ -1116,6 +1105,7 @@ class VitroEngine(
             val generation = retireClient()
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+            val signInWatch = VitroSignIn.Watch()
             val listener = WsListener(generation, origin, dashPath)
             val wsClient = HaDashboardClient(
                 haBase = origin,
@@ -1126,18 +1116,19 @@ class VitroEngine(
                         if (withheldLogged.compareAndSet(false, true)) {
                             Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's")
                         }
-                        done(null)
+                        done(HaToken.SignedOut("withheld from another origin"))
                     } else {
-                        tokenProvider(force) { tok ->
+                        tokenProvider(force) { result ->
                             // Checked again on delivery: the panel's Home Assistant may have changed while the token
                             // was on its way, and then this token is the next one's, not this client's.
                             val stillAllowed = configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, origin) }
                             if (!stillAllowed) {
                                 Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
-                                done(null)
+                                done(HaToken.SignedOut("the panel moved to another Home Assistant"))
                                 return@tokenProvider
                             }
-                            if (tok != null && generation == clientGeneration) {
+                            if (result is HaToken.Ok && generation == clientGeneration) {
+                                val tok = result.token
                                 // Another sign-in than the cached images were fetched with: they go before it is used.
                                 VitroCardContext.noteToken(tok)
                                 val changed = cachedSession != (origin to tok)
@@ -1147,9 +1138,11 @@ class VitroEngine(
                                 // on a live connection: the client asks for it every 30 s) get it now. The same token
                                 // again (the provider's cached one) tells nobody.
                                 if (changed) tokenWatchers.forEach { runCatching { it() } }
+                                if (signInWatch.changed(result)) main.post { if (generation == clientGeneration && !disposed) signInChanged() }
                             }
-                            if (generation == clientGeneration) listener.warm.token(tok)
-                            done(tok)
+                            // The warm start's sign-in: a token, or none once signed out (a Transient failure isn't a sign-out).
+                            if (generation == clientGeneration && result !is HaToken.Transient) listener.warm.token((result as? HaToken.Ok)?.token)
+                            done(result)
                         }
                     }
                 },
@@ -1197,10 +1190,11 @@ class VitroEngine(
         /** The next config is built even when it's the one on screen (a reload the user asked for). */
         private var rebuildNextConfig = false
 
-        // As goBack: from a fallback page, only an entry Vitro draws is a step back (backToNative).
+        // As goBack: from a fallback page, only an entry Vitro draws is a step back (backToNative). A subview always has
+        // one (subviewBack), and the page on screen is none (backInHistory).
         override val canGoBack: Boolean
             get() = if (fallbackInFront()) fallbackPage?.canGoBack == true || history.any(::drawsNatively) || returnTarget() != null
-            else history.isNotEmpty()
+            else vitroView.onSubview || history.any { it != currentUrl }
 
         /**
          * Home: the dashboard as a new start. Vitro's history goes, so Back on it doesn't reopen the page Home left (or
@@ -1234,6 +1228,8 @@ class VitroEngine(
                 return
             }
             if (vitroView.closeMoreInfo()) return
+            // A subview goes back as HA's arrow does, shown or not: a kiosk hides it with the header (#1001).
+            if (vitroView.subviewBack { path -> navigateInPlace(path, replace = true) }) return
             // Every view change (load or tab) is in [history], so it alone says where back goes. The view's own back
             // stack mirrors it, and replaying that after the history would revisit views already gone back through.
             backInHistory()
@@ -1276,6 +1272,8 @@ class VitroEngine(
 
         /** Loads the previous entry of the page's history; false when there is none. */
         private fun backInHistory(): Boolean {
+            // The page on screen is no step back (a subview's `back_path` replaced the subview with the view before it).
+            while (history.isNotEmpty() && history.last() == currentUrl) history.removeLast()
             if (history.isEmpty()) return false
             // Back leaves a fallback dialog's visit: a later return to that view (a sidebar tap) isn't the dialog closing.
             moreInfoReturn = null
@@ -1360,6 +1358,39 @@ class VitroEngine(
             }
             if (replace) currentUrl = null // the page left isn't a step to come back to
             load(url)
+        }
+
+        /** Ends the client and what it held of its sign-in (images, service names, registries); [load] starts another. */
+        private fun dropClient(base: String) {
+            VitroCardContext.clearImageCache()
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
+            retireClient(); detachRegistries()
+            client?.close(); client = null
+        }
+
+        /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
+        private fun forgetServer() {
+            if (currentOrigin != null) vitroView.resetForServer()
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
+            client?.close()
+            cachedToken = null; cachedSession = null
+            store.clear()
+            VitroCardContext.clearImageCache()
+            webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear()
+        }
+
+        /** The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. */
+        private fun signInChanged() {
+            Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
+            dropClient(currentOrigin ?: return)
+            forgetServer()
+            if (nativeActive) currentUrl?.let(::load)
+        }
+
+        /** A card's service call; with no client, refused at once ([done] false, an optimistic write rolls back) with HA's toast. */
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) {
+            client?.let { return it.callService(domain, service, data, target, done) }
+            done(false); if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
         /**
@@ -1606,6 +1637,7 @@ class VitroEngine(
                 // The islands' hass.connection is ready again: their subscriptions start over on this connection.
                 connectionIs(true, generation)
                 post {
+                    signIn.connected()
                     // A new connection tries again the dashboards whose config failed to read on the last one. The one
                     // HA's frontend shows for that reason now goes back to the native view; other fallback pages stay.
                     // Where HA's page is now: the user may have moved on from the failed dashboard inside it.
@@ -1625,17 +1657,12 @@ class VitroEngine(
                 Log.i(logTag, "Home Assistant requires authentication; handing off to sign-in flow")
                 val base = currentOrigin ?: return
                 post {
-                    // That client's reader has stopped: the load after sign-in starts a new one instead of reusing it.
-                    // Images fetched with the rejected sign-in go too.
-                    VitroCardContext.clearImageCache()
-                    // Nor the service names its confirmations read: the next sign-in reads them again.
-                    dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-                    retireClient()
-                    // Nor does the page keep that session's registries for its islands: the next client's feed brings them.
-                    detachRegistries()
-                    client?.close()
-                    client = null
+                    // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
+                    dropClient(base)
                     host.onLocationChange("$base/auth/authorize")
+                    if (configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, base) }) signIn.afterHandoff(tokenProvider) {
+                        if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let(::load)
+                    }
                 }
             }
 

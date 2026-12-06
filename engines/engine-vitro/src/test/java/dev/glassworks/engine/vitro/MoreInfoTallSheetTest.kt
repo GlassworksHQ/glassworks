@@ -1,0 +1,264 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.vitro.cards.CoverActionButton
+import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoVacuumView
+import dev.glassworks.engine.vitro.cards.VacuumStatusView
+import dev.glassworks.engine.vitro.cards.VerticalTogglePillView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * HA's `.controls { flex: 1 }` on the More Info sheet (#1012): on the Mirror's tall bottom sheet a dialog's controls
+ * sit in the middle of what the state header and the rows under them leave, as HA centres them; on the S1's full
+ * sheet and the tablet's centred dialog, which leave nothing, they stay right under the header.
+ *
+ * Every check measures the sheet at the frame's window size (the parity harness's frames.json) and compares the room
+ * over the controls with the room under them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoTallSheetTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val dp: Float get() = activity.resources.displayMetrics.density
+
+    private fun sheet(state: EntityState, vararg more: EntityState): MoreInfoSheet {
+        store.putLocal(state)
+        more.forEach { store.putLocal(it) }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val sheet = MoreInfoSheet(ctx) {}.also { it.show(state.entityId) }
+        // The window the frame gives the sheet.
+        val dm = activity.resources.displayMetrics
+        sheet.measure(
+            MeasureSpec.makeMeasureSpec(dm.widthPixels, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(dm.heightPixels, MeasureSpec.EXACTLY),
+        )
+        sheet.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        return sheet
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private inline fun <reified T : View> MoreInfoSheet.one(): T = all(this).filterIsInstance<T>().single { it.visibility == View.VISIBLE }
+    private fun MoreInfoSheet.body(): LinearLayout = all(this).filterIsInstance<ScrollView>().single().getChildAt(0) as LinearLayout
+
+    /** [v]'s top in [ancestor]'s coordinates. */
+    private fun topIn(v: View, ancestor: View): Int {
+        var y = 0
+        var at: View = v
+        while (at !== ancestor) {
+            y += at.top
+            at = at.parent as View
+        }
+        return y
+    }
+
+    /** The room over and under [top]..[bottom] (body coordinates) within [from]..[to]. */
+    private fun room(from: Int, top: Int, bottom: Int, to: Int) = (top - from) to (to - bottom)
+
+    private fun alarmRoom(): Pair<Int, Int> {
+        val s = sheet(EntityState("alarm_control_panel.house", "disarmed", mapOf(
+            "supported_features" to 3, "code_format" to "number", "code_arm_required" to true, "friendly_name" to "House alarm",
+        )))
+        val body = s.body()
+        val header = s.one<MoreInfoStateHeader>()
+        val select = s.one<AlarmModesSelect>()
+        // `.controls:not(:last-child)`: 24 px under the select, then the empty Disarm row (0 tall), then `.content`'s 24.
+        return room(header.bottom, select.top, select.bottom + Math.round(24 * dp), body.height - body.paddingBottom)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun theAlarmsModesAreCentredOnTheMirror() {
+        val (over, under) = alarmRoom()
+        assertTrue("the Mirror's sheet leaves room around the select ($over px over it)", over > 100 * dp)
+        assertEquals("as much room over the select as under it", over.toFloat(), under.toFloat(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = S1)
+    fun theAlarmsModesStayUnderTheHeaderOnTheS1() {
+        assertEquals("the S1's sheet is full: the select right under the header", 0, alarmRoom().first)
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theAlarmsModesStayUnderTheHeaderInTheTabletsDialog() {
+        val (over, under) = alarmRoom()
+        assertEquals(0, over)
+        assertEquals("the centred dialog is as tall as its content", 0, under)
+    }
+
+    private fun vacuum(state: String, fanSpeed: Boolean): MoreInfoSheet {
+        // more-info-vacuum-cleaning / -docked: start, pause, stop, return home, locate, state and status.
+        val features = 12444 or (if (fanSpeed) 32 else 0)
+        val attrs = mutableMapOf<String, Any?>("supported_features" to features, "status" to "Cleaning the kitchen", "friendly_name" to "Robot")
+        if (fanSpeed) attrs += mapOf("fan_speed" to "standard", "fan_speed_list" to listOf("quiet", "standard", "max"))
+        return sheet(EntityState("vacuum.robot", state, attrs))
+    }
+
+    /** The robot and its buttons (`.buttons`' 12 px under them) in what the header and the fan speed leave. */
+    private fun vacuumRoom(s: MoreInfoSheet, fanSpeed: Boolean): Pair<Int, Int> {
+        val view = s.one<MoreInfoVacuumView>()
+        val header = s.one<MoreInfoStateHeader>()
+        val robot = s.one<VacuumStatusView>()
+        val buttons = robot.let { view.getChildAt(view.indexOfChild(it) + 1) }
+        // `.controls:not(:last-child)`: 24 px between the controls and the fan speed under them.
+        val end = if (fanSpeed) {
+            val menu = s.one<HaControlSelectMenu>()
+            topIn(menu, view) - Math.round(24 * dp)
+        } else {
+            view.height
+        }
+        return room(header.bottom, robot.top, buttons.bottom + Math.round(12 * dp), end)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun theVacuumsRobotAndButtonsAreCentredOnTheMirror() {
+        val (over, under) = vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false)
+        assertTrue("room over the robot ($over px)", over > 100 * dp)
+        assertEquals(over.toFloat(), under.toFloat(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun theVacuumsFanSpeedEndsTheMirrorsSheet() {
+        val s = vacuum("docked", fanSpeed = true)
+        val (over, under) = vacuumRoom(s, fanSpeed = true)
+        assertTrue("room over the robot ($over px)", over > 100 * dp)
+        assertEquals(over.toFloat(), under.toFloat(), 1f)
+        // The fan speed at the bottom of `.content`, as HA's 'Fan speed' sits at the sheet's foot.
+        val body = s.body()
+        val menu = s.one<HaControlSelectMenu>()
+        val container = menu.parent.parent as View
+        assertEquals(body.height - body.paddingBottom, topIn(container, body) + container.height)
+    }
+
+    @Test
+    @Config(qualifiers = S1)
+    fun theVacuumsRobotStaysUnderTheHeaderOnTheS1() {
+        assertEquals(0, vacuumRoom(vacuum("docked", fanSpeed = true), fanSpeed = true).first)
+    }
+
+    @Test
+    @Config(qualifiers = TABLET)
+    fun theVacuumsRobotStaysUnderTheHeaderInTheTabletsDialog() {
+        assertEquals(0, vacuumRoom(vacuum("docked", fanSpeed = true), fanSpeed = true).first)
+    }
+
+    /** [v] is visible all the way up to [root] and has a size: it is drawn. */
+    private fun drawnIn(v: View, root: View): Boolean {
+        var at: View = v
+        while (true) {
+            if (at.visibility != View.VISIBLE) return false
+            if (at === root) return v.width > 0 && v.height > 0
+            at = at.parent as? View ?: return false
+        }
+    }
+
+    /**
+     * The room over and under the 2026.12 cover's `.controls`, once they're shown to hold what HA's do: the cover's
+     * drawing and its Open, Stop and Close, each drawn.
+     */
+    private fun coverRoom(): Pair<Int, Int> {
+        val s = sheet(EntityState("cover.shade", "open", mapOf(
+            "supported_features" to 15, "current_position" to 100, "device_class" to "shade", "friendly_name" to "Shade",
+        )))
+        val view = s.one<MoreInfoCoverView>()
+        val header = s.one<MoreInfoStateHeader>()
+        val drawing = all(view).filterIsInstance<CoverControlView>().singleOrNull()
+        assertNotNull("the cover's drawing is in the dialog", drawing)
+        // `.controls`: the dialog's child that holds the drawing.
+        var controls: View = drawing!!
+        while (controls.parent !== view) controls = controls.parent as View
+        assertTrue("the cover's drawing is drawn in .controls (${drawing.width}×${drawing.height})", drawnIn(drawing, view))
+        val buttons = all(controls).filterIsInstance<CoverActionButton>().filter { drawnIn(it, view) }
+        assertEquals("Open, Stop and Close are drawn in .controls", 3, buttons.size)
+        return room(header.bottom, controls.top, controls.bottom, view.height)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun aCoversControlsAreCentredOnTheMirror() {
+        val (over, under) = coverRoom()
+        assertTrue("room over the cover's controls ($over px)", over > 50 * dp)
+        assertEquals(over.toFloat(), under.toFloat(), 1f)
+    }
+
+    /**
+     * HA's `.controls` grows in any bottom sheet with room to spare (`full-height` is the domain's, not the window's), so
+     * the HA dialogs Vitro ports keep their gaps on a compact panel too. The S1's sheet has none to spare: they stay put.
+     */
+    @Test
+    @Config(qualifiers = S1)
+    fun aCoverAndAVacuumWithoutFanSpeedStayUnderTheHeaderOnTheS1() {
+        assertEquals("the cover's controls", 0, coverRoom().first)
+        assertEquals("the robot", 0, vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false).first)
+    }
+
+    /** A switch's toggle, a control view of the sheet's own: under its state and time, `controlGap` (24 dp) over it. */
+    private fun switchRoom(): Pair<Int, Int> {
+        val s = sheet(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val body = s.body()
+        val pill = s.one<VerticalTogglePillView>()
+        val time = body.getChildAt(1) as TextView
+        val gap = (pill.layoutParams as LinearLayout.LayoutParams).topMargin
+        return room(time.bottom, pill.top - gap, pill.bottom, body.height - body.paddingBottom)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun aSwitchsToggleIsCentredOnTheMirror() {
+        val (over, under) = switchRoom()
+        assertTrue("room over the toggle ($over px)", over > 100 * dp)
+        assertEquals(over.toFloat(), under.toFloat(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = S1)
+    fun aSwitchsToggleStaysUnderItsStateOnTheS1() {
+        // The S1's smaller controls leave room HA's 45vh ones don't: they stay where they were.
+        assertEquals(0, switchRoom().first)
+    }
+
+    private companion object {
+        // tools/vitro-parity's frames.json.
+        const val MIRROR = "w720dp-h1280dp-port-hdpi"
+        const val S1 = "w960dp-h480dp-land-hdpi"
+        const val TABLET = "w1280dp-h800dp-land-xhdpi"
+    }
+}

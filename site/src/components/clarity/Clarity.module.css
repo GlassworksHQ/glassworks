@@ -487,6 +487,296 @@
   display: block;
 }
 
+/* ---------- two engines: the web engine's grade, quiet, beside Vitro's, lit ---------- */
+
+.quiet .ring {
+  stroke: color-mix(in srgb, var(--fg) 34%, transparent);
+  stroke-width: 3;
+}
+
+.quiet .letter {
+  fill: var(--muted);
+}
+
+.mark {
+  display: inline-block;
+  flex: none;
+  vertical-align: -3px;
+}
+
+.twoHead {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.engines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.engine {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--r-pane, 16px);
+  border: 1px solid var(--edge);
+}
+
+.engineLit {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg), var(--bg)) padding-box,
+    linear-gradient(135deg, color-mix(in srgb, var(--sky) 70%, transparent), color-mix(in srgb, var(--violet) 70%, transparent)) border-box;
+  box-shadow: 0 0 36px -14px color-mix(in srgb, var(--violet) 45%, transparent);
+}
+
+.engine .meaning {
+  font-size: 17px;
+}
+
+.engine .levels {
+  display: grid;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.engine .level {
+  font-size: 13.5px;
+}
+
+.engineName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.tag {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.tagLit {
+  color: var(--fg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--sky) 24%, transparent), color-mix(in srgb, var(--violet) 24%, transparent));
+}
+
+.cta {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-sky);
+  text-decoration: none;
+}
+
+.cta:hover {
+  text-decoration: underline;
+}
+
+.vitroChip {
+  color: var(--fg);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--bg), var(--bg)) padding-box,
+    linear-gradient(135deg, var(--sky), var(--violet)) border-box;
+}
+
+.vitroChipOff {
+  opacity: 0.8;
+}
+
+/* the tabs: what Vitro changes, Vitro, the web engine */
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--edge);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 14px var(--f-sans);
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  color: var(--fg);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--fg);
+  border-image: linear-gradient(90deg, var(--sky), var(--violet)) 1;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: -2px;
+}
+
+.tabPanel {
+  padding-top: 18px;
+}
+
+.engineBody {
+  display: grid;
+  gap: 22px;
+}
+
+.cmpBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pages {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.page {
+  font: 500 12.5px var(--f-sans);
+  color: var(--muted);
+  background: none;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+
+.page[aria-pressed="true"] {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--violet) 55%, transparent);
+  background: color-mix(in srgb, var(--violet) 10%, transparent);
+}
+
+.page:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 2px;
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.legendWeb {
+  border: 2px solid color-mix(in srgb, var(--fg) 40%, transparent);
+}
+
+.legendVitro {
+  background: linear-gradient(135deg, var(--sky), var(--violet));
+}
+
+.cmp {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.cmp th,
+.cmp td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 11px 8px;
+  border-top: 1px solid var(--edge);
+  font-weight: 400;
+}
+
+.cmp thead th {
+  border-top: 0;
+  font-weight: 500;
+  padding-top: 4px;
+}
+
+.cmp tbody th {
+  color: var(--faint);
+  width: 22%;
+}
+
+.cmpWeb {
+  color: var(--muted);
+}
+
+.cmpVitro {
+  font-weight: 500;
+}
+
+.gain {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ti);
+  white-space: nowrap;
+}
+
+.was {
+  color: var(--faint);
+  text-decoration-thickness: 1px;
+  margin-right: 4px;
+}
+
+@media (max-width: 900px) {
+  .engines {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .engine {
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .engine .seal {
+    width: 72px;
+    height: 72px;
+  }
+
+  .cmpChange {
+    display: none;
+  }
+
+  .cmp th,
+  .cmp td {
+    padding: 10px 5px;
+  }
+}
+
 @media (max-width: 760px) {
   .summary {
     padding: 18px 16px;

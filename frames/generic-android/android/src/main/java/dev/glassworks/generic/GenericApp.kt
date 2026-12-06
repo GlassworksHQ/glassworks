@@ -7,11 +7,11 @@ package dev.glassworks.generic
 import android.app.Application
 import android.content.Context
 import android.util.Log
-import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
@@ -120,9 +120,7 @@ class GenericApp : Application(), GlassworksApp {
             return VitroEngine(
                 fallback = gecko,
                 settings = { context -> engineSettings(context, build, applicationId) },
-                tokenProvider = { force, done ->
-                    HaAuth.accessToken(force) { a -> done((a as? HaAuth.Access.Ok)?.accessToken) }
-                },
+                tokenProvider = HaToken.panel,
             ).also { wrapper = it }
         }
     }
