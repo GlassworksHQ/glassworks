@@ -148,6 +148,15 @@ internal object VitroAccess {
         for (i in 0 until g.childCount) applyDefaults(g.getChildAt(i))
     }
 
+    /**
+     * A name for a control that shows an icon and nothing else, where HA's page gives it none either (an icon has no
+     * title there): the icon's own words, `mdi:home-floor-1` as "Home floor 1". Empty for no icon.
+     */
+    fun iconWords(icon: String?): String {
+        val words = icon.orEmpty().substringAfter(':').replace('-', ' ').replace('_', ' ').trim()
+        return words.replaceFirstChar { it.uppercaseChar() }
+    }
+
     /** A view TalkBack and the keyboard treat as a control: it acts on a press and isn't hidden from them. */
     fun isControl(v: View): Boolean =
         (v.isClickable || v.isLongClickable) && v.isEnabled && v.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO

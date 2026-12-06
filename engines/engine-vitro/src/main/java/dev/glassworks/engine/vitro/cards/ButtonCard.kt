@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
@@ -94,27 +95,74 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), ActionConfig.defaultTap(eid))
         isClickable = true
         setOnClickListener { ctx.performAction(tap, eid) }
-        bindHoldAction(holdActionFor(config.raw, eid), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        val hold = holdActionFor(config.raw, eid)
+        val doubleTap = ActionConfig.doubleTap(config.raw)
+        bindHoldAction(hold, eid)
+        bindDoubleTapAction(doubleTap, eid)
         // `ha-ripple` draws only on a press, a hover or a keyboard focus, never at rest.
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         if (eid != null) {
             observe(eid) { s ->
                 // hui-button-card: `entity && !stateObj` renders hui-warning instead of the button.
-                if (showEntityNotFound(eid, s)) return@observe
+                if (showEntityNotFound(eid, s)) {
+                    // The warning names itself: no name of the entity that's gone stays on the card.
+                    contentDescription = null
+                    return@observe
+                }
                 icon.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor(s))
                 val name = config.name(s) ?: s?.displayName ?: eid
                 label.line(name, NAME_PX, NAME_LINE, labelLine)
                 // `show_state && stateObj`: no state, no span.
                 state.line(s?.plainState().orEmpty(), STATE_PX, STATE_LINE, stateLine)
-                // An empty name (`name: ""`) draws nothing, but the button keeps the entity's name for TalkBack.
-                contentDescription = if (name.isEmpty()) s?.displayName ?: eid else null
+                // hui-button-card's `aria-label` is the name, drawn or not (`show_name: false`). An empty name
+                // (`name: ""`, `name: []`) draws nothing, but the button keeps the entity's name for TalkBack.
+                contentDescription = when {
+                    name.isEmpty() -> s?.displayName ?: eid
+                    !showName -> name
+                    else -> null
+                }
             }
         } else {
             // No entity: `ha-state-icon` shows the card's `icon`, and without one nothing at all.
             val iconName = config.icon?.takeIf { it.isNotBlank() }
             if (iconName != null) icon.setIcon(iconName, iconColor(null)) else iconEmpty = true
-            label.line(config.name(null).orEmpty(), NAME_PX, NAME_LINE, labelLine)
+            val name = config.name(null).orEmpty()
+            label.line(name, NAME_PX, NAME_LINE, labelLine)
+            nameWithoutEntity(name, iconName, listOfNotNull(tap, hold, doubleTap))
+        }
+    }
+
+    /**
+     * TalkBack's name for a button with no entity: its `name` (HA's `aria-label`, drawn or not), else the words of the
+     * icon it shows. HA's page names neither (an empty `aria-label`, an icon with no title). With no name and no icon
+     * the card draws nothing, and when its tap, hold and double tap all do nothing or only say in a toast what they
+     * lack ([idleWithoutEntity]), it's left out of TalkBack and keyboard focus, as a blank space on the page, and still
+     * takes a touch.
+     */
+    private fun nameWithoutEntity(name: String, iconName: String?, actions: List<ActionConfig>) {
+        val spoken = name.ifEmpty { VitroAccess.iconWords(iconName) }
+        contentDescription = spoken.takeIf { it.isNotEmpty() && !(showName && name.isNotEmpty()) }
+        if (spoken.isEmpty() && actions.all { it.idleWithoutEntity() }) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            isFocusable = false
+        }
+    }
+
+    /**
+     * HA's `handleAction` (frontend 20261125.1) on a card with no entity, where this action does nothing or only shows
+     * a toast: `none`; `toggle` (`no_entity_toggle`); `more-info` with no `entity` of its own; `navigate` with no
+     * `navigation_path`; `url` with no `url_path`; `perform-action` / `call-service` with no action. A `confirmation`
+     * asks first, whatever follows, so an action with one isn't idle.
+     */
+    private fun ActionConfig.idleWithoutEntity(): Boolean {
+        if (confirmation != null && action != "none") return false
+        return when (action) {
+            "none", "toggle" -> true
+            "more-info" -> entity == null
+            "navigate" -> navigationPath.isNullOrEmpty()
+            "url" -> urlPath.isNullOrEmpty()
+            "perform-action", "call-service" -> service.isNullOrEmpty()
+            else -> false
         }
     }
 
