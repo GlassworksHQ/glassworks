@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "63d0742d91f083e7a75bd0cd24d6d7d67f7e85276b16b37ee722f3ad94573c80",
+  "native-options.json": "89afd662743d8d4aa27961d9bba825bf566d668364cc89af579281c88ccd5970",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -7368,8 +7368,463 @@
    }
   },
   "card:custom:mushroom-humidifier-card": {
-   "gap": "Vitro's state text, slider and taps don't match Mushroom's humidifier card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "HumidifierCardConfig",
+   "files": [
+    "src/cards/humidifier-card/humidifier-card.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/humidifier-card/humidifier-card.ts:118 isActive",
+    "src/cards/humidifier-card/humidifier-card.ts:157 isAvailable",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "collapsible_controls": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:118",
+      "src/utils/base-card.ts:79",
+      "src/utils/base-card.ts:105",
+      "src/utils/base-card.ts:172"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:118 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/humidifier-card/humidifier-card-editor.ts:43 editor-option",
+        "src/cards/humidifier-card/humidifier-card.ts:118 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/humidifier-card/humidifier-card-editor.ts:43 editor-option",
+        "src/cards/humidifier-card/humidifier-card.ts:118 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:132"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:132 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:132 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:91",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:91 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:91 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:91 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:131"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:131 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:131 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:102",
+      "src/cards/humidifier-card/humidifier-card.ts:137"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:102 read",
+        "src/cards/humidifier-card/humidifier-card.ts:137 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:102 read",
+        "src/cards/humidifier-card/humidifier-card.ts:137 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:102 read",
+        "src/cards/humidifier-card/humidifier-card.ts:137 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "HumidifierCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "HumidifierCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "HumidifierCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "HumidifierCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "HumidifierCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "HumidifierCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:101"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:101 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:101 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:101 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:101 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "HumidifierCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "HumidifierCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "HumidifierCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "HumidifierCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "HumidifierCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "HumidifierCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "HumidifierCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "HumidifierCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "HumidifierCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "HumidifierCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "show_target_humidity_control": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/humidifier-card/humidifier-card.ts:71",
+      "src/cards/humidifier-card/humidifier-card.ts:119"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/humidifier-card/humidifier-card.ts:71 truthiness",
+        "src/cards/humidifier-card/humidifier-card.ts:119 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/humidifier-card/humidifier-card-editor.ts:42 editor-option",
+        "src/cards/humidifier-card/humidifier-card.ts:71 truthiness",
+        "src/cards/humidifier-card/humidifier-card.ts:119 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/humidifier-card/humidifier-card-editor.ts:42 editor-option",
+        "src/cards/humidifier-card/humidifier-card.ts:71 truthiness",
+        "src/cards/humidifier-card/humidifier-card.ts:119 truthiness"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    }
+   }
   },
   "card:custom:mushroom-light-card": {
    "source": "mushroom",
@@ -7966,8 +8421,389 @@
    }
   },
   "card:custom:mushroom-lock-card": {
-   "gap": "Vitro shows other buttons and icons than Mushroom's lock card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "LockCardConfig",
+   "files": [
+    "src/cards/lock-card/lock-card.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/lock-card/lock-card.ts:127 isAvailable",
+    "src/cards/lock-card/lock-card.ts:148 disabled",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/lock-card/lock-card.ts:104"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:104 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:104 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/lock-card/lock-card.ts:76",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:76 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:76 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:76 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/lock-card/lock-card.ts:103"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:103 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:103 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/lock-card/lock-card.ts:87",
+      "src/cards/lock-card/lock-card.ts:109"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:87 read",
+        "src/cards/lock-card/lock-card.ts:109 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:87 read",
+        "src/cards/lock-card/lock-card.ts:109 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:87 read",
+        "src/cards/lock-card/lock-card.ts:109 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "LockCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "LockCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "LockCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "LockCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "LockCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "LockCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/lock-card/lock-card.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:86 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:86 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/lock-card/lock-card.ts:86 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/lock-card/lock-card.ts:86 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "LockCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "LockCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "LockCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "LockCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "LockCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "LockCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "LockCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "LockCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "LockCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "LockCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    }
+   }
   },
   "card:custom:mushroom-media-player-card": {
    "gap": "Vitro's controls and layout don't match Mushroom's media player card",
@@ -8445,8 +9281,388 @@
    }
   },
   "card:custom:mushroom-person-card": {
-   "gap": "Vitro draws no home/away badge and other colors than Mushroom's person card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "PersonCardConfig",
+   "files": [
+    "src/cards/person-card/person-card.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/person-card/person-card.ts:134 isAvailable",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/person-card/person-card.ts:101"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/person-card/person-card.ts:101 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/person-card/person-card.ts:101 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/person-card/person-card.ts:73",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/person-card/person-card.ts:73 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/person-card/person-card.ts:73 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/person-card/person-card.ts:73 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/person-card/person-card.ts:100"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/person-card/person-card.ts:100 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/person-card/person-card.ts:100 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/person-card/person-card.ts:84",
+      "src/cards/person-card/person-card.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/person-card/person-card.ts:84 read",
+        "src/cards/person-card/person-card.ts:106 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/person-card/person-card.ts:84 read",
+        "src/cards/person-card/person-card.ts:106 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/person-card/person-card.ts:84 read",
+        "src/cards/person-card/person-card.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "PersonCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "PersonCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "PersonCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "PersonCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "PersonCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "PersonCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/person-card/person-card.ts:83"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/person-card/person-card.ts:83 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/person-card/person-card.ts:83 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/person-card/person-card.ts:83 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/person-card/person-card.ts:83 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "PersonCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "PersonCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "PersonCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "PersonCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "PersonCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "PersonCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "PersonCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "PersonCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "PersonCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "PersonCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    }
+   }
   },
   "card:custom:mushroom-select-card": {
    "source": "mushroom",
