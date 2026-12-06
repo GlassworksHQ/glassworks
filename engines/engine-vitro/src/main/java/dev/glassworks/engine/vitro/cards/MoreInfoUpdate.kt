@@ -591,27 +591,44 @@ internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.conte
     private var percent: Float? = null
     private val start = SystemClock.uptimeMillis()
 
+    /** The pill the bar clips to, and the highlight's gradient from 0 to half the bar: made for each size, not each frame. */
+    private val clip = android.graphics.Path()
+    private val clipRect = RectF()
+    private var sheen: LinearGradient? = null
+    private val sheenAt = android.graphics.Matrix()
+
+    /** True while the bar asks for its own next frame: the animator scale was read as the loop started ([AnimatorScale]). */
+    private var looping = false
+
     fun bind(pct: Float?) {
         if (pct == percent) return
         percent = pct
         invalidate()
     }
 
-    private fun animating() = runCatching {
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-    }.getOrDefault(true)
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        clip.reset()
+        clipRect.set(0f, 0f, w.toFloat(), h.toFloat())
+        clip.addRoundRect(clipRect, h / 2f, h / 2f, android.graphics.Path.Direction.CW)
+        val hw = w / 2f
+        sheen = LinearGradient(0f, 0f, hw, 0f, intArrayOf(Color.TRANSPARENT, highlight, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+    }
+
+    override fun onDetachedFromWindow() {
+        looping = false
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val r = h / 2f
         val save = canvas.save()
-        val clip = android.graphics.Path().apply { addRoundRect(RectF(0f, 0f, w, h), r, r, android.graphics.Path.Direction.CW) }
         canvas.clipPath(clip)
         paint.shader = null
         paint.color = track
         canvas.drawRect(0f, 0f, w, h, paint)
-        val anim = animating()
+        val anim = looping || AnimatorScale.animating(context)
         val t = ((SystemClock.uptimeMillis() - start) % 2500L) / 2500f
         val pct = percent
         paint.color = indicator
@@ -625,7 +642,9 @@ internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.conte
             // parity run's freeze, `more-info-update-installing`).
             val hw = w / 2f
             val x = if (anim) -2f * hw + 4f * hw * VacuumEase.inOut(t) else 0f
-            paint.shader = LinearGradient(x, 0f, x + hw, 0f, intArrayOf(Color.TRANSPARENT, highlight, Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            // The size's gradient moved to x: the same as one made from x to x + hw.
+            sheenAt.setTranslate(x, 0f)
+            paint.shader = sheen?.apply { setLocalMatrix(sheenAt) }
             paint.alpha = 128
             canvas.drawRect(x, 0f, x + hw, h, paint)
             paint.alpha = 255
@@ -637,7 +656,8 @@ internal class HaProgressBar(private val ctx: VitroCardContext) : View(ctx.conte
             canvas.drawRect(left, 0f, left + w / 2f, h, paint)
         }
         canvas.restoreToCount(save)
-        if (anim && isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
+        looping = anim && isAttachedToWindow && visibility == VISIBLE
+        if (looping) postInvalidateOnAnimation()
     }
 
     /** `oklch(from var(--indicator-color) 85% c h)`. */
@@ -674,6 +694,15 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
         set(v) { field = v; invalidate() }
     private val start = SystemClock.uptimeMillis()
     private val periodMs = if (small) 2000L else 3500L
+    private val oval = RectF()
+
+    /** True while the spinner asks for its own next frame: the animator scale was read as the loop started. */
+    private var looping = false
+
+    override fun onDetachedFromWindow() {
+        looping = false
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         val stroke = (if (small) 2f else 4f) * ctx.dp
@@ -684,10 +713,8 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
         paint.color = if (small) CardSurface.withAlpha(color, 0.1f) else ctx.theme.dividerColor
         canvas.drawCircle(cx, cy, r, paint)
         paint.color = color
-        val anim = runCatching {
-            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-        }.getOrDefault(true)
-        val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+        val anim = looping || AnimatorScale.animating(context)
+        oval.set(cx - r, cy - r, cx + r, cy + r)
         if (anim) {
             val turn = ((SystemClock.uptimeMillis() - start) % periodMs) / periodMs.toFloat() * 360f
             canvas.drawArc(oval, -90f + turn, 270f, false, paint)
@@ -698,7 +725,8 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
             // (device parity run, `more-info-update-installing`'s Update button).
             canvas.drawArc(oval, REST_START_DEG, REST_SWEEP_DEG, false, paint)
         }
-        if (anim && isAttachedToWindow && visibility == VISIBLE) postInvalidateOnAnimation()
+        looping = anim && isAttachedToWindow && visibility == VISIBLE
+        if (looping) postInvalidateOnAnimation()
     }
 
     internal companion object {
