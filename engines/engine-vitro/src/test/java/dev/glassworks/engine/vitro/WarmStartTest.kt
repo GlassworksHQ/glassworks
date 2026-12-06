@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
@@ -33,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -370,6 +372,67 @@ class WarmStartTest {
         settle(300)
         themesChange("#0000ff")
         assertFalse("nothing of the old sign-in comes back", warmDir.exists() && warmDir.walkTopDown().any { it.isFile })
+    }
+
+    @Test
+    fun aKeptDashboardMadeAdminOnlyBeforeHomeAssistantsAnswerLeavesTheScreen() {
+        // A user who isn't an administrator keeps a dashboard they may open.
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        firstStart()
+        server.holdTypes += "lovelace/config"
+        val engine = engine()
+        val page = open(engine)
+        val vv = vitroView(page)
+        val configsBefore = server.answered.count { it == "lovelace/config" }
+        page.load(dashboardUrl)
+        awaitMain("the kept dashboard on screen, HA's own answer still on its way") { vv.dashboard != null }
+
+        // An administrator makes it admin only meanwhile: HA's panels change, and its config still hasn't come.
+        server.panelRequireAdmin["wall-test"] = true
+        server.pushPanelsUpdated()
+        val fallback = engine.fallback as RecordingEngine
+        awaitMain("HA's frontend takes the dashboard this user may no longer open", 5_000) {
+            fallback.pages.any { p -> p.loads.isNotEmpty() }
+        }
+        assertEquals("HA's config never came: the panels' change alone took it off", configsBefore, server.answered.count { it == "lovelace/config" })
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull("nor does a later start draw it from disk", kept!!.config)
+    }
+
+    @Test
+    fun autoAfterAKeptDarkChoiceFollowsAndroid() {
+        server.coreUserData = JSONObject("""{"selectedTheme": {"theme": "night", "dark": true}}""")
+        firstStart()
+        // Since then the user picked auto for the mode (no `dark`), and Android is light here.
+        server.coreUserData = JSONObject("""{"selectedTheme": {"theme": "night"}}""")
+        server.holdTypes += "frontend/get_user_data"
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("the kept choice applied: dark") { vv.darkMode && vv.userThemeName == "night" }
+
+        server.release("frontend/get_user_data")
+        awaitMain("auto follows Android's light mode, not the kept dark one", 5_000) { !vv.darkMode }
+        assertEquals("night", vv.userThemeName)
+    }
+
+    @Test
+    fun aChoiceWithoutDarkFollowsAndroidsModeEvenAfterAForcedOne() {
+        // No cache involved: the user forces a mode in HA, then goes back to auto.
+        val light = VitroView(activity, EntityStore(), Color.BLACK)
+        light.setUserTheme("night", true)
+        assertTrue(light.darkMode)
+        light.setUserTheme("night", null)
+        assertFalse("auto on a light Android is light", light.darkMode)
+
+        RuntimeEnvironment.setQualifiers("+night")
+        val night = VitroView(Robolectric.buildActivity(Activity::class.java).setup().get(), EntityStore(), Color.BLACK)
+        night.setUserTheme("night", false)
+        assertFalse(night.darkMode)
+        night.setUserTheme("night", null)
+        assertTrue("auto on a dark Android is dark", night.darkMode)
     }
 
     @Test

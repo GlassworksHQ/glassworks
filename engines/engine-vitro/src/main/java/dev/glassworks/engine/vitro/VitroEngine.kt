@@ -1767,8 +1767,9 @@ class VitroEngine(
                 }
                 vitroView.setDashboard(config, pendingViewPath)
                 publishDrawing()
-                // A kept config isn't HA's answer: a refetch skipped meanwhile is still owed.
-                if (!kept) client?.dashboardShown()
+                // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for
+                // HA's panel changes to check again (panels_updated before HA's answer): its fetch stays on its way.
+                if (kept) client?.claimDashboard(urlPath) else client?.dashboardShown()
                 // The view it opens may have gone to the fallback ([VitroView.onWebView]), which signals ready; then
                 // it's no return target, and the native view before it stays the way back.
                 if (nativeActive) readyWhenBuilt("vitro") else lastNativeUrl = previousNative

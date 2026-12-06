@@ -162,8 +162,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     /** Follows Android's night mode, like Home Assistant's own auto light/dark; callers can still override it. */
-    var darkMode: Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    var darkMode: Boolean = androidDark()
     var hideHeader: Boolean = true
         set(v) {
             if (field == v) return
@@ -556,7 +555,8 @@ class VitroView(
     /** Applies the user's selected Home Assistant theme (`frontend/get_user_data` `core.selectedTheme`). */
     fun setUserTheme(themeName: String?, dark: Boolean?) {
         val nextTheme = themeName?.takeIf { it.isNotBlank() && it != "Backend-selected" }
-        val nextDark = dark ?: darkMode
+        // No `dark` is HA's auto: Android's mode now, never the one an earlier (or kept) choice forced.
+        val nextDark = dark ?: androidDark()
         if (nextTheme == userThemeName && nextDark == darkMode) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         userThemeName = nextTheme
@@ -566,6 +566,9 @@ class VitroView(
         if (before != null && before == themeInputs(themeCatalog, darkMode, userThemeName)) return
         rebuildForTheme()
     }
+
+    private fun androidDark() =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** The language, formats and time zone the built views were drawn with. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null

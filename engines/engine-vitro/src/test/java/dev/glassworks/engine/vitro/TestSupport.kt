@@ -269,6 +269,12 @@ class FakeHaServer {
      */
     @Volatile var currentUser: JSONObject? = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": true}""")
 
+    /**
+     * `frontend/get_user_data`'s `core` value (`selectedTheme` and the like), as HA keeps it for the user; null refuses
+     * it (`unknown_command`), as before this existed.
+     */
+    @Volatile var coreUserData: JSONObject? = null
+
     /** `lovelace/dashboards/list` answers with an error. */
     @Volatile var failDashboardList: Boolean = false
 
@@ -513,6 +519,8 @@ class FakeHaServer {
             "frontend/get_themes" -> ok(sock, id, themes)
             "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
+            "frontend/get_user_data" -> coreUserData?.takeIf { m.optString("key") == "core" }
+                ?.let { ok(sock, id, JSONObject().put("value", it)) } ?: fail(sock, id, "unknown_command")
             "get_panels" -> if (failPanels) fail(sock, id, "unknown_error") else ok(sock, id, panels())
             "auth/current_user" -> if (!holdCurrentUser) currentUser?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "lovelace/resources" -> ok(sock, id, resources)
