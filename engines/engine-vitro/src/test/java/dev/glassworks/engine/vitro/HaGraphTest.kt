@@ -365,7 +365,7 @@ class HaGraphTest {
             resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> reads++ }, subscribeTemplate = { _, _ -> {} },
         )
-        val card = dev.glassworks.engine.vitro.cards.SensorGraphCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(
+        val card = dev.glassworks.engine.vitro.cards.MiniGraphCardView(ctx, dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(
             JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.power"]}"""),
         ))
         val root = android.widget.FrameLayout(activity)
