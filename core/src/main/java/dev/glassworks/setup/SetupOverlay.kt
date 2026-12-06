@@ -44,6 +44,7 @@ import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
@@ -592,7 +593,7 @@ class SetupOverlay(
     private val waiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
+        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** The same spinner while the setup hotspot starts (#460), with its own line. */
@@ -600,7 +601,7 @@ class SetupOverlay(
     private val spotWaiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
+        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
     private val urlField = EditText(context).apply {
@@ -1262,7 +1263,8 @@ class SetupOverlay(
     // ------------------------------------------------------------------ pieces
 
     /** "Waiting for Home Assistant": a ring with a sky-to-violet dot that breathes. */
-    private inner class Pulse : View(context) {
+    internal class Pulse(context: Context) : View(context) {
+        private val dp = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var t = 0f
         private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -1270,8 +1272,13 @@ class SetupOverlay(
             addUpdateListener { t = it.animatedValue as Float; invalidate() }
         }
 
-        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached.
-        private fun follow() { if (isShown && isAttachedToWindow) { if (!anim.isStarted) anim.start() } else anim.cancel() }
+        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached. With
+        // animations off it holds still (Motion.animatorsOn).
+        private fun follow() {
+            if (isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!anim.isStarted) anim.start() } else anim.cancel()
+        }
+        /** Whether the breathing loop runs (MotionTest). */
+        internal val looping: Boolean get() = anim.isStarted
         override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
         override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
         override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
@@ -1281,9 +1288,9 @@ class SetupOverlay(
             paint.shader = null
             paint.style = Paint.Style.FILL; paint.color = Glass.S1
             c.drawCircle(r, r, r, paint)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * g.dp; paint.color = Color.WHITE
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * dp; paint.color = Color.WHITE
             paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), Color.argb(90, 56, 189, 248), Color.argb(90, 167, 139, 250), Shader.TileMode.CLAMP)
-            c.drawCircle(r, r, r - g.dp, paint)
+            c.drawCircle(r, r, r - dp, paint)
             paint.shader = null
             paint.color = Color.argb((140 + 80 * kotlin.math.sin(t * Math.PI * 2).toFloat()).toInt().coerceIn(0, 255), 56, 189, 248)
             c.drawCircle(r, r, r * 0.6f, paint)

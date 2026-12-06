@@ -101,6 +101,14 @@ closed it meanwhile, and a green run reads `main`'s newest commit again just bef
 before you merge, run the workflow on it by hand (Actions, Emulator tests, Run workflow) or with
 `gh workflow run core-emulators.yml --ref <branch>`.
 
+A failed `conformance` job keeps two artifacts: the test report (`core-conformance-api<N>`) and each test's
+logcat (`core-conformance-api<N>-logcat`). When a conformance test fails, it also logs what the main thread was
+doing at the time: its stack, sampled five times, and the main looper's queue. Find it with
+`grep MainThreadReport`. "Could not launch intent … within 45000 milliseconds" with two identical idle times
+means the main thread never went idle. On Android 6 and 7, a looping animator does that even with animations off.
+Android 8 ends such an animator at once when the animator scale is 0, but Android 6 and 7 run a whole cycle on
+every frame, forever. So a view that loops starts only when `Motion.animatorsOn` says animations are on.
+
 `tools/ci/test/test_changes.py` pins this: the workflow's triggers, no emulator in any other workflow, and
 the report job after every job.
 

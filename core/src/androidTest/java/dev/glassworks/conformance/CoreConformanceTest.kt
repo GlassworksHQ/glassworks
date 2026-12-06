@@ -22,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import dev.glassworks.KioskPrefs
@@ -39,6 +40,7 @@ import dev.glassworks.glassworksRuntime
  */
 @RunWith(AndroidJUnit4::class)
 class CoreConformanceTest {
+    @get:Rule val mainThreadReport = MainThreadReport()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext
     private val runtime = app.glassworksRuntime

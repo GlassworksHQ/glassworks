@@ -283,14 +283,8 @@ class HaloLight(context: Context) : FrameLayout(context), EdgeLights.Light {
         const val DRIFT_DP = 24f
         const val DRIFT_MS = 600_000L
 
-        /**
-         * Whether animations run: the system's animator duration scale (Developer options, and 0 with Remove
-         * animations), read from the setting, since ValueAnimator.areAnimatorsEnabled is API 26 and the legacy build
-         * runs on API 23.
-         */
-        fun animatorsOn(context: Context): Boolean = runCatching {
-            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-        }.getOrDefault(true)
+        /** Whether animations run ([dev.glassworks.ui.Motion.animatorsOn]). */
+        fun animatorsOn(context: Context): Boolean = dev.glassworks.ui.Motion.animatorsOn(context)
 
         private const val BW = 384
         private const val BH = 192

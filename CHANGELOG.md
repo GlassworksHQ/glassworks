@@ -61,6 +61,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
 
+### Fixed
+- **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
+  at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
+  they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
+
 ### Changed
 - **Aqara settings moved to the S1 Plus page.** The shortcut to Aqara's own settings app now lives under **S1 Plus** instead of **Screen**.
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their

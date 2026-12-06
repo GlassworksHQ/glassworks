@@ -133,6 +133,18 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # What a failure needs to be read, since the emulator is gone after the run: each test's logcat (the test
+      # runner writes one per test), where a failed conformance test also logs the main thread's stack and queue
+      # (MainThreadReport, `grep MainThreadReport`).
+      - name: Logcat of a failed run
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-conformance-api${{ matrix.api }}-logcat
+          path: core/build/outputs/androidTest-results/connected/
+          retention-days: 7
+          if-no-files-found: ignore
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
