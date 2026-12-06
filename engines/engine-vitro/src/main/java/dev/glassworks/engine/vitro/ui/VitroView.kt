@@ -1058,13 +1058,13 @@ class VitroView(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
         }
-        // Masonry columns draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
         // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
         if (ScrollPath.cull) {
             val cull = ViewportCull(scroll)
             scroll.cull = cull
             scroll.setOnScrollChangeListener { _, _, _, _, _ -> cull.onScrolled() }
-            // The scroller's size; the columns tell their own layouts ([ViewportCull.columns]).
+            // The scroller's size; the columns and grid sections tell their own layouts ([ViewportCull.columns]).
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> cull.onLayout() }
         }
         val widthDp = (resources.displayMetrics.widthPixels / dp).toInt()
@@ -1179,8 +1179,9 @@ class VitroView(
         internal const val RESTORE_SCROLL_MS = 5_000L
 
         /**
-         * How far down a masonry view its first pass builds ([buildMasonryLayout]), as a share of the viewport's height:
-         * HA's card sizes only estimate a card's height, so a little more than the screen, not to leave its foot empty.
+         * How far down a masonry or sections view its first pass builds ([buildMasonryLayout], [sectionSlices]), as a share
+         * of the viewport's height: HA's card sizes only estimate a card's height, so a little more than the screen, not
+         * to leave its foot empty.
          */
         internal const val FIRST_SCREEN_SHARE = 1.25
 
