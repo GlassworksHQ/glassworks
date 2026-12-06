@@ -1,0 +1,42 @@
+{
+ "title": "mushroom-person: person unknown (state matrix)",
+ "generated": "tools/vitro-parity/matrix.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "person.unknown": "unknown"
+ },
+ "card": {
+  "type": "custom:mushroom-person-card",
+  "entity": "person.unknown"
+ },
+ "fixture": {
+  "states": {
+   "person.unknown": {
+    "state": "unknown",
+    "last_changed": "-3h",
+    "attributes": {
+     "editable": true,
+     "id": "robin",
+     "device_trackers": [],
+     "friendly_name": "Robin"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "person.unknown",
+    "pl": "person"
+   }
+  ],
+  "persons": [
+   {
+    "id": "robin",
+    "name": "Robin",
+    "user_id": null,
+    "device_trackers": []
+   }
+  ]
+ }
+}

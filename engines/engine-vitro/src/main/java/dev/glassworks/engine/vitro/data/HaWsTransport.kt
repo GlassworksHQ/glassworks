@@ -648,11 +648,14 @@ internal class HaWsTransport(
                 ws.abort()
                 throw java.net.SocketTimeoutException("upgrade took too long")
             }
+            HaOversize.limit(ws)
             return object : HaSocket {
                 override fun send(text: String) = ws.sendText(text)
                 override fun receive(): String? {
                     while (true) {
-                        val m = ws.receive() ?: return null
+                        // A message over the limit, read past: its stand-in, and the connection carries on ([HaOversize]).
+                        val m = try { ws.receive() } catch (e: WsClient.MessageTooLargeException) { return HaOversize.standIn(e) ?: throw e }
+                            ?: return null
                         if (m.text) return m.data.toString(Charsets.UTF_8)
                     }
                 }

@@ -12,22 +12,23 @@ Cards marked *(not yet compared with HA)* draw natively but haven't been checked
 - **Layout & filtering:** `grid`, `horizontal-stack`, `vertical-stack`, `conditional`, `entity-filter` (plus the Tier 2 containers `custom:stack-in-card`, `custom:vertical-stack-in-card` and `custom:layout-card`, whose children are audited like any stack's)
 - **Not native:** any other built-in card (`map`, `energy-*`, ...). Its whole view opens in Home Assistant's frontend instead of drawing natively. Replace it to keep the view native. `attribute` and `cast` rows aren't drawn either.
 
-### Supported Inline `tile` Features (14)
+### Supported Inline `tile` Features (13)
 
 - `light-brightness`
 - `light-color-temp`
 - `fan-speed`
 - `cover-open-close`
 - `cover-position`
-- `climate-hvac-modes`
-- `target-temperature`
-- `select-options`
+- `climate-hvac-modes` (icons only: `style: dropdown` opens the view in Home Assistant's frontend)
+- `target-temperature` (buttons only: `style: slider` opens the view in Home Assistant's frontend)
+- `select-options` (dropdown only)
 - `media-player-volume-slider`
 - `toggle`
 - `media-player-playback`
-- `light-color-favorites`
-- `numeric-input`
+- `numeric-input` (`style: buttons` only: without a style Home Assistant draws a slider, which opens in its frontend)
 - `vacuum-commands`
+
+Any other feature, `light-color-favorites` included, opens the tile's view in Home Assistant's frontend.
 
 ### Supported Views & Conditions
 
@@ -45,23 +46,23 @@ Cards marked *(not yet compared with HA)* draw natively but haven't been checked
 - `custom:mushroom-climate-card`
 - `custom:mushroom-fan-card`
 - `custom:mushroom-cover-card`
-- `custom:mushroom-person-card` *(not yet compared with HA)*
+- `custom:mushroom-person-card` (the home, away, zone and unknown badge; a `person` or `device_tracker` entity)
 - `custom:bubble-card` *(not yet compared with HA)* with `card_type: button` or `separator` only (`sub_button:` icon/state buttons with their own `entity`, `show_state`, `show_background`, `tap_action`, `hold_action`). A `pop-up` and the other card types stay GeckoView: don't keep one expecting it native
 - `custom:mini-graph-card` *(not yet compared with HA)*
 - `custom:clock-weather-card` *(not yet compared with HA)*
-- `custom:modern-circular-gauge` *(not yet compared with HA)* (`gauge_type` `standard` / `half` / `full`, `min`, `max`, `segments`, `smooth_segments`, `start_from_zero`, `secondary`)
+- `custom:modern-circular-gauge` (the standard gauge: `min`, `max`, `segments`, `start_from_zero`, `name`, `icon`, `unit`, `decimals`, the `show_*` options; a half or full gauge, `needle`, `smooth_segments`, `secondary`, `tertiary`, `show_graph` and templates go to an island)
 - `custom:bar-card` *(not yet compared with HA)* (`entity` or `entities`, `min`, `max`, `height`, `color`, `severity: [{from, to, color}]`, `positions: {icon, name, value}`)
 - `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `media_controls`, `volume_controls`)
-- `custom:mushroom-lock-card` *(not yet compared with HA)* (lock / unlock / open)
+- `custom:mushroom-lock-card` (Mushroom's buttons for each state: unlock while locked, lock and open while unlocked, a pending clock)
 - `custom:mushroom-alarm-control-panel-card` (`states:` arm pills, disarm)
 - `custom:mushroom-vacuum-card` (`commands`: `on_off`, `start_pause`, `stop`, `locate`, `clean_spot`, `return_home`)
-- `custom:mushroom-humidifier-card` *(not yet compared with HA)* (`show_target_humidity_control`, icon toggle)
+- `custom:mushroom-humidifier-card` (`show_target_humidity_control`, `collapsible_controls`; a tap toggles it)
 - `custom:mushroom-number-card` (`display_mode: slider | buttons`)
 - `custom:mushroom-select-card` (dropdown of the entity's options)
 - `custom:mini-media-player` *(not yet compared with HA)* (`artwork: default | cover | full-cover | material | none`, `hide:`, `volume_stateless`, live progress)
 - `custom:auto-entities` (`filter.include` / `exclude` on `domain`, `entity_id`, `state`, `name`, `attributes`, `group`, `not`/`or`/`and`; globs, `/regex/`, `< > <= >= != ==`; `sort`; `card`, `card_param`, `show_empty`, `unique`). Other filter keys (`area`, `device`, `integration`, `label`, `template`, ...) match nothing natively: list those entities explicitly instead
 - `custom:stack-in-card` (`mode: vertical | horizontal`, `title`, `keep: {background, border_radius, margin}`)
-- `custom:vertical-stack-in-card` *(not yet compared with HA)* (`title`, `horizontal`)
+- `custom:vertical-stack-in-card` (`title`, `horizontal` with each card's `grid_options.columns`; `styles`, a title over a horizontal one, a child's `visibility`, and conditional, divider or custom-container children fall back)
 - `custom:button-card` *(not yet compared with HA)* without JavaScript templates (`[[[ ]]]`): layouts, `state:` rules, `color` / `color_type`, `size`, `aspect_ratio`, `show_*`, labels, `lock`, plain-text `custom_fields`, tap/hold/double-tap actions, and `styles` for card, icon, img_cell, name, state, label, grid and custom fields. `button_card_templates` are merged first. JavaScript, cards or HTML in it, `extra_styles`, the spinner, live streams, protected or icon actions and styles outside the subset send it to an island
 - `custom:swipe-card` *(not yet compared with HA)* (`pagination` bullets or fraction, `slidesPerView`, `spaceBetween`, `centeredSlides`, `loop`, `autoplay`, `start_card`, `reset_after`). Other Swiper parameters send it to an island unless a built-in card sits inside it
 - `custom:weather-card` *(not yet compared with HA)* (bramkragten's: current conditions and details; needs `entity`)

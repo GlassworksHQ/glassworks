@@ -77,6 +77,20 @@
       "why": "Vitro doesn't run this action on this card",
       "cases": {"none": {"keys": {"action": "any"}}}
     },
+    "miniGraphAction": {
+      "by": "action",
+      "default": "more-info",
+      "why": "mini-graph-card runs only more-info, navigate, url and call-service (handleClick.js)",
+      "cases": {
+        "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}}},
+        "none": {"keys": {"action": "any"}},
+        "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/", "why": "a path that isn't absolute resolves against the current page"}}},
+        "url": {"keys": {"action": "any", "url": "any"}},
+        "call-service": {"keys": {"action": "any", "service": "any", "service_data": "any"}}
+      }
+    },
+    "miniGraphAggregate": {"values": ["avg", "median", "max", "min", "first", "last", "sum", "delta", "diff"]},
+    "miniGraphBound": {"anyOf": [{"range": [null, null]}, {"pattern": "^~-?[0-9]+(\\.[0-9]+)?$"}]},
     "confirmation": {"anyOf": [{"values": [true, false, "true", "false"]}, {"keys": {"text": "any"}}]},
     "visibility": {"list": "@condition"},
     "conditions": {"list": "@condition"},
@@ -343,6 +357,34 @@
           "default": "(unset)",
           "why": "without a style HA draws a slider; Vitro draws the buttons",
           "cases": {"buttons": {"keys": {"type": "any", "style": "any"}}}
+        },
+        "climate-hvac-modes": {
+          "keys": {
+            "type": "any",
+            "style": {"values": ["icons"], "why": "Vitro draws the icons only"},
+            "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}}
+          }
+        },
+        "target-temperature": {"keys": {"type": "any", "style": {"values": ["buttons"], "why": "Vitro draws the buttons only"}}},
+        "cover-position": {"keys": {"type": "any"}},
+        "light-color-temp": {"keys": {"type": "any"}},
+        "media-player-volume-slider": {"keys": {"type": "any", "show_mute_button": {"values": [true, false]}}},
+        "media-player-playback": {
+          "keys": {
+            "type": "any",
+            "controls": {
+              "list": {
+                "values": [
+                  "turn_on", "turn_off", "power", "media_play", "media_pause", "media_play_pause", "media_stop",
+                  "media_previous_track", "media_next_track", "volume_down", "volume_up", "volume_mute", "shuffle", "repeat"
+                ]
+              }
+            },
+            "hide_disabled_controls": {"values": [true, false]}
+          }
+        },
+        "vacuum-commands": {
+          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
         }
       }
     },
@@ -1129,6 +1171,54 @@
         }
       }
     },
+    "mcgSegment": {
+      "note": "modern-circular-gauge 0.15.0's SegmentsConfig: `from` and `color` (computeCssColor, or `[r, g, b]` through rgbToHex); a `label` replaces the state's text, which Vitro doesn't draw",
+      "keys": {
+        "from": {"range": [null, null]},
+        "color": {"anyOf": ["@cssColor", {"list": {"range": [0, 255]}}]}
+      },
+      "required": ["from", "color"]
+    },
+    "mcgName": {
+      "anyOf": [
+        {"pattern": "^(?![\\s\\S]*(\\{%|\\{\\{|\\[\\[\\[))", "why": "modern-circular-gauge renders a templated name through HA, which Vitro doesn't ask for here"},
+        "@namePart",
+        {"list": "@namePart"}
+      ]
+    },
+    "vsicCard": {
+      "note": "A card vertical-stack-in-card 1.1.4 holds: built with helpers.createCardElement, not hui-card (vertical-stack-in-card.js:199-218), so HA reads no `visibility` on it. Cards Vitro builds another way than HA's DOM does (a divider row, conditional, entity-filter and the custom containers whose shadow roots _styleCard walks differently) go to the fallback; the card's own keys are its own spec's",
+      "keys": {
+        "type": "@vsicCardType",
+        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"}
+      },
+      "others": "any"
+    },
+    "vsicRowCard": {
+      "note": "vsicCard in a horizontal vertical-stack-in-card: `grid_options.columns` is its flex weight (`flex: cols cols 0`, vertical-stack-in-card.js:172-176); a value that isn't a number isn't valid CSS there",
+      "keys": {
+        "type": "@vsicCardType",
+        "visibility": {"gap": "vertical-stack-in-card builds its cards without hui-card, so HA shows them whatever their visibility says"},
+        "grid_options": {
+          "keys": {"columns": {"range": [0, null], "why": "vertical-stack-in-card weighs a card's width by a number of columns"}},
+          "others": "any"
+        }
+      },
+      "others": "any"
+    },
+    "vsicCardType": {
+      "pattern": "^(?!(divider|conditional|entity-filter|custom:auto-entities|custom:layout-card|custom:swipe-card)$)",
+      "why": "vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet"
+    },
+    "vsicOwnGrid": {
+      "note": "vertical-stack-in-card 1.1.4's getGridOptions is `rows: 'auto'`; a fixed height makes its ha-card's `height: 100%` and the cards' flex weights fill a box Vitro sizes differently",
+      "keys": {"rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
+      "others": "any"
+    },
+    "vsicOwnLayout": {
+      "keys": {"grid_rows": {"values": ["auto"], "why": "vertical-stack-in-card is drawn at its own height"}},
+      "others": "any"
+    },
     "stackInCardKeep": {
       "why": "Vitro draws only these combinations of stack-in-card's keep options as it does",
       "anyOf": [
@@ -1659,7 +1749,27 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-person-card": {"gap": "Vitro draws no home/away badge and other colors than Mushroom's person card"},
+    "custom:mushroom-person-card": {
+      "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["person", "device_tracker"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-light-card": {
       "by": "layout",
       "default": "default",
@@ -1736,7 +1846,27 @@
       }
     },
     "custom:mushroom-media-player-card": {"gap": "Vitro's controls and layout don't match Mushroom's media player card"},
-    "custom:mushroom-lock-card": {"gap": "Vitro shows other buttons and icons than Mushroom's lock card"},
+    "custom:mushroom-lock-card": {
+      "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["lock"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-alarm-control-panel-card": {
       "keys": {
         "entity": {"entity": ["alarm_control_panel"]},
@@ -1779,7 +1909,29 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-humidifier-card": {"gap": "Vitro's state text, slider and taps don't match Mushroom's humidifier card"},
+    "custom:mushroom-humidifier-card": {
+      "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["humidifier"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "show_target_humidity_control": {"values": [true, false]},
+        "collapsible_controls": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-number-card": {
       "keys": {
         "entity": {"entity": ["number", "input_number"]},
@@ -1853,13 +2005,135 @@
       }
     },
     "custom:mini-graph-card": {
-      "gap": "Vitro's graph doesn't match mini-graph-card 0.13.0: no smoothed, filled line, a smaller state and extra min/max labels"
+      "note": "mini-graph-card 0.13.0 (src/buildConfig.js, src/main.js, src/graph.js), checked in HA's frontend by tools/vitro-parity/debug/mini-graph-probe.mjs; MiniGraphCompat checks the combinations and the colors",
+      "keys": {
+        "entities": {
+          "list": {
+            "anyOf": [
+              {"entity": ["sensor", "input_number", "number", "counter"], "why": "the card graphs numeric states only"},
+              {
+                "keys": {
+                  "entity": {"entity": ["sensor", "input_number", "number", "counter"], "why": "the card graphs numeric states only"},
+                  "name": "text",
+                  "color": "text",
+                  "unit": "text",
+                  "index": "any",
+                  "y_axis": {"values": ["primary", "secondary"]},
+                  "show_state": {"values": [true, false]},
+                  "show_indicator": {"values": [true, false]},
+                  "state_adaptive_color": {"values": [true, false]},
+                  "show_graph": {"values": [true, false]},
+                  "show_line": {"values": [true, false]},
+                  "show_fill": {"values": [true, false]},
+                  "show_points": {"values": [true, false]},
+                  "show_legend": {"values": [true, false]},
+                  "smoothing": {"values": [true, false]},
+                  "fixed_value": {"values": [true, false]},
+                  "aggregate_func": "@miniGraphAggregate"
+                },
+                "required": ["entity"]
+              }
+            ]
+          }
+        },
+        "entity": "any",
+        "title": "any",
+        "name": "text",
+        "icon": "@icon",
+        "unit": "text",
+        "decimals": {"values": [0, 1, 2, 3, 4, 5, 6]},
+        "hours_to_show": {"range": [1, 744]},
+        "points_per_hour": {"range": [0.001, 120]},
+        "aggregate_func": "@miniGraphAggregate",
+        "group_by": {"values": ["interval"], "why": "a `date` or `hour` group ends the window at the next midnight or hour"},
+        "line_width": {"range": [0, 100]},
+        "line_color": {"anyOf": ["text", {"list": "text"}]},
+        "height": {"range": [1, 2000]},
+        "font_size": {"range": [1, 1000]},
+        "font_size_header": {"range": [1, 200]},
+        "hour24": {"values": [true, false]},
+        "animate": {"values": [true, false], "note": "the card animates in once; Vitro draws where it ends"},
+        "smoothing": {"values": [true, false]},
+        "lower_bound": "@miniGraphBound",
+        "upper_bound": "@miniGraphBound",
+        "lower_bound_secondary": "@miniGraphBound",
+        "upper_bound_secondary": "@miniGraphBound",
+        "min_bound_range": {"range": [0, null]},
+        "min_bound_range_secondary": {"range": [0, null]},
+        "color_thresholds": {"list": {"keys": {"value": {"range": [null, null]}, "color": "text"}, "required": ["color"]}},
+        "color_thresholds_transition": {"values": ["smooth", "hard"]},
+        "cache": "any",
+        "compress": "any",
+        "show": {
+          "keys": {
+            "name": {"values": [true, false]},
+            "icon": {"values": [true, false]},
+            "state": {"values": [true, false]},
+            "graph": {"values": ["line"], "why": "Vitro draws the line graph only"},
+            "fill": {"values": [true, false, "fade"]},
+            "points": {"values": [true, false, "hover"]},
+            "labels": {"values": [true, false, "hover"]},
+            "labels_secondary": {"values": [true, false, "hover"]},
+            "extrema": {"values": [true, false]},
+            "average": {"values": [true, false]},
+            "legend": {"values": [true, false]},
+            "name_adaptive_color": {"values": [true, false]},
+            "icon_adaptive_color": {"values": [true, false]}
+          }
+        },
+        "tap_action": "@miniGraphAction",
+        "hold_action": {"anyOf": ["any"], "note": "mini-graph-card runs no hold action, whatever it says"},
+        "double_tap_action": "@miniGraphAction"
+      }
     },
     "custom:clock-weather-card": {"gap": "Vitro draws HA's weather forecast, without the clock, the date or the temperature bars"},
-    "custom:modern-circular-gauge": {"gap": "Vitro draws the gauge at its own size instead of filling its slot"},
+    "custom:modern-circular-gauge": {
+      "note": "modern-circular-gauge 0.15.0 (ModernCircularGaugeCardView, cards/ModernCircularGaugeCard.kt and cards/McgDial.kt): the standard 270° ring filling its slot, min and max, segments, start_from_zero, the state with its unit and decimals, the name, the icon, the warning it draws for a missing, unavailable or non-numeric entity, and its countdown to a timestamp sensor's time (McgCountdown). Parity cases modern-circular-gauge*. A timer, button or scene (their countdowns), templates, the half and full gauges, the needle, smoothed segments, the secondary and tertiary entities, the graph and the style options go to the island",
+      "keys": {
+        "entity": {"entity": ["sensor", "number", "input_number", "counter"], "why": "modern-circular-gauge counts down a timer, a button or a scene, and Vitro draws only a number"},
+        "name": "@mcgName",
+        "icon": "@icon",
+        "unit": "text",
+        "min": {"range": [null, null], "why": "a number, not a template"},
+        "max": {"range": [null, null], "why": "a number, not a template"},
+        "decimals": {"range": [0, 20]},
+        "segments": {"list": "@mcgSegment"},
+        "smooth_segments": {"values": [false]},
+        "start_from_zero": {"values": [true, false]},
+        "show_header": {"values": [true, false]},
+        "show_state": {"values": [true, false]},
+        "show_icon": {"values": [true, false]},
+        "show_unit": {"values": [true, false]},
+        "gauge_type": {"values": ["standard"], "why": "Vitro draws the standard 270° gauge only"},
+        "header_position": {"values": ["bottom"]},
+        "needle": {"values": [false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:bar-card": {"gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title"},
     "custom:mini-media-player": {"gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12"},
-    "custom:vertical-stack-in-card": {"gap": "Vitro keeps the inner cards' borders and gaps, which vertical-stack-in-card removes"},
+    "custom:vertical-stack-in-card": {
+      "note": "vertical-stack-in-card 1.1.4 (VerticalStackInCardView, cards/VerticalStackInCard.kt): one ha-card with the title as its header, the cards in a flex column, or a row with `horizontal`, with no gap, each card's ha-card without its shadow and border, its fill and corners kept. Parity cases vertical-stack-in-card* and x-vertical-stack-in-card-*. Its `styles` (inline CSS on each card's ha-card) aren't drawn, and neither is a title over a horizontal stack, whose row takes the card's whole height under the header (`height: 100%`) and spills past it in HA",
+      "by": "horizontal",
+      "default": "false",
+      "why": "vertical-stack-in-card stacks its cards horizontally only for `horizontal: true`",
+      "cases": {
+        "false": {
+          "keys": {"cards": {"list": "@vsicCard"}, "title": "text", "horizontal": "any", "grid_options": "@vsicOwnGrid", "layout_options": "@vsicOwnLayout"}
+        },
+        "true": {
+          "keys": {
+            "cards": {"list": "@vsicRowCard"},
+            "title": {"gap": "a title over a horizontal vertical-stack-in-card spills its row past the card in HA"},
+            "horizontal": "any",
+            "grid_options": "@vsicOwnGrid",
+            "layout_options": "@vsicOwnLayout"
+          }
+        }
+      }
+    },
     "custom:auto-entities": {
       "keys": {
         "card": "any",

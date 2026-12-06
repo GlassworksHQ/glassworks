@@ -146,6 +146,13 @@ class HaDashboardClient(
         fun onDisconnected(reason: String) {}
 
         /**
+         * Every entity's states came over the socket's message limit ([HaOversize]): this Home Assistant has too many to
+         * follow at once ([everyEntityTooLarge]). The views that need every entity go to HA's frontend; the rest stay
+         * native. Once per client, on the socket's thread.
+         */
+        fun onEveryEntityTooLarge() {}
+
+        /**
          * A service call failed: [message] is the toast HA's frontend shows for it (`hass.callService`'s
          * `notifyOnError`), for 10 s. Any thread.
          */
@@ -206,7 +213,7 @@ class HaDashboardClient(
         listener = listener,
         closed = closed,
         storeWriteLock = storeWriteLock,
-        displayPending = displayPending,
+        displayCount = DisplayCount(displayPending) { transport.generation },
         configRetryMs = configRetryMs,
         fileProbe = fileProbe,
         requester = this,
@@ -224,7 +231,14 @@ class HaDashboardClient(
         closed = closed,
         storeWriteLock = storeWriteLock,
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
+        onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
     )
+
+    /**
+     * True once every entity's states came over the socket's message limit ([Listener.onEveryEntityTooLarge]): a wish
+     * to follow every entity changes nothing from then on.
+     */
+    val everyEntityTooLarge: Boolean get() = entities.everyEntityTooLarge
 
     /** HA's config (`get_config`), as this connection last answered it; empty until it has. */
     val haConfig: JSONObject get() = metadata.haConfig
@@ -276,6 +290,8 @@ class HaDashboardClient(
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
         storeWriteLock.locked { closed.set(true) }
+        // And a change to the entity subscriptions in progress, outside the store lock ([HaEntitySync.drain]).
+        entities.drain()
         // The connection, the writer, the reader's backoff and the timer.
         transport.close()
         metadata.close()

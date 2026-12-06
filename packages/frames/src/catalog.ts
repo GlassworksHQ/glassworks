@@ -21,6 +21,7 @@ import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.j
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity/vitro/clarity.json';
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
 import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
 import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
@@ -109,6 +110,7 @@ export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]
  */
 const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
   [s1Plus.id, s1PlusVitroClarity],
+  [shellyXl.id, shellyXlVitroClarity],
 ];
 
 /** Frames with a Vitro Clarity result, shown or not; kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */

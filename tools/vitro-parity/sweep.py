@@ -114,6 +114,9 @@ def bases():
         "card:custom:mushroom-vacuum-card": mat({"type": "custom:mushroom-vacuum-card", "entity": E("vacuum", "docked")}, ("vacuum", "docked")),
         "card:custom:mushroom-number-card": mat({"type": "custom:mushroom-number-card", "entity": E("number", "value")}, ("number", "value")),
         "card:custom:mushroom-select-card": mat({"type": "custom:mushroom-select-card", "entity": E("select", "option")}, ("select", "option")),
+        "card:custom:mushroom-person-card": mat({"type": "custom:mushroom-person-card", "entity": E("person", "home")}, ("person", "home")),
+        "card:custom:mushroom-lock-card": mat({"type": "custom:mushroom-lock-card", "entity": E("lock", "unlocked")}, ("lock", "unlocked")),
+        "card:custom:mushroom-humidifier-card": mat({"type": "custom:mushroom-humidifier-card", "entity": E("humidifier", "on")}, ("humidifier", "on")),
         "card:custom:mushroom-template-card": mat({"type": "custom:mushroom-template-card", "entity": E(*LIGHT), "primary": "Reading Lamp"}, LIGHT),
         "card:custom:mushroom-title-card": mat({"type": "custom:mushroom-title-card", "title": "Good evening"}),
         "card:custom:mushroom-chips-card": mat({"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": E(*LIGHT)}, {"type": "entity", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
@@ -156,6 +159,13 @@ def bases():
         "feature:fan-speed": ({"type": "fan-speed"}, ("fan", "on-speed")),
         "feature:select-options": ({"type": "select-options"}, ("select", "option")),
         "feature:numeric-input": ({"type": "numeric-input", "style": "buttons"}, ("number", "value")),
+        "feature:climate-hvac-modes": ({"type": "climate-hvac-modes"}, ("climate", "heat-cool")),
+        "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
+        "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
+        "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
+        "feature:media-player-volume-slider": ({"type": "media-player-volume-slider"}, ("media_player", "playing")),
+        "feature:media-player-playback": ({"type": "media-player-playback"}, ("media_player", "playing")),
+        "feature:vacuum-commands": ({"type": "vacuum-commands"}, ("vacuum", "cleaning")),
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
@@ -257,6 +267,11 @@ FIELD_SAMPLES = {
     ("card:custom:mushroom-climate-card", "hvac_modes"): ["heat", "off"],
     ("card:custom:mushroom-alarm-control-panel-card", "states"): ["armed_home", "armed_away"],
     ("card:custom:mushroom-vacuum-card", "commands"): ["start_pause", "return_home"],
+    # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
+    # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
+    ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
+    ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
     # hui-alarm-panel-card.ts: the buttons instead of the ones the entity supports
     ("card:alarm-panel", "states"): ["arm_away", "arm_night"],
     # hui-sensor-card.ts: the line graph's limits (the base reads about 1017 hPa; FIELD_CONTEXT draws the graph)

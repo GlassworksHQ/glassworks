@@ -1,0 +1,516 @@
+{
+ "case": "mini-graph-card-aggregates",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 272
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 255.78,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Aggregates",
+   "x": 17,
+   "y": 20.39,
+   "w": 89,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4",
+   "x": 17,
+   "y": 57.3,
+   "w": 65,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 85.5,
+   "y": 70.25,
+   "w": 20,
+   "h": 23,
+   "size": 19.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Delta",
+   "x": 108.09,
+   "y": 122.2,
+   "w": 32,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Last",
+   "x": 236.78,
+   "y": 122.2,
+   "w": 28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Median",
+   "x": 361.47,
+   "y": 122.2,
+   "w": 46,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_humidity": {
+   "s": "67",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "%",
+    "device_class": "humidity",
+    "friendly_name": "House Humidity"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.sensor_power": {
+   "s": "2026.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.sensor_temperature": {
+   "s": "21.40",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-2",
+    "en": "Temperature",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "device-2",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   },
+   {
+    "id": "device-2",
+    "name": "Living Room"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "power": {
+      "default": "mdi:flash"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_temperature"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_temperature",
+      "state": "22.53",
+      "attributes": {},
+      "last_changed": "2026-11-12T10:08:00+00:00",
+      "last_updated": "2026-11-12T10:08:00+00:00"
+     },
+     {
+      "state": "22.47",
+      "last_changed": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "state": "22.55",
+      "last_changed": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "state": "22.56",
+      "last_changed": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "state": "22.62",
+      "last_changed": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "state": "22.72",
+      "last_changed": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "state": "22.59",
+      "last_changed": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "state": "22.34",
+      "last_changed": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "state": "22.56",
+      "last_changed": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "state": "22.52",
+      "last_changed": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "state": "22.54",
+      "last_changed": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "state": "22.45",
+      "last_changed": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "state": "22.53",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "22.39",
+      "last_changed": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "state": "22.46",
+      "last_changed": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "state": "22.39",
+      "last_changed": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "state": "22.15",
+      "last_changed": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "state": "22.36",
+      "last_changed": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "state": "22.32",
+      "last_changed": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "state": "22.33",
+      "last_changed": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "state": "22.07",
+      "last_changed": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "state": "22.09",
+      "last_changed": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "state": "22.26",
+      "last_changed": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "state": "21.93",
+      "last_changed": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "state": "21.98",
+      "last_changed": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "state": "21.78",
+      "last_changed": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "state": "21.97",
+      "last_changed": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "state": "21.74",
+      "last_changed": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "state": "22.02",
+      "last_changed": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "state": "21.85",
+      "last_changed": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "state": "21.65",
+      "last_changed": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "state": "21.72",
+      "last_changed": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "state": "21.61",
+      "last_changed": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "state": "21.44",
+      "last_changed": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "state": "21.34",
+      "last_changed": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "state": "21.40",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.house_humidity"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.house_humidity",
+      "state": "60",
+      "attributes": {},
+      "last_changed": "2026-11-12T10:08:00+00:00",
+      "last_updated": "2026-11-12T10:08:00+00:00"
+     },
+     {
+      "state": "61",
+      "last_changed": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "state": "60",
+      "last_changed": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "state": "61",
+      "last_changed": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "state": "62",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "64",
+      "last_changed": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "state": "65",
+      "last_changed": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "state": "66",
+      "last_changed": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "state": "65",
+      "last_changed": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "state": "66",
+      "last_changed": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "state": "67",
+      "last_changed": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "state": "69",
+      "last_changed": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "state": "67",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_power"
+    ],
+    "start_time": "2026-11-12T10:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_power",
+      "state": "1742.6",
+      "attributes": {},
+      "last_changed": "2026-11-12T10:08:00+00:00",
+      "last_updated": "2026-11-12T10:08:00+00:00"
+     },
+     {
+      "state": "1793.7",
+      "last_changed": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "state": "1868.9",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "1855.2",
+      "last_changed": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "state": "1987.6",
+      "last_changed": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "state": "2045.1",
+      "last_changed": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "state": "2026.3",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

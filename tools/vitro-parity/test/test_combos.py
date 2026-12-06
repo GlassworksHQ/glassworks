@@ -60,7 +60,9 @@ class CombosTest(unittest.TestCase):
         for cid, case in cases.items():
             # an island shape is drawn for real, and the strict rule sends it to an island (its stamped route)
             self.assertEqual(case.get("islands", False), cid in islands, cid)
-            if cid in islands:
+            if cid in islands and cid[len("x-census-"):] in C.NATIVE_SINCE:
+                self.assertIsNone(case.get("route"), f"{cid}: Vitro draws it natively now")
+            elif cid in islands:
                 self.assertEqual(case.get("route"), "island", f"{cid}: run ParityRoutesDumpTest, then combos.py --routes")
         types = {t for cid in islands for t in re.findall(r'"type": "(custom:[^"]+)"', json.dumps(cases[cid]["card"]))}
         self.assertLessEqual({"custom:mushroom-template-card", "custom:mini-graph-card", "custom:mini-media-player", "custom:bar-card",
