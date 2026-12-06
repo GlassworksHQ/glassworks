@@ -69,6 +69,15 @@ const CUSTOM = {
   "custom:stack-in-card": "stack-in-card",
 };
 
+/**
+ * Community cards Vitro draws whose source this extractor doesn't read yet: cards.json pins them, and hand-written parity
+ * cases (`modern-circular-gauge*`, `vertical-stack-in-card*`) cover their options until it does.
+ */
+const UNSWEPT = {
+  "custom:modern-circular-gauge": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
+  "custom:vertical-stack-in-card": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
+};
+
 export function sources() {
   const out = {
     frontend: { repo: "home-assistant/frontend", ref: frontendPin(), sparse: ["src/panels/lovelace/", "src/data/", "src/common/"] },
@@ -142,7 +151,9 @@ export function targets(native) {
   for (const [type, spec] of Object.entries(native.cards)) {
     // A card native-options.json marks as a gap always falls back: Vitro draws none of it.
     if (spec.gap) { out[`card:${type}`] = { gap: spec.gap }; continue; }
-    if (CUSTOM[type]) {
+    if (UNSWEPT[type]) {
+      out[`card:${type}`] = { unpinned: UNSWEPT[type] };
+    } else if (CUSTOM[type]) {
       out[`card:${type}`] = { source: CUSTOM[type], files: "src", js: type === "custom:bubble-card" };
     } else if (type.startsWith("custom:") && !type.startsWith("custom:mushroom-")) {
       out[`card:${type}`] = { unpinned: "cards.json pins no source for it, so the harness can't load it in HA either" };

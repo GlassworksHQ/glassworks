@@ -11,7 +11,7 @@
   "media_player.media_player_idle": "idle",
   "switch.switch_on": "on"
  },
- "route": "frontend",
+ "route": "island",
  "card": {
   "type": "custom:vertical-stack-in-card",
   "cards": [

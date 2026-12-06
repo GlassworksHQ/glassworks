@@ -50,7 +50,7 @@ Any other feature, `light-color-favorites` included, opens the tile's view in Ho
 - `custom:bubble-card` *(not yet compared with HA)* with `card_type: button` or `separator` only (`sub_button:` icon/state buttons with their own `entity`, `show_state`, `show_background`, `tap_action`, `hold_action`). A `pop-up` and the other card types stay GeckoView: don't keep one expecting it native
 - `custom:mini-graph-card` *(not yet compared with HA)*
 - `custom:clock-weather-card` *(not yet compared with HA)*
-- `custom:modern-circular-gauge` *(not yet compared with HA)* (`gauge_type` `standard` / `half` / `full`, `min`, `max`, `segments`, `smooth_segments`, `start_from_zero`, `secondary`)
+- `custom:modern-circular-gauge` (the standard gauge: `min`, `max`, `segments`, `start_from_zero`, `name`, `icon`, `unit`, `decimals`, the `show_*` options; a half or full gauge, `needle`, `smooth_segments`, `secondary`, `tertiary`, `show_graph` and templates go to an island)
 - `custom:bar-card` *(not yet compared with HA)* (`entity` or `entities`, `min`, `max`, `height`, `color`, `severity: [{from, to, color}]`, `positions: {icon, name, value}`)
 - `custom:mushroom-media-player-card` (`use_media_info`, `show_volume_level`, `media_controls`, `volume_controls`)
 - `custom:mushroom-lock-card` (Mushroom's buttons for each state: unlock while locked, lock and open while unlocked, a pending clock)
@@ -62,7 +62,7 @@ Any other feature, `light-color-favorites` included, opens the tile's view in Ho
 - `custom:mini-media-player` *(not yet compared with HA)* (`artwork: default | cover | full-cover | material | none`, `hide:`, `volume_stateless`, live progress)
 - `custom:auto-entities` (`filter.include` / `exclude` on `domain`, `entity_id`, `state`, `name`, `attributes`, `group`, `not`/`or`/`and`; globs, `/regex/`, `< > <= >= != ==`; `sort`; `card`, `card_param`, `show_empty`, `unique`). Other filter keys (`area`, `device`, `integration`, `label`, `template`, ...) match nothing natively: list those entities explicitly instead
 - `custom:stack-in-card` (`mode: vertical | horizontal`, `title`, `keep: {background, border_radius, margin}`)
-- `custom:vertical-stack-in-card` *(not yet compared with HA)* (`title`, `horizontal`)
+- `custom:vertical-stack-in-card` (`title`, `horizontal` with each card's `grid_options.columns`; `styles`, a title over a horizontal one, a child's `visibility`, and conditional, divider or custom-container children fall back)
 - `custom:button-card` *(not yet compared with HA)* without JavaScript templates (`[[[ ]]]`): layouts, `state:` rules, `color` / `color_type`, `size`, `aspect_ratio`, `show_*`, labels, `lock`, plain-text `custom_fields`, tap/hold/double-tap actions, and `styles` for card, icon, img_cell, name, state, label, grid and custom fields. `button_card_templates` are merged first. JavaScript, cards or HTML in it, `extra_styles`, the spinner, live streams, protected or icon actions and styles outside the subset send it to an island
 - `custom:swipe-card` *(not yet compared with HA)* (`pagination` bullets or fraction, `slidesPerView`, `spaceBetween`, `centeredSlides`, `loop`, `autoplay`, `start_card`, `reset_after`). Other Swiper parameters send it to an island unless a built-in card sits inside it
 - `custom:weather-card` *(not yet compared with HA)* (bramkragten's: current conditions and details; needs `entity`)
