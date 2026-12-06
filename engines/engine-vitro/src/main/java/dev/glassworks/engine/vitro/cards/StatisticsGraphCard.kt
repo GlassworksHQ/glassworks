@@ -21,6 +21,7 @@ import java.util.Calendar
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * Native HA `statistics-graph` card (`hui-statistics-graph-card` and `statistics-chart`): the statistics' metadata,
@@ -191,7 +192,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w != oldw && lastInput != null) post { prepare() }
+        if (w != oldw && lastInput != null) post(guardedRunnable("update") { prepare() })
     }
 
     /**

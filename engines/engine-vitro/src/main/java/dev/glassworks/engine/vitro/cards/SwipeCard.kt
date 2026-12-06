@@ -26,6 +26,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
  * `custom:swipe-card`: its cards side by side in a Swiper pager, one page (or `slidesPerView`) at a time. The pager is as
@@ -72,8 +74,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(14f))
         textAlign = Paint.Align.CENTER
     }
-    private val autoplay = Runnable { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
-    private val reset = Runnable { goTo(clampIndex(initial), true) }
+    private val autoplay = guardedRunnable("tick") { goTo(if (loop || index < pages() - 1) index + 1 else 0, true); scheduleAutoplay() }
+    private val reset = guardedRunnable("tick") { goTo(clampIndex(initial), true) }
 
     init {
         slides.forEach { addView(it) }
@@ -182,7 +184,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         anim = ValueAnimator.ofFloat(from, 0f).apply {
             duration = speedMs
             interpolator = DecelerateInterpolator()
-            addUpdateListener { animated = it.animatedValue as Float; place(); invalidate() }
+            addUpdateListener { a -> runGuarded("frame") { animated = a.animatedValue as Float; place(); invalidate() } }
             start()
         }
     }

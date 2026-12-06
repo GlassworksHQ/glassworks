@@ -16,6 +16,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -88,7 +89,7 @@ class IslandFitProbe {
             fallback = gecko,
             settings = { settings },
             enabled = { true },
-            tokenProvider = { _, done -> done("device-parity") },
+            tokenProvider = { _, done -> done(HaToken.Ok("device-parity")) },
             testDashboard = { null },
             logTag = "IslandFitProbe.Vitro",
         ).also { vitroRef = it }

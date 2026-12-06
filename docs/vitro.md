@@ -19,7 +19,7 @@ To go back, turn **Vitro renderer** off the same way. The app restarts and shows
 
 ## If something goes wrong
 
-If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
+If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough, and so are three crashes in a row inside Vitro, each within ten minutes of starting. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
 
 - a short message on the panel says Vitro was turned off because the app kept stopping;
 - **Settings → Labs** says **Vitro was turned off** and why, until you turn Vitro on again;
@@ -30,6 +30,7 @@ These count as a failed start:
 | What happens | When it counts |
 |---|---|
 | The app crashes | Within a minute of starting, before or after the dashboard shows |
+| The app crashes inside Vitro | Between one and ten minutes after starting, such as a card that fails on its once-a-minute update. These count separately, and it takes three in a row |
 | The app stops some other way, such as a crash inside a native library or closing it when Android says it "isn't responding" | Before the dashboard shows. After it shows, only on Android 11 and newer, where Android says it was a crash or that the app wasn't responding |
 | The app freezes | When it stops responding for 30 seconds within the first minute. The app then closes itself so it can start again |
 

@@ -16,6 +16,7 @@ Touches: nothing but its inputs. Read-only, no device, no network. Needs Pillow 
       batch.json; `device-dump-read.py slot` prints both)
 """
 import json
+import math
 import sys
 
 import numpy as np
@@ -48,6 +49,14 @@ def load(b, sec):
     c = V[vr[1] - m:vr[1] - m + ch, vr[0] - m:vr[0] - m + cw]
     boxes = [[r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3]] for t in wd['texts'] if t.get('slot') == wi for r in [wp(t['box'])]]
     boxes += [[r[0] - (vr[0] - m), r[1] - (vr[1] - m), r[2], r[3]] for t in vd['texts'] if t.get('slot') == vi for r in [vp(t['box'])]]
+    # What HA's clip lets show of characters no run reads (`textMasks`), widened to whole px as the report does.
+    for t in wd.get('textMasks') or []:
+        if t.get('slot') != wi:
+            continue
+        o = t['box']
+        x0, y0 = math.floor(o['x'] * dpr), math.floor(o['y'] * dpr)
+        x1, y1 = math.ceil((o['x'] + o['w']) * dpr), math.ceil((o['y'] + o['h']) * dpr)
+        boxes.append([x0 + vx - (wr[0] - m), y0 + vy - (wr[1] - m), x1 - x0, y1 - y0])
     return a, c, cw, ch, dpr, boxes
 
 

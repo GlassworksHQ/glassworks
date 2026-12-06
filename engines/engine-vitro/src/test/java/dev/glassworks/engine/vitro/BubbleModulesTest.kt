@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.BubbleModules
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.auth.HaSocket
@@ -46,7 +47,7 @@ class BubbleModulesTest {
     ): LovelaceResourceList {
         val c = HaDashboardClient(
             haBase = FakeHaServer.BASE,
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             store = EntityStore(),
             connect = connect,
             listener = object : HaDashboardClient.Listener {
@@ -145,7 +146,7 @@ class BubbleModulesTest {
         val calls = java.util.concurrent.atomic.AtomicInteger()
         val c = HaDashboardClient(
             haBase = FakeHaServer.BASE,
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             store = EntityStore(),
             listener = object : HaDashboardClient.Listener {
                 override fun onResources(resources: List<LovelaceResource>) { this@BubbleModulesTest.resources += resources }
