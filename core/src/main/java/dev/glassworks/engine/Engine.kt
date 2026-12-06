@@ -91,12 +91,13 @@ interface Page {
 
     fun reload()
 
-    /** Goes back one page, if the page has history. */
+    /** Goes back one page, if the page has history, or out of a Lovelace subview (Vitro, as HA's back arrow). */
     fun goBack()
 
     /**
-     * True when [goBack] has a page of the page's own history to go back to. False when the engine can't tell: a page
-     * that wraps this one (Vitro's fallback) then takes Back for itself.
+     * True when [goBack] has somewhere to go: a page of the page's own history, or, on a Lovelace subview Vitro draws,
+     * the way out HA's back arrow takes even with no history (#1001). False when the engine can't tell: a page that
+     * wraps this one (Vitro's fallback) then takes Back for itself.
      */
     val canGoBack: Boolean get() = false
 
