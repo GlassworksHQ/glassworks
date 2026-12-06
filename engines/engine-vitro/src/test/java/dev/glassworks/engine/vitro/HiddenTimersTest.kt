@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -67,14 +66,12 @@ class HiddenTimersTest {
     private fun vitroView(store: EntityStore, cards: String, view: String = """{"title": "One", "path": "one", "cards": [$cards]}"""): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                callWs = { msg, done -> wsSent += msg; done(false, null, null) },
-                fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, now = { now },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            callWs = { msg, done -> wsSent += msg; done(false, null, null) },
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            now = { now },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
         activity.setContentView(vv)
         idle()
