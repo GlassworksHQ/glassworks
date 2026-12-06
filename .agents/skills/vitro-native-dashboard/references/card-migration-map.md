@@ -12,22 +12,23 @@ Cards marked *(not yet compared with HA)* draw natively but haven't been checked
 - **Layout & filtering:** `grid`, `horizontal-stack`, `vertical-stack`, `conditional`, `entity-filter` (plus the Tier 2 containers `custom:stack-in-card`, `custom:vertical-stack-in-card` and `custom:layout-card`, whose children are audited like any stack's)
 - **Not native:** any other built-in card (`map`, `energy-*`, ...). Its whole view opens in Home Assistant's frontend instead of drawing natively. Replace it to keep the view native. `attribute` and `cast` rows aren't drawn either.
 
-### Supported Inline `tile` Features (14)
+### Supported Inline `tile` Features (13)
 
 - `light-brightness`
 - `light-color-temp`
 - `fan-speed`
 - `cover-open-close`
 - `cover-position`
-- `climate-hvac-modes`
-- `target-temperature`
-- `select-options`
+- `climate-hvac-modes` (icons only: `style: dropdown` opens the view in Home Assistant's frontend)
+- `target-temperature` (buttons only: `style: slider` opens the view in Home Assistant's frontend)
+- `select-options` (dropdown only)
 - `media-player-volume-slider`
 - `toggle`
 - `media-player-playback`
-- `light-color-favorites`
-- `numeric-input`
+- `numeric-input` (`style: buttons` only: without a style Home Assistant draws a slider, which opens in its frontend)
 - `vacuum-commands`
+
+Any other feature, `light-color-favorites` included, opens the tile's view in Home Assistant's frontend.
 
 ### Supported Views & Conditions
 

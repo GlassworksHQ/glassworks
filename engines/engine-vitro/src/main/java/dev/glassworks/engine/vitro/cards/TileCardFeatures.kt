@@ -65,13 +65,6 @@ private const val FAN_SET_SPEED = 1
 /** View tag prefix naming the feature type a feature view was built for. */
 private const val FEATURE_TAG = "tile-feature:"
 
-private const val SEGMENT_LIGHT = 0xFFF0F0F0.toInt()
-private const val SEGMENT_DARK = 0xFF2A2A2A.toInt()
-private const val HVAC_HEAT = 0xFFFF6F22.toInt()
-private const val HVAC_COOL = 0xFF2196F3.toInt()
-private const val HVAC_OFF = 0xFF757575.toInt()
-private const val HVAC_DRY = 0xFFEFBD07.toInt()
-private val DEFAULT_HVAC_MODES = listOf("off", "heat", "cool")
 private val TOGGLE_FEATURE_DOMAINS = setOf(
     "light", "switch", "fan", "input_boolean", "automation", "siren", "humidifier", "climate",
     "media_player", "remote", "water_heater", "script",
@@ -84,16 +77,6 @@ private val DEFAULT_RGB_FAVORITES = listOf(
     Triple(127, 172, 255), Triple(215, 150, 255), Triple(255, 158, 243),
     Triple(255, 110, 84), Triple(255, 202, 84), Triple(184, 255, 84),
 )
-
-/** HA's vacuum commands, in its order: icon and label. */
-private val VACUUM_COMMANDS = linkedMapOf(
-    "start_pause" to ("mdi:play" to "Start"),
-    "stop" to ("mdi:stop" to "Stop"),
-    "clean_spot" to ("mdi:target-variant" to "Clean spot"),
-    "locate" to ("mdi:map-marker" to "Locate"),
-    "return_home" to ("mdi:home-map-marker" to "Return home"),
-)
-private val VACUUM_FALLBACK_ICONS = mapOf("clean_spot" to "mdi:robot-vacuum", "locate" to "mdi:bell", "return_home" to "mdi:home")
 
 /**
  * The views `hui-card-features` draws under [row] (or the first one beside it, `features_position: inline`) for the
@@ -314,9 +297,10 @@ internal fun TileCardView.bindFeatures(features: TileFeatureViews, s: EntityStat
 }
 
 /**
- * HA 2026's other inline tile features: `climate-hvac-modes`, `target-temperature`, `fan-speed`,
- * `cover-position`, `light-color-temp`, `media-player-volume-slider`, `toggle`, `media-player-playback`,
- * `light-color-favorites`, `numeric-input` and `vacuum-commands`, in the order the card lists them.
+ * HA 2026's other inline tile features (frontend 20261125.1's `hui-*-card-feature.ts`): `climate-hvac-modes`,
+ * `target-temperature`, `fan-speed`, `cover-position`, `light-color-temp`, `media-player-volume-slider`, `toggle`,
+ * `media-player-playback`, `light-color-favorites`, `numeric-input` and `vacuum-commands`, in the order the card lists
+ * them. A feature the entity doesn't support (HA's `supports…CardFeature`) draws nothing.
  */
 private fun TileCardView.addExtraFeatures(
     rootCol: LinearLayout,
@@ -335,144 +319,132 @@ private fun TileCardView.addExtraFeatures(
     }
     fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key) as? Number)?.toDouble()
 
-    fun segmentBar() = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(ctx.px(3f), ctx.px(3f), ctx.px(3f), ctx.px(3f))
-        background = GradientDrawable().apply {
-            cornerRadius = 10f * ctx.dp
-            setColor(if (ctx.theme.dark) SEGMENT_DARK else SEGMENT_LIGHT)
-        }
-    }
-    /** One icon segment of a bar: `paint(selected, color)` fills it like HA's selected segment. */
-    class Segment(val button: LinearLayout, val icon: MdiIconView) {
-        fun paint(selected: Boolean, color: Int, textColor: Int) {
-            icon.tintColor = if (selected) Color.WHITE else textColor
-            button.background = if (selected) GradientDrawable().apply {
-                cornerRadius = 8f * button.resources.displayMetrics.density
-                setColor(color)
-            } else null
-        }
-    }
-    fun segment(bar: LinearLayout, iconName: String, label: String, onTap: () -> Unit): Segment {
-        val icon = MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }
-        val btn = LinearLayout(ctx.context).apply {
-            gravity = Gravity.CENTER
-            isClickable = true
-            applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
-            contentDescription = label
-            addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
-            setOnClickListener { onTap() }
-        }
-        bar.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        return Segment(btn, icon)
-    }
     val domain = entityId.substringBefore('.')
 
     for (type in featureTypes.distinct()) {
         val before = rootCol.childCount
         when (type) {
             "climate-hvac-modes" -> {
+                // hui-climate-hvac-modes-card-feature (HuiModeSelectCardFeatureBase, `style: icons`, its default): for a
+                // climate, an ha-control-select of its hvac_modes in HA's order reversed (off first), or the card's
+                // `hvac_modes` that it has, in the card's order (filterModes); each option its mode icon, named by the
+                // mode's state name. `--control-select-color` is the climate's state color; disabled while unavailable.
                 val configured = featureConfig(type)?.optJSONArray("hvac_modes")
-                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter(String::isNotEmpty) }
-                val bar = LinearLayout(ctx.context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(ctx.px(3f), ctx.px(3f), ctx.px(3f), ctx.px(3f))
-                    background = GradientDrawable().apply {
-                        cornerRadius = 10f * ctx.dp
-                        setColor(if (ctx.theme.dark) SEGMENT_DARK else SEGMENT_LIGHT)
-                    }
-                }
-                var shownModes: List<String> = emptyList()
-                val buttons = ArrayList<Pair<String, Pair<LinearLayout, MdiIconView>>>()
-                rootCol.addView(bar, lp())
-                featureBinders += { s ->
-                    val modes = configured?.takeIf { it.isNotEmpty() }
-                        ?: (s?.attributes?.get("hvac_modes") as? List<*>)?.mapNotNull { it?.toString() }?.takeIf { it.isNotEmpty() }
-                        ?: DEFAULT_HVAC_MODES
-                    if (modes != shownModes) {
-                        shownModes = modes
-                        bar.removeAllViews()
-                        buttons.clear()
-                        modes.forEach { mode ->
-                            val icon = MdiIconView(ctx.context)
-                            val btn = LinearLayout(ctx.context).apply {
-                                gravity = Gravity.CENTER
-                                isClickable = true
-                                applyHaRipple(this, 8f * ctx.dp, ctx.theme.dark)
-                                contentDescription = mode.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
-                                // ha-control-select: a radio per mode, checked on the current one.
-                                VitroAccess.role(this, A11yRole.RADIO) { ctx.store[entityId]?.state == mode }
-                                addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
-                                setOnClickListener {
-                                    // hui-mode-select-card-feature-base.ts `_valueChanged`: nothing for the mode it
-                                    // has; otherwise `_currentValue` shows the tapped mode at once and goes back to
-                                    // the old one if the call fails. A disabled (unavailable) select sends nothing.
-                                    val st = ctx.store[entityId] ?: return@setOnClickListener
-                                    if (st.state == mode || st.state == "unavailable") return@setOnClickListener
-                                    ctx.callOptimistic(st.copy(state = mode), "climate", "set_hvac_mode", data().put("hvac_mode", mode))
+                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
+                val select = HaControlSelect(ctx)
+                rootCol.addView(select, lp())
+                var shownModes: List<String>? = null
+                var bind: (EntityState?) -> Unit = {}
+                bind = { s ->
+                    val supported = s != null && s.domain == "climate"
+                    select.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        val modes = hvacModeOptions(s, configured)
+                        if (modes != shownModes) {
+                            shownModes = modes
+                            select.setOptions(modes.map { mode ->
+                                HaControlSelect.Option(mode, hvacModeIcon(mode), null, HaDisplay.stateLabel(s.copy(state = mode)) ?: mode) { v ->
+                                    val cur = ctx.store[entityId] ?: return@Option
+                                    // `_valueChanged`: nothing for the mode it's in; otherwise `_currentValue` shows the
+                                    // tapped mode at once and goes back to the old one if the call fails (the shared
+                                    // optimistic write). A disabled (unavailable) select sends nothing.
+                                    if (v == cur.state || cur.state == "unavailable") return@Option
+                                    ctx.callOptimistic(cur.copy(state = v), "climate", "set_hvac_mode", data().put("hvac_mode", v))
                                 }
-                            }
-                            bar.addView(btn, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                            buttons += mode to (btn to icon)
+                            })
                         }
-                    }
-                    buttons.forEach { (mode, views) ->
-                        val (btn, icon) = views
-                        val selected = s?.state == mode
-                        icon.setIcon(ThermostatCardView.modeIcon(mode), if (selected) Color.WHITE else ctx.theme.primaryTextColor)
-                        btn.background = if (selected) GradientDrawable().apply {
-                            cornerRadius = 8f * ctx.dp
-                            setColor(hvacModeColor(mode))
-                        } else null
+                        select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
                     }
                 }
+                featureBinders += { s -> bind(s) }
             }
             "target-temperature" -> {
-                // hui-target-temperature-card-feature: ha-control-number-buttons for the target, or two side by
-                // side (12 px apart) for a heat/cool range, each kept on its side of the other. Each is the value
-                // centered across its whole width with 35 px − and + over its ends; at 100 px or less the unit
-                // goes (`@container (max-width: 100px)`), so narrow tiles keep both numbers.
+                // hui-target-temperature-card-feature, `style: buttons` (its default): for a climate that supports a
+                // target or a range, or a water heater with a target. With a target (and available), one
+                // ha-control-number-buttons; else with both ends of a range, two in an ha-control-button-group (12 px
+                // apart), each kept on its side of the other; else one with no value, disabled while unavailable.
+                // Each is the value centered across its whole width (the step's decimals, then the unit, which goes at
+                // 100 px or less) on the feature fill, with 35 px − and + over its ends, each at 40% and inert at its
+                // limit. A press shows the new value at once and is sent a second after the last one (HA's debounce).
                 val unit = ThermostatCardView.temperatureUnit(ctx)
-                fun step(handle: ClimateHandle?, sign: Int) {
-                    val st = ctx.store[entityId] ?: return
-                    val t = ClimateTargets.of(st.attributes)
-                    val stepSize = ClimateTargets.stepOf(st.attributes, unit)
-                    val min = num(st, "min_temp") ?: 7.0
-                    val max = num(st, "max_temp") ?: 35.0
-                    // Written through the shared optimistic path: every view of the entity shows the new value at
-                    // once, the next press steps from it, and a refusal puts HA's value back everywhere.
-                    if (handle == null) {
-                        val cur = t.value ?: return
-                        // Rounded to the step's decimals, then kept within the device's limits.
-                        val next = ClimateTargets.roundToStep(Math.round((cur + sign * stepSize) / stepSize) * stepSize, stepSize).coerceIn(min, max)
-                        if (next == cur) return
-                        ctx.callOptimistic(ClimateTargets.withValue(st, next), "climate", "set_temperature", data().put("temperature", next))
+                // HA's `_targetTemperature`: what the buttons show, kept from the entity while no change waits.
+                var targets = ClimateTargets(null, null, null)
+                var waiting = false
+                var lastTarget: ClimateHandle? = null
+                var show: () -> Unit = {}
+                fun supportsTarget(st: EntityState) = (st.domain == "climate" || st.domain == "water_heater") && supports(st, CLIMATE_TARGET_TEMPERATURE)
+                fun supportsRange(st: EntityState) = st.domain == "climate" && supports(st, CLIMATE_TARGET_TEMPERATURE_RANGE)
+                fun sync(st: EntityState?) {
+                    val a = st?.attributes.orEmpty()
+                    fun n(key: String) = (a[key] as? Number)?.toDouble()
+                    targets = ClimateTargets(n("temperature"), n("target_temp_low"), n("target_temp_high"))
+                }
+                val send = Runnable {
+                    waiting = false
+                    val st = ctx.store[entityId] ?: return@Runnable
+                    val t = targets
+                    if (lastTarget != null) {
+                        val lo = t.low ?: return@Runnable
+                        val hi = t.high ?: return@Runnable
+                        ctx.callOptimistic(ClimateTargets.withRange(st, lo, hi), st.domain, "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
                     } else {
-                        if (!t.isRange) return
-                        val (lo, hi) = ClimateTargets.stepped(handle, sign * stepSize, t.low ?: return, t.high ?: return, min, max)
-                        if (lo == t.low && hi == t.high) return
-                        ctx.callOptimistic(ClimateTargets.withRange(st, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
+                        val v = t.value ?: return@Runnable
+                        ctx.callOptimistic(ClimateTargets.withValue(st, v), st.domain, "set_temperature", data().put("temperature", v))
                     }
                 }
-                /** One ha-control-number-buttons: its value view, and whether it's narrow enough to drop the unit. */
-                class NumberButtons(val root: FrameLayout, val value: TextView) {
+                /** One ha-control-number-buttons: its value, its − and +, and whether it's narrow enough to drop the unit. */
+                class NumberButtons(val root: FrameLayout, val value: TextView, val minus: FrameLayout, val plus: FrameLayout) {
                     var narrow = false
                 }
-                var show: () -> Unit = {}
+                fun press(handle: ClimateHandle?, sign: Int) {
+                    val st = ctx.store[entityId] ?: return
+                    if (st.state == "unavailable") return
+                    val step = ClimateTargets.stepOf(st.attributes, unit)
+                    val min = num(st, "min_temp")
+                    val max = num(st, "max_temp")
+                    val t = targets
+                    val (cur, lo, hi) = when (handle) {
+                        null -> Triple(t.value, min, max)
+                        ClimateHandle.LOW -> Triple(t.low, min, listOfNotNull(max, t.high).minOrNull())
+                        ClimateHandle.HIGH -> Triple(t.high, listOfNotNull(min, t.low).maxOrNull(), max)
+                    }
+                    // No value (the empty buttons HA draws without one, live unless unavailable): HA's buttons step from
+                    // 0 there and would send that as the target; Vitro sends nothing, on purpose.
+                    val c = cur ?: return
+                    // ha-control-number-buttons' `_boundedValue`: snapped to the step, then within its limits.
+                    var next = ClimateTargets.roundToStep(Math.round((c + sign * step) / step) * step, step)
+                    lo?.let { next = maxOf(next, it) }
+                    hi?.let { next = minOf(next, it) }
+                    if (next == c) return
+                    targets = when (handle) {
+                        null -> t.copy(value = next)
+                        ClimateHandle.LOW -> t.copy(low = next)
+                        ClimateHandle.HIGH -> t.copy(high = next)
+                    }
+                    lastTarget = handle
+                    waiting = true
+                    show()
+                    ctx.main.removeCallbacks(send)
+                    ctx.main.postDelayed(send, TARGET_TEMPERATURE_DEBOUNCE_MS)
+                }
                 fun numberButtons(handle: ClimateHandle?): NumberButtons {
                     val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                         gravity = Gravity.CENTER
                         fontFeatureSettings = "tnum"
                         maxLines = 1
                     }
-                    fun stepButton(iconName: String, sign: Int) = FrameLayout(ctx.context).apply {
+                    // The glyph where GeckoView snaps it (19.5 -> 20 px down at the S1's 1.5), as numeric-input's.
+                    fun stepButton(iconName: String, sign: Int) = CssCenterBox(ctx.context).apply {
                         isClickable = true
                         isFocusable = true
-                        applyHaRipple(this, 10f * ctx.dp, ctx.theme.dark)
-                        contentDescription = ThermostatCardView.stepperLabel(sign, handle)
+                        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                        // HA's `<button>`, named `ui.components.number-buttons.*`.
+                        contentDescription = if (sign > 0) HaText.ui("ui.components.number-buttons.increment")
+                            else HaText.ui("ui.components.number-buttons.decrement")
+                        VitroAccess.role(this, A11yRole.BUTTON)
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
                             FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER))
-                        setOnClickListener { step(handle, sign) }
+                        setOnClickListener { v -> if (v.isEnabled) press(handle, sign) }
                     }
                     var group: NumberButtons? = null
                     val root = object : FrameLayout(ctx.context) {
@@ -481,16 +453,13 @@ private fun TileCardView.addExtraFeatures(
                             val narrow = w <= ctx.px(100f)
                             group?.let { g -> if (g.narrow != narrow) { g.narrow = narrow; post(guardedRunnable("layout") { show() }) } }
                         }
-                    }.apply {
-                        background = GradientDrawable().apply {
-                            cornerRadius = 10f * ctx.dp
-                            setColor(if (ctx.theme.dark) SEGMENT_DARK else SEGMENT_LIGHT)
-                        }
-                        addView(value, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                        addView(stepButton("mdi:minus", -1), FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.START))
-                        addView(stepButton("mdi:plus", 1), FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
-                    }
-                    return NumberButtons(root, value).also { group = it }
+                    }.apply { background = featureFill(ctx) }
+                    root.addView(value, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                    val minus = stepButton("mdi:minus", -1)
+                    val plus = stepButton("mdi:plus", 1)
+                    root.addView(minus, FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.START))
+                    root.addView(plus, FrameLayout.LayoutParams(ctx.px(35f), MATCH_PARENT, Gravity.END))
+                    return NumberButtons(root, value, minus, plus).also { group = it }
                 }
                 val single = numberButtons(null)
                 val low = numberButtons(ClimateHandle.LOW)
@@ -505,25 +474,55 @@ private fun TileCardView.addExtraFeatures(
                     addView(rangeRow, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                 }
                 rootCol.addView(holder, lp())
+                val disabledFg = disabledColor(ctx)
                 show = {
                     val st = ctx.store[entityId]
-                    val t = st?.let { ClimateTargets.of(it.attributes) }
-                    val digits = ClimateTargets.decimalsOf(st?.let { ClimateTargets.stepOf(it.attributes, unit) } ?: 0.5)
-                    val range = t?.isRange == true
-                    single.root.visibility = if (range) GONE else VISIBLE
-                    rangeRow.visibility = if (range) VISIBLE else GONE
-                    // HA's number: the step's decimals, then the unit unless the buttons are narrow.
-                    fun fill(g: NumberButtons, v: Double?, name: String) {
-                        val number = v?.let { HaDisplay.formatFixed(it, digits) }
-                        g.value.setTextIfChanged(number?.let { if (g.narrow) it else "$it $unit" } ?: "–")
-                        // HA's spin button, named after the target, with its unit always.
-                        g.value.contentDescription = "$name, " + (number?.let { "$it $unit" } ?: "–")
+                    val supported = st != null && (supportsTarget(st) || supportsRange(st))
+                    holder.visibility = if (supported) VISIBLE else GONE
+                    if (st != null && supported) {
+                        val t = targets
+                        val unavailable = st.state == "unavailable"
+                        val digits = ClimateTargets.decimalsOf(ClimateTargets.stepOf(st.attributes, unit))
+                        val min = num(st, "min_temp")
+                        val max = num(st, "max_temp")
+                        val asSingle = supportsTarget(st) && t.value != null && !unavailable
+                        val asRange = !asSingle && supportsRange(st) && t.low != null && t.high != null && !unavailable
+                        single.root.visibility = if (asRange) GONE else VISIBLE
+                        rangeRow.visibility = if (asRange) VISIBLE else GONE
+                        // ha-control-number-buttons: the number, then `blankBeforeUnit` and the unit (none at 100 px or
+                        // less), nothing for no value; `--disabled-color` while disabled; a button at its limit at 40%.
+                        // The spin button's name: `formatEntityAttributeName` of the target it sets.
+                        fun fill(g: NumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) {
+                            val name = HaDisplay.attributeName(st, attribute)
+                            val number = v?.let { HaDisplay.formatFixed(it, digits) }
+                            val unitPart = "${HaFormat.blankBeforeUnit(unit)}$unit"
+                            g.value.setTextIfChanged((number ?: "") + if (g.narrow) "" else unitPart)
+                            g.value.contentDescription = number?.let { "$name, $it$unitPart" } ?: name
+                            val fg = if (disabled) disabledFg else ctx.theme.primaryTextColor
+                            g.value.setTextColor(underNumberFill(ctx, fg))
+                            val at = v ?: 0.0
+                            for ((button, off) in listOf(g.minus to (disabled || (lo != null && at <= lo)), g.plus to (disabled || (hi != null && at >= hi)))) {
+                                button.alpha = if (off) 0.4f else 1f
+                                button.isEnabled = !off
+                                button.isClickable = !off
+                                (button.getChildAt(0) as? MdiIconView)?.tintColor = fg
+                            }
+                        }
+                        when {
+                            asSingle -> fill(single, t.value, "temperature", min, max, false)
+                            asRange -> {
+                                fill(low, t.low, "target_temp_low", min, listOfNotNull(max, t.high).minOrNull(), false)
+                                fill(high, t.high, "target_temp_high", listOfNotNull(min, t.low).maxOrNull(), max, false)
+                            }
+                            // HA's last branch: no value, no limits.
+                            else -> fill(single, null, "temperature", null, null, unavailable)
+                        }
                     }
-                    fill(single, t?.value, ClimateTargets.VALUE_NAME)
-                    fill(low, t?.low, ClimateTargets.LOW_NAME)
-                    fill(high, t?.high, ClimateTargets.HIGH_NAME)
                 }
-                featureBinders += { _ -> show() }
+                featureBinders += { s ->
+                    if (!waiting) sync(s)
+                    show()
+                }
             }
             "fan-speed" -> {
                 // hui-fan-speed-card-feature: a slider of `percentage` on the fan's `percentage_step`, or, for a fan
@@ -612,79 +611,115 @@ private fun TileCardView.addExtraFeatures(
                 }
             }
             "cover-position" -> {
-                val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("cover")) { frac ->
-                    // hui-cover-position-card-feature.ts: ha-control-slider keeps the dropped position until the
-                    // cover reports another, so it shows at once. The state (opening, closing) is the cover's to say.
-                    // Defensive: the slider is disabled while the entity is unavailable, but a bind can trail the store.
-                    if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
+                // hui-cover-position-card-feature: for a cover that can set its position, an ha-control-slider,
+                // `inverted` and `show-handle`, of current_position (0 while the cover isn't active): its bar, from the
+                // left, is the part the cover still covers. Bar and 20% track in the card's `color`, else the cover's
+                // state color, a closed cover's being its open color (`--state-cover-inactive-color`). Disabled while
+                // unavailable.
+                val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("cover"), haGeometry = true, inverted = true) { frac ->
+                    // A cover gone unavailable during the drag gets nothing, as HA's disabled slider sends nothing.
+                    val cur = ctx.store[entityId]
+                    if (cur == null || cur.state == "unavailable") return@HaHorizontalSliderView
                     val pos = (frac * 100f).roundToInt().coerceIn(0, 100)
-                    ctx.callOptimistic(ctx.proposed(entityId, null, "current_position" to pos),
+                    // ha-control-slider keeps the dropped position until the cover reports another, so it shows at once.
+                    // The binder shows current_position only while the cover is active (HA's stateActive), so a drop on
+                    // a closed cover also proposes it `opening`: otherwise the proposal would draw 0 again. HA's next
+                    // state wins either way.
+                    val moving = if (pos > 0 && !HaStateActive.of(cur)) "opening" else null
+                    ctx.callOptimistic(ctx.proposed(entityId, moving, "current_position" to pos),
                         "cover", "set_cover_position", data().put("position", pos))
+                }.apply {
+                    showHandle = true
+                    keepBar = true
                 }
                 rootCol.addView(slider, lp())
                 featureBinders += { s ->
-                    val pos = num(s, "current_position") ?: if (s?.state == "open") 100.0 else 0.0
-                    slider.setValue(pos.toFloat() / 100f, active = pos > 0)
-                    slider.isEnabled = s?.state != "unavailable"
+                    val supported = s != null && s.domain == "cover" && supports(s, COVER_SET_POSITION)
+                    slider.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        val color = featureCssColor() ?: coverPositionColor(s)
+                        slider.setAccentColor(color)
+                        slider.inactiveColor = color
+                        slider.isEnabled = s.state != "unavailable"
+                        slider.contentDescription = HaDisplay.attributeName(s, "current_position")
+                        val pos = if (HaStateActive.of(s)) num(s, "current_position") ?: 0.0 else 0.0
+                        slider.setValue(maxOf(Math.round(pos), 0L) / 100f, active = true)
+                    }
                 }
             }
             "light-color-temp" -> {
+                // hui-light-color-temp-card-feature: for a light with the color_temp color mode, an ha-control-slider
+                // in cursor mode over HA's Kelvin gradient ([HaColorTempBarView]); the cursor at color_temp_kelvin when
+                // the light reports one. Off, `.inactive`; disabled while unavailable.
                 val bar = HaColorTempBarView(ctx) { kelvin ->
-                    // hui-light-color-temp-card-feature.ts: ha-control-slider keeps the dropped temperature until the
-                    // light's state brings another, so it shows at once (turn_on lights it). `rgb_color` follows, as HA
-                    // reports it for a white, so the tile's tint ([EntityState.lightTintColor]) isn't the old color.
-                    // Defensive: the bar is disabled while the light is unavailable, but a bind can trail the store.
-                    if (ctx.store[entityId]?.state == "unavailable") return@HaColorTempBarView
+                    val cur = ctx.store[entityId]
+                    if (cur == null || cur.state == "unavailable") return@HaColorTempBarView
+                    // ha-control-slider keeps the dropped temperature until the light's state brings another, so it
+                    // shows at once (turn_on lights it). `rgb_color` follows, as HA reports it for a white, so the
+                    // tile's tint ([EntityState.lightTintColor]) isn't the old color.
                     ctx.callOptimistic(ctx.proposed(entityId, "on", "color_temp_kelvin" to kelvin, "color_mode" to "color_temp",
                         "rgb_color" to rgbList(LightColor.kelvinToArgb(kelvin))),
                         "light", "turn_on", data().put("color_temp_kelvin", kelvin))
-                }
+                }.apply { contentDescription = HaText.ui("ui.card.light.color_temperature") }
                 rootCol.addView(bar, lp())
                 featureBinders += { s ->
-                    val minK = num(s, "min_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
-                    val maxK = num(s, "max_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
-                    bar.bind(minK, maxK, num(s, "color_temp_kelvin")?.toInt(), s?.state == "on")
-                    bar.isEnabled = s?.state != "unavailable"
+                    val modes = (s?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }.orEmpty()
+                    val supported = s != null && s.domain == "light" && "color_temp" in modes
+                    bar.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        val minK = num(s, "min_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
+                        val maxK = num(s, "max_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
+                        bar.bind(minK, maxK, num(s, "color_temp_kelvin")?.roundToInt(), HaStateActive.of(s), s.state == "unavailable")
+                    }
                 }
             }
             "media-player-volume-slider" -> {
-                // HA's feature: the slider in the player's state color, then a 36 px mute button 12 px after it.
+                // hui-media-player-volume-slider-card-feature: for a player that can set its volume, an
+                // ha-control-slider of volume_level in the feature color (its bar whenever there's a volume, the handle
+                // while the player is active), then, 12 px after it, a 42 px ha-control-button that mutes it, when the
+                // player can mute and `show_mute_button` isn't false. Both disabled while unavailable.
+                val showMute = featureConfig(type)?.opt("show_mute_button") != false
                 val slider = HaHorizontalSliderView(ctx, ctx.theme.activeColor("media_player"), haGeometry = true) { frac ->
-                    // hui-media-player-volume-slider-card-feature.ts: ha-control-slider keeps the dropped volume until
-                    // the player reports another, so it shows at once. The mute button below waits for the state.
-                    // Defensive: the slider is disabled while the entity is unavailable, but a bind can trail the store.
-                    if (ctx.store[entityId]?.state == "unavailable") return@HaHorizontalSliderView
+                    val cur = ctx.store[entityId]
+                    if (cur == null || cur.state == "unavailable") return@HaHorizontalSliderView
+                    // ha-control-slider keeps the dropped volume until the player reports another, so it shows at once.
+                    // The mute button waits for the state (`toggleMediaPlayerMute` is a plain call).
                     val vol = (frac * 100f).roundToInt() / 100.0
                     ctx.callOptimistic(ctx.proposed(entityId, null, "volume_level" to vol),
                         "media_player", "volume_set", data().put("volume_level", vol))
-                }
-                val muteIcon = MdiIconView(ctx.context)
-                val mute = FrameLayout(ctx.context).apply {
-                    background = featureFill(ctx)
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
-                    isClickable = true
-                    contentDescription = HaText.ui("ui.card.media_player.volume_mute")
-                    addView(muteIcon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-                    // common/media-player-mute-button.ts `toggleMediaPlayerMute`: a plain call; the icon waits for the
-                    // player's state.
-                    setOnClickListener {
-                        val muted = ctx.store[entityId]?.attributes?.get("is_volume_muted") == true
-                        ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", !muted), null)
-                    }
-                }
+                }.apply { keepBar = true }
+                val mute = ButtonGroup(ctx)
                 val bar = LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     addView(slider, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                    addView(mute, LinearLayout.LayoutParams(ctx.px(36f), MATCH_PARENT).apply { marginStart = ctx.px(12f) })
+                    addView(mute, LinearLayout.LayoutParams(ctx.px(42f), MATCH_PARENT).apply { marginStart = ctx.px(12f) })
                 }
                 rootCol.addView(bar, lp())
                 featureBinders += { s ->
-                    val vol = num(s, "volume_level")
-                    val live = s != null && s.state != "off" && !s.isUnavailable && vol != null
-                    slider.setValue(vol?.toFloat() ?: 0f, active = live)
-                    slider.isEnabled = s?.state != "unavailable"
-                    val muted = s?.attributes?.get("is_volume_muted") == true
-                    muteIcon.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", ctx.theme.primaryTextColor)
+                    val supported = s != null && s.domain == "media_player" && supports(s, MEDIA_VOLUME_SET)
+                    bar.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        val unavailable = s.state == "unavailable"
+                        val color = if (tintsFeatures) featureColor(s) else ctx.theme.activeColor("media_player")
+                        slider.setAccentColor(color)
+                        slider.inactiveColor = color
+                        slider.isEnabled = !unavailable
+                        slider.contentDescription = HaDisplay.attributeName(s, "volume_level")
+                        val vol = num(s, "volume_level")
+                        slider.showHandle = vol != null && HaStateActive.of(s)
+                        slider.setValue(vol?.let { (Math.round(it * 100.0) / 100.0).toFloat() } ?: 0f, active = vol != null)
+                        val muted = s.attributes["is_volume_muted"] == true
+                        mute.visibility = if (showMute && supports(s, MEDIA_VOLUME_MUTE)) VISIBLE else GONE
+                        mute.bind(listOf(GroupButton(
+                            "mute", if (muted) "mdi:volume-off" else "mdi:volume-high",
+                            if (muted) HaText.ui("ui.card.media_player.media_volume_unmute") else HaText.ui("ui.card.media_player.media_volume_mute"),
+                            unavailable,
+                        ) {
+                            ctx.store[entityId]?.let { cur ->
+                                ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", cur.attributes["is_volume_muted"] != true), null)
+                            }
+                        }))
+                    }
                 }
             }
             "toggle" -> {
@@ -768,25 +803,52 @@ private fun TileCardView.addExtraFeatures(
                 featureBinders += { s -> paint(s?.isActive == true) }
             }
             "media-player-playback" -> {
-                val bar = segmentBar()
-                segment(bar, "mdi:skip-previous", "Previous") {
-                    ctx.callService("media_player", "media_previous_track", data(), null)
-                }
-                val playPause = segment(bar, "mdi:play", "Play") {
-                    ctx.callService("media_player", "media_play_pause", data(), null)
-                }
-                segment(bar, "mdi:skip-next", "Next") {
-                    ctx.callService("media_player", "media_next_track", data(), null)
-                }
-                segment(bar, "mdi:stop", "Stop") {
-                    ctx.callService("media_player", "media_stop", data(), null)
-                }
-                rootCol.addView(bar, lp())
+                // hui-media-player-playback-card-feature: for a media player, an ha-control-button-group of the card's
+                // `controls` (or HA's defaults for the player) that the player supports, each disabled when it doesn't
+                // apply now, or left out with `hide_disabled_controls`; on a feature under 200 px, previous and next go
+                // when there are more than three. Each press calls the button's service.
+                val cfg = featureConfig(type)
+                val controls = cfg?.optJSONArray("controls")
+                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in MEDIA_CONTROL_FEATURES } }
+                val hideDisabled = cfg?.optBoolean("hide_disabled_controls") == true
+                val group = ButtonGroup(ctx)
+                rootCol.addView(group, lp())
+                // `_measureCard`: narrow (under 200 px) or not, decided once, on the feature's first render (HA renders it
+                // once the entity is a media player), from the width its host has then; HA doesn't measure again. A
+                // feature built with the card renders before the view's first layout on the panel's GeckoView, where
+                // that width is 0, so it stays narrow (device parity, 2026-12-05); one that appears in a card already
+                // laid out (its player added later) measures the width it has: its own box, the column's less its insets
+                // or the inline slot's ([featureBoxWidth]), from the card's width, as the column may not be laid out
+                // yet (device parity, t-…-playback-removed-to-added, 2026-12-05). The warning drops the feature, so
+                // the one HA renders after it measures again ([featureResets]).
+                var narrowOnce: Boolean? = null
+                featureResets += { narrowOnce = null }
                 featureBinders += { s ->
-                    val playing = s?.state == "playing"
-                    playPause.icon.setIcon(if (playing) "mdi:pause" else "mdi:play")
-                    playPause.button.contentDescription = if (playing) "Pause" else "Play"
-                    playPause.paint(playing, ctx.theme.primaryColor, ctx.theme.primaryTextColor)
+                    val supported = s != null && s.domain == "media_player"
+                    group.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        var buttons = (controls ?: defaultMediaControls(s))
+                            .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
+                            .map { mediaPlaybackButton(s, it) }
+                        if (hideDisabled) buttons = buttons.filter { !it.disabled }
+                        if (narrowOnce == null) narrowOnce = featureBoxWidth(this, group) / ctx.dp < MEDIA_NARROW_WIDTH
+                        val narrow = narrowOnce == true
+                        if (narrow && buttons.size > 3) buttons = buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
+                        group.bind(buttons.map { b ->
+                            GroupButton(b.key, b.icon, mediaControlLabel(b.key), b.disabled) {
+                                val cur = ctx.store[entityId]
+                                if (cur != null) when (b.key) {
+                                    "volume_mute" -> ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", cur.attributes["is_volume_muted"] != true), null)
+                                    "shuffle" -> ctx.callService("media_player", "shuffle_set", data().put("shuffle", cur.attributes["shuffle"] != true), null)
+                                    "repeat" -> {
+                                        val repeat = cur.attributes["repeat"] as? String ?: "off"
+                                        ctx.callService("media_player", "repeat_set", data().put("repeat", when (repeat) { "off" -> "one"; "one" -> "all"; else -> "off" }), null)
+                                    }
+                                    else -> ctx.callService("media_player", b.key, data(), null)
+                                }
+                            }
+                        })
+                    }
                 }
             }
             "light-color-favorites" -> {
@@ -943,7 +1005,7 @@ private fun TileCardView.addExtraFeatures(
                         })
                         val disabled = s?.state == "unavailable"
                         val fg = if (disabled) disabledColor else ctx.theme.primaryTextColor
-                        value.setTextColor(fg)
+                        value.setTextColor(underNumberFill(ctx, fg))
                         for ((icon, name) in stepIcons) {
                             icon.setIcon(name, fg)
                             (icon.parent as? View)?.apply {
@@ -956,31 +1018,25 @@ private fun TileCardView.addExtraFeatures(
                 }
             }
             "vacuum-commands" -> {
+                // hui-vacuum-commands-card-feature: for a vacuum that supports any command, an ha-control-button-group
+                // of the card's `commands` (or start/pause, stop and return home) it supports, in the card's order, each
+                // disabled when it can't act now or the vacuum is unavailable.
                 val commands = featureConfig(type)?.optJSONArray("commands")
-                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMANDS } }
-                    ?.takeIf { it.isNotEmpty() }
-                    ?: VACUUM_COMMANDS.keys.toList()
-                val bar = segmentBar()
-                var startPause: Segment? = null
-                commands.forEach { cmd ->
-                    val (iconName, label) = VACUUM_COMMANDS.getValue(cmd)
-                    val seg = segment(bar, iconOr(iconName, VACUUM_FALLBACK_ICONS[cmd] ?: "mdi:robot-vacuum"), label) {
-                        val svc = when (cmd) {
-                            "start_pause" -> if (ctx.store[entityId]?.state == "cleaning") "pause" else "start"
-                            "return_home" -> "return_to_base"
-                            else -> cmd
-                        }
-                        ctx.callService("vacuum", svc, data(), null)
-                    }
-                    if (cmd == "start_pause") startPause = seg
-                }
-                rootCol.addView(bar, lp())
+                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMAND_FEATURES } }
+                    ?: VACUUM_DEFAULT_COMMANDS
+                val group = ButtonGroup(ctx)
+                rootCol.addView(group, lp())
                 featureBinders += { s ->
-                    val cleaning = s?.state == "cleaning"
-                    startPause?.let { seg ->
-                        seg.icon.setIcon(if (cleaning) "mdi:pause" else "mdi:play")
-                        seg.button.contentDescription = if (cleaning) "Pause" else "Start"
-                        seg.paint(cleaning, ctx.theme.activeColor("vacuum"), ctx.theme.primaryTextColor)
+                    fun supportsCommand(st: EntityState, cmd: String) = VACUUM_COMMAND_FEATURES.getValue(cmd).any { supports(st, it) }
+                    val supported = s != null && s.domain == "vacuum" && VACUUM_COMMAND_FEATURES.keys.any { supportsCommand(s, it) }
+                    group.visibility = if (supported) VISIBLE else GONE
+                    if (s != null && supported) {
+                        group.bind(commands.filter { supportsCommand(s, it) }.map { cmd ->
+                            val b = vacuumButton(s, cmd)
+                            GroupButton(cmd, b.icon, b.label, b.disabled || s.state == "unavailable") {
+                                ctx.callService("vacuum", b.service, data(), null)
+                            }
+                        })
                     }
                 }
             }
@@ -1014,24 +1070,6 @@ private fun TileCardView.favoriteColor(fav: JSONObject): Int {
     if (fav.has("color_temp_kelvin")) return dev.glassworks.engine.vitro.data.LightColor.kelvinToArgb(fav.optInt("color_temp_kelvin"))
     return ctx.theme.stateInactiveColor
 }
-
-/** [preferred] when [MdiIcons] knows it, else [fallback] (an unknown name would draw the home glyph). */
-private fun TileCardView.iconOr(preferred: String, fallback: String): String {
-    val key = preferred.removePrefix("mdi:")
-    return if (key != "home" && MdiIcons.pathDataFor(preferred) == MdiIcons.pathDataFor("home")) fallback else preferred
-}
-
-private fun TileCardView.hvacModeColor(mode: String): Int = when (mode) {
-    "heat" -> HVAC_HEAT
-    "cool" -> HVAC_COOL
-    "off" -> HVAC_OFF
-    "dry" -> HVAC_DRY
-    "fan_only" -> ctx.theme.activeColor("fan")
-    else -> ctx.theme.primaryColor
-}
-
-private fun TileCardView.formatTemp(t: Double, unit: String): String =
-    "${HaDisplay.formatFixed(t, if (t % 1.0 == 0.0) 0 else 1)} $unit"
 
 /** The features take the card's color (`--feature-color: var(--tile-color)`): the tile's and the template card's. */
 private val TileCardView.tintsFeatures: Boolean get() = isTile || config.type == MUSHROOM_TEMPLATE
