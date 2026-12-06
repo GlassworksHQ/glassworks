@@ -34,12 +34,12 @@ internal object MoreInfoVacuumPresenter : MoreInfoPresenter {
     override val padding = MoreInfoPadding.CONTENT
 
     /** `more-info-vacuum`: everything but cleaning by area (`CLEAN_AREA`), a view of its own. */
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.customUi(state) ?: if (VacuumFeatures.has(state, VacuumFeatures.CLEAN_AREA)) "vacuum's clean-by-area view" else null
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoVacuumView(host.ctx, entityId)
-        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.mount(host, view)
         return MoreInfoBinding(view::update)
     }
 }
@@ -78,10 +78,13 @@ internal class MoreInfoVacuumView(private val ctx: VitroCardContext, private val
         orientation = VERTICAL
         header.setAfterTime(battery)
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.controls` (flex: 1): the robot and the buttons, centred between the header and the fan speed ([MoreInfoFlex]).
+        MoreInfoFlex.addGap(this)
         addView(status, LayoutParams(ctx.px(200f), ctx.px(200f)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         // .buttons: 8 px around the group, 12 px under the row.
         buttons.addView(group, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) })
         addView(buttons, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(12f) })
+        MoreInfoFlex.addGap(this)
         startPause.setOnClickListener { startOrPause() }
         stop.setOnClickListener { call("stop") }
         home.setOnClickListener { call("return_to_base") }

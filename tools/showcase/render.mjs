@@ -50,7 +50,7 @@ const inject = (now) => `(() => {
     localStorage.setItem('dockedSidebar', '"always_hidden"');
     localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: true }));
   } catch (e) {}
-  const css = ':host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }';
+  const css = ':host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; } .header .action-items { display: none !important; }';
   setInterval(() => {
     const sr = (el) => el && el.shadowRoot;
     const ha = document.querySelector('home-assistant');

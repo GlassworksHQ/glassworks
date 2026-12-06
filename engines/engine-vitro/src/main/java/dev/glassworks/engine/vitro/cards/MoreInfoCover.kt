@@ -50,19 +50,18 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override val domains = setOf("cover")
     override val padding = MoreInfoPadding.CONTENT
 
-    override fun handOff(entityId: String, state: EntityState?, haVersion: String?): String? =
+    override fun handOff(entityId: String, state: EntityState?): String? =
         MoreInfoRoute.entityGap("cover", state)
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
         if (!MoreInfoCoverView.redesigned(ctx)) {
             // The sheet set HA's `.content` (this presenter's padding); the older dialog keeps its control layout's.
-            val compact = host.compact
-            host.body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+            host.pad(MoreInfoPadding.CONTROL)
             return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
         }
         val view = MoreInfoCoverView(ctx, entityId) { host.inFrontend(entityId, "info", "a cover's favorite positions (edit mode)") }
-        host.body.addView(view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.mount(host, view)
         return MoreInfoBinding(view::update)
     }
 }
@@ -111,12 +110,14 @@ internal class MoreInfoCoverView(
     init {
         orientation = VERTICAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // .controls: a centred column.
+        // .controls: a centred column, in the middle of what the header leaves ([MoreInfoFlex]).
         val controls = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
+        MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        MoreInfoFlex.addGap(this)
         val size = controlSizePx()
         mainControl.addView(control, LayoutParams(size, size))
         // .main-control's 16 px gap.
@@ -175,7 +176,7 @@ internal class MoreInfoCoverView(
     private fun send(command: CoverCommand) {
         val s = ctx.store[entityId] ?: return
         val data = JSONObject().put("entity_id", entityId)
-        if (command.action == "set") data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", command.value)
+        command.value?.let { data.put(if (command.mode == CoverMode.TILT) "tilt_position" else "position", jsNumber(it)) }
         ctx.callServiceThen("cover", CoverLogic.service(command), data, null) { ok -> if (!ok) ctx.main.post { requests.clear() } }
         requests.commandSent(command, s)
     }
@@ -261,9 +262,9 @@ internal class MoreInfoCoverView(
         val r = requests.request ?: return null
         if (drag != null) return null
         if (!CoverLogic.supportsSetValue(s, r.mode)) {
-            return HaText.ui(if (r.value != 0) "ui.dialogs.more_info_control.cover.requested_open" else "ui.dialogs.more_info_control.cover.requested_closed")
+            return HaText.ui(if (r.value != 0.0) "ui.dialogs.more_info_control.cover.requested_open" else "ui.dialogs.more_info_control.cover.requested_closed")
         }
-        return HaText.ui("ui.dialogs.more_info_control.cover.requested", "value" to formatValue(r.value.toDouble()))
+        return HaText.ui("ui.dialogs.more_info_control.cover.requested", "value" to formatValue(r.value))
     }
 
     /** `ha-more-info-cover-buttons`: the mode's Open, Stop and Close the cover supports, each enabled as HA's are. */
@@ -306,36 +307,43 @@ internal class MoreInfoCoverView(
     internal fun buttons(): List<Pair<String, Boolean>> =
         (0 until buttonRow.childCount).map { (buttonRow.getChildAt(it) as CoverActionButton).let { b -> b.label to b.isEnabled } }
 
-    internal val favoriteValues: List<Int>? get() = if (favorites.visibility == VISIBLE) favorites.values else null
+    internal val favoriteValues: List<Double>? get() = if (favorites.visibility == VISIBLE) favorites.values else null
     internal val controlView: CoverControlView get() = control
     internal val modeGroup: CoverModeGroup get() = modes
 
     companion object {
-        private val DEFAULT_FAVORITES = listOf(0, 25, 75, 100)
+        private val DEFAULT_FAVORITES = listOf(0.0, 25.0, 75.0, 100.0)
 
         /** HA 2026.12 redrew the cover dialog: the sheet draws this view for it, and the older one before. */
         fun redesigned(ctx: VitroCardContext): Boolean = HaRelease.has(HaChange.COVER_MORE_INFO, ctx.haConfig())
 
         /**
          * The entry's favorites for [mode] (`favorite_positions`, `favorite_tilt_positions` in its cover options), else
-         * HA's defaults, `normalizeFavoritePositions`d: numbers only, within 0–100, each once.
+         * HA's defaults, `normalizeFavoritePositions`d: each as JavaScript's `Number` reads it (fractions kept), within
+         * 0–100, each once, in order.
          */
-        fun favoritesOf(entry: JSONObject?, mode: CoverMode): List<Int> {
+        fun favoritesOf(entry: JSONObject?, mode: CoverMode): List<Double> {
             val key = if (mode == CoverMode.TILT) "favorite_tilt_positions" else "favorite_positions"
             val raw = entry?.optJSONObject("options")?.optJSONObject("cover")?.opt(key) as? JSONArray
-            val values = raw?.let { a -> (0 until a.length()).map { a.opt(it) } } ?: DEFAULT_FAVORITES
-            val out = ArrayList<Int>()
+            val values: List<Any?> = raw?.let { a -> (0 until a.length()).map { a.opt(it) } } ?: DEFAULT_FAVORITES
+            val out = ArrayList<Double>()
             for (v in values) {
                 val n = when (v) {
                     is Number -> v.toDouble()
-                    is String -> v.trim().toDoubleOrNull()
+                    is Boolean -> if (v) 1.0 else 0.0
+                    is String -> v.trim().let { t -> if (t.isEmpty()) 0.0 else t.toDoubleOrNull() }
+                    null, JSONObject.NULL -> 0.0
                     else -> null
                 } ?: continue
-                val c = CoverLogic.jsRound(n.coerceIn(0.0, 100.0))
+                if (n.isNaN()) continue
+                val c = n.coerceIn(0.0, 100.0)
                 if (c !in out) out += c
             }
             return out
         }
+
+        /** A number as JavaScript writes it: "25", "33.5". */
+        fun jsNumber(v: Double): Any = if (v == kotlin.math.floor(v) && !v.isInfinite()) v.toLong() else v
     }
 }
 
@@ -362,6 +370,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
     var drag: CoverDrag? = null
         private set
     private var pointerFocus = false
+    private var lastAnnounced: Int? = null
     private var looping = false
     private var lastFrameMs = 0L
     private var hintStartMs = SystemClock.uptimeMillis()
@@ -374,8 +383,11 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
         min = { 0 }, max = { 100 }, step = { 1 },
-        value = { CoverLogic.jsRound(drag?.value ?: handleGoal(mode).toDouble()) },
-        preview = { v -> setDrag(CoverDrag(v.toDouble())) },
+        value = { CoverLogic.jsRound(drag?.value ?: handleGoal(mode)) },
+        preview = { v ->
+            setDrag(CoverDrag(v.toDouble()))
+            dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
+        },
         commit = { v ->
             setDrag(null)
             send(v)
@@ -405,6 +417,10 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         if (state == null) return
         bound = true
         if (first) resetMotion()
+        // TalkBack hears a value HA moved, as the slider before 2026.12 announced it.
+        val announced = CoverLogic.jsRound(drag?.value ?: handleGoal(mode))
+        if (!first && announced != lastAnnounced && slider()) dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
+        lastAnnounced = announced
         alpha = if (state.state == "unavailable") 0.4f else 1f
         isFocusable = slider()
         importantForAccessibility = if (slider()) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -440,9 +456,9 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         return coverSprings[m.ordinal].value
     }
 
-    private fun handleGoal(m: CoverMode): Int {
+    private fun handleGoal(m: CoverMode): Double {
         request?.takeIf { it.mode == m }?.let { return it.value }
-        return CoverLogic.jsRound(drawingGoal(m))
+        return CoverLogic.jsRound(drawingGoal(m)).toDouble()
     }
 
     private fun resetMotion() {
@@ -518,7 +534,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             "drag" -> handle.jumpTo(drag!!.value)
             // SWIPE_SPRING.
             "swipe" -> moveSpring(handle, drag!!.value, dt, reduced, 22.0, 0.8)
-            "request" -> moveSpring(handle, request!!.value.toDouble(), dt, reduced)
+            "request" -> moveSpring(handle, request!!.value, dt, reduced)
             "return" -> moveSpring(handle, goal, dt, reduced)
             else -> handle.jumpTo(coverSprings[m.ordinal].value)
         }
@@ -535,7 +551,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
         invalidate()
     }
 
-    private fun send(value: Int) = onCommand?.invoke(CoverCommand(mode, "set", value))
+    private fun send(value: Int) = onCommand?.invoke(CoverCommand(mode, "set", value.toDouble()))
 
     // ---- touch
 
@@ -595,7 +611,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
 
     /** `_startDrag`: the value follows the pointer from where it was; a tap sets the value under it. */
     private fun dragOf(ev: MotionEvent, shape: CoverShape, startPointer: Double): Gesture {
-        val startValue = if (valueUnknown() && request?.mode != mode) startPointer else handleGoal(mode).toDouble()
+        val startValue = if (valueUnknown() && request?.mode != mode) startPointer else handleGoal(mode)
         return Gesture(ev.x, ev.y,
             move = { e ->
                 pointerValue(e, shape)?.let { p -> setDrag(CoverDrag(CoverLogic.jsRound(CoverShapes.clampPercent(startValue + p - startPointer)).toDouble())) }
@@ -666,7 +682,7 @@ internal class CoverControlView(private val ctx: VitroCardContext) : View(ctx.co
             KeyEvent.KEYCODE_MOVE_END -> 100
             else -> return super.onKeyDown(keyCode, event)
         }
-        val current = drag?.value ?: handleGoal(mode).toDouble()
+        val current = drag?.value ?: handleGoal(mode)
         setDrag(CoverDrag(CoverShapes.clampPercent(current + delta)))
         removeCallbacks(keyCommit)
         keyCommitPending = true
@@ -999,13 +1015,13 @@ internal class CoverModeGroup(private val ctx: VitroCardContext) : LinearLayout(
  * value; a hold is [onHold]'s (HA's edit mode, for an admin).
  */
 internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
-    var onApply: ((Int) -> Unit)? = null
+    var onApply: ((Double) -> Unit)? = null
     var onHold: (() -> Unit?)? = null
-    var values: List<Int> = emptyList()
+    var values: List<Double> = emptyList()
         private set
     private var mode = CoverMode.POSITION
 
-    fun bind(favorites: List<Int>, current: Double?, disabled: Boolean, mode: CoverMode) {
+    fun bind(favorites: List<Double>, current: Double?, disabled: Boolean, mode: CoverMode) {
         this.mode = mode
         if (favorites != values) {
             values = favorites
@@ -1016,20 +1032,21 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
         for (i in 0 until childCount) {
             val v = values[i]
             val pill = getChildAt(i) as TextView
-            val on = current != null && current == v.toDouble()
+            val on = current != null && current == v
             (pill.background as GradientDrawable).setColor(CardSurface.withAlpha(if (on) active else disabledColor(ctx), 0.2f))
             pill.isEnabled = !disabled
             pill.setTextColor(if (disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
             pill.contentDescription = HaText.ui(
                 if (mode == CoverMode.TILT) "ui.dialogs.more_info_control.cover.favorite_tilt_position.set"
                 else "ui.dialogs.more_info_control.cover.favorite_position.set",
-                "value" to "$v%",
+                "value" to "${MoreInfoCoverView.jsNumber(v)}%",
             )
         }
     }
 
-    private fun pill(v: Int): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        text = "$v%"
+    private fun pill(v: Double): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        // `${favorite}%`: JavaScript's number, a fraction kept ("33.5%").
+        text = "${MoreInfoCoverView.jsNumber(v)}%"
         maxLines = 1
         gravity = Gravity.CENTER
         background = GradientDrawable().apply { cornerRadius = 18f * ctx.dp }

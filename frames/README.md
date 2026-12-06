@@ -206,7 +206,7 @@ per engine). Every app carries both today, so every frame lists both:
 | `id` | `web` (Home Assistant's own frontend in GeckoView) or `vitro` (the native renderer, [docs/vitro.md](../docs/vitro.md)) |
 | `default` | `true` on the one the app runs out of the box. Its Clarity grade is the frame's grade, so it is stable and published |
 | `maturity` | `labs` for an engine behind *Settings → Labs*; left out, stable |
-| `published` | `false` keeps the engine's Clarity grade off glassworks.dev, for an engine no release has shipped to the frame's panels yet (Vitro, until #799 ships it in 1.1). Left out, the site may show it |
+| `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet (Vitro, until #799 ships it in 1.1). Left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
 
 Clarity grades each engine on its own and publishes it in `clarity/<engine>/` ([docs/perf.md](../docs/perf.md#published-results)),
 only for an engine listed here. `engineProblems()` checks the list, and Kiln's `frame-designs.test.ts` runs it on every frame.
