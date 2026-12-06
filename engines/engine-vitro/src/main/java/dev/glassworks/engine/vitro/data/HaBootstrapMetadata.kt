@@ -179,8 +179,7 @@ internal class HaBootstrapMetadata(
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
         ready.forEach { it() }
-        // After the held answers: a config held for this goes to the listener before it hears access is known.
-        if (!closed.get()) listener.onAccessKnown()
+        if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
 
     /**
@@ -198,15 +197,11 @@ internal class HaBootstrapMetadata(
     }
 
     /**
-     * Whether [urlPath]'s dashboard (the default one, `lovelace`, for none) is among the panels HA listed for this user
-     * on this connection (`get_panels`): for an administrator every dashboard there is, so a dashboard deleted or
-     * renamed since isn't. False until HA has answered, or when it refused. What a kept config ([WarmDashboardCache])
-     * needs besides [mayOpen] before it is drawn, since [mayOpen] is true for an administrator on any path.
+     * Whether [urlPath]'s dashboard (`lovelace` for none) is among the panels HA listed for this user on this connection
+     * (`get_panels`; for an administrator, every dashboard that exists, so not one deleted or renamed since): false until HA
+     * answered, or when it refused. What a kept config ([WarmDashboardCache]) needs besides [mayOpen], true for an admin anywhere.
      */
-    fun isPanel(urlPath: String?): Boolean {
-        val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
-        return panels?.contains(panel) == true
-    }
+    fun isPanel(urlPath: String?): Boolean = panels?.contains(urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL) == true
 
     /**
      * Asks HA for this user's panels (`get_panels`, as HA's frontend does on connect and on every `panels_updated`).

@@ -1262,10 +1262,7 @@ object LovelaceParser {
             views += parseView(i, v)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
-        return DashboardConfig(
-            title, views, source = raw.toString(), strategy = hasStrategy(raw),
-            asSent = if (raw === dashboard) null else dashboard.toString(),
-        )
+        return DashboardConfig(title, views, raw.toString(), hasStrategy(raw), asSent = if (raw === dashboard) null else dashboard.toString())
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
