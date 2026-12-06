@@ -89,14 +89,12 @@ class MasonrySlicesTest {
             }
         }
         vv.onMetrics = { metrics += it }
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-                islandServer = islands?.first, openIslandPage = islands?.second, haUser = haUser,
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+            islandServer = islands?.first,
+            openIslandPage = islands?.second,
+            haUser = haUser,
+        )
         activity.setContentView(vv)
         beforeLoad(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)

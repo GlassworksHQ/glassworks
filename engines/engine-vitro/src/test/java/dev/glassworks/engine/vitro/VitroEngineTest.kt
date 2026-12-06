@@ -744,7 +744,7 @@ class VitroEngineTest {
         // The native card's `url` action goes through the page's navigation (VitroCardContext.navigate).
         val page = readyPage()
         val vv = vitroView(page)
-        val ctx = vv.contextFactory!!(ThemeResolver.resolve(ThemeCatalog(), true))
+        val ctx = vv.cardContext(testTheme(), viewIndex = 0)!!
         ctx.navigate("https://example.com/events/1")
         idle()
         assertEquals(listOf("https://example.com/events/1"), fallback.pages.filter { p -> p.loads.none { "/__vitro/" in it } }.single().loads.toList())
@@ -915,7 +915,7 @@ class VitroEngineTest {
         val vv = vitroView(page)
         page.load("$base/wall-test/wall")
         idle()
-        val ctx = vv.contextFactory!!(ThemeResolver.resolve(ThemeCatalog(), true))
+        val ctx = vv.cardContext(testTheme(), viewIndex = 0)!!
         val replace = ActionConfig.parse(JSONObject("""{"action": "navigate", "navigation_path": "/wall-test/living", "navigation_replace": true}"""))
         assertTrue(replace.replace)
         ctx.performAction(replace, null)
@@ -1086,7 +1086,7 @@ class VitroEngineTest {
         val page = readyPage()
         awaitMain("connected") { server.commands("auth").size == 1 }
         // A web island's view of the connection (VitroCardContext.watchConnection), as a card built now gets it.
-        val ctx = vitroView(page).contextFactory!!(ThemeResolver.resolve(ThemeCatalog(), true))
+        val ctx = vitroView(page).cardContext(testTheme(), viewIndex = 0)!!
         val heard = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         ctx.watchConnection { heard += it }
         assertTrue("up before the restart", ctx.haConnected())

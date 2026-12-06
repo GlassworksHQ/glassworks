@@ -97,19 +97,14 @@ class HardwareRedrawTest {
     private fun dashboard(vararg cards: JSONObject, testCards: ((dev.glassworks.engine.vitro.model.CardConfig, VitroCardContext) -> View?)? = null): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.testCards = testCards
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { ids, _, done ->
+        vv.useTestSession(
+            fetchHistory = { ids, _, done ->
                     val now = System.currentTimeMillis() / 1000.0
                     done(ids.associateWith { (0 until 48).map { i -> HistoryPoint(now - (48 - i) * 1800, 20.0 + (i % 7) * 0.3) } })
                 },
-                subscribeTemplate = { _, _ -> {} },
-                // HA's error card shows its title to an administrator.
-                haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
-            )
-        }
+            // HA's error card shows its title to an administrator.
+            haUser = { JSONObject().put("id", "u1").put("is_admin", true) },
+        )
         val view = JSONObject().put("title", "Home").put("cards", JSONArray().apply { cards.forEach { put(it) } })
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
         activity.setContentView(vv)

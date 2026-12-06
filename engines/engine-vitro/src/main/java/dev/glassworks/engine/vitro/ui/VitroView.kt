@@ -352,21 +352,12 @@ class VitroView(
     var walkGen: () -> Int = { 0 }
 
     /**
-     * Makes a context per call, for a view without a [session] (tests that build one). With a session, it's unused.
-     */
-    var contextFactory: ((ResolvedTheme) -> VitroCardContext)? = null
-
-    /**
      * The context the cards of view [viewIndex] (-1: none, as More Info's) are built in, in [theme]: on the [session],
-     * with the view's build tag ([ViewBuildTag]: the resources, the walk and the server now) and its [viewType]. Without
-     * a session, the [contextFactory]'s, and null when there's neither.
+     * with the view's build tag ([ViewBuildTag]: the resources, the walk and the server now) and its [viewType]. Null
+     * without a session (no page, or one that's gone): nothing builds then.
      */
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
-        val s = session
-        if (s == null) {
-            val made = contextFactory?.invoke(theme) ?: return null
-            return if (viewIndex < 0) made else VitroCardContext(made.session, made.scope.copy(viewType = viewType))
-        }
+        val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType))
     }
@@ -1120,12 +1111,6 @@ class VitroView(
 
     /** Tests: a card of their own for a config (one that throws), before Vitro's; null for Vitro's. */
     internal var testCards: ((CardConfig, VitroCardContext) -> View?)? = null
-
-    /**
-     * Card-scoped custom properties in force while building the current card's children.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
-     */
-    internal var inheritedCardVars: Map<String, String> = emptyMap()
 
     // ---- Periodic visibility re-checks (`time` and `user` conditions) ----
 

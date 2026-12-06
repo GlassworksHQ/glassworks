@@ -698,21 +698,9 @@ class CardModAndOverlayTest {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = holdMs
         vv.resourcesList = resources
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity,
-                haBase = FakeHaServer.BASE,
-                store = store,
-                theme = theme,
-                resources = vv.resourcesList,
-                accessToken = { FakeHaServer.TOKEN },
-                callService = { _, _, _, _ -> },
-                navigate = {},
-                openMoreInfo = {},
-                fetchHistory = { _, _, _ -> },
-                subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
         return vv
     }
@@ -1008,13 +996,9 @@ class CardModAndOverlayTest {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 1_000
         vv.onMetrics = { m -> builds += m.cacheHit }
-        vv.contextFactory = { theme ->
-            VitroCardContext(
-                context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
-                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            )
-        }
+        vv.useTestSession(
+            accessToken = { FakeHaServer.TOKEN },
+        )
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(MUSHROOM_LIGHTS)), null)
         activity.setContentView(vv)
         ShadowLooper.idleMainLooper()

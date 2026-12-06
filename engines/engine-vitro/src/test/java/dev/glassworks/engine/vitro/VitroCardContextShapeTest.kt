@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFontContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -150,6 +151,24 @@ class VitroCardContextShapeTest {
         assertSame(ctx.main, copy.main)
         assertEquals("Pacifico", (copy.context as VitroFontContext).fontFamily)
         assertEquals(ctx.scope.copy(context = copy.context), copy.scope)
+    }
+
+    @Test
+    fun aCardUnderACardOfTheSameFontAddsNoWrapper() {
+        // A card-mod font inside a card of the same font: one VitroFontContext, not a chain of them.
+        val ctx = VitroCardContext(session(), scope()).withFontFamily("Pacifico")
+        assertSame(ctx, ctx.withFontFamily("Pacifico"))
+        assertSame(ctx.scope, ctx.scope.withFontFamily("Pacifico"))
+        // Another font wraps again; the page's own font (no card set it) is never taken for a card's.
+        val other = ctx.withFontFamily("Lobster")
+        assertEquals("Lobster", (other.context as VitroFontContext).fontFamily)
+        val plain = VitroCardContext(session(), scope())
+        assertTrue(plain.withFontFamily(VitroFonts.familyOf(activity)).context is VitroFontContext)
+    }
+
+    @Test
+    fun aViewBuildTagNeedsNoResources() {
+        assertEquals(emptyList<LovelaceResource>(), ViewBuildTag(viewIndex = 1).resources)
     }
 
     @Test
