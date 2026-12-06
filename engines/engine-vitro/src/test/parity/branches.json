@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "442b99d8881926ac0428c8ceef3b99ed6b9621c648e0d433a2a9b828c12a2423",
+  "native-options.json": "4c028968280f1288d91e7090377e64c3cc20c8b4027376e5b815631fc582546d",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -4913,7 +4913,7 @@
    "fields": {}
   },
   "card:custom:modern-circular-gauge": {
-   "gap": "Vitro draws the gauge at its own size instead of filling its slot",
+   "unpinned": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
    "fields": {}
   },
   "card:custom:mushroom-alarm-control-panel-card": {
@@ -10546,7 +10546,7 @@
    "fields": {}
   },
   "card:custom:vertical-stack-in-card": {
-   "gap": "Vitro keeps the inner cards' borders and gaps, which vertical-stack-in-card removes",
+   "unpinned": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
    "fields": {}
   },
   "card:custom:weather-card": {
