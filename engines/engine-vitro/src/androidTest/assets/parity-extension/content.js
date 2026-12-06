@@ -8,7 +8,7 @@
 //   - signs the page in with a made-up token (the fake accepts any) and docks the sidebar away;
 //   - picks HA's default theme, dark or light as the URL's `gw_dark` says (1 or 0);
 //   - starts HA's page in the screen's profile language, the URL's `gw_lang` (HA's own `selectedLanguage`, below);
-//   - hides HA's header as the kiosk's own extension does (HUI_CSS, as in engines/engine-gecko's content.js);
+//   - hides HA's header as the kiosk's own extension does, a subview's toolbar kept (HUI_CSS, the same string as engines/engine-gecko's content.js);
 //   - gives the page the Inter Vitro bundles (from device.mjs), as capture.mjs gives it to Chromium's;
 //   - has card-mod style a card made before card-mod arrived (below);
 //   - has a media control card that kept a measure from before its section was laid out measure again (below);
@@ -93,7 +93,7 @@
   const origin = location.origin;
   // How many 50 ms looks for HA's Roboto faces before the page stops looking: 30 s.
   const ROBOTO_TICKS = 600;
-  const HUI_CSS = ":host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }";
+  const HUI_CSS = ":host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; } .header .action-items { display: none !important; }";
 
   // In the page's own world, so HA's code sees it as its own state.
   const boot = `(() => {

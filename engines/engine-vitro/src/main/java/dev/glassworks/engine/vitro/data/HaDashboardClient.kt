@@ -65,12 +65,14 @@ data class ForecastDay(
  */
 class HaDashboardClient(
     private val haBase: String,
-    tokenProvider: (force: Boolean, done: (String?) -> Unit) -> Unit,
+    tokenProvider: (force: Boolean, done: (HaToken) -> Unit) -> Unit,
     private val store: EntityStore,
     connect: (url: String) -> HaSocket = ::connectLongLived,
     private val listener: Listener,
     /** How long the greeting and the auth exchange may take before the connection is dropped and retried. */
     authTimeoutMs: Long = AUTH_TIMEOUT_MS,
+    /** How long a handshake waits for its token ([TOKEN_WAIT_MS]); a token that doesn't come is tried again later. */
+    tokenWaitMs: Long = TOKEN_WAIT_MS,
     /**
      * How often a live connection is checked (the transport's keep-alive): a `ping` that must be answered within [pongTimeoutMs], and
      * the token asked for again so its consumers get a fresh one before it expires.
@@ -155,6 +157,7 @@ class HaDashboardClient(
         connect = connect,
         closed = closed,
         authTimeoutMs = authTimeoutMs,
+        tokenWaitMs = tokenWaitMs,
         keepAliveMs = keepAliveMs,
         pongTimeoutMs = pongTimeoutMs,
         scheduler = scheduler,
@@ -176,7 +179,7 @@ class HaDashboardClient(
     )
 
     /** Held while an entity event is applied to [store] and by [close]: no write lands after close() returns. */
-    private val storeWriteLock = Any()
+    private val storeWriteLock = OrderedLock(OrderedLock.CLIENT, "storeWriteLock")
 
     /**
      * How many display reads (icons, translations, registries for [HaDisplay]) are still out on this connection.
@@ -259,7 +262,7 @@ class HaDashboardClient(
 
     fun close() {
         // Under the store lock: an entity event already past its `closed` check finishes before this returns.
-        synchronized(storeWriteLock) { closed.set(true) }
+        storeWriteLock.locked { closed.set(true) }
         // The connection, the writer, the reader's backoff and the timer.
         transport.close()
         metadata.close()
@@ -493,6 +496,8 @@ class HaDashboardClient(
         val onEvent: (JSONObject, Boolean) -> Unit,
         val onError: (JSONObject?) -> Unit,
     ) {
+        /** Its monitor: one of the client's locks ([OrderedLock.CLIENT]), taken before the transport's queue lock. */
+        val monitor = OrderedLock(OrderedLock.CLIENT, "held subscription")
         var wireId = -1
         var gen = -1
         var ended = false
@@ -515,7 +520,7 @@ class HaDashboardClient(
 
     /** Sends [h] on the connection there is now, unless it is already on it; without one it waits for the next. */
     private fun sendHeld(h: Held) {
-        synchronized(h) {
+        h.monitor.locked {
             if (h.ended || closed.get() || !transport.isAuthenticated) return
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
@@ -536,7 +541,7 @@ class HaDashboardClient(
     /** Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. */
     private fun heldFailed(h: Held, error: JSONObject?) {
         if (error?.optString("code") in setOf(DISCONNECTED, SEND_FAILED)) return
-        synchronized(h) {
+        h.monitor.locked {
             if (h.ended) return
             h.ended = true
         }
@@ -545,7 +550,7 @@ class HaDashboardClient(
     }
 
     private fun endHeld(h: Held) {
-        val wire = synchronized(h) {
+        val wire = h.monitor.locked {
             h.ended = true
             h.wireId.takeIf { it > 0 && h.gen == transport.generation }
         }
@@ -602,7 +607,7 @@ class HaDashboardClient(
      */
     private fun generationEnded(gen: Int) {
         if (gen != transport.generation - 1) return
-        synchronized(metadata.registryLock) { entities.connectionLost() }
+        metadata.registryLock.locked { entities.connectionLost() }
     }
 
     /**
@@ -620,7 +625,7 @@ class HaDashboardClient(
      * Asks the token provider for the token now ([force]: a refreshed one), for the consumers its provider tells
      * (the engine's images, island proxy and islands). [done] gets it, or null. Any thread; doesn't block.
      */
-    fun refreshToken(force: Boolean, done: (String?) -> Unit) = transport.refreshToken(force, done)
+    fun refreshToken(force: Boolean, done: (String?) -> Unit) = transport.refreshToken(force) { t -> done((t as? HaToken.Ok)?.token) }
 
     /**
      * `auth_ok` came: this connection's startup requests, in the order HA's frontend sends them (the tests script the
@@ -674,6 +679,13 @@ class HaDashboardClient(
 
         /** Default bound on the greeting and auth exchange; after `auth_ok`, the transport's keep-alive checks the connection. */
         const val AUTH_TIMEOUT_MS = 20_000L
+
+        /**
+         * How long a handshake waits for the panel's token: above the longest its token request may take (the core's
+         * 10 s connect and 10 s read, behind one request already on its way). A shorter wait took a slow refresh for a
+         * failed sign-in, and the page waited for a sign-in that never came.
+         */
+        const val TOKEN_WAIT_MS = 45_000L
 
         /** How often a live connection is pinged and the token asked for again (well inside the provider's last minute). */
         const val KEEP_ALIVE_MS = 30_000L

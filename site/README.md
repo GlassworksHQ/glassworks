@@ -114,6 +114,12 @@ has the snippet to copy.
 To see the graded states before a frame has a summary: `CLARITY_FIXTURES=tests/clarity/sample npm run dev`
 (see [tests/clarity/README.md](tests/clarity/README.md)). The samples are ignored on Vercel.
 
+A frame whose `frame.json` publishes Vitro (`engines`, [frames/README.md](../frames/README.md#engines)) shows both
+engines: the two seals side by side on its page, with tabs for what Vitro changes and each engine's details, a Vitro chip
+on its card, a row on the home page's chart and a badge with both seals at the same URL. Vitro's summary is
+`frames/<id>/clarity/vitro/clarity.json`. While `published` is `false`, nothing about Vitro shows. To see it anyway:
+`CLARITY_ENGINES=all npm run dev`, which shows every frame's Vitro grade, published or not (ignored on Vercel).
+
 ## Design system
 
 The tokens, `<Mark>` and the glyphs are written so they can move unchanged into a shared

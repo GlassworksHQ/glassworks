@@ -13,7 +13,8 @@ import android.view.View
  * and limits those are decided by. [VitroView] owns one, for as long as it lives.
  *
  * Threading: main thread only, as the cards it looks after (their layout listeners run the checks). Only
- * [CardLayers.forDevice] may be read from any thread: it reads the device once per process.
+ * [CardLayers.forDevice] may be read from any thread: it reads the device once per process. The budget's changes check
+ * it ([VitroThreads], in tests).
  */
 internal class LayerPool(context: Context) {
     /** The view's own resources (a view's are its context's): the display the budget is sized for. */
@@ -30,6 +31,10 @@ internal class LayerPool(context: Context) {
      * Set by VitroViewRouting.kt and BuildScheduler.kt, read by VitroCardBuilder.kt.
      */
     var buildingLayers: CardLayerBudget? = null
+        set(value) {
+            VitroThreads.assertMain("LayerPool.buildingLayers")
+            field = value
+        }
 
     /**
      * Each card [cacheCardAsLayer] looks after, with its budget and its layer rule: run again when content inside the
@@ -103,6 +108,7 @@ internal class LayerPool(context: Context) {
 
         /** [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share replaced). */
         fun claim(card: View, w: Int, h: Int): Boolean {
+            VitroThreads.assertMain("CardLayerBudget.claim")
             held.remove(card)
             held.keys.retainAll { it.layerType == View.LAYER_TYPE_HARDWARE && (roots.isEmpty() || inView(it)) }
             val bytes = layerBytes(w, h)
@@ -113,6 +119,7 @@ internal class LayerPool(context: Context) {
 
         /** [card] draws without a layer: its share is free. */
         fun release(card: View) {
+            VitroThreads.assertMain("CardLayerBudget.release")
             held.remove(card)
         }
 
@@ -130,6 +137,7 @@ internal class LayerPool(context: Context) {
          * VitroView (a More Info sheet's island) is touched.
          */
         fun liftLayersAbove(island: View) {
+            VitroThreads.assertMain("LayerPool.liftLayersAbove")
             val above = ArrayList<View>()
             var p = island.parent
             while (p is View && p !is VitroView) {

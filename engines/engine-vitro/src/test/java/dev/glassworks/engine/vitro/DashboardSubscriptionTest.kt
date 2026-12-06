@@ -13,6 +13,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,6 +38,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class DashboardSubscriptionTest {
+    /** The data layer's lock order, checked as the client runs ([LockOrderChecks]). */
+    @get:Rule val lockOrder = LockOrderChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 
@@ -78,7 +83,7 @@ class DashboardSubscriptionTest {
             fallback = RecordingEngine(),
             settings = { settings },
             enabled = { true },
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = server::connect,
             testDashboard = { null },
         ).also { engines += it }

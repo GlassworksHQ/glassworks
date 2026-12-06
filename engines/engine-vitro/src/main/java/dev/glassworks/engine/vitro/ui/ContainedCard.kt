@@ -75,6 +75,17 @@ class ContainedCard(
         ctx.main.post { if (!swapped) runCatching { showErrorCard() } }
     }
 
+    /** Runs [block], a callback one of the card's views runs on its own ([runGuarded]): false once the card has failed. */
+    internal fun guardedCallback(where: String, block: () -> Unit): Boolean {
+        if (failure != null) return false
+        try {
+            block()
+        } catch (e: Exception) {
+            caught(where, e)
+        }
+        return failure == null
+    }
+
     /** Puts HA's error card in place of the card. The card leaves the window, and its islands close with it. */
     internal fun showErrorCard() {
         swapped = true

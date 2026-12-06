@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModStyle
@@ -247,6 +246,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         } catch (e: Exception) {
             fail(where, e)
         }
+    }
+
+    /** [guarded], for a callback one of the card's views runs on its own ([runGuarded]): false once the card has failed. */
+    internal fun guardedCallback(where: String, block: () -> Unit): Boolean {
+        guarded(where, block)
+        return failure == null
     }
 
     /**

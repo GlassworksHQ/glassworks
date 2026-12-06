@@ -1,10 +1,11 @@
 // Every frame Kiln lists, from its design data (frames/<id>/design: frame.json, the format in frames/README.md, and
 // installer.json, the format in docs/design/kiln/frames-as-data.md). Only JSON and images: the picker, the routes and
 // the release route read it without loading any frame's code. kiln.ts loads that, for the frames in ENGINE.
-import type { FrameDesign } from '@glassworks/frame-card';
+import { enginePublished, type FrameDesign } from '@glassworks/frame-card';
 import { gradeSummary, type Rubric, type Summary } from '../../../tools/perf/grade';
 import rubricJson from '../../../tools/perf/page/rubric.json';
 import s1PlusClarity from '../../../frames/aqara-s1-plus/clarity/clarity.json';
+import s1PlusVitroClarity from '../../../frames/aqara-s1-plus/clarity/vitro/clarity.json';
 import s1Plus from '../../../frames/aqara-s1-plus/design/frame.json';
 import s1PlusInstaller from '../../../frames/aqara-s1-plus/design/installer.json';
 import s1PlusRender from '../../../frames/aqara-s1-plus/design/render.webp';
@@ -20,6 +21,7 @@ import mirrorInstaller from '../../../frames/lululemon-mirror/design/installer.j
 import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
+import shellyXlVitroClarity from '../../../frames/shelly-wall-display-xl/clarity/vitro/clarity.json';
 import shellyXl from '../../../frames/shelly-wall-display-xl/design/frame.json';
 import shellyXlInstaller from '../../../frames/shelly-wall-display-xl/design/installer.json';
 import shellyXlRender from '../../../frames/shelly-wall-display-xl/design/render.webp';
@@ -101,6 +103,29 @@ export const CLARITY: Record<string, FrameClarity> = Object.fromEntries(
 
 /** Frames with a published Clarity result (`frames/<id>/clarity/clarity.json`); kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */
 export const MEASURED: ReadonlySet<string> = new Set(PUBLISHED_CLARITY.map(([id]) => id));
+
+/**
+ * Vitro's Clarity summaries, by frame id: every `frames/<id>/clarity/vitro/clarity.json` (frame-designs.test.ts keeps
+ * the list whole). Each frame's own data says whether its Vitro grade may be shown (frame.json engines, `published`).
+ */
+const VITRO_SUMMARIES: readonly (readonly [string, unknown])[] = [
+  [s1Plus.id, s1PlusVitroClarity],
+  [shellyXl.id, shellyXlVitroClarity],
+];
+
+/** Frames with a Vitro Clarity result, shown or not; kiln/apps/kiln/test/frame-designs.test.ts keeps it true. */
+export const VITRO_MEASURED: ReadonlySet<string> = new Set(VITRO_SUMMARIES.map(([id]) => id));
+
+/**
+ * Vitro's Clarity results by frame id, only where the frame's frame.json publishes Vitro's grade (glassworks.dev shows
+ * the same), and only a summary that says it measured Vitro. The picker shows it beside the frame's own grade.
+ */
+export const VITRO_CLARITY: Record<string, FrameClarity> = Object.fromEntries(
+  VITRO_SUMMARIES.filter(([id, summary]) => {
+    const f = FRAMES.find((x) => x.id === id);
+    return !!f && enginePublished(f, 'vitro') && (summary as { engine?: string }).engine === 'vitro';
+  }).map(([id, summary]) => [id, deriveClarity(summary)]),
+);
 
 /** A frame's release line: its tags (`{version}` is the version) and the files a tag may serve (`{abi}`: one per frame.json `abis`). */
 export interface Release { line: string; tag: string; assets: string[] }

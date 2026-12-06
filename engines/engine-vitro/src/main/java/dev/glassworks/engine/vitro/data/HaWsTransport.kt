@@ -62,6 +62,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * client's later split, `registryLock`, `pathLock` and `accessLock` are [HaBootstrapMetadata]'s and `entitySubLock` is
  * [HaEntitySync]'s, the order unchanged; [HaBootstrapMetadata]'s KDoc has it whole.
  *
+ * Every lock here is an [OrderedLock] whose rank says this order ([OrderedLock.QUEUE] for [queueLock], a leaf; the others
+ * and a subscription's state monitor [OrderedLock.LEAF] leaves), and the tests that drive the client check it
+ * ([LockOrder]), with no transport lock held as a callback of the client's runs.
+ *
  * What the old nesting guaranteed still holds: a registry refetch can't raise the client's `displayPending` after the
  * connection it was for has ended. The refetch checks the generation and sends (with `expectedGen`) while it holds
  * `registryLock`; the reset in [Events.onConnectionEnded] takes `registryLock` after the generation is bumped. So a
@@ -71,7 +75,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 internal class HaWsTransport(
     private val haBase: String,
-    private val tokenProvider: (force: Boolean, done: (String?) -> Unit) -> Unit,
+    private val tokenProvider: (force: Boolean, done: (HaToken) -> Unit) -> Unit,
     private val connect: (url: String) -> HaSocket,
     /**
      * The client's own: set by it (under its store lock) before it calls [close], and read here before anything goes
@@ -79,6 +83,8 @@ internal class HaWsTransport(
      */
     private val closed: AtomicBoolean,
     private val authTimeoutMs: Long,
+    /** How long a handshake waits for its token ([awaitToken]): longer than the panel's own token request may take. */
+    private val tokenWaitMs: Long,
     private val keepAliveMs: Long,
     private val pongTimeoutMs: Long,
     private val scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)?,
@@ -93,7 +99,11 @@ internal class HaWsTransport(
          */
         fun onAuthenticated(authOk: JSONObject)
 
-        /** Home Assistant refused the token, also after a forced refresh: the reader stops. */
+        /**
+         * The panel isn't signed in ([HaToken.SignedOut]), or Home Assistant refused its token, also a freshly refreshed
+         * one: the reader stops. A token that couldn't be had for now ([HaToken.Transient]) never ends here: the
+         * reader waits it out and tries again, as after a lost connection.
+         */
         fun onAuthRequired()
 
         /** The connection failed or ended ([reason]), or the URL is invalid. */
@@ -119,10 +129,10 @@ internal class HaWsTransport(
     private val nextId = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
     private val subscriptions = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
-    private val sendLock = Any()
+    private val sendLock = OrderedLock(OrderedLock.LEAF, "sendLock", leaf = true)
 
     /** Held while an id is taken and its message queued, so ids reach the wire in order (HA rejects a lower id later). */
-    private val queueLock = Any()
+    private val queueLock = OrderedLock(OrderedLock.QUEUE, "queueLock", leaf = true)
 
     /**
      * Every post-auth write goes through this one daemon thread: cards call [HaDashboardClient.callService],
@@ -151,7 +161,7 @@ internal class HaWsTransport(
     val hasSocket: Boolean get() = socket != null
 
     /** Guards making and stopping [timer]; a leaf. */
-    private val timerLock = Any()
+    private val timerLock = OrderedLock(OrderedLock.LEAF, "timerLock", leaf = true)
 
     /** The transport's timer ([schedule]): the client's timed work and [keepAlive]. Made on first use, stopped by close(). */
     @Volatile private var timer: ScheduledExecutorService? = null
@@ -166,30 +176,40 @@ internal class HaWsTransport(
     /** Ends the connection and stops every thread; the client has set [closed] first. */
     fun close() {
         // A reader waiting out its backoff ends now rather than when the wait runs out.
-        synchronized(backoffLock) { backoffLock.notifyAll() }
+        backoffLock.locked { backoffLock.wakeAll() }
         runCatching { socket?.close() }
         socket = null
         sendExecutor.shutdownNow()
-        synchronized(timerLock) { timer?.shutdownNow() }
+        timerLock.locked { timer?.shutdownNow() }
     }
 
     private fun loop() {
         var backoffMs = 1_000L
         // A token a forced refresh returned after `auth_invalid`: the next handshake uses it, once.
         var refreshed: String? = null
+        // The token Home Assistant last refused: never sent again, a forced refresh is asked for first.
+        var rejected: String? = null
         while (!closed.get()) {
             val wsUrl = HaThreadClient.websocketUrl(haBase)
             if (wsUrl == null) {
                 events.onDisconnected("Invalid Home Assistant URL: $haBase")
                 return
             }
-            val usingRefreshed = refreshed != null
-            val token = refreshed ?: awaitToken(force = false)
-            refreshed = null
-            if (closed.get()) return
             var ws: HaSocket? = null
             var watchdog: Thread? = null
             try {
+                // A token no Home Assistant has refused yet. One that can't be had for now throws (an IOException,
+                // waited out below as a lost connection is); no sign-in at all ends in the sign-in (NoSignIn).
+                var fresh = refreshed != null
+                var token = refreshed ?: usable(awaitToken(force = false))
+                refreshed = null
+                if (token == rejected) {
+                    // The plain provider still has the token HA refused: the refresh after it failed for a while.
+                    token = usable(awaitToken(force = true))
+                    fresh = true
+                    if (token == rejected) throw NoSignIn("the refreshed token is the refused one")
+                }
+                if (closed.get()) return
                 ws = connect(wsUrl)
                 socket = ws
                 // close() may have run while connect() was in flight and found no socket to close: close this one.
@@ -199,28 +219,34 @@ internal class HaWsTransport(
                 if (hello.optString("type") != "auth_required") throw IOException("Unexpected greeting: ${hello.optString("type")}")
 
                 // Auth is written inline, before the first receive: nothing else may be on the wire until auth_ok.
-                ws.send(JSONObject().put("type", "auth").put("access_token", token.orEmpty()).toString())
+                ws.send(JSONObject().put("type", "auth").put("access_token", token).toString())
                 val auth = ws.receive()?.let(::JSONObject) ?: throw IOException("Closed during auth")
                 when (auth.optString("type")) {
                     "auth_ok" -> {
                         watchdog.interrupt()
                         backoffMs = 1_000L
+                        rejected = null
                         // A network that came up before this connection is no reason to skip the next one's backoff.
-                        synchronized(backoffLock) {
+                        backoffLock.locked {
                             networkBack = false
                             authenticated = true
                         }
                         lastHeard = System.nanoTime()
+                        callingOut("auth_ok")
                         events.onAuthenticated(auth)
                         keepAlive(ws, connectionGen.get())
                     }
                     "auth_invalid" -> {
+                        rejected = token
                         // Try once with a forced refresh token before reporting auth required. The refreshed token
-                        // itself goes into the next handshake: the plain provider may still hand out the old one.
-                        if (!usingRefreshed) {
-                            val fresh = awaitToken(force = true)
-                            if (fresh != null && fresh != token) {
-                                refreshed = fresh
+                        // itself goes into the next handshake: the plain provider may still hand out the old one. A
+                        // refresh that fails for a reason that may pass (no network, a slow Home Assistant) throws,
+                        // and is waited out as a lost connection: the panel is still signed in, and its sign-in
+                        // screen never shows, so nothing else would ever connect this page again.
+                        if (!fresh) {
+                            val next = usable(awaitToken(force = true))
+                            if (next != token) {
+                                refreshed = next
                                 runCatching { ws.close() }
                                 continue
                             }
@@ -237,8 +263,11 @@ internal class HaWsTransport(
                     lastHeard = System.nanoTime()
                     handleIncoming(JSONObject(raw))
                 }
+            } catch (e: NoSignIn) {
+                if (!closed.get()) events.onAuthRequired()
+                return
             } catch (e: Exception) {
-                if (!closed.get()) contained("disconnect") { events.onDisconnected(e.message ?: e.javaClass.simpleName) }
+                if (!closed.get()) contained("disconnect") { callingOut("a disconnect"); events.onDisconnected(e.message ?: e.javaClass.simpleName) }
             } finally {
                 watchdog?.interrupt()
                 runCatching { ws?.close() }
@@ -258,7 +287,7 @@ internal class HaWsTransport(
     }
 
     /** Guards [networkBack]; [networkAvailable] and [close] notify it to cut [backoffWait] short. */
-    private val backoffLock = Object()
+    private val backoffLock = OrderedLock(OrderedLock.LEAF, "backoffLock", leaf = true)
 
     /** A network came up since the last connection was made ([networkAvailable]). Under [backoffLock]. */
     private var networkBack = false
@@ -267,21 +296,21 @@ internal class HaWsTransport(
      * Waits [ms] before the next connection attempt, or less: true when [networkAvailable] cut it short (a network
      * that came up while the connection was down, or during the wait). [close] ends it too.
      */
-    private fun backoffWait(ms: Long): Boolean = synchronized(backoffLock) {
+    private fun backoffWait(ms: Long): Boolean = backoffLock.locked {
         val end = System.nanoTime() + ms * 1_000_000L
         while (!networkBack && !closed.get()) {
             val leftMs = (end - System.nanoTime()) / 1_000_000L
             if (leftMs <= 0) break
-            backoffLock.wait(leftMs)
+            backoffLock.await(leftMs)
         }
         networkBack.also { networkBack = false }
     }
 
     /** A network came up ([HaDashboardClient.networkAvailable]): a reconnect waiting out its backoff tries again now. */
     fun networkAvailable() {
-        synchronized(backoffLock) {
+        backoffLock.locked {
             networkBack = true
-            backoffLock.notifyAll()
+            backoffLock.wakeAll()
         }
     }
 
@@ -294,7 +323,7 @@ internal class HaWsTransport(
     private fun failOutstanding() {
         val orphaned: List<Int>
         val ended: Int
-        synchronized(queueLock) {
+        queueLock.locked {
             // Requests of this connection settle no more: their callbacks (below, or a late send_failed) see an older
             // generation than the next connection's, and a request that names this one (`expectedGen`) isn't sent.
             ended = connectionGen.getAndIncrement()
@@ -307,6 +336,7 @@ internal class HaWsTransport(
             subscriptions.clear()
         }
         // Outside queueLock, before the callbacks: what the client held for the ended connection goes first.
+        callingOut("the end of a connection")
         events.onGenerationEnded(ended)
         for (id in orphaned) {
             // Claimed with remove: the writer's send_failed path may have taken it already, and only one may call it.
@@ -319,6 +349,7 @@ internal class HaWsTransport(
             }
         }
         // After the callbacks, outside queueLock: the client resets what it counted for this connection.
+        callingOut("the end of a connection")
         events.onConnectionEnded(ended)
     }
 
@@ -358,9 +389,9 @@ internal class HaWsTransport(
         }
     }
 
-    /** [HaDashboardClient.refreshToken]: the provider's token now ([force]: a refreshed one), or null once closed. */
-    fun refreshToken(force: Boolean, done: (String?) -> Unit) {
-        if (closed.get()) { done(null); return }
+    /** [HaDashboardClient.refreshToken]: the provider's token now ([force]: a refreshed one); none once closed. */
+    fun refreshToken(force: Boolean, done: (HaToken) -> Unit) {
+        if (closed.get()) { done(HaToken.SignedOut("closed")); return }
         tokenProvider(force, done)
     }
 
@@ -370,7 +401,7 @@ internal class HaWsTransport(
      */
     fun schedule(delayMs: Long, block: () -> Unit): Boolean {
         scheduler?.let { s -> return !closed.get() && s(delayMs) { if (!closed.get()) runCatching(block) } }
-        val t = synchronized(timerLock) {
+        val t = timerLock.locked {
             // Checked under the lock close() takes to stop the timer: a closed client starts no new one.
             if (closed.get()) return false
             timer ?: Executors.newSingleThreadScheduledExecutor { r ->
@@ -378,7 +409,7 @@ internal class HaWsTransport(
             }.also { timer = it }
         }
         return try {
-            t.schedule({ runCatching(block) }, delayMs, TimeUnit.MILLISECONDS)
+            t.schedule({ callingOut("a timer task"); runCatching(block) }, delayMs, TimeUnit.MILLISECONDS)
             true
         } catch (_: RejectedExecutionException) {
             false
@@ -398,6 +429,7 @@ internal class HaWsTransport(
     }
 
     private fun handleIncoming(msg: JSONObject) {
+        callingOut("a result or event")
         val id = msg.optInt("id", -1)
         when (msg.optString("type")) {
             "result" -> pending.remove(id)?.let { cb -> contained("result") { cb(msg) } }
@@ -413,7 +445,7 @@ internal class HaWsTransport(
      * Sends [msg] as a request: [onResult] gets its `result` (or a made-up `disconnected` / `send_failed` one), once.
      * The wire id, or -1 when it wasn't queued: no connection, or [expectedGen] (when given) has ended.
      */
-    fun request(msg: JSONObject, expectedGen: Int? = null, onResult: (JSONObject) -> Unit): Int = synchronized(queueLock) {
+    fun request(msg: JSONObject, expectedGen: Int? = null, onResult: (JSONObject) -> Unit): Int = queueLock.locked {
         if (expectedGen != null && expectedGen != connectionGen.get()) return -1
         val id = nextId.getAndIncrement()
         msg.put("id", id)
@@ -441,7 +473,7 @@ internal class HaWsTransport(
         onStarted: (() -> Unit)? = null,
         expectedGen: Int? = null,
         onEvent: (id: Int, event: JSONObject) -> Unit,
-    ): Int = synchronized(queueLock) {
+    ): Int = queueLock.locked {
         if (expectedGen != null && expectedGen != connectionGen.get()) return -1
         val id = nextId.getAndIncrement()
         msg.put("id", id)
@@ -451,7 +483,7 @@ internal class HaWsTransport(
         pending[id] = { res ->
             // The result and a cancel decide under the subscription's own lock, so neither can slip past the other.
             var started = false
-            val report = synchronized(state) {
+            val report = state.monitor.locked {
                 state.settled = true
                 subscriptionStates.remove(id)
                 if (res.optBoolean("success", false)) {
@@ -478,6 +510,8 @@ internal class HaWsTransport(
 
     /** One subscription until its result: whether it was cancelled first, and whether the result has settled it. */
     private class SubscriptionState {
+        /** Its monitor: a leaf ([OrderedLock.LEAF]). */
+        val monitor = OrderedLock(OrderedLock.LEAF, "subscription state", leaf = true)
         var cancelled = false
         var settled = false
     }
@@ -487,7 +521,7 @@ internal class HaWsTransport(
 
     /** Ends subscription [subscriptionId]: no more events, and its error (if its result is still to come) stays quiet. */
     fun unsubscribe(subscriptionId: Int) {
-        subscriptionStates[subscriptionId]?.let { st -> synchronized(st) { if (!st.settled) st.cancelled = true } }
+        subscriptionStates[subscriptionId]?.let { st -> st.monitor.locked { if (!st.settled) st.cancelled = true } }
         subscriptions.remove(subscriptionId)
         val msg = JSONObject().put("type", "unsubscribe_events").put("subscription", subscriptionId)
         request(msg) {}
@@ -495,6 +529,11 @@ internal class HaWsTransport(
 
     /** How many requests wait for their result (tests). */
     fun pendingCount(): Int = pending.size
+
+    /** A callback of the client's ([where]) is about to run: no transport lock may be held ([LockOrder], tests only). */
+    private fun callingOut(where: String) {
+        if (OrderedLock.checking) LockOrder.assertNotHeld(where, listOf(queueLock, sendLock, backoffLock, timerLock))
+    }
 
     /**
      * Queues [msg] for the writer thread. True means it was accepted, not that it is on the wire: a write that
@@ -509,9 +548,10 @@ internal class HaWsTransport(
         return try {
             sendExecutor.execute {
                 try {
-                    synchronized(sendLock) { ws.send(payload) }
+                    sendLock.locked { ws.send(payload) }
                 } catch (e: Exception) {
                     if (!closed.get()) {
+                        callingOut("a failed send")
                         pending.remove(id)?.invoke(
                             JSONObject().put("id", id).put("type", "result").put("success", false)
                                 .put("error", JSONObject().put("code", SEND_FAILED).put("message", e.message ?: "Send failed")),
@@ -527,16 +567,30 @@ internal class HaWsTransport(
         }
     }
 
-    private fun awaitToken(force: Boolean): String? {
+    /**
+     * The provider's token for a handshake, waiting up to [tokenWaitMs]. A provider that doesn't answer by then is
+     * [HaToken.Transient], never a sign-in that ended: the panel's token request may be only slow.
+     */
+    private fun awaitToken(force: Boolean): HaToken {
         val latch = java.util.concurrent.CountDownLatch(1)
-        var token: String? = null
+        val got = java.util.concurrent.atomic.AtomicReference<HaToken?>(null)
         tokenProvider(force) { t ->
-            token = t
+            got.compareAndSet(null, t)
             latch.countDown()
         }
-        latch.await(15, TimeUnit.SECONDS)
-        return token
+        latch.await(tokenWaitMs, TimeUnit.MILLISECONDS)
+        return got.get() ?: HaToken.Transient("no token within ${tokenWaitMs / 1_000} s")
     }
+
+    /** [token]'s own token; one to be had later throws an [IOException], no sign-in a [NoSignIn]. */
+    private fun usable(token: HaToken): String = when (token) {
+        is HaToken.Ok -> token.token
+        is HaToken.Transient -> throw IOException("No Home Assistant token for now: ${token.reason}")
+        is HaToken.SignedOut -> throw NoSignIn(token.reason)
+    }
+
+    /** The panel has no sign-in for this Home Assistant ([HaToken.SignedOut]): the reader stops and hands off. */
+    private class NoSignIn(reason: String) : Exception(reason)
 
     companion object {
         /**

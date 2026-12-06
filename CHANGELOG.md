@@ -9,6 +9,15 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 ## [Unreleased]
 
 ### Changed
+- **Vitro draws an automation's details itself.** With Vitro on, tapping an automation opens Vitro's own details
+  instead of waiting for Home Assistant's: its on/off switch, when it last ran, and Run actions.
+- **Vitro draws a timer's details itself.** With Vitro on, tapping a timer opens Vitro's own details instead of
+  waiting for Home Assistant's: the time left counting down, the hours, minutes and seconds to start it for, Start,
+  Pause, Set, Cancel and Finish as the timer allows, and your presets. Editing the presets still opens Home
+  Assistant's dialog.
+- **Vitro's centered details dialogs cast Home Assistant's shadow.** On a wide screen with Android 9 or later, every
+  details dialog Vitro draws itself (lights, covers, timers, updates and the rest) now has the soft shadow Home
+  Assistant gives its dialogs, and it fades in and out with the dialog.
 - **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
   is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
   whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
@@ -126,6 +135,41 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
+  nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
+  hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.
+  A camera that plays HLS keeps showing it when it tries WebRTC again, after the screen wakes or Home Assistant's
+  connection comes back, instead of dropping to MJPEG while four cameras already play video.
+- **Vitro centers a device's controls in a tall details sheet.** With Vitro on, on a portrait screen such as the
+  lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
+  their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
+  speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
+- **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
+  Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
+  get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
+  Vitro. Other views still fill the screen with no header.
+- **Back always leaves a subview in Vitro.** With Vitro on, Back (the key, the button or the gesture, where the device
+  has one) now leaves a subview the way Home Assistant's back arrow does: to the view's `back_path` if it has one,
+  else to the view you came from, else to the dashboard's first view. On the dashboard's first view, Back still does
+  nothing.
+- **Vitro stays connected when a sign-in refresh fails for a moment.** With Vitro on, a dashboard whose Home Assistant
+  sign-in needed refreshing (after Home Assistant restarted, or the clock was corrected) could freeze on its last
+  states for good with "Connection lost. Reconnecting…" if that one refresh failed on a network blip or a slow Home
+  Assistant. Vitro now waits and tries again, as after any lost connection, and only shows the sign-in when the panel
+  really is signed out.
+- **Signing the panel in as another user takes effect at once in Vitro.** With Vitro on, signing the panel in again
+  from the Manage page, as another Home Assistant user, kept the dashboard connected as the old user until the
+  connection next dropped, with the old user's dashboards and admin rights. Vitro now reconnects as the new user right
+  away, and the panel tells Home Assistant to forget the sign-in it replaced.
+- **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
+  dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
+  action" message.
+- **A Vitro card that fails on its own timer shows an error instead of restarting the app.** With Vitro on, a card
+  that updates on a timer, such as a button-card showing when its entity last changed or Mushroom chips that hide by
+  time or user, now shows Home Assistant's error card if that update fails, where the app used to stop about once a
+  minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
+  three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
+  the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

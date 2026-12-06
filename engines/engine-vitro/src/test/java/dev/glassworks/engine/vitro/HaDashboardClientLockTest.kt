@@ -8,6 +8,7 @@ import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaToken
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +39,9 @@ import kotlin.random.Random
  *   client stressed but not closed still answers afterwards.
  */
 class HaDashboardClientLockTest {
+    /** The data layer's lock order, checked as the client runs ([LockOrderChecks]). */
+    @get:Rule val lockOrder = LockOrderChecks()
+
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
@@ -63,7 +67,7 @@ class HaDashboardClientLockTest {
         connect: (String) -> HaSocket = server::connect,
     ): HaDashboardClient = HaDashboardClient(
         haBase = FakeHaServer.BASE,
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
         store = EntityStore(),
         connect = connect,
         listener = listener,
