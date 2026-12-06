@@ -326,9 +326,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             (tv.layoutParams as ButtonGridLayout.Params).area = decls["grid-area"]?.value?.trim() ?: key
         }
         // button-card's `ha-card` has no name of its own: TalkBack reads the texts it shows. One that shows none (an icon
-        // alone, `show_name: false`) is read by its name, as HA's own button card's `aria-label` names it, else its
-        // entity's, else the words of its icon.
-        // A text a style hides (`display: none`) shows nothing either. A name is blank as decoded: `&nbsp;` is no name.
+        // alone, `show_name: false`, texts a style hides) is read by its name, as HA's own button card's `aria-label`
+        // names it, else its entity's, else the words of its icon. A name is blank as decoded: `&nbsp;` is no name.
         val showsText = (listOf(nameView, stateView, labelView) + fields.values).any { it.visibility == VISIBLE && !it.text.isNullOrBlank() }
         surface.contentDescription = if (showsText) null else
             sequenceOf(configState?.opt("name"), raw.opt("name"))
