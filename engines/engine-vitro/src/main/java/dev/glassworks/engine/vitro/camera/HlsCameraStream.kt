@@ -52,8 +52,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *   `camera/stream` failing, is the stream failing (HA's `hasVideo: false`).
  * - No first frame within [NO_VIDEO_MS] of getting the address (a playlist polled that never brings a segment in) is
  *   the stream failing too, as WebRTC's player gives up without video: the camera's choice moves on and tries video
- *   again later, rather than keep a player that plays nothing. A view with no surface yet (not drawn) could show no
- *   frame, so then the wait starts over.
+ *   again later, rather than keep a player that plays nothing. The wait counts from the moment its view has a surface
+ *   (a view not drawn yet could show no frame), so a surface that comes late still gets the whole wait.
  *
  * Paused ([setActive] false), the player is released: decoders, buffers and connections go. Resumed, it asks
  * `camera/stream` again (HA keeps the same stream while it's alive, and starts a new one if it ended).
@@ -128,9 +128,26 @@ class HlsCameraStream internal constructor(
     /** The [NO_VIDEO_MS] wait's token on [main]: removed with the first frame and each disconnect. */
     private val noVideoToken = Any()
 
-    private val noVideo = Runnable {
+    /** When the [NO_VIDEO_MS] wait's surface was first seen ([SystemClock.uptimeMillis]), or -1 while it has none. */
+    private var surfaceAt = -1L
+
+    /**
+     * The wait counts from the moment a frame could be drawn: without a surface it looks again every [SURFACE_POLL_MS],
+     * and a surface first seen now gets the whole [NO_VIDEO_MS].
+     */
+    private val noVideo: Runnable = Runnable {
         if (closed || player == null || firstFrameSeen) return@Runnable
-        if (hasSurface(output)) fail("hls: no_video") else armNoVideo()
+        val now = SystemClock.uptimeMillis()
+        when {
+            !hasSurface(output) -> surfaceAt = -1L
+            surfaceAt < 0 -> surfaceAt = now
+            now - surfaceAt >= NO_VIDEO_MS -> return@Runnable fail("hls: no_video")
+        }
+        postNoVideo(if (surfaceAt < 0) now + SURFACE_POLL_MS else surfaceAt + NO_VIDEO_MS)
+    }
+
+    private fun postNoVideo(at: Long) {
+        main.postAtTime(noVideo, noVideoToken, at)
     }
 
     /** The [NO_VIDEO_MS] wait runs (tests). */
@@ -138,7 +155,9 @@ class HlsCameraStream internal constructor(
 
     private fun armNoVideo() {
         main.removeCallbacksAndMessages(noVideoToken)
-        main.postAtTime(noVideo, noVideoToken, SystemClock.uptimeMillis() + NO_VIDEO_MS)
+        val now = SystemClock.uptimeMillis()
+        surfaceAt = if (hasSurface(output)) now else -1L
+        postNoVideo(if (surfaceAt < 0) now + SURFACE_POLL_MS else now + NO_VIDEO_MS)
     }
 
     /** The playlist address `camera/stream` gave last (tests, logs). */
@@ -286,6 +305,9 @@ class HlsCameraStream internal constructor(
 
         /** How long a stream has, from its address, to show its first frame: hls.js's fragment loading timeout. */
         const val NO_VIDEO_MS = TIMEOUT_MS.toLong()
+
+        /** How often a stream waiting for video without a surface looks for one. */
+        const val SURFACE_POLL_MS = 1_000L
 
         /** hls.js's `maxLiveSyncPlaybackRate` in HA's player. */
         const val MAX_LIVE_SYNC_SPEED = 2f

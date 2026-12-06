@@ -255,7 +255,28 @@ class HlsCameraStreamTest {
         assertTrue("nothing could show without a surface", events.log.isEmpty())
         assertTrue(s.noVideoPending)
         surface = true
-        advance(HlsCameraStream.NO_VIDEO_MS)
+        // Seen at the next look (within SURFACE_POLL_MS), then the whole wait.
+        advance(HlsCameraStream.NO_VIDEO_MS + HlsCameraStream.SURFACE_POLL_MS)
+        assertEquals(listOf("error hls: no_video"), events.log)
+        s.close()
+    }
+
+    @Test
+    fun aSurfaceThatComesJustBeforeTheDeadlineGetsTheWholeWait() {
+        var surface = false
+        val s = stream(source = ::stuck, surface = { surface })
+        val events = Events()
+        s.listener = events
+        s.start()
+        ShadowLooper.idleMainLooper()
+        // The view gets its surface a second before a deadline would have come.
+        advance(HlsCameraStream.NO_VIDEO_MS * 3 - 1_000)
+        surface = true
+        advance(1_000)
+        assertTrue("a second with a surface isn't the wait", events.log.isEmpty())
+        advance(HlsCameraStream.NO_VIDEO_MS - 3_000)
+        assertTrue("still within the wait counted from the surface", events.log.isEmpty())
+        advance(4_000)
         assertEquals(listOf("error hls: no_video"), events.log)
         s.close()
     }

@@ -493,7 +493,11 @@ internal class LiveCameraFeed(
     private fun playersChanged(kind: CameraStreamKind) {
         if (!running || !stream) return
         when (kind) {
-            CameraStreamKind.WEB_RTC -> if (webRtcVideo == false && slots[kind] == null) webRtcVideo = null
+            CameraStreamKind.WEB_RTC -> if (slots[kind] == null) {
+                // A new player: the failures before it, the connection's memory of them too, were the old one's.
+                knowledge.webRtcPlayed(entityId)
+                if (webRtcVideo == false) webRtcVideo = null
+            }
             CameraStreamKind.HLS -> if (hlsVideo == false && slots[kind] == null) hlsVideo = null
             CameraStreamKind.MJPEG -> Unit
         }
