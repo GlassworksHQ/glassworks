@@ -7,11 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -2070,84 +2067,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private class Favorite(val name: String, val color: Int, val kelvin: Int? = null)
 
-    private enum class LightMode { BRIGHTNESS, COLOR, TEMP }
-
-    /** A More-Info dock button: brightness (a filled circle when chosen), or a mini color wheel / temperature swatch. */
-    private class LightModeButton(context: Context, private val kind: LightMode, private val theme: ResolvedTheme) : View(context) {
-        private val dp = resources.displayMetrics.density
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
-        private val iconPath = Path()
-        private val matrix = android.graphics.Matrix()
-        private var shaderSize = 0
-        private var shaderHeight = 0
-        private var shaderKind: LightMode? = null
-        private val brightnessGlyph: Path by lazy { MdiIcons.pathFor("mdi:brightness-6") }
-
-        var chosen = false
-            set(v) { if (field != v) { field = v; invalidate() } }
-
-        /** HA's mode buttons stay pressed (`aria-pressed`) on the mode that shows. */
-        override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(info)
-            info.className = "android.widget.ToggleButton"
-            info.isCheckable = true
-            info.isChecked = chosen
-        }
-
-        init {
-            isClickable = true
-            contentDescription = when (kind) {
-                LightMode.BRIGHTNESS -> HaText.ui("ui.card.light.brightness")
-                LightMode.COLOR -> HaText.ui("ui.dialogs.more_info_control.light.color")
-                LightMode.TEMP -> HaText.ui("ui.card.light.color_temperature")
-            }
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
-            val r = minOf(width, height) / 2f
-            if (kind == LightMode.BRIGHTNESS) {
-                paint.shader = null
-                val iconColor = if (chosen) {
-                    paint.color = if (theme.dark) Color.WHITE else SELECTED_DARK
-                    canvas.drawCircle(cx, cy, r, paint)
-                    if (theme.dark) SELECTED_DARK else Color.WHITE
-                } else {
-                    theme.primaryTextColor
-                }
-                val size = 22f * dp
-                iconPath.set(brightnessGlyph)
-                matrix.setScale(size / 24f, size / 24f)
-                matrix.postTranslate(cx - size / 2f, cy - size / 2f)
-                iconPath.transform(matrix)
-                paint.color = iconColor
-                canvas.drawPath(iconPath, paint)
-                return
-            }
-            val inner = r - 6f * dp
-            // The shader follows the size (and the mode, which fixes its kind): built once per change, not per draw.
-            if (shaderSize != width || shaderHeight != height || shaderKind != kind) {
-                shaderSize = width
-                shaderHeight = height
-                shaderKind = kind
-                paint.shader = if (kind == LightMode.COLOR) {
-                    android.graphics.SweepGradient(cx, cy, RgbColorWheelView.WHEEL_COLORS, null)
-                } else {
-                    android.graphics.LinearGradient(0f, cy - inner, 0f, cy + inner, ColorTempSliderView.GRADIENT, null,
-                        android.graphics.Shader.TileMode.CLAMP)
-                }
-            }
-            paint.color = Color.WHITE
-            canvas.drawCircle(cx, cy, inner, paint)
-            if (chosen) {
-                ring.color = theme.primaryTextColor
-                canvas.drawCircle(cx, cy, r - ring.strokeWidth / 2f, ring)
-            }
-        }
-    }
-
     private companion object {
         /** Locks with a write out, by entity id (main thread only): see buildLock. */
         val PENDING_LOCK_WRITES = HashMap<String, Any>()
@@ -2191,7 +2110,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         const val DOCK_LIGHT = 0xFFF2F2F2.toInt()
         const val DOCK_DARK = 0xFF2A2A2A.toInt()
-        const val SELECTED_DARK = 0xFF212121.toInt()
 
         /** HA 2026's favorite colors: warm whites, then colors. */
         val FAVORITES_WARM = listOf(

@@ -13,6 +13,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.vitro.cards.CoverActionButton
+import dev.glassworks.engine.vitro.cards.CoverControlView
 import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -26,6 +28,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -177,19 +180,54 @@ class MoreInfoTallSheetTest {
         assertEquals(0, vacuumRoom(vacuum("docked", fanSpeed = true), fanSpeed = true).first)
     }
 
-    @Test
-    @Config(qualifiers = MIRROR)
-    fun aCoversControlsAreCentredOnTheMirror() {
+    /** [v] is visible all the way up to [root] and has a size: it is drawn. */
+    private fun drawnIn(v: View, root: View): Boolean {
+        var at: View = v
+        while (true) {
+            if (at.visibility != View.VISIBLE) return false
+            if (at === root) return v.width > 0 && v.height > 0
+            at = at.parent as? View ?: return false
+        }
+    }
+
+    /**
+     * The room over and under the 2026.12 cover's `.controls`, once they're shown to hold what HA's do: the cover's
+     * drawing and its Open, Stop and Close, each drawn.
+     */
+    private fun coverRoom(): Pair<Int, Int> {
         val s = sheet(EntityState("cover.shade", "open", mapOf(
             "supported_features" to 15, "current_position" to 100, "device_class" to "shade", "friendly_name" to "Shade",
         )))
         val view = s.one<MoreInfoCoverView>()
         val header = s.one<MoreInfoStateHeader>()
-        // `.controls`: the column after the header (the gaps around it are plain views).
-        val controls = (view.indexOfChild(header) + 1 until view.childCount).map(view::getChildAt).first { it is ViewGroup }
-        val (over, under) = room(header.bottom, controls.top, controls.bottom, view.height)
+        val drawing = all(view).filterIsInstance<CoverControlView>().singleOrNull()
+        assertNotNull("the cover's drawing is in the dialog", drawing)
+        // `.controls`: the dialog's child that holds the drawing.
+        var controls: View = drawing!!
+        while (controls.parent !== view) controls = controls.parent as View
+        assertTrue("the cover's drawing is drawn in .controls (${drawing.width}×${drawing.height})", drawnIn(drawing, view))
+        val buttons = all(controls).filterIsInstance<CoverActionButton>().filter { drawnIn(it, view) }
+        assertEquals("Open, Stop and Close are drawn in .controls", 3, buttons.size)
+        return room(header.bottom, controls.top, controls.bottom, view.height)
+    }
+
+    @Test
+    @Config(qualifiers = MIRROR)
+    fun aCoversControlsAreCentredOnTheMirror() {
+        val (over, under) = coverRoom()
         assertTrue("room over the cover's controls ($over px)", over > 50 * dp)
         assertEquals(over.toFloat(), under.toFloat(), 1f)
+    }
+
+    /**
+     * HA's `.controls` grows in any bottom sheet with room to spare (`full-height` is the domain's, not the window's), so
+     * the HA dialogs Vitro ports keep their gaps on a compact panel too. The S1's sheet has none to spare: they stay put.
+     */
+    @Test
+    @Config(qualifiers = S1)
+    fun aCoverAndAVacuumWithoutFanSpeedStayUnderTheHeaderOnTheS1() {
+        assertEquals("the cover's controls", 0, coverRoom().first)
+        assertEquals("the robot", 0, vacuumRoom(vacuum("cleaning", fanSpeed = false), fanSpeed = false).first)
     }
 
     /** A switch's toggle, a control view of the sheet's own: under its state and time, `controlGap` (24 dp) over it. */
