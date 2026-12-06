@@ -248,6 +248,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
     }
 
+    /** [guarded], for a callback one of the card's views runs on its own ([runGuarded]): false once the card has failed. */
+    internal fun guardedCallback(where: String, block: () -> Unit): Boolean {
+        guarded(where, block)
+        return failure == null
+    }
+
     /**
      * Replaces the card's views with HA's error card (hui-error-card): its subscriptions end and its listeners go, so
      * nothing of the card's own runs again. The card keeps its slot, its surface and its radius.

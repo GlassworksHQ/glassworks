@@ -171,6 +171,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **A tap with Vitro disconnected says it didn't go through.** With Vitro on, a button or switch tapped while the
   dashboard had no connection at all did nothing and said nothing. It now shows Home Assistant's "Failed to perform the
   action" message.
+- **A Vitro card that fails on its own timer shows an error instead of restarting the app.** With Vitro on, a card
+  that updates on a timer, such as a button-card showing when its entity last changed or Mushroom chips that hide by
+  time or user, now shows Home Assistant's error card if that update fails, where the app used to stop about once a
+  minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
+  three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
+  the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card

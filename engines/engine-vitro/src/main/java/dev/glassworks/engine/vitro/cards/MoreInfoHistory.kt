@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.max
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /**
  * HA's `ha-more-info-history` (frontend 20261125.1), the history section of a More Info dialog (#885):
@@ -279,7 +280,8 @@ internal class MoreInfoHistoryView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == oldw) return
-        if (statistics != null) post { renderStatistics() } else if (stateHistory != null) post { render() }
+        if (statistics != null) post(guardedRunnable("update") { renderStatistics() })
+        else if (stateHistory != null) post(guardedRunnable("update") { render() })
     }
 
     /** `statistics-chart` with `hide-legend` and the statistic's own unit, sampled for the chart's width off the main thread. */
