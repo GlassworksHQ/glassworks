@@ -8,22 +8,25 @@
  "theme": "Vitro Glass",
  "islands": true,
  "expect": {
-  "lock.lock_locked": "locked",
+  "media_player.media_player_idle": "idle",
   "switch.switch_on": "on"
  },
  "route": "island",
  "card": {
-  "type": "custom:mushroom-lock-card",
-  "entity": "lock.lock_locked"
+  "type": "custom:mushroom-media-player-card",
+  "entity": "media_player.media_player_idle"
  },
  "fixture": {
   "states": {
-   "lock.lock_locked": {
-    "state": "locked",
-    "last_changed": "-2h",
+   "media_player.media_player_idle": {
+    "state": "idle",
+    "last_changed": "-1h",
     "attributes": {
-     "supported_features": 0,
-     "friendly_name": "Front Door Lock"
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den Speaker"
     }
    },
    "switch.switch_on": {
@@ -36,10 +39,10 @@
   },
   "entities": [
    {
-    "ei": "lock.lock_locked",
+    "ei": "media_player.media_player_idle",
     "pl": "demo",
-    "di": "dev-front",
-    "en": "Door Lock",
+    "di": "dev-den",
+    "en": "Speaker",
     "np": "device"
    },
    {
@@ -52,8 +55,8 @@
   ],
   "devices": [
    {
-    "id": "dev-front",
-    "name": "Front"
+    "id": "dev-den",
+    "name": "Den"
    },
    {
     "id": "dev-patio",

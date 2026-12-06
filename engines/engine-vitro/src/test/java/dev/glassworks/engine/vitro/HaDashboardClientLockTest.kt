@@ -7,14 +7,20 @@ package dev.glassworks.engine.vitro
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaBootstrapMetadata
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.HaWsTransport
+import dev.glassworks.engine.vitro.data.OrderedLock
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -128,6 +134,164 @@ class HaDashboardClientLockTest {
         assertEquals("displayPending when each reconnect starts", List(ROUNDS) { 0 }, atReconnect.toList())
         // And the counts of a live connection still settle: its startup display reads all answered.
         awaitCondition("the last connection's display reads settle") { displayPending(c) == 0 }
+    }
+
+    /**
+     * A display read answered on another thread than the one that ends its connection (a failed send answers on the
+     * writer thread), after its generation check passed: if its connection ends and the count is reset before it
+     * settles, it must settle nothing. It left displayPending at -1 (CI on #1573, at random), and one landing after the
+     * next connection's reset left that connection's reads a count short. Made certain here: the area read's answer
+     * waits just after its generation check (it follows the floors under registryLock, which the test holds) while its
+     * connection ends as the reader ends one (the generation bumped, then the count reset). The count is read when the
+     * answer is done, before the failed send closes the socket and the reader resets it again.
+     */
+    @Test
+    fun aDisplayReadAnsweredAfterItsConnectionEndedSettlesNothing() {
+        val server = FakeHaServer().also { servers += it }
+        // An area on a floor: an area read's answer then follows the floors, under registryLock.
+        server.areaRegistry = JSONArray("""[{"area_id": "lounge", "name": "Lounge", "floor_id": "ground"}]""")
+        val clock = ManualClock()
+        val failAreas = AtomicReference<CountDownLatch?>(null)
+        val sendHeld = CountDownLatch(1)
+        val writer = AtomicReference<Thread>()
+        val atAnswerDone = AtomicReference<Int>()
+        lateinit var c: HaDashboardClient
+        c = client(server, Connections(), clock, connect = { url ->
+            val inner = server.connect(url)
+            object : HaSocket {
+                override fun send(text: String) {
+                    val go = if ("config/area_registry/list" in text) failAreas.getAndSet(null) else null
+                    if (go == null) return inner.send(text)
+                    writer.set(Thread.currentThread())
+                    sendHeld.countDown()
+                    go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    throw IOException("the socket is gone")
+                }
+                override fun receive(): String? = inner.receive()
+                override fun close() {
+                    // The writer closes the socket right after the failed send's answer has run.
+                    if (Thread.currentThread() === writer.get()) atAnswerDone.compareAndSet(null, displayPending(c))
+                    inner.close()
+                }
+            }
+        })
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected, area events followed, the startup display reads settled") {
+            server.eventSubscriptionId("area_registry_updated") != null && HaDisplay.areas.values.any { it.floorId != null } &&
+                displayPending(c) == 0
+        }
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val metadata = field(c, "metadata") as HaBootstrapMetadata
+        val transport = field(c, "transport") as HaWsTransport
+        val registryLock = field(metadata, "registryLock") as OrderedLock
+        // An area change: its refetch (a display read, counted) waits on the clock; sent, it fails on the writer thread.
+        val go = CountDownLatch(1)
+        failAreas.set(go)
+        val waiting = clock.waiting()
+        server.pushEvent(
+            server.eventSubscriptionId("area_registry_updated")!!,
+            JSONObject().put("event_type", "area_registry_updated").put("data", JSONObject()),
+        )
+        awaitCondition("the refetch is due") { clock.waiting() > waiting }
+        clock.advance(HaDashboardClient.REGISTRY_DEBOUNCE_MS)
+        assertTrue("the area read is being sent", sendHeld.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertEquals("the area read is counted", 1, displayPending(c))
+        synchronized(registryLock) {
+            go.countDown()
+            awaitCondition("its answer waits on registryLock, past its generation check") { writer.get().state == Thread.State.BLOCKED }
+            // Its connection ends, as the reader ends one: the generation bumped, then the count reset.
+            (field(transport, "connectionGen") as AtomicInteger).incrementAndGet()
+            metadata.connectionEnded()
+            assertEquals(0, displayPending(c))
+        }
+        awaitCondition("the answer has run") { atAnswerDone.get() != null }
+        assertEquals("a read of a connection that ended settles nothing", 0, atAnswerDone.get())
+    }
+
+    /**
+     * A display batch's requests count for the batch's own connection (CodeRabbit on #1595): a batch started on
+     * connection G whose request ran after G ended took the transport's generation then, G+1, so it counted against the
+     * next connection and was sent there (or, refused, settled that count, which a reset in between left at -1). Made
+     * certain here: the batch holds just before its first request (reading the entity ids it was given) while G ends,
+     * as the reader ends a connection; then it must take no request id and count nothing.
+     */
+    @Test
+    fun aDisplayBatchWhoseConnectionEndedSendsAndCountsNothingOnTheNextOne() {
+        val server = FakeHaServer().also { servers += it }
+        val c = client(server, Connections(), ManualClock())
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected, the startup display reads settled") {
+            server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0
+        }
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val metadata = field(c, "metadata") as HaBootstrapMetadata
+        val transport = field(c, "transport") as HaWsTransport
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        // An entity of a domain whose icons and words aren't loaded: the batch asks for them once it has read the id.
+        val ids = object : AbstractCollection<String>() {
+            override val size = 1
+            override fun iterator(): Iterator<String> {
+                reading.countDown()
+                go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                return listOf("vacuum.hallway_robot").iterator()
+            }
+        }
+        val nextId = field(transport, "nextId") as AtomicInteger
+        val batch = Thread { metadata.loadDisplayFor(ids) }.apply { start() }
+        assertTrue("the batch reads its ids", reading.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        assertEquals("the batch is counted", 1, displayPending(c))
+        val idsBefore = nextId.get()
+        // Its connection ends meanwhile: the generation bumped, then the count reset.
+        (field(transport, "connectionGen") as AtomicInteger).incrementAndGet()
+        metadata.connectionEnded()
+        go.countDown()
+        batch.join(TIMEOUT_MS)
+        assertEquals("no request of the ended connection's batch is sent on the next one", idsBefore, nextId.get())
+        assertEquals("nor counted", 0, displayPending(c))
+    }
+
+    /**
+     * A stale display batch reserves nothing for the next connection (CodeRabbit on #1595): a batch that picked its
+     * domains after its connection ended marked them asked on the next connection's set, sent nothing, and that
+     * connection then never asked for them, so their icons and state words stayed missing. The batch holds before it
+     * reads its entity ids while its connection ends; the next connection's batch for the same entity must still ask.
+     */
+    @Test
+    fun aStaleDisplayBatchLeavesTheNextConnectionFreeToAskForItsDomains() {
+        val server = FakeHaServer().also { servers += it }
+        val c = client(server, Connections(), ManualClock())
+        c.subscribeViewEntities(emptySet())
+        c.start(null)
+        awaitCondition("connected, the startup display reads settled") {
+            server.commands("config/area_registry/list").isNotEmpty() && displayPending(c) == 0
+        }
+        val field = { o: Any, name: String -> o.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(o) }
+        val metadata = field(c, "metadata") as HaBootstrapMetadata
+        val transport = field(c, "transport") as HaWsTransport
+        val reading = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val ids = object : AbstractCollection<String>() {
+            override val size = 1
+            override fun iterator(): Iterator<String> {
+                reading.countDown()
+                go.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                return listOf("vacuum.hallway_robot").iterator()
+            }
+        }
+        val stale = Thread { metadata.loadDisplayFor(ids) }.apply { start() }
+        assertTrue("the batch reads its ids", reading.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+        // Its connection ends meanwhile: the generation bumped, then the counts and the asked set reset.
+        (field(transport, "connectionGen") as AtomicInteger).incrementAndGet()
+        metadata.connectionEnded()
+        go.countDown()
+        stale.join(TIMEOUT_MS)
+        val nextId = field(transport, "nextId") as AtomicInteger
+        val idsBefore = nextId.get()
+        metadata.loadDisplayFor(listOf("vacuum.hallway_robot"))
+        assertTrue("the next connection asks for the vacuum domain's icons and words", nextId.get() > idsBefore)
     }
 
     @Test

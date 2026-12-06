@@ -97,10 +97,6 @@ open class StackInCardView(
     }
 }
 
-/** Native `custom:vertical-stack-in-card` (`horizontal: true` lays it out in a row): [StackInCardView] by another name. */
-class VerticalStackInCardView(ctx: VitroCardContext, config: CardConfig, build: CardBuilder) :
-    StackInCardView(ctx, config, build, horizontal = config.raw.optBoolean("horizontal", false))
-
 // ---------------------------------------------------------------------------------------------------------------
 // custom:layout-card
 // ---------------------------------------------------------------------------------------------------------------
@@ -115,11 +111,4 @@ internal object StackInCardSpec : CardSpec(
     },
     // stack-in-card 0.2.0.
     configError = { if (!truthy("cards")) "There is no cards parameter defined" else null },
-)
-
-internal object VerticalStackInCardSpec : CardSpec(
-    type = "custom:vertical-stack-in-card",
-    build = { VerticalStackInCardView(ctx, card, childBuilder) },
-    // vertical-stack-in-card 1.1.4: the sum of its cards' sizes, horizontal or not.
-    masonry = MasonrySize.Live { card.childCards.sumOf { of(it) } },
 )

@@ -92,6 +92,11 @@ export function referencedEntities(config, states) {
     const sensors = states[id]?.attributes?.sensors ?? states[id]?.a?.sensors;
     if (sensors && typeof sensors === 'object') Object.values(sensors).forEach(walk);
   }
+  // A person's or device tracker's badge reads every zone HA holds (Mushroom's person card matches its state against
+  // each zone's name, HA's tile reads its zone): the zones are part of what the card drew.
+  if ([...ids].some((id) => id.startsWith('person.') || id.startsWith('device_tracker.'))) {
+    for (const id of Object.keys(states)) if (id.startsWith('zone.')) ids.add(id);
+  }
   return ids;
 }
 
