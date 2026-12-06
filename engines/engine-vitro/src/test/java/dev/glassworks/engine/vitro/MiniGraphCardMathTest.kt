@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -176,6 +177,37 @@ class MiniGraphCardMathTest {
             assertEquals("offset of stop $i", offset, stops[i].offset, 1e-9)
             assertEquals("color of stop $i", Integer.toHexString(color), Integer.toHexString(stops[i].color))
         }
+    }
+
+    @Test
+    fun aDenseGraphIsBuiltInPrimitiveArrays() {
+        // The densest config native-options.json accepts: 744 hours at 120 points an hour, some 89,000 intervals, with
+        // a state in each. Built in primitive arrays it needs about 14 MB here (the coords, the path, the fill and the
+        // points, 8 bytes a number); a boxed Double per state and per path number (16 bytes each, plus a reference and
+        // a list per interval) needs about twice that, on a 32-bit panel whose heap the browser engine shares.
+        val mg = MiniGraphConfig(JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 744,
+            "points_per_hour": 120, "show": {"points": true}}"""))
+        val g = MiniGraphData.graphs(mg)[0]
+        val n = 744 * 120
+        val end = 1_794_499_680_000.0
+        val times = DoubleArray(n) { end - (n - it - 0.5) * 30_000.0 }
+        val states = DoubleArray(n) { 20.0 + kotlin.math.sin(it / 500.0) }
+        val bean = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val before = bean.getThreadAllocatedBytes(id)
+        g.update(times, states, end)
+        g.min = 19.0
+        g.max = 21.0
+        val coords = g.drawnCoords()
+        val line = g.path(coords)
+        val fill = g.fill(line, coords)
+        val points = g.points(coords)
+        val bytes = bean.getThreadAllocatedBytes(id) - before
+        println("dense mini-graph: $n intervals, ${bytes / 1_000_000} MB allocated")
+        assertEquals(n, coords.size)
+        assertEquals(n - 1, points.size)
+        assertEquals(4 * n + 4 + 4, fill.args.size)
+        assertTrue("a dense graph allocated ${bytes / 1_000_000} MB (more than 18 MB: boxed numbers?)", bytes < 18_000_000)
     }
 
     @Test

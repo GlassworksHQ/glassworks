@@ -194,12 +194,14 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /**
      * Reads each graphed entity's history (`updateEntity`, `main.js:905-1008`), one request per entity as the card's
-     * REST reads are; while the card shows, again every [HISTORY_REFRESH_MS], and once more when a hidden view shows.
+     * REST reads are; while the card shows and is drawn, again every [HISTORY_REFRESH_MS], and once more when it
+     * shows again. A card in a hidden cached view or culled out of the drawn band ([paused]) doesn't read on a timer.
      */
     private fun loadHistory() {
         ctx.main.removeCallbacks(historyRefresh)
         val gen = historyGeneration
-        if (isAttachedToWindow && isShown) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
+        lastReadAt = ctx.now()
+        if (isAttachedToWindow && isShown && !paused) ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
         mg.entities.forEachIndexed { i, e ->
             if (!e.showGraph) return@forEachIndexed
             val seq = ++historyRequest[i]
@@ -282,12 +284,27 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var historyShown = false
     private var attachedBefore = false
 
+    /** When the last read started ([VitroCardContext.now]), so a card that resumes reads only once a refresh is due. */
+    private var lastReadAt = 0L
+
+    /**
+     * Hidden (a cached view not shown) or culled: the refresh stops, and an answer already on its way still lands. On
+     * resume it reads at once if a refresh came due meanwhile, else when it does, so a card scrolled in and out of the
+     * drawn band doesn't read its history each time.
+     */
+    override fun onPausedChanged(paused: Boolean) {
+        ctx.main.removeCallbacks(historyRefresh)
+        if (paused || !isAttachedToWindow || !isShown) return
+        val wait = lastReadAt + HISTORY_REFRESH_MS - ctx.now()
+        if (wait <= 0) loadHistory() else ctx.main.postDelayed(historyRefresh, wait)
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         historyShown = isShown
         val again = attachedBefore
         attachedBefore = true
-        if (isShown) {
+        if (isShown && !paused) {
             if (again) loadHistory() else {
                 ctx.main.removeCallbacks(historyRefresh)
                 ctx.main.postDelayed(historyRefresh, HISTORY_REFRESH_MS)
@@ -307,9 +324,11 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         val shown = isShown
         if (shown == historyShown) return
         historyShown = shown
-        if (shown) loadHistory() else {
+        if (!shown) {
             ctx.main.removeCallbacks(historyRefresh)
             historyGeneration++
+        } else if (!paused) {
+            loadHistory()
         }
     }
 

@@ -57,23 +57,37 @@ internal class MiniGraphGraph(
         if (times.isEmpty()) return
         hasHistory = true
         // _reducer (graph.js:66-77): an item's interval counts back from the end; an item older than the window
-        // replaces interval 0, so the state the window opens with stands for it.
+        // replaces interval 0, so the state the window opens with stands for it. Kept in primitive arrays (a key per
+        // item, then the items sorted by interval in their order), never a boxed list per interval: a dense graph
+        // (744 hours at 120 points an hour) has some 89,000 intervals.
         val required = ceil(hours * points).toInt().coerceAtLeast(0)
-        val groups = arrayOfNulls<ArrayList<Double>>(required)
-        for (i in times.indices) {
+        val n = times.size
+        val key = IntArray(n)
+        var lastReplace = -1
+        for (i in 0 until n) {
             val age = endMs - times[i]
             val interval = (age / ONE_HOUR * points) - hours * points
             if (interval < 0) {
-                val key = floor(abs(interval))
+                val k = floor(abs(interval))
                 // `histGroups.length = requiredNumOfPoints` drops the groups past the window's end (graph.js:58-59).
-                if (key >= required) continue
-                val k = key.toInt()
-                (groups[k] ?: ArrayList<Double>().also { groups[k] = it }).add(states[i])
+                key[i] = if (k >= required) -1 else k.toInt()
             } else if (required > 0) {
-                groups[0] = arrayListOf(states[i])
+                key[i] = 0
+                lastReplace = i
+            } else {
+                key[i] = -1
             }
         }
-        calcPoints(groups)
+        // `res[0] = [item]`: interval 0 holds only what came at or after the last item that replaced it.
+        for (i in 0 until lastReplace) if (key[i] == 0) key[i] = -1
+        val count = IntArray(required)
+        for (i in 0 until n) if (key[i] >= 0) count[key[i]]++
+        val start = IntArray(required + 1)
+        for (g in 0 until required) start[g + 1] = start[g] + count[g]
+        val ordered = DoubleArray(start[required])
+        val next = start.copyOf(required)
+        for (i in 0 until n) if (key[i] >= 0) ordered[next[key[i]]++] = states[i]
+        calcPoints(ordered, start, count)
         if (values.isEmpty()) {
             // Math.min() of nothing is Infinity (graph.js:62-63).
             min = Double.POSITIVE_INFINITY
@@ -84,53 +98,63 @@ internal class MiniGraphGraph(
         max = values.max()
     }
 
-    /** `_calcPoints` (`graph.js:79-96`): an empty interval repeats the last value before it. */
-    private fun calcPoints(groups: Array<ArrayList<Double>?>) {
+    /**
+     * `_calcPoints` (`graph.js:79-96`): an empty interval repeats the last value before it. Interval `g`'s items are
+     * `ordered[start[g] until start[g] + count[g]]`, in the order they came.
+     */
+    private fun calcPoints(ordered: DoubleArray, start: IntArray, count: IntArray) {
         var xRatio = width / (hours * points - 1)
         if (!xRatio.isFinite()) xRatio = width
-        val n = groups.size
+        val n = count.size
         val x = DoubleArray(n)
         val v = DoubleArray(n)
-        var last: List<Double>? = groups.firstOrNull { it != null }
+        // `history.filter(Boolean)[0]`: before the first interval with items, the first such interval stands in.
+        var last = (0 until n).firstOrNull { count[it] > 0 } ?: -1
         for (i in 0 until n) {
             x[i] = xRatio * i + marginX
-            val g = groups[i]
-            if (g != null) {
-                last = g
-                v[i] = aggregate(g)
+            if (count[i] > 0) {
+                last = i
+                v[i] = aggregate(ordered, start[i], count[i])
             } else {
-                v[i] = lastValue(last)
+                v[i] = lastValue(ordered, start, count, last)
             }
         }
         xs = x
         values = v
     }
 
-    /** The aggregate functions (`graph.js:9-19`, `213-251`); an unknown name averages. */
-    private fun aggregate(items: List<Double>): Double = when (aggregate) {
-        "median" -> {
-            // `[...items].sort((a, b) => parseFloat(a) - parseFloat(b))` compares the items (objects), not their
-            // states: NaN every time, so the order stays as it came (graph.js:218).
-            val mid = (items.size - 1) / 2
-            if (items.size % 2 == 1) items[mid] else (items[mid] + items[mid + 1]) / 2
+    /** The aggregate functions (`graph.js:9-19`, `213-251`) over `items[from until from + len]`; an unknown name averages. */
+    private fun aggregate(items: DoubleArray, from: Int, len: Int): Double {
+        val end = from + len
+        return when (aggregate) {
+            "median" -> {
+                // `[...items].sort((a, b) => parseFloat(a) - parseFloat(b))` compares the items (objects), not their
+                // states: NaN every time, so the order stays as it came (graph.js:218).
+                val mid = (len - 1) / 2
+                if (len % 2 == 1) items[from + mid] else (items[from + mid] + items[from + mid + 1]) / 2
+            }
+            "max" -> max(items, from, end)
+            "min" -> min(items, from, end)
+            "first" -> items[from]
+            "last" -> items[end - 1]
+            "sum" -> sum(items, from, end)
+            "delta" -> max(items, from, end) - min(items, from, end)
+            "diff" -> items[end - 1] - items[from]
+            else -> sum(items, from, end) / len
         }
-        "max" -> items.max()
-        "min" -> items.min()
-        "first" -> items[0]
-        "last" -> items[items.size - 1]
-        "sum" -> items.fold(0.0) { s, e -> s + e }
-        "delta" -> items.max() - items.min()
-        "diff" -> items[items.size - 1] - items[0]
-        else -> items.fold(0.0) { s, e -> s + e } / items.size
     }
 
-    /** `_lastValue` (`graph.js:253-259`): 0 for `delta` and `diff`, else the last item's state (0 if none). */
-    private fun lastValue(items: List<Double>?): Double {
+    private fun sum(a: DoubleArray, from: Int, end: Int): Double { var s = 0.0; for (i in from until end) s += a[i]; return s }
+    private fun max(a: DoubleArray, from: Int, end: Int): Double { var m = a[from]; for (i in from + 1 until end) m = Math.max(m, a[i]); return m }
+    private fun min(a: DoubleArray, from: Int, end: Int): Double { var m = a[from]; for (i in from + 1 until end) m = Math.min(m, a[i]); return m }
+
+    /** `_lastValue` (`graph.js:253-259`): 0 for `delta` and `diff`, else interval [last]'s last state (0 if none). */
+    private fun lastValue(items: DoubleArray, start: IntArray, count: IntArray, last: Int): Double {
         if (aggregate == "delta" || aggregate == "diff") return 0.0
-        val v = items?.lastOrNull() ?: return 0.0
+        if (last < 0) return 0.0
+        val v = items[start[last] + count[last] - 1]
         return if (v.isNaN() || v == 0.0) 0.0 else v
     }
-
     /**
      * The coords `getPath`, `getPoints` and `getFill` draw: one interval alone gets a second at the right edge
      * (`graph.js:115-117`, `136-138`), and `_calcY` puts each value between the axis' [min] and [max] (`graph.js:98-111`).
@@ -156,8 +180,9 @@ internal class MiniGraphGraph(
      * `Q pn pn`. [Path.ops] holds one entry per segment: [MOVE], [LINE] or [QUAD], with its numbers in [Path.args].
      */
     fun path(c: Coords): Path {
-        val p = Path()
-        if (c.size == 0) return p
+        if (c.size == 0) return Path(0, 0)
+        // M and L, then one Q per point after the first, and the closing Q: exactly n + 2 segments, 4n + 4 numbers.
+        val p = Path(c.size + 2, 4 * c.size + 4)
         var lastX = c.x[0]
         var lastY = c.y[0]
         p.move(lastX, lastY)
@@ -189,7 +214,8 @@ internal class MiniGraphGraph(
 
     /** `getFill(path)` (`graph.js:187-193`): the line, down to the SVG's bottom at its right edge and back to the first x. */
     fun fill(line: Path, c: Coords): Path {
-        val p = line.copy()
+        val p = Path(line.ops.size + 3, line.args.size + 4)
+        p.append(line)
         val bottom = height + marginY * 4
         p.line(width - marginX * 2, bottom)
         p.line(c.x[0], bottom)
@@ -215,19 +241,31 @@ internal class MiniGraphGraph(
         return Coords(x, y, v)
     }
 
-    /** A path's segments in viewBox units, the numbers of each in order. */
-    class Path {
-        val ops = ArrayList<Int>()
-        val args = ArrayList<Double>()
+    /**
+     * A path's segments in viewBox units: [ops] holds one entry per segment ([MOVE], [LINE], [QUAD] or [CLOSE]) and
+     * [args] their numbers in order, both primitive arrays sized exactly for the path that fills them.
+     */
+    class Path(opCount: Int, argCount: Int) {
+        val ops = IntArray(opCount)
+        val args = DoubleArray(argCount)
+        private var o = 0
+        private var a = 0
 
-        fun move(x: Double, y: Double) { ops += MOVE; args += x; args += y }
-        fun line(x: Double, y: Double) { ops += LINE; args += x; args += y }
-        fun quad(cx: Double, cy: Double, x: Double, y: Double) { ops += QUAD; args += cx; args += cy; args += x; args += y }
-        fun close() { ops += CLOSE }
+        fun move(x: Double, y: Double) { ops[o++] = MOVE; args[a++] = x; args[a++] = y }
+        fun line(x: Double, y: Double) { ops[o++] = LINE; args[a++] = x; args[a++] = y }
+        fun quad(cx: Double, cy: Double, x: Double, y: Double) {
+            ops[o++] = QUAD; args[a++] = cx; args[a++] = cy; args[a++] = x; args[a++] = y
+        }
+        fun close() { ops[o++] = CLOSE }
 
-        fun copy(): Path = Path().also { it.ops.addAll(ops); it.args.addAll(args) }
+        /** [other]'s segments, appended. */
+        fun append(other: Path) {
+            System.arraycopy(other.ops, 0, ops, o, other.ops.size)
+            System.arraycopy(other.args, 0, args, a, other.args.size)
+            o += other.ops.size
+            a += other.args.size
+        }
     }
-
     companion object {
         const val SVG_WIDTH = 500.0
         const val ONE_HOUR = 1000.0 * 3600
