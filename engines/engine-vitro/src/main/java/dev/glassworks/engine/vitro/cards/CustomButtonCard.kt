@@ -94,14 +94,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var rendered = false
 
     /**
-     * `ha-relative-time` refreshes once a minute: a render like a state update's, guarded as one ([CardSurface.guardedCallback]),
-     * so a state the render can't take shows the error card instead of ending the app a minute later. It stops there. It
-     * waits while the card does ([CardSurface.paused]: culled, its view hidden, the screen off) and catches up as it resumes.
+     * `ha-relative-time`'s minute refresh: a render guarded as a state update's ([CardSurface.guardedCallback]), ending at an error
+     * card; it waits while the card does ([CardSurface.paused]: culled, hidden, the screen off) and catches up as it resumes.
      */
     private val lastChangedTick: PausableTimer = PausableTimer(ctx.main) {
-        if (surface.failure == null && (!rendered || surface.guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) })) {
-            lastChangedTick.schedule(60_000L)
-        }
+        if (surface.failure == null && (!rendered || surface.guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) })) lastChangedTick.schedule(60_000L)
     }
 
     /** Whether the minute tick of `show_last_changed` is posted (tests: nothing is while the card waits). */
