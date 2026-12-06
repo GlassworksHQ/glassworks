@@ -65,6 +65,12 @@ abstract class WebIslandBridge internal constructor(
      */
     protected val incompleteSeeds = LinkedHashSet<(JSONObject) -> Unit>()
 
+    /**
+     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
+     * them changes nothing. Under [seedLock]. Declared before `init`, whose [carryWatched] reads it.
+     */
+    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
+
     /** The connection watcher's handle: on for as long as the island is this card's, a move in the layout included. */
     @Volatile protected var connectionWatch: (() -> Unit)? = null
 
@@ -135,10 +141,25 @@ abstract class WebIslandBridge internal constructor(
     /**
      * The entities the page read under the card before this one ([WebIslandCardView.Island.watchedEntities]): seeded
      * and followed by this one. Idempotent: called again once the slot answers to this card, for any the page read
-     * while it waited for it.
+     * while it waited for it. A socket that connected and was seeded in between (the swap ends the parked sockets, and
+     * the page connects again at once) gets each new one's state now: its own `watch` for it would find it added.
      */
-    protected fun carryWatched(ids: Set<String>) {
-        for (id in ids) if (watchedEntities.add(id)) followBeyondConfig(id)
+    internal fun carryWatched(ids: Set<String>) = synchronized(seedLock) {
+        for (id in ids) if (watchedEntities.add(id)) {
+            followBeyondConfig(id)
+            sendNewlyWatched(id, senders)
+        }
+    }
+
+    /**
+     * Under [seedLock]: the state of [id], just added to [watchedEntities], to [to], less the sockets seeded with the
+     * whole store, which hold it. Nothing for an entity the store lacks: HA's first state for it comes as a patch.
+     */
+    private fun sendNewlyWatched(id: String, to: Set<(JSONObject) -> Unit>) {
+        val state = ctx.store[id] ?: return
+        val patch = JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
+            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL))
+        for (send in to) if (send !in fullSeeds) send(patch)
     }
 
     /**
@@ -168,12 +189,6 @@ abstract class WebIslandBridge internal constructor(
         }
         return out
     }
-
-    /**
-     * Sockets whose last snapshot held the whole store (the card follows or walks every entity): a `watchAll` from
-     * them changes nothing. Under [seedLock].
-     */
-    private val fullSeeds = HashSet<(JSONObject) -> Unit>()
 
     /**
      * The `snapshot` an island gets when its socket connects, empty too: the states of the card's entities
@@ -252,12 +267,10 @@ abstract class WebIslandBridge internal constructor(
                 val id = msg.optString("entity_id", "")
                 if (id.isBlank()) return
                 // Under the observer's lock: the value read here goes out before any newer patch for it, never after.
-                // One the page holds already (seeded) gets no patch.
+                // One the page holds already (seeded) gets no patch. A new one goes to every open socket of the slot
+                // (two tabs, a hand-off), not only the one that asked: another's own `watch` for it finds it added.
                 synchronized(seedLock) {
-                    if (watchedEntities.add(id)) ctx.store[id]?.let { state ->
-                        send(JSONObject().put("type", "patch").put("states", JSONObject().put(id, state.toHassJson()))
-                            .put("icons", JSONObject().put(id, islandIcon(state) ?: JSONObject.NULL)))
-                    }
+                    if (watchedEntities.add(id)) sendNewlyWatched(id, senders + send)
                 }
                 // Read at runtime, beyond what the config names: the entity subscription takes it in, a seeded one
                 // too (the page asks once per bridge; the engine follows each id once).

@@ -2024,6 +2024,36 @@ class VitroEngineTest {
     }
 
     /**
+     * Two sockets on one slot (two tabs, a hand-off's new bridge before the old one closes), both seeded with the card's
+     * own entities: an entity one of them reads at runtime reaches the other too, whose own `watch` for it then finds it
+     * added already. Sent once each.
+     */
+    @Test
+    fun anEntityOneSocketWatchesReachesEveryOpenSocketOfTheSlot() {
+        val store = storeWith("light.lounge_lamp", "light.kitchen")
+        val server = VitroIslandServer(haBase = { base }, accessToken = { null })
+        try {
+            val (_, handler) = liveIsland(server, store, """{"type": "custom:button-card", "entity": "light.lounge_lamp"}""")
+            val first = CopyOnWriteArrayList<JSONObject>()
+            val second = CopyOnWriteArrayList<JSONObject>()
+            val sendFirst: (JSONObject) -> Unit = { first += it }
+            val sendSecond: (JSONObject) -> Unit = { second += it }
+            handler.onConnected(sendFirst)
+            handler.onConnected(sendSecond)
+            first.clear()
+            second.clear()
+            val kitchen = { sent: List<JSONObject> -> sent.filter { it.getString("type") == "patch" && it.getJSONObject("states").has("light.kitchen") } }
+
+            handler.onMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen"), sendFirst)
+            handler.onMessage(JSONObject().put("type", "watch").put("entity_id", "light.kitchen"), sendSecond)
+            assertEquals(1, kitchen(first).size)
+            assertEquals("the socket that didn't ask first has it too", 1, kitchen(second).size)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
      * A card that walks `hass.states` once and keeps what it found (a list built on its first render) would keep the
      * seeded few: a later page of the same card holds every state from its first render, and its view follows them all.
      */

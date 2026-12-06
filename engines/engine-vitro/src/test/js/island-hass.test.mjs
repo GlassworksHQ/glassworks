@@ -1360,6 +1360,22 @@ test('a card that throws on an entity it asked for isn\'t sent away before the a
   assert.equal(page.sent('watch').filter((m) => m.entity_id === 'sensor.other').length, 1);
 });
 
+test('a card whose first hass throws on an entity it wasn't seeded with is still mounted, and draws with the answer', async () => {
+  const card = (el) => {
+    el.setConfig = () => {};
+    // A plain element's setter, as HA's custom card docs write one: unguarded, so the throw leaves the setter.
+    Object.defineProperty(el, 'hass', { set(h) { el.textContent = 'Power ' + h.states['sensor.' + 'power'].state; el.drawn = true; } });
+  };
+  const page = await openPage({ card });
+  assert.equal(page.card().isConnected, true, 'mounted though its first hass threw');
+  assert.deepEqual(page.sent('watch').map((m) => m.entity_id), ['sensor.power']);
+  page.ws().push({ type: 'patch', states: { 'sensor.power': sensor('sensor.power', '42') } });
+  assert.equal(page.card().textContent, 'Power 42');
+  await tick(1700);
+  assert.deepEqual(page.sent('cardBroken'), [], 'it drew');
+  assert.equal(page.sandbox.__vitroIsland.settled, true);
+});
+
 test('a card that throws on an entity HA never answers for still goes once the grace is over', async () => {
   const card = (el) => {
     el.setConfig = () => {};

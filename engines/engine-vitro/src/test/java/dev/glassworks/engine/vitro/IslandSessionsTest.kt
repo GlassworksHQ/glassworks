@@ -869,6 +869,32 @@ class IslandSessionsTest {
         next.release()
     }
 
+    @Test fun aPageThatConnectsBeforeTheParkedReadsAreCarriedStillGetsThem() {
+        // The swap to the next build's slot ends the parked page's socket, and the page connects again at once: its
+        // socket can be seeded before the build carries the ids the page read while parked (the second carryWatched).
+        // The socket gets their states then; its own `watch` for them would find them added already.
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore().apply {
+            putLocal(lamp("on"))
+            putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.hall", "21", emptyMap()))
+        }
+        val old = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val handed = old.handOff()!!
+        val next = WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
+        val sent = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { sent += it }
+        slots(islands).values.single().onConnected(send)
+        assertFalse(sent.single { it.getString("type") == "snapshot" }.getJSONObject("states").has("sensor.hall"))
+        sent.clear()
+        // The parked page's read lands in the build's carry after that seed.
+        next.carryWatched(setOf("sensor.hall"))
+        assertEquals("21", sent.single { it.getString("type") == "patch" }.getJSONObject("states").getJSONObject("sensor.hall").getString("state"))
+        next.handleIslandMessage(JSONObject().put("type", "watch").put("entity_id", "sensor.hall"), send)
+        assertEquals("sent once", 1, sent.count { it.getString("type") == "patch" })
+        next.release()
+    }
+
     @Test fun anIslandInAStackInCardGetsTheStacksLookAndTheVariablesAroundIt() {
         // 2026-11-28, a real dashboard: a Mushroom media player in a stack-in-card, an island, drew its own card where
         // HA draws it transparent. stack-in-card styles the ha-card of every card it holds, and the variables the cards
