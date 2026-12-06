@@ -36,6 +36,7 @@ internal object VitroDrawing {
     const val ADMIN_ONLY = "a dashboard only administrators can open, so Home Assistant picks what this user sees"
     const val NO_CONFIG = "a dashboard Home Assistant has no saved config for"
     fun configFailed(code: String) = "a dashboard whose config Home Assistant couldn't read ($code)"
+    const val EVERY_ENTITY = "a card that needs every entity, and this Home Assistant has more than Vitro can load at once"
 
     /** [view]'s name as people know it: its title, else its path, else its place. */
     fun name(view: ViewConfig): String = view.title.ifBlank { view.path?.ifBlank { null } ?: "View ${view.index + 1}" }

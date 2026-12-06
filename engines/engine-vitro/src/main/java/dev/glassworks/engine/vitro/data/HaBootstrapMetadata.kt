@@ -333,9 +333,10 @@ internal class HaBootstrapMetadata(
             if (isTransportError(res)) return@request
             // An error that may pass (HA still starting answers `unknown_command` until Lovelace is loaded; a passing
             // `home_assistant_error`) is asked again, a few times with more time between: HA's frontend reads the
-            // config again too, when its connection is back. Only `config_not_found` means HA has none.
+            // config again too, when its connection is back. Only `config_not_found` means HA has none, and a config
+            // over the socket's limit ([HaOversize]) won't be under it a few seconds later.
             val code = res.optJSONObject("error")?.optString("code", "").orEmpty()
-            if (!res.optBoolean("success", false) && code != CONFIG_NOT_FOUND && attempt < configRetryMs.size) {
+            if (!res.optBoolean("success", false) && code != CONFIG_NOT_FOUND && code != HaOversize.CODE && attempt < configRetryMs.size) {
                 val due = transport.schedule(configRetryMs[attempt]) {
                     pathLock.locked {
                         // Only while it is still the fetch the page waits for: a newer one (a reconnect, another
