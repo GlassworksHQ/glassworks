@@ -75,6 +75,9 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
     private var shownStart = 0f
     private var shownEnd = 0f
     private var animator: ValueAnimator? = null
+
+    /** The arc's sweep under way, or null once it settled (for tests). */
+    internal val sweep: ValueAnimator? get() = animator
     private var gaugeColor = 0
     private var text: String? = null
     private var unit = ""
@@ -99,8 +102,11 @@ internal class McgDialView(private val ctx: VitroCardContext) : View(ctx.context
         setTexts(text, unit)
         setIcon(icon, iconCenter, iconColor)
         val wasShown = arc.visible
+        val unchanged = fraction == arc
         arc = fraction
-        animateTo(fraction, animate = wasShown)
+        // The arc's dash only moves when its value does: Lit sets the same `stroke-dasharray` again for an update that
+        // leaves it (another attribute, the unit), which starts no new transition, so a sweep under way runs on.
+        if (!unchanged) animateTo(fraction, animate = wasShown)
         invalidate()
     }
 

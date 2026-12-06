@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Native `custom:modern-circular-gauge`, after modern-circular-gauge 0.15.0 (selvalt7/modern-circular-gauge at
@@ -78,34 +79,92 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
     }
 
     private var actionsOn = false
+    private var pressFeedback = false
 
-    /** The card's tap, hold and double tap, bound once the entity exists (`@action` is unset on a missing one, l. 459). */
-    private fun bindActions(eid: String) {
-        if (actionsOn) return
-        actionsOn = true
-        isClickable = true
-        enablePressFeedback()
+    /**
+     * The card's tap, hold and double tap while the entity exists, and none while it doesn't: `_renderWarning` binds
+     * `@action` only `ifDefined(stateObj ? this._handleAction : undefined)` (l. 459), so a removed entity's warning
+     * takes no tap, and its return brings them back. An unavailable entity still has its state object, and its actions.
+     */
+    private fun setActions(eid: String, on: Boolean) {
+        if (actionsOn == on) return
+        actionsOn = on
+        if (!on) {
+            setOnClickListener(null)
+            isClickable = false
+            bindHoldAction(ActionConfig.parse(JSONObject().put("action", "none")), null)
+            bindDoubleTapAction(null, null)
+            return
+        }
+        if (!pressFeedback) {
+            pressFeedback = true
+            enablePressFeedback()
+        }
         setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
         bindHoldAction(holdFor(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
     }
 
+    /** The state a timestamp sensor's countdown redraws from every second ([McgCountdown]); null otherwise. */
+    private var countdown: EntityState? = null
+    private val tick = object : Runnable {
+        override fun run() {
+            val s = countdown ?: return
+            val eid = config.entity ?: return
+            if (!isAttachedToWindow || paused) return
+            bind(eid, s)
+            ctx.main.postDelayed(this, 1_000L)
+        }
+    }
+
+    private fun syncTick() {
+        ctx.main.removeCallbacks(tick)
+        if (countdown != null && isAttachedToWindow && !paused) ctx.main.postDelayed(tick, 1_000L)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncTick()
+    }
+
+    override fun onDetachedFromWindow() {
+        ctx.main.removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
+    // Hidden (another view, HA's page in front, the screen off), the countdown stops; shown again, it redraws at once.
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (!paused) countdown?.let { s -> config.entity?.let { bind(it, s) } }
+        syncTick()
+    }
+
     /** `render()` (l. 279-450), and `_renderWarning` (l. 452-503) for a missing, unavailable or non-numeric entity. */
     private fun bind(eid: String, s: EntityState?) {
+        val timestamp = s != null && McgCountdown.isTimestamp(s)
+        if ((countdown != null) != timestamp) {
+            countdown = if (timestamp) s else null
+            syncTick()
+        } else if (timestamp) {
+            countdown = s
+        }
         if (s == null) {
+            setActions(eid, false)
             // `_renderWarning(this._config.entity, undefined, undefined, "mdi:help")`: the entity id over an empty ring.
             setName(eid, true)
             dial.showWarning(text = "", icon = "mdi:help", iconColor = unavailableColor())
             return
         }
-        bindActions(eid)
+        setActions(eid, true)
         val name = nameOf(eid, s)
         if (s.state == "unavailable") {
             setName(name, true)
             dial.showWarning(HaText.ui("state.default.unavailable"), MdiIcons.resolveIconName(config.icon, s), unavailableColor())
             return
         }
-        val value = HaFormat.jsNumber(s.state)
+        // A timestamp sensor counts down: the seconds until its time (`secondsUntil`, l. 297-301), NaN for a state that
+        // isn't a date.
+        val value = if (timestamp) McgCountdown.remainingSeconds(s.state, ctx.now()) else HaFormat.jsNumber(s.state)
         if (value == null || value.isNaN()) {
             setName(name, true)
             dial.showWarning("NaN", MdiIcons.resolveIconName(config.icon, s), unavailableColor())
@@ -117,7 +176,8 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         val options = HaFormat.numberOptions(s.state, s.attributes["step"], HaDisplay.displayPrecision(eid)).let { o ->
             if (decimals != null) HaFormat.NumberOptions(decimals, decimals) else o
         }
-        val text = HaFormat.formatNumber(s.state, HaLocale.current, options)
+        // A countdown shows as `h:mm:ss` (`formatTimerOrTimestampState`, utils/entity-state-processor.ts l. 93-109).
+        val text = if (timestamp) McgCountdown.digital(value) else HaFormat.formatNumber(s.state, HaLocale.current, options)
         // `this.unit ?? processedState.unit ?? unit_of_measurement ?? ""` (components/modern-circular-gauge-state.ts l. 114).
         val unit = if (config.raw.has("unit") && !config.raw.isNull("unit")) config.raw.opt("unit").toString() else s.unit.orEmpty()
         val color = segmentColor(segments, value) ?: HaStateColor.property(ctx, "light-blue-color") ?: LIGHT_BLUE

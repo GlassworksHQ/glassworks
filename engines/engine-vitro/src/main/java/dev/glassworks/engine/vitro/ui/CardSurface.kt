@@ -703,6 +703,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The border off the surface, its fill and radius kept; the content takes the border's place. */
     private fun dropBorder() {
+        if (cardModBorderImportant(activeCardCss)) return
         fun strip(d: android.graphics.drawable.Drawable?) {
             when (d) {
                 is HaCardDrawable -> (d.mutate() as HaCardDrawable).apply { setBorderSides(null, null); setStroke(0, Color.TRANSPARENT) }

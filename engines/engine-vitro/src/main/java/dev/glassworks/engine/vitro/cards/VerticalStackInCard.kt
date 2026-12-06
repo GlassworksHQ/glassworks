@@ -68,7 +68,7 @@ class VerticalStackInCardView(
         val childHeight = if (horizontal && config.childCards.size >= 2) MATCH_PARENT else WRAP_CONTENT
         children = config.childCards.map { child ->
             val v = build(child)
-            styleCard(v)
+            if (child.type !in HA_STACKS) styleCard(v)
             val lp = if (horizontal) LinearLayout.LayoutParams(0, childHeight, columnsOf(child)) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             content.addView(v, lp)
             v
@@ -81,17 +81,23 @@ class VerticalStackInCardView(
     override fun clearDefaultInnerPadding() = Unit
 
     private companion object {
-        /** `config.cards[i]?.grid_options?.columns ?? 1` (l. 173): the card's share of the row. */
+        /**
+         * `config.cards[i]?.grid_options?.columns ?? 1` (l. 173): the card's share of the row, 0 included (`flex: 0 0 0`
+         * leaves it no width). native-options.json sends any value that isn't a number of 0 or more to the fallback.
+         */
         fun columnsOf(child: CardConfig): Float =
-            child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
+            child.raw.optJSONObject("grid_options")?.opt("columns")?.toString()?.trim()?.toFloatOrNull()?.takeIf { it >= 0f } ?: 1f
+
+        /** HA's stacks and grid, whose cards `_styleCard` leaves alone however many they hold ([styleCard]). */
+        val HA_STACKS = setOf("vertical-stack", "horizontal-stack", "grid")
 
         /**
          * `_styleCard` (l. 229-278): a card whose shadow root holds an `ha-card` loses its shadow and border there. It
          * would walk a stack's `#root` into each card there too, but it runs once the stack has rendered, when its
          * `hui-card`s haven't built their cards yet, so HA's page leaves them as they are: their borders and the
-         * stack's gap stay (parity case vertical-stack-in-card-nested). In Vitro, a card that draws an `ha-card` is a
-         * [CardSurface], reached through any one-child wrapper around it; HA's stacks and grid are layouts of several
-         * cards, left alone.
+         * stack's gap stay (parity case vertical-stack-in-card-nested), with one card in it as with several, so the
+         * walk never starts on one ([HA_STACKS]). In Vitro, a card that draws an `ha-card` is a [CardSurface], reached
+         * through any one-child wrapper around it.
          */
         fun styleCard(v: View) {
             when {
