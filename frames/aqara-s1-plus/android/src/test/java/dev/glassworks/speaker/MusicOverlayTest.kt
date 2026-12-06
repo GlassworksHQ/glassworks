@@ -29,11 +29,27 @@ class MusicOverlayTest {
     private val sent = ArrayList<Pair<MusicNow.Source, MusicNow.Command>>()
     private val all = setOf(MusicNow.Command.PLAY, MusicNow.Command.PAUSE, MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT)
 
+    /** Music Assistant's volume for the player, and the panel's: what the slider moves. */
+    private val ma = object : MusicHub.SourceVolume {
+        override var level = 35
+        override var muted = false
+        override fun set(level: Int) { this.level = level }
+        override fun mute(on: Boolean) { muted = on }
+    }
+    private val panel = object : dev.glassworks.ui.halo.AudioHalo.Volume {
+        override var level = 0.6f
+        override var muted = false
+        override fun set(level: Float) { this.level = level }
+        override fun mute(on: Boolean) { muted = on }
+    }
+
     private fun overlay(input: Input = Input.TOUCH): MusicOverlay {
         val hub = MusicHub()
         hub.attach { now }
         hub.command = { s, c -> sent += s to c }
+        hub.volume = { s -> if (s == MusicNow.Source.SENDSPIN) ma else null }
         val o = Mockup.show(MusicOverlay(Mockup.activity(), hub))
+        o.panelVolume = panel
         o.input = input
         o.enabled = { on }
         o.clock = { clock }
@@ -57,6 +73,26 @@ class MusicOverlayTest {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    @Test fun whileMusicAssistantPlaysTheSliderIsItsVolume() {
+        val v = overlay().halo.volume!!
+        assertEquals("it shows what Music Assistant shows", 0.35f, v.level, 0.001f)
+        v.set(0.5f)
+        assertEquals(50, ma.level)
+        v.mute(true)
+        assertTrue(ma.muted)
+        assertEquals("the panel's volume stays", 0.6f, panel.level, 0.001f)
+        assertFalse(panel.muted)
+    }
+
+    @Test fun withAirPlayTheSliderIsThePanelsVolume() {
+        now = now.copy(source = MusicNow.Source.AIRPLAY)
+        val v = overlay().halo.volume!!
+        assertEquals(0.6f, v.level, 0.001f)
+        v.set(0.25f)
+        assertEquals(0.25f, panel.level, 0.001f)
+        assertEquals("Music Assistant's stays", 35, ma.level)
     }
 
     @Test fun offByDefaultItNeverShows() {

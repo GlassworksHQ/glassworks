@@ -48,7 +48,7 @@ object MusicWiring {
             fetch = Artwork::fetch
             decode = Artwork::decode
             this.lights = lights
-            halo.volume = object : AudioHalo.Volume {
+            panelVolume = object : AudioHalo.Volume {
                 override val level get() = master.level
                 override val muted get() = master.muted
                 override fun set(level: Float) = master.set(level)

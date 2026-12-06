@@ -118,7 +118,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         fun positionMs(): Long = -1
     }
 
-    /** The panel's volume, as the sheet's slider moves it. */
+    /** The volume the sheet's slider shows and moves: the panel's, or the source's own (Music Assistant's). */
     interface Volume {
         val level: Float
         val muted: Boolean

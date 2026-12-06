@@ -38,11 +38,13 @@ While Music Assistant or [AirPlay](airplay.md) plays, the halo shows:
 | How far along the track is | Yes, except for streams with no set length | Yes |
 | Play, Pause, Previous and Next | Yes, for the panel's whole group | Yes, when the sender's remote control answers |
 
-When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the panel's volume; the sheet goes back down by itself after 8 seconds (20 while paused), when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with the music's loudness.
+When a track starts or changes, a small card rises above the glow for a few seconds with the cover, the title and the artist. Drag the tab up, or tap it, to see the track, its progress and the volume; the sheet goes back down by itself after 8 seconds (20 while paused), when you drag it down, or when you tap outside it (that tap doesn't press anything on the dashboard). The glow breathes slowly with the music's loudness.
 
 The dashboard stays usable around the halo. **Close** on the sheet hides the halo until the next track or the next time music starts, and the halo leaves a few seconds after the music stops or pauses (while the sheet is open, it waits for the sheet to close). While both sources play, it shows the one you hear. It stays hidden while the Video pane shows anything. The voice assistant, timers and notifications all get along with it: the glow steps aside while the assistant listens, and timers at the default top middle keep the top edge while the halo keeps the bottom. A panel with no touchscreen, such as the lululemon Mirror, has no tab: the card rises by itself when a track starts.
 
 For Music Assistant, the sheet's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. For AirPlay, they pause and skip the device that's playing, once the panel finds its remote control on your network, which takes a moment after a track starts. A sender that doesn't offer one gets no buttons, and the sheet says to pause and skip on the device that's playing instead. A panel with no touchscreen has no buttons.
+
+The sheet's volume slider follows the source. While Music Assistant plays, it's Music Assistant's volume for the panel, the same one Music Assistant's app shows, and it sets only the music. With AirPlay, it's the panel's own volume, the one on the **Sound** page.
 
 ### If pairing needs you
 

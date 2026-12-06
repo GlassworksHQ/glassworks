@@ -73,6 +73,20 @@ class MusicHub {
     /** Asks [MusicNow.Source] to carry out a command from [MusicNow.commands]. Main thread; returns at once. */
     @Volatile var command: (MusicNow.Source, MusicNow.Command) -> Unit = { _, _ -> }
 
+    /**
+     * [MusicNow.Source]'s own volume, when the halo's slider shows and moves that instead of the panel's: Music
+     * Assistant's volume for this player, so the two always match (maintainer, 2026-12-05). Null for none.
+     */
+    @Volatile var volume: (MusicNow.Source) -> SourceVolume? = { null }
+
+    /** A source's own volume, 0 to 100. Main thread; [set] and [mute] return at once. */
+    interface SourceVolume {
+        val level: Int
+        val muted: Boolean
+        fun set(level: Int)
+        fun mute(on: Boolean)
+    }
+
     fun attach(s: () -> MusicNow) { source = s; changed() }
 
     /** The pane stopped: nothing plays. Only if [s] is still the one attached. */
