@@ -1016,19 +1016,19 @@ class VitroEngineTest {
 
     @Test
     fun logLinesLeaveOutQueriesAndProxiedPaths() {
-        assertEquals("http://…/auth/…?…", VitroEngine.forLog("http://192.0.2.10:8123/auth/authorize?client_id=a&state=secret"))
+        assertEquals("http://…/auth/…?…", forLog("http://192.0.2.10:8123/auth/authorize?client_id=a&state=secret"))
         // No Home Assistant address either: an origin, a host or an IP a connection error names.
-        assertEquals("Unable to resolve host \"…\": No address", VitroEngine.forLog("Unable to resolve host \"homeassistant.local\": No address"))
-        assertEquals("failed to connect to …/… (port 8123)", VitroEngine.forLog("failed to connect to ha.example/192.0.2.10 (port 8123)"))
-        assertEquals("connect to … refused", VitroEngine.forLog("connect to fd00::12:8123 refused"))
-        assertEquals("Closed by Home Assistant", VitroEngine.forLog("Closed by Home Assistant"))
-        assertEquals("Starting Vitro 0.0.1", VitroEngine.forLog("Starting Vitro 0.0.1"))
-        assertEquals("[3] GET /api/… -> 200", VitroEngine.forLog("[3] GET /api/states/sensor.private_thing -> 200"))
-        assertEquals("GET /__vitro/island/… -> 200", VitroEngine.forLog("GET /__vitro/island/s0123abcd -> 200"))
+        assertEquals("Unable to resolve host \"…\": No address", forLog("Unable to resolve host \"homeassistant.local\": No address"))
+        assertEquals("failed to connect to …/… (port 8123)", forLog("failed to connect to ha.example/192.0.2.10 (port 8123)"))
+        assertEquals("connect to … refused", forLog("connect to fd00::12:8123 refused"))
+        assertEquals("Closed by Home Assistant", forLog("Closed by Home Assistant"))
+        assertEquals("Starting Vitro 0.0.1", forLog("Starting Vitro 0.0.1"))
+        assertEquals("[3] GET /api/… -> 200", forLog("[3] GET /api/states/sensor.private_thing -> 200"))
+        assertEquals("GET /__vitro/island/… -> 200", forLog("GET /__vitro/island/s0123abcd -> 200"))
         // Never the island server's capability, wherever it is in a line.
-        assertEquals("GET /…/__vitro/island/… -> 200", VitroEngine.forLog("GET /0123456789abcdef0123456789abcdef/__vitro/island/s0123abcd -> 200"))
-        assertEquals("refused: /…/local/… (x)", VitroEngine.forLog("refused: /0123456789ABCDEF0123456789abcdef/local/card.js (x)"))
-        assertEquals("Connection reset", VitroEngine.forLog("Connection reset"))
+        assertEquals("GET /…/__vitro/island/… -> 200", forLog("GET /0123456789abcdef0123456789abcdef/__vitro/island/s0123abcd -> 200"))
+        assertEquals("refused: /…/local/… (x)", forLog("refused: /0123456789ABCDEF0123456789abcdef/local/card.js (x)"))
+        assertEquals("Connection reset", forLog("Connection reset"))
     }
 
     @Test
@@ -1100,13 +1100,13 @@ class VitroEngineTest {
 
     @Test
     fun viewAddressesJoinOriginDashboardAndView() {
-        assertEquals("$base/wall-test/living", VitroEngine.buildViewUrl("$base/", "wall-test", "living"))
-        assertEquals("$base/lovelace/0", VitroEngine.buildViewUrl(base, null, "0"))
-        assertEquals("$base/lovelace/0", VitroEngine.buildViewUrl(base, "  ", "0"))
-        assertNull(VitroEngine.buildViewUrl(null, "wall-test", "living"))
-        assertNull(VitroEngine.buildViewUrl("", "wall-test", "living"))
+        assertEquals("$base/wall-test/living", buildViewUrl("$base/", "wall-test", "living"))
+        assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
+        assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
+        assertNull(buildViewUrl(null, "wall-test", "living"))
+        assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.
-        assertEquals("wall-test" to "living", LovelaceParser.parseRoute(VitroEngine.buildViewUrl(base, "wall-test", "living")!!))
+        assertEquals("wall-test" to "living", LovelaceParser.parseRoute(buildViewUrl(base, "wall-test", "living")!!))
     }
 
     // ---- WebIslandCardView ----
