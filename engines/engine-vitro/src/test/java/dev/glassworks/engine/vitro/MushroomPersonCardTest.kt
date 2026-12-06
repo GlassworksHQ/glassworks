@@ -144,6 +144,54 @@ class MushroomPersonCardTest {
         assertEquals(Color.rgb(111, 111, 111), person().shapeIcon().tintColor)
     }
 
+    /** The person in [state] with HA's `in_zones`, as the backend sends it for a person in those zones. */
+    private fun putIn(state: String, vararg zones: String) =
+        store.putLocal(EntityState("person.sam", state, mapOf("friendly_name" to "Sam", "id" to "sam", "in_zones" to zones.toList())))
+
+    /** A window for the card: adding it attaches it, removing it detaches it, as a cached view's card leaves and returns. */
+    private fun host(): FrameLayout = FrameLayout(activity).also { activity.setContentView(it) }
+
+    private fun idle() = ShadowLooper.idleMainLooper()
+
+    @Test fun aCardReturningToTheWindowFollowsAZoneItFoundWhileAway() {
+        put("home")
+        val card = person()
+        val host = host()
+        host.addView(card)
+        idle()
+        host.removeView(card)
+        // While the card is away, the person walks into a zone it has never followed.
+        zone("zone.work", "Work", "mdi:briefcase")
+        putIn("Work", "zone.work")
+        // Coming back catches the person up, which finds the zone: following it then must not touch the subscriptions
+        // CardSurface is walking (a ConcurrentModificationException took the dashboard down).
+        host.addView(card)
+        idle()
+        assertEquals("mdi:briefcase" to Color.rgb(33, 150, 243), card.badge())
+        zone("zone.work", "Work", "mdi:office-building")
+        idle()
+        assertEquals("the zone's change draws the badge again", "mdi:office-building" to Color.rgb(33, 150, 243), card.badge())
+    }
+
+    @Test fun aZoneFollowedWhileShownIsFollowedAgainAfterTheCardReturns() {
+        put("home")
+        val card = person()
+        val host = host()
+        host.addView(card)
+        idle()
+        // Found while the card is on screen.
+        zone("zone.work", "Work", "mdi:briefcase")
+        putIn("Work", "zone.work")
+        idle()
+        assertEquals("mdi:briefcase" to Color.rgb(33, 150, 243), card.badge())
+        host.removeView(card)
+        host.addView(card)
+        idle()
+        zone("zone.work", "Work", "mdi:office-building")
+        idle()
+        assertEquals("the returned card still follows the zone", "mdi:office-building" to Color.rgb(33, 150, 243), card.badge())
+    }
+
     @Test fun theStateLineAndTheTapAreTheBaseCards() {
         // HA core's words for a person's states, as the backend sends them.
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()

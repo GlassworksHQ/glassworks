@@ -11,6 +11,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Native `custom:mushroom-person-card` (Mushroom 5.3.0, `src/cards/person-card/person-card.ts`): the base card's icon in
@@ -24,10 +26,18 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     private val zoneColor = mushroomRgb(ctx, listOf("mush-rgb-state-person-zone", "mush-rgb-info", "mush-rgb-blue"), MUSH_BLUE)
     private val unknownColor = mushroomRgb(ctx, listOf("mush-rgb-state-person-unknown", "mush-rgb-grey"), MUSH_GREY)
 
-    /** The zones the badge follows ([followZones]); declared before `init`, whose first render fills it. */
-    private val followedZones = HashSet<String>()
+    /**
+     * The zones the badge follows ([followZones]); declared before `init`, whose first render fills it. Read on the
+     * store's thread by the listener below, so a set that's safe to read while the main thread adds to it.
+     */
+    private val followedZones: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     init {
+        // One listener for every zone the badge follows, made in the card's setup so CardSurface renews it each time a
+        // cached card comes back to the window. Following a new zone only adds to [followedZones]: never a subscription
+        // of its own, which a detach would drop for good, or which, made while CardSurface catches the card up on its
+        // return, would change the list it walks.
+        renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in followedZones }) ctx.main.post { drawZoneBadge() } } }
         start()
     }
 
@@ -99,19 +109,19 @@ class MushroomPersonCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
     /**
      * Mushroom reads every zone in `hass.states`. Vitro asks HA for the zones the person may be in, its `in_zones` and
      * the registry's zones, each on its own ([VitroCardContext.watchEntity]), never for every entity, as the tile's
-     * person badge does; a zone's change draws the badge again.
+     * person badge does; a zone's change draws the badge again (the listener in `init`).
      */
     private fun followZones(s: EntityState) {
         val ids = ((s.attributes["in_zones"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()) +
             HaDisplay.registry.keys.filter { it.startsWith("zone.") }
-        for (id in ids) {
-            if (!followedZones.add(id)) continue
-            ctx.watchEntity(id)
-            observe(id) { _ -> eid?.let { ctx.store[it] }?.takeIf { it.state != "unavailable" }?.let { p ->
-                val (badgeIcon, color) = stateBadge(p, zones())
-                setBadge(badgeIcon, color)
-            } }
-        }
+        for (id in ids) if (followedZones.add(id)) ctx.watchEntity(id)
+    }
+
+    /** A followed zone changed: the badge again, for the person as the store holds them (none while unavailable or gone). */
+    private fun drawZoneBadge() {
+        val p = eid?.let { ctx.store[it] }?.takeIf { it.state != "unavailable" } ?: return
+        val (badgeIcon, color) = stateBadge(p, zones())
+        setBadge(badgeIcon, color)
     }
 }
 

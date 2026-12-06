@@ -157,6 +157,41 @@ class MushroomLockCardTest {
         assertEquals("the shape at 20 %", Color.argb(51, 33, 150, 243), shapeFill(jammed))
     }
 
+    /** [v]'s left edge in [root]'s coordinates. */
+    private fun leftIn(v: View, root: View): Int {
+        var x = 0
+        var c: View = v
+        while (c !== root) { x += c.left; c = c.parent as View }
+        return x
+    }
+
+    @Test fun horizontalButtonsShrinkToShareTheActionsHalfAsMushroomsButtonGroupDoes() {
+        // Device parity run, w150/mushroom-lock-horizontal-unlocked-open: at a 150 px card the actions half is 70 px,
+        // and Mushroom's two buttons (36 px basis, flex-shrink 1) and their 10 px gap fit it at 30 px each, the open
+        // button ending 10 px from the card's edge. Vitro kept 36 px squares that ran into the name.
+        put("unlocked", features = 1)
+        val ctx = ctx()
+        val card = MushroomLockCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-lock-card", "entity": "lock.front_door", "layout": "horizontal"}""")))
+        ShadowLooper.idleMainLooper()
+        val w = ctx.px(150f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        val lock = card.button("mdi:lock")
+        val open = card.button("mdi:door-open")
+        assertEquals("lock button width", ctx.px(30f).toFloat(), lock.width.toFloat(), 1f)
+        assertEquals("open button width", ctx.px(30f).toFloat(), open.width.toFloat(), 1f)
+        assertEquals("the gap", ctx.px(10f).toFloat(), (leftIn(open, card) - leftIn(lock, card) - lock.width).toFloat(), 1f)
+        assertEquals("the open button ends 10 px in", (w - ctx.px(10f)).toFloat(), (leftIn(open, card) + open.width).toFloat(), 1f)
+        assertTrue("the lock button starts after the state item's half", leftIn(lock, card) >= ctx.px(70f) - 1)
+        // Wide enough for both, they keep their 36 px basis.
+        val wide = ctx.px(324f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(wide, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, wide, card.measuredHeight)
+        assertEquals(ctx.px(36f), lock.width)
+        assertEquals(ctx.px(36f), open.width)
+    }
+
     @Test fun anUnavailableLockIsDisabledWithNoButtons() {
         put("unavailable", features = 1)
         val card = lock()
