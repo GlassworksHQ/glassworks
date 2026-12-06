@@ -247,7 +247,7 @@ const BEAT_DOTS = [
   { idx: 1, label: "Local Assist voice", targetP: at(1, 0.5) },
   { idx: 2, label: "Rich notifications", targetP: at(2, 0.5) },
   { idx: 3, label: "Studio mirror presence detection", targetP: at(3, 0.3) },
-  { idx: 4, label: "Kitchen timers, Sendspin, and radios", targetP: at(4, 0.5) },
+  { idx: 4, label: "Kitchen timers, Sendspin, and sensors", targetP: at(4, 0.5) },
   { idx: 5, label: "Square, round, and future shapes", targetP: at(5, 0.6) },
 ] as const;
 
@@ -1385,15 +1385,15 @@ export function MorphStory({
           )}
           <h1 className={s.h1}>Your home, on the wall</h1>
           <p className={s.lede}>
-            Your Home Assistant dashboard, full screen on the wall—with local voice, synced music, and built-in radios, ready in minutes.
+            Boots straight into your Home Assistant dashboard—full screen, with local Assist voice, synced music, AirPlay, and native ESPHome control. Open source and local only.
           </p>
           <div className={s.ctas}>
             <a href={KILN} className={s.install}>
               <KilnGlyph />
-              Install with Kiln →
+              Install with Kiln ↗
             </a>
             <a href="#devices" className={s.quietLink}>
-              Explore devices
+              See supported devices
             </a>
           </div>
         </div>
@@ -1406,7 +1406,7 @@ export function MorphStory({
           <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
           <h2 className={s.h2}>A screen that listens locally</h2>
           <p className={s.lede}>
-            Wake word detection runs right on the panel and hands your request straight to Home Assistant Assist—no cloud wake word listening in.
+            On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the loop.
           </p>
           <div className={s.ctas}>
             <Link href="/panes/assist" className={s.quietLink}>
@@ -1424,7 +1424,7 @@ export function MorphStory({
           <span className={s.eyebrow}>RICH NOTIFICATIONS</span>
           <h2 className={s.h2}>A panel that keeps you in the loop</h2>
           <p className={s.lede}>
-            See who&rsquo;s at the front door, unlock it in one tap, or catch urgent alerts from your automations—then watch them tuck cleanly out of the way.
+            See who&rsquo;s at the front door, unlock it in one tap, or show urgent alerts from your automations. Dismiss them anytime, or let them auto-clear.
           </p>
           <div className={s.ctas}>
             <Link href="/docs/notifications" className={s.quietLink}>
@@ -1442,11 +1442,11 @@ export function MorphStory({
           <span className={s.eyebrow}>PRESENCE DETECTION</span>
           <h2 className={s.h2}>A mirror that gets out of your way</h2>
           <p className={s.lede}>
-            Glassworks lets Home Assistant know the moment someone steps up, without getting tripped up by a light switch, so your dashboard can fade into a slim side pill and leave you a real mirror.
+            Glassworks tells Home Assistant when someone walks up, without false triggers from light switches, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
           </p>
           <div className={s.ctas}>
             <Link href="/frames/lululemon-mirror" className={s.quietLink}>
-              Mirror frame details →
+              Studio Mirror details →
             </Link>
             {renderNeeds(3)}
           </div>
@@ -1458,9 +1458,9 @@ export function MorphStory({
       <div ref={compactTimerRef} className={s.compactBeat}>
         <div className={s.compactCopy}>
           <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
-          <h2 className={s.h2}>A fully native Home Assistant device</h2>
+          <h2 className={s.h2}>A native Home Assistant device</h2>
           <p className={s.lede}>
-            Timers, updates, and sensors like the tablet&rsquo;s dock show up natively in Home Assistant over ESPHome, while synced audio streams straight from Music Assistant over Sendspin. No custom integrations, no HACS, and no cloud.
+            Timers, updates, battery, and dock sensors appear over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha)—and optionally see what&rsquo;s playing over your dashboard.
           </p>
           <div className={s.ctas}>
             <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
@@ -1513,12 +1513,12 @@ export function MorphStory({
           <span className={s.eyebrow}>ANY SHAPE</span>
           <h2 className={s.h2}>One open core for whatever&rsquo;s next</h2>
           <p className={s.lede}>
-            Square wall switches, round dials, bedside displays, or hardware you build yourself—all powered by the same open Home Assistant panel core.
+            Square wall switches, round dials, bedside displays, or hardware you build yourself—all running the same Home Assistant panel core.
           </p>
           <div className={s.ctas}>
             <a href={KILN} className={s.install}>
               <KilnGlyph />
-              Install with Kiln →
+              Install with Kiln ↗
             </a>
             <Link href="/developers" className={s.quietLink}>
               For developers →
@@ -1589,15 +1589,15 @@ export function MorphStory({
             )}
             <h1 className={s.h1}>Your home, on the wall</h1>
             <p className={s.lede}>
-              Your Home Assistant dashboard, full screen on the wall—with local voice, synced music, and built-in radios, ready in minutes.
+              Boots straight into your Home Assistant dashboard—full screen, with local Assist voice, synced music, AirPlay, and native ESPHome control. Open source and local only.
             </p>
             <div className={s.ctas}>
               <a href={KILN} className={s.install}>
                 <KilnGlyph />
-                Install with Kiln →
+                Install with Kiln ↗
               </a>
               <a href="#devices" className={s.quietLink}>
-                Explore devices
+                See supported devices
               </a>
             </div>
           </div>
@@ -1616,7 +1616,7 @@ export function MorphStory({
             <span className={s.eyebrow}>LOCAL ASSIST VOICE</span>
             <h2 className={s.h2}>A screen that listens locally</h2>
             <p className={s.lede}>
-              Wake word detection runs right on the panel and hands your request straight to Home Assistant Assist—no cloud wake word listening in.
+              On-device microWakeWord keeps listening even with the screen off and works over plain HTTP dashboards. Stream commands to Home Assistant Assist and play spoken TTS announcements with no cloud in the loop.
             </p>
             <div className={s.ctas}>
               <Link href="/panes/assist" className={s.quietLink}>
@@ -1640,7 +1640,7 @@ export function MorphStory({
             <span className={s.eyebrow}>RICH NOTIFICATIONS</span>
             <h2 className={s.h2}>A panel that keeps you in the loop</h2>
             <p className={s.lede}>
-              See who&rsquo;s at the front door, unlock it in one tap, or catch urgent alerts from your automations—then watch them tuck cleanly out of the way.
+              See who&rsquo;s at the front door, unlock it in one tap, or show urgent alerts from your automations. Dismiss them anytime, or let them auto-clear.
             </p>
             <div className={s.ctas}>
               <Link href="/docs/notifications" className={s.quietLink}>
@@ -1664,11 +1664,11 @@ export function MorphStory({
             <span className={s.eyebrow}>PRESENCE DETECTION</span>
             <h2 className={s.h2}>A mirror that gets out of your way</h2>
             <p className={s.lede}>
-              Glassworks lets Home Assistant know the moment someone steps up, without getting tripped up by a light switch, so your dashboard can fade into a slim side pill and leave you a real mirror.
+              Glassworks tells Home Assistant when someone walks up, without false triggers from light switches, so a mirror dashboard can tuck aside. You can also turn on snapshots or an RTSP/ONVIF stream for Home Assistant or Frigate.
             </p>
             <div className={s.ctas}>
               <Link href="/frames/lululemon-mirror" className={s.quietLink}>
-                Mirror frame details →
+                Studio Mirror details →
               </Link>
               {renderNeeds(3)}
             </div>
@@ -1686,9 +1686,9 @@ export function MorphStory({
             inert={copy4O <= 0.35 || undefined}
           >
             <span className={s.eyebrow}>TIMERS, MUSIC &amp; SENSORS</span>
-            <h2 className={s.h2}>A fully native Home Assistant device</h2>
+            <h2 className={s.h2}>A native Home Assistant device</h2>
             <p className={s.lede}>
-              Timers, updates, and sensors like the tablet&rsquo;s dock show up natively in Home Assistant over ESPHome, while synced audio streams straight from Music Assistant over Sendspin. No custom integrations, no HACS, and no cloud.
+              Timers, updates, battery, and dock sensors appear over ESPHome. Stream synced multi-room audio over Sendspin, play AirPlay audio, or cast via FCast and Home Assistant video actions (alpha)—and optionally see what&rsquo;s playing over your dashboard.
             </p>
             <div className={s.ctas}>
               <Link href="/frames/google-pixel-tablet" className={s.quietLink}>
@@ -1715,12 +1715,12 @@ export function MorphStory({
             <span className={s.eyebrow}>ANY SHAPE</span>
             <h2 className={s.h2}>One open core for whatever&rsquo;s next</h2>
             <p className={s.ledeCenter}>
-              Square wall switches, round dials, bedside displays, or hardware you build yourself—all powered by the same open Home Assistant panel core.
+              Square wall switches, round dials, bedside displays, or hardware you build yourself—all running the same Home Assistant panel core.
             </p>
             <div className={s.ctasCenter}>
               <a href={KILN} className={s.install}>
                 <KilnGlyph />
-                Install with Kiln →
+                Install with Kiln ↗
               </a>
               <Link href="/developers" className={s.quietLink}>
                 For developers →
