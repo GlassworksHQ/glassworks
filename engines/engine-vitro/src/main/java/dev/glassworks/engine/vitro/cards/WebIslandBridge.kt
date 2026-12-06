@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.ConfigEntities
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -77,7 +78,7 @@ abstract class WebIslandBridge internal constructor(
     /**
      * Whether the card picks its entities at runtime (`auto-entities` filters, a card that names none up front): such
      * a card is seeded with and follows every entity in the store, not only the ones it read. A template that names
-     * entities inside its text names them as the card's own ([CardRouter.templateEntities]).
+     * entities inside its text names them as the card's own ([ConfigEntities.templateEntities]).
      */
     internal val followsAllEntities: Boolean by lazy {
         config.raw.has("filter") || referencedEntities().isEmpty()
@@ -151,7 +152,7 @@ abstract class WebIslandBridge internal constructor(
 
     /**
      * The entities the page is seeded with up front: the ones the card's config names (a template's included,
-     * [CardRouter.templateEntities]), and the members of any of those that is a group (`entity_id`) the store has, which
+     * [ConfigEntities.templateEntities]), and the members of any of those that is a group (`entity_id`) the store has, which
      * a card that draws a group's members reads with it, one level deep.
      */
     internal fun initialEntities(): Set<String> {
