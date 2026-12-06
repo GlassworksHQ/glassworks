@@ -139,6 +139,11 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   on to the card's edge. Vitro doesn't scroll the box, so the part that's cut off stays hidden.
 
 ### Fixed
+- **Vitro's live cameras no longer sit on a blank HLS stream.** With Vitro on, a camera whose HLS stream still shows
+  nothing 30 seconds after its video area is ready on screen moves on to the next stream it can play, WebRTC if it
+  hasn't failed yet, else the camera's MJPEG stream, and tries video again later, instead of waiting on a blank picture.
+  A camera that plays HLS keeps showing it when it tries WebRTC again, after the screen wakes or Home Assistant's
+  connection comes back, instead of dropping to MJPEG while four cameras already play video.
 - **Vitro centers a device's controls in a tall details sheet.** With Vitro on, on a portrait screen such as the
   lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
   their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
