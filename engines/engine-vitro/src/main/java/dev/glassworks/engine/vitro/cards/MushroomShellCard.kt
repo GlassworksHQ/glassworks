@@ -26,6 +26,7 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -252,7 +253,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
 
         isClickable = true
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), defaultTapAction), eid) }
         bindHoldAction(cardHoldAction(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
@@ -289,6 +290,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         secondary.textSize = sub
         secondary.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
     }
+
+    /**
+     * The card's `tap_action` when its config sets none: MushroomBaseCard's `setConfig` (`utils/base-card.ts:55-65`)
+     * gives `more-info`; a card whose own `setConfig` gives another (the humidifier's `toggle`) overrides it.
+     */
+    protected open val defaultTapAction: String get() = "more-info"
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
     protected fun start() {
@@ -545,8 +552,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
                 cornerRadius = ctx.px(12f).toFloat()
                 setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.05f))
             }
-            addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) },
-                FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
+            // `--control-icon-size` (half the control height) exactly, placed in the button as GeckoView places it.
+            addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor); glyphPx = controlHeight / 2f * ctx.dp },
+                FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             // A disabled `<button>` sends no click ([setMushroomButtonEnabled]).
             setOnClickListener { if (isEnabled) onClick() }
             applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
@@ -576,6 +584,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // mushroom-button-group's `margin-right: var(--spacing)` on all but the last button Mushroom renders: a button
         // Vitro hides for this state (the alarm's arm buttons while it's armed) leaves no gap behind ([GapRow]).
         if (row is GapRow) row.gapBefore[button] = ctx.px(10f)
+        // Beside the info, a button's `flex-basis` is the control height and it may shrink (shared/button-group.ts:
+        // `width: 0; flex-grow: 0; flex-shrink: 1`): buttons that don't fit the actions' half share the overflow ([GapRow]).
+        if (row is GapRow && horizontal && !fill) row.flexBasis[button] = lp.width
         row.addView(button, lp.apply { if (row !is GapRow && row.childCount > 0) marginStart = ctx.px(10f) })
     }
 
@@ -612,6 +623,15 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 internal class GapRow(context: Context) : LinearLayout(context) {
     val gapBefore = java.util.WeakHashMap<View, Int>()
 
+    /**
+     * The cells laid out as `mushroom-button-group`'s non-fill buttons (beside the info), each with its `flex-basis` in
+     * px: when they and their gaps are wider than the row, each shrinks by its share of the overflow (`flex-shrink: 1`,
+     * so in proportion to its basis), down to 0 (`width: 0` leaves no automatic minimum). Mushroom 5.3.0
+     * shared/button-group.ts: at a 150 px card the lock's two 36 px buttons and their 10 px gap share a 70 px half,
+     * and are 30 px each (device parity run, `w150/mushroom-lock-horizontal-unlocked-open`).
+     */
+    val flexBasis = java.util.WeakHashMap<View, Int>()
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         var shown = false
         for (i in 0 until childCount) {
@@ -625,7 +645,29 @@ internal class GapRow(context: Context) : LinearLayout(context) {
             }
             shown = true
         }
+        shrinkToFit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** [flexBasis]'s cells at their basis, or shrunk by their share of what the row's width can't hold. */
+    private fun shrinkToFit(widthMeasureSpec: Int) {
+        if (flexBasis.isEmpty()) return
+        val cells = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+        val bases = cells.mapNotNull { c -> flexBasis[c]?.let { c to it } }
+        var over = 0
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            val used = cells.sumOf { c ->
+                val lp = c.layoutParams as MarginLayoutParams
+                (flexBasis[c] ?: lp.width.coerceAtLeast(0)) + lp.marginStart + lp.marginEnd
+            }
+            over = (used - (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)).coerceAtLeast(0)
+        }
+        val total = bases.sumOf { it.second }.coerceAtLeast(1)
+        for ((c, basis) in bases) {
+            val want = (basis - over.toFloat() * basis / total).roundToInt().coerceAtLeast(0)
+            val lp = c.layoutParams
+            if (lp.width != want) c.layoutParams = lp.apply { width = want }
+        }
     }
 }
 

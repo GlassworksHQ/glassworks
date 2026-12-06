@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
-import dev.glassworks.engine.vitro.cards.MushroomHumidifierCardView
 import dev.glassworks.engine.vitro.cards.MushroomLockCardView
 import dev.glassworks.engine.vitro.cards.MushroomMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
@@ -322,20 +321,6 @@ class HacsParityWaveTest {
         assertEquals(1, dev.glassworks.engine.vitro.ui.HaGridSize.of(cfg, entity("light.x", "on", "supported_color_modes" to listOf("onoff"))).rows)
         assertEquals(2, dev.glassworks.engine.vitro.ui.HaGridSize.of(cfg, entity("light.x", "on", "supported_color_modes" to listOf("brightness"))).rows)
         assertEquals(1, dev.glassworks.engine.vitro.ui.HaGridSize.of(card("""{"type": "custom:mushroom-light-card", "entity": "light.x"}""")).rows)
-    }
-
-    @Test
-    fun mushroomHumidifierTogglesAndShowsTheTarget() {
-        val st = store(entity("humidifier.bedroom", "on", "humidity" to 45, "current_humidity" to 38, "min_humidity" to 30, "max_humidity" to 80))
-        val card = MushroomHumidifierCardView(
-            context(st),
-            card("""{"type": "custom:mushroom-humidifier-card", "entity": "humidifier.bedroom", "show_target_humidity_control": true}"""),
-        )
-        idle()
-        assertTrue(card.texts().any { "Target 45%" in it && "38%" in it })
-        card.click("Toggle")
-        assertEquals("humidifier.toggle", calls.last().service)
-        assertEquals("humidifier.bedroom", calls.last().entityId)
     }
 
     @Test

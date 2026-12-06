@@ -1749,7 +1749,27 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-person-card": {"gap": "Vitro draws no home/away badge and other colors than Mushroom's person card"},
+    "custom:mushroom-person-card": {
+      "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["person", "device_tracker"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-light-card": {
       "by": "layout",
       "default": "default",
@@ -1826,7 +1846,27 @@
       }
     },
     "custom:mushroom-media-player-card": {"gap": "Vitro's controls and layout don't match Mushroom's media player card"},
-    "custom:mushroom-lock-card": {"gap": "Vitro shows other buttons and icons than Mushroom's lock card"},
+    "custom:mushroom-lock-card": {
+      "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["lock"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-alarm-control-panel-card": {
       "keys": {
         "entity": {"entity": ["alarm_control_panel"]},
@@ -1869,7 +1909,29 @@
         "double_tap_action": "@action"
       }
     },
-    "custom:mushroom-humidifier-card": {"gap": "Vitro's state text, slider and taps don't match Mushroom's humidifier card"},
+    "custom:mushroom-humidifier-card": {
+      "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+      "keys": {
+        "entity": {"entity": ["humidifier"]},
+        "name": "@name",
+        "icon": "text",
+        "layout": {"values": ["default", "horizontal", "vertical"]},
+        "vertical": {"values": [true, false]},
+        "hide_name": {"values": [true, false]},
+        "hide_state": {"values": [true, false]},
+        "hide_icon": {"values": [true, false]},
+        "use_entity_picture": {"values": [true, false]},
+        "primary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "secondary_info": {"values": ["name", "state", "last-changed", "last-updated", "none"]},
+        "icon_type": {"values": ["icon", "entity-picture", "none"]},
+        "fill_container": {"values": [true, false]},
+        "show_target_humidity_control": {"values": [true, false]},
+        "collapsible_controls": {"values": [true, false]},
+        "tap_action": "@action",
+        "hold_action": "@action",
+        "double_tap_action": "@action"
+      }
+    },
     "custom:mushroom-number-card": {
       "keys": {
         "entity": {"entity": ["number", "input_number"]},
