@@ -316,7 +316,12 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
             val padX = pad
             val padY = (0.2f * size * dp).roundToInt()
             val w = r - l
-            for ((tv, top) in listOf(top to pad, bottom to (b - t) - pad - chipH(bottom))) {
+            // `justify-content: space-between` in a column as tall as the graph (`top: 0; bottom: 0`, style.js:322-334):
+            // the min at the bottom, unless the two chips don't fit (a graph 150 px wide is ~30 px tall), when there's
+            // no space to share and the column packs from the top. The min then hangs below the graph, where ha-card's
+            // `overflow: hidden` cuts it off, as this view's bounds do.
+            val minTop = kotlin.math.max(pad + chipH(top), (b - t) - pad - chipH(bottom))
+            for ((tv, top) in listOf(top to pad, bottom to minTop)) {
                 val x = if (right) w - pad - chipW(tv) + padX else pad + padX
                 tv.layout(x, top + padY, x + tv.measuredWidth, top + padY + tv.measuredHeight)
             }
