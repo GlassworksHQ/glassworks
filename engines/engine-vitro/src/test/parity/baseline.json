@@ -32,14 +32,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "mirror/mini-graph-card": {
-  "pixel": 0.2173,
-  "bounds": 48.2,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
- },
  "mirror/mini-media-player": {
   "pixel": 0.2561,
   "bounds": 72,
@@ -264,14 +256,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "s1/mini-graph-card": {
-  "pixel": 0.2173,
-  "bounds": 48.2,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
- },
  "s1/mini-media-player": {
   "pixel": 0.2561,
   "bounds": 72,
@@ -399,14 +383,6 @@
   "missingText": 3,
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
- },
- "tablet/mini-graph-card": {
-  "pixel": 0.213,
-  "bounds": 47.7,
-  "font": 4.4,
-  "missingText": 1,
-  "region": 0.29,
-  "reason": "mini-graph-card 0.13.0: HA draws a 2-hour-smoothed line filled to the bottom, the state at 32 px with its unit, no min/max labels; Vitro draws every point (noisy), a smaller state (21.4 at 26 px), min/max labels and a 48 px shorter graph (2026-11-25, fake HA)"
  },
  "tablet/mini-media-player": {
   "pixel": 0.2755,

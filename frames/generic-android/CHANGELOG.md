@@ -12,6 +12,10 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Vitro draws mini-graph-card itself.** With Vitro on, a mini-graph-card no longer opens in its own small web
+  page: Vitro draws its smoothed, filled line, its name, icon and state, the legend, the bound labels, the extremes and
+  color thresholds the way the card does, for one entity or several. A card that uses an option Vitro doesn't draw yet,
+  such as bars or a `card_mod` style, still shows in its web page as before.
 - **The panel can be an AirPlay speaker.** Turn on **AirPlay** under **Settings → Panes → Music**, or with the new
   **AirPlay** switch in Home Assistant (enable the entity first), and iPhones, iPads and Macs list the panel in their AirPlay menu. It's off by
   default. Whichever starts playing last has the speaker: while AirPlay plays, the Music Assistant player goes quiet
@@ -164,6 +168,12 @@ line of each version is what Home Assistant shows on the update card. A change o
   minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
   three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
   the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
+- **Vitro keeps the dashboard up on a very large Home Assistant.** With Vitro on, a view that follows every entity
+  (auto-entities, an area card's sensors and alerts, a shopping list with no entity, a custom card that reads every
+  state) on a home with many thousands of entities no longer leaves the whole dashboard reconnecting over and over.
+  When Home Assistant's states are too large to load at once, that view opens in Home Assistant's own frontend and
+  the rest of the dashboard stays native. The same goes for a dashboard whose config is too large: Home Assistant's
+  frontend shows it.
 - **Vitro's auto-entities, Markdown tables and bare picture cards match Home Assistant's.** With Vitro on, an
   auto-entities card lists what its filters match in the same order as Home Assistant, and a `name` filter no longer
   matches an entity that has no name of its own. Rows of a table in a Markdown card are no longer a few pixels taller

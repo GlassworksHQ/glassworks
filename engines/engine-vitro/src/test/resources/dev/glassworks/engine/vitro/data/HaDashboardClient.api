@@ -26,6 +26,7 @@ method HaDashboardClient$Listener.onDashboardConfigFailed(java.lang.String, java
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
+method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
@@ -42,6 +43,7 @@ method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.ut
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean
 method HaDashboardClient.getCurrentUser(): org.json.JSONObject
 method HaDashboardClient.getDashboards(): java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>
+method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.heldCount(): int

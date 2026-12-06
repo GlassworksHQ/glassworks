@@ -20,7 +20,7 @@ import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureFooterBoth
-import dev.glassworks.engine.vitro.cards.SensorGraphCardView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -408,13 +408,12 @@ class ActionDefaultsAndNamesTest {
 
     @Test
     fun miniGraphResolvesItsNameForItsEntityAndNamesLegendSeries() {
-        // An entity on no registry entry: `{type: entity}` is its friendly name, not its object id or nothing.
-        val graph = SensorGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "entity": "sensor.outdoor",
-            "name": {"type": "entity"}}"""))
+        // mini-graph-card 0.13.0's computeName (main.js:695-699): the entity's friendly name, not its object id.
+        val graph = MiniGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "entities": ["sensor.outdoor"]}"""))
         assertTrue(texts(graph).toString(), "Terrace temperature" in texts(graph))
         assertFalse(texts(graph).toString(), "outdoor" in texts(graph))
         // The primary entity taken from `entities`, and each series' own `name` in the legend.
-        val series = SensorGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card", "name": {"type": "entity"},
+        val series = MiniGraphCardView(ctx(), card("""{"type": "custom:mini-graph-card",
             "entities": [{"entity": "sensor.outdoor"}, {"entity": "sensor.unregistered", "name": "Rain"}]}"""))
         assertTrue(texts(series).toString(), "Terrace temperature" in texts(series))
         assertTrue(texts(series).toString(), "Rain" in texts(series))

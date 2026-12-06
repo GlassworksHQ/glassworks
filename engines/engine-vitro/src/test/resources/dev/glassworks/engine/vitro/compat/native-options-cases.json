@@ -181,7 +181,7 @@
       "card": { "type": "custom:bar-card", "entity": "sensor.a" } },
     { "what": "B5: mini-media-player", "route": "island",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen" } },
-    { "what": "B5: mini-graph-card", "route": "island",
+    { "what": "B5: mini-graph-card", "route": "native",
       "card": { "type": "custom:mini-graph-card", "entities": ["sensor.a"] } },
     { "what": "B7: Mushroom icon_color", "route": "island",
       "card": { "type": "custom:mushroom-entity-card", "entity": "light.desk", "icon_color": "amber" } },
