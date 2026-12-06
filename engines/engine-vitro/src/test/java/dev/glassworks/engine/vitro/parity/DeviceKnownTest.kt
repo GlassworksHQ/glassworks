@@ -16,9 +16,9 @@ import java.io.File
 
 /** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
 class DeviceKnownTest {
-    private fun gates(ink: Double = 0.0, weight: Double? = null, text: String? = null, problems: List<String> = emptyList()) = Gates(
+    private fun gates(ink: Double = 0.0, weight: Double? = null, text: String? = null, problems: List<String> = emptyList(), unmeasured: Boolean = false) = Gates(
         0.0, ink, 0.0, 0.95, weight, text, null, null, problems, 0.0,
-        text?.let { DeviceParityReportTest.weightTolerance(it) } ?: ParityGates.MAX_WEIGHT,
+        text?.let { DeviceParityReportTest.weightTolerance(it) } ?: ParityGates.MAX_WEIGHT, unmeasured,
     )
 
     private fun card(case: String, width: Int?, g: Gates?, finding: String? = null, error: String? = null) =
@@ -191,6 +191,50 @@ class DeviceKnownTest {
         assertTrue(!o.has("w150/tile-b"))
         assertEquals("x", o.getString("_comment"))
         assertTrue(f.readText().lines().any { it == " \"w324/tile-a\": {\"ink\": \"#1071\"}," })
+    }
+
+    @Test
+    fun aWeightNoRunMeasuredIsNeitherStaleNorPruned() {
+        // A known weight entry (#1481's kind), and on this capture the card's only run lay under a neighbour's spill, so
+        // nothing weighed it (NeighbourSpill): no weight, no width, nothing else failing.
+        val f = file(
+            "w150/s-layout-a" to mapOf("weight" to "#1481"),
+            "w150/s-layout-b" to mapOf("weight" to "#1481", "width" to "#1481"),
+        )
+        val known = DeviceKnown(f)
+        val unweighed = card("s-layout-a", 150, gates(unmeasured = true))
+        val v = known.judge(unweighed)
+        assertEquals("not stale: the text was never measured", emptyList<String>(), v.stale)
+        assertTrue(!v.staleEntry)
+        assertTrue(!unweighed.clearlyPasses("weight") && !unweighed.clearlyPasses("width"))
+        // The other gates still judge it: its ink passes clearly.
+        assertTrue(unweighed.clearlyPasses("ink"))
+        // A capture that weighed it clean: stale, as before.
+        val weighed = card("s-layout-b", 150, gates())
+        assertEquals(listOf("weight", "width"), known.judge(weighed).stale)
+        // A prune keeps the unmeasured card's entry.
+        known.prune(listOf(unweighed).associateWith { known.judge(it) })
+        assertEquals("#1481", JSONObject(f.readText()).getJSONObject("w150/s-layout-a").getString("weight"))
+        // So does a rewrite from the run (device.sh --update-known), which drops a matching card's entry.
+        DeviceKnown(f).write(listOf(unweighed, weighed))
+        val o = JSONObject(f.readText())
+        assertEquals("#1481", o.getJSONObject("w150/s-layout-a").getString("weight"))
+        assertTrue("a card weighed clean loses its entry", !o.has("w150/s-layout-b"))
+    }
+
+    @Test
+    fun aPullRequestWarnsOnASpillCoveredCaseAndFailsOnAHalvedOne() {
+        // Its own cases: one whose screen spent its halvings (never judged: a regression could hide there), and one a
+        // neighbour's spill covers past half (only ever scored with the neighbour's pixels in it).
+        val halved = Card("tile-a", 150, "b000", null, null, emptyList(), unsettled = "its screen spent its halvings")
+        val covered = Card("tile-b", 150, "b001", null, null, emptyList(),
+            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89)
+        val affected = setOf("tile-a", "tile-b")
+        val errors = DeviceKnown.unjudgedFailing(listOf(halved, covered), affected)
+        assertEquals(listOf("w150/tile-a: not judged (its screen spent its halvings), and it's a case this pull request can affect"), errors)
+        assertTrue("the covered case only warns", errors.none { "tile-b" in it })
+        // A push fails on neither.
+        assertEquals(emptyList<String>(), DeviceKnown.unjudgedFailing(listOf(halved, covered), null))
     }
 
     @Test
