@@ -109,10 +109,7 @@ class WebIslandCardView(
         internal val overflowEndCss: Float = 0f,
         /** How far the card ran past the bottom of its fixed grid slot, CSS px, as the page last reported it (0: none). */
         internal val overflowBottomCss: Float = 0f,
-        /**
-         * The entities the page holds and hears of: its card's and those it read at runtime (a `watch`), which it asks
-         * for once per bridge. The next card seeds and follows them from the start, so the page keeps every state it had.
-         */
+        /** The ids the page holds (its card's, and those it read: `watch`): the next card seeds and follows them from the start. */
         internal val watchedEntities: Set<String> = emptySet(),
     ) {
         fun close() {
@@ -462,8 +459,7 @@ class WebIslandCardView(
                     // The page asked for these once, from the card before this one.
                     if (kept.walksAllStates) walksAllStates = true
                 }
-                // The page walks `hass.states` (handed over, or a page of this card did before): the view follows
-                // every entity.
+                // The page walks `hass.states` (handed over, or a page of this card did before): its view follows every entity.
                 if (walksAllStates) ctx.watchAllEntities()
                 if (kept?.registriesAsked == true) askRegistries()
 
