@@ -552,15 +552,10 @@ internal class HaBootstrapMetadata(
      */
     fun connectionEnded() {
         registryLock.locked {
-            displayRequested.clear()
             displayCount.reset()
             displayChanged.set(false)
         }
     }
-
-    /** Domains and platforms whose display data (icons, state labels) has been asked for on this connection. */
-    // A set over a ConcurrentHashMap through Collections: the map's own key-set view is API 24, the Mirror runs 23.
-    private val displayRequested: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Some display data arrived since the last re-render; without it (all refused) there is nothing to redraw. */
     private val displayChanged = AtomicBoolean(false)
@@ -606,8 +601,9 @@ internal class HaBootstrapMetadata(
      */
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
         val (domains, platforms) = HaDisplay.missingFor(entityIds)
-        val newDomains = domains.filter { displayRequested.add("d:$it") }
-        val newPlatforms = platforms.filter { displayRequested.add("p:$it") }
+        // Marked asked only while the batch's connection is current: a stale batch leaves the next connection's set alone.
+        val newDomains = displayCount.reserve(gen, domains.map { "d:$it" }).map { it.substring(2) }
+        val newPlatforms = displayCount.reserve(gen, platforms.map { "p:$it" }).map { it.substring(2) }
         fun ask(type: String, category: String, names: List<String>, apply: (JSONObject) -> Unit) {
             if (names.isEmpty()) return
             val msg = JSONObject().put("type", type).put("category", category).put("integration", JSONArray(names))
@@ -655,7 +651,7 @@ internal class HaBootstrapMetadata(
         storeWriteLock.locked {
             if (closed.get()) return
             HaDisplay.forgetTranslations()
-            displayRequested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
+            displayCount.requested.removeAll { it.startsWith("d:") || it.startsWith("p:") }
         }
         loadDisplayFor(displayIds())
         ensureStrings()
@@ -708,7 +704,6 @@ internal class HaBootstrapMetadata(
             panelsAnswered = false
         }
         pathLock.locked { hasDelivered = false }
-        displayRequested.clear()
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
         // Assistant stay until this connection's answers replace them, so the snapshot below doesn't draw every card

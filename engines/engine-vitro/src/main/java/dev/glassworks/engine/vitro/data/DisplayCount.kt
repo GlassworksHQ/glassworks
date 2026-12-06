@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.data
 
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -13,11 +15,23 @@ import java.util.concurrent.atomic.AtomicInteger
  * decrement after the end of the connection had reset the count, leaving it at -1 (and, landing after the next
  * connection's reset, one short for that connection's reads, whose last answer then never re-rendered the cards). Here
  * the generation check and the change are one step under [lock], and [reset] takes the same lock: a request of an ended
- * connection changes nothing, since the generation is bumped before the reset.
+ * connection changes nothing, since the generation is bumped before the reset. The same holds for [requested], the
+ * domains and platforms marked asked: a stale batch that marked them on the next connection's set would leave that
+ * connection never asking for them.
  */
 internal class DisplayCount(val count: AtomicInteger, private val generation: () -> Int) {
     /** A leaf: nothing is taken inside it, so any of the client's locks may be held around it. */
     private val lock = OrderedLock(OrderedLock.LEAF, "displayLock", leaf = true)
+
+    /**
+     * Domains (`d:`) and platforms (`p:`) whose display data was asked for on this connection. A set over a
+     * ConcurrentHashMap through Collections: the map's own key-set view is API 24, the Mirror runs 23.
+     */
+    val requested: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    /** Of [keys], those not asked for yet on connection [gen], marked asked now: none once that connection has ended. */
+    fun reserve(gen: Int, keys: List<String>): List<String> =
+        lock.locked { if (gen == generation()) keys.filter { requested.add(it) } else emptyList() }
 
     /** Counts one display request of connection [gen]: false, counting nothing, once that connection has ended. */
     fun count(gen: Int): Boolean = lock.locked { if (gen == generation()) { count.incrementAndGet(); true } else false }
@@ -25,6 +39,9 @@ internal class DisplayCount(val count: AtomicInteger, private val generation: ()
     /** One display request of connection [gen] settled: true when it was the last one out. Nothing once [gen] has ended. */
     fun settle(gen: Int): Boolean = lock.locked { gen == generation() && count.decrementAndGet() == 0 }
 
-    /** A connection ended, or a new one starts: nothing is out. */
-    fun reset() = lock.locked { count.set(0) }
+    /** A connection ended, or a new one starts: nothing is out, and nothing is asked for yet. */
+    fun reset() = lock.locked {
+        count.set(0)
+        requested.clear()
+    }
 }
