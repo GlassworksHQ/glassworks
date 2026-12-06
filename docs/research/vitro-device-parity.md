@@ -10338,7 +10338,7 @@ ancestor short of the first stacking context, over opaque text that no element f
 same fill over the alarm panel's keys and the More Info cover dialog's position presets, whose blends the PR run's
 screenshots paint. There the text reports the blend and `paint: "blended"`. Where anything else may lie over the text, it reports its CSS color, as
 every text reported before, and `paint: "unknown: <why>"`. A fill that surely misses the text's box isn't an overlay of
-it.
+it, and a hidden one (`visibility: hidden`) paints nothing.
 
 `debug/text_paint.mjs` runs the probe on every screen of the run's plan in headless Chromium on the parity fake
 (193 screens, the transitions pushed, each screen in its own light or dark mode). It reads computed styles and boxes,
@@ -10353,10 +10353,24 @@ paint, 1,110 still blend to that same color, and two, More Info's "Press" button
 "unknown: opacity" and report their CSS color, as they did when those cards matched. The 28 labels the previous probe
 read wrong report their CSS color again ("unknown: opacity") (**verified**).
 
+**A second review (2026-12-06).** It found three more ways a blend could be wrong, and two more ways a mask could
+hide a difference. The blend: a hidden fill is now skipped, a fill with a filter or blend mode is "unknown: a filter", and
+a text that runs past its fill (a nowrap label wider than its button) is "unknown: text past its fill", since the fill
+must now cover the text's box as well as its element's, to within a CSS px. The masks: an ellipsized line the clip shows
+only a sliver of (no character's middle inside it, so the run doesn't read it) is still cut by its ellipsis, so its
+characters past the "…" leave the mask too. And the mask is one box per line, so a text cut at both its top and its
+bottom no longer gets one box over the line between. Over the corpus again (193 screens, 24,446 texts): 22,224 "css",
+1,267 "blended", 508 "unknown: opacity", 447 "unknown: past a stacking context", the two new reasons none. Of the 1,112
+texts whose blend the PR run's screenshots paint, the same 1,110 still blend to that color (**verified**). The PR run's
+dumps can't count the two mask cases (42 of its 812 masks span more than one line, all narrow columns of one-letter
+lines). `debug/probe_mutants.py` now names its reporters (spec for the tests' names, TAP for Node's own totals) and stops
+when the two disagree: on Node 22 piped output gets TAP by default, and the spec-only reading would have counted nothing.
+
 ### The fix
 
 - `lib/devicepage.mjs`: `read` collects `peek`, the part inside the clip of every character the clip drops (not the ones
-  an ellipsis or a line clamp cuts), and the probe returns them as `textMasks` (`{slot, box}`, CSS px in the viewport).
+  an ellipsis or a line clamp cuts, on any line), one box a line, and the probe returns them as `textMasks` (`{slot,
+  box}`, CSS px in the viewport).
 - `DeviceParityReportTest.textMasks`: a slot's masks in screen px, widened to whole pixels; the report adds them to the
   boxes the ink and shape gates leave out.
 - `lib/devicepage.mjs`: `paintedColor`, a text's color under the one overlay shape the probe models, with `paint`
