@@ -62,6 +62,7 @@ import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
@@ -578,7 +579,7 @@ class VitroEngine(
          * as HA's frontend hands a card every state, also when shown again from the cache (the island asks only once).
          * Cleared with the dashboard.
          */
-        private val walkedViews = HashSet<Int>()
+        private val walkedViews: MutableSet<Int> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
         /** Bumped with every dashboard config: a walk an island of the previous one reported late is dropped. */
         private var walkGeneration = 0
@@ -589,6 +590,7 @@ class VitroEngine(
          */
         private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) {
             if (disposed || generation != walkGeneration || !walkedViews.add(viewIndex)) return
+            if (client?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
             if (viewIndex != vitroView.currentViewIndex || selectedFollowsAll) return
             selectedFollowsAll = true
             subscribeSelectedView()
@@ -1000,6 +1002,9 @@ class VitroEngine(
             vitroView.onThemeResolved = { theme -> reportThemeToHost(theme) }
             vitroView.currentUserId = { currentUserId() }
             vitroView.haOrigin = { currentOrigin }
+            vitroView.entityReason = { v ->
+                VitroDrawing.EVERY_ENTITY.takeIf { client?.everyEntityTooLarge == true && (CardRouter.followsAllEntities(v) || v.index in walkedViews) }
+            }
             vitroView.walkGen = { walkGeneration }
             // Tests that ask the page for a card context (until they move to the session): one on the page's session,
             // for the view on screen.
@@ -1505,7 +1510,7 @@ class VitroEngine(
             drawing = VitroDrawing.of(
                 front ?: nativeDrawn, index, dashboard, currentUserId(), IslandScripts.of(view.resourcesList), view.islandBudget,
                 runCatching { view.haOrigin() }.getOrNull(),
-            ) { v -> view.gaveUpReason(v) ?: view.learnedViewReason(v) }
+            ) { v -> view.entityReason(v) ?: view.gaveUpReason(v) ?: view.learnedViewReason(v) }
         }
 
         /** A dashboard Vitro leaves whole to HA's frontend, for [reason]. */
@@ -1801,6 +1806,11 @@ class VitroEngine(
                         host.onPageStop(false)
                     }
                 }
+            }
+
+            override fun onEveryEntityTooLarge() {
+                Log.w(logTag, "Home Assistant's states are too large to follow at once: views that need every entity open in its frontend")
+                post { vitroView.leaveForFrontend() }
             }
 
             /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */

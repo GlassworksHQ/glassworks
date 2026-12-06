@@ -39,6 +39,35 @@ public class WsClient private constructor(
         public val receivedNanos: Long,
     )
 
+    /**
+     * A message [receive] gave up on: longer than [limit] bytes. [resumable] says whether the connection is still in
+     * step: [receive] read past the whole message ([skipOversizeUpTo]), and the next [receive] returns the next one.
+     * Otherwise the stream stopped inside it, and the connection must be closed.
+     */
+    public class MessageTooLargeException(
+        /** The message's length in bytes: all of it when [resumable], else as far as the frame that went over announced. */
+        public val size: Long,
+        /** [maxMessageBytes] when it came. */
+        public val limit: Long,
+        /** Its first bytes, up to 256: enough to tell which message it was (a request's id, say). */
+        public val prefix: ByteArray,
+        /** True when the whole message was read past and the connection can carry on. */
+        public val resumable: Boolean,
+    ) : IOException("WebSocket message too large: $size bytes, over $limit")
+
+    /**
+     * The longest message [receive] returns, in bytes: 4 MiB unless set. A longer one throws
+     * [MessageTooLargeException] and is never held in memory. Set it before the first [receive].
+     */
+    public var maxMessageBytes: Long = MAX_MESSAGE
+
+    /**
+     * How long a message over [maxMessageBytes] may be for [receive] to read past it, without keeping it, and leave the
+     * connection in step ([MessageTooLargeException.resumable]). 0, the default, gives up on such a message at once.
+     * Set it before the first [receive].
+     */
+    public var skipOversizeUpTo: Long = 0
+
     private val out = BufferedOutputStream(socket.getOutputStream(), 64 * 1024)
     private val writeLock = Any()
     private val rng = SecureRandom()
@@ -72,12 +101,18 @@ public class WsClient private constructor(
 
     /**
      * Blocks for the next whole text or binary message, or returns null when the server closed the
-     * connection. Answers pings on the way. Throws [IOException] on a protocol error, the read timeout or
-     * a message over 4 MiB. From one thread at a time.
+     * connection. Answers pings on the way. Throws [IOException] on a protocol error or the read timeout, and
+     * [MessageTooLargeException] for a message over [maxMessageBytes]. From one thread at a time.
+     *
+     * A message in one frame (as most servers send them) is returned in the array it was read into, with no copy.
      */
     public fun receive(): Message? {
         var msgOpcode = -1
-        val buf = ByteArrayOutputStream()
+        // The message's one frame so far, or its frames once there are more; the prefix of one being read past.
+        var single: ByteArray? = null
+        var frames: ByteArrayOutputStream? = null
+        var dropping: ByteArray? = null
+        var size = 0L
         while (true) {
             val b0 = input.read()
             if (b0 < 0) { closed = true; return null }
@@ -89,26 +124,61 @@ public class WsClient private constructor(
             var len = (b1 and 0x7F).toLong()
             if (len == 126L) len = ((readByte() shl 8) or readByte()).toLong()
             else if (len == 127L) { len = 0; repeat(8) { len = (len shl 8) or readByte().toLong() } }
-            if (len < 0 || len > MAX_MESSAGE) throw IOException("WebSocket frame too large: $len")
-            val payload = readFully(len.toInt())
+            if (len < 0) throw IOException("WebSocket frame too large: $len")
             when (opcode) {
-                0x8 -> { // close: echo and stop
-                    try { sendFrame(0x8, payload.copyOfRange(0, minOf(2, payload.size))) } catch (_: IOException) {}
-                    closed = true
-                    return null
+                0x8, 0x9, 0xA -> {
+                    if (len > maxMessageBytes) throw IOException("WebSocket frame too large: $len")
+                    val payload = readFully(len.toInt())
+                    if (opcode == 0x8) { // close: echo and stop
+                        try { sendFrame(0x8, payload.copyOfRange(0, minOf(2, payload.size))) } catch (_: IOException) {}
+                        closed = true
+                        return null
+                    }
+                    if (opcode == 0x9) try { sendFrame(0xA, payload) } catch (_: IOException) {}
+                    continue
                 }
-                0x9 -> { try { sendFrame(0xA, payload) } catch (_: IOException) {}; continue }
-                0xA -> continue
-                0x0 -> { if (msgOpcode < 0) throw IOException("continuation without start"); buf.write(payload) }
+                0x0 -> if (msgOpcode < 0) throw IOException("continuation without start")
                 0x1, 0x2 -> {
                     if (msgOpcode >= 0) throw IOException("new message inside a fragmented one")
                     msgOpcode = opcode
-                    buf.write(payload)
                 }
                 else -> throw IOException("unknown WebSocket opcode $opcode")
             }
-            if (buf.size() > MAX_MESSAGE) throw IOException("WebSocket message too large")
-            if (fin && msgOpcode >= 0) return Message(msgOpcode == 0x1, buf.toByteArray(), System.nanoTime())
+            val total = size + len
+            when {
+                dropping != null -> {
+                    if (total > skipOversizeUpTo) throw MessageTooLargeException(total, maxMessageBytes, dropping, resumable = false)
+                    skip(len)
+                }
+                total > maxMessageBytes -> {
+                    // Over the limit: never held. Its first bytes say which message it was; the rest is read past, or
+                    // the connection gives up on it at once.
+                    val sofar = single ?: frames?.toByteArray() ?: ByteArray(0)
+                    single = null
+                    frames = null
+                    val keep = minOf(PREFIX_BYTES.toLong(), total).toInt()
+                    val head = sofar.copyOf(keep)
+                    if (total > skipOversizeUpTo) {
+                        throw MessageTooLargeException(total, maxMessageBytes, head.copyOf(minOf(sofar.size, keep)), resumable = false)
+                    }
+                    val fromFrame = keep - minOf(sofar.size, keep)
+                    readFully(head, keep - fromFrame, fromFrame)
+                    skip(len - fromFrame)
+                    dropping = head
+                }
+                single == null && frames == null -> single = readFully(len.toInt())
+                else -> {
+                    val all = frames ?: ByteArrayOutputStream().also { it.write(single!!) }
+                    single = null
+                    all.write(readFully(len.toInt()))
+                    frames = all
+                }
+            }
+            size = total
+            if (fin) {
+                dropping?.let { throw MessageTooLargeException(size, maxMessageBytes, it, resumable = true) }
+                return Message(msgOpcode == 0x1, single ?: frames?.toByteArray() ?: ByteArray(0), System.nanoTime())
+            }
         }
     }
 
@@ -137,21 +207,36 @@ public class WsClient private constructor(
         return b
     }
 
-    private fun readFully(n: Int): ByteArray {
-        val b = ByteArray(n)
-        var off = 0
-        while (off < n) {
-            val r = input.read(b, off, n - off)
+    private fun readFully(n: Int): ByteArray = ByteArray(n).also { readFully(it, 0, n) }
+
+    private fun readFully(b: ByteArray, from: Int, n: Int) {
+        var off = from
+        while (off < from + n) {
+            val r = input.read(b, off, from + n - off)
             if (r < 0) throw EOFException("WebSocket closed mid-frame")
             off += r
         }
-        return b
+    }
+
+    /** Reads [n] bytes and drops them, a buffer at a time. */
+    private fun skip(n: Long) {
+        if (n <= 0) return
+        val scratch = ByteArray(minOf(n, 64L * 1024).toInt())
+        var left = n
+        while (left > 0) {
+            val r = input.read(scratch, 0, minOf(left, scratch.size.toLong()).toInt())
+            if (r < 0) throw EOFException("WebSocket closed mid-frame")
+            left -= r
+        }
     }
 
     /** Opens connections. */
     public companion object {
         /** Sendspin messages are ≤ 64 KiB per Noise frame; generous cap for one WebSocket message. */
         internal const val MAX_MESSAGE = 4L * 1024 * 1024
+
+        /** How much of a message over the limit [MessageTooLargeException.prefix] keeps. */
+        internal const val PREFIX_BYTES = 256
 
         /**
          * Opens `ws://host:port/path` (or `wss://`, TLS with the system's trusted CAs and hostname

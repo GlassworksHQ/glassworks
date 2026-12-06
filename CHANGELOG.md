@@ -170,6 +170,12 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   minute. If the app still keeps crashing in Vitro a few minutes after each start, Vitro now turns itself off after
   three crashes in a row. Button-card's spinning and blinking animations also stop while the card is out of sight or
   the screen is off, and a cover whose position isn't a number no longer keeps its details animating.
+- **Vitro keeps the dashboard up on a very large Home Assistant.** With Vitro on, a view that follows every entity
+  (auto-entities, an area card's sensors and alerts, a shopping list with no entity, a custom card that reads every
+  state) on a home with many thousands of entities no longer leaves the whole dashboard reconnecting over and over.
+  When Home Assistant's states are too large to load at once, that view opens in Home Assistant's own frontend and
+  the rest of the dashboard stays native. The same goes for a dashboard whose config is too large: Home Assistant's
+  frontend shows it.
 - **Vitro lays out very narrow cards the way Home Assistant does.** With Vitro on, a card title with a word wider
   than the card, such as a glance card's in a narrow column, keeps the word on one line instead of breaking it. A light
   card beside a taller card in a horizontal stack centers its dial and name, and a long word in a narrow Markdown card
