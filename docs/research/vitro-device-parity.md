@@ -10440,3 +10440,88 @@ python3 -I tools/vitro-parity/debug/text_weight.py /tmp/c/build/vitro-parity-dev
 ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=<merged> \
   -PvitroDeviceParityReport=<out>
 ```
+
+## HA's sections view at one column: the apexcharts donut at 498 px (2026-12-06)
+
+### Question
+
+`w498/x-census-apexcharts-card-donut-title` failed on unrelated PRs with the same numbers every time: size Δ162.7 px, ink
+87.7% and region Δ0.40 (#1580's runs 47600060702 and 47620370192, shard 5, screen b173), ink 90.2% and region Δ0.39
+(#1573's run 47624490255, shard 0, b180). `exp/vitro`'s runs pass it (47609154331, shard 4, b172). Which side differs,
+what is the 162.7 px, and is it apexcharts' own layout racing the capture, or island compositing (#1442)?
+
+### How we got here
+
+**Which side.** HA's. The card's slots, CSS px (**verified** from the dumps, 2026-12-06):
+
+| Run, screen | Web w498 | Web w150 | Vitro w498 |
+|---|---|---|---|
+| 47600060702 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47620370192 s5 b173 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47624490255 s0 b180 (fails) | 497.8 x **287.9** | 150 x 287.9 | 498 x 450.7 |
+| 47609154331 s4 b172 (passes) | 497.8 x 450.9 | 150 x 287.9 | 498 x 450.7 |
+
+Vitro's card is the same in every run. On a failing screen HA's 498 px card is exactly as tall as its 150 px one: the
+chart was laid out for a 150 px card (its svg 300 x 248, the narrow card's) and its legend wraps in two lines at the
+left, as in a narrow card, inside a card that is 498 px wide. The 162.7 px is Vitro's 450.7 less the web's 287.9.
+
+**Not island compositing.** Vitro draws apexcharts-card in an island, and #1584's run had islands composited only down
+to a line (#1442), but here Vitro's side is the same picture in the passing and the failing runs, and the web dump
+reports no undrawn or missed islands. The difference is in HA's own page, which has no islands.
+
+**Why 150 px: the same state as the sensor graphs' (#1587).** HA's sections view renders `_columnsController.value ?? 1`
+columns until its ResizeObserver first reports (frontend 20261125.1, **read**): every section one 150 px column. In
+desktop Firefox with HA's own frontend (`debug/firefox-sections-columns.mjs`, b173's `batch.json`, the view's
+ResizeObserver held 3 s), the 498 px donut is 150 x 288 while the view is one column, then 498 x 288 once it widens
+(**verified**).
+
+**Why it stayed.** Not reproduced. In Firefox the donut redraws at 498 x 451 within 150 ms of the widening (apexcharts'
+parent ResizeObserver, debounced), with the view's report held for 0.8 to 3 s. apexcharts 5 (bundled in apexcharts-card
+2.2.3, **read**) redraws on its parent's resize only once `animationEnded` (`_parentResizeCallback`) and drops a resize
+that comes before, so a widening that lands while its opening animation runs on a slow emulator would never be redrawn.
+That fits the device run but is **untested**: on the desktop, this donut's zero-valued series ends its animation at once.
+The fix doesn't depend on which path apexcharts took, since it removes the one-column state the card was laid out in.
+
+**Three cards, one cause.** The sensor graph's footer (#1587), this donut, and the media control card that the parity
+extension already attaches again when "measured while its section was still being laid out" all sized themselves in the
+view's one-column moment.
+
+### Fix
+
+The parity extension (`content.js`, `sectionColumns()`) gives HA's sections view its real column count on its first
+update. When the view's first update is done, it asks HA's own callback for the view's width, as the observer's first
+report would, sets the controller's value and has the view update again. That happens before any card measures (each one
+measures in a later task: its history, its chart, its first frame). The observer's own report, when it comes, gives the
+same count. It's hooked where the view attaches its shadow root, as `holdMarquee` is. A frontend without
+`_columnsController` is left as it is, with a console warning.
+
+It can't hide a real difference: the page ends where HA's own observer puts it. In Firefox, without any delay, the
+footers' paths and the donut come out the same with and without the hook (footers `a79937532179afb4` on b137, the donut
+498 x 451). With the view's report held 3 s, the hook gives the same from the first frame on all three failing screens
+(b137, #1580's b127b and b173), and without it they're the failing dumps' values.
+
+#1587's capture probe (a footer whose points were laid out for another width is laid out again) stays as a backstop.
+
+### Tests
+
+`node --test tools/vitro-parity/test/parity-extension.test.mjs` (**verified** 2026-12-06), on a stub of the view's
+lifecycle (ResizeController value 1 until a report, HA's callback on a width):
+
+- "without the hook, ... one 150 px column until its ResizeObserver reports (the control)": passes either way.
+- "HA's sections view has its real column count from its first update": 5 columns of a 972 px view before any report, a
+  4-column section 672 px wide; the report changes nothing. Failed before the hook was injected.
+- "the column hook changes nothing where HA already knows its columns, has no width yet, or isn't the frontend it
+  reads": a one-column view updates once, a 0 px view is left to the observer, other shadow roots are untouched, and a
+  frontend without the controller runs its own `firstUpdated` and warns. Failed before the hook was injected.
+- Mutants: without `view.requestUpdate()`, without `ctrl.value = columns`, and not injected each fail the second test (the
+  last also the third).
+
+### How to reproduce
+
+```sh
+gh run download 47600060702 --repo GlassworksHQ/glassworks -n vitro-parity-5 -D /tmp/d
+node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
+  --ro-delay 3000 --ro-only hui-sections-view          # 150 x 288 until the report, then 498
+node tools/vitro-parity/debug/firefox-sections-columns.mjs /tmp/d/build/vitro-parity-device/b173/batch.json \
+  --ro-delay 3000 --ro-only hui-sections-view --hook   # 498 x 451 from the first frame
+```

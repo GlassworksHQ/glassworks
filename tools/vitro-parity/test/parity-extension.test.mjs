@@ -444,3 +444,85 @@ test("the hold leaves every other element's shadow root as it was", () => {
   assert.equal(runInContext('b.__gwHeld === true', page), false);
   assert.equal(runInContext('warned.length', page), 1);
 });
+
+// HA's sections view (frontend 20261125.1) as far as its column count goes: a ResizeController (@lit-labs/observers)
+// whose value is its callback's answer to no entries until the ResizeObserver first reports, and the callback's
+// answer to a width (`floor((width - padding + gap) / (min column + gap))`, at least 1). The view attaches its shadow
+// root as Lit does when it connects, renders, and calls `firstUpdated`; a grid section and its cards are as wide as the
+// columns the view had when they measured. `report()` is the ResizeObserver's first answer, whenever it comes.
+const SECTIONS = `
+  globalThis.updates = 0;
+  class ResizeController {
+    constructor(host, { callback }) { this.callback = callback; this.value = callback([], undefined); }
+  }
+  class SectionsView extends Element {
+    constructor(width) {
+      super();
+      this.localName = 'hui-sections-view'; this.width = width;
+      this._columnsController = new ResizeController(this, { callback: (e) => { const i = e[0] && e[0].contentRect.width; if (!i) return 1; return Math.max(Math.floor((i - 32 + 24) / (150 + 24)), 1); } });
+    }
+    getBoundingClientRect() { return { width: this.width }; }
+    connect() { this.attachShadow({ mode: 'open' }); this.update(); if (this.firstUpdated) this.firstUpdated(new Map()); this.flush(); }
+    requestUpdate() { this.queued = true; }
+    flush() { while (this.queued) { this.queued = false; this.update(); } }
+    update() { updates++; this.columns = Math.min(this._columnsController.value, 6); }
+    // A card's width when it measures: its section spans what the view has (a section of 4 columns, as the device grid's 672 px).
+    cardWidth(span) { return Math.min(span, this.columns) * 174 - 24; }
+    report() { this._columnsController.value = this._columnsController.callback([{ contentRect: { width: this.width } }]); this.update(); }
+  }
+  globalThis.SectionsView = SectionsView;`;
+
+function sectionsPage(hook) {
+  const page = createContext({ Math, Map });
+  runInContext('globalThis.Element = class { attachShadow(o) { this.shadowRoot = { mode: o.mode }; return this.shadowRoot; } };', page);
+  if (hook) runInContext(hook, page);
+  runInContext(SECTIONS, page);
+  return page;
+}
+
+test("without the hook, HA's sections view lays every section out in one 150 px column until its ResizeObserver reports (the control)", () => {
+  // CI runs 47587930131 and 47620370192: the graph footers and the apexcharts donut that took their size then kept it.
+  const page = sectionsPage(null);
+  runInContext('v = new SectionsView(972); v.connect();', page);
+  assert.equal(runInContext('v.columns', page), 1);
+  assert.equal(runInContext('v.cardWidth(4)', page), 150);
+  runInContext('v.report()', page);
+  assert.equal(runInContext('v.cardWidth(4)', page), 672);
+});
+
+test("HA's sections view has its real column count from its first update: no card ever measures one column", () => {
+  const { injected } = boot({ held: AT });
+  const hook = injected.find((src) => /hui-sections-view/.test(src));
+  assert.ok(hook, 'the hook is injected');
+  const page = sectionsPage(hook);
+  runInContext('v = new SectionsView(972); v.connect();', page);
+  // HA's own callback, on the view's width, before the ResizeObserver says anything: 5 columns of a 972 px view.
+  assert.equal(runInContext('v._columnsController.value', page), 5);
+  assert.equal(runInContext('v.cardWidth(4)', page), 672);
+  assert.equal(runInContext('v.__gwColumns', page), 5);
+  // The ResizeObserver's own answer, when it comes, is the same: nothing moves.
+  runInContext('v.report()', page);
+  assert.equal(runInContext('v.cardWidth(4)', page), 672);
+});
+
+test("the column hook changes nothing where HA already knows its columns, has no width yet, or isn't the frontend it reads", () => {
+  const { injected } = boot({ held: AT });
+  const hook = injected.find((src) => /hui-sections-view/.test(src));
+  const page = sectionsPage(hook);
+  // A view as narrow as one column: HA's answer is already 1, so no second update.
+  runInContext('n = new SectionsView(160); updates = 0; n.connect();', page);
+  assert.equal(runInContext('updates', page), 1);
+  assert.equal(runInContext('n.columns', page), 1);
+  // A view not laid out yet (width 0): left to the ResizeObserver.
+  runInContext('z = new SectionsView(0); z.connect();', page);
+  assert.equal(runInContext('z.columns', page), 1);
+  // Any other element's shadow root is as it was.
+  runInContext('o = new Element(); o.localName = "ha-card"; root = o.attachShadow({ mode: "open" });', page);
+  assert.equal(runInContext("root === o.shadowRoot && 'firstUpdated' in o", page), false);
+  // A frontend whose view has no `_columnsController`: its own firstUpdated still runs, and the page is told.
+  runInContext(`warned = []; console = { warn: (m) => warned.push(m) };
+    class Bare extends Element { constructor() { super(); this.localName = 'hui-sections-view'; this.ran = 0; } firstUpdated() { this.ran++; } }
+    b = new Bare(); b.attachShadow({ mode: 'open' }); b.firstUpdated(new Map());`, page);
+  assert.equal(runInContext('b.ran', page), 1);
+  assert.equal(runInContext('warned.length', page), 1);
+});

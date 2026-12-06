@@ -16,6 +16,8 @@
 //     code runs (holdClock, below; Vitro's island pages get the same instant from Vitro itself);
 //   - in Vitro's island pages, keeps the animations as the run's web probe leaves HA's for a capture (below);
 //   - holds HA's marquee (`ha-marquee-text`) at its start from the moment it attaches (holdMarquee, below);
+//   - gives HA's sections view its real column count on its first update, not one column until its ResizeObserver
+//     first reports (sectionColumns, below);
 // and it answers the run's probe requests over HTTP: the URL's `gw_control` is device.mjs's control server (127.0.0.1,
 // through adb reverse). The page asks it for a request every 300 ms, runs the probe it names
 // (tools/vitro-parity/lib/devicepage.mjs) and posts the answer back. Plain HTTP rather than GeckoView's native port:
@@ -33,6 +35,9 @@
   // HA's marquee (`ha-marquee-text`, the clock card's date line) held at its start on every element, on HA's page and
   // in an island's alike (holdMarquee, below).
   inject(holdMarquee());
+  // HA's sections view at its real column count from its first update (sectionColumns, below). HA's page only: an island's
+  // page draws one card, in no view.
+  if (!location.pathname.includes("/__vitro/island/")) inject(sectionColumns());
   // A Vitro island's page (VitroIslandServer's /__vitro/island/, a GeckoView page of its own inside Vitro): its endless
   // animations cancelled and its others finished, as the run's web probe does on HA's page before each capture
   // (`freeze` in tools/vitro-parity/lib/devicepage.mjs, the same steps). The probe never reaches an island's page, so a
@@ -385,6 +390,57 @@
       if (this.localName === 'ha-marquee-text') {
         if (typeof this._animate === 'function') { this._animate = still; this.__gwHeld = true; }
         else if (globalThis.console) console.warn('vitro-parity: ha-marquee-text has no _animate to hold; it may scroll between screenshots');
+      }
+      return root;
+    };
+  })();`;
+  }
+
+  /**
+   * HA's sections view (`hui-sections-view`, frontend 20261125.1) at its real column count from its first update.
+   *
+   * The view takes its column count from a ResizeObserver (`_columnsController`, @lit-labs/observers' ResizeController),
+   * whose value is its callback's answer to no entries, 1, until the observer first reports. Until then every section
+   * is one 150 px column, and a card that sizes itself in that moment keeps it: a graph footer's points laid out in 149
+   * px until its next minute's redraw (`sensor-graph-quiet` at 672 px), an apexcharts donut drawn 288 px tall in a
+   * 498 px card (`x-census-apexcharts-card-donut-title`: apexcharts redraws on its parent's resize only once its own
+   * opening animation has ended, and drops a resize that comes before), a media control card measured "very narrow".
+   * On CI's emulator the first report came late enough on some screens that each of these was captured
+   * (docs/research/vitro-device-parity.md, "HA's sections view at one column").
+   *
+   * So when the view's first update is done (its shadow root holds the `.wrapper` and `.container` HA's callback reads),
+   * HA's own callback is asked for the view's width, and the controller takes the answer, as the observer's first report
+   * would, and the view updates again: before any card measures, since every one of them measures in a later task (its
+   * history, its chart, its first frame). The observer's report, when it comes, gives the same count. The view's
+   * `__gwColumns` says what it took. Hooked where the view attaches its shadow root, as holdMarquee is, since HA's scoped
+   * registry polyfill hides its classes from `customElements.define`.
+   */
+  function sectionColumns() {
+    return `(() => {
+    const E = globalThis.Element;
+    const attach = E && E.prototype && E.prototype.attachShadow;
+    if (typeof attach !== 'function') return;
+    E.prototype.attachShadow = function (...a) {
+      const root = attach.apply(this, a);
+      if (this.localName === 'hui-sections-view') {
+        const view = this;
+        const own = view.firstUpdated;
+        view.firstUpdated = function (...args) {
+          if (typeof own === 'function') own.apply(this, args);
+          const ctrl = view._columnsController;
+          if (!ctrl || typeof ctrl.callback !== 'function') {
+            if (globalThis.console) console.warn('vitro-parity: hui-sections-view has no _columnsController; its sections start at one column');
+            return;
+          }
+          const width = view.getBoundingClientRect().width;
+          if (!(width > 0)) return;
+          const columns = ctrl.callback([{ target: view, contentRect: { width } }], undefined);
+          view.__gwColumns = columns;
+          if (typeof columns === 'number' && columns >= 1 && columns !== ctrl.value) {
+            ctrl.value = columns;
+            view.requestUpdate();
+          }
+        };
       }
       return root;
     };
