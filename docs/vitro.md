@@ -19,7 +19,7 @@ To go back, turn **Vitro renderer** off the same way. The app restarts and shows
 
 ## If something goes wrong
 
-If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
+If the app keeps failing right after it starts with Vitro on, it turns Vitro off by itself. Two failed starts in a row, each within a minute of starting, are enough, and so are three crashes in a row inside Vitro, each within ten minutes of starting. The panel then opens your dashboard in its browser, as it did before you turned Vitro on, and tells you what happened:
 
 - a short message on the panel says Vitro was turned off because the app kept stopping;
 - **Settings → Labs** says **Vitro was turned off** and why, until you turn Vitro on again;
@@ -30,6 +30,7 @@ These count as a failed start:
 | What happens | When it counts |
 |---|---|
 | The app crashes | Within a minute of starting, before or after the dashboard shows |
+| The app crashes inside Vitro | Between one and ten minutes after starting, such as a card that fails on its once-a-minute update. These count separately, and it takes three in a row |
 | The app stops some other way, such as a crash inside a native library or closing it when Android says it "isn't responding" | Before the dashboard shows. After it shows, only on Android 11 and newer, where Android says it was a crash or that the app wasn't responding |
 | The app freezes | When it stops responding for 30 seconds within the first minute. The app then closes itself so it can start again |
 
@@ -41,15 +42,15 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 ## What works
 
-Vitro draws 41 of Home Assistant's built-in card types and many popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card and layout-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, media players, vacuums, updates, sensors and more.
+Vitro draws 40 of Home Assistant's built-in card types natively, and shows the `iframe` card's page in a browser island of its own. It also draws many popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons and separators, button-card (when it doesn't use JavaScript templates), auto-entities, swipe-card, stack-in-card and layout-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, media players, vacuums, updates, sensors and more.
 
 Vitro follows Home Assistant 2026.12. If your Home Assistant is older, Vitro keeps your version's look wherever the two differ, such as a cover's color or how a sensor's graph draws a quiet stretch, so the panel matches what Home Assistant itself shows you. A cover's More Info, which 2026.12 redesigned, follows your version too: Vitro draws the new design on 2026.12 and the one before it on older releases.
 
 Vitro only draws what it can draw exactly the way Home Assistant does, and anything else still shows:
 
 - **A custom card** that Vitro can't draw, or one with an option it doesn't support, opens in a small browser view of its own, so it looks the way it does in Home Assistant.
-- **A view that needs Home Assistant itself** opens the way Home Assistant draws it, in the app's browser. That happens for a view with a built-in card Vitro doesn't have (such as the map), a built-in card with an option Vitro doesn't draw yet (such as an hourly forecast or a tile feature it lacks), a view Home Assistant generates from a strategy, and a view with more custom cards than the panel can run in small browser views at once.
-- **A More Info dialog** Vitro doesn't draw yet, such as a timer's or a person's, opens Home Assistant's own dialog over the same view.
+- **A view that needs Home Assistant itself** opens the way Home Assistant draws it, in the app's browser. That happens for a view with a built-in card Vitro doesn't have (such as the map), a built-in card with an option Vitro doesn't draw yet (such as an hourly forecast or a tile feature it lacks), a view Home Assistant generates from a strategy, and a view with more custom cards than the panel can run in small browser views at once. On a very large home it also happens for a view that needs every entity (auto-entities, an area card's sensors, a shopping list with no entity), when Home Assistant has more states than Vitro can load at once.
+- **A More Info dialog** Vitro doesn't draw yet, such as a person's or a weather entity's, opens Home Assistant's own dialog over the same view.
 
 Vitro follows the whole dashboard from the moment it opens, starting with the view on screen so that one draws first, so switching views doesn't wait for Home Assistant. If a custom card can't get the panel's data, its place says **Connection lost. Reconnecting…** until it can, instead of showing an empty or wrong card.
 

@@ -1,6 +1,6 @@
 # HaDashboardClient: its public and internal members (HaDashboardClientApiTest). A test run writes the list as it is now
 # to engines/engine-vitro/build/api/HaDashboardClient.api; copy it here only for a deliberate change to the facade.
-constructor HaDashboardClient(java.lang.String, kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.Unit>, dev.glassworks.engine.vitro.data.EntityStore, kotlin.jvm.functions.Function1<? super java.lang.String, ? extends dev.glassworks.auth.HaSocket>, dev.glassworks.engine.vitro.data.HaDashboardClient$Listener, long, long, long, long[], kotlin.jvm.functions.Function1<? super java.lang.String, dev.glassworks.engine.vitro.data.BubbleModules$FileProbe>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.Boolean>)
+constructor HaDashboardClient(java.lang.String, kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.HaToken, kotlin.Unit>, kotlin.Unit>, dev.glassworks.engine.vitro.data.EntityStore, kotlin.jvm.functions.Function1<? super java.lang.String, ? extends dev.glassworks.auth.HaSocket>, dev.glassworks.engine.vitro.data.HaDashboardClient$Listener, long, long, long, long, long[], kotlin.jvm.functions.Function1<? super java.lang.String, dev.glassworks.engine.vitro.data.BubbleModules$FileProbe>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.Boolean>)
 field HaDashboardClient.AUTH_TIMEOUT_MS: long
 field HaDashboardClient.CONFIG_NOT_FOUND: java.lang.String
 field HaDashboardClient.Companion: dev.glassworks.engine.vitro.data.HaDashboardClient$Companion
@@ -11,6 +11,7 @@ field HaDashboardClient.NO_ANSWER: java.lang.String
 field HaDashboardClient.PONG_TIMEOUT_MS: long
 field HaDashboardClient.REGISTRY_DEBOUNCE_MS: long
 field HaDashboardClient.SEND_FAILED: java.lang.String
+field HaDashboardClient.TOKEN_WAIT_MS: long
 field HaDashboardClient.UPGRADE_TIMEOUT_MS: int
 method HaDashboardClient$Companion.connectLongLived(java.lang.String, int): dev.glassworks.auth.HaSocket
 method HaDashboardClient$Companion.getCONFIG_RETRY_MS(): long[]
@@ -25,6 +26,7 @@ method HaDashboardClient$Listener.onDashboardConfigFailed(java.lang.String, java
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
+method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void
 method HaDashboardClient$Listener.onServiceCallFailed(java.lang.String): void
@@ -41,6 +43,7 @@ method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.ut
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean
 method HaDashboardClient.getCurrentUser(): org.json.JSONObject
 method HaDashboardClient.getDashboards(): java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>
+method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.heldCount(): int

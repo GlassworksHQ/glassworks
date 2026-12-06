@@ -20,6 +20,7 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -137,7 +138,7 @@ class DeviceParityRun {
             settings = { settings },
             enabled = { true },
             // The fake accepts any token.
-            tokenProvider = { _, done -> done("device-parity") },
+            tokenProvider = { _, done -> done(HaToken.Ok("device-parity")) },
             testDashboard = { null },
             logTag = "$TAG.Vitro",
         )

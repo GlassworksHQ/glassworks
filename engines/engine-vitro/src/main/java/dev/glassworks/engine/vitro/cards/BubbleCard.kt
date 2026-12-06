@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -739,7 +740,23 @@ internal class BubbleTextLine(
         TimestampTextBridge.show(ctx, this, s, relative)
     }
 
-    private fun textWidth(): Float = paint.measureText(text?.toString().orEmpty())
+    /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
+    private fun textWidth(): Float {
+        val t = text
+        val p = paint
+        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
+            widthPx = p.measureText(t?.toString().orEmpty())
+            sepPx = p.measureText(SEP)
+            widthOf = t; widthSize = p.textSize; widthFace = p.typeface
+        }
+        return widthPx
+    }
+
+    private var widthOf: CharSequence? = null
+    private var widthSize = 0f
+    private var widthFace: android.graphics.Typeface? = null
+    private var widthPx = 0f
+    private var sepPx = 0f
 
     /** `content > available + 0.5`: the text is wider than its box. */
     private fun overflows(): Boolean = scrolling && textWidth() > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
@@ -864,10 +881,10 @@ internal class BubbleTextLine(
         p.color = currentTextColor
         sepPaint.set(p)
         sepPaint.alpha = (0.3f * 255).roundToInt()
-        val sep = " | "
         val at = geckoStarts(t)
         val textWidth = at[t.length]
-        val sepWidth = 8f * ctx.dp + p.measureText(sep) + 6f * ctx.dp
+        val sepAdvance = sepPx // measured with the width overflows() just read
+        val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp
         val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
@@ -882,14 +899,14 @@ internal class BubbleTextLine(
         val clipped = canvas.save()
         canvas.clipRect(0f, 0f, w - port, h)
         val save = canvas.saveLayer(0f, 0f, w, h, null)
-        val fm = p.fontMetrics
+        val fm = metrics.also { p.getFontMetrics(it) }
         val baseline = h / 2f - (fm.ascent + fm.descent) / 2f
         var x = shift - port
         repeat(2) {
             drawGecko(canvas, t, x, baseline, p)
             x += textWidth + 8f * ctx.dp
-            canvas.drawText(sep, x, baseline, sepPaint)
-            x += p.measureText(sep) + 6f * ctx.dp
+            canvas.drawText(SEP, x, baseline, sepPaint)
+            x += sepAdvance + 6f * ctx.dp
         }
         // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`,
         // over the scroll container's border box: from 1 CSS px left of the view (its -1px margin) to its port's right
@@ -900,17 +917,44 @@ internal class BubbleTextLine(
         val right = w - port + (ctx.dp - port)
         val span = right - left
         if (span > 2 * nine) {
-            fadePaint.shader = LinearGradient(
-                left, 0f, right, 0f,
-                intArrayOf(0, -0x1000000, -0x1000000, 0),
-                floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
-                Shader.TileMode.CLAMP,
-            )
+            // Made again only when the box's edges move.
+            if (left != fadeLeft || right != fadeRight) {
+                fadePaint.shader = LinearGradient(
+                    left, 0f, right, 0f,
+                    intArrayOf(0, -0x1000000, -0x1000000, 0),
+                    floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
+                    Shader.TileMode.CLAMP,
+                )
+                fadeLeft = left; fadeRight = right
+            }
             canvas.drawRect(0f, 0f, w, h, fadePaint)
         }
         canvas.restoreToCount(save)
         canvas.restoreToCount(clipped)
-        if (isAttachedToWindow && !held) postInvalidateOnAnimation()
+        // Out of sight ([onScreen]), it asks for no next frame.
+        if (isAttachedToWindow && !held && onScreen.showsAtDraw()) postInvalidateOnAnimation()
+    }
+
+    private val metrics = Paint.FontMetrics()
+    private var fadeLeft = Float.NaN
+    private var fadeRight = Float.NaN
+
+    /** Whether any of the line is in its window: back in view, the marquee runs on from its clock. */
+    private val onScreen = OnScreenWatch(this) { invalidate() }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (scrolling) onScreen.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (scrolling) onScreen.detach()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (scrolling && isAttachedToWindow) onScreen.follow()
     }
 
     /**
@@ -926,6 +970,9 @@ internal class BubbleTextLine(
 
 /** How far a run's own advances may drift from Gecko's before the marquee starts a new draw call: skia places glyphs on quarter px. */
 private const val RUN_TOLERANCE = 0.125f
+
+/** The marquee's separator between the text and its copy. */
+private const val SEP = " | "
 
 /**
  * Whether the marquee can draw [t] in runs at Gecko's advances: left-to-right Latin, Greek or Cyrillic letters with

@@ -35,14 +35,15 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
     if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resources) }
 
 /**
- * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), a card in it that an
+ * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when
+ * this Home Assistant's are too many to follow ([VitroView.entityReason]), a card in it that an
  * island found drawing with Home Assistant's own elements this session ([IslandFrontend]), a row auto-entities
  * matches now that Vitro doesn't draw natively ([WebFallback.matchedRowsReason]), an `iframe` card of a page on
  * this Home Assistant at its full address ([haOrigin]), or more island pages than this device runs in one view
  * ([IslandCoordinator.islandBudget]). Null: Vitro draws it.
  */
 internal fun VitroView.fallbackReason(view: ViewConfig): String? =
-    view.webFallbackReason ?: islands.gaveUpReason(view)
+    view.webFallbackReason ?: entityReason(view) ?: islands.gaveUpReason(view)
         ?: (if (IslandFrontend.isEmpty && islands.gaveUpIslands.isEmpty()) null else WebFallback.viewReason(view) { islands.learnedReason(it, resourcesList) })
         ?: WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get)
         ?: WebFallback.haIframeReason(view, haOrigin())

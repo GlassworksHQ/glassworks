@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -94,7 +95,7 @@ class IslandSessionsTest {
 
     private fun engine() = VitroEngine(
         fallback = fallback, settings = { settings }, enabled = { true },
-        tokenProvider = { _, done -> done(FakeHaServer.TOKEN) }, socketFactory = server::connect,
+        tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, socketFactory = server::connect,
     ).also { engines += it }
 
     private fun page(e: VitroEngine = engine()): Page = e.open(activity, host, Color.BLACK).also {
@@ -527,7 +528,7 @@ class IslandSessionsTest {
         var token = FakeHaServer.TOKEN
         val e = VitroEngine(
             fallback = fallback, settings = { settings }, enabled = { true },
-            tokenProvider = { _, done -> done(token) }, socketFactory = server::connect,
+            tokenProvider = { _, done -> done(HaToken.Ok(token)) }, socketFactory = server::connect,
         ).also { engines += it }
         e.keepAliveMs = 100
         val p = page(e)
@@ -634,7 +635,7 @@ class IslandSessionsTest {
         server.acceptedTokens = setOf(FakeHaServer.TOKEN, "refreshed-token")
         val e = VitroEngine(
             fallback = fallback, settings = { settings }, enabled = { true },
-            tokenProvider = { _, done -> done(token) }, socketFactory = server::connect,
+            tokenProvider = { _, done -> done(HaToken.Ok(token)) }, socketFactory = server::connect,
         ).also { engines += it }
         val p = page(e)
         p.load("$base/wall-test/wall")

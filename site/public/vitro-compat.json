@@ -282,7 +282,10 @@
     "border-top-color",
     "border-right-color",
     "border-bottom-color",
-    "border-left-color"
+    "border-left-color",
+    "text-overflow",
+    "-webkit-line-clamp",
+    "-webkit-box-orient"
   ],
   "markdownDisplay": [
     "none",
@@ -295,7 +298,8 @@
     "table-cell",
     "table-row-group",
     "table-header-group",
-    "table-footer-group"
+    "table-footer-group",
+    "-webkit-box"
   ],
   "pseudoClasses": [
     "first-child",
@@ -348,7 +352,8 @@
     "overscroll-behavior": "scrolling only",
     "scrollbar-width": "scrollbars; Vitro cards don't scroll",
     "scrollbar-color": "scrollbars; Vitro cards don't scroll",
-    "-webkit-overflow-scrolling": "scrolling only"
+    "-webkit-overflow-scrolling": "scrolling only",
+    "line-clamp": "GeckoView and Chromium ignore the unprefixed property; `-webkit-line-clamp` is the one that clamps"
   },
   "benignValues": {
     "outline": [
@@ -386,7 +391,7 @@
     "backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",
     "-webkit-backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",
     "text-overflow": "no ellipsis yet; it only shows when the text doesn't fit",
-    "white-space: nowrap": "Vitro may wrap the line; it only shows when the text doesn't fit",
+    "white-space: nowrap": "the clock may wrap the line; it only shows when the text doesn't fit",
     "position: relative": "Vitro ignores the small offset (`top`, `left`, ...)",
     "box-shadow: glow": "drawn as an elevation shadow, not a colored glow",
     "card_mod.class": "Vitro ignores card_mod classes; they only matter with a card-mod theme",
@@ -731,7 +736,8 @@
       "overscroll-behavior",
       "scrollbar-width",
       "scrollbar-color",
-      "-webkit-overflow-scrolling"
+      "-webkit-overflow-scrolling",
+      "line-clamp"
     ],
     "benignValues": {
       "outline": [
@@ -1600,6 +1606,109 @@
                 "keys": {
                   "type": "any",
                   "style": "any"
+                }
+              }
+            }
+          },
+          "climate-hvac-modes": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "icons"
+                ],
+                "why": "Vitro draws the icons only"
+              },
+              "hvac_modes": {
+                "list": {
+                  "values": [
+                    "auto",
+                    "heat_cool",
+                    "heat",
+                    "cool",
+                    "dry",
+                    "fan_only",
+                    "off"
+                  ]
+                }
+              }
+            }
+          },
+          "target-temperature": {
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons"
+                ],
+                "why": "Vitro draws the buttons only"
+              }
+            }
+          },
+          "cover-position": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "light-color-temp": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "media-player-volume-slider": {
+            "keys": {
+              "type": "any",
+              "show_mute_button": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
+          "media-player-playback": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "list": {
+                  "values": [
+                    "turn_on",
+                    "turn_off",
+                    "power",
+                    "media_play",
+                    "media_pause",
+                    "media_play_pause",
+                    "media_stop",
+                    "media_previous_track",
+                    "media_next_track",
+                    "volume_down",
+                    "volume_up",
+                    "volume_mute",
+                    "shuffle",
+                    "repeat"
+                  ]
+                }
+              },
+              "hide_disabled_controls": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
+            }
+          },
+          "vacuum-commands": {
+            "keys": {
+              "type": "any",
+              "commands": {
+                "list": {
+                  "values": [
+                    "start_pause",
+                    "stop",
+                    "clean_spot",
+                    "locate",
+                    "return_home"
+                  ]
                 }
               }
             }
@@ -2523,6 +2632,7 @@
                   false
                 ]
               },
+              "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -2539,6 +2649,7 @@
               "content": "@mushroomTemplate",
               "icon": "@mushroomTemplateIcon",
               "icon_color": "@mushroomTemplateRgbColor",
+              "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -2564,6 +2675,7 @@
                   false
                 ]
               },
+              "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -2574,6 +2686,7 @@
               "type": "any",
               "icon": "text",
               "icon_color": "@mushroomRgbColor",
+              "card_mod": "@mushroomChipCardMod",
               "tap_action": "@action",
               "hold_action": "@action",
               "double_tap_action": "@action"
@@ -2594,6 +2707,9 @@
             "gap": "Vitro's menu chip does nothing on tap"
           }
         }
+      },
+      "mushroomChipCardMod": {
+        "keys": {"style": {"pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$", "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"}}
       },
       "mushroomChip": {
         "anyOf": [

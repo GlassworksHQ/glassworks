@@ -4,7 +4,8 @@ import { ListCard, manage as m } from "@/components/Manage";
 import { FrameGrid } from "@/components/FrameGrid";
 import { PaneRows } from "@/components/PaneRows";
 import { KilnGlyph } from "@/components/Glyphs";
-import { CLARITY, clarityFor, rubric } from "@/lib/clarity";
+import { CLARITY, clarityFor, rubric, vitroFor } from "@/lib/clarity";
+import { ClarityChart } from "@/components/clarity/ClarityChart";
 import { blueprints } from "@/lib/blueprints";
 import { frames, KILN } from "@/lib/frames";
 import { release } from "@/lib/release";
@@ -67,6 +68,12 @@ export default async function Home() {
     frame: f,
     clarity: clarityFor(f.id),
   }));
+  // Once any frame publishes its Vitro grade (frame.json's engines), every graded frame on one chart, both engines;
+  // until then the list, as before Vitro
+  const engineRows = frames
+    .map((f) => ({ id: f.id, name: f.name, web: clarityFor(f.id), vitro: vitroFor(f) }))
+    .filter((r) => r.web.state === "graded" || r.vitro?.state === "graded");
+  const showEngines = engineRows.some((r) => r.vitro);
 
   return (
     <>
@@ -226,44 +233,50 @@ export default async function Home() {
           </div>
 
           <div className={`glass ${s.clarityCard}`}>
-            <div className={s.clarityScale} aria-label={`${CLARITY} grade scale from ${clarityScale}`}>
-              <span className={s.clarityScaleLabel}>{CLARITY} scale</span>
-              <div className={s.letterStrip}>
-                {clarityLetters.map((letter) => (
-                  <span key={letter} className={s.letterPill}>
-                    {letter}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className={s.clarityRows}>
-              {clarityRows.map(({ frame, clarity }) => (
-                <Link key={frame.id} href={`/frames/${frame.id}`} className={s.clarityRow}>
-                  <div className={s.clarityMeta}>
-                    <b>{frame.name}</b>
-                    <span>
-                      {clarity.state === "graded"
-                        ? clarity.grade.meaning ?? `${CLARITY} ${clarity.grade.grade}`
-                        : clarity.state === "none"
-                          ? "Measurements pending"
-                          : clarity.state === "re-measure"
-                            ? "Needs a fresh Clarity run"
-                            : clarity.state === "not-comparable"
-                              ? clarity.grade.why || "Not comparable with current Clarity runs"
-                              : "Measured on an older Clarity rubric"}
-                    </span>
+            {showEngines ? (
+              <ClarityChart rows={engineRows} letters={clarityLetters} />
+            ) : (
+              <>
+                <div className={s.clarityScale} aria-label={`${CLARITY} grade scale from ${clarityScale}`}>
+                  <span className={s.clarityScaleLabel}>{CLARITY} scale</span>
+                  <div className={s.letterStrip}>
+                    {clarityLetters.map((letter) => (
+                      <span key={letter} className={s.letterPill}>
+                        {letter}
+                      </span>
+                    ))}
                   </div>
-                  {clarity.state === "graded" ? (
-                    <span className={`${s.gradeBadge} ${s.gradeGraded}`}>
-                      {clarity.grade.grade}
-                    </span>
-                  ) : (
-                    <span className={s.gradeBadge}>—</span>
-                  )}
-                </Link>
-              ))}
-            </div>
+                </div>
+
+                <div className={s.clarityRows}>
+                  {clarityRows.map(({ frame, clarity }) => (
+                    <Link key={frame.id} href={`/frames/${frame.id}`} className={s.clarityRow}>
+                      <div className={s.clarityMeta}>
+                        <b>{frame.name}</b>
+                        <span>
+                          {clarity.state === "graded"
+                            ? clarity.grade.meaning ?? `${CLARITY} ${clarity.grade.grade}`
+                            : clarity.state === "none"
+                              ? "Measurements pending"
+                              : clarity.state === "re-measure"
+                                ? "Needs a fresh Clarity run"
+                                : clarity.state === "not-comparable"
+                                  ? clarity.grade.why || "Not comparable with current Clarity runs"
+                                  : "Measured on an older Clarity rubric"}
+                        </span>
+                      </div>
+                      {clarity.state === "graded" ? (
+                        <span className={`${s.gradeBadge} ${s.gradeGraded}`}>
+                          {clarity.grade.grade}
+                        </span>
+                      ) : (
+                        <span className={s.gradeBadge}>—</span>
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </section>
 

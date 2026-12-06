@@ -1,0 +1,44 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.data
+
+import dev.glassworks.auth.HaAuth
+
+/**
+ * What the panel's sign-in gives Vitro's connection when it asks for a token: one, or why there is none. The two
+ * reasons mean different things to the connection ([HaWsTransport]): [Transient] is waited out and tried again, as a
+ * lost connection is; only [SignedOut] hands the page to the sign-in.
+ */
+sealed class HaToken {
+    /**
+     * An access token to send. [signIn] names the sign-in it belongs to ([HaAuth.Access.Ok.signIn]): it changes when
+     * the panel is signed in again, as another user or the same one anew, and stays the same across refreshes.
+     */
+    class Ok(val token: String, val signIn: Long = 0L) : HaToken() {
+        override fun toString() = "Ok(signIn=$signIn)"
+    }
+
+    /**
+     * No token for now, for a reason that may pass: the network, a slow or restarting Home Assistant, a server error
+     * from its token endpoint, or no answer in time.
+     */
+    data class Transient(val reason: String) : HaToken()
+
+    /** The panel isn't signed in: the sign-in was revoked at Home Assistant or deleted, or its token is withheld. */
+    data class SignedOut(val reason: String) : HaToken()
+
+    companion object {
+        /** [HaAuth]'s answer: a sign-in it deleted (Home Assistant refused the refresh token) is [SignedOut]. */
+        fun of(access: HaAuth.Access): HaToken = when (access) {
+            is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn)
+            is HaAuth.Access.Failed -> if (access.signedOut) SignedOut(access.reason) else Transient(access.reason)
+        }
+
+        /** The panel's own sign-in ([HaAuth]), for a [dev.glassworks.engine.vitro.VitroEngine]'s token provider. */
+        val panel: (force: Boolean, done: (HaToken) -> Unit) -> Unit = { force, done ->
+            HaAuth.accessToken(force) { a -> done(of(a)) }
+        }
+    }
+}

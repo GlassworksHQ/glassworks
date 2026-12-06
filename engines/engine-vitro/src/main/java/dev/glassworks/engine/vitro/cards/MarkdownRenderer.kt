@@ -51,6 +51,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /** CSS color and opacity helpers shared by the Markdown engine and other cards. */
 object MarkdownInline {
@@ -385,6 +386,19 @@ class CssLineBoxSpan(
      * on its item's first line (`nsLineLayout::AddMarkerFrame`), in its own font ([MdListSymbol.markerRun]).
      */
     var firstLine: Run? = null
+
+    /**
+     * This span for a copy of the text whose [removed] characters from [from] gave way to one (an ellipsis,
+     * [MdLineText]): the runs after them move back, the runs before keep their place (and stay the same runs).
+     */
+    fun cut(from: Int, removed: Int): CssLineBoxSpan {
+        // A box in the cut part still makes its line as tall as it does in Gecko, which only hides it: it sits on the
+        // ellipsis.
+        fun start(i: Int) = if (i <= from) i else if (i < from + removed) from else i - removed + 1
+        fun end(i: Int) = if (i <= from) i else if (i <= from + removed) from + 1 else i - removed + 1
+        val moved = runs.map { r -> if (r.end <= from) r else Run(start(r.start), end(r.end), r.above, r.below, r.topAligned) }
+        return CssLineBoxSpan(moved, strut, cumulative, baselineAbove).also { it.firstLine = firstLine }
+    }
 
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         var above = strut.above
@@ -1156,7 +1170,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val run = ArrayList<MdNode>()
         fun flushRun() {
             if (run.isEmpty()) return
-            val view = inlineView(run.toList(), node.style!!)
+            // A block's own box (MdBox) clips what overflows it at its edge; the root's text clips itself.
+            val view = inlineView(run.toList(), node.style!!, selfClips = box !is MdBox)
             recording?.add(RunRecord(run.map { MdTreeCompare.pathOf(it) }, MdTreeCompare.pathOf(node), view))
             view?.let { built += Built(it, 0f, 0f, 0f, 0f) }
             run.clear()
@@ -1317,7 +1332,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
-            val tv = textView(s)
+            val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
             tv.text = text
             tv.gravity = Gravity.END
@@ -1418,7 +1433,14 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         return view
     }
 
-    private fun textView(s: MdStyle): TextView = GeckoUnderlineText(ctx.context).apply {
+    /**
+     * The TextView for a block's inline content: [MdLineText] for a block that doesn't wrap (`white-space: nowrap`,
+     * `pre`) or clamps its lines, the plain one for everything else (and for a list item's marker, [cuts] false).
+     */
+    private fun textView(s: MdStyle, selfClips: Boolean, cuts: Boolean = true): TextView = when {
+        cuts && (s.noWrap || s.clampLines > 0) -> MdLineText(ctx.context, s.noWrap, s.ellipsizesLines, s.clampLines, selfClips && s.overflowHidden)
+        else -> GeckoUnderlineText(ctx.context)
+    }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         cssTypeface = typefaceFor(s)
         setTextColor(s.color)
@@ -1433,8 +1455,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         cssWrap()
     }
 
-    /** A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. */
-    private fun inlineView(nodes: List<MdNode>, block: MdStyle): View? {
+    /**
+     * A run of inline content (text, inline elements, icons, images, line breaks) as one TextView. [selfClips]: the
+     * view cuts a line past its box itself, where no [MdBox] around it does.
+     */
+    private fun inlineView(nodes: List<MdNode>, block: MdStyle, selfClips: Boolean = false): View? {
         val sb = SpannableStringBuilder()
         val runs = ArrayList<CssLineBoxSpan.Run>()
         val images = ArrayList<MdImageSpan>()
@@ -1444,7 +1469,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
-        val tv = textView(block)
+        val tv = textView(block, selfClips)
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width
@@ -1480,7 +1505,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 val w = (r - l) - tv.paddingLeft - tv.paddingRight
                 var changed = false
                 for (span in images) if (span.natural && span.picture.ready && span.applyNaturalSize(dp, w)) changed = true
-                if (changed) tv.post { tv.text = tv.text }
+                if (changed) tv.post(tv.guardedRunnable("update") { tv.text = tv.text })
             }
         }
         // On every inline text view: an in-place update can give one its first link later (it only swaps the text).
@@ -1938,8 +1963,9 @@ internal class MdLinkSpan(val href: String, private val navigate: (String) -> Un
 
         override fun onTouch(v: View, ev: android.view.MotionEvent): Boolean {
             val tv = v as? TextView ?: return false
-            val text = tv.text as? Spanned ?: return false
             val layout = tv.layout ?: return false
+            // The text as laid out, whose offsets the layout's are: a cut line ([MdLineText]) shows fewer characters.
+            val text = layout.text as? Spanned ?: tv.text as? Spanned ?: return false
             fun spanAt(x: Float, y: Float): MdLinkSpan? {
                 val lx = x - tv.totalPaddingLeft + tv.scrollX
                 val ly = y - tv.totalPaddingTop + tv.scrollY

@@ -54,6 +54,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`,
@@ -76,6 +77,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Live state binders for the inline features added by [addExtraFeatures]. */
     // Internal for TileCardFeatures.kt.
     internal val featureBinders = ArrayList<(EntityState?) -> Unit>()
+    /**
+     * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
+     * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
+     * feature it renders when the entity comes back is a new one, which measures again. Internal for TileCardFeatures.kt.
+     */
+    internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
     private val mushroomDisabled = mushroomDisabledColor(ctx)
     /** Mushroom's warning color, for its unavailable badge (read while built: the card scope is the build's). */
@@ -544,8 +551,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             observe(entityId) { s ->
                 val missing = s == null && ctx.store.isMissing(entityId)
                 if (isTile) {
-                    // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist.
-                    if (showEntityNotFound(missing)) return@observe
+                    // hui-tile-card renders hui-warning instead of itself while its entity doesn't exist, and its
+                    // features anew once it does ([featureResets]).
+                    if (showEntityNotFound(missing)) {
+                        featureResets.forEach { it() }
+                        return@observe
+                    }
                 } else {
                     // renderNotFound's `mushroom-state-item disabled` has no action handler: no tap, hold or icon action
                     // while the entity is missing, and they're back once it appears.
@@ -733,11 +744,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000L
             interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener {
-                val on = it.animatedFraction < 1f && timerBlinkShowsError((it.animatedValue as Float) * 1000f)
-                if (on == showingError) return@addUpdateListener
-                showingError = on
-                paintTileIcon(if (on) error else null)
+            addUpdateListener { a ->
+                runGuarded("frame") {
+                    val on = a.animatedFraction < 1f && timerBlinkShowsError((a.animatedValue as Float) * 1000f)
+                    if (on != showingError) {
+                        showingError = on
+                        paintTileIcon(if (on) error else null)
+                    }
+                }
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {

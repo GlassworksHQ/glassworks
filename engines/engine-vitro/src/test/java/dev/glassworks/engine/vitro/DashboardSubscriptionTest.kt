@@ -13,6 +13,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,7 +83,7 @@ class DashboardSubscriptionTest {
             fallback = RecordingEngine(),
             settings = { settings },
             enabled = { true },
-            tokenProvider = { _, done -> done(FakeHaServer.TOKEN) },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = server::connect,
             testDashboard = { null },
         ).also { engines += it }
