@@ -62,14 +62,17 @@ as text (so Vitro claims only text names), and a state that isn't a number shows
    ```
    $ python3 tools/vitro-census/sample.py fetch tools/vitro-census/sample-manifest.json ~/mgc/sample
    download failed, so the sample is incomplete:   (2 files of one repo; the other 78 repos fetched)
-   $ python3 ~/mgc/count.py      # every custom:mini-graph-card in the sample, its keys counted
+   $ python3 tools/vitro-census/mini_graph_options.py ~/mgc/sample
    cards 144
    show [('icon', 40), ('extrema', 22), ('labels', 22), ('name', 18), ('graph', 18), ('name_adaptive_color', 14), ...]
    entity keys [('entity', 151), ('name', 108), ('color', 38), ('show_state', 21), ('index', 13), ('y_axis', 8), ...]
-   show.graph [('"bar"', 12), ('"line"', 6)]   group_by [('"date"', 6)]
+   claimed by key: 89/144 = 62%
+   what sends the rest to the island: [('card_mod', 16), ('style', 15), ('show.graph=bar', 12), ('no entities list', 9),
+     ('group_by', 6), ('entity.show', 4), ('show.extreme', 1)]
    ```
-   The option set Vitro claims draws 89 of the 144 configs natively (62%). What sends the rest to the island: a
-   `card_mod` sheet (16) or `style` (15), bars (12), `group_by: date` (6), and configs with no `entities` list (5).
+   Counted by key (a config passes when every key it sets is one `native-options.json` claims, without the value and
+   combination checks), about 62% of the sample's configs are drawn natively: an estimate, not the compat checker's
+   verdict on each config. card-mod sheets are counted as fallbacks, since this card's mostly reach inside it.
 
 2. **What the card draws, measured** (2026-12-05, verified)
    ```
@@ -113,6 +116,10 @@ as text (so Vitro claims only text names), and a state that isn't a number shows
 Vitro reads each entity's history once per entity over the same window the card does, and again every five minutes
 while the card shows and when a graphed entity's state changes (at most once a minute: the card reads on every change,
 from its own cache).
+
+`double_tap_action` (and `hold_action`) do nothing in mini-graph-card (`handleClick.js` runs the `tap_action` only),
+so Vitro runs none either. `native-options.json` still gives `double_tap_action` the `tap_action`'s spec, as every
+card's is (`DoubleTapRoutingTest`), which only narrows what Vitro claims.
 
 ## How to reproduce
 
