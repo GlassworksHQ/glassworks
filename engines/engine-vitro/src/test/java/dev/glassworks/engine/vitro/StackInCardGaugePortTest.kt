@@ -269,6 +269,8 @@ class StackInCardGaugePortTest {
         val gauge = ModernCircularGaugeCardView(context(st), card(gaugeConfig))
         activity.setContentView(gauge)
         gauge.layoutAt(246, 248)
+        // The card's first render (40) runs before the change, so 80 arrives as an update.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
         st.putLocal(sensor("80"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         val sweep = gauge.dial.sweep
