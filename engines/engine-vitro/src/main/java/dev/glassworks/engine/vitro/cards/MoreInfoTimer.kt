@@ -39,6 +39,7 @@ import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 
 /** A timer's More Info: HA's `more-info-timer` ([MoreInfoTimerView]), inside HA's 24 px `.content`. */
 internal object MoreInfoTimerPresenter : MoreInfoPresenter {
@@ -81,7 +82,7 @@ internal class MoreInfoTimerView(
     private var entryLoaded = false
     private var entry: JSONObject? = null
     private var finishedPulse: ValueAnimator? = null
-    private val tick = Runnable { refresh() }
+    private val tick = guardedRunnable("tick") { refresh() }
 
     /** The duration typed (or the configured one), as HA's `_duration`: null until the state seeds it. */
     private var duration: JSONObject? = null

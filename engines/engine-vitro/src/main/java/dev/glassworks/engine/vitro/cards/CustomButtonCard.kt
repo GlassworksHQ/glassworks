@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -66,7 +67,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val aspectRatio: Float? = ButtonCardCompat.aspectRatio(raw.opt("aspect_ratio"))
     private val states: JSONArray? = raw.optJSONArray("state")
 
-    private val surface = Surface()
+    private val surface = Surface().also { it.cardType = config.type }
     private val grid = ButtonGridLayout(ctx.context)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
@@ -739,28 +740,51 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         animKeys[anim] = key
         // Only while it still owns its slot: a later render may have replaced it before this runs.
-        post { if (isAttachedToWindow && (anim === cardAnimator || anim === iconAnimator)) anim.start() }
+        post { if (isAttachedToWindow && (anim === cardAnimator || anim === iconAnimator)) runAnimation(anim) }
         return anim
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
+    /**
+     * Starts or resumes [anim] while the card runs: not while it waits ([CardSurface.paused]: culled, its view hidden,
+     * the screen off), where an endless `rotating` would draw at 60 fps for no one, nor once it has failed.
+     */
+    private fun runAnimation(anim: ValueAnimator) {
+        if (surface.paused || surface.failure != null) return
+        if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
+    }
+
+    /** The card waits ([CardSurface.paused]) or runs again: its endless animations pause and resume with it. */
+    private fun pauseAnimations(paused: Boolean) {
+        for (a in listOfNotNull(cardAnimator, iconAnimator)) if (paused) a.pause() else if (isAttachedToWindow) runAnimation(a)
+    }
+
+    /** The card failed and is HA's error card: its animations and its minute tick end. */
+    private fun stopOwnTimers() {
         cardAnimator?.cancel()
         iconAnimator?.cancel()
         removeCallbacks(tick)
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        cardAnimator?.takeIf { !it.isStarted }?.start()
-        iconAnimator?.takeIf { !it.isStarted }?.start()
-        if (raw.optBoolean("show_last_changed", false)) postDelayed(tick, 60_000L)
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        stopOwnTimers()
     }
 
-    /** `ha-relative-time` refreshes once a minute. */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        cardAnimator?.let(::runAnimation)
+        iconAnimator?.let(::runAnimation)
+        if (raw.optBoolean("show_last_changed", false) && surface.failure == null) postDelayed(tick, 60_000L)
+    }
+
+    /**
+     * `ha-relative-time` refreshes once a minute: a render like a state update's, guarded as one ([CardSurface.guardedCallback]),
+     * so a state the render can't take shows the error card instead of ending the app a minute later. It stops there.
+     */
     private val tick: Runnable = object : Runnable {
         override fun run() {
-            if (rendered) render(entityId?.let { ctx.store[it] })
+            if (surface.failure != null) return
+            if (rendered && !surface.guardedCallback("tick") { render(entityId?.let { ctx.store[it] }) }) return
             postDelayed(this, 60_000L)
         }
     }
@@ -771,6 +795,13 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private inner class Surface : CardSurface(ctx) {
         private var ownCss = ""
+
+        override fun onPausedChanged(paused: Boolean) = pauseAnimations(paused)
+
+        override fun onCardFailed() {
+            stopOwnTimers()
+            lockOverlay?.stop()
+        }
         private var cardModCss = ""
         private var applying = false
         private var pad = IntArray(4)
@@ -978,7 +1009,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private val iconView = MdiIconView(ctx.context)
         private var locked = true
         val isLocked: Boolean get() = locked
-        private val relock = Runnable { setLocked(true) }
+        private val relock = guardedRunnable("tick") { setLocked(true) }
+
+        /** The card failed: no relock waits. */
+        fun stop() = removeCallbacks(relock)
 
         init {
             addView(iconView, LayoutParams(px(24f), px(24f), Gravity.TOP or Gravity.END))

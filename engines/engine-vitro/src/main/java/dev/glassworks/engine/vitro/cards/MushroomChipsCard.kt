@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.runGuarded
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, action, menu, back
@@ -56,8 +57,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private val timedConditions = ArrayList<VisibilityCondition>()
     private val timedTick = object : Runnable {
         override fun run() {
-            timedRefreshes.forEach { it() }
-            postDelayed(this, nextTimedCheck())
+            // Guarded ([runGuarded]): a rule that throws shows the error card and ends the tick, never the app.
+            if (runGuarded("tick") { timedRefreshes.forEach { it() } }) postDelayed(this, nextTimedCheck())
         }
     }
 
