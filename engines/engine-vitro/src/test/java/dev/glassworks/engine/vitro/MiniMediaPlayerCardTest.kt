@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MmpConfig
 import dev.glassworks.engine.vitro.cards.MmpPlayer
 import dev.glassworks.engine.vitro.cards.MmpSlider
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -30,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPopupMenu
 
@@ -39,6 +41,8 @@ import org.robolectric.shadows.ShadowPopupMenu
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+// Real text measures: the card's flex rows size the info by its text, as the page does.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniMediaPlayerCardTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
@@ -270,5 +274,74 @@ class MiniMediaPlayerCardTest {
         assertEquals("02:32", MmpPlayer.time(152.4))
         assertEquals("01:02:03", MmpPlayer.time(3723.0))
         assertEquals("01:33", MmpPlayer.time(-93.0))
+    }
+
+    // ---- device parity run 47921266114 (#1638) ----
+
+    /** Lays [v] out [cssWidth] CSS px wide. */
+    private fun laidOut(v: View, cssWidth: Float): View {
+        val dp = activity.resources.displayMetrics.density
+        v.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        return v
+    }
+
+    @Test
+    fun aShrunkButtonKeepsItsIconWhereItsInnerButtonCentersIt() {
+        // Collapsed, the power button shrinks to its 40 px unit; HA's inner button stays 48 px, its icon 12 px in
+        // (mini-media-player-hide-volume and -hide-controls, shape SSIM 0.05 at w498).
+        val v = laidOut(card(store(entity("playing", *playing)), """, "hide": {"volume": true}"""), 500f)
+        val dp = activity.resources.displayMetrics.density
+        val power = v.find("Power") as ViewGroup
+        assertEquals(40f * dp, power.width.toFloat(), 1f)
+        assertEquals(Math.round(12f * dp), power.getChildAt(0).left)
+    }
+
+    @Test
+    fun aMutedSliderStillDrawsItsThumb() {
+        // GeckoView draws a disabled slider's thumb at half opacity (mini-media-player-muted, SSIM 0.24 at every width).
+        val v = laidOut(card(store(entity("playing", *playing, "is_volume_muted" to true))), 500f)
+        val s = v.all().filterIsInstance<MmpSlider>().single()
+        val bmp = android.graphics.Bitmap.createBitmap(s.width, s.height, android.graphics.Bitmap.Config.ARGB_8888)
+        s.draw(android.graphics.Canvas(bmp))
+        val dp = activity.resources.displayMetrics.density
+        // The thumb's middle, 31 % along the track, above the track's 2 px half-height.
+        val x = (8f * dp + (s.width - 16f * dp) * 0.31f).toInt()
+        val y = (s.height / 2f - 5f * dp).toInt()
+        assertTrue("no thumb at ($x, $y)", android.graphics.Color.alpha(bmp.getPixel(x, y)) > 0)
+    }
+
+    @Test
+    fun aShortLineHoldsOnlyItsPartsCharacters() {
+        // The " - " between the parts is each span's `::before`, not text: the device run read the page's cut line as
+        // "Evening TideThe Placeholder T…" (mini-media-player-hide-controls, -idle-view-paused, s-…-info-short).
+        val v = laidOut(card(store(entity("playing", *playing)), """, "info": "short""""), 500f)
+        val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
+        assertEquals("Evening TideThe Placeholder Trio", media.text.toString())
+        assertEquals("Evening Tide - The Placeholder Trio", media.contentDescription)
+        // A wrapping line keeps its separators as text, where it breaks after the dash as the page does.
+        val w = laidOut(card(store(entity("playing", *playing))), 500f)
+        assertTrue(w.all().filterIsInstance<TextView>().any { it.text.toString() == "Evening Tide - The Placeholder Trio" })
+    }
+
+    @Test
+    fun aShortLineTooNarrowForALetterAndTheEllipsisIsClipped() {
+        // GeckoView draws no lone "…": the 12 px info of a 150 px card shows "Ev" (s-mini-media-player-info-short w150).
+        val v = laidOut(card(store(entity("playing", *playing)), """, "info": "short""""), 150f)
+        val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
+        assertEquals(null, media.ellipsize)
+        val wide = laidOut(card(store(entity("playing", *playing)), """, "info": "short""""), 500f)
+        assertEquals(android.text.TextUtils.TruncateAt.END, wide.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }.ellipsize)
+    }
+
+    @Test
+    fun controlsWiderThanTheCardSpillPastIt() {
+        // `ha-card { overflow: visible }`: at 150 px the stateless level and the volume group run past the card, over the
+        // next one (mini-media-player-stateless-level w150: "31%" missing in Vitro).
+        val narrow = laidOut(card(store(entity("playing", *playing)), """, "volume_stateless": true, "hide": {"volume_level": false}"""), 150f) as CardSurface
+        assertTrue(narrow.contentSpills)
+        val wide = laidOut(card(store(entity("playing", *playing))), 500f) as CardSurface
+        assertFalse(wide.contentSpills)
     }
 }

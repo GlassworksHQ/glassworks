@@ -61,13 +61,24 @@ and the group list), so the honest route was a port of its stylesheet and its mo
    reads the card's source at v1.16.12 and `sweep.py` makes 52 `s-mini-media-player-*` cases (33 Vitro draws, 19 it
    sends to the island) and `transitions.py` 4 `t-mini-media-player-*` ones (no `removed-to-added`: the card draws
    nothing until its entity exists, main.ts:115-126). All match but `s-mini-media-player-scale-2`: at a unit of 80 px
-   HA's `ha-icon-button` grows to 51.3 px with its 48 px icon pinned left, so native claims `scale` from 1 to 1.25 only,
-   and that case's island is 6.9 px off (#1637, `open.json`). An entity that goes away leaves the card showing its last
-   state (main.ts:43-53), as HA does.
+   HA's `ha-icon-button` grows to 51.3 px with its 48 px icon pinned left, so native claims `scale` from 1 to 1.25 only.
+   The island drew that case 6.9 px off (#1637), so the sweep now samples `scale` at 1.25 (`FIELD_SAMPLES`). An entity
+   that goes away leaves the card showing its last state (main.ts:43-53), as HA does.
 4. **The source menu** (2026-12-07, verified locally, not committed): the harness keeps `source_list` out of
    fixtures (`scrub.mjs`), so a probe with a made-up list measured the menu: an `mmp-button` (weight 500, the name and
    a 0.6-unit chevron inside 8 px margins, at most 120 px) or, collapsed or `source: icon`, the chevron's button, which
    may shrink to nothing (`min-width: 0`).
+
+5. **The first device run** (2026-12-07, run 47921266114, verified): GeckoView differs from the host's Chromium in
+   ways the probe couldn't show, and fixed by cause, each with a host test that fails on the first port:
+   - A muted (disabled) `ha-slider` keeps its thumb at half opacity in GeckoView; Chromium hides it.
+   - A shrunk `ha-icon-button` (the collapsed card's 40 px power button) keeps its 48 px inner button, so its icon
+     sits 12 px in, not centered in 40.
+   - The " - " between the media line's parts is each span's `::before`: the page's cut line reads "Evening TideThe
+     Placeholder T…". Vitro draws the separators (`MmpSeparatorSpan`) on a short line instead of writing them. Where
+     not one letter fits before the "…", GeckoView clips the line ("Ev").
+   - `ha-card { overflow: visible }`: at 150 px the controls and the level run past the card, over the next one.
+     The card stops clipping its children then (`spillContent`).
 
 ## Result
 

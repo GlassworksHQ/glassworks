@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 /**
  * mini-media-player's `ha-slider` (mediaControls.js:113-132): Web Awesome's slider at `size="s"` as HA 2026.12 draws
  * it, a 4 px rounded track, the indicator from the start to the value and a 16 px thumb on it, in [indicator] over
- * [track]. Muted (`?disabled=${muted}`) it's at half opacity with no thumb, and doesn't move. The view reaches 8 px past
+ * [track]. Muted (`?disabled=${muted}`) it's at half opacity, and doesn't move. The view reaches 8 px past
  * the track on both sides for the thumb. Letting go sends the value (`@change`), in the slider's own steps.
  */
 @SuppressLint("ViewConstructor")
@@ -86,8 +86,9 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
         paint.alpha = Color.alpha(indicator) * alpha / 255
         rect.set(left, cy - h / 2f, x, cy + h / 2f)
         if (x > left) canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
-        // Disabled, Web Awesome's thumb is hidden.
-        if (!disabled) canvas.drawCircle(x, cy, 8f * ctx.dp, paint)
+        // Disabled (muted), GeckoView draws the thumb too, at the slider's half opacity (the device run's
+        // mini-media-player-muted: Chromium hides it, which the host probe showed).
+        canvas.drawCircle(x, cy, 8f * ctx.dp, paint)
     }
 
     private fun dragTo(x: Float) {
@@ -285,6 +286,56 @@ internal class MmpThumbView(private val ctx: VitroCardContext) : View(ctx.contex
             ring.strokeWidth = bw
             ring.color = c
             canvas.drawCircle(width / 2f, height / 2f, d / 2f - bw / 2f, ring)
+        }
+    }
+}
+
+/**
+ * An `ha-icon-button` in mini-media-player: its inner button is 48 px whatever the card's rows give the host, so a host
+ * a flex row shrank (the powerstrip's power button, 40 px when the card is collapsed) keeps its icon where the 48 px
+ * button centers it, `(48 - icon) / 2` from its left, as HA's page draws it (mini-media-probe: the 40 px power button's
+ * 24 px icon 12 px in). Its child is that icon.
+ */
+internal class MmpIconButton(context: android.content.Context, private val dp: Float) : android.widget.FrameLayout(context) {
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val icon = getChildAt(0) ?: return
+        val inner = 48f * dp
+        val x = ((inner - icon.measuredWidth) / 2f).roundToInt()
+        val y = ((minOf(inner, (bottom - top).toFloat()) - icon.measuredHeight) / 2f).roundToInt()
+        icon.layout(x, y, x + icon.measuredWidth, y + icon.measuredHeight)
+    }
+}
+
+/**
+ * A short media line's " - " between two parts (style.ts:373-378, `span:before { content: ' - ' }`): drawn before the
+ * part's first character and measured with it, so the line's text holds only the parts' own characters, as the page's.
+ */
+internal class MmpSeparatorSpan : android.text.style.ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        if (fm != null) paint.getFontMetricsInt(fm)
+        return (paint.measureText(SEP) + paint.measureText(text, start, end)).roundToInt()
+    }
+
+    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        canvas.drawText(SEP, x, y.toFloat(), paint)
+        canvas.drawText(text, start, end, x + paint.measureText(SEP), y.toFloat(), paint)
+    }
+
+    companion object {
+        const val SEP = " - "
+
+        /** [parts] as one run, the separators drawn by spans on each later part's first character. */
+        fun join(parts: List<String>): CharSequence {
+            val b = android.text.SpannableStringBuilder()
+            for ((i, p) in parts.withIndex()) {
+                val at = b.length
+                b.append(p)
+                if (i > 0 && p.isNotEmpty()) {
+                    val first = Character.charCount(Character.codePointAt(p, 0))
+                    b.setSpan(MmpSeparatorSpan(), at, at + first, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            return b
         }
     }
 }

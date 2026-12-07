@@ -142,7 +142,10 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
      * model.ts:161-171 `mediaInfo` with the card's stylesheet (style.ts:266-381): each attribute of MEDIA_INFO it has,
      * joined by " - ". `app_name` shows only as the first, and a movie hides its season and episode.
      */
-    val mediaInfo: String
+    val mediaInfo: String get() = mediaParts.joinToString(" - ")
+
+    /** [mediaInfo]'s parts, each its own `span` (the " - " between them is the stylesheet's `::before`). */
+    val mediaParts: List<String>
         get() {
             val parts = ArrayList<String>()
             for ((attr, prefix) in MEDIA_INFO) {
@@ -153,7 +156,7 @@ internal class MmpPlayer(val s: EntityState, private val c: MmpConfig) {
                 if (content == "movie" && (attr == "media_season" || attr == "media_episode")) continue
                 parts += prefix + text
             }
-            return parts.joinToString(" - ")
+            return parts
         }
 
     /** model.ts:173-175. */

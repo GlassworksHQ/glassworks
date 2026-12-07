@@ -79,6 +79,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
+    /** The media line's parts and cut as last set (its text is made again only when they change). */
+    private var shownParts: List<String>? = null
+    private var shownShort = false
+
     /** `ha-card.--has-artwork[artwork*='cover']`: the art fills the card and its text is white. */
     private var onArt = false
 
@@ -132,7 +136,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** An `ha-icon-button` for [key]: 48 px, its icon in the middle, HA's ripple. Made the first time it's needed. */
     private fun button(key: Any, onClick: () -> Unit): FrameLayout = buttons.getOrPut(key) {
-        GeckoCenterFrame(ctx.context).apply {
+        MmpIconButton(ctx.context, ctx.dp).apply {
             isClickable = true
             // `--mdc-icon-size: calc(var(--mmp-unit) * 0.6)`, half a unit for the group button (powerstrip.js:150-152).
             val icon = px(if (key == MmpStrip.GROUP) unit * 0.5f else unit * 0.6f)
@@ -203,14 +207,21 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         nameView.visibility = if (c.hide("name") || c.flow) GONE else VISIBLE
         val inactiveCore = p.idle
         val short = c.info == "short" || !p.isActive
-        val info = p.mediaInfo
-        if (mediaView.text.toString() != info) {
-            mediaView.text = info
+        val parts = p.mediaParts
+        if (parts != shownParts || short != shownShort) {
+            shownParts = parts
+            shownShort = short
+            // A short line is cut as one run, and the " - " between its parts is each span's `::before`, which isn't
+            // text of the page: the separators are drawn ([MmpSeparatorSpan]), not written, so the line reads (and cuts)
+            // as GeckoView's does ("Evening TideThe Placeholder T…"). A wrapping line keeps them as text, where it
+            // breaks after the dash as the browser does.
+            mediaView.text = if (short) MmpSeparatorSpan.join(parts) else parts.joinToString(" - ")
+            mediaView.contentDescription = parts.joinToString(" - ")
             // `.entity__info__media`'s lines are HA's 1.6 line height, each with its leading split above and below.
             lineBox(ctx, mediaView, fontCss / ctx.theme.fontScale, 1.6f, cumulative = true)
         }
         mediaView.maxLines = if (short) 1 else Int.MAX_VALUE
-        mediaView.ellipsize = if (short) TextUtils.TruncateAt.END else null
+        if (!short) { mediaView.ellipsize = null; mediaView.setHorizontallyScrolling(false) } else if (mediaView.ellipsize == null) mediaView.ellipsize = TextUtils.TruncateAt.END
         // `.entity__info__media`: the secondary text at 75 %; dimmed to half in the idle view; white over the art.
         mediaView.setTextColor(if (inactiveCore) text else if (onArt) Color.WHITE else themeColor("secondary-text-color") ?: ctx.theme.secondaryTextColor)
         mediaView.alpha = if (inactiveCore) 0.5f else 0.75f
@@ -460,7 +471,8 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val measurer = object : MmpLayout.Text {
         private fun w(tv: TextView): Float = tv.paint.measureText(tv.text.toString()) / ctx.dp
         override fun nameWidth() = if (nameView.visibility == VISIBLE) w(nameView) else 0f
-        override fun mediaWidth() = if (mediaView.visibility == VISIBLE) w(mediaView) else 0f
+        // The line as one run, its separators included (a short line draws them: [MmpSeparatorSpan]).
+        override fun mediaWidth() = if (mediaView.visibility == VISIBLE) mediaView.paint.measureText(shownParts.orEmpty().joinToString(" - ")) / ctx.dp else 0f
         override fun mediaHeight(width: Float, short: Boolean): Float {
             if (mediaView.visibility != VISIBLE || mediaView.text.isEmpty()) return 0f
             val line = fontCss * 1.6f
@@ -515,7 +527,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             // 1.3 px under the middle at 14 px text (HA's page has the 24 px glyph 9.3 px into the 40 px circle).
             v === iconView -> r.icon?.let { MmpBox(it.x + (it.w - 24f) / 2f, it.y + (it.h - 24f) / 2f + 1.3f * unit / 40f, 24f, 24f) }
             v === thumb -> r.icon
-            v === nameView -> r.name
+            v === nameView -> r.name?.also { nameView.let { tv -> (tv as? GeckoCutText)?.exactBox = it.w * ctx.dp } }
             v === mediaView -> r.media
             v === labelView -> r.strip.firstOrNull { it.first == MmpStrip.LABEL }?.second
             v === sourceButton -> r.strip.firstOrNull { it.first == MmpStrip.SOURCE }?.second
@@ -549,12 +561,14 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val r = result ?: return
         val widthCss = (right - left) / ctx.dp
+        spillIfOutside(r, widthCss)
         for (k in 0 until childCount) {
             val v = getChildAt(k)
             if (v.visibility == GONE) continue
             val b = boxOf(v, r, widthCss) ?: continue
             val x = px(b.x)
             val y = px(b.y)
+            if (v === mediaView) cutLikeGecko(b.w)
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
@@ -563,6 +577,37 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         art.playerTop = (r.player.y - border) * ctx.dp
         art.playerBottom = (r.player.bottom - border) * ctx.dp
         progress.radiusPx = radius
+    }
+
+    /**
+     * A short media line in [boxCss]: cut with an ellipsis after the characters that end before it, as Gecko's
+     * TextOverflow cuts; where not even the first one fits before the "…", GeckoView draws no "…" but the line itself,
+     * clipped at the box (the 12 px info of a 150 px card shows "Ev").
+     */
+    private fun cutLikeGecko(boxCss: Float) {
+        if (!shownShort) return
+        val t = mediaView.text
+        if (t.isEmpty()) return
+        val p = mediaView.paint
+        val first = Character.charCount(Character.codePointAt(t, 0))
+        val clip = (p.measureText(t, 0, first) + p.measureText("\u2026")) / ctx.dp > boxCss
+        val want = if (clip) null else TextUtils.TruncateAt.END
+        if (mediaView.ellipsize != want) {
+            mediaView.ellipsize = want
+            mediaView.setHorizontallyScrolling(clip)
+            mediaView.measure(MeasureSpec.makeMeasureSpec(mediaView.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(mediaView.measuredHeight, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /**
+     * `ha-card { overflow: visible }` (style.ts:77-88): a card too narrow for its controls (the volume group's 148 px in
+     * a 150 px card) or its level lets them run past its edge, where HA's page draws them over the next card. The card
+     * stops clipping its children then ([spillContent]), and clips again once they fit.
+     */
+    private fun spillIfOutside(r: MmpLayout.Result, widthCss: Float) {
+        val boxes = r.controls.map { it.second } + r.strip.map { it.second } + listOfNotNull(r.media, r.name)
+        val out = boxes.any { it.x < -0.5f || it.right > widthCss + 0.5f || it.bottom > r.height + 0.5f }
+        if (out) spillContent(this) else unspillContent(this)
     }
 
     private fun layoutSource(w: Int, h: Int) {

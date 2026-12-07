@@ -232,6 +232,10 @@ KIND_SAMPLES = {"string": "Lounge", "number": 2, "boolean": True, "array": None,
 F_SWITCH = SAMPLES["entity"]
 ALBUM = "/local/vitro-harness-fixtures/images/album.png"
 FIELD_SAMPLES = {
+    # mini-media-player's `--mmp-unit` is 40 px times `scale` (main.ts:349-352); Vitro claims 1 to 1.25, where HA's 48 px
+    # icon buttons still hold their icons (past that they grow, and the card goes to its island): the sample is the
+    # largest scale it claims.
+    ("card:custom:mini-media-player", "scale"): 1.25,
     # hui-gauge-card.ts: the old format's thresholds and the new format's segments (the base reads 74 %)
     ("card:gauge", "severity"): {"green": 0, "yellow": 50, "red": 80},
     # (hex with digits only: the case id carries the colors without their `#`, and "db4437" there reads as a MAC

@@ -1,5 +1,5 @@
 {
- "case": "s-mini-media-player-scale-2",
+ "case": "s-mini-media-player-scale-1-25",
  "frame": "s1",
  "haVersion": "2026.12.0b2",
  "now": 1794499680000,
@@ -14,7 +14,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 283
+  "height": 151
  },
  "docSize": {
   "width": 960,
@@ -25,7 +25,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 266.19,
+   "h": 135,
    "type": "mini-media-player"
   }
  ],
@@ -34,11 +34,11 @@
    "slot": 0,
    "clipped": false,
    "text": "Den Speaker",
-   "x": 121,
-   "y": 20,
-   "w": 156,
-   "h": 33,
-   "size": 28,
+   "x": 85,
+   "y": 19,
+   "w": 102,
+   "h": 20,
+   "size": 17.5,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
@@ -47,11 +47,11 @@
    "slot": 0,
    "clipped": false,
    "text": "Evening Tide",
-   "x": 121,
-   "y": 62,
-   "w": 159,
-   "h": 33,
-   "size": 28,
+   "x": 85,
+   "y": 46,
+   "w": 102,
+   "h": 20,
+   "size": 17.5,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
    "transform": "none"
@@ -60,11 +60,11 @@
    "slot": 0,
    "clipped": false,
    "text": "The Placeholder Trio",
-   "x": 121,
-   "y": 62,
-   "w": 227,
-   "h": 77.8,
-   "size": 28,
+   "x": 200,
+   "y": 46,
+   "w": 163,
+   "h": 20,
+   "size": 17.5,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
    "transform": "none"

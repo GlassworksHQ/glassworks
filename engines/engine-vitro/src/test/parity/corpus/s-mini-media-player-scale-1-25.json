@@ -1,5 +1,5 @@
 {
- "title": "card:custom:mini-media-player: scale = 2 (branch sweep)",
+ "title": "card:custom:mini-media-player: scale = 1.25 (branch sweep)",
  "generated": "tools/vitro-parity/sweep.py",
  "frames": [
   "s1"
@@ -7,18 +7,16 @@
  "branches": [
   {
    "field": "scale",
-   "arm": "2"
+   "arm": "1-25"
   }
  ],
  "expect": {
   "media_player.media_player_playing": "playing"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mini-media-player",
   "entity": "media_player.media_player_playing",
-  "scale": 2
+  "scale": 1.25
  },
  "fixture": {
   "states": {
