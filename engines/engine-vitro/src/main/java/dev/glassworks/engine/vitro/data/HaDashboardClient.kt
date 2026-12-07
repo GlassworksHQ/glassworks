@@ -20,7 +20,10 @@ import java.util.concurrent.atomic.AtomicInteger
 /** History point `(timestampEpochSec, numericValue)` for native sparkline/history-graph cards. */
 data class HistoryPoint(val epochSec: Double, val value: Double)
 
-/** One entry of a `weather/subscribe_forecast` list: `datetime`, `condition`, high/low temperature and precipitation. */
+/**
+ * One entry of a `weather/subscribe_forecast` list: `datetime`, `condition`, high/low temperature and precipitation,
+ * and a twice-daily/hourly entry's `is_daytime` (null when absent).
+ */
 data class ForecastDay(
     val datetime: String,
     val condition: String?,
@@ -28,6 +31,7 @@ data class ForecastDay(
     val templow: Double?,
     val precipitation: Double?,
     val precipitationProbability: Double?,
+    val isDaytime: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): ForecastDay = ForecastDay(
@@ -37,6 +41,7 @@ data class ForecastDay(
             templow = o.optNumber("templow"),
             precipitation = o.optNumber("precipitation"),
             precipitationProbability = o.optNumber("precipitation_probability"),
+            isDaytime = if (o.has("is_daytime") && !o.isNull("is_daytime")) o.optBoolean("is_daytime") else null,
         )
 
         fun parseList(arr: JSONArray?): List<ForecastDay> {

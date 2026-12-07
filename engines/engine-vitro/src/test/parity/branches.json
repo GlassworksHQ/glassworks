@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "41d1ed5abd451a5fa7add7f99a3f22bfbca687363944a2c4a3624f1ccecbb269",
+  "native-options.json": "97889683bd9c672d35a088b473965d781457f9b52bd16d3ca7bc6127a0f4c7b4",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -20694,7 +20694,7 @@
     },
     "secondary_info_attribute": {
      "kind": "object",
-     "claimed": false,
+     "claimed": true,
      "reads": [
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:337",
       "src/panels/lovelace/cards/hui-weather-forecast-card.ts:338",

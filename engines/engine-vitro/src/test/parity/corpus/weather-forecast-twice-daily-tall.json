@@ -1,0 +1,65 @@
+{
+ "title": "Weather forecast: twice-daily forecast (tall grouped day headers)",
+ "card": {
+  "type": "weather-forecast",
+  "entity": "weather.forecast_home",
+  "forecast_type": "twice_daily",
+  "forecast_slots": 6,
+  "grid_options": {
+   "columns": 12,
+   "rows": 5
+  }
+ },
+ "fixture": {
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 16.7,
+     "dew_point": 9.9,
+     "temperature_unit": "°C",
+     "humidity": 64,
+     "cloud_coverage": 99.2,
+     "uv_index": 0.6,
+     "pressure": 1019.3,
+     "pressure_unit": "hPa",
+     "wind_bearing": 154.2,
+     "wind_speed": 16.9,
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 7,
+     "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute."
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "dev-forecast-home",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-forecast-home",
+    "name": "Home"
+   }
+  ],
+  "forecast": {
+   "weather.forecast_home": {
+    "twice_daily": [
+     { "condition": "sunny", "datetime": "@D+0 12:00", "temperature": 18.2, "is_daytime": true },
+     { "condition": "partlycloudy", "datetime": "@D+0 23:00", "temperature": 11.4, "templow": 8.2, "is_daytime": false },
+     { "condition": "rainy", "datetime": "@D+1 12:00", "temperature": 14.6, "is_daytime": true },
+     { "condition": "clear-night", "datetime": "@D+1 23:00", "temperature": 9.1, "templow": 6.5, "is_daytime": false },
+     { "condition": "partlycloudy", "datetime": "@D+2 12:00", "temperature": 15.8, "is_daytime": true },
+     { "condition": "clear-night", "datetime": "@D+2 23:00", "temperature": 10.0, "templow": 7.1, "is_daytime": false }
+    ]
+   }
+  }
+ }
+}

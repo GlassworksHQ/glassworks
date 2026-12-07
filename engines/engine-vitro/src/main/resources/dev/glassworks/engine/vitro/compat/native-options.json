@@ -1467,7 +1467,6 @@
     "weather-forecast": {
       "by": "show_forecast",
       "default": "true",
-      "why": "only the daily forecast is drawn as HA does",
       "cases": {
         "false": {
           "keys": {
@@ -1477,31 +1476,32 @@
             "show_current": "any",
             "forecast_type": "any",
             "forecast_slots": "any",
-            "round_temperature": {"values": [false]},
+            "secondary_info_attribute": "text",
+            "round_temperature": {"values": [true, false]},
             "tap_action": "@action",
             "hold_action": "@action",
             "double_tap_action": "@action"
           }
         },
         "true": {
-          "by": "forecast_type",
-          "default": "(none)",
-          "why": "without forecast_type HA shows no forecast (only a legacy attribute one); hourly and twice_daily aren't drawn as HA does",
-          "cases": {
-            "daily": {
-              "keys": {
-                "entity": {"entity": ["weather"]},
-                "name": "@name",
-                "show_forecast": "any",
-                "forecast_type": "any",
-                "show_current": {"values": [true]},
-                "forecast_slots": {"values": [5]},
-                "round_temperature": {"values": [false]},
-                "tap_action": "@action",
-                "hold_action": "@action",
-                "double_tap_action": "@action"
-              }
-            }
+          "keys": {
+            "entity": {"entity": ["weather"]},
+            "name": "@name",
+            "show_forecast": "any",
+            "forecast_type": {
+              "values": ["daily", "hourly", "twice_daily", "legacy", ""],
+              "why": "only HA's forecast types (daily, hourly, twice_daily, legacy, or omitted) are drawn"
+            },
+            "show_current": {"values": [true, false]},
+            "forecast_slots": {
+              "range": [1, null],
+              "why": "HA's editor starts at 1; 0 or negative slices nothing or from the end"
+            },
+            "secondary_info_attribute": "text",
+            "round_temperature": {"values": [true, false]},
+            "tap_action": "@action",
+            "hold_action": "@action",
+            "double_tap_action": "@action"
           }
         }
       }

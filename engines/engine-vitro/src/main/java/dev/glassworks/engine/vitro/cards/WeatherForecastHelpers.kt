@@ -1,0 +1,580 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/**
+ * Helpers ported from HA frontend 20261125.1 `src/data/weather.ts`, `src/common/entity/compute_attribute_display.ts`,
+ * and `src/panels/lovelace/cards/hui-weather-forecast-card.ts`.
+ */
+internal object WeatherForecastHelpers {
+    private const val EIGHT_HOURS_MS = 28_800_000L
+    private const val DAY_MS = 86_400_000L
+    private val UNSET = Any()
+
+    enum class ForecastType(val wire: String) {
+        DAILY("daily"),
+        HOURLY("hourly"),
+        TWICE_DAILY("twice_daily");
+
+        companion object {
+            fun fromWire(wire: String?): ForecastType? = when (wire) {
+                "daily" -> DAILY
+                "hourly" -> HOURLY
+                "twice_daily" -> TWICE_DAILY
+                else -> null
+            }
+        }
+    }
+
+    data class ResolvedForecast(val items: List<ForecastDay>, val type: ForecastType)
+    data class SecondaryInfo(val icon: String?, val text: String)
+
+    /** `WEATHER_TEMPERATURE_ATTRIBUTES` (`data/weather.ts:115-119`). */
+    val TEMPERATURE_ATTRIBUTES: Set<String> = setOf("temperature", "apparent_temperature", "dew_point")
+
+    /** `weatherAttrIcons` (`data/weather.ts:156-169`). */
+    val ATTR_ICONS: Map<String, String> = mapOf(
+        "apparent_temperature" to "mdi:thermometer",
+        "cloud_coverage" to "mdi:weather-cloudy",
+        "dew_point" to "mdi:thermometer-water",
+        "humidity" to "mdi:water-percent",
+        "wind_bearing" to "mdi:weather-windy",
+        "wind_speed" to "mdi:weather-windy",
+        "wind_gust_speed" to "mdi:weather-windy",
+        "pressure" to "mdi:gauge",
+        "temperature" to "mdi:thermometer",
+        "uv_index" to "mdi:sun-wireless",
+        "visibility" to "mdi:weather-fog",
+        "precipitation" to "mdi:weather-rainy",
+    )
+
+    /** Literal UI keys so `locale-data.mjs` picks up every cardinal direction translation. */
+    private val CARDINAL_DIRECTIONS: List<Pair<String, String>> = listOf(
+        "N" to "ui.card.weather.cardinal_direction.n",
+        "NNE" to "ui.card.weather.cardinal_direction.nne",
+        "NE" to "ui.card.weather.cardinal_direction.ne",
+        "ENE" to "ui.card.weather.cardinal_direction.ene",
+        "E" to "ui.card.weather.cardinal_direction.e",
+        "ESE" to "ui.card.weather.cardinal_direction.ese",
+        "SE" to "ui.card.weather.cardinal_direction.se",
+        "SSE" to "ui.card.weather.cardinal_direction.sse",
+        "S" to "ui.card.weather.cardinal_direction.s",
+        "SSW" to "ui.card.weather.cardinal_direction.ssw",
+        "SW" to "ui.card.weather.cardinal_direction.sw",
+        "WSW" to "ui.card.weather.cardinal_direction.wsw",
+        "W" to "ui.card.weather.cardinal_direction.w",
+        "WNW" to "ui.card.weather.cardinal_direction.wnw",
+        "NW" to "ui.card.weather.cardinal_direction.nw",
+        "NNW" to "ui.card.weather.cardinal_direction.nnw",
+    )
+
+    private val ATTRIBUTE_KEYS: Map<String, String> = mapOf(
+        "air_pressure" to "ui.card.weather.attributes.air_pressure",
+        "dew_point" to "ui.card.weather.attributes.dew_point",
+        "humidity" to "ui.card.weather.attributes.humidity",
+        "precipitation" to "ui.card.weather.attributes.precipitation",
+        "temperature" to "ui.card.weather.attributes.temperature",
+        "visibility" to "ui.card.weather.attributes.visibility",
+        "wind_gust_speed" to "ui.card.weather.attributes.wind_gust_speed",
+        "wind_speed" to "ui.card.weather.attributes.wind_speed",
+    )
+
+    /** `this._config?.forecast_slots ?? 5` (`hui-weather-forecast-card.ts:313`). */
+    fun parseForecastSlots(raw: JSONObject): Int {
+        if (!raw.has("forecast_slots") || raw.isNull("forecast_slots")) return 5
+        val v = raw.opt("forecast_slots")
+        val n = when (v) {
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull()
+            null -> null
+            else -> null
+        }?.takeIf { it.isFinite() } ?: return 5
+        return n.toInt().coerceAtLeast(0)
+    }
+
+    /** JavaScript `round(value, precision)` (`common/number/round.ts`). */
+    fun jsRound(value: Double, precision: Int = 2): Double {
+        val factor = 10.0.pow(precision)
+        return floor(value * factor + 0.5) / factor
+    }
+
+    /** Formats a temperature number with HA's `formatNumber(..., { maximumFractionDigits })`. */
+    fun formatTemperatureNumber(value: Double, roundTemperature: Boolean): String =
+        HaFormat.formatNumber(
+            value,
+            HaLocale.current,
+            HaFormat.NumberOptions(maximumFractionDigits = if (roundTemperature) 0 else null),
+        )
+
+    /** Parses an ISO-8601 timestamp to epoch millis, falling back to `SimpleDateFormat` for offset variants. */
+    fun parseIsoMs(iso: String): Long? {
+        EntityStore.parseIsoEpochSeconds(iso)?.let { return (it * 1000.0).toLong() }
+        return runCatching {
+            val clean = iso.trim().replace(Regex("\\.\\d+"), "").replace("Z", "+00:00")
+            val fixed = if (clean.length > 19 && (clean[19] == '+' || clean[19] == '-')) {
+                clean.substring(0, 22) + clean.substring(23)
+            } else {
+                clean
+            }
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).parse(fixed)?.time
+        }.getOrNull()
+    }
+
+    /** `_dayKeyFromDate` (`hui-weather-forecast-card.ts:723-725`): local calendar day key. */
+    fun dayKey(ms: Long, tz: TimeZone = HaLocale.timeZone()): String {
+        val cal = Calendar.getInstance(tz).apply { timeInMillis = ms }
+        return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}-${cal.get(Calendar.DAY_OF_MONTH)}"
+    }
+
+    /** `_groupForecastByDay` (`hui-weather-forecast-card.ts:581-596`): preserves insertion order. */
+    fun groupForecastByDay(items: List<ForecastDay>, tz: TimeZone = HaLocale.timeZone()): List<List<ForecastDay>> {
+        val grouped = LinkedHashMap<String, MutableList<ForecastDay>>()
+        for (item in items) {
+            val key = parseIsoMs(item.datetime)?.let { dayKey(it, tz) } ?: item.datetime.take(10)
+            grouped.getOrPut(key) { ArrayList() }.add(item)
+        }
+        return grouped.values.toList()
+    }
+
+    /**
+     * HA's hourly time label (`formatTime`), replacing ICU's narrow no-break space (U+202F) with a normal space
+     * so labels match GeckoView's spacing and width.
+     */
+    fun forecastTimeLabel(ms: Long): String = HaFormat.formatTime(ms).replace('\u202F', ' ')
+
+    /** HA's weekday short label (`formatDateWeekdayShort`). */
+    fun forecastDayLabel(ms: Long): String = HaFormat.formatDateWeekdayShort(ms)
+
+    /** `ui.card.weather.day` / `ui.card.weather.night` for twice-daily entries. */
+    fun dayNightLabel(isDaytime: Boolean?): String =
+        HaText.ui(if (isDaytime != false) "ui.card.weather.day" else "ui.card.weather.night")
+
+    /** Parses a legacy `attributes.forecast` list of maps into [ForecastDay] entries. */
+    fun parseLegacyList(attrs: Map<String, Any?>?): List<ForecastDay> =
+        (attrs?.get("forecast") as? List<*>)?.mapNotNull { item ->
+            (item as? Map<*, *>)?.let { m -> ForecastDay.parse(JSONObject(m.mapKeys { it.key.toString() })) }
+        }.orEmpty()
+
+    /** `getLegacyForecast` (`data/weather.ts:657-681`): requires > 2 entries and infers type from entry interval. */
+    fun resolveLegacyForecast(attrs: Map<String, Any?>?): ResolvedForecast? {
+        val items = parseLegacyList(attrs)
+        if (items.size <= 2) return null
+        val t1 = parseIsoMs(items[1].datetime)
+        val t2 = parseIsoMs(items[2].datetime)
+        val type = if (t1 != null && t2 != null) {
+            val diff = t2 - t1
+            when {
+                diff < EIGHT_HOURS_MS -> ForecastType.HOURLY
+                diff < DAY_MS -> ForecastType.TWICE_DAILY
+                else -> ForecastType.DAILY
+            }
+        } else {
+            ForecastType.DAILY
+        }
+        return ResolvedForecast(items, type)
+    }
+
+    /**
+     * `getForecast` (`data/weather.ts:683-717`):
+     * - Unset `forecast_type`: uses socket event if > 2 entries, else legacy attribute (> 2 entries).
+     * - `"legacy"`: legacy attribute only (> 2 entries).
+     * - `"daily" | "hourly" | "twice_daily"`: socket event matching that type with > 2 entries only.
+     * - Any other string (including `""`): `null` (no forecast).
+     */
+    fun resolveForecast(
+        attrs: Map<String, Any?>?,
+        socketItems: List<ForecastDay>?,
+        socketType: ForecastType?,
+        configuredType: String?,
+        hasConfiguredType: Boolean,
+    ): ResolvedForecast? {
+        if (!hasConfiguredType) {
+            if (socketType != null && socketItems != null && socketItems.size > 2) {
+                return ResolvedForecast(socketItems, socketType)
+            }
+            return resolveLegacyForecast(attrs)
+        }
+        if (configuredType == "legacy") return resolveLegacyForecast(attrs)
+        if (socketType != null && configuredType == socketType.wire && socketItems != null && socketItems.size > 2) {
+            return ResolvedForecast(socketItems, socketType)
+        }
+        return null
+    }
+
+    /** `getWeatherUnit` (`data/weather.ts:257-293`). */
+    fun weatherUnit(haConfig: JSONObject, state: EntityState, measure: String): String {
+        val unitSystem = haConfig.optJSONObject("unit_system")
+        val lengthUnit = unitSystem?.optString("length").orEmpty()
+        fun attr(key: String) = (state.attributes[key] as? String)?.takeIf { it.isNotEmpty() }
+        return when (measure) {
+            "visibility" -> attr("visibility_unit") ?: lengthUnit
+            "precipitation" -> attr("precipitation_unit") ?: if (lengthUnit == "km") "mm" else "in"
+            "pressure" -> attr("pressure_unit") ?: if (lengthUnit == "km") "hPa" else "inHg"
+            "apparent_temperature", "dew_point", "temperature", "templow" ->
+                attr("temperature_unit") ?: unitSystem?.optString("temperature").orEmpty()
+            "wind_gust_speed", "wind_speed" ->
+                attr("wind_speed_unit") ?: if (lengthUnit.isNotEmpty()) "$lengthUnit/h" else ""
+            "cloud_coverage", "humidity", "precipitation_probability" -> "%"
+            else -> unitSystem?.optString(measure).orEmpty()
+        }
+    }
+
+    /** `computeAttributeValueDisplay` (`compute_attribute_display.ts:48-202`) for a `weather` entity. */
+    fun formatWeatherAttributeValue(
+        haConfig: JSONObject,
+        state: EntityState,
+        attribute: String,
+        overrideValue: Any? = UNSET,
+    ): String {
+        val raw = if (overrideValue === UNSET) state.attributes[attribute] else overrideValue
+        if (raw == null) return HaText.ui("state.default.unknown").ifEmpty { "Unknown" }
+        if (raw is Number) {
+            val d = raw.toDouble()
+            if (!d.isFinite()) return raw.toString()
+            val unit = weatherUnit(haConfig, state, attribute)
+            return HaFormat.formatNumberWithUnit(d, unit.ifEmpty { null })
+        }
+        if (raw is List<*>) {
+            if (raw.any { it is Map<*, *> || it is JSONObject || it is List<*> || it is JSONArray }) {
+                return JSONArray(raw).toString()
+            }
+            return raw.joinToString(", ") { item -> formatWeatherAttributeValue(haConfig, state, attribute, item) }
+        }
+        if (raw is Map<*, *>) return JSONObject(raw.mapKeys { it.key.toString() }).toString()
+        if (raw is JSONObject || raw is JSONArray) return raw.toString()
+        val str = raw.toString()
+        return HaDisplay.attributeLabel(state, attribute, str) ?: str
+    }
+
+    /** `getWind` (`data/weather.ts:235-255`) and `getWindBearingText` (`data/weather.ts:199-226`). */
+    fun formatWind(haConfig: JSONObject, state: EntityState, speed: Any?, bearing: Any?): String {
+        val speedText = if (speed != null) formatWeatherAttributeValue(haConfig, state, "wind_speed", speed) else "-"
+        if (bearing == null) return speedText
+        val deg = when (bearing) {
+            is Number -> bearing.toDouble()
+            is String -> parseLeadingInt(bearing)?.toDouble()
+            else -> null
+        }?.takeIf { it.isFinite() }
+        val localized = if (deg != null) {
+            val rawIdx = ((deg + 11.25) / 22.5).toInt()
+            val idx = ((rawIdx % 16) + 16) % 16
+            val (code, key) = CARDINAL_DIRECTIONS[idx]
+            HaText.ui(key).ifEmpty { code }
+        } else {
+            bearing.toString()
+        }
+        return "$speedText ($localized)"
+    }
+
+    /** JavaScript `parseInt(str, 10)` for bearing strings like `"210"` or `"210.5"`. */
+    private fun parseLeadingInt(s: String): Int? =
+        Regex("""^\s*([+-]?\d+)""").find(s)?.groupValues?.get(1)?.toIntOrNull()
+
+    /**
+     * `hui-weather-forecast-card.ts:414-463`: formats `secondary_info_attribute`, with its icon (or localized
+     * attribute label when not in [ATTR_ICONS]), `getWind` for `wind_speed`, and `round_temperature` for
+     * [TEMPERATURE_ATTRIBUTES].
+     */
+    fun secondaryInfoForAttribute(
+        haConfig: JSONObject,
+        state: EntityState,
+        attribute: String,
+        roundTemperature: Boolean,
+    ): SecondaryInfo {
+        val icon = ATTR_ICONS[attribute]
+        val label = if (icon == null) {
+            val key = ATTRIBUTE_KEYS[attribute] ?: "ui.card.weather.attributes.$attribute"
+            HaText.ui(key)
+        } else {
+            ""
+        }
+        val valueText = if (attribute == "wind_speed") {
+            formatWind(haConfig, state, state.attributes["wind_speed"], state.attributes["wind_bearing"])
+        } else {
+            val rawVal = state.attributes[attribute]
+            val numeric = when (rawVal) {
+                is Number -> rawVal.toDouble()
+                is String -> rawVal.trim().toDoubleOrNull()
+                else -> null
+            }?.takeIf { it.isFinite() }
+            val override = if (roundTemperature && numeric != null && attribute in TEMPERATURE_ATTRIBUTES) {
+                jsRound(numeric, 0)
+            } else {
+                UNSET
+            }
+            formatWeatherAttributeValue(haConfig, state, attribute, override)
+        }
+        val text = if (label.isNotEmpty()) "$label $valueText" else valueText
+        return SecondaryInfo(icon, text)
+    }
+
+    /**
+     * `getWeatherExtrema` (`data/weather.ts:349-395`): today's high and low over the forecast's leading entries
+     * falling on today (`nowMs`'s day of month), rounding each chosen value when [roundTemperature] is true.
+     */
+    fun extrema(
+        forecast: List<ForecastDay>,
+        nowMs: Long,
+        since202612: Boolean = true,
+        roundTemperature: Boolean = false,
+    ): Pair<Double?, Double?> {
+        val cal = Calendar.getInstance(HaLocale.timeZone())
+        cal.timeInMillis = nowMs
+        val today = cal.get(Calendar.DAY_OF_MONTH)
+        var high: Double? = null
+        var low: Double? = null
+        if (since202612) {
+            for (day in forecast) {
+                val ms = parseIsoMs(day.datetime) ?: break
+                cal.timeInMillis = ms
+                if (cal.get(Calendar.DAY_OF_MONTH) != today) break
+                val t = day.temperature?.takeIf { !it.isNaN() } ?: continue
+                if (high == null || t > high) high = if (roundTemperature) jsRound(t, 0) else t
+                val tl = day.templow?.takeIf { !it.isNaN() }
+                if (tl != null && (low == null || tl < low)) low = if (roundTemperature) jsRound(tl, 0) else tl
+                if (tl == null && (low == null || t < low)) low = if (roundTemperature) jsRound(t, 0) else t
+            }
+            return high to low
+        }
+        fun unset(v: Double?) = v == null || v == 0.0 || v.isNaN()
+        for (day in forecast) {
+            val ms = parseIsoMs(day.datetime) ?: break
+            cal.timeInMillis = ms
+            if (cal.get(Calendar.DAY_OF_MONTH) != today) break
+            val t = day.temperature
+            if (t != null && (unset(high) || t > high!!)) high = if (roundTemperature) jsRound(t, 0) else t
+            val tl = day.templow
+            if (tl != null && (unset(low) || tl < low!!)) low = if (roundTemperature) jsRound(tl, 0) else tl
+            if (unset(tl) && t != null && (unset(low) || t < low!!)) low = if (roundTemperature) jsRound(t, 0) else t
+        }
+        return high.takeUnless { unset(it) } to low.takeUnless { unset(it) }
+    }
+
+    /**
+     * `getSecondaryWeatherAttribute` (`data/weather.ts:295-347`): today's high/low extrema from [forecast], else the
+     * first entry's precipitation, else the entity's humidity.
+     */
+    fun defaultSecondaryInfo(
+        haConfig: JSONObject,
+        state: EntityState?,
+        forecast: List<ForecastDay>,
+        nowMs: Long,
+        since202612: Boolean,
+        roundTemperature: Boolean,
+    ): SecondaryInfo {
+        if (state == null) return SecondaryInfo(null, "")
+        val (high, low) = extrema(forecast, nowMs, since202612, roundTemperature)
+        if (high != null || low != null) {
+            val text = listOfNotNull(high, low).joinToString(" / ") { v ->
+                formatWeatherAttributeValue(haConfig, state, "temperature", v)
+            }
+            return SecondaryInfo(null, text)
+        }
+        val precip = forecast.firstOrNull()?.precipitation?.takeIf { it.isFinite() }
+        if (precip != null) {
+            val rounded = jsRound(precip, 1)
+            return SecondaryInfo(ATTR_ICONS["precipitation"], formatWeatherAttributeValue(haConfig, state, "precipitation", rounded))
+        }
+        val humidity = when (val h = state.attributes["humidity"]) {
+            is Number -> h.toDouble()
+            is String -> h.trim().toDoubleOrNull()
+            else -> null
+        }?.takeIf { it.isFinite() }
+        if (humidity != null) {
+            val rounded = jsRound(humidity, 1)
+            return SecondaryInfo(ATTR_ICONS["humidity"], formatWeatherAttributeValue(haConfig, state, "humidity", rounded))
+        }
+        return SecondaryInfo(null, "")
+    }
+
+    /** Populates [forecastRow] with HA's `.forecast` children (grouped `.forecast-day` for tall `twice_daily`, flat otherwise). */
+    fun renderForecastRow(
+        ctx: VitroCardContext,
+        forecastRow: ViewGroup,
+        items: List<ForecastDay>,
+        type: ForecastType,
+        tall: Boolean,
+        roundTemperature: Boolean,
+        unit: String,
+    ) {
+        forecastRow.removeAllViews()
+        val hourly = type == ForecastType.HOURLY
+        val dayNight = type == ForecastType.TWICE_DAILY
+        val compactForecast = !tall
+        val showInlineDayLabel = compactForecast && dayNight
+        val showDayHeader = !compactForecast && dayNight
+        val todayKey = dayKey(ctx.now())
+        val iconDp = if (tall) 40f else 32f
+        val iconPad = if (tall) 6f else 4f
+        val boldWeight = ctx.theme.vars["ha-font-weight-bold"]?.trim()?.toIntOrNull() ?: 700
+
+        if (showDayHeader) {
+            for (dayGroup in groupForecastByDay(items)) {
+                val dayHeader = dayGroup.firstOrNull()?.datetime?.let(::parseIsoMs)?.let(::forecastDayLabel)
+                val firstRenderable = dayGroup.indexOfFirst { it.templow != null || it.temperature != null }
+                val dayBox = LinearLayout(ctx.context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    minimumWidth = ctx.px(48f)
+                    clipChildren = false
+                    clipToPadding = false
+                }
+                dayGroup.forEachIndexed { idx, day ->
+                    val header = if (idx == firstRenderable) dayHeader else null
+                    buildForecastItem(ctx, day, hourly, dayNight, true, header, iconDp, iconPad, boldWeight, roundTemperature)
+                        ?.let { dayBox.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
+                }
+                if (dayBox.childCount > 0) forecastRow.addView(dayBox, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
+        } else {
+            items.forEachIndexed { idx, day ->
+                if (showInlineDayLabel) {
+                    val ms = parseIsoMs(day.datetime)
+                    val itemKey = ms?.let { dayKey(it) }
+                    val prevKey = if (idx > 0) parseIsoMs(items[idx - 1].datetime)?.let { dayKey(it) } else null
+                    if (ms != null && itemKey != null && (idx == 0 || itemKey != prevKey) && itemKey != todayKey) {
+                        forecastRow.addView(buildInlineDayLabel(ctx, forecastDayLabel(ms), boldWeight), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                    }
+                }
+                buildForecastItem(ctx, day, hourly, dayNight, false, null, iconDp, iconPad, boldWeight, roundTemperature)
+                    ?.let { forecastRow.addView(it, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
+            }
+        }
+        forecastRow.contentDescription = "Forecast in $unit"
+    }
+
+    private fun buildInlineDayLabel(ctx: VitroCardContext, label: String, boldWeight: Int): View = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+        setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+        minimumWidth = ctx.px(48f + 16f)
+        addView(
+            graphLabel(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+                text = label
+                maxLines = 1
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(12f)),
+        )
+    }
+
+    private fun buildForecastItem(
+        ctx: VitroCardContext,
+        day: ForecastDay,
+        hourly: Boolean,
+        dayNight: Boolean,
+        showDayHeader: Boolean,
+        dayHeader: String?,
+        iconDp: Float,
+        iconPad: Float,
+        boldWeight: Int,
+        roundTemperature: Boolean,
+    ): View? {
+        if (day.templow == null && day.temperature == null) return null
+        val cell = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            minimumWidth = ctx.px(48f + 16f)
+            clipChildren = false
+            clipToPadding = false
+        }
+        val gap = ctx.px(4f)
+        if (showDayHeader) {
+            val slot = FrameLayout(ctx.context).apply { minimumHeight = ctx.px(16f) }
+            if (dayHeader != null) {
+                slot.addView(
+                    graphLabel(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+                        text = dayHeader
+                        maxLines = 1
+                        gravity = Gravity.CENTER
+                    },
+                    FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(12f), Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
+                        bottomMargin = ctx.px(4f)
+                    },
+                )
+            }
+            cell.addView(slot, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        val labelText = when {
+            dayNight -> dayNightLabel(day.isDaytime)
+            else -> parseIsoMs(day.datetime)?.let { ms -> if (hourly) forecastTimeLabel(ms) else forecastDayLabel(ms) }
+                ?: day.datetime.take(10)
+        }
+        cell.addView(
+            graphLabel(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                text = labelText
+                maxLines = 1
+                gravity = Gravity.CENTER
+                lineBox(ctx, this, 12f, 1f)
+            },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
+        )
+        if (day.condition != null) {
+            cell.addView(
+                WeatherIconView(ctx.context).apply {
+                    themeVars = ctx.theme.vars
+                    fallbackColor = ctx.theme.primaryTextColor
+                    setCondition(day.condition, nightTime = day.isDaytime == false)
+                },
+                LinearLayout.LayoutParams(ctx.px(iconDp), ctx.px(iconDp)).apply {
+                    topMargin = gap + ctx.px(iconPad)
+                    bottomMargin = ctx.px(iconPad)
+                },
+            )
+        }
+        cell.addView(
+            graphLabel(ctx, 16f, ctx.theme.primaryTextColor).apply {
+                text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
+                maxLines = 1
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f)).apply { topMargin = gap },
+        )
+        when {
+            day.templow != null -> cell.addView(
+                graphLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                    text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                },
+                LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()).apply { topMargin = gap },
+            )
+            !hourly -> cell.addView(
+                graphLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                    text = "—"
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                },
+                LinearLayout.LayoutParams(WRAP_CONTENT, (22.4f * ctx.dp).roundToInt()).apply { topMargin = gap },
+            )
+            else -> cell.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { topMargin = gap })
+        }
+        return cell
+    }
+}
