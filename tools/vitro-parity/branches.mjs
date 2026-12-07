@@ -131,6 +131,10 @@ const CARD_FILES = {
 };
 /** Mushroom's shared helpers that read the card config (its appearance and its state info). */
 const MUSHROOM_SHARED = ["src/utils/appearance.ts", "src/utils/base-card.ts", "src/utils/info.ts", "src/shared/state-info.ts"];
+/** A Mushroom card's own helpers that read its config, beside its card file (the media player's name, state and icon). */
+const MUSHROOM_HELPERS = {
+  "media-player": ["src/cards/media-player-card/utils.ts"],
+};
 /** Rows by their `type` (special rows), and the plain entity row (no type), by the domain the generator uses. */
 const ROW_FILES = {
   "(entity)": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
@@ -160,7 +164,7 @@ export function targets(native) {
     } else if (type.startsWith("custom:mushroom-")) {
       const n = type.slice("custom:mushroom-".length).replace(/-card$/, "");
       const d = `src/cards/${n}-card`;
-      out[`card:${type}`] = { source: "mushroom", files: [`${d}/${n}-card.ts`, ...MUSHROOM_SHARED], types: [`${d}/${n}-card-config.ts`], editors: [`${d}/${n}-card-editor.ts`] };
+      out[`card:${type}`] = { source: "mushroom", files: [`${d}/${n}-card.ts`, ...(MUSHROOM_HELPERS[n] || []), ...MUSHROOM_SHARED], types: [`${d}/${n}-card-config.ts`], editors: [`${d}/${n}-card-editor.ts`] };
     } else {
       const files = CARD_FILES[type] || [`${FE}/cards/hui-${type}-card.ts`];
       out[`card:${type}`] = { source: "frontend", files, editors: [`${FE}/editor/config-elements/hui-${type}-card-editor.ts`] };
