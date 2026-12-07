@@ -130,6 +130,27 @@ class SectionsViewChromeTest {
         near(1376, vv.grid().width, "the whole wrapper")
     }
 
+    @Test fun aSidebarBesideSectionsAllHiddenTakesItsOwnTrack() {
+        // Every section hidden (max 1 of the 4 that fit): HA's `--column-count` is min(4, 0 + 1) = 1, and its grid
+        // still has the content's track and the sidebar's: the 500 px wrapper split in two, a gap between.
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a")).put("visibility", viewColumns(max = 1))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.b"))))))
+        val sidebar = vv.find<SidebarColumn>()
+        near((500 - 32) / 2, sidebar.width, "half the one column, less the gap")
+        assertEquals("the wrapper centered (470 to 970), the sidebar in its second track", 470 + 234 + 32, sidebar.left)
+    }
+
+    @Test fun aPinnedCardOfAHiddenSidebarIsHiddenWithIt() {
+        // card-mod's `position: fixed` takes a card to the view's overlay: the sidebar's conditions go with it.
+        val pinned = tile("light.c").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 16px; right: 16px; }"))
+        val vv = render(JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))))
+            .put("sidebar", JSONObject().put("visibility", viewColumns(min = 5)).put("sections", JSONArray().put(section(pinned)))))
+        val card = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().single { it.config.entity == "light.c" }
+        assertFalse("hidden with the sidebar: not drawn, not tappable", card.isShown)
+    }
+
     @Config(qualifiers = "w400dp-h800dp-port-mdpi")
     @Test fun withASingleColumnTheSidebarGoesUnderTheSections() {
         // 400 px: one 320 px column fits (the narrow 8 px gap): the sidebar stacks under the sections, as wide.

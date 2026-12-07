@@ -39,11 +39,20 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
     ctx.scope.viewColumns = maxColumns
     val header = buildViewHeader(view, ctx, widthDp)
+    // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
+    // column of its sections, stacked, their chunks queued with the sections' by their tops.
+    val sideSteps = ArrayList<Pair<Int, CardStep>>()
     val sidebar = view.sidebar?.let { sb ->
+        val sideSlices = if (scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()) {
+            sectionSlices(view.copy(sections = sb.sections, sidebar = null, header = dev.glassworks.engine.vitro.model.ViewHeader.NONE), ctx, { 1 }, rowGap)
+        } else {
+            null
+        }
         SidebarColumn(context, px(rowGap)).apply {
-            for (sec in sb.sections) {
-                // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column).
-                val inner = buildSection(sec, ctx, 1)
+            for ((i, sec) in sb.sections.withIndex()) {
+                // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
+                // and hidden with the sidebar: its pinned cards leave the overlay with it.
+                val inner = buildSection(sec, ctx, 1, sideSlices?.get(i), sideSteps, outerVisibility = sb.visibility)
                 wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
                 addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
@@ -51,9 +60,8 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         }
     }
     var frame: SectionsViewLayout? = null
-    val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE }) { total ->
-        frame?.columnCount = total
-    }
+    val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
+        onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar).apply {
         singleColumn = maxColumns <= 1
     }
@@ -288,9 +296,11 @@ internal class SectionsViewLayout(
         y += rowGap
         bodyTop = y
         if (sidebarShown() && !singleColumn) {
-            // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two.
+            // `[content-start] repeat(content columns, 1fr) [sidebar-start] 1fr`, the column gap between every two: the
+            // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
+            // column's width split in two, as HA's grid does).
             val contentCols = (cols - 1).coerceAtLeast(1)
-            val colW = (innerWidth - (cols - 1) * colGap).toFloat() / cols
+            val colW = (innerWidth - contentCols * colGap).toFloat() / (contentCols + 1)
             val contentW = (contentCols * colW + (contentCols - 1) * colGap).roundToInt()
             content.measure(exactly(contentW), unspecified)
             sidebar!!.measure(exactly(innerWidth - contentW - colGap), unspecified)

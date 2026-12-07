@@ -204,6 +204,24 @@ class SectionsSlicesTest {
     }
 
     @Test
+    fun aLongSidebarsCardsWaitForTheirChunksAndAreCulledAsTheSectionsAre() {
+        // A sidebar of four sections of 24 cards: its cards below the first screen wait for chunks too, instead of all
+        // being built before the view's first frame.
+        val view = sectionsView("home", sections(1)).put("sidebar", JSONObject().put("sections", sections(4, "side")))
+        val config = dashboard(view)
+        val vv = vitroView(config, sliced = true)
+        val sidebar = all(vv.currentScroll()!!).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarColumn>().single()
+        fun sideGrids() = all(sidebar).filterIsInstance<HaGridLayout>()
+        fun waiting() = sideGrids().sumOf { g -> (0 until g.childCount).count { isPlaceholder(g.getChildAt(it)) } }
+        assertTrue("the sidebar's cards below the first screen wait: ${waiting()}", waiting() > 24)
+        while (vv.buildInProgress) chunk()
+        assertEquals(0, waiting())
+        // Finished, it's the view a build of every card makes, and its grid sections draw only what's near the screen.
+        assertEquals(layoutDump(vitroView(config, sliced = false)), layoutDump(vv))
+        assertTrue("culled", sideGrids().all { it.cullsChildren && it.cull != null })
+    }
+
+    @Test
     fun theFinishedViewIsTheOneABuildOfEveryCardMakes() {
         val config = dashboard(sectionsView("home", sections(8)))
         val once = layoutDump(vitroView(config, sliced = false))

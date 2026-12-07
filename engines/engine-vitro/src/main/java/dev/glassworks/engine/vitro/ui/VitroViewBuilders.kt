@@ -282,6 +282,7 @@ internal fun VitroView.buildSectionsLayout(
     widthDp: Int,
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
+    extraSteps: List<Pair<Int, CardStep>> = emptyList(),
 ): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
@@ -334,7 +335,8 @@ internal fun VitroView.buildSectionsLayout(
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
     // the long one's last. Each section's own cards stay in config order (their tops only grow), and a band's cards
     // stay together, so a chunk still never splits a row ([CardStep.joinsNext]).
-    scheduler.pendingSteps?.addAll(steps.sortedBy { it.first }.map { it.second })
+    // The sidebar's chunks ([extraSteps]) go in by their planned tops too: its column sits beside the sections.
+    scheduler.pendingSteps?.addAll((steps + extraSteps).sortedBy { it.first }.map { it.second })
     return grid
 }
 
@@ -372,7 +374,10 @@ internal fun VitroView.buildSection(
     span: Int,
     slices: SectionSlices? = null,
     steps: MutableList<Pair<Int, CardStep>>? = null,
+    outerVisibility: List<VisibilityCondition> = emptyList(),
 ): HaGridLayout {
+    // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
+    val sectionVisibility = outerVisibility + section.visibility
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val rowGap = dim("ha-section-grid-row-gap", 8f)
@@ -465,12 +470,12 @@ internal fun VitroView.buildSection(
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = section.title != null || !conditionsHoldNow(section.visibility, ctx)
+    var oneShows = section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {
         // The plan knows which cards are pinned: no card-mod parsed again for the others.
-        if ((slices == null || slices.pinned[k]) && pinIfFixed(card, ctx, section.visibility, layout = "grid")) {
+        if ((slices == null || slices.pinned[k]) && pinIfFixed(card, ctx, sectionVisibility, layout = "grid")) {
             // HA keeps the fixed card's grid slot (empty, but it still takes a row gap) while it's shown.
             val pinnedSlot = wrapVisibility(card, View(context), ctx)
             grid.addView(pinnedSlot, HaGridLayout.LayoutParams(columns, full = true))
