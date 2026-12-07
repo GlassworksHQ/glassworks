@@ -1015,7 +1015,8 @@ object CardRouter {
     )
 
     /** Cards that pick their entities at runtime from the whole state machine (`auto-entities` filters). */
-    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities")
+    // The updates card counts every update entity HA has.
+    private val FOLLOWS_ALL_TYPES = setOf("custom:auto-entities", "updates")
 
     /**
      * The card's tier. A card of a native type still goes to an island when something in its config is outside

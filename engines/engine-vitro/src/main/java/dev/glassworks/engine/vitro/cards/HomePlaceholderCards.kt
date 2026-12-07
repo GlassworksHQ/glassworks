@@ -1,0 +1,128 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+
+/**
+ * HA 2026's `empty-state` card (`hui-empty-state-card.ts`), what HA's Home dashboard shows a home with nothing set up
+ * yet: in a column centered in the card (`padding: 32px 16px`, 16 px apart, at most 640 px wide), the `icon` at 64 px in
+ * `icon_color` (else `--secondary-text-color`), the `title` (`--ha-font-size-xl`, 20 px, 500), the `content` in `--secondary-text-color` (both on the page's
+ * 1.6 lines, `--ha-line-height-normal`), and
+ * the `buttons` (`ha-button`, filled or plain, each running its `tap_action`) wrapped and centered 8 px apart. With
+ * `content_only` the card has no background, border or shadow. A button with an `icon` goes to HA's frontend
+ * (native-options.json).
+ */
+class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    private val raw = config.raw
+
+    init {
+        if (raw.optBoolean("content_only", false)) {
+            dropSurface()
+            elevation = 0f
+        }
+        val column = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
+        }
+        fun gapBefore(): Int = if (column.childCount > 0) ctx.px(16f) else 0
+        raw.optString("icon", "").ifEmpty { null }?.let { icon ->
+            val color = HaStateColor.cssColor(ctx, raw.optString("icon_color", "").ifEmpty { null }) ?: ctx.theme.secondaryTextColor
+            column.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) },
+                LinearLayout.LayoutParams(ctx.px(64f), ctx.px(64f)).apply { topMargin = gapBefore() })
+        }
+        raw.optString("title", "").ifEmpty { null }?.let { title ->
+            // `font-size: var(--ha-font-size-xl)`: 20 px in HA's theme.
+            val xl = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-font-size-xl"], 20f)
+            column.addView(cssText(ctx, xl, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                text = title
+                gravity = Gravity.CENTER
+                cssWrap()
+                // No `line-height` of its own: the page's `--ha-line-height-normal`, 1.6.
+                lineBox(ctx, this, xl, 1.6f, cumulative = true)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+        }
+        raw.optString("content", "").ifEmpty { null }?.let { content ->
+            column.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                text = content
+                gravity = Gravity.CENTER
+                cssWrap()
+                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+        }
+        val buttons = raw.optJSONArray("buttons")
+        if (buttons != null && buttons.length() > 0) {
+            val row = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            for (i in 0 until buttons.length()) {
+                val b = buttons.optJSONObject(i) ?: continue
+                val tap = ActionConfig.parse(b.optJSONObject("tap_action"), "none")
+                // `appearance: filled` is the brand-filled button; `plain` (and none) the plain one.
+                val button = HaButton(ctx, accent = b.optString("appearance") == "filled").apply {
+                    setLabel(b.optString("text", ""))
+                    setGuardedClickListener { ctx.performAction(tap, null) }
+                }
+                row.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (row.childCount > 0) marginStart = ctx.px(8f) })
+            }
+            column.addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
+        }
+        addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+    }
+}
+
+internal object EmptyStateCardSpec : CardSpec(
+    type = "empty-state",
+    build = { EmptyStateCardView(ctx, card) },
+    // `getCardSize`: 2.
+    masonry = MasonrySize.Static { 2 },
+)
+
+/**
+ * HA 2026's `starting` card (`hui-starting-card.ts`), what HA's dashboards show while Home Assistant is starting: HA's
+ * spinner (shown after half a second, `ha-fade-in .delay=500`) over "Home Assistant is starting…", centered in the
+ * screen's height less the header's (`calc(100vh - var(--header-height))`). HA generates its view again once Home
+ * Assistant has started (the card's `config-refresh`): that's the generating dashboard's to do, not the card's.
+ */
+class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val config: CardConfig) : CardSurface(ctx) {
+    init {
+        dropSurface()
+        elevation = 0f
+        val column = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        val spinner = HaSpinner(ctx, 48f).apply { alpha = 0f; animate().alpha(1f).setStartDelay(500L).setDuration(150L).start() }
+        column.addView(spinner, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { bottomMargin = ctx.px(20f) })
+        column.addView(cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            text = HaText.ui("ui.panel.lovelace.cards.starting.description")
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // `height: calc(100vh - var(--header-height))`.
+        val header = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["header-height"], 56f)
+        val h = (resources.displayMetrics.heightPixels - ctx.px(header)).coerceAtLeast(0)
+        super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+    }
+}
+
+internal object StartingCardSpec : CardSpec(
+    type = "starting",
+    build = { StartingCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 },
+)

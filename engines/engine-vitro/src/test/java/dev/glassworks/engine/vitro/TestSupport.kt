@@ -566,6 +566,8 @@ class FakeHaServer {
                     put(JSONObject().put("entity_id", k).put("state", e.optString("s")).put("attributes", e.optJSONObject("a") ?: JSONObject()))
                 }
             })
+            // HA's config flows in progress: accepted; a test pushes the flow messages (a list) itself.
+            "config_entries/flow/subscribe" -> ok(sock, id, JSONObject.NULL)
             "ping" -> if (answerPings) sock.push(JSONObject().put("id", id).put("type", "pong"))
             "weather/subscribe_forecast" -> {
                 ok(sock, id, JSONObject.NULL)

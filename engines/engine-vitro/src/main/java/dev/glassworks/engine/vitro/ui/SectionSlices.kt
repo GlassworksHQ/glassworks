@@ -253,6 +253,8 @@ internal fun mayHideItself(card: CardConfig): Boolean = when (card.type) {
     "custom:auto-entities" -> !card.raw.optBoolean("show_empty", true)
     "entity-filter" -> card.raw.opt("show_empty") == false
     "custom:button-card" -> card.raw.has("hidden")
+    // HA's administrator tiles hide for anyone else, and with `hide_empty` while they count none.
+    "updates", "repairs", "discovered-devices" -> true
     "conditional" -> card.childCards.any(::mayHideItself)
     else -> false
 }

@@ -441,7 +441,9 @@ internal class HaWsTransport(
             "pong" -> pending.remove(id)?.let { cb ->
                 contained("result") { cb(JSONObject().put("id", id).put("type", "result").put("success", true).put("result", JSONObject.NULL)) }
             }
-            "event" -> msg.optJSONObject("event")?.let { ev -> subscriptions[id]?.let { cb -> contained("event") { cb(ev) } } }
+            // An event that is a list (`config_entries/flow/subscribe`'s messages) comes as `{"items": [...]}`.
+            "event" -> (msg.optJSONObject("event") ?: msg.optJSONArray("event")?.let { JSONObject().put("items", it) })
+                ?.let { ev -> subscriptions[id]?.let { cb -> contained("event") { cb(ev) } } }
         }
     }
 

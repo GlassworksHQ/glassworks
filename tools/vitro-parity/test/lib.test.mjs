@@ -382,6 +382,8 @@ test('a card that filters every state keeps them all, in the page order', async 
   assert.equal(followsAllEntities(glob), true);
   assert.equal(followsAllEntities({ type: 'vertical-stack', cards: [{ type: 'markdown' }, glob] }), true);
   assert.equal(followsAllEntities({ type: 'entities', entities: ['sensor.a'] }), false);
+  // HA's `updates` tile counts every `update.*` entity: its reference keeps every state too.
+  assert.equal(followsAllEntities({ type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'updates' }] }] }), true);
   // The page's own order: the order HA added the entities, which auto-entities lists its matches in.
   const states = { 'sensor.t': { s: '1', a: {} }, 'sensor.p': { s: '2', a: {} }, 'sensor.b': { s: '3', a: {} } };
   const ids = new Set(['sensor.b', 'sensor.t', 'sensor.p', 'sensor.none']);

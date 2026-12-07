@@ -142,7 +142,8 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
     /** One badge, [gap] after the one before it (`.badges-row { gap: 8px }`). */
     fun addBadge(v: View) {
         if (!hasBadges) addView(badges)
-        val lp = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+        // A badge of a set height (the button badge's 26 px pill) keeps it.
+        val lp = LinearLayout.LayoutParams(WRAP_CONTENT, v.layoutParams?.height ?: WRAP_CONTENT)
         if (hasBadges) lp.marginStart = gap
         badgesRow.addView(v, lp)
     }
@@ -272,7 +273,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             // A bare entity id is an entity badge of that entity, with the defaults.
             val badge = badgeConfigs?.optJSONObject(i)
                 ?: badgeConfigs?.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
-            badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
+            when {
+                badge?.optString("type") == "button" -> row.addBadge(buildButtonBadge(badge))
+                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { row.addBadge(buildBadge(it)) }
+            }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
@@ -363,6 +367,53 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } }
         }
         refreshers += { render(ctx.store[eid]) }
+        return item
+    }
+
+    /**
+     * HA's `hui-button-heading-badge` (frontend 20261125.1): an `ha-control-button` pill `--ha-heading-badge-size` (26 px)
+     * tall and at least as wide, its `icon` at 16 px and its `text` (12 px, 500, `0 4px`) in a row, padded `0 8px` with
+     * text. Its fill is the control button's at 20%: `color`'s (which colors the icon too), else `--disabled-color`. It
+     * acts only on its own actions (none by default), and is named by `label`, else its text.
+     */
+    private fun buildButtonBadge(cfg: JSONObject): View {
+        val color = HaStateColor.cssColor(ctx, cfg.optString("color", "").ifEmpty { null })
+        val text = cfg.optString("text", "").ifEmpty { null }
+        val iconName = cfg.optString("icon", "").ifEmpty { null }
+        val disabled = dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: 0xFFBDBDBD.toInt()
+        val size = ctx.px(26f)
+        val item = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            minimumWidth = size
+            layoutParams = LayoutParams(WRAP_CONTENT, size)
+            if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 999f * ctx.dp
+                setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(color ?: disabled, 0.2f))
+            }
+        }
+        iconName?.let {
+            item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
+        }
+        text?.let {
+            item.addView(cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                this.text = it
+                maxLines = 1
+                setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
+            }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        val tap = ActionConfig.parse(cfg.optJSONObject("tap_action"), "none")
+        val hold = ActionConfig.parse(cfg.optJSONObject("hold_action"), "none")
+        val doubleTap = ActionConfig.doubleTap(cfg)
+        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+            item.isClickable = true
+            if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
+            if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
+            item.bindDoubleTapAction(ctx, doubleTap, null)
+            VitroAccess.role(item, A11yRole.BUTTON)
+        }
+        item.contentDescription = cfg.optString("label", "").ifEmpty { null } ?: text
         return item
     }
 

@@ -41,6 +41,11 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "updates",
+    "repairs",
+    "discovered-devices",
+    "empty-state",
+    "starting",
     "iframe"
   ],
   "nativeHacsTypes": [
@@ -186,6 +191,9 @@
     "toggle-group",
     "shortcut",
     "alert",
+    "updates",
+    "repairs",
+    "discovered-devices",
     "iframe"
   ],
   "stackProperties": [
@@ -1942,6 +1950,18 @@
         "default": "entity",
         "why": "a heading badge type Vitro doesn't draw",
         "cases": {
+          "button": {
+            "keys": {
+              "type": "any",
+              "text": "text",
+              "label": "text",
+              "icon": "@icon",
+              "color": "@cssColor",
+              "tap_action": "@action",
+              "hold_action": "@action",
+              "double_tap_action": "@action"
+            }
+          },
           "entity": {
             "keys": {
               "type": "any",
@@ -4905,6 +4925,69 @@
           "color": "@cssColor",
           "vertical": "@bool"
         }
+      },
+      "updates": {
+        "keys": {
+          "hide_empty": "@bool",
+          "vertical": "@bool",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
+        }
+      },
+      "repairs": {
+        "keys": {
+          "hide_empty": "@bool",
+          "vertical": "@bool",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
+        }
+      },
+      "discovered-devices": {
+        "keys": {
+          "hide_empty": "@bool",
+          "vertical": "@bool",
+          "tap_action": "@action",
+          "hold_action": "@action",
+          "double_tap_action": "@action"
+        }
+      },
+      "empty-state": {
+        "keys": {
+          "icon": "@icon",
+          "icon_color": "@cssColor",
+          "title": "text",
+          "content": "text",
+          "content_only": "@bool",
+          "buttons": {
+            "list": {
+              "keys": {
+                "text": "text",
+                "appearance": {
+                  "values": [
+                    "filled",
+                    "plain"
+                  ],
+                  "why": "Vitro draws HA's filled and plain buttons"
+                },
+                "variant": {
+                  "values": [
+                    "brand"
+                  ],
+                  "why": "Vitro draws HA's brand buttons"
+                },
+                "icon": {
+                  "gap": "an empty-state button's icon isn't drawn"
+                },
+                "tap_action": "@action"
+              }
+            }
+          }
+        }
+      },
+      "starting": {
+        "keys": {}
       },
       "shortcut": {
         "keys": {

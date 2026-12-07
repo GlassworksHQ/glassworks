@@ -1,0 +1,31 @@
+{
+ "title": "A heading with HA's button badges: one with an icon and text in a color, one icon only",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Kitchen",
+  "heading_style": "title",
+  "badges": [
+   {
+    "type": "button",
+    "icon": "mdi:lightbulb-group",
+    "text": "All off",
+    "color": "amber",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/light"
+    }
+   },
+   {
+    "type": "button",
+    "icon": "mdi:dots-vertical"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

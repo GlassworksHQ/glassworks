@@ -59,6 +59,11 @@ NATIVE_CORE_TYPES = {
     "toggle-group",
     "shortcut",
     "alert",
+    "updates",
+    "repairs",
+    "discovered-devices",
+    "empty-state",
+    "starting",
     "iframe",
 }
 
