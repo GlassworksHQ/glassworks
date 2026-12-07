@@ -1,12 +1,12 @@
-# Clarity report: Shelly Wall Display XL
+# Clarity report: shelly-wall-display-xl
 
-Shelly Blake, Android 11 (API 30), arm64-v8a, 4 cores, 1957 MB RAM, app 0.1.0-ae451e2, measured on Vitro (Settings → Labs).
+Shelly Blake, Android 11 (API 30), arm64-v8a, 4 cores, 1957 MB RAM, app 0.2.0-33a683a, measured on Vitro (Settings → Labs).
 
-Graded compiled: speed-profile (unknown, arm64, arm64-v8a). Clarity compiled the app before the runs, as an update does, from speed-profile (install).
+Graded compiled: speed-profile (unknown, arm64, arm64-v8a). Clarity compiled the app before the runs, as an update does, from speed-profile (unknown).
 
-**Shelly Wall Display XL: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: scrolling averages 51.6 fps (p95 33 ms).**
+**shelly-wall-display-xl: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: a more-info dialog settles in 0.2 s, but its open animation misses refreshes (5 missed refreshes, its longest frame 43 ms, frame p95 33 ms).**
 
-Heavy dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Memory isn't the limit (312 of 979 MB).
+Heavy dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Memory isn't the limit (320 of 979 MB).
 
 The grade comes only from the reference dashboards this test ships (light, typical without and with a camera, heavy), so it doesn't depend on your Home Assistant. Background load (panes, the radio, heat) still reaches it.
 
@@ -14,39 +14,39 @@ Each page's tasks (median of runs; scroll and live-update levels are the median 
 
 | Page | Level | Tap (INP) | Scroll | Live updates | Open the view (drawn) | Blocking after it | Cameras | More-info dialog | Holds it back |
 |---|---|---|---|---|---|---|---|---|---|
-| light (20 cards) | good | 48 ms (48 to 80, n=3), good | 58.9 fps (58.9 to 59.0, n=3), p95 16.7 ms (16.7 to 16.7, n=3), premium | 70.2 ms (67.6 to 76.3, n=3) to show (p95), premium; pacing p95 16.7 ms (16.7 to 33.3, n=3) | 360 ms (275 to 379, n=3), good | 0 ms (0 to 0, n=3), good (usable at 364 ms (275 to 379, n=3)) | none | settled in 197 ms (164 to 235, n=3), good | dialog |
-| typical-nocam (50 cards) | good | 48 ms (48 to 64, n=3), good | 56.2 fps (56.2 to 56.6, n=3), p95 33.3 ms (33.3 to 33.3, n=3), good | 79.5 ms (78.2 to 81.5, n=3) to show (p95), good; pacing p95 33.3 ms (16.7 to 33.3, n=3) | 387 ms (376 to 413, n=3), good | 16.9 ms (0.5 to 17.1, n=3), good (usable at 555 ms (526 to 693, n=3)) | none | settled in 188 ms (160 to 191, n=3), good | scroll, updates, dialog |
-| typical (50 cards) | good | 48 ms (48 to 56, n=3), good | 54.3 fps (54.0 to 54.5, n=3), p95 33.3 ms (33.3 to 33.3, n=3), good | 65.4 ms (64.5 to 69.7, n=3) to show (p95), good; pacing p95 33.3 ms (16.7 to 33.3, n=3) | 508 ms (368 to 510, n=3), good | 66.9 ms (50.1 to 67.0, n=3), good (usable at 742 ms (716 to 937, n=3)) | first frame 800 ms (770 to 956, n=3), 100 % (100 to 100, n=3) shown, stalls 0 ms (0 to 0, n=3), good | settled in 164 ms (160 to 180, n=3), premium | scroll, updates |
-| heavy (120 cards) | good | 64 ms (64 to 88, n=3), good | 51.6 fps (51.6 to 52.1, n=3), p95 33.3 ms (33.3 to 33.3, n=3), good | 43.2 ms (41.3 to 66.9, n=3) to show (p95), premium; pacing p95 16.7 ms (16.7 to 16.7, n=3) | 494 ms (388 to 504, n=3), good | 301 ms (235 to 318, n=3), needs-improvement (usable at 2651 ms (2514 to 2833, n=3)) | first frame 1266 ms (1232 to 1312, n=3), 100 % (100 to 100, n=3) shown, stalls 0 ms (0 to 0, n=3), good | settled in 163 ms (148 to 163, n=3), premium | scroll |
+| light (20 cards) | good | 48 ms (48 to 48, n=3), good | 59.3 fps (59.0 to 59.4, n=3), p95 16.7 ms (16.7 to 16.7, n=3), premium | 85.5 ms (74.4 to 88.3, n=3) to show (p95), premium; pacing p95 16.7 ms (16.7 to 33.3, n=3) | 276 ms (234 to 303, n=3), good | 0 ms (0 to 0, n=3), good (usable at 276 ms (234 to 303, n=3)) | none | settled in 186 ms (180 to 204, n=3), good | dialog |
+| typical-nocam (50 cards) | good | 48 ms (48 to 48, n=3), good | 58.5 fps (58.3 to 58.5, n=3), p95 16.7 ms (16.7 to 16.7, n=3), premium | 83.6 ms (77.8 to 86.0, n=3) to show (p95), good; pacing p95 33.3 ms (16.7 to 33.3, n=3) | 373 ms (368 to 384, n=3), good | 0.8 ms (0.1 to 16.8, n=3), good (usable at 526 ms (522 to 635, n=3)) | none | settled in 193 ms (162 to 215, n=3), good | updates, dialog |
+| typical (50 cards) | good | 56 ms (48 to 56, n=3), good | 58.7 fps (58.5 to 58.7, n=3), p95 16.7 ms (16.7 to 16.7, n=3), premium | 71.5 ms (68.2 to 83.5, n=3) to show (p95), premium; pacing p95 16.7 ms (16.7 to 16.7, n=3) | 375 ms (327 to 449, n=3), good | 33.7 ms (17.2 to 83.6, n=3), good (usable at 615 ms (586 to 778, n=3)) | first frame 727 ms (686 to 823, n=3), 100 % (100 to 100, n=3) shown, stalls 0 ms (0 to 0, n=3), good | settled in 188 ms (178 to 199, n=3), good | dialog |
+| heavy (120 cards) | good | 64 ms (64 to 72, n=3), good | 59.0 fps (58.9 to 59.5, n=3), p95 16.7 ms (16.7 to 16.7, n=3), premium | 65.3 ms (42.3 to 67.9, n=3) to show (p95), premium; pacing p95 16.7 ms (16.7 to 16.7, n=3) | 428 ms (378 to 453, n=3), good | 285 ms (235 to 318, n=3), needs-improvement (usable at 2597 ms (2389 to 2698, n=3)) | first frame 1131 ms (1116 to 1278, n=3), 100 % (100 to 100, n=3) shown, stalls 0 ms (0 to 227, n=3), good | settled in 176 ms (171 to 193, n=3), good | dialog |
 
-Restart, app process to a usable reference dashboard: 2089 ms (1985 to 2602, n=3) (good; app-restart; first page vitro). Engine ready 632 ms (600 to 644, n=3), not graded. Android's TTID 1323 ms (1302 to 1411, n=3): the first frame of the kiosk's loading screen; not graded. app-restart: Android ignored the force-stop (the app is protected as the Device Owner), so the app was restarted with its own restart, which ends its process and starts a new one; the restart is timed from that new process's start, as with a force-stop.
+Restart, app process to a usable reference dashboard: 1967 ms (1938 to 1977, n=3) (good; app-restart; first page vitro). Engine ready 857 ms (731 to 883, n=3), not graded. Android's TTID 1434 ms (1335 to 1454, n=3): the first frame of the kiosk's loading screen; not graded. app-restart: Android ignored the force-stop (the app is protected as the Device Owner), so the app was restarted with its own restart, which ends its process and starts a new one; the restart is timed from that new process's start, as with a force-stop.
 Viewport (CSS px, device pixel ratio): ((1280, 800), 1); zoom check: ok.
-CPU clock while each view was open (detail, every core, every 5 s): light 1800 MHz (1416 to 1800); typical-nocam 1800 MHz (1800 to 1800); typical 1800 MHz (1608 to 1800); heavy 1800 MHz (1416 to 1800); the CPU's top clock is 1800 MHz.
+CPU clock while each view was open (detail, every core, every 5 s): light 1800 MHz (1608 to 1800); typical-nocam 1800 MHz (1608 to 1800); typical 1800 MHz (1800 to 1800); heavy 1800 MHz (1800 to 1800); the CPU's top clock is 1800 MHz.
 Camera video over the LAN (UDP), as in a real home: the panel reached this computer over UDP on the LAN, as a real setup's video goes.
 typical cameras on Vitro: over WebRTC, 1 of 1 camera in each of 3 runs.
 heavy cameras on Vitro: over WebRTC, 4 of 4 cameras in each of 3 runs.
-The test computer's network (wired): to its gateway p95 2.7 ms, max 3.2 ms; to the panel p95 7.5 ms, max 9.8 ms. It carried the camera video.
+The test computer's network (wired): to its gateway p95 2.3 ms, max 3.4 ms; to the panel p95 5.9 ms, max 7.6 ms. It carried the camera video.
 typical cameras, run 1 (detail): decoders 1 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
 typical cameras, run 2 (detail): decoders 1 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
 typical cameras, run 3 (detail): decoders 1 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
 heavy cameras, run 1 (detail): decoders 4 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
 heavy cameras, run 2 (detail): decoders 4 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
 heavy cameras, run 3 (detail): decoders 4 (OMX.rk.video_decoder.avc), 0 flushes, 0 drains.
-typical cameras over HLS, the fallback (detail, not graded; fluid by the camera bars): run 1: first frame 2581 ms, 100 % shown, stalls 0 ms, fluid; run 2: first frame 2556 ms, 100 % shown, stalls 0 ms, fluid; run 3: first frame 2528 ms, 100 % shown, stalls 0 ms, fluid.
-heavy cameras over HLS, the fallback (detail, not graded; fluid by the camera bars): run 1: first frame 2710 ms, 100 % shown, stalls 0 ms, fluid; run 2: first frame 2835 ms, 100 % shown, stalls 0 ms, fluid; run 3: first frame 2667 ms, 100 % shown, stalls 0 ms, fluid.
-light: more-info dialogs (detail): the first frame of the open 68.5 ms (47.6 to 79.9, n=3) after the tile's event, closed in 142 ms (132 to 149, n=3); their open animations missed 7 refresh(es) in all, the longest frame of an open 80 ms; shown as dialog.
-typical-nocam: more-info dialogs (detail): the first frame of the open 71.6 ms (42.9 to 74.6, n=3) after the tile's event, closed in 132 ms (131 to 148, n=3); their open animations missed 5 refresh(es) in all, the longest frame of an open 75 ms; shown as dialog.
-typical: more-info dialogs (detail): the first frame of the open 47.5 ms (43.3 to 63.2, n=3) after the tile's event, closed in 132 ms (132 to 133, n=3); their open animations missed 4 refresh(es) in all, the longest frame of an open 63 ms; shown as dialog.
-heavy: more-info dialogs (detail): the first frame of the open 45.9 ms (31.3 to 46.5, n=3) after the tile's event, closed in 132 ms (128 to 145, n=3); their open animations missed 2 refresh(es) in all, the longest frame of an open 46 ms; shown as dialog.
+typical cameras over HLS, the fallback (detail, not graded; fluid by the camera bars): run 1: first frame 2544 ms, 100 % shown, stalls 0 ms, fluid; run 2: first frame 2562 ms, 100 % shown, stalls 0 ms, fluid; run 3: first frame 2510 ms, 100 % shown, stalls 0 ms, fluid.
+heavy cameras over HLS, the fallback (detail, not graded; fluid by the camera bars): run 1: first frame 2893 ms, 100 % shown, stalls 0 ms, fluid; run 2: first frame 2776 ms, 100 % shown, stalls 0 ms, fluid; run 3: first frame 2704 ms, 100 % shown, stalls 0 ms, fluid.
+light: more-info dialogs (detail): the first frame of the open 57.6 ms (54.0 to 63.6, n=3) after the tile's event, closed in 146 ms (142 to 160, n=3); their open animations missed 18 refresh(es) in all, the longest frame of an open 64 ms; shown as dialog.
+typical-nocam: more-info dialogs (detail): the first frame of the open 59.0 ms (45.1 to 81.1, n=3) after the tile's event, closed in 149 ms (141 to 157, n=3); their open animations missed 16 refresh(es) in all, the longest frame of an open 81 ms; shown as dialog.
+typical: more-info dialogs (detail): the first frame of the open 50.6 ms (38.2 to 59.1, n=3) after the tile's event, closed in 147 ms (136 to 154, n=3); their open animations missed 16 refresh(es) in all, the longest frame of an open 59 ms; shown as dialog.
+heavy: more-info dialogs (detail): the first frame of the open 42.6 ms (41.9 to 43.0, n=3) after the tile's event, closed in 152 ms (149 to 153, n=3); their open animations missed 15 refresh(es) in all, the longest frame of an open 43 ms; shown as dialog.
 
 Order of the pages (it turns each run): light, typical-nocam, typical, heavy; typical-nocam, typical, heavy, light; typical, heavy, light, typical-nocam.
 
 | Page | 1st | 2nd | 3rd | 4th |
 |---|---|---|---|---|
-| light | scroll 59 fps (premium), updates p95 76 ms (premium), opens in 379 ms |  | scroll 59 fps (premium), updates p95 70 ms (premium), opens in 360 ms | scroll 59 fps (premium), updates p95 68 ms (good), opens in 275 ms |
-| typical-nocam | scroll 56 fps (good), updates p95 80 ms (good), opens in 387 ms | scroll 57 fps (good), updates p95 78 ms (premium), opens in 413 ms |  | scroll 56 fps (good), updates p95 82 ms (good), opens in 376 ms |
-| typical | scroll 54 fps (good), updates p95 64 ms (good), opens in 508 ms | scroll 54 fps (good), updates p95 70 ms (premium), opens in 368 ms | scroll 55 fps (good), updates p95 65 ms (good), opens in 510 ms |  |
-| heavy |  | scroll 52 fps (good), updates p95 43 ms (premium), opens in 504 ms | scroll 52 fps (good), updates p95 41 ms (premium), opens in 494 ms | scroll 52 fps (good), updates p95 67 ms (premium), opens in 388 ms |
+| light | scroll 59 fps (premium), updates p95 86 ms (premium), opens in 276 ms |  | scroll 59 fps (premium), updates p95 74 ms (premium), opens in 303 ms | scroll 59 fps (premium), updates p95 88 ms (good), opens in 234 ms |
+| typical-nocam | scroll 58 fps (premium), updates p95 84 ms (good), opens in 368 ms | scroll 58 fps (premium), updates p95 78 ms (good), opens in 384 ms |  | scroll 58 fps (premium), updates p95 86 ms (premium), opens in 373 ms |
+| typical | scroll 58 fps (premium), updates p95 68 ms (premium), opens in 375 ms | scroll 59 fps (premium), updates p95 72 ms (premium), opens in 327 ms | scroll 59 fps (premium), updates p95 84 ms (premium), opens in 449 ms |  |
+| heavy |  | scroll 60 fps (premium), updates p95 42 ms (premium), opens in 378 ms | scroll 59 fps (premium), updates p95 65 ms (premium), opens in 453 ms | scroll 59 fps (premium), updates p95 68 ms (premium), opens in 428 ms |
 
 ## Detail: where each view's open went (not graded)
 
@@ -54,10 +54,10 @@ From the kiosk's own frames while each view opened, until its main thread was fr
 
 | Page | Window | Frames (over 50 ms) | Where the frames' time went | Vitro build |
 |---|---|---|---|---|
-| light | 804 ms | 1 (0) | command issue 12 ms, swap buffers 2 ms, sync 1 ms, draw 1 ms | first pass 126 ms, 0 chunks: make 0 ms, place 0 ms; measure 31 ms, layout 5 ms; tile 51 ms, entities 29 ms, glance 16 ms |
-| typical-nocam | 1105 ms | 7 (5) | waiting for the main thread 260 ms, command issue 67 ms, layout and measure 62 ms, draw 38 ms | first pass 133 ms, 7 chunks: make 113 ms, place 11 ms; measure 78 ms, layout 30 ms; tile 88 ms, entities 80 ms, sensor 21 ms |
-| typical | 1424 ms | 22 (9) | waiting for the main thread 506 ms, command issue 234 ms, draw 114 ms, layout and measure 95 ms | first pass 175 ms, 9 chunks: make 168 ms, place 15 ms; measure 96 ms, layout 39 ms; tile 138 ms, entities 92 ms, glance 28 ms |
-| heavy | 3212 ms | 65 (43) | waiting for the main thread 2018 ms, command issue 684 ms, draw 452 ms, layout and measure 423 ms | first pass 183 ms, 42 chunks: make 799 ms, place 84 ms; measure 294 ms, layout 140 ms; entities 408 ms, tile 261 ms, sensor 82 ms |
+| light | 704 ms | 1 (0) | command issue 9 ms, swap buffers 2 ms, sync 1 ms, draw 1 ms | first pass 113 ms, 0 chunks: make 0 ms, place 0 ms; measure 21 ms, layout 4 ms; tile 44 ms, entities 25 ms, glance 14 ms |
+| typical-nocam | 1105 ms | 7 (6) | waiting for the main thread 274 ms, command issue 84 ms, layout and measure 79 ms, draw 28 ms | first pass 115 ms, 7 chunks: make 111 ms, place 12 ms; measure 70 ms, layout 30 ms; tile 80 ms, entities 68 ms, glance 21 ms |
+| typical | 1306 ms | 20 (9) | waiting for the main thread 449 ms, command issue 270 ms, layout and measure 115 ms, draw 112 ms | first pass 116 ms, 9 chunks: make 151 ms, place 13 ms; measure 76 ms, layout 40 ms; tile 100 ms, entities 80 ms, glance 26 ms |
+| heavy | 3116 ms | 61 (40) | waiting for the main thread 2042 ms, command issue 634 ms, layout and measure 630 ms, draw 378 ms | first pass 159 ms, 41 chunks: make 703 ms, place 71 ms; measure 279 ms, layout 140 ms; entities 361 ms, tile 233 ms, sensor 73 ms |
 
 ## RAM on the reference dashboards (not graded)
 
@@ -65,12 +65,12 @@ PSS per process, from `dumpsys meminfo`: at idle on the typical reference dashbo
 
 | Process | Idle (median of runs) | Peak, sampled between the graded pages |
 |---|---|---|
-| crashhelper | 24.2 MB (22.9 to 24.2, n=3) | 24 MB |
-| main | 266 MB (264 to 275, n=3) | 288 MB |
-| app, all processes | 290 MB (287 to 299, n=3) | 312 MB |
+| crashhelper | 24.7 MB (24.5 to 24.7, n=3) | 25 MB |
+| main | 273 MB (256 to 276, n=3) | 296 MB |
+| app, all processes | 298 MB (280 to 301, n=3) | 320 MB |
 
-Peak RSS of the app's processes since they started (VmHWM, summed): 559 MB, from 12 sample(s) between pages.
+Peak RSS of the app's processes since they started (VmHWM, summed): 553 MB, from 12 sample(s) between pages.
 
 Budgets (frames/<id>/budgets.json):
-- app_pss_peak (sampled between pages): 312 MB against 979 MB: ok
+- app_pss_peak (sampled between pages): 320 MB against 979 MB: ok
 - device_available_min: 869 MB against 294 MB: ok

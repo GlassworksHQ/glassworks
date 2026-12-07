@@ -813,6 +813,22 @@ class DialogRuns(unittest.TestCase):
         self.assertGreater(run["dropped"], 0)
         self.assertEqual(G.dialog_level(run), "good")
 
+    def test_late_frames_are_what_the_headline_names_not_the_settle_time(self):
+        # The XL's Vitro run (#1611): every dialog settled in 176 ms, well within both bars, and the open animations
+        # missed refreshes, so the dialog was good, not premium. The words name the frames, not "takes 0.2 s to open".
+        # (Here they settle in 320 ms, when this fixture's sheet is shown: as far within the bars.)
+        run, _ = R.dialog_run(dialog_lines("heavy", frames=[33.333] * 9))
+        self.assertEqual((run["settled_ms"], G.dialog_level(run)), (320.0, "good"))
+        phrase = R.task_phrase("dialog", {"dialog_runs": [run, run, run]})
+        self.assertNotIn("to open", phrase)
+        self.assertTrue(phrase.startswith("a more-info dialog settles in 0.3 s, but its open animation misses refreshes ("),
+                        phrase)
+        self.assertIn(f"{run['dropped']} missed refreshes", phrase)
+        self.assertIn("frame p95 33 ms", phrase)
+        # Premium frames: nothing to name but the settle time (not in the headline then, but the words stay true).
+        fine = R.dialog_run(dialog_lines("heavy"))[0]
+        self.assertEqual(R.task_phrase("dialog", {"dialog_runs": [fine]}), "a more-info dialog takes 0.3 s to open")
+
     def test_a_tier_run_carries_it_and_a_timed_out_view_fails_it(self):
         run = R.tier_run("light", tier_entry("light", 100), load_frames())
         self.assertEqual(G.dialog_level(run["dialog_run"]), "premium")
