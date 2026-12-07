@@ -179,9 +179,9 @@ internal class MoreInfoUpdateView(
         footer.addView(actions, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         (installError.parent as View).visibility = GONE
 
-        link.setOnClickListener { ctx.store[entityId]?.let(::releaseUrl)?.let(onLink) }
-        skip.setOnClickListener { skipOrClear() }
-        install.setOnClickListener { startInstall() }
+        link.setOnGuardedClick { ctx.store[entityId]?.let(::releaseUrl)?.let(onLink) }
+        skip.setOnGuardedClick { skipOrClear() }
+        install.setOnGuardedClick { startInstall() }
     }
 
     override fun onDetachedFromWindow() {

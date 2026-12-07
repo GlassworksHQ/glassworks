@@ -186,7 +186,8 @@ internal class CoverRequests(private val onChange: () -> Unit) {
 
     private fun endValue(action: String, mode: CoverMode, s: EntityState?): Double = when {
         mode == CoverMode.TILT && action == "open" -> CoverLogic.openTilt(s)
-        mode == CoverMode.TILT -> CoverLogic.closedTilts(s).first()
+        // `closed_tilt_positions: []` names no closed tilt: 0, the default's.
+        mode == CoverMode.TILT -> CoverLogic.closedTilts(s).firstOrNull() ?: 0.0
         action == "open" -> 100.0
         else -> 0.0
     }

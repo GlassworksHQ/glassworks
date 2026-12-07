@@ -812,11 +812,13 @@ internal class ColorTempSliderView(context: Context, private val minK: Int, priv
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
+        // Nothing to draw at no size; one shorter than the bar's 14 dp insets (a squeezed layout) keeps the bar inside.
+        if (w <= 0f || h <= 0f) return
         canvas.save()
         canvas.clipPath(clip)
         canvas.drawRect(rect, fill)
         canvas.restore()
-        val y = (shown * h).coerceIn(14f * dp, h - 14f * dp)
+        val y = (shown * h).coerceIn(minOf(14f * dp, h / 2f), h - minOf(14f * dp, h / 2f))
         val hw = 22f * dp
         val hh = 2.5f * dp
         barRect.set(w / 2f - hw, y - hh, w / 2f + hw, y + hh)
@@ -1171,7 +1173,7 @@ internal class AlarmModesSelect(
                 tag = icon to label
                 applyHaRipple(this, 32f * ctx.dp, ctx.theme.dark)
                 dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.RADIO, AlarmModes.label(mode)) { selected == mode }
-                setOnClickListener { pick(mode) }
+                setOnGuardedClick { pick(mode) }
             }
             addView(option, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { if (i < list.size - 1) bottomMargin = ctx.px(4f) })
             options[mode] = option

@@ -125,4 +125,18 @@ class MoreInfoControlsTest {
         assertEquals(1f, s, 0.001f)
         assertEquals(0f, LightColor.argbToHueSat(LightColor.pack(200, 200, 200)).second, 0.001f)
     }
+
+    @Test
+    fun aColorTempSliderTooSmallForItsBarStillDraws() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val dp = context.resources.displayMetrics.density
+        // Shorter than the bar's two 14 dp insets, a pixel tall, and no size at all.
+        for ((w, h) in listOf(100 to (20 * dp).toInt(), 100 to 1, 0 to 0, 100 to 0)) {
+            val slider = ColorTempSliderView(context, 2000, 6500)
+            slider.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            slider.layout(0, 0, w, h)
+            slider.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(maxOf(w, 1), maxOf(h, 1), android.graphics.Bitmap.Config.ARGB_8888)))
+        }
+    }
 }
