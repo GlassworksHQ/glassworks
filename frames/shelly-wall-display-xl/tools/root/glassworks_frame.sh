@@ -26,20 +26,26 @@ FIRSTBOOT_USB_BOUNCE=1
 # not trigger a reboot loop if it launches before firstboot disables it.
 frame_boot() {
   _sys=${GW_SYSTEM_DIR:-/data/system}
+  _cleared=0
   if [ -f "$_sys/device_owner_2.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" 2>/dev/null; then
     printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml"
     chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null
     chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
     restorecon "$_sys/device_owner_2.xml" 2>/dev/null
-    if [ -f "$_sys/device_admins.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
-      printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
-      chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
-      chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
-      restorecon "$_sys/device_admins.xml" 2>/dev/null
-    fi
-    if [ -f "$_sys/users/0/device_policies.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/users/0/device_policies.xml" 2>/dev/null; then
-      rm -f "$_sys/users/0/device_policies.xml"
-    fi
+    _cleared=1
+  fi
+  if [ -f "$_sys/device_admins.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
+    printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
+    chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
+    chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
+    restorecon "$_sys/device_admins.xml" 2>/dev/null
+    _cleared=1
+  fi
+  if [ -f "$_sys/users/0/device_policies.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/users/0/device_policies.xml" 2>/dev/null; then
+    rm -f "$_sys/users/0/device_policies.xml"
+    _cleared=1
+  fi
+  if [ "$_cleared" = 1 ]; then
     say "boot: cleared Shelly Stargate device owner"
   fi
 }

@@ -334,5 +334,78 @@ eq "frame_boot: preserves Glassworks device_owner_2.xml" "$(cat "$T/sys/device_o
 eq "frame_boot: preserves Glassworks device_policies.xml" "$([ -f "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
+# frame_boot clears stray Stargate device_admins.xml / device_policies.xml even if device_owner_2.xml is already gone
+fresh
+mkdir -p "$T/sys/users/0"
+printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/sys/device_admins.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+has "frame_boot (stray admins): replaces device_admins.xml" "$(cat "$T/sys/device_admins.xml")" "<admins />"
+eq "frame_boot (stray admins): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# --- agent self-healing Stargate Device Owner recovery (boot-patch-only re-flash & OTA bundle) ------------------
+# Helper: run agent once with GW_SYSTEM_DIR pointed at $T/sys
+run_agent_sys() {
+  PATH="$T/bin:$PATH" GW_SYSTEM_DIR="$T/sys" GWA_DIR="$T/agent" GWA_PUB="$T/pub" GWA_APP_DATA="$T/app" \
+    GWA_PROPS="$T/props" GWA_MODS="$T/mods" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_ASK="$T/ask" \
+    GWA_ONCE=1 GWA_SLEEP=0 GW_BOOT="$T/boot" GW_AGENT_LIB="$FRAME_AGENT_DIR/glassworks_agent_lib.sh" \
+    "$SH" "$ROOT_DIR/glassworks_agent.sh" >/dev/null 2>&1
+}
+
+# Case 2 (after frame_boot cleared Stargate on a panel with Glassworks installed): disables Stargate, removes
+# placeholders, and grants Device Owner to Glassworks automatically.
+fresh
+mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$T/sys/device_admins.xml"
+mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
+mock dumpsys 'echo "Current Device Policy Manager state:"'
+run_agent_sys
+has "agent owner recovery: disables Stargate" "$(cat "$T/pm-calls")" "disable-user --user 0 cloud.shelly.stargate"
+eq "agent owner recovery: removes device_owner_2.xml placeholder" "$([ -e "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" no
+eq "agent owner recovery: removes device_admins.xml placeholder" "$([ -e "$T/sys/device_admins.xml" ] && echo yes || echo no)" no
+has "agent owner recovery: grants Device Owner to Glassworks" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+rm -rf "$T"
+
+# Case 2 fallback: when set-device-owner fails, agent falls back to set-active-admin
+fresh
+mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+mock pm 'case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock am ':'
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"; [ "$1" = set-device-owner ] && exit 1; exit 0'
+mock dumpsys 'echo "Current Device Policy Manager state:"'
+run_agent_sys
+has "agent owner fallback: tried set-device-owner" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+has "agent owner fallback: fell back to set-active-admin" "$(cat "$T/dpm-calls")" "set-active-admin dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+rm -rf "$T"
+
+# Case 1 (OTA bundle on pre-#1593 boot image): clears Stargate XML to empty placeholders for next reboot
+fresh
+mkdir -p "$T/sys/users/0" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+mock pm 'case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
+run_agent_sys
+has "agent OTA owner clear: replaces device_owner_2.xml with empty root" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
+eq "agent OTA owner clear: removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+eq "agent OTA owner clear: waits for next boot before running dpm" "$([ -f "$T/dpm-calls" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# Guard: agent never touches Stargate XML or runs dpm when Glassworks is not installed (Undo / pre-install)
+fresh
+mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
+mock pm 'exit 1'
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
+run_agent_sys
+eq "agent owner guard: leaves placeholder when Glassworks not installed" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+eq "agent owner guard: skips dpm when Glassworks not installed" "$([ -f "$T/dpm-calls" ] && echo yes || echo no)" no
+rm -rf "$T"
+
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

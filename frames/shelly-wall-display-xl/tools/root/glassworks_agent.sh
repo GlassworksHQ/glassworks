@@ -45,9 +45,70 @@ else
   exit 1
 fi
 
+# Self-heal Shelly Stargate 2.8.5+ Device Owner on panels where Glassworks is already installed
+# (a boot-patch-only re-flash or an OTA frame bundle update from before #1593). Only runs when
+# Stargate's XML or frame_boot's empty placeholder is present and Glassworks is installed; never
+# touches Glassworks' own Device Owner or interferes with Undo.
+stargate_owner_cleanup() {
+  _sys=${GW_SYSTEM_DIR:-/data/system}
+  _admin="dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+  if grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" "$_sys/device_admins.xml" "$_sys/users/0/device_policies.xml" 2>/dev/null \
+    || grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null \
+    || grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null; then
+    :
+  else
+    return 0
+  fi
+  pm path dev.glassworks.shelly_xl >/dev/null 2>&1 || return 0
+  _cleared=0
+  if [ -f "$_sys/device_owner_2.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_owner_2.xml" 2>/dev/null; then
+    printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$_sys/device_owner_2.xml"
+    chown 1000:1000 "$_sys/device_owner_2.xml" 2>/dev/null
+    chmod 0600 "$_sys/device_owner_2.xml" 2>/dev/null
+    restorecon "$_sys/device_owner_2.xml" 2>/dev/null
+    _cleared=1
+  fi
+  if [ -f "$_sys/device_admins.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/device_admins.xml" 2>/dev/null; then
+    printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$_sys/device_admins.xml"
+    chown 1000:1000 "$_sys/device_admins.xml" 2>/dev/null
+    chmod 0600 "$_sys/device_admins.xml" 2>/dev/null
+    restorecon "$_sys/device_admins.xml" 2>/dev/null
+    _cleared=1
+  fi
+  if [ -f "$_sys/users/0/device_policies.xml" ] && grep -q 'cloud\.shelly\.stargate' "$_sys/users/0/device_policies.xml" 2>/dev/null; then
+    rm -f "$_sys/users/0/device_policies.xml"
+    _cleared=1
+  fi
+  if [ "$_cleared" = 1 ]; then
+    log -t glassworks_agent "cleared Shelly Stargate device owner XML; restart panel to finish handoff" 2>/dev/null
+    return 0
+  fi
+  _stargate_disabled=0
+  for _pkg in cloud.shelly.stargate cloud.shelly.placeholder; do
+    if pm disable-user --user 0 "$_pkg" >/dev/null 2>&1; then
+      [ "$_pkg" = cloud.shelly.stargate ] && _stargate_disabled=1
+    fi
+    am force-stop "$_pkg" >/dev/null 2>&1
+  done
+  if [ "$_stargate_disabled" = 1 ]; then
+    [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
+    [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
+  fi
+  if ! dumpsys device_policy 2>/dev/null | grep -q "$_admin"; then
+    if dpm set-device-owner "$_admin" >/dev/null 2>&1; then
+      log -t glassworks_agent "granted Device Owner to $_admin" 2>/dev/null
+    elif dpm set-active-admin "$_admin" >/dev/null 2>&1; then
+      log -t glassworks_agent "set-device-owner failed; granted active admin to $_admin" 2>/dev/null
+    else
+      log -t glassworks_agent "failed to grant Device Owner or active admin to $_admin" 2>/dev/null
+    fi
+  fi
+}
+
 gw_prepare_dir
 gw_announce_agent
 
+stargate_owner_cleanup
 tz_start
 portal_start
 ov_apply
