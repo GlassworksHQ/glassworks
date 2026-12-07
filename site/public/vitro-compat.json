@@ -1195,16 +1195,6 @@
             "note": "HA's entities card migrates these to state-display contents (last_triggered, current_position, ...); EntityRowControls.secondaryText draws them (parity case entities-secondary-info)"
           },
           "action_name": "text",
-          "time_format": {
-            "values": [
-              "relative",
-              "total",
-              "date",
-              "time",
-              "datetime"
-            ],
-            "why": "an object time format (a type and a style) isn't drawn"
-          },
           "tap_action": "@action",
           "hold_action": "@action",
           "double_tap_action": "@action",
@@ -4040,7 +4030,6 @@
       "entities": {
         "keys": {
           "title": "text",
-          "icon": "@icon",
           "entities": {
             "list": "@entityRow"
           },

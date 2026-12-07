@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "10f8af0a59899dc269433427dba2bac7a256ae136eb817746b5c2e7e7e7444f1",
+  "native-options.json": "5638c71dd819b431919edf2fa9a98d3a7afbadc0a2e5c1df7f3b3756c555abed",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -13998,7 +13998,7 @@
     },
     "icon": {
      "kind": "string",
-     "claimed": true,
+     "claimed": false,
      "reads": [
       "src/panels/lovelace/cards/hui-entities-card.ts:215",
       "src/panels/lovelace/cards/hui-entities-card.ts:216",
@@ -23716,7 +23716,7 @@
     },
     "time_format": {
      "kind": "object|string",
-     "claimed": true,
+     "claimed": false,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107"
      ],
@@ -24146,7 +24146,7 @@
     },
     "time_format": {
      "kind": "object|string",
-     "claimed": true,
+     "claimed": false,
      "reads": [
       "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
       "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:63"

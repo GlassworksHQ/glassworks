@@ -14,6 +14,7 @@
   "light.light_on_dimmed": "on",
   "switch.switch_on": "on"
  },
+ "route": "frontend",
  "card": {
   "type": "entities",
   "entities": [

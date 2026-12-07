@@ -13,6 +13,7 @@
  "expect": {
   "sensor.sensor_temperature": "21.42"
  },
+ "route": "frontend",
  "card": {
   "type": "entities",
   "entities": [
