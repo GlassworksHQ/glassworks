@@ -195,8 +195,8 @@ class NativeOptionsTest {
     fun reasonsNameKeysAndKindsNeverTheDashboardsText() {
         val card = JSONObject(
             """{"type": "tile", "entity": "light.secret_room", "color": "red",
-                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room"},
-                "features": [{"type": "https://example.test/x?token=abc"}], "secret_key{{ x }}": 1}""",
+                "tap_action": {"action": "navigate", "navigation_path": "relative/secret-room", "secret_key{{ x }}": 1},
+                "features": [{"type": "https://example.test/x?token=abc"}]}""",
         )
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)
