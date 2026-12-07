@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
 /** Mushroom's color names (`utils/colors.ts` COLORS) and their `--default-<name>` (`--rgb-<name>` unless a theme sets `--mush-rgb-<name>`). */
 private val MUSHROOM_RGB_DEFAULTS = mapOf(
@@ -107,7 +108,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         dropdown.addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(10f) })
         dropdown.addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) },
             LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
-        dropdown.setOnClickListener { showMenu() }
+        dropdown.setGuardedClickListener { showMenu() }
         // mushroom-select-option-control is `flex: 1`: beside the info (horizontal) it takes the row, not a button's square.
         addCell(controlRow(), dropdown, fill = true)
         start()

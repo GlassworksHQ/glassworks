@@ -17,6 +17,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
@@ -156,9 +157,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
-                masterSwitch.setOnClickListener {
+                masterSwitch.setGuardedClickListener {
                     val ids = headerToggleIds()
-                    if (ids.isEmpty()) return@setOnClickListener
+                    if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
                     ctx.callService(
@@ -288,12 +289,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             rowViews += row
             rowVisible += (stateFilter == null)
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
-            row.setOnClickListener { ctx.performAction(tap, rowCfg.entity) }
+            row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
-                setOnClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
+                setGuardedClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
             }
             // The state, set here and by hui-timestamp-display's ticker, which sets it each second for a timestamp. A
             // ticker's set lays the row out itself; a render's sets (name and state) lay it out once, at its end.
@@ -427,7 +428,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                         applyHaRipple(this, 999f, ctx.theme.dark)
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
                             android.widget.FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                        setOnClickListener {
+                        setGuardedClickListener {
                             ctx.callService("cover", service, JSONObject().put("entity_id", rowCfg.entity), null)
                         }
                     }
@@ -444,12 +445,12 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
 
             // HA's entity rows: the row opens more-info; only the switch itself toggles.
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
-            row.setOnClickListener { ctx.performAction(tap, rowCfg.entity) }
+            row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             switchView?.apply {
                 isClickable = true
-                setOnClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
+                setGuardedClickListener { ctx.performAction(ActionConfig("toggle"), rowCfg.entity) }
             }
 
             fun renderRow(s: EntityState?) {

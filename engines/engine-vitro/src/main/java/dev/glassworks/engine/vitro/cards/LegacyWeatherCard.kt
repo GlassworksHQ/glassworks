@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,7 +42,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     init {
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         isClickable = true
-        setOnClickListener { ctx.openMoreInfo(entityId) }
+        setGuardedClickListener { ctx.openMoreInfo(entityId) }
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         observe("sun.sun") { s -> sun = s; body.update() }
         observe(entityId) { s -> current = s; body.update() }

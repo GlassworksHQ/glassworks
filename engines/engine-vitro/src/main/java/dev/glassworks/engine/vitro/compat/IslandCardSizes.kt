@@ -9,7 +9,6 @@ import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,14 +39,17 @@ object IslandCardSizes {
     private const val TAG = "Glassworks.Vitro"
     private const val MAX_STORED = 512
 
-    /** This session's answers, by config, and the stored sizes a layout has read: what views were placed with. */
-    private val sizes = ConcurrentHashMap<String, Double>()
+    /**
+     * This session's answers, by config, and the stored sizes a layout has read: what views were placed with. Keyed by
+     * the whole config, which a dashboard edit changes, so at most [MAX_STORED], the least recently used going first.
+     */
+    private val sizes = BoundedMap<Double>(MAX_STORED)
 
     /**
      * Custom cards a layout read as unknown (no answer, nothing stored yet), by config: a stored size that lands later
-     * isn't used for them, so the view they're in is placed again when their island answers.
+     * isn't used for them, so the view they're in is placed again when their island answers. At most [MAX_STORED].
      */
-    private val unknown: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val unknown = BoundedMap<Boolean>(MAX_STORED)
 
     /** What islands of this Home Assistant answered before, by [digest] of the config, oldest first. Guarded by itself. */
     private val stored = LinkedHashMap<String, Double>()
@@ -74,10 +76,10 @@ object IslandCardSizes {
         if (!isCustom(raw)) return if (sizes.isEmpty()) null else sizes[raw.toString()]
         val key = raw.toString()
         sizes[key]?.let { return it }
-        if (key in unknown) return null
+        if (unknown.contains(key)) return null
         val known = if (storedCount == 0) null else synchronized(stored) { stored[digest(key)] }
         if (known == null) {
-            unknown += key
+            unknown.put(key, true)
             return null
         }
         return sizes.putIfAbsent(key, known) ?: known
@@ -89,7 +91,7 @@ object IslandCardSizes {
      */
     fun record(raw: JSONObject, size: Double): Boolean {
         val key = raw.toString()
-        unknown -= key
+        unknown.remove(key)
         val changed = sizes.put(key, size) != size
         if (store != null && isCustom(raw)) {
             val d = digest(key)
@@ -110,9 +112,10 @@ object IslandCardSizes {
      * What islands' cards answered to `getGridOptions()` this session, by config (as JSON text): the options a sections
      * grid sizes a card by (hui-card's `getElementGridOptions`), which Vitro can't port for every custom card. Kept in
      * memory only: a card's first build of a session sizes its slot by Vitro's ports
-     * ([dev.glassworks.engine.vitro.ui.HaGridSize]), and its island's answer resizes the slot in place.
+     * ([dev.glassworks.engine.vitro.ui.HaGridSize]), and its island's answer resizes the slot in place. At most
+     * [MAX_STORED], the least recently used going first.
      */
-    private val gridAnswers = ConcurrentHashMap<String, String>()
+    private val gridAnswers = BoundedMap<String>(MAX_STORED)
 
     /** What the card with config [raw] answered to `getGridOptions()` in its island this session, or null. */
     fun gridOptions(raw: JSONObject): JSONObject? {
@@ -127,6 +130,34 @@ object IslandCardSizes {
     }
 
     private fun isCustom(raw: JSONObject) = raw.optString("type").startsWith("custom:")
+
+    /**
+     * A map by card config of at most [max] entries, the least recently read or written going first, for any thread.
+     * (A `ConcurrentHashMap` grows for good, and its `newKeySet` needs API 24 where the engine runs from 23.)
+     */
+    private class BoundedMap<V : Any>(private val max: Int) {
+        private val map = object : LinkedHashMap<String, V>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?): Boolean = size > max
+        }
+
+        @Synchronized operator fun get(key: String): V? = map[key]
+
+        /** The value [key] had before, or null. */
+        @Synchronized fun put(key: String, value: V): V? = map.put(key, value)
+
+        /** The value [key] already has (left as it is), or null when [value] went in. */
+        @Synchronized fun putIfAbsent(key: String, value: V): V? = map[key] ?: run { map[key] = value; null }
+
+        @Synchronized fun remove(key: String): V? = map.remove(key)
+
+        @Synchronized fun contains(key: String): Boolean = map[key] != null
+
+        @Synchronized fun isEmpty(): Boolean = map.isEmpty()
+
+        @Synchronized fun size(): Int = map.size
+
+        @Synchronized fun clear() = map.clear()
+    }
 
     /**
      * Keeps answers for the Home Assistant at [origin] in [cacheDir] (null: on disk for none), and reads what it kept

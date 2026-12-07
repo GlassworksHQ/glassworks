@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -495,7 +496,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             else -> "none"
         }
         val tap = ActionConfig.parse(c.optJSONObject("tap_action"), defaultTap)
-        chip.setOnClickListener { ctx.performAction(tap, eid) }
+        chip.setGuardedClickListener { ctx.performAction(tap, eid) }
         chip.bindHoldAction(ctx, ActionConfig.parse(c.optJSONObject("hold_action"), "none"), eid)
         chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(c), eid)
         val staticColor = MushroomColors.parse(c.optString("icon_color", "").takeUnless(::isTemplate), ctx.theme)

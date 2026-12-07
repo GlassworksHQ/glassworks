@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -83,7 +84,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val eid = config.entity
         if (eid != null) {
             isClickable = true
-            setOnClickListener { ctx.performAction(ActionConfig.parse(raw.optJSONObject("tap_action")), eid) }
+            setGuardedClickListener { ctx.performAction(ActionConfig.parse(raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdFor(raw, eid), eid)
             bindDoubleTapAction(ActionConfig.doubleTap(raw), eid)
             // hui-gauge-card: hui-warning instead of the gauge while the entity doesn't exist.

@@ -624,11 +624,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a
         // 500 ms hold that runs on release, a 250 ms double tap).
         surface.isClickable = true
-        surface.setOnClickListener {
-            // The lock covers the card for touches; an accessibility click honors it too.
-            if (lockOverlay?.isLocked == true) return@setOnClickListener
+        surface.setOnClickListener { surface.guardedCallback("click") {
+            // The lock covers the card for touches; an accessibility click honors it too (guarded, as a click's are).
+            if (lockOverlay?.isLocked == true) return@guardedCallback
             tap?.let(::run)
-        }
+        } }
         surface.bindHoldGesture(hold?.let { h -> { run(h) } })
         ActionGestures.bindDoubleTap(surface, double?.let { d -> { run(d) } })
     }
@@ -1034,7 +1034,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             setOnTouchListener { _, ev -> if (locked) detector.onTouchEvent(ev) || true else false }
             // Without touch (a keyboard, TalkBack), activating the locked card unlocks it: the overlay is a button
             // that says it's locked and offers "Unlock". Touch keeps the configured gesture.
-            setOnClickListener { if (locked) tryUnlock() }
+            setOnClickListener { if (locked) guardedRunnable("click") { tryUnlock() }.run() }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
                     super.onInitializeAccessibilityNodeInfo(host, info)

@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -200,7 +201,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
                 LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-            setOnClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
+            setGuardedClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
         col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
 
@@ -222,7 +223,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             isClickable = true
             applyHaRipple(this, 999f, ctx.theme.dark)
-            setOnClickListener { dial.nudge(sign) }
+            setGuardedClickListener { dial.nudge(sign) }
         }
         val btn = ctx.px(48f)
         val minus = stepBtn("mdi:minus", -1)
@@ -377,7 +378,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                     // ha-control-select: one radio per mode, checked on the current one.
                     VitroAccess.role(this, A11yRole.RADIO) { m == currentMode }
                     addView(icon, LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
-                    setOnClickListener {
+                    setGuardedClickListener {
                         ctx.callService("climate", "set_hvac_mode", JSONObject().put("entity_id", eid).put("hvac_mode", m), null)
                     }
                 }

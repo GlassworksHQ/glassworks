@@ -305,6 +305,16 @@ class MdSvg private constructor(
             return String(bytes.toByteArray(), Charsets.UTF_8)
         }
 
+        /** The largest `width` or `height` an SVG keeps, in CSS px: past any view, and still a whole number of px. */
+        const val MAX_INTRINSIC_SIZE = 16_384f
+
+        /**
+         * An SVG's own `width` or `height`: a length only when it's finite and above 0 (`NaN`, `Infinity` and `1e40`
+         * parse as floats, and would end a layout's rounding), capped at [MAX_INTRINSIC_SIZE]. Null takes the picture's
+         * default size, as a size the browser can't use does.
+         */
+        private fun intrinsic(v: Float?): Float? = v?.takeIf { it.isFinite() && it > 0f }?.coerceAtMost(MAX_INTRINSIC_SIZE)
+
         fun parse(xml: String): MdSvg? {
             val shapes = ArrayList<Shape>()
             var viewBox: RectF? = null
@@ -370,13 +380,14 @@ class MdSvg private constructor(
                 when (name) {
                     "svg" -> {
                         if (viewBox == null) {
-                            own["viewBox"]?.split(SEPARATORS)?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 4 }?.let {
+                            own["viewBox"]?.split(SEPARATORS)?.mapNotNull { it.toFloatOrNull() }
+                                ?.takeIf { it.size == 4 && it.all(Float::isFinite) }?.let {
                                 viewBox = RectF(it[0], it[1], it[0] + it[2], it[1] + it[3])
                             }
                             own["preserveAspectRatio"]?.let { preserve = it.trim() }
                             // SVG's `width="64"` is in px: a bare number counts, as it does in the browser.
-                            iw = own["width"]?.let { it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f) }
-                            ih = own["height"]?.let { it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f) }
+                            iw = own["width"]?.let { intrinsic(it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f)) }
+                            ih = own["height"]?.let { intrinsic(it.trim().toFloatOrNull() ?: MdCascade.length(it, 16f, 0f)) }
                         }
                         if (!selfClose) {
                             inherited += own to matrix

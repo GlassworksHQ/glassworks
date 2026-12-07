@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -330,7 +331,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             isClickable = true
             // HA opens its logbook detail dialog, which only its frontend has (HaLogbook.openEntryDetail).
-            e.entityId?.let { eid -> setOnClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
+            e.entityId?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
         }
         row.addView(LogbookNode(ctx.context, color, ctx.theme.dividerColor, ThemeResolver.parseColor(ctx.theme.vars["disabled-color"]) ?: if (ctx.theme.dark) 0xFF464646.toInt() else 0xFFBDBDBD.toInt(), unavailable, firstOfDay, lastOfDay),
             LinearLayout.LayoutParams(ctx.px(28f), MATCH_PARENT).apply { marginEnd = ctx.px(8f) })

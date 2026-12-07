@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,7 +89,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setOnClickListener {
+            setGuardedClickListener {
                 ctx.performAction(ActionConfig.parse(spec.tapAction ?: config.raw.optJSONObject("tap_action")), spec.entity)
             }
             val hold = spec.holdAction ?: config.raw.optJSONObject("hold_action")

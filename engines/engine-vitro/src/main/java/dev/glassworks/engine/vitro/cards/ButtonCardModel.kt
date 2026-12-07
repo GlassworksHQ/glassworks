@@ -43,18 +43,36 @@ object ButtonCardTemplates {
     /** Cheap pre-check: a dashboard whose views never say `"template"` has nothing to merge. */
     private fun mentionsTemplate(views: JSONArray): Boolean = "\"template\"" in views.toString()
 
-    /** Walks any JSON value, replacing each button-card config that names templates with its merged config. */
-    private fun expandIn(value: Any?, templates: JSONObject): Any? = when (value) {
+    /**
+     * Walks any JSON value, replacing each button-card config that names templates with its merged config. [path] is
+     * the templates the button-cards around this value named: a merged config can hold a button-card (in a custom
+     * field, say) naming one of them again, which button-card would nest without end. That card keeps its `template:`
+     * (an island shows button-card's own answer), so a dashboard with such a loop still parses. Each level down adds a
+     * name, so the walk ends within as many levels as the dashboard has templates.
+     */
+    private fun expandIn(value: Any?, templates: JSONObject, path: Set<String> = emptySet()): Any? = when (value) {
         is JSONObject -> {
-            val merged = if (value.optString("type") == TYPE && value.has("template")) expand(value, templates) ?: value else value
-            for (k in merged.keys().asSequence().toList()) merged.put(k, expandIn(merged.opt(k), templates))
+            var inner = path
+            val merged = if (value.optString("type") == TYPE && value.has("template")) {
+                val names = templateNames(value.opt("template"))
+                if (names.any { it in path }) value
+                else expand(value, templates)?.also { inner = path + names } ?: value
+            } else value
+            for (k in merged.keys().asSequence().toList()) merged.put(k, expandIn(merged.opt(k), templates, inner))
             merged
         }
         is JSONArray -> {
-            for (i in 0 until value.length()) value.put(i, expandIn(value.opt(i), templates))
+            for (i in 0 until value.length()) value.put(i, expandIn(value.opt(i), templates, path))
             value
         }
         else -> value
+    }
+
+    /** The template names a `template:` value gives (one name or a list); anything else names none. */
+    private fun templateNames(tpl: Any?): List<String> = when (tpl) {
+        is JSONArray -> (0 until tpl.length()).mapNotNull { tpl.opt(it) as? String }
+        is String -> listOf(tpl)
+        else -> emptyList()
     }
 
     /**

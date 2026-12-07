@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,7 +119,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             pressFeedback = true
             enablePressFeedback()
         }
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
         bindHoldAction(holdFor(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
     }

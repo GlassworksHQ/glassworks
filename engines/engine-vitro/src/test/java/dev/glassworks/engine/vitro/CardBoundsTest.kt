@@ -94,8 +94,8 @@ class CardBoundsTest {
 
     @Test fun aMarkdownCardShowsAnSvgWhoseWidthIsNaNOrHuge() {
         val dp = activity.resources.displayMetrics.density
-        for (width in listOf("NaN", "1e30", "Infinity")) {
-            val src = dataUri(svg(width, height = width))
+        for ((width, height) in listOf("NaN" to "20", "1e30" to "20", "Infinity" to "20", "20" to "NaN", "NaN" to "NaN")) {
+            val src = dataUri(svg(width, height))
             for (content in listOf("<img src=\"$src\">", "a <img src=\"$src\"> b")) {
                 val raw = JSONObject().put("type", "markdown").put("content", content)
                 val thrown = runCatching {
@@ -104,7 +104,7 @@ class CardBoundsTest {
                         View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                     card.layout(0, 0, card.measuredWidth, card.measuredHeight)
                     assertNull("width $width in $content: the card failed", card.failure)
-                    assertTrue("width $width: ${card.measuredHeight}", card.measuredHeight in 1..(5_000 * dp).toInt())
+                    assertTrue("width $width: ${card.measuredHeight}", card.measuredHeight in 1..(2_000 * dp).toInt())
                     draw(card, card.measuredWidth, card.measuredHeight)
                     assertNull("width $width in $content: the card failed drawing", card.failure)
                 }.exceptionOrNull()

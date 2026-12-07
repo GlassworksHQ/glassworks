@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
@@ -114,7 +115,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         }
         if (actionable) {
             tv.isClickable = true
-            tv.setOnClickListener { ctx.performAction(action!!, null) }
+            tv.setGuardedClickListener { ctx.performAction(action!!, null) }
         }
         return tv
     }

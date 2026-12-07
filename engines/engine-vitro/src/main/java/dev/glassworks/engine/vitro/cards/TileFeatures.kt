@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.floor
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -184,8 +185,8 @@ internal class HaControlSelect(private val ctx: VitroCardContext) : LinearLayout
                 contentDescription = o.ariaLabel ?: o.label
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
                 VitroAccess.role(this, A11yRole.RADIO) { selected == o.value }
-                setOnClickListener {
-                    if (disabled) return@setOnClickListener
+                setGuardedClickListener {
+                    if (disabled) return@setGuardedClickListener
                     // HA's select takes the new value at once, then tells the feature.
                     selected = o.value
                     paint()

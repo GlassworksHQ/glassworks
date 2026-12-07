@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.max
@@ -185,7 +186,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 isClickable = true
                 applyHaRipple(this, 999f, ctx.theme.dark)
                 VitroAccess.role(this, A11yRole.BUTTON)
-                setOnClickListener {
+                setGuardedClickListener {
                     val sensor = sensorOf(ctx.store[entityId], item)
                     if (sensor != null) ctx.openMoreInfo(sensor)
                 }

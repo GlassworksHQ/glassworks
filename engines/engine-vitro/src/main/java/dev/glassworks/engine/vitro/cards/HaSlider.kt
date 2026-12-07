@@ -326,7 +326,8 @@ internal class HaHorizontalSliderView(
             if (active) {
                 // .slider-track-indicator: a 4 px white bar at the value, half the height.
                 val iw = 4f * ctx.dp
-                val x = (w * fraction).coerceIn(iw, w - iw)
+                // Kept an indicator's width inside each end; a track too narrow for that (under 8 dp) centers it.
+                val x = if (w >= 2f * iw) (w * fraction).coerceIn(iw, w - iw) else w / 2f
                 handleRect.set(x - iw / 2f, h / 4f, x + iw / 2f, h * 3f / 4f)
                 canvas.drawRoundRect(handleRect, iw / 2f, iw / 2f, handlePaint)
             }

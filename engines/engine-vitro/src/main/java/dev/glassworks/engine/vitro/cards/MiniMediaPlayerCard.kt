@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -152,19 +153,19 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         addView(progress, LayoutParams(MATCH_PARENT, ctx.px(3f), Gravity.BOTTOM))
 
         isClickable = true
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
         bindHoldAction(cardHoldAction(config.raw, eid), eid)
-        powerBtn.setOnClickListener { call(if (last?.state == "off" || last == null) "turn_on" else "turn_off") }
-        muteBtn.setOnClickListener {
+        powerBtn.setGuardedClickListener { call(if (last?.state == "off" || last == null) "turn_on" else "turn_off") }
+        muteBtn.setGuardedClickListener {
             val muted = last?.attributes?.get("is_volume_muted") == true
             call("volume_mute") { it.put("is_volume_muted", !muted) }
         }
-        prevBtn.setOnClickListener { call("media_previous_track") }
-        playBtn.setOnClickListener { call("media_play_pause") }
-        nextBtn.setOnClickListener { call("media_next_track") }
-        stopBtn.setOnClickListener { call("media_stop") }
-        volDownBtn.setOnClickListener { call("volume_down") }
-        volUpBtn.setOnClickListener { call("volume_up") }
+        prevBtn.setGuardedClickListener { call("media_previous_track") }
+        playBtn.setGuardedClickListener { call("media_play_pause") }
+        nextBtn.setGuardedClickListener { call("media_next_track") }
+        stopBtn.setGuardedClickListener { call("media_stop") }
+        volDownBtn.setGuardedClickListener { call("volume_down") }
+        volUpBtn.setGuardedClickListener { call("volume_up") }
         if (eid != null) observe(eid) { render(it) } else render(null)
     }
 

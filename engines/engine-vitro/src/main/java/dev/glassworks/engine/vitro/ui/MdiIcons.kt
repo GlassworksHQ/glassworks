@@ -47,7 +47,14 @@ object MdiIcons {
      */
     private const val CATALOG_ASSET_PACKAGED = "vitro-mdi.tsv"
 
-    private val cache = ConcurrentHashMap<String, Path>()
+    /**
+     * Parsed glyphs by name, least recently drawn first. Only names that have a glyph of their own: an unknown one
+     * draws the shared fallback ([pathFor]), so a template naming a new icon on every state adds nothing here.
+     */
+    private val cache = object : LinkedHashMap<String, Path>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Path>): Boolean = size > GLYPH_CACHE_MAX
+    }
+    private const val GLYPH_CACHE_MAX = 1024
     private val registered = ConcurrentHashMap<String, String>()
 
     @Volatile private var assets: AssetManager? = null
@@ -96,7 +103,7 @@ object MdiIcons {
             catalog = loaded
             catalogTried = true
         }
-        cache.clear()
+        synchronized(cache) { cache.clear() }
     }
 
     /** How many icons the bundled catalog holds (0 until it is loaded or when there is none). */
@@ -120,7 +127,7 @@ object MdiIcons {
             }
             catalog = loaded
             catalogTried = true
-            if (loaded != null) cache.clear() // drop built-in glyphs parsed before the official ones arrived
+            if (loaded != null) synchronized(cache) { cache.clear() } // drop built-in glyphs parsed before the official ones arrived
             loading = false
         }
         redrawWaitingViews()
@@ -346,12 +353,12 @@ object MdiIcons {
         val key = keyOf(name)
         require(key.isNotEmpty()) { "icon name is empty" }
         registered[key] = pathData
-        cache.remove(key)
+        synchronized(cache) { cache.remove(key) }
     }
 
     fun pathFor(name: String): Path {
         val key = keyOf(name)
-        cache[key]?.let { return it }
+        synchronized(cache) { cache[key] }?.let { return it }
         // HA's own logos stand in for MDI's glyphs, as `ha-icon` draws them ([HaBrandIcons]), like a registered one.
         val reg = registered[key] ?: HaBrandIcons.PATHS[key]
         val brand = registered[key] == null && reg != null
@@ -361,17 +368,20 @@ object MdiIcons {
         val catalog = if (reg == null) catalog() else null
         val exact = catalog?.get(key)
         val builtIn = if (reg == null && exact == null) PATHS[key] else null
-        val official = exact ?: if (reg == null && builtIn == null) catalog?.get("home") else null
+        // A name with no glyph anywhere draws home, as the island does: the one home glyph, cached under its own
+        // name, never a copy cached under each unknown name (or a malformed one).
+        if (reg == null && exact == null && builtIn == null && key != FALLBACK) return pathFor(FALLBACK)
+        val official = exact ?: if (reg == null && builtIn == null) catalog?.get(FALLBACK) else null
         // Official MDI glyphs use SVG's default non-zero fill; the hand-drawn built-ins rely on even-odd holes.
         val path = when {
             brand -> parseSvgPath(reg!!, Path.FillType.WINDING)
             reg != null -> parseSvgPath(reg)
             official != null -> parseSvgPath(official, Path.FillType.WINDING)
-            else -> parseSvgPath(builtIn ?: PATHS.getValue("home"))
+            else -> parseSvgPath(builtIn ?: PATHS.getValue(FALLBACK))
         }
         // A stand-in drawn while the catalog loads isn't cached: the official glyph replaces it.
         if (pendingCatalog && reg == null && official == null) return path
-        return cache.putIfAbsent(key, path) ?: path
+        return synchronized(cache) { cache[key] ?: path.also { cache[key] = it } }
     }
 
     /**
@@ -408,6 +418,9 @@ object MdiIcons {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PlacedKey, Path>): Boolean = size > PLACED_MAX
     }
     private const val PLACED_MAX = 512
+
+    /** The glyph a name with none draws. */
+    private const val FALLBACK = "home"
 
     private fun keyOf(name: String): String = name.trim().lowercase().removePrefix("mdi:").removePrefix("hass:")
 

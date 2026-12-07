@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
 /**
  * HA 2026's `shortcut` card (`hui-shortcut-card`): a tile with an icon in `--tile-color` (the card's `color`, else
@@ -40,7 +41,7 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
-            setOnClickListener { ctx.performAction(tap, null) }
+            setGuardedClickListener { ctx.performAction(tap, null) }
             bindHoldAction(hold, null)
             bindDoubleTapAction(doubleTap, null)
             VitroAccess.role(this, A11yRole.BUTTON)
