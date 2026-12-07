@@ -1,0 +1,143 @@
+{
+ "title": "Entities: HA 2026.12 secondary_info (state-display strings, name parts, lists)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.outdoor_temperature",
+    "secondary_info": "last_changed"
+   },
+   {
+    "entity": "light.desk_lamp",
+    "secondary_info": "color_temp_kelvin"
+   },
+   {
+    "entity": "light.desk_lamp",
+    "name": "Desk details",
+    "secondary_info": [
+     "area_name",
+     "brightness",
+     "last_changed"
+    ]
+   },
+   {
+    "entity": "light.desk_lamp",
+    "name": "Desk place",
+    "secondary_info": [
+     "floor_name",
+     "device_name"
+    ]
+   },
+   {
+    "entity": "timer.pasta",
+    "secondary_info": "remaining_time"
+   },
+   {
+    "entity": "update.speaker_firmware",
+    "secondary_info": "install_status"
+   },
+   {
+    "entity": "sensor.outdoor_temperature",
+    "name": "Fallback list",
+    "secondary_info": []
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.outdoor_temperature": {
+    "state": "12.4",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Outdoor temperature"
+    }
+   },
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "brightness": 166,
+     "color_temp_kelvin": 3000,
+     "color_mode": "color_temp",
+     "supported_color_modes": [
+      "color_temp"
+     ],
+     "supported_features": 0,
+     "friendly_name": "Desk lamp"
+    }
+   },
+   "timer.pasta": {
+    "state": "active",
+    "last_changed": "-5m",
+    "attributes": {
+     "duration": "0:10:00",
+     "remaining": "0:10:00",
+     "finishes_at": "@+4m30s",
+     "friendly_name": "Pasta"
+    }
+   },
+   "update.speaker_firmware": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "installed_version": "1.4.2",
+     "latest_version": "1.5.0",
+     "in_progress": true,
+     "update_percentage": 40,
+     "display_precision": 0,
+     "supported_features": 4,
+     "friendly_name": "Speaker firmware"
+    }
+   }
+  },
+  "floors": [
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": "upstairs"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk-lamp",
+    "name": "Desk Lamp",
+    "area_id": "office"
+   }
+  ],
+  "entities": [
+   {
+    "ei": "sensor.outdoor_temperature",
+    "pl": "demo",
+    "en": "Outdoor temperature"
+   },
+   {
+    "ei": "light.desk_lamp",
+    "pl": "demo",
+    "di": "dev-desk-lamp",
+    "en": "Desk lamp"
+   },
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   },
+   {
+    "ei": "update.speaker_firmware",
+    "pl": "zha",
+    "en": "Speaker firmware"
+   }
+  ]
+ }
+}

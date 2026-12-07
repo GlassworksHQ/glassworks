@@ -366,8 +366,13 @@ data class EntityRowConfig(
     val nameSpec: Any? = null,
     /** An entity row's `action_name`: the label of a script's Run and a scene's Activate button. */
     val actionName: String? = null,
+    /** A `secondary_info` value in HA 2026.12 form: a string or a list of strings (null when absent). */
+    val secondaryInfoSpec: Any? = null,
+    /** `time_format` (or migrated legacy `format`) on an entity/attribute row, or null when unset. */
+    val timeFormat: String? = null,
 ) {
-    val isEntity: Boolean get() = rowType == "entity"
+    val isEntity: Boolean
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute"
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -402,9 +407,21 @@ data class EntityRowConfig(
             else -> null
         }
 
-        private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button")
+        private val NAME_SPEC_ROWS = setOf("call-service", "perform-action", "button", "attribute", "simple-entity", "toggle-entity")
 
         private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key, "").ifEmpty { null }
+
+        /** Parses `secondary_info` as a string (including `""`) or a list of strings, or null when absent/null. */
+        private fun JSONObject.secondarySpec(): Any? {
+            if (!has("secondary_info") || isNull("secondary_info")) return null
+            return when (val v = opt("secondary_info")) {
+                is JSONArray -> (0 until v.length()).mapNotNull { i -> if (v.isNull(i)) null else v.optString(i) }
+                is String -> v
+                else -> v?.toString()
+            }
+        }
+
+        private fun JSONObject.rowTimeFormat(): String? = str("time_format") ?: str("format")
 
         /** `name: ""`, which a row that requires a name refuses (`!config.name`); `[]` and a part are truthy in JS. */
         private fun JSONObject.emptyName(): Boolean = opt("name") == ""
@@ -493,23 +510,42 @@ data class EntityRowConfig(
                         conditions = VisibilityCondition.parseList(conds), inner = inner,
                     )
                 }
+                "attribute" -> {
+                    // hui-attribute-row's setConfig throws without entity or attribute -> HA's error card.
+                    val id = item.str("entity") ?: return errorRow("Entity not specified", item)
+                    if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
+                    entityRowConfig(id, item, name, icon, "attribute")
+                }
+                "simple-entity", "toggle-entity" -> {
+                    // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
+                    // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.
+                    entityRowConfig(item.str("entity").orEmpty(), item, name, icon, type)
+                }
                 else -> {
                     val id = item.str("entity") ?: return null
-                    // Any other row with an entity is parsed as an entity row. One Vitro doesn't draw as HA does (an
-                    // `attribute` row, a custom row, a domain whose control it lacks) sends its view to HA's frontend.
-                    EntityRowConfig(
-                        entity = id,
-                        name = name,
-                        icon = icon,
-                        secondaryInfo = item.str("secondary_info"),
-                        actionName = item.str("action_name"),
-                        tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
-                        holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
-                        doubleTapAction = ActionConfig.doubleTap(item),
-                        raw = if (type.isEmpty()) null else item,
-                    )
+                    entityRowConfig(id, item, name, icon, "entity", keepRaw = type.isNotEmpty())
                 }
             }
+        }
+
+        private fun entityRowConfig(
+            id: String,
+            item: JSONObject,
+            name: String?,
+            icon: String?,
+            rowType: String,
+            keepRaw: Boolean = true,
+        ): EntityRowConfig {
+            val secSpec = item.secondarySpec()
+            return EntityRowConfig(
+                entity = id, name = name, icon = icon,
+                secondaryInfo = secSpec as? String, secondaryInfoSpec = secSpec,
+                timeFormat = item.rowTimeFormat(), actionName = item.str("action_name"),
+                tapAction = item.optJSONObject("tap_action")?.let { ActionConfig.parse(it) },
+                holdAction = item.optJSONObject("hold_action")?.let { ActionConfig.parse(it) },
+                doubleTapAction = ActionConfig.doubleTap(item),
+                rowType = rowType, raw = if (keepRaw) item else null,
+            )
         }
 
         /** `@braintree/sanitize-url` turning [url] into `about:blank`: a script-running scheme, as HA's weblink row and iframe card check. */

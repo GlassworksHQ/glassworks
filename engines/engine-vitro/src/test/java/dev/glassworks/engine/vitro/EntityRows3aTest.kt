@@ -1,0 +1,408 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaErrorCardView
+import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * Slice 3a of the core-card audit (HA frontend 20261125.1):
+ * - 2026.12 `secondary_info` (state-display content strings and lists),
+ * - special rows (`section`, `attribute`, explicit `simple-entity` and `toggle-entity`),
+ * - newly claimed entity row domains (`device_tracker`, `person`, `group`, `remote`, `vacuum`, `alert`, `event`,
+ *   `update`, `timer`), keeping the one-view fast path ([EntityRowView]) for plain rows.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class EntityRows3aTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = ArrayList<Triple<String, String, JSONObject?>>()
+    private val moreInfo = ArrayList<String>()
+    private var now = NOW
+    private var haConfig = JSONObject().put("unit_system", JSONObject().put("temperature", "°C").put("length", "km"))
+
+    @After fun reset() {
+        EntityRowView.enabled = true
+        HaDisplay.reset()
+    }
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { d, s, data, _ -> calls += Triple(d, s, data) },
+        navigate = {}, openMoreInfo = { moreInfo += it },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        haConfig = { haConfig },
+        now = { now },
+    )
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun shown(v: View, root: View): Boolean {
+        var x: View? = v
+        while (x != null && x !== root) {
+            if (x.visibility != View.VISIBLE) return false
+            x = x.parent as? View
+        }
+        return true
+    }
+    private fun texts(v: View): List<String> = all(v).filter { shown(it, v) }.flatMap(::drawnWords).filter { it.isNotEmpty() }
+    private fun switches(v: View): List<HaSwitchView> = all(v).filterIsInstance<HaSwitchView>().filter { shown(it, v) }
+    private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>, lastChangedSec: Double = (NOW - 5 * 60_000) / 1000.0) =
+        store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = lastChangedSec, lastUpdated = lastChangedSec))
+    private fun card(json: String) = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+    private fun entities(vararg rows: String, title: String? = null): EntitiesCardView {
+        val t = if (title != null) """"title": "$title", """ else ""
+        return card("""{"type": "entities", $t"entities": [${rows.joinToString(",")}]}""")
+    }
+    private fun layout(v: View, wDp: Int = 500) {
+        val dp = activity.resources.displayMetrics.density
+        v.measure(View.MeasureSpec.makeMeasureSpec((wDp * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    // ---- 1. secondary_info (HA 2026.12 state-display content & lists) ----
+
+    @Test fun secondaryInfoAccepts202612LastChangedAndTicks() {
+        put("sensor.door", "21", "friendly_name" to "Door Temp", "unit_of_measurement" to "°C", lastChangedSec = (NOW - 60_000) / 1000.0)
+        val raw = JSONObject("""{"type": "entities", "entities": [{"entity": "sensor.door", "secondary_info": "last_changed"}]}""")
+        assertTrue("native-options claims last_changed", NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        activity.setContentView(c)
+        layout(c)
+        assertTrue("shows relative time: ${texts(c)}", texts(c).contains("1 minute ago"))
+        now = NOW + 2 * 3_600_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertTrue("ticks as clock advances: ${texts(c)}", texts(c).contains("2 hours ago"))
+    }
+
+    @Test fun secondaryInfoAcceptsAttributesListsAndNameParts() {
+        HaDisplay.applyFloors(JSONArray("""[{"floor_id": "up", "name": "Upstairs"}]"""))
+        HaDisplay.applyAreas(JSONArray("""[{"area_id": "office", "name": "Office", "floor_id": "up"}]"""))
+        HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Desk Lamp Device", "area_id": "office"}]"""))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "light.desk", "di": "d1"}]""")))
+        put("light.desk", "on", "friendly_name" to "Desk", "brightness" to 166, "color_temp_kelvin" to 3000, lastChangedSec = (NOW - 120_000) / 1000.0)
+        put("sensor.t", "21.4", "friendly_name" to "Temp", "unit_of_measurement" to "°C")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"entity": "light.desk", "secondary_info": "color_temp_kelvin"},
+            {"entity": "light.desk", "secondary_info": ["area_name", "brightness", "last_changed"]},
+            {"entity": "light.desk", "secondary_info": ["floor_name", "device_name"]},
+            {"entity": "sensor.t", "secondary_info": []}
+        ]}""")
+        assertTrue("native-options claims attribute, list, name parts, empty list: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        assertTrue("formatted attribute with unit: $t", t.contains("3,000 K"))
+        assertTrue("list joined with dot separator: $t", t.contains("Office · 65% · 2 minutes ago"))
+        assertTrue("floor and device name parts: $t", t.contains("Upstairs · Desk Lamp Device"))
+        // Empty list `[]` is truthy in JS -> shows secondary line falling back to state.
+        assertEquals("empty list falls back to formatted state as secondary line: $t", 2, t.count { it == "21.4 °C" })
+    }
+
+    @Test fun secondaryInfoEmptyStringAndNoneStayOnFastPath() {
+        put("sensor.t", "21", "friendly_name" to "Temp", "unit_of_measurement" to "°C")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"entity": "sensor.t", "secondary_info": ""},
+            {"entity": "sensor.t", "secondary_info": "none"}
+        ]}""")
+        assertTrue(NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        assertEquals("both use one-view fast path", 2, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    // ---- 2. Special rows: section, attribute, simple-entity, toggle-entity ----
+
+    @Test fun sectionRowMatchesHaDividerSpanAndFirstChildHiding() {
+        put("light.a", "on", "friendly_name" to "Lamp A")
+        put("light.b", "off", "friendly_name" to "Lamp B")
+        // Section as FIRST row WITHOUT card title -> divider hidden, label topMargin 0.
+        val noTitleRaw = JSONObject("""{"type": "entities", "entities": [
+            {"type": "section", "label": "First Group"},
+            "light.a",
+            {"type": "section", "label": "Second Group"},
+            "light.b"
+        ]}""")
+        assertTrue("native-options claims section row: ${NativeOptions.cardReasons("entities", noTitleRaw)}",
+            NativeOptions.cardReasons("entities", noTitleRaw).isEmpty())
+        val noTitle = card(noTitleRaw.toString())
+        layout(noTitle, 324)
+        val dp = activity.resources.displayMetrics.density
+        val firstLabel = all(noTitle).filterIsInstance<TextView>().first { it.text == "First Group" }
+        val secondLabel = all(noTitle).filterIsInstance<TextView>().first { it.text == "Second Group" }
+        val firstSection = firstLabel.parent as ViewGroup
+        val secondSection = secondLabel.parent as ViewGroup
+        val col = firstSection.parent as View
+        assertEquals("label starts 24px from column edge (16 + 8)", 24f * dp, (firstSection.left + firstLabel.left).toFloat(), 1.5f)
+        // First section divider hidden when card has no header; second section divider visible and full column width (edge-to-edge).
+        assertEquals("first section's divider is GONE without header", View.GONE, firstSection.getChildAt(0).visibility)
+        assertEquals("second section's divider is VISIBLE", View.VISIBLE, secondSection.getChildAt(0).visibility)
+        assertEquals("section divider spans full column width (margin -16px)", col.width, secondSection.getChildAt(0).width)
+        assertTrue("first label left > 0 (${firstLabel.left})", firstLabel.left > 0)
+
+        // Section as FIRST row WITH card title -> divider IS visible!
+        val titled = entities("""{"type": "section", "label": "Under Title"}""", """"light.a"""", title = "Lights")
+        layout(titled, 324)
+        val titledLabel = all(titled).filterIsInstance<TextView>().first { it.text == "Under Title" }
+        val titledSection = titledLabel.parent as ViewGroup
+        assertEquals("first section's divider is VISIBLE under card header", View.VISIBLE, titledSection.getChildAt(0).visibility)
+    }
+
+    @Test fun attributeRowFormatsAttributePrefixSuffixHideUnitAndTimeFormat() {
+        put("light.desk", "on", "friendly_name" to "Desk", "brightness" to 166, "color_mode" to "brightness", "null_attr" to null)
+        put("sun.sun", "above_horizon", "friendly_name" to "Sun", "elevation" to 32.5, "next_rising" to "2026-11-12T19:08:00+00:00")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"type": "attribute", "entity": "sun.sun", "attribute": "elevation", "name": "Elevation"},
+            {"type": "attribute", "entity": "light.desk", "attribute": "brightness", "prefix": "Level ", "suffix": " pct"},
+            {"type": "attribute", "entity": "light.desk", "attribute": "missing_key", "name": "Missing"},
+            {"type": "attribute", "entity": "light.desk", "attribute": "null_attr", "name": "NullAttr"},
+            {"type": "attribute", "entity": "sun.sun", "attribute": "next_rising", "time_format": "relative", "name": "Sunrise"}
+        ]}""")
+        assertTrue("native-options claims attribute row: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        activity.setContentView(c)
+        layout(c)
+        val t = texts(c)
+        assertTrue("elevation formatted with unit: $t", t.contains("32.5°"))
+        assertTrue("suffix hides default % unit and flex-slotted light trims gap: $t", t.contains("Level65pct"))
+        assertTrue("missing attribute shows em-dash: $t", t.contains("—"))
+        assertTrue("null attribute shows Unknown: $t", t.contains("Unknown"))
+        assertTrue("time_format relative shows relative time: $t", t.contains("In 3 hours"))
+        // Missing required config fields produce HA's error card.
+        val errCard = entities("""{"type": "attribute", "entity": "sun.sun"}""", """{"type": "attribute", "attribute": "elevation"}""")
+        layout(errCard)
+        assertEquals("two config error cards", 2, all(errCard).filterIsInstance<HaErrorCardView>().size)
+    }
+
+    @Test fun explicitSimpleEntityAndToggleEntityTypes() {
+        put("light.desk", "on", "friendly_name" to "Desk", "brightness" to 166)
+        put("number.offset", "15", "friendly_name" to "Offset", "min" to 0, "max" to 100, "step" to 1, "mode" to "slider")
+        put("binary_sensor.door", "on", "friendly_name" to "Door", "device_class" to "door")
+        put("sensor.mode", "idle", "friendly_name" to "Mode")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            {"type": "simple-entity", "entity": "light.desk"},
+            {"type": "simple-entity", "entity": "number.offset"},
+            {"type": "toggle-entity", "entity": "binary_sensor.door"},
+            {"type": "toggle-entity", "entity": "sensor.mode"}
+        ]}""")
+        assertTrue("native-options claims simple-entity and toggle-entity: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        // simple-entity on light draws plain state "On" (NOT brightness "65%", NOT a toggle!).
+        assertTrue("simple-entity light shows On: $t", t.contains("On"))
+        assertFalse("simple-entity light does not show 65%: $t", t.contains("65%"))
+        // simple-entity on number draws plain state "15" (NOT a slider!).
+        assertTrue("simple-entity number shows 15: $t", t.contains("15"))
+        // toggle-entity on binary_sensor ("on") shows a switch; toggle-entity on sensor ("idle") shows plain state text!
+        assertEquals("only binary_sensor (state=on) shows a switch", 1, switches(c).size)
+        assertTrue("toggle-entity with non-on/off state falls back to text: $t", t.contains("Idle"))
+        // All four stay on the one-view fast path!
+        assertEquals("all four rows use EntityRowView fast path", 4, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    // ---- 3. New domains in @rowEntity ----
+
+    @Test fun deviceTrackerAndPersonRowsDrawPlainStateOnFastPath() {
+        put("device_tracker.phone", "home", "friendly_name" to "Phone")
+        put("device_tracker.tablet", "not_home", "friendly_name" to "Tablet")
+        put("person.robin", "Work", "friendly_name" to "Robin")
+        val raw = JSONObject("""{"type": "entities", "entities": ["device_tracker.phone", "device_tracker.tablet", "person.robin"]}""")
+        assertTrue("native-options claims device_tracker and person: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        assertTrue("device_tracker home -> Home: $t", t.contains("Home"))
+        assertTrue("device_tracker not_home -> Away: $t", t.contains("Away"))
+        assertTrue("person in zone -> Work: $t", t.contains("Work"))
+        assertEquals("all three use EntityRowView fast path", 3, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    @Test fun remoteVacuumAndAlertRowsFollowHuiToggleEntityRow() {
+        put("remote.tv", "on", "friendly_name" to "TV Remote")
+        put("vacuum.old", "off", "friendly_name" to "Old Vac")
+        put("vacuum.robo", "docked", "friendly_name" to "Robo Vac")
+        put("alert.garage", "idle", "friendly_name" to "Garage Idle")
+        put("alert.leak", "on", "friendly_name" to "Leak Active")
+        put("alert.ack", "off", "friendly_name" to "Leak Ack")
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            "remote.tv", "vacuum.old", "vacuum.robo", "alert.garage", "alert.leak", "alert.ack"
+        ]}""")
+        assertTrue("native-options claims remote, vacuum, alert: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        val sw = switches(c)
+        // Switches shown for: remote.tv (on), vacuum.old (off), alert.leak (on), alert.ack (off) -> 4 switches.
+        // Plain text shown for: vacuum.robo (Docked), alert.garage (Idle).
+        assertEquals("4 toggle rows show switches: ${sw.map { it.contentDescription }}", 4, sw.size)
+        assertTrue("docked vacuum shows Docked: $t", t.contains("Docked"))
+        assertTrue("idle alert shows Idle: $t", t.contains("Idle"))
+        // Alert in "off" (acknowledged) has switch OFF (ha-entity-toggle isOn), NOT ON (stateActive)!
+        val ackSwitch = sw.first { it.contentDescription.toString().contains("Leak Ack") }
+        assertFalse("acknowledged alert switch is OFF", ackSwitch.isOn)
+        val leakSwitch = sw.first { it.contentDescription.toString().contains("Leak Active") }
+        assertTrue("active alert switch is ON", leakSwitch.isOn)
+        // Clicking switches sends HA's ha-entity-toggle domain.turn_on / turn_off calls.
+        leakSwitch.performClick()
+        idle()
+        assertEquals("alert" to "turn_off", calls.last().first to calls.last().second)
+        val remoteSwitch = sw.first { it.contentDescription.toString().contains("TV Remote") }
+        remoteSwitch.performClick()
+        idle()
+        assertEquals("remote" to "turn_off", calls.last().first to calls.last().second)
+        val vacSwitch = sw.first { it.contentDescription.toString().contains("Old Vac") }
+        vacSwitch.performClick()
+        idle()
+        assertEquals("vacuum" to "turn_on", calls.last().first to calls.last().second)
+        // Dynamic transition: alert goes from idle -> on => switch appears!
+        put("alert.garage", "on", "friendly_name" to "Garage Idle")
+        idle()
+        assertEquals("garage alert now shows switch", 5, switches(c).size)
+        // All six rows stay on the one-view fast path!
+        assertEquals("all 6 rows use EntityRowView fast path", 6, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    @Test fun groupRowShowsToggleOnlyWhenAnyMemberIsToggleable() {
+        put("light.a", "on", "friendly_name" to "Lamp A")
+        put("person.robin", "home", "friendly_name" to "Robin")
+        put("group.lights", "on", "friendly_name" to "All Lights", "entity_id" to listOf("light.a"))
+        put("group.nested", "on", "friendly_name" to "Nested", "entity_id" to listOf("group.lights"))
+        put("group.family", "home", "friendly_name" to "Family", "entity_id" to listOf("person.robin"))
+        val raw = JSONObject("""{"type": "entities", "entities": ["group.lights", "group.nested", "group.family"]}""")
+        assertTrue("native-options claims group: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val sw = switches(c)
+        val t = texts(c)
+        assertEquals("toggleable and nested toggleable groups show switches", 2, sw.size)
+        assertTrue("non-toggleable family group shows Home text: $t", t.contains("Home"))
+        // Clicking group switch calls homeassistant.turn_off (ha-entity-toggle: stateDomain === "group" ? "homeassistant" : ...).
+        sw.first().performClick()
+        idle()
+        assertEquals("homeassistant" to "turn_off", calls.last().first to calls.last().second)
+        assertEquals("group.lights", calls.last().third!!.getString("entity_id"))
+        assertEquals("all 3 group rows use EntityRowView fast path", 3, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    @Test fun timerRowShowsLiveCountdownAndPausedAndIdleStates() {
+        val finishesAt = "2026-11-12T16:12:30+00:00" // 4m30s after NOW (16:08:00 UTC)
+        put("timer.pasta", "active", "friendly_name" to "Pasta", "remaining" to "0:04:30", "finishes_at" to finishesAt)
+        put("timer.tea", "paused", "friendly_name" to "Tea", "remaining" to "0:02:00")
+        put("timer.oven", "idle", "friendly_name" to "Oven", "remaining" to "0:10:00")
+        val raw = JSONObject("""{"type": "entities", "entities": ["timer.pasta", "timer.tea", "timer.oven"]}""")
+        assertTrue("native-options claims timer: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        activity.setContentView(c)
+        layout(c)
+        val t = texts(c)
+        assertTrue("active timer shows 4:30: $t", t.contains("4:30"))
+        assertTrue("paused timer shows 2:00 (Paused): $t", t.contains("2:00 (Paused)"))
+        assertTrue("idle timer shows Idle: $t", t.contains("Idle"))
+        // Advance clock by 5 seconds -> live countdown ticks to 4:25!
+        now = NOW + 5_000L
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertTrue("active timer ticked down to 4:25: ${texts(c)}", texts(c).contains("4:25"))
+        // All 3 stay on the one-view fast path!
+        assertEquals("all 3 timer rows use EntityRowView fast path", 3, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    @Test fun updateRowShowsHaUpdateStateDisplayText() {
+        put("update.core", "on", "friendly_name" to "Core", "installed_version" to "2026.11.0", "latest_version" to "2026.12.0")
+        put("update.ok", "off", "friendly_name" to "OS", "installed_version" to "14.0", "latest_version" to "14.0")
+        put("update.skip", "off", "friendly_name" to "Skipped", "installed_version" to "1.0", "latest_version" to "2.0", "skipped_version" to "2.0")
+        put("update.prog", "on", "friendly_name" to "Installing", "in_progress" to true, "supported_features" to 4, "update_percentage" to 40)
+        put("update.prep", "on", "friendly_name" to "Preparing", "in_progress" to true, "supported_features" to 4, "update_percentage" to null)
+        put("update.busy", "on", "friendly_name" to "Busy", "in_progress" to true, "supported_features" to 0)
+        val raw = JSONObject("""{"type": "entities", "entities": [
+            "update.core", "update.ok", "update.skip", "update.prog", "update.prep", "update.busy"
+        ]}""")
+        assertTrue("native-options claims update: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        assertTrue("skipped shows latest_version 2.0: $t", t.contains("2.0"))
+        assertTrue("installing with progress shows 40%: $t", t.any { it.contains("40") && it.contains("%") })
+        assertTrue("preparing: $t", t.contains("Preparing"))
+        assertTrue("installing without progress: $t", t.contains("Installing"))
+        assertEquals("all 6 update rows use EntityRowView fast path", 6, all(c).filterIsInstance<EntityRowView>().size)
+    }
+
+    @Test fun eventRowShowsTimestampOverEventType() {
+        put("event.doorbell", "2026-11-12T16:03:00+00:00", "friendly_name" to "Doorbell", "event_type" to "ring")
+        put("event.gone", "unavailable", "friendly_name" to "Broken", "event_type" to "ring")
+        val raw = JSONObject("""{"type": "entities", "entities": ["event.doorbell", "event.gone"]}""")
+        assertTrue("native-options claims event: ${NativeOptions.cardReasons("entities", raw)}",
+            NativeOptions.cardReasons("entities", raw).isEmpty())
+        val c = card(raw.toString())
+        layout(c)
+        val t = texts(c)
+        assertTrue("event shows relative timestamp: $t", t.contains("5 minutes ago"))
+        assertTrue("event shows event_type: $t", t.contains("ring"))
+        assertTrue("unavailable event shows Unavailable: $t", t.contains("Unavailable"))
+        assertEquals("unavailable event does not repeat event_type: $t", 1, t.count { it == "ring" })
+    }
+
+    @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
+        for (domain in listOf("cover.blind", "climate.hall", "media_player.tv", "input_datetime.alarm", "input_text.note")) {
+            val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["$domain"]}]}"""))
+            assertNotNull("$domain stays out of scope (falls back)", WebFallback.viewReason(view))
+        }
+        val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "picture", "image": "/local/a.png"}, "entities": ["light.a"]}]}"""))
+        assertNotNull("header stays out of scope", WebFallback.viewReason(headerView))
+        val customView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"type": "custom:slider-entity-row", "entity": "light.a"}]}]}"""))
+        assertNotNull("custom row stays out of scope", WebFallback.viewReason(customView))
+        val deviceClassView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"entity": "sensor.t", "secondary_info": "device_class"}]}]}"""))
+        assertNotNull("device_class secondary_info falls back", WebFallback.viewReason(deviceClassView))
+    }
+
+    private companion object {
+        /** 2026-11-12 16:08:00 UTC, the parity harness's fixed instant. */
+        const val NOW = 1_794_499_680_000L
+    }
+}

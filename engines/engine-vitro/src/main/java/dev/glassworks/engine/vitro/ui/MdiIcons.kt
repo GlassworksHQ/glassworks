@@ -259,6 +259,9 @@ object MdiIcons {
             "siren" -> "mdi:bullhorn"
             // No icons.json in core: the frontend's FALLBACK_DOMAIN_ICONS.
             "alert" -> "mdi:alert"
+            "group" -> "mdi:google-circles-communities"
+            "remote" -> "mdi:remote"
+            "event" -> "mdi:eye-check"
             "update" -> if (st == "off") "mdi:package" else "mdi:package-up"
             "valve" -> when (st) { "closed" -> "mdi:valve-closed"; "closing", "opening" -> "mdi:valve"; else -> "mdi:valve-open" }
             "binary_sensor" -> {

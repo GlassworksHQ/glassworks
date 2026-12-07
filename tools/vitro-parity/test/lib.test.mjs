@@ -226,10 +226,13 @@ test('buildDisplay keeps the areas the case names, and referencedAreas finds the
     { area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', picture: null, floor_id: 'ground', aliases: ['x'], temperature_entity_id: 'sensor.kitchen_t' },
     { area_id: 'office', name: 'Office', icon: null },
   ];
-  const d = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, referencedAreas(config));
-  assert.deepEqual(d.areas, [{ area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', temperature_entity_id: 'sensor.kitchen_t' }]);
-  // No area card, no `areas` key: every other reference keeps its shape.
-  assert.ok(!('areas' in buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, [])));
+  const floors = [{ floor_id: 'ground', name: 'Ground Floor' }, { floor_id: 'attic', name: 'Attic' }];
+  const d = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, referencedAreas(config), floors);
+  assert.deepEqual(d.areas, [{ area_id: 'kitchen', name: 'Kitchen', icon: 'mdi:stove', temperature_entity_id: 'sensor.kitchen_t', floor_id: 'ground' }]);
+  assert.deepEqual(d.floors, [{ floor_id: 'ground', name: 'Ground Floor' }]);
+  // No area card, no `areas` or `floors` key: every other reference keeps its shape.
+  const empty = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, [], floors);
+  assert.ok(!('areas' in empty) && !('floors' in empty));
 });
 
 test('the to-do, logbook and forecast subscriptions are recorded and waited for, the logbook scrubbed', async () => {

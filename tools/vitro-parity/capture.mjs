@@ -976,9 +976,14 @@ async function capture() {
   const cardModUrl = resources.map((r) => r.url).find((u) => /card-mod\.js/.test(u)) || null;
   // The display data Vitro reads live (HaDisplay): fetched once, cut down per case.
   // The fake HA's registries are the current case's: fetched again for each case (loadRegistries).
-  let registry, devices, areas;
+  let registry, devices, areas, floors;
   const loadRegistries = async () => {
-    [registry, devices, areas] = await Promise.all([ha.call({ type: 'config/entity_registry/list_for_display' }), ha.call({ type: 'config/device_registry/list' }), ha.call({ type: 'config/area_registry/list' })]);
+    [registry, devices, areas, floors] = await Promise.all([
+      ha.call({ type: 'config/entity_registry/list_for_display' }),
+      ha.call({ type: 'config/device_registry/list' }),
+      ha.call({ type: 'config/area_registry/list' }),
+      ha.call({ type: 'config/floor_registry/list' }).catch(() => []),
+    ]);
   };
   await loadRegistries();
   const displayCache = new Map();
@@ -1008,7 +1013,7 @@ async function capture() {
     const deviceClasses = Object.fromEntries(Object.entries(shown).map(([id, st]) => [id, st.a?.device_class]).filter(([, dc]) => dc));
     return buildDisplay(ids, registry, devices,
       (category, n) => displayCache.get(`frontend/get_icons|${category}|${n}|`),
-      (category, n) => displayCache.get(`frontend/get_translations|${category}|${n}|${language}`), deviceClasses, areas, areaIds);
+      (category, n) => displayCache.get(`frontend/get_translations|${category}|${n}|${language}`), deviceClasses, areas, areaIds, floors);
   };
   if (!cardModUrl) log('card-mod is not a Lovelace resource: card_mod styles will not apply in HA');
   const cases = loadCases();

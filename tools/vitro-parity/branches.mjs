@@ -135,6 +135,10 @@ const MUSHROOM_SHARED = ["src/utils/appearance.ts", "src/utils/base-card.ts", "s
 const ROW_FILES = {
   "(entity)": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
   "(entity:sensor)": [`${FE}/entity-rows/hui-sensor-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  "simple-entity": [`${FE}/entity-rows/hui-simple-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  "toggle-entity": [`${FE}/entity-rows/hui-toggle-entity-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  attribute: [`${FE}/special-rows/hui-attribute-row.ts`, `${FE}/components/hui-generic-entity-row.ts`],
+  section: [`${FE}/special-rows/hui-section-row.ts`],
   button: [`${FE}/special-rows/hui-button-row.ts`],
   "call-service": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],
   "perform-action": [`${FE}/special-rows/hui-call-service-row.ts`, `${FE}/special-rows/hui-button-row.ts`],

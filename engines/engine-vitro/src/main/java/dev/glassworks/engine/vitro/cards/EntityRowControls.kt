@@ -1177,61 +1177,16 @@ internal object EntityRowControls {
     // ---- secondary_info ----
 
     /**
-     * What `secondary_info` shows under a row's name, as HA's entities card migrates it (`last-changed` to
-     * `last_changed`, `last-triggered` to `last_triggered`, `position` to `current_position`, `tilt-position` to
-     * `current_tilt_position`, `area` to `area_name`) and `state-display` draws that content: a relative time, the
-     * entity id, the entity's area (formatEntityName's area part: its own area, else its device's), or the
-     * attribute as HA formats it (a light's brightness and a position as a percentage). A content with nothing to show
-     * (no such attribute, a light that's off, a cover at 0) falls back to the entity's state, as `state-display` does.
-     * Null: no secondary line (`none`, or no `secondary_info`).
+     * What `secondary_info` shows under a row's name, delegating to [EntityRowSupport.secondaryDisplay]
+     * (HA 2026.12 `migrateSecondaryInfoConfig` + `<state-display>`). Null: no secondary line (`none`, `""`, or null).
      */
-    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long): String? {
-        val content = when (secondaryInfo) {
-            null, "", "none" -> return null
-            "last-changed" -> "last_changed"
-            "last-updated" -> "last_updated"
-            "last-triggered" -> "last_triggered"
-            "position" -> "current_position"
-            "tilt-position" -> "current_tilt_position"
-            "area" -> "area_name"
-            else -> secondaryInfo
-        }
-        if (s == null) return ""
-        fun relative(epochSec: Double): String =
-            HaFormat.capitalize(HaFormat.relativeTime((epochSec * 1000).toLong(), nowMs))
-        when (content) {
-            "entity-id" -> return s.entityId
-            // A name part, never an attribute: no area is the state.
-            "area_name" -> return dev.glassworks.engine.vitro.data.HaEntityName
-                .format(org.json.JSONObject().put("type", "area"), s.entityId, s.friendlyName)
-                ?.takeIf { it.isNotEmpty() } ?: s.formattedState()
-            "last_changed" -> if (s.lastChanged > 0.0) return relative(s.lastChanged)
-            "last_updated" -> (s.lastUpdated.takeIf { it > 0.0 } ?: s.lastChanged).let { if (it > 0.0) return relative(it) }
-            "last_triggered" -> {
-                val ts = s.attributes["last_triggered"]?.let { dev.glassworks.engine.vitro.data.EntityStore.parseTimestamp(it) } ?: 0.0
-                if (ts > 0.0) return relative(ts)
-            }
-        }
-        val attr = s.attributes[content]
-        val hiddenZero = (content == "current_position" && s.domain in setOf("cover", "valve")) ||
-            (content == "brightness" && s.domain == "light") || (content == "percentage" && s.domain == "fan")
-        val number = (attr as? Number)?.toDouble()
-        if (attr == null || (hiddenZero && (number == null || number == 0.0))) return s.formattedState()
-        val percent = "${HaFormat.blankBeforePercent(HaLocale.current)}%"
-        return when {
-            content == "brightness" && s.domain == "light" && number != null ->
-                HaFormat.formatNumber((number / 255.0 * 100.0).roundToInt()) + percent
-            (content == "current_position" || content == "current_tilt_position") && number != null ->
-                HaFormat.formatNumber(number) + percent
-            number != null -> HaFormat.formatNumber(number)
-            else -> attr.toString()
-        }
-    }
+    fun secondaryText(s: EntityState?, secondaryInfo: String?, nowMs: Long): String? =
+        EntityRowSupport.secondaryDisplay(s, secondaryInfo, nowMs)?.text
 
-    /** The secondary_info values that show a relative time, refreshed every second while the row is shown. */
+    /** The legacy secondary_info values that show a relative time. */
     val RELATIVE_SECONDARY_INFO: Set<String> = setOf("last-changed", "last-updated", "last-triggered")
 
-    /** The secondary_info values [secondaryText] draws as HA does. */
+    /** The legacy secondary_info values (kept for unit tests; 2026.12 accepts any state-display content). */
     val SECONDARY_INFO: Set<String> = setOf(
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )

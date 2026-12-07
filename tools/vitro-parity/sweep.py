@@ -141,6 +141,10 @@ def bases():
     rows = {
         "row:(entity)": ({"entity": E(*LIGHT)}, [LIGHT]),
         "row:(entity:sensor)": ({"entity": E("sensor", "temperature")}, [("sensor", "temperature")]),
+        "row:simple-entity": ({"type": "simple-entity", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:toggle-entity": ({"type": "toggle-entity", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:attribute": ({"type": "attribute", "entity": E(*LIGHT), "attribute": "brightness"}, [LIGHT]),
+        "row:section": ({"type": "section", "label": "Lights"}, []),
         "row:button": ({"type": "button", "entity": E(*LIGHT), "name": "Run"}, [LIGHT]),
         "row:call-service": ({"type": "call-service", "name": "Wake", "action": "homeassistant.update_entity"}, []),
         "row:perform-action": ({"type": "perform-action", "name": "Wake", "action": "homeassistant.update_entity"}, []),

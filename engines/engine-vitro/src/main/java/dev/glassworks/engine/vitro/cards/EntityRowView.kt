@@ -57,9 +57,13 @@ internal class EntityRowView(
     paint: TextPaint,
     /** The toggle at the row's end, or null for a row that shows its state. */
     val switch: HaSwitchView?,
+    /** True for dynamic toggle rows (`remote`, `vacuum`, `alert`, `group`, `toggle-entity`) that may show text instead. */
+    allowStateWithSwitch: Boolean = false,
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true)
-    private val state: RowText? = if (switch == null) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false) else null
+    private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, Layout.Alignment.ALIGN_OPPOSITE, ellipsize = false) else null
+    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private val showingSwitch: Boolean get() = switch != null && switch.visibility != GONE
 
     private val padStart = ctx.px(16f)
     private val padEnd = ctx.px(16f)
@@ -112,8 +116,8 @@ internal class EntityRowView(
     /** The name as shown. */
     val nameText: CharSequence get() = name.text
 
-    /** The state as shown, or null for a row with a toggle. */
-    val stateText: CharSequence? get() = state?.text
+    /** The state as shown, or null for a row showing a toggle. */
+    val stateText: CharSequence? get() = if (showingSwitch) null else state?.text
 
     /** The icon's name as last set (`mdi:` prefix and all), and its color. */
     val icon: String get() = iconName
@@ -155,10 +159,10 @@ internal class EntityRowView(
                 DrawnText(name.text, it, nameLeft, nameTop, it.paint, nameShown, nameHeight,
                     exact = if (squeezed) GeckoBareCut(it.text, it.paint, nameLeft, nameLeft + nameShown, ctx.dp) else null)
             },
-            state?.laidOut()?.let { l ->
+            if (!showingSwitch) state?.laidOut()?.let { l ->
                 val shift = if (stateWraps) state.lineShift(stateLinePx()) else { _: Int -> 0f }
                 DrawnText(state.text, l, endLeft, endTop, l.paint, endWidth, endHeight, shift)
-            },
+            } else null,
         )
     }
 
@@ -174,6 +178,21 @@ internal class EntityRowView(
         iconPath = path
         iconTint = color
         invalidate()
+    }
+
+    fun setPicture(url: String?, square: Boolean) {
+        if (url == null && badgePicture == null) return
+        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, square)
+    }
+
+    /** Shows or hides [switch] on a dynamic toggle row; callers call [commit] afterward. */
+    fun setSwitchVisible(shown: Boolean) {
+        val sw = switch ?: return
+        val want = if (shown) VISIBLE else GONE
+        if (sw.visibility != want) {
+            sw.visibility = want
+            textSets++
+        }
     }
 
     override fun reloadIcon() {
@@ -243,7 +262,7 @@ internal class EntityRowView(
 
     /** What TalkBack reads: the name, then the state for a row that shows one. */
     private fun describe(): CharSequence {
-        val st = state?.text
+        val st = if (showingSwitch) null else state?.text
         return if (st.isNullOrEmpty()) accessibleName else "$accessibleName, $st"
     }
 
@@ -258,7 +277,7 @@ internal class EntityRowView(
      * "2 days ago" one 67.2 px tall).
      */
     private fun endHeight(): Int {
-        switch?.let { return it.measuredHeight }
+        if (showingSwitch) return switch!!.measuredHeight
         val st = state!!
         return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(textDir())
     }
@@ -270,7 +289,7 @@ internal class EntityRowView(
      * row (67.2 device px for two at 1.5, 100.8 for three: the device run's `entities-timestamp` at 150), else its px.
      */
     override fun fractionalHeight(): Float {
-        val st = state
+        val st = if (showingSwitch) null else state
         if (st == null || !stateWraps) return measuredHeight.toFloat()
         val exact = st.lineCount * stateLinePx()
         return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
@@ -322,8 +341,9 @@ internal class EntityRowView(
      * takes the rest. A state of one word keeps its width, and so does one that fits.
      */
     private fun fitState(w: Int) {
-        if (switch != null) {
-            endWidth = switch.measuredWidth
+        if (showingSwitch) {
+            endWidth = switch!!.measuredWidth
+            stateWraps = false
             return
         }
         val dir = textDir()
@@ -360,7 +380,7 @@ internal class EntityRowView(
         var ascent = name.baseline(dir)
         var descent = name.height(dir) - ascent
         var tallest = max(iconSize, name.height(dir))
-        if (state != null) {
+        if (!showingSwitch && state != null) {
             ascent = max(ascent, state.baseline(dir))
             descent = max(descent, state.height(dir) - state.baseline(dir))
         }
@@ -441,22 +461,22 @@ internal class EntityRowView(
         iconTop = (h - iconSize) / 2
         nameHeight = minOf(name.height(dir), textCap)
         nameTop = (h - nameHeight) / 2
-        endHeight = switch?.measuredHeight ?: minOf(endHeight(), textCap)
+        endHeight = if (showingSwitch) switch!!.measuredHeight else minOf(endHeight(), textCap)
         endTop = (h - endHeight) / 2
         exactAu?.let { e ->
             // In a card's column: the name and a one-line state on the baseline Gecko snaps from the row's unrounded
             // top ([placeAt]), as `EntityRowLayout` puts its TextViews.
             val box = GeckoSnap.au(fractionalHeight(), ctx.dp)
-            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, ctx.dp)
+            fun baseline(t: RowText) = GeckoSnap.centeredBaseline(e, box, GeckoSnap.lineAu(t.paint, ctx.dp), t.paint, dp = ctx.dp)
             // The state badge's icon and the toggle, centered in the row, at the px nearest their unrounded tops: in
             // a two-line row (67.2 px) whole-px centering put them a px high in rows whose top's fraction is .4 or more.
             iconTop = GeckoSnap.centeredTop(e, box, iconSize, ctx.dp)
-            if (switch != null) endTop = GeckoSnap.centeredTop(e, box, switch.measuredHeight, ctx.dp)
+            if (showingSwitch) endTop = GeckoSnap.centeredTop(e, box, switch!!.measuredHeight, ctx.dp)
             if (name.laidOut()?.lineCount == 1) nameTop = baseline(name) - name.baseline(dir)
             // A state drawn as one line: one that fits, or a word too long for the row, cut (the TextView's one line).
-            if (state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
+            if (!showingSwitch && state != null && !stateWraps && state.laidOut() != null) endTop = baseline(state) - state.baseline(dir)
         }
-        switch?.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
+        if (showingSwitch) switch!!.layout(endLeft, endTop, endLeft + endWidth, endTop + switch.measuredHeight)
         return wasIcon != iconTop || wasName != nameTop || wasEnd != endTop || wasNameHeight != nameHeight || wasEndHeight != endHeight
     }
 
@@ -464,11 +484,13 @@ internal class EntityRowView(
         if (placedFor != width) place(width)
         drawIcon(canvas)
         name.draw(canvas, nameLeft, nameTop, nameShown, nameHeight)
-        state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
+        if (!showingSwitch) state?.let { if (stateWraps) it.drawLines(canvas, endLeft, endTop, endWidth, endHeight, stateLinePx()) else it.draw(canvas, endLeft, endTop, endWidth, endHeight) }
     }
 
-    /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box. */
+    /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
     private fun drawIcon(canvas: Canvas) {
+        val badgeSize = ctx.px(40f)
+        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, iconTop - (badgeSize - iconSize) / 2, badgeSize) == true) return
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         val side = iconSize.coerceAtLeast(1).toFloat()
         iconPaint.color = iconTint

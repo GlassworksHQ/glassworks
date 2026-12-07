@@ -15,7 +15,7 @@ const ENTRY_KEYS = ['ei', 'pl', 'tk', 'dp', 'ic', 'di', 'en', 'ai', 'np'];
  * the case's area cards name) and the ones its entities or their devices are in, with the fields HaDisplay.applyAreas
  * reads, and has no `areas` key without any. A device keeps its `area_id`.
  */
-export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = []) {
+export function buildDisplay(ids, registry, devices, icons, translations, deviceClasses = {}, areas = [], areaIds = [], floors = []) {
   const byId = new Map((registry.entities || []).map((e) => [e.ei, e]));
   const deviceIds = new Map();
   const entities = [];
@@ -80,10 +80,16 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
     for (const k of AREA_KEYS) if (a[k] !== undefined && a[k] !== null) out[k] = a[k];
     areaList.push(out);
   }
+  const floorList = [];
+  for (const fid of [...new Set(areaList.map((a) => a.floor_id).filter(Boolean))].sort()) {
+    const f = floors.find((x) => x.floor_id === fid);
+    if (f?.name) floorList.push({ floor_id: f.floor_id, name: f.name });
+  }
   return {
     entities,
     devices: deviceList,
     ...(areaList.length ? { areas: areaList } : {}),
+    ...(floorList.length ? { floors: floorList } : {}),
     requested: { domains, platforms },
     icons: { entity_component: componentIcons, entity: entityIcons },
     translations: { entity_component: componentLabels, entity: entityLabels },
@@ -91,7 +97,7 @@ export function buildDisplay(ids, registry, devices, icons, translations, device
 }
 
 /** The area registry fields HaDisplay.applyAreas reads. */
-const AREA_KEYS = ['area_id', 'name', 'icon', 'picture', 'temperature_entity_id', 'humidity_entity_id'];
+const AREA_KEYS = ['area_id', 'name', 'icon', 'picture', 'temperature_entity_id', 'humidity_entity_id', 'floor_id'];
 
 /** The areas [config]'s area cards name (`type: area`, `area: <id>`), nested cards included. */
 export function referencedAreas(config) {

@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -81,6 +82,14 @@ internal object HaStateDisplay {
         "fan" to setOf("percentage"), "light" to setOf("brightness"),
     )
 
+    /** HA's `NAME_CONTENT_TYPES`: entity/device/area/floor name parts resolved via `formatEntityName`. */
+    private val NAME_CONTENT_TYPES = mapOf(
+        "device_name" to "device",
+        "parent_device_name" to "parent_device",
+        "area_name" to "area",
+        "floor_name" to "floor",
+    )
+
     private val TIMESTAMP_STATE_PROPS = setOf("last_updated", "last_changed")
     private val TIMESTAMP_CONTENTS = TIMESTAMP_STATE_PROPS + "last_triggered"
     private val TIMESTAMP_DOMAIN_CONTENTS = mapOf(
@@ -114,7 +123,15 @@ internal object HaStateDisplay {
      * What `<state-display .content=[content]>` shows for [s] at [nowMs]; with [dashUnavailable] (a heading badge's
      * `dash-unavailable`) an unavailable or unknown state is "—", and [name] is what the `name` content shows.
      */
-    fun of(s: EntityState, content: List<String>?, nowMs: Long, config: JSONObject, dashUnavailable: Boolean = false, name: String? = null): Display {
+    fun of(
+        s: EntityState,
+        content: List<String>?,
+        nowMs: Long,
+        config: JSONObject,
+        dashUnavailable: Boolean = false,
+        name: String? = null,
+        timeFormat: String? = null,
+    ): Display {
         val contents = content ?: DEFAULT_CONTENT[s.domain] ?: listOf("state")
         var tick: Long? = null
         fun ticks(ms: Long) { tick = tick?.let { minOf(it, ms) } ?: ms }
@@ -122,7 +139,7 @@ internal object HaStateDisplay {
             when {
                 c == "state" && dashUnavailable && (s.state == "unavailable" || s.state == "unknown") -> "—"
                 c == "name" && !name.isNullOrEmpty() -> name
-                else -> part(s, c, nowMs, config, ::ticks)
+                else -> part(s, c, nowMs, config, timeFormat, ::ticks)
             }?.takeIf { v -> v.isNotEmpty() }
         }
         if (values.isEmpty()) return Display(formatEntityState(s), null)
@@ -132,17 +149,27 @@ internal object HaStateDisplay {
     /** HA's `formatEntityState`: the translated state, numbers in the user's format with their unit. */
     fun formatEntityState(s: EntityState): String = s.plainState()
 
-    private fun part(s: EntityState, content: String, nowMs: Long, config: JSONObject, ticks: (Long) -> Unit): String? {
+    private fun part(
+        s: EntityState,
+        content: String,
+        nowMs: Long,
+        config: JSONObject,
+        timeFormat: String?,
+        ticks: (Long) -> Unit,
+    ): String? {
         val domain = s.domain
         if (content == "state") {
             val noValue = s.state == "unavailable" || s.state == "unknown"
             if ((s.deviceClass in SENSOR_TIMESTAMP_DEVICE_CLASSES || domain in HaStateActive.TIMESTAMP_STATE_DOMAINS) && !noValue) {
-                val total = s.deviceClass == "uptime"
-                return timestamp(jsDate(s.state), if (total) "total" else "relative", nowMs, ticks)
+                val fmt = timeFormat ?: if (s.deviceClass == "uptime") "total" else "relative"
+                return formatTimestamp(jsDate(s.state), fmt, nowMs, ticks)
             }
             return formatEntityState(s)
         }
         if (content == "entity-id") return s.entityId
+        NAME_CONTENT_TYPES[content]?.let { nameType ->
+            return HaEntityName.format(JSONObject().put("type", nameType), s.entityId, s.friendlyName)?.takeIf { it.isNotEmpty() }
+        }
 
         var ts: Long? = null
         var hasTs = false
@@ -165,15 +192,15 @@ internal object HaStateDisplay {
                 }
             }
         }
-        if (hasTs) return timestamp(ts, "relative", nowMs, ticks)
+        if (hasTs) return formatTimestamp(ts, timeFormat ?: "relative", nowMs, ticks)
         // HA 2026.12 shows a timer's `finishes_at` as a date and time (`TIMESTAMP_DOMAIN_CONTENTS`' `datetime` format);
         // before, as any other attribute.
         if (domain == "timer" && content == "finishes_at" && HaRelease.has(HaChange.TIMER_FINISHES_AT, config)) {
             when (val v = s.attributes[content]) {
                 null -> Unit
-                is String -> if (v.isNotEmpty()) return dateTime(jsDate(v))
-                is Number -> return dateTime(v.toLong())
-                else -> return dateTime(null)
+                is String -> if (v.isNotEmpty()) return formatTimestamp(jsDate(v), timeFormat ?: "datetime", nowMs, ticks)
+                is Number -> return formatTimestamp(v.toLong(), timeFormat ?: "datetime", nowMs, ticks)
+                else -> return formatTimestamp(null, timeFormat ?: "datetime", nowMs, ticks)
             }
         }
 
@@ -195,25 +222,30 @@ internal object HaStateDisplay {
     }
 
     /**
-     * `<hui-timestamp-display capitalize>` with [format] `relative` (or `total`, an uptime): "5 minutes ago", counting on
-     * every second; HA's "Invalid date" for a time it can't read.
+     * `<hui-timestamp-display capitalize>` with [format] (`relative`, `total`, `date`, `time`, `datetime`):
+     * "5 minutes ago", counting on every second for `relative`/`total`; HA's "Invalid date" for a time it can't read.
      */
-    private fun timestamp(ms: Long?, format: String, nowMs: Long, ticks: (Long) -> Unit): String {
+    internal fun formatTimestamp(ms: Long?, format: String?, nowMs: Long, ticks: (Long) -> Unit): String {
         if (ms == null) return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid")
-        ticks(1_000L)
-        val text = if (format == "relative") HaFormat.relativeTime(ms, nowMs)
-        else HaFormat.relativeTime(nowMs, ms, includeTense = false)
-        return HaFormat.capitalize(text)
-    }
-
-    /** `<hui-timestamp-display format="datetime" capitalize>`: the date and time; HA's "Invalid date" for none. */
-    private fun dateTime(ms: Long?): String {
-        if (ms == null) return HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid")
-        return HaFormat.capitalize(HaFormat.formatDateTime(ms))
+        val fmt = format ?: "relative"
+        return when (fmt) {
+            "relative" -> {
+                ticks(1_000L)
+                HaFormat.capitalize(HaFormat.relativeTime(ms, nowMs))
+            }
+            "total" -> {
+                ticks(1_000L)
+                HaFormat.capitalize(HaFormat.relativeTime(nowMs, ms, includeTense = false))
+            }
+            "date" -> HaFormat.formatDate(ms)
+            "time" -> HaFormat.formatTime(ms)
+            "datetime" -> HaFormat.formatDateTime(ms)
+            else -> HaText.ui("ui.panel.lovelace.components.timestamp-display.invalid_format").ifEmpty { "Invalid display format" }
+        }
     }
 
     /** `new Date(text)` for the ISO forms HA sends, in milliseconds; null when it isn't one. */
-    private fun jsDate(text: String): Long? {
+    internal fun jsDate(text: String): Long? {
         EntityStore.parseIsoEpochSeconds(text)?.let { return (it * 1000).roundToLong() }
         // A date alone is midnight UTC, as JavaScript reads it.
         if (DATE_ONLY.matches(text)) EntityStore.parseIsoEpochSeconds("${text}T00:00:00Z")?.let { return (it * 1000).roundToLong() }
@@ -272,7 +304,7 @@ internal object HaStateDisplay {
      * HA's `computeUpdateStateDisplay`: "Installing (40%)" or "Installing" while an install runs, the skipped version
      * when the latest one was skipped, else the state.
      */
-    private fun updateDisplay(s: EntityState): String {
+    internal fun updateDisplay(s: EntityState): String {
         val a = s.attributes
         val inProgress = a["in_progress"].let { it != null && !isFalsy(it) }
         val supportsProgress = ((a["supported_features"] as? Number)?.toLong() ?: 0L) and UPDATE_PROGRESS != 0L
@@ -294,7 +326,14 @@ internal object HaStateDisplay {
     }
 
     /** HA's `computeAttributeValueDisplay` for a value that isn't null. */
-    fun attributeValue(s: EntityState, attribute: String, value: Any, config: JSONObject): String {
+    fun attributeValue(
+        s: EntityState,
+        attribute: String,
+        value: Any,
+        config: JSONObject,
+        hideUnit: Boolean = false,
+        translateOptionsList: Boolean = false,
+    ): String {
         val domain = s.domain
         if (value is Number) {
             val v = value.toDouble()
@@ -305,6 +344,7 @@ internal object HaStateDisplay {
                 domain == "input_datetime" && attribute == "year" -> jsString(v)
                 else -> HaFormat.formatNumber(value, HaLocale.current)
             }
+            if (hideUnit) return formatted
             val unitSystem = config.optJSONObject("unit_system")
             val unit = when {
                 domain == "weather" -> weatherUnit(s, attribute, unitSystem)
@@ -331,8 +371,14 @@ internal object HaStateDisplay {
             return jsonStringify(value)
         }
         if (value is List<*>) {
+            val valueAttr = if (translateOptionsList) DOMAIN_VALUE_ATTRIBUTES[domain]?.get(attribute) else null
             return value.joinToString(", ") { item ->
-                if (item == null) HaText.ui("state.default.unknown") else attributeValue(s, attribute, item, config)
+                when {
+                    item == null -> HaText.ui("state.default.unknown")
+                    valueAttr == "_" -> formatEntityState(s.copy(state = item.toString()))
+                    valueAttr != null -> attributeValue(s, valueAttr, item, config)
+                    else -> attributeValue(s, attribute, item, config)
+                }
             }
         }
         val text = jsString(value)
@@ -403,6 +449,21 @@ internal object HaStateDisplay {
         "valve" to mapOf("current_position" to "%"),
         "sensor" to mapOf("battery_level" to "%"),
         "media_player" to mapOf("volume_level" to "%"),
+    )
+
+    /** HA's `DOMAIN_VALUE_ATTRIBUTES` (`get_states.ts`): options-list attribute -> its value attribute (`_` = main state). */
+    private val DOMAIN_VALUE_ATTRIBUTES: Map<String, Map<String, String>> = mapOf(
+        "climate" to mapOf("hvac_modes" to "_", "fan_modes" to "fan_mode", "preset_modes" to "preset_mode", "swing_modes" to "swing_mode", "swing_horizontal_modes" to "swing_horizontal_mode"),
+        "fan" to mapOf("preset_modes" to "preset_mode"),
+        "humidifier" to mapOf("available_modes" to "mode"),
+        "input_select" to mapOf("options" to "_"),
+        "select" to mapOf("options" to "_"),
+        "light" to mapOf("effect_list" to "effect", "supported_color_modes" to "color_mode"),
+        "media_player" to mapOf("sound_mode_list" to "sound_mode", "source_list" to "source"),
+        "remote" to mapOf("activity_list" to "current_activity"),
+        "sensor" to mapOf("options" to "_"),
+        "vacuum" to mapOf("fan_speed_list" to "fan_speed"),
+        "water_heater" to mapOf("operation_list" to "operation_mode"),
     )
 
     /** `UpdateEntityFeature.PROGRESS`. */

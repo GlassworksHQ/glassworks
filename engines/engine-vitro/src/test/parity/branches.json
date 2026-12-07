@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "804514ffdb8ba1f35279eb961eaa896b9d788564a8655dfe0814d487c923953e",
+  "native-options.json": "25b8b5e25863d49d55091fd607af305a4f7cba0864d9ddeee9f6fba6a9d31f1e",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -22060,6 +22060,309 @@
     }
    }
   },
+  "row:attribute": {
+   "source": "frontend",
+   "type": "AttributeRowConfig",
+   "files": [
+    "src/panels/lovelace/special-rows/hui-attribute-row.ts",
+    "src/panels/lovelace/components/hui-generic-entity-row.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "attribute": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:26",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:51",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:26 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:26 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:51 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:26 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:51 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:75 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:47",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:48",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:59",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:23",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:41"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:23 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:23 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:41 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:23 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:41 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      }
+     ]
+    },
+    "image": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:87"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:66"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      }
+     ]
+    },
+    "prefix": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:59"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:59 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:59 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:59 read"
+       ]
+      }
+     ]
+    },
+    "suffix": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:71",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:72",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:81"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:71 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:72 compare",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:81 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:71 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:81 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:71 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:72 compare",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:81 read"
+       ]
+      }
+     ]
+    },
+    "time_format": {
+     "kind": "object|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:53",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:61",
+      "src/panels/lovelace/special-rows/hui-attribute-row.ts:64"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:53 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:61 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:64 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:53 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:61 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:64 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:53 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:61 truthiness",
+        "src/panels/lovelace/special-rows/hui-attribute-row.ts:64 read"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "AttributeRowConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "AttributeRowConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "AttributeRowConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "AttributeRowConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "AttributeRowConfig.time_format: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "row:button": {
    "source": "frontend",
    "type": "ButtonRowConfig",
@@ -22844,6 +23147,455 @@
     }
    }
   },
+  "row:section": {
+   "source": "frontend",
+   "type": "SectionConfig",
+   "files": [
+    "src/panels/lovelace/special-rows/hui-section-row.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "label": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/special-rows/hui-section-row.ts:28",
+      "src/panels/lovelace/special-rows/hui-section-row.ts:30",
+      "src/panels/lovelace/special-rows/hui-section-row.ts:31"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-section-row.ts:28 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-section-row.ts:28 truthiness",
+        "src/panels/lovelace/special-rows/hui-section-row.ts:30 read",
+        "src/panels/lovelace/special-rows/hui-section-row.ts:31 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/special-rows/hui-section-row.ts:28 truthiness",
+        "src/panels/lovelace/special-rows/hui-section-row.ts:30 read",
+        "src/panels/lovelace/special-rows/hui-section-row.ts:31 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "row:simple-entity": {
+   "source": "frontend",
+   "type": "EntitiesCardEntityConfig",
+   "files": [
+    "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts",
+    "src/panels/lovelace/components/hui-generic-entity-row.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:51 UNAVAILABLE"
+   ],
+   "fields": {
+    "action": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "action_name": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "color": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:89"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:89 read"
+       ]
+      }
+     ]
+    },
+    "data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:76"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:76 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:47",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:48",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:59",
+      "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:37",
+      "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:50"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:37 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:50 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:37 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:50 read"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:75"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:75 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      }
+     ]
+    },
+    "image": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:87"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:66"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "array|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:65",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:106",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:143"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:65 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:143 truthiness"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "service": {
+     "kind": "string",
+     "deprecated": true,
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "service_data": {
+     "kind": "object",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_icon": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "show_name": {
+     "kind": "boolean",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    },
+    "state_color": {
+     "kind": "boolean",
+     "deprecated": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:88"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:88 read"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:79"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:79 truthiness"
+       ]
+      }
+     ]
+    },
+    "time_format": {
+     "kind": "object|string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:107",
+      "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:56"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:56 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:56 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read",
+        "src/panels/lovelace/entity-rows/hui-simple-entity-row.ts:56 read"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "EntitiesCardEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "EntitiesCardEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "EntitiesCardEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "EntitiesCardEntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "EntitiesCardEntityConfig.time_format: type"
+       ]
+      }
+     ]
+    },
+    "url": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [],
+     "arms": []
+    }
+   }
+  },
   "row:text": {
    "source": "frontend",
    "type": "TextConfig",
@@ -22937,6 +23689,200 @@
        "from": [
         "src/panels/lovelace/special-rows/hui-text-row.ts:11 truthiness",
         "src/panels/lovelace/special-rows/hui-text-row.ts:26 read"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "row:toggle-entity": {
+   "source": "frontend",
+   "type": "EntityConfig",
+   "files": [
+    "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts",
+    "src/panels/lovelace/components/hui-generic-entity-row.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:47 UNAVAILABLE"
+   ],
+   "fields": {
+    "entity": {
+     "kind": "string",
+     "required": true,
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:47",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:48",
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:59",
+      "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:47 truthiness",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:48 read",
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:59 read",
+        "src/panels/lovelace/entity-rows/hui-toggle-entity-row.ts:34 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:86"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:86 read"
+       ]
+      }
+     ]
+    },
+    "image": {
+     "kind": "string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:87"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:87 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:66"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:66 read"
+       ]
+      }
+     ]
+    },
+    "time_format": {
+     "kind": "object|string",
+     "claimed": false,
+     "reads": [
+      "src/panels/lovelace/components/hui-generic-entity-row.ts:107"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/components/hui-generic-entity-row.ts:107 read"
+       ]
+      },
+      {
+       "value": "date",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "datetime",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "relative",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "time",
+       "from": [
+        "EntityConfig.time_format: type"
+       ]
+      },
+      {
+       "value": "total",
+       "from": [
+        "EntityConfig.time_format: type"
        ]
       }
      ]
