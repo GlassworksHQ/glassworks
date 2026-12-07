@@ -240,6 +240,38 @@ class WsClientMessagesTest {
     }
 
     @Test
+    fun anOverflowingLengthIsTooLargeWhateverMayBeReadPast() {
+        // skipOversizeUpTo = Long.MAX_VALUE: a saturated size equals the limit, so the overflow itself must refuse the
+        // message, at once, rather than wait for 2^63 bytes (Greptile on #1619).
+        val (c, s) = open(max = 1_000, skip = Long.MAX_VALUE)
+        frame(s.getOutputStream(), 0x1, text("ab"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+            assertEquals("ab", String(e.prefix))
+        }
+    }
+
+    @Test
+    fun anOverflowingLengthWhileReadingPastIsTooLargeWhateverMayBeReadPast() {
+        val (c, s) = open(max = 4, skip = Long.MAX_VALUE)
+        frame(s.getOutputStream(), 0x1, text("abcdefgh"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+            assertEquals("abcdefgh", String(e.prefix))
+        }
+    }
+
+    @Test
     fun aLimitNoArrayHoldsIsRefused() {
         val (c, _) = open(max = 1_000)
         for (bad in listOf(Int.MAX_VALUE.toLong() + 1, Int.MAX_VALUE.toLong() - 7, -1L)) {
