@@ -136,6 +136,9 @@ class ClockWeatherCardTest {
         // Detached: the timer is released, and nothing redraws the clock any more.
         host.removeView(view)
         assertFalse(view.ticking)
+        // The minute's runnable is taken off the main thread's queue, not left to fire and find the card gone.
+        ShadowLooper.idleMainLooper()
+        assertEquals(java.time.Duration.ZERO, org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime)
         clock += 60_000L
         ShadowLooper.idleMainLooper(120_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("10:09 AM", view.timeView.text.toString())
