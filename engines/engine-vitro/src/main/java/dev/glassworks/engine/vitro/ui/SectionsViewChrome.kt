@@ -201,6 +201,9 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
 
     init {
         orientation = VERTICAL
+        // HA's sections are `overflow: visible`: a card that spills past its section (layout-card's tracks) draws on.
+        clipChildren = false
+        clipToPadding = false
         showDividers = SHOW_DIVIDER_MIDDLE
         dividerDrawable = GradientDrawable().apply { setSize(0, rowGapPx) }
     }
@@ -238,9 +241,23 @@ internal class SectionsViewLayout(
     var singleColumn = false
 
     init {
+        // HA's `.wrapper` and `.container` clip nothing: a card spilling past its section paints over the view's
+        // padding (layout-card's tracks wider than a 150 px section), as it did when the sections grid spanned it.
+        clipChildren = false
+        clipToPadding = false
         header?.let { addView(it) }
         addView(content)
         sidebar?.let { addView(it) }
+    }
+
+    /**
+     * The view's sections in HA's document order, as its card slots go (`hui-grid-section` after `hui-grid-section`):
+     * the view's own, hidden ones in place, then the sidebar's while it shows.
+     */
+    fun sectionsInDocumentOrder(): List<View> {
+        val own = (content as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        val side = (sidebar as? ViewGroup)?.takeIf { sidebarShown() }?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty()
+        return own + side
     }
 
     private fun headerShown() = header != null && header.visibility != View.GONE && (header as? ViewHeaderLayout)?.shown() != false

@@ -58,7 +58,7 @@ class SectionsViewChromeTest {
         JSONObject().put("condition", "view_columns").apply { min?.let { put("min", it) }; max?.let { put("max", it) } },
     )
 
-    private fun render(view: JSONObject, w: Int = 1440, h: Int = 720): VitroView {
+    private fun render(view: JSONObject, w: Int = 1440, h: Int = 720, setup: (VitroView) -> Unit = {}): VitroView {
         for (n in listOf("a", "b", "c")) store.putLocal(EntityState("light.$n", "on", mapOf("friendly_name" to n.uppercase())))
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession(
@@ -66,6 +66,7 @@ class SectionsViewChromeTest {
             haUser = { JSONObject().put("id", "u1").put("name", "Wall Panel").put("is_admin", false) },
             subscribeTemplate = { t, _ -> templates += t; {} },
         )
+        setup(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view.put("type", "sections")))), null)
         activity.setContentView(vv)
         draw(vv, w, h)
@@ -141,6 +142,43 @@ class SectionsViewChromeTest {
         assertEquals(grid.left, sidebar.left)
         assertEquals(grid.width, sidebar.width)
         assertEquals("a row gap under the sections", grid.bottom + 24, sidebar.top)
+    }
+
+    /** A card whose content runs 200 px past its slot, as layout-card's tracks run past a 150 px section. */
+    private class Spill(context: android.content.Context) : android.widget.FrameLayout(context) {
+        val wide = View(context)
+        init {
+            clipChildren = false
+            addView(wide)
+        }
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 56)
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = wide.layout(0, 0, width + 200, height)
+    }
+
+    @Test fun aCardSpillingPastItsSectionDrawsOverTheViewsPaddingAsInHa() {
+        // One one-column section: the wrapper is 500 px, centered (470 to 970). HA's boxes are `overflow: visible`, so
+        // the card's 200 px past its section show over the view's padding: only the window cuts what it draws.
+        var spill: Spill? = null
+        render(JSONObject().put("sections", JSONArray().put(section(JSONObject().put("type", "markdown").put("content", "x")))), setup = { vv ->
+            vv.testCards = { c, _ -> if (c.type == "markdown") Spill(activity).also { spill = it } else null }
+        })
+        val shown = android.graphics.Rect()
+        assertTrue(spill!!.wide.getGlobalVisibleRect(shown))
+        assertEquals("drawn to its own end, not cut at the sections' edge (970)", 470 + 500 + 200, shown.right)
+    }
+
+    @Test fun aViewsSectionsInHaDocumentOrderEndWithTheSidebarsWhileItShows() {
+        // The order the parity dumps (host and device) take card slots in: `hui-view-sidebar` after the sections.
+        fun view(sidebarVisibility: JSONArray?) = JSONObject()
+            .put("sections", JSONArray().put(section(tile("light.a"))).put(section(tile("light.b"))))
+            .put("sidebar", JSONObject().put("sections", JSONArray().put(section(tile("light.c")))).apply { sidebarVisibility?.let { put("visibility", it) } })
+        val vv = render(view(null))
+        val frame = vv.find<SectionsViewLayout>()
+        val order = frame.sectionsInDocumentOrder()
+        assertEquals(3, order.size)
+        assertEquals("the sidebar's section last", vv.find<SidebarColumn>().getChildAt(0), order.last())
+        val hidden = render(view(viewColumns(min = 5))).find<SectionsViewLayout>()
+        assertEquals("a hidden sidebar has no slots", 2, hidden.sectionsInDocumentOrder().size)
     }
 
     // ---- view_columns ----
