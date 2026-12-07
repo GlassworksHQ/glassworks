@@ -212,7 +212,7 @@ def _svg_problem(xml: str, svg) -> str | None:
 
     m = _SVG_PROLOG.match(xml)
     pos = m.end() if m else 0
-    stack: list[tuple[str, bool]] = []
+    stack: list[tuple[str, bool, bool]] = []
     root_done = False
     while True:
         lt = xml.find("<", pos)
@@ -249,6 +249,7 @@ def _svg_problem(xml: str, svg) -> str | None:
         own = set(elements[name])
         seen: set[str] = set()
         font = parent is not None and parent[1]
+        dash = parent is not None and parent[2]
         for a in _SVG_ATTR.finditer(attrs):
             attr = a.group(1)
             value = a.group(2) if a.group(2) else (a.group(3) or "")
@@ -284,12 +285,17 @@ def _svg_problem(xml: str, svg) -> str | None:
                 return problem
             if attr == "font-family":
                 font = True
+            if attr == "stroke-dasharray":
+                dash = value.strip() != "none"
         if parent is None and "xmlns" not in seen:
             return _svg_named("attribute missing:", "xmlns")
         if name == "text" and not font:
             return "SVG text without a font-family"
+        # The engine strokes text solid: a dash pattern it inherits isn't drawn.
+        if name == "text" and dash:
+            return "SVG text with a dashed stroke"
         if not self_close:
-            stack.append((name, font))
+            stack.append((name, font, dash))
         elif parent is None:
             root_done = True
     if not root_done or stack:

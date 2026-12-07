@@ -105,7 +105,12 @@ class DataImagesTest {
             "<g><rect width='1' height='1'/>" to "malformed SVG",
             "<!-- a comment -->" to "malformed SVG",
             "stray text" to "malformed SVG",
+            "<g stroke='black' stroke-dasharray='2 2'><text font-family='roboto' y='5'>HI</text></g>" to "SVG text with a dashed stroke",
         ).forEach { (body, expected) -> assertEquals(body, expected, problem(svg(body))) }
+        assertNull("a dash pattern a group turns off again", problem(svg("<g stroke-dasharray='2 2'><g stroke-dasharray='none'><text font-family='roboto' y='5'>H</text></g></g>")))
+        assertEquals("a zero width: the browser draws nothing", "SVG value of `width`", problem(svg("", root = "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='0' height='50'")))
+        assertEquals("a zero height", "SVG value of `height`", problem(svg("", root = "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='0.0px'")))
+        assertNull("a small one", problem(svg("", root = "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='0.5' height='10'")))
         assertEquals("no namespace: the browser draws nothing", "SVG attribute missing: `xmlns`", problem(svg("", root = "viewBox='0 0 1 1'")))
         assertEquals("a second root", "malformed SVG", problem(svg("") + "%3Csvg/%3E"))
         // The URL parser's rules: a raw `#` starts the fragment, which cuts the SVG short; tabs and newlines go.

@@ -134,7 +134,7 @@ class MdSvg private constructor(
         val fill = color(a["fill"] ?: "black", each * fillOpacity)
         val stroke = color(a["stroke"] ?: "none", each * strokeOpacity)
         val strokeWidth = a["stroke-width"]?.let { num(it) } ?: 1f
-        val cap = when (a["stroke-linecap"]) {
+        val cap = when (a["stroke-linecap"]?.trim()) {
             "round" -> Paint.Cap.ROUND
             "square" -> Paint.Cap.SQUARE
             else -> Paint.Cap.BUTT
@@ -163,7 +163,7 @@ class MdSvg private constructor(
         }
         // Resolved to px when parsed (an `em` is of the parent's size), so a bare number here.
         val size = a["font-size"]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 16f
-        val weight = when (val wt = a["font-weight"]?.lowercase(Locale.ROOT)) {
+        val weight = when (val wt = a["font-weight"]?.trim()?.lowercase(Locale.ROOT)) {
             null, "normal" -> 400
             "bold" -> 700
             else -> wt.toIntOrNull() ?: 400
@@ -173,7 +173,7 @@ class MdSvg private constructor(
             stroke = stroke,
             strokeWidth = strokeWidth,
             cap = cap,
-            join = when (a["stroke-linejoin"]) {
+            join = when (a["stroke-linejoin"]?.trim()) {
                 "round" -> Paint.Join.ROUND
                 "bevel" -> Paint.Join.BEVEL
                 else -> Paint.Join.MITER
@@ -184,7 +184,7 @@ class MdSvg private constructor(
             strokeFirst = a["paint-order"]?.trim()?.startsWith("stroke") == true,
             textSize = size,
             textWeight = weight,
-            textAlign = when (a["text-anchor"]) {
+            textAlign = when (a["text-anchor"]?.trim()) {
                 "middle" -> Paint.Align.CENTER
                 "end" -> Paint.Align.RIGHT
                 else -> Paint.Align.LEFT
@@ -234,7 +234,8 @@ class MdSvg private constructor(
 
     private fun drawText(canvas: Canvas, text: String, st: ShapeStyle, context: Context, stroke: Boolean) {
         val c = (if (stroke) st.stroke else st.fill) ?: return
-        if (stroke && st.strokeHidden) return
+        // A zero-width stroke paints nothing in SVG; Android would draw it as a hairline.
+        if (stroke && (st.strokeHidden || st.strokeWidth <= 0f)) return
         paint.reset()
         paint.isAntiAlias = true
         paint.color = c
@@ -273,7 +274,8 @@ class MdSvg private constructor(
 
     private fun drawStroke(canvas: Canvas, path: Path, st: ShapeStyle) {
         val c = st.stroke ?: return
-        if (st.strokeHidden) return
+        // A zero-width stroke paints nothing in SVG; Android would draw it as a hairline.
+        if (st.strokeHidden || st.strokeWidth <= 0f) return
         paint.reset()
         paint.isAntiAlias = true
         paint.style = Paint.Style.STROKE

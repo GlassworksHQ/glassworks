@@ -98,6 +98,34 @@ class DataImageDrawTest {
         assertEquals(plain.toFloat(), nested.toFloat(), 1f)
     }
 
+    private fun drawn(body: String, w: Int = 100, h: Int = 50): Ink {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(bmp).drawColor(Color.WHITE)
+        MdSvg.parse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 $w $h'>$body</svg>")!!.draw(Canvas(bmp), w.toFloat(), h.toFloat(), activity)
+        return ink(bmp, Color.WHITE)
+    }
+
+    @Test
+    fun paddedValuesDrawAsTheBrowserReadsThem() {
+        // The rule takes `text-anchor=' middle '`; the browser trims it, and so does MdSvg.
+        val padded = drawn("<text font-family='roboto' font-size='20' x='50' y='30' text-anchor=' middle '>HI</text>")
+        val plain = drawn("<text font-family='roboto' font-size='20' x='50' y='30' text-anchor='middle'>HI</text>")
+        assertEquals("centered on x", plain.left to plain.right, padded.left to padded.right)
+        val bold = drawn("<text font-family='roboto' font-size='20' x='10' y='30' font-weight=' bold '>HI</text>")
+        val boldPlain = drawn("<text font-family='roboto' font-size='20' x='10' y='30' font-weight='bold'>HI</text>")
+        assertEquals("bold", boldPlain.black, bold.black)
+        val round = drawn("<line x1='20' y1='25' x2='80' y2='25' stroke='#000' stroke-width='10' stroke-linecap=' round '/>")
+        assertTrue("a round cap reaches past the line's end (${round.left})", round.left < 18)
+    }
+
+    @Test
+    fun aZeroWidthStrokeIsNotDrawn() {
+        // SVG paints nothing for stroke-width 0; Android's 0 is a 1 px hairline.
+        assertEquals("a shape's", -1, drawn("<rect x='10' y='10' width='50' height='30' fill='none' stroke='#000' stroke-width='0'/>").right)
+        assertEquals("a text's", -1, drawn("<text font-family='roboto' font-size='20' x='10' y='30' fill='none' stroke='#000' stroke-width='0'>HI</text>").right)
+        assertTrue("a thin one still is", drawn("<rect x='10' y='10' width='50' height='30' fill='none' stroke='#000' stroke-width='1'/>").right >= 0)
+    }
+
     @Test
     fun everyElementTheRuleAcceptsIsOneMdSvgDraws() {
         // Holds native-options.json's svg list to MdSvg: a new element there needs a drawing here.

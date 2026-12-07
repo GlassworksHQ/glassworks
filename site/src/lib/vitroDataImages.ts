@@ -78,7 +78,7 @@ export function svgProblem(xml: string, svg: Obj): string | null {
 
   PROLOG.lastIndex = 0;
   let pos = PROLOG.test(xml) ? PROLOG.lastIndex : 0;
-  const stack: { name: string; font: boolean }[] = [];
+  const stack: { name: string; font: boolean; dash: boolean }[] = [];
   let rootDone = false;
   for (;;) {
     const lt = xml.indexOf("<", pos);
@@ -113,6 +113,7 @@ export function svgProblem(xml: string, svg: Obj): string | null {
     const own = new Set(elements[name]);
     const seen = new Set<string>();
     let font = parent?.font === true;
+    let dash = parent?.dash === true;
     for (const a of attrs.matchAll(ATTR)) {
       const attr = a[1];
       const value = a[2] !== undefined && a[2] !== "" ? a[2] : (a[3] ?? "");
@@ -140,10 +141,13 @@ export function svgProblem(xml: string, svg: Obj): string | null {
       const p = valueProblem(name, attr, value);
       if (p !== null) return p;
       if (attr === "font-family") font = true;
+      if (attr === "stroke-dasharray") dash = value.trim() !== "none";
     }
     if (parent === undefined && !seen.has("xmlns")) return named("attribute missing:", "xmlns");
     if (name === "text" && !font) return "SVG text without a font-family";
-    if (!selfClose) stack.push({ name, font });
+    // The engine strokes text solid: a dash pattern it inherits isn't drawn.
+    if (name === "text" && dash) return "SVG text with a dashed stroke";
+    if (!selfClose) stack.push({ name, font, dash });
     else if (parent === undefined) rootDone = true;
   }
   if (!rootDone || stack.length > 0) return "malformed SVG";

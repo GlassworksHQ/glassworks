@@ -40,9 +40,14 @@ describe("data: images, as the Vitro engine checks them (#1603)", () => {
       ["<rect width='1' width='2'/>", "malformed SVG"],
       ["<!-- a comment -->", "malformed SVG"],
       ["<secret-thing-that-is-much-too-long-to-name/>", "an SVG element"],
+      ["<g stroke='black' stroke-dasharray='2 2'><text font-family='roboto' y='5'>HI</text></g>", "SVG text with a dashed stroke"],
+      ["<g stroke-dasharray='2 2'><g stroke-dasharray='none'><text font-family='roboto' y='5'>H</text></g></g>", null],
     ];
     for (const [body, expected] of cases) expect(problem(svg(body)), body).toBe(expected);
     expect(problem(svg("", "viewBox='0 0 1 1'"))).toBe("SVG attribute missing: `xmlns`");
+    expect(problem(svg("", "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='0' height='50'"))).toBe("SVG value of `width`");
+    expect(problem(svg("", "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='0.0px'"))).toBe("SVG value of `height`");
+    expect(problem(svg("", "xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='0.5' height='10'"))).toBeNull();
     expect(problem(svg("<circle cx='5' cy='5' r='4'/>") + "#view")).toBeNull();
     expect(problem("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle r='4' fill='#f00'/%3E%3C/svg%3E")).toBe("malformed SVG");
     expect(problem("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/20\n00/svg'/%3E")).toBeNull();

@@ -67,7 +67,8 @@ internal object DataImages {
 
     private fun named(what: String, name: String) = if (SAFE.matches(name)) "SVG $what `$name`" else "an SVG $what"
 
-    private class Open(val name: String, val font: Boolean)
+    /** An open element: its name, whether a `font-family` reaches it, and whether a dash pattern does. */
+    private class Open(val name: String, val font: Boolean, val dash: Boolean)
 
     /** The first problem in [xml] against the `svg` list [svg], or null when MdSvg draws all of it as a browser does. */
     internal fun svgProblem(xml: String, svg: JSONObject): String? {
@@ -124,6 +125,7 @@ internal object DataImages {
             val own = strings(elements.getJSONArray(name))
             val seen = HashSet<String>()
             var font = parent?.font == true
+            var dash = parent?.dash == true
             for (a in ATTR.findAll(attrs)) {
                 val attr = a.groupValues[1]
                 val value = a.groupValues[2].ifEmpty { a.groupValues[3] }
@@ -148,10 +150,13 @@ internal object DataImages {
                 }
                 valueProblem(name, attr, value)?.let { return it }
                 if (attr == "font-family") font = true
+                if (attr == "stroke-dasharray") dash = value.trim() != "none"
             }
             if (parent == null && !seen.contains("xmlns")) return named("attribute missing:", "xmlns")
             if (name == "text" && !font) return "SVG text without a font-family"
-            if (!selfClose) stack += Open(name, font) else if (parent == null) rootDone = true
+            // MdSvg strokes text solid: a dash pattern it inherits isn't drawn.
+            if (name == "text" && dash) return "SVG text with a dashed stroke"
+            if (!selfClose) stack += Open(name, font, dash) else if (parent == null) rootDone = true
         }
         if (!rootDone || stack.isNotEmpty()) return "malformed SVG"
         return null
