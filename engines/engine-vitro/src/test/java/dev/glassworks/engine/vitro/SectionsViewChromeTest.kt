@@ -267,6 +267,16 @@ class SectionsViewChromeTest {
         assertEquals("the wrapper centered in the window", (1440 - 500) / 2, vv.find<ViewHeaderLayout>().left)
     }
 
+    @Test fun theHeadingIsAtLeastAnXlLineTall() {
+        // `.heading { min-height: calc(var(--ha-font-size-xl) * var(--ha-line-height-condensed) + 4px) }`: HA's theme
+        // has 20 px and 1.2, so 28 px for a card shorter than that.
+        val vv = render(headerView(null), setup = { v ->
+            v.testCards = { c, _ -> if (c.type == "markdown") View(activity).apply { minimumHeight = 0 } else null }
+        })
+        val (heading, _) = vv.headingAndBadges()
+        assertEquals(28, heading.height)
+    }
+
     @Test fun aStartHeaderAndBadgesOnTopPutTheBadgesFirstAtTheStart() {
         val vv = render(headerView("start", badgesTop = true))
         val (heading, badges) = vv.headingAndBadges()

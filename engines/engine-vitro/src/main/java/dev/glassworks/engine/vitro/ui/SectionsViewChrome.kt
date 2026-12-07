@@ -97,7 +97,8 @@ internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, 
         val align = if (h.layout == "center") "center" else "start"
         val cardCtx = VitroCardContext(ctx.session, ctx.scope.withTheme(ctx.theme.copy(vars = ctx.theme.vars + ("card-text-align" to align))))
         val vars = ctx.theme.vars
-        val xl = ThemeResolver.parseDimensionDp(vars["ha-font-size-xl"], 24f)
+        // `--ha-font-size-xl` is 20 px in HA's theme: the heading at least 28 px.
+        val xl = ThemeResolver.parseDimensionDp(vars["ha-font-size-xl"], 20f)
         val condensed = vars["ha-line-height-condensed"]?.trim()?.toFloatOrNull() ?: 1.2f
         FrameLayout(context).apply {
             minimumHeight = px(xl * condensed + 4f)
