@@ -107,6 +107,7 @@ A local corpus's real HA comes from `~/.t3/glassworks-m1/vitro-parity/ha.json` (
 | `…/fixtures/` | A case's own pictures (`images/`), stylesheets and fonts, at `/local/vitro-harness-fixtures/` on HA's origin. The capture answers those requests in the browser and adds each sheet to HA's page the way HA loads a `type: css` resource, so nothing is added to Home Assistant. Vitro gets the same files from the fixture server |
 | `…/baseline.json` | Known drift per `frame/case`, with a `reason` |
 | `…/branches.json` | Every config field each native target's upstream render path reads, and each branch arm on it, from `branches.mjs` (see [The branch sweep](#the-branch-sweep-cases-from-the-upstream-source)) |
+| `…/compat/ha-reads.json` (in the engine's resources) | Every key HA reads for each built-in card and a view, which the strict compat rule uses to ignore a key HA never reads. `branches.mjs` writes it from `branches.json` |
 | `…/open.json` | Known mismatches per `frame/case`, each with the `owner` of its fix, the `issue` that tracks it, its measures and a `reason` (see [Open bugs](#open-bugs-openjson)) |
 | `…/a11y-open.json` | Controls `VitroA11yCorpusTest` finds TalkBack or a keyboard can't use today, each with the issue that tracks it: the test fails on any other, and on a listed one that's fixed |
 
@@ -159,6 +160,8 @@ tools/vitro-parity/run.sh --refresh --cases 's-tile-*'          # capture a subs
 python3 tools/vitro-parity/sweep.py coverage --report engines/engine-vitro/build/reports/vitro-parity/report.json
 python3 tools/vitro-parity/sweep.py unchanged   # the sampled cases whose reference draws what their control's does
 ```
+
+It also writes the engine's `compat/ha-reads.json`: every key HA's code reads from each built-in card's config, and from a view's. That's the fields of the card's config type, plus `untyped`, the keys it reads beyond them (LovelaceCardConfig's index signature lets a card read any key), found by following the whole config into the helpers it's handed to (`handleAction`, a `migrate…Config`, a method of the card or the class it extends), into copies (`{...config}`, `const {a, ...rest} = config`) and into the elements the target's own files define. Where the config goes somewhere it can't follow (a package's function, another element, a computed key), the target lists it under `escapes` and gets no entry in `ha-reads.json`, so every key it doesn't claim still falls back. `ALSO_READ` counts legacy card-mod's `style:` as read on every card. `test/branches.test.mjs` checks the committed `ha-reads.json` is what the committed `branches.json` gives.
 
 When a pin moves (HA's frontend to a new release, say), run `fetch`, the extractor and the generator again: new fields and new branches become cases by themselves. `test/test_sweep.py` fails while `branches.json` names another frontend build than `frontend_pin.py` pins, or when `native-options.json` or `cards.json` changed since it was written.
 

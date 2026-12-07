@@ -2,10 +2,11 @@
 // The branch extractor (branches.mjs) on a made-up card: each kind of branch on a config field gives its arms.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { extractTarget, typeIndex } from '../branches.mjs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HA_READS, configReads, dumpReads, extractTarget, haReads, typeIndex } from '../branches.mjs';
 
 const TYPES = `
 import { MODES } from "./values";
@@ -118,4 +119,77 @@ test('a parameter that shadows a local holding a field is not a read of the fiel
 test('an editor toggle on a field that is not a boolean gives no true or false', () => {
   const v = values(extract().fields.detail);
   assert.ok(!v.includes(true) && !v.includes(false), JSON.stringify(v));
+});
+
+// ---- what HA reads beyond the config type (configReads), for ha-reads.json
+
+const HELPER = `
+export const handleIt = (config, action) => { if (config.camera_image) return config.entity; };
+export function migrate(config) { const { legacy_key, ...rest } = config; return { ...rest, other: legacy_key }; }`;
+
+const READER = `
+import { handleIt, migrate } from "./helper";
+import { someLib } from "some-package";
+export class ReaderCard extends LitElement {
+  setConfig(config) { this._config = { tap_action: { action: "none" }, ...migrate(config) }; }
+  render() {
+    const c = this._config;
+    handleIt(this._config, "tap");
+    this._renderThing(this._config);
+    return html\`\${[1].map((config) => html\`<hui-other .config=\${config}></hui-other>\`)}<div .config=\${this._config}></div>\`;
+  }
+  _renderThing = memoizeOne((config) => config.untyped_key);
+  _later() { return this._config.typed_key + this._config["quoted_key"]; }
+}`;
+
+const ESCAPES = `
+import { someLib } from "some-package";
+export class LeakCard extends LitElement {
+  render() { someLib(this._config); return html\`<hui-elsewhere .config=\${this._config}></hui-elsewhere>\`; }
+}`;
+
+function reader(name, text) {
+  const root = mkdtempSync(join(tmpdir(), 'reads-'));
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/helper.ts'), HELPER);
+  writeFileSync(join(root, `src/${name}.ts`), text);
+  return configReads(root, [`src/${name}.ts`]);
+}
+
+test('configReads follows the config into helpers, copies and memoized methods', () => {
+  const r = reader('reader', READER);
+  for (const k of ['camera_image', 'entity', 'legacy_key', 'untyped_key', 'typed_key', 'quoted_key']) assert.ok(r.reads.has(k), k);
+  assert.match(r.reads.get('camera_image')[0], /^src\/helper\.ts:2$/);
+  // an item callback's own `config` (a list item bound to another element) and a plain element's `.config` aren't escapes
+  assert.deepEqual(r.escapes, []);
+});
+
+test("configReads reports where the whole config goes that it can't follow", () => {
+  const r = reader('leak', ESCAPES);
+  assert.equal(r.escapes.length, 2, r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes('someLib(config)')));
+  assert.ok(r.escapes.some((e) => e.includes('<hui-elsewhere>')));
+});
+
+test("haReads lists only the frontend's own cards with fully known reads, each with the base fields and `style`", () => {
+  const branches = {
+    sources: { frontend: { ref: '1' } },
+    view: { keys: ['title', 'type'] },
+    targets: {
+      'card:markdown': { source: 'frontend', type: 'MarkdownCardConfig', fields: { content: {} }, untyped: { extra: [] } },
+      'card:picture-elements': { source: 'frontend', type: 'X', fields: { image: {} }, escapes: ['a.ts:1 config[…]'] },
+      'card:custom:mushroom-entity-card': { source: 'mushroom', type: 'Y', fields: { entity: {} } },
+      'row:text': { source: 'frontend', type: 'Z', fields: { name: {} } },
+    },
+  };
+  const r = haReads(branches);
+  assert.deepEqual(Object.keys(r.cards), ['markdown']);
+  for (const k of ['content', 'extra', 'type', 'visibility', 'grid_options', 'style']) assert.ok(r.cards.markdown.includes(k), k);
+  assert.deepEqual(r.view, ['title', 'type']);
+});
+
+test('the committed ha-reads.json is what the committed branches.json gives', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const branches = JSON.parse(readFileSync(join(here, '../../../engines/engine-vitro/src/test/parity/branches.json'), 'utf8'));
+  assert.equal(readFileSync(HA_READS, 'utf8'), dumpReads(haReads(branches)), 'run node tools/vitro-parity/branches.mjs');
 });

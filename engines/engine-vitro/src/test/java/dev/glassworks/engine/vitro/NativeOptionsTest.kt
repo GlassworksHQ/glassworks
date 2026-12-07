@@ -60,6 +60,47 @@ class NativeOptionsTest {
         for (c in objects(cases.getJSONArray("views"))) checkCase(c.getString("what"), c.getJSONObject("view"), c)
     }
 
+    /**
+     * A key HA never reads is one HA ignores (ha-reads.json, from HA's source): Vitro ignores it too, on a card's or a
+     * view's own config. A key HA does read and Vitro doesn't claim still falls back.
+     */
+    @Test
+    fun aKeyHaNeverReadsIsIgnoredAndOneItReadsStillFallsBack() {
+        fun card(type: String, json: String) = NativeOptions.cardReasons(type, JSONObject(json).put("type", type))
+        assertEquals(emptyList<String>(), card("markdown", """{"content": "Hi", "id": "notes", "name": "Notes"}"""))
+        assertEquals(emptyList<String>(), card("history-graph", """{"entities": ["sensor.a"], "refresh_interval": 30, "id": "g"}"""))
+        assertEquals(emptyList<String>(), card("iframe", """{"url": "https://example.com", "name": "Page"}"""))
+        assertEquals(emptyList<String>(), card("picture-entity", """{"entity": "camera.door", "title": "Door"}"""))
+        assertEquals(emptyList<String>(), card("entity-button", """{"entity": "light.a", "title": "Lamp"}"""))
+        assertEquals(emptyList<String>(), card("glance", """{"entities": ["sensor.a"], "column_width": "25%"}"""))
+        assertEquals(emptyList<String>(), NativeOptions.viewReasons(JSONObject("""{"id": "home", "title": "Home", "cards": []}""")))
+        // HA reads these, and Vitro doesn't draw them: they fall back as before.
+        assertEquals(listOf("`markdown` `card_size` isn't drawn natively"), card("markdown", """{"content": "Hi", "card_size": 4}"""))
+        assertEquals(listOf("`gauge` `unit` isn't drawn natively"), card("gauge", """{"entity": "sensor.a", "unit": "kWh"}"""))
+        // Legacy card-mod read `style:`: it counts as read until that's decided.
+        assertEquals(listOf("`tile` `style` isn't drawn natively"), card("tile", """{"entity": "light.a", "style": "ha-card { color: red; }"}"""))
+        // Only the card's own top level: a feature's, a row's or a section's keys are checked as before.
+        assertEquals(listOf("`tile` `features[0].id` isn't drawn natively"), card("tile", """{"entity": "light.a", "features": [{"type": "toggle", "id": "f"}]}"""))
+        // A card HA's reads aren't fully known for, or a custom card, keeps every key it doesn't claim falling back.
+        assertEquals(listOf("`picture-elements` `id` isn't drawn natively"), card("picture-elements", """{"image": "/local/plan.png", "elements": [], "id": "p"}"""))
+        assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
+    }
+
+    /** ha-reads.json names HA's own cards that native-options.json declares, each with every key its spec claims. */
+    @Test
+    fun haReadsListsDeclaredBuiltInCardsOnly() {
+        val cards = NativeOptions.haReads.getJSONObject("cards")
+        assertTrue(cards.length() > 30)
+        for (type in cards.keys()) {
+            assertFalse(type, type.startsWith("custom:"))
+            assertTrue("$type isn't declared", type in NativeOptions.declaredTypes)
+            val keys = cards.getJSONArray(type).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+            assertTrue("$type: style", "style" in keys)
+            assertTrue("$type: type", "type" in keys)
+        }
+        assertTrue(NativeOptions.haReads.getJSONArray("view").toString(), (0 until NativeOptions.haReads.getJSONArray("view").length()).any { NativeOptions.haReads.getJSONArray("view").getString(it) == "sections" })
+    }
+
     /** No regression in native coverage: every committed parity case routes where it says, `native` unless it says not. */
     @Test
     fun everyParityCorpusCaseRoutesWhereItSays() {
