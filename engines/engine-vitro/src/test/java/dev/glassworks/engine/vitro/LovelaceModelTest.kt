@@ -190,7 +190,8 @@ class LovelaceModelTest {
 
     @Test
     fun cardAccessorsReadTheCommonKeys() {
-        val c = card("""{"type": "tile", "entity": "light.lounge_lamp", "name": "Lamp", "title": "T", "icon": "mdi:lamp", "theme": "glass_night"}""")
+        // A custom card keeps every key (a tile's `title` is one HA never reads, which the parser drops).
+        val c = card("""{"type": "custom:x-card", "entity": "light.lounge_lamp", "name": "Lamp", "title": "T", "icon": "mdi:lamp", "theme": "glass_night"}""")
         assertEquals("light.lounge_lamp", c.entity)
         assertEquals("Lamp", c.name(null))
         assertEquals("T", c.title)
@@ -740,8 +741,9 @@ class LovelaceModelTest {
         assertEquals(
             setOf(
                 "sensor.power", "light.desk", "alarm_control_panel.home", "todo.shopping",
-                "sensor.energy", "sensor.gas", "sensor.water", "sensor.living_t", "sensor.living_h",
-                "person.alex", "sensor.outside",
+                // A statistics graph's lone `entity` and an area card's `temperature_entity` and `humidity_entity` are
+                // keys HA never reads (it takes the area's own sensors): the parser drops them.
+                "sensor.energy", "sensor.gas", "person.alex", "sensor.outside",
             ),
             CardRouter.referencedEntities(v),
         )
@@ -819,7 +821,8 @@ class LovelaceModelTest {
     fun statisticsGraphReadsIdsAndTypes() {
         val c = card("""{"type": "statistics-graph", "entities": ["sensor.a", {"entity": "sensor.b"}]}""")
         assertEquals(listOf("sensor.a", "sensor.b"), StatisticsGraphCardView.statisticIds(c))
-        assertEquals(listOf("sensor.c"), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
+        // HA's statistics graph reads `entities` only: a lone `entity` is a key it never reads, which the parser drops.
+        assertEquals(emptyList<String>(), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
         // HA's default asks for every type; the chart draws the ones the statistic has.
         assertEquals(listOf("change", "state", "sum", "min", "max", "mean"), StatisticsGraphCardView.readStatTypes(null))
         // A list goes to the recorder as it is, as HA's card passes it: `[]` is truthy in JavaScript, so an empty list
@@ -995,7 +998,8 @@ class LovelaceModelTest {
             listOf("calendar.home", "calendar.work"),
             CalendarCardView.calendarIds(card("""{"type": "calendar", "entities": ["calendar.home", {"entity": "calendar.work"}, "sensor.x"]}""")),
         )
-        assertEquals(listOf("calendar.solo"), CalendarCardView.calendarIds(card("""{"type": "calendar", "entity": "calendar.solo"}""")))
+        // HA's calendar card reads `entities` only: a lone `entity` is a key it never reads, which the parser drops.
+        assertEquals(emptyList<String>(), CalendarCardView.calendarIds(card("""{"type": "calendar", "entity": "calendar.solo"}""")))
 
         val events = CalendarCardView.parseEvents(
             JSONArray(

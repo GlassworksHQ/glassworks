@@ -1324,10 +1324,10 @@ object LovelaceParser {
         "custom:swipe-card",
     )
 
-    fun parseCard(json: JSONObject): CardConfig {
+    fun parseCard(json: JSONObject, strip: Boolean = true): CardConfig {
         val type = json.optString("type", "entities").ifEmpty { "entities" }
         // A built-in card's keys HA never reads aren't the card's: HA ignores them, and so does Vitro's native card.
-        val raw = NativeOptions.withoutUnread(type, json)
+        val raw = if (strip) NativeOptions.withoutUnread(type, json) else json
         val children = when (type) {
             in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
             "conditional" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
@@ -1343,7 +1343,8 @@ object LovelaceParser {
             when (val item = arr.opt(i)) {
                 // HA's ensureBadgeConfig: a bare id is an entity badge that shows its name.
                 is String -> out += CardConfig("entity", JSONObject().put("type", "entity").put("entity", item).put("show_name", true))
-                is JSONObject -> out += parseCard(item)
+                // A badge's config isn't a card's: nothing is dropped from it (an `entity` badge isn't an entity card).
+                is JSONObject -> out += parseCard(item, strip = false)
             }
         }
         return out
