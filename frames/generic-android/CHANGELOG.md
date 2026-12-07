@@ -11,6 +11,9 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+### Added
+- **1-tap Obtainium install for Android 8+ devices.** Added a pre-configured [Obtainium](https://obtainium.imranr.dev/) install link to `glassworks.dev/frames/generic-android` (and tested Android 8+ device pages) and `frames/generic-android/README.md` that tracks `generic-android-v*` releases and auto-selects `arm64-v8a` or `armeabi-v7a`.
+
 ## [1.0.9] - 2026-12-07
 
 ### Added

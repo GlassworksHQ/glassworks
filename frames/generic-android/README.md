@@ -118,6 +118,14 @@ Kiln's Generic Android recipe ([`installer/`](installer)) guides you through ena
 
 To test an unreleased branch, grab the APK from the `glassworks-generic-test-<commit>` artifact produced by [generic-test-build.yml](../../.github/workflows/generic-test-build.yml) (which includes both standard and legacy APKs) and run `adb install -r <apk>`.
 
+### Install with Obtainium (Android 8+, no computer)
+
+If you use [Obtainium](https://obtainium.imranr.dev/) on your tablet or phone, tap below to import Glassworks with release and APK filters already configured:
+
+**[Add Glassworks to Obtainium →](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522dev.glassworks.generic_android%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FGlassworksHQ%252Fglassworks%2522%252C%2522author%2522%253A%2522GlassworksHQ%2522%252C%2522name%2522%253A%2522Glassworks%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522fallbackToOlderReleases%255C%2522%253Atrue%252C%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EGlassworks%2520for%2520generic%2520Android%2520%255C%255C%255C%255Cd%255C%2522%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255Egeneric-android-v(%255C%255C%255C%255Cd%252B%255C%255C%255C%255C.%255C%255C%255C%255Cd%252B%255C%255C%255C%255C.%255C%255C%255C%255Cd%252B.*)%2524%255C%2522%252C%255C%2522matchGroupToUse%255C%2522%253A%255C%25221%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Eglassworks-generic-android-(%253F!legacy-).*%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522autoApkFilterByArch%255C%2522%253Atrue%257D%2522%257D)**
+
+Because `GlassworksHQ/glassworks` publishes releases for several frames, the link pre-configures Obtainium to track only `generic-android-v*` releases (excluding legacy and dedicated-frame tags), extract the app version cleanly, and auto-select the `arm64-v8a` or `armeabi-v7a` APK for your device. Obtainium itself requires Android 8 or newer; Android 6–7 devices should use the legacy APK above.
+
 ### Without a computer: setup's This device step
 
 If you sideload the APK directly on your tablet without using Kiln over USB, first-boot setup adds a **This device** step right after Panes so you can grant the two key Android roles with a tap:
