@@ -99,6 +99,7 @@ dependencies {
     implementation(project(":pane-bluetooth-proxy"))
     implementation(project(":pane-camera"))
     implementation(project(":pane-notifications"))
+    implementation(project(":pane-video"))
     implementation(project(":pane-assist"))
     implementation(project(":pane-timers"))
     implementation(project(":pane-sendspin"))

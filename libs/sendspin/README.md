@@ -76,6 +76,21 @@ thread of its own, so the main thread may call it. `setVolume`, `setMuted`, `res
 `onFlacSettingChanged` block on the server's socket: don't call them from the main thread. `setDucked(true)` silences the output
 while your app speaks, and keeps the player in sync with its group.
 
+### Play, pause and skip
+
+The player also asks for Sendspin's controller role, so it can control the group it plays in. `commands` holds what
+the server accepts now (Music Assistant offers play, pause, stop, next and previous), and `send` sends one. It blocks
+on the server's socket, so call it off the main thread:
+
+```kotlin
+if (SendspinPlayer.Command.NEXT in player.commands) {
+    executor.execute { player.send(SendspinPlayer.Command.NEXT) } // the whole group skips to the next track
+}
+```
+
+`commands` is empty while there's no connection, and with a server that doesn't offer the role. `onStatusChanged`
+runs when it changes. For a level meter, `outputTap` hands you each block of samples the player writes.
+
 `MemoryStore` forgets the pairing at every restart. Keep it with your own `SsStore`: it stores an
 X25519 identity, a pairing key, the pairing records (`SsStore.encodeRecords` and `decodeRecords`) and
 the volume. Encrypt the keys if you can. The S1 app's `PrefsSsStore` seals them with the Android key
@@ -85,7 +100,7 @@ store.
 
 | | |
 |---|---|
-| `SendspinPlayer` | The player: connection and reconnects, discovery (`_sendspin-server._tcp`, then Music Assistant's port 8927 on the Home Assistant host), the FLAC to PCM fallback, volume, mute and output delay. `statusText()` gives its state in one line. |
+| `SendspinPlayer` | The player: connection and reconnects, discovery (`_sendspin-server._tcp`, then Music Assistant's port 8927 on the Home Assistant host), the FLAC to PCM fallback, volume, mute and output delay, what plays (`track`) and the group's transport (`commands`, `send`). `statusText()` gives its state in one line. |
 | `SsStore`, `MemoryStore`, `SsIdentity`, `SsPairingRecord` | What the player keeps across restarts. |
 | `WsClient` | The WebSocket client the player runs on (`ws://` and `wss://`), usable on its own. |
 | internal | The protocol messages, the Noise `KKpsk2` handshake, clock sync (`TimeFilter`), and the FLAC framing and MediaCodec decoder. The audio plays through [`synced-audio`](../synced-audio/README.md)'s scheduler on an `AudioTrack`. |
@@ -113,5 +128,5 @@ of its API. A Kotlin build needs Kotlin 2.0 or newer.
 
 `./gradlew :sendspin:testDebugUnitTest`. `SendspinRunsTest` runs the player on Android 10 under
 Robolectric through quick stop and start cycles. `SendspinServerTest` runs the client against a real
-aiosendspin 10.2.1 server (the version Music Assistant 2.10.9 uses): pairing, audio, commands and a
-FLAC stream. It skips unless `SENDSPIN_PYTHON` points at a Python 3.12 with `aiosendspin[server]==10.2.1`.
+aiosendspin 10.2.1 server (the version Music Assistant 2.10.9 uses): pairing, audio, commands, a
+FLAC stream and the controller role's play, pause, next and previous. It skips unless `SENDSPIN_PYTHON` points at a Python 3.12 with `aiosendspin[server]==10.2.1`.

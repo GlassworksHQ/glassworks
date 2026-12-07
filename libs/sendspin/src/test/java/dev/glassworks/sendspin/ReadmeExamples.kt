@@ -35,6 +35,12 @@ internal object ReadmeExamples {
         val token = player.pairingToken()
         println(player.statusText()) // "ready, paired with Music Assistant", "playing from Music Assistant (FLAC): …"
     }
+
+    fun skip(player: SendspinPlayer, executor: java.util.concurrent.Executor) {
+        if (SendspinPlayer.Command.NEXT in player.commands) {
+            executor.execute { player.send(SendspinPlayer.Command.NEXT) } // the whole group skips to the next track
+        }
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -45,6 +51,7 @@ class ReadmeExamplesTest {
         assertTrue(player.started)
         assertTrue(player.pairingToken().startsWith("SP:0"))
         ReadmeExamples.pairAndWatch(player)
+        ReadmeExamples.skip(player) { it.run() } // no connection: nothing to send
         player.stop("shutdown")
         assertEquals("off", player.statusText())
     }

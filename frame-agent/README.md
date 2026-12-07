@@ -87,6 +87,7 @@ Every rooted frame ships a small `glassworks_frame.sh` next to the shared script
 | `FIRSTBOOT_REAUTH_ADB` | No | `0` | Set to `1` to re-authorize ADB keys when the boot image carries a new installer key or the Glassworks app is not installed yet. |
 | `FIRSTBOOT_REPLACE_MTP` | No | `0` | Set to `1` to replace plain `mtp` in `persist.sys.usb.config` with `adb`; when `0`, appends `,adb` (`mtp,adb`) to preserve MTP. |
 | `FIRSTBOOT_USB_BOUNCE` | No | `0` | Set to `1` to bounce `sys.usb.config` through `none` when `adb` is not active after setting `adb_enabled=1`. |
+| `frame_boot()` | No | *(unset)* | Optional shell function invoked during `post-fs-data` at the end of `glassworks_loader.sh boot`, before `system_server` starts (for example, clearing a vendor launcher's Device Owner files so Android does not mark it protected). |
 | `frame_firstboot_pre_adb()` | No | *(unset)* | Optional shell function invoked during first-boot provisioning before enabling ADB while the Glassworks app is not yet installed (for example, stopping a vendor launcher that disables USB debugging). |
 
 ## Adding a new rooted frame

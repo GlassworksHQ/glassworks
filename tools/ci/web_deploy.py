@@ -67,7 +67,7 @@ KILN = (
     'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-xl/tools/root',
     'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
-    '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py',
+    '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py', 'tools/ci/kiln_smoke.py',
     '!**/*.md', '!frame-agent/test', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
     '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test',
 )

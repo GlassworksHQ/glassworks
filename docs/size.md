@@ -77,7 +77,8 @@ are a release build as it ships plus about 2.5%: 101.17 MB `armeabi-v7a` (with t
 release.yml adds it), so 103.70 MB, and 100.78 MB `arm64-v8a` (without), so 103.30 MB. Vitro adds
 1.3 MB to both for the engine itself (its code and icon table), and 6 MB (`armeabi-v7a`) and 7 MB
 (`arm64-v8a`) for its WebRTC cameras, of which libwebrtc's native library is 4.17 MB and 5.91 MB.
-That makes 111.00 MB and 111.60 MB. Each pane's budget is about twice its own size in that build,
+That makes 111.00 MB and 111.60 MB. On 2026-12-06 the `arm64-v8a` budget went up 0.4 MB more, to
+112.00 MB, when main's music, video and timer features merged into exp/vitro (+168.5 kB, #1606). Each pane's budget is about twice its own size in that build,
 at least 100 kB; the radio's own size includes the bundle (3.49 MB, of which the bundle is 3.32 MB),
 so its budget is 7.00 MB. These are project choices, so that growth is a decision, not a drift.
 

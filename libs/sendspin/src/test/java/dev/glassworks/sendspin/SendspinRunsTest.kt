@@ -80,6 +80,9 @@ class SendspinRunsTest {
         override fun close(reason: String?) { closeReasons += reason; closed.countDown(); if (releaseOnClose) release.countDown() }
         override fun abort() = close(null)
         override fun sendState() { sentStates++ }
+        val sent: MutableList<SendspinPlayer.Command> = Collections.synchronizedList(mutableListOf())
+        @Volatile var accepts: Set<SendspinPlayer.Command> = emptySet()
+        override fun command(command: SendspinPlayer.Command): Boolean { sent += command; return command in accepts }
     }
 
     private val conns: MutableList<Fake> = Collections.synchronizedList(mutableListOf())
@@ -362,10 +365,76 @@ class SendspinRunsTest {
     }
 
     @Test
+    fun aScheduledTrackTakesEffectAtItsTime() {
+        player.start()
+        val c = conns.awaitAt(0)
+        c.hooks.onMetadata(SendspinPlayer.Track("First", "An artist"), System.nanoTime())
+        assertEquals("First", player.track?.title)
+        // A gapless change: the next track's metadata arrives ahead of its audio.
+        c.hooks.onMetadata(SendspinPlayer.Track("Second", "An artist"), System.nanoTime() + 300_000_000)
+        assertEquals("still the first until its time", "First", player.track?.title)
+        Thread.sleep(400)
+        assertEquals("Second", player.track?.title)
+        // Nothing reads the track while one update is due and the next arrives: the due one still applies first.
+        c.hooks.onMetadata(SendspinPlayer.Track("Third", "An artist"), System.nanoTime() + 100_000_000)
+        Thread.sleep(200)
+        c.hooks.onMetadata(SendspinPlayer.Track("Fourth", "An artist"), System.nanoTime() + 60_000_000_000)
+        assertEquals("the due update wasn't dropped", "Third", player.track?.title)
+        // A present one drops a held update.
+        c.hooks.onMetadata(SendspinPlayer.Track("Later"), System.nanoTime() + 60_000_000_000)
+        c.hooks.onMetadata(SendspinPlayer.Track("Now"), System.nanoTime())
+        assertEquals("Now", player.track?.title)
+        player.stop()
+        assertEquals("gone with the run", null, player.track)
+    }
+
+    @Test
+    fun controllerCommandsFollowTheSessionAndGoWithIt() {
+        assertEquals(emptySet<SendspinPlayer.Command>(), player.commands)
+        assertFalse("no session: nothing to send to", player.send(SendspinPlayer.Command.PLAY))
+        player.start()
+        val c = conns.awaitAt(0)
+        val all = setOf(SendspinPlayer.Command.PLAY, SendspinPlayer.Command.PAUSE, SendspinPlayer.Command.NEXT, SendspinPlayer.Command.PREVIOUS)
+        c.accepts = all
+        c.hooks.onController(all)
+        assertEquals(all, player.commands)
+        assertTrue(player.send(SendspinPlayer.Command.NEXT))
+        assertEquals(listOf(SendspinPlayer.Command.NEXT), c.sent.toList())
+        c.hooks.onController(emptySet())
+        assertEquals("the server took them back", emptySet<SendspinPlayer.Command>(), player.commands)
+        c.hooks.onController(all)
+        player.stop()
+        assertEquals("gone with the run", emptySet<SendspinPlayer.Command>(), player.commands)
+        c.hooks.onController(all)
+        assertEquals("a stopped run's late state is dropped", emptySet<SendspinPlayer.Command>(), player.commands)
+    }
+
+    @Test
+    fun theOutputTapHearsWhatThePlayerWrites() {
+        val sink = object : AudioSink {
+            val written = CopyOnWriteArrayList<Int>()
+            override fun open(sampleRate: Int, channels: Int) {}
+            override fun write(buf: ShortArray, frames: Int): Int { written += frames; return frames }
+            override fun timestamp(out: LongArray) = false
+            override fun setGain(gain: Float) {}
+            override fun close() {}
+        }
+        val heard = CopyOnWriteArrayList<Int>()
+        val tapped = TappedSink(sink) { { _: ShortArray, count: Int -> heard += count } }
+        tapped.open(48_000, 2)
+        tapped.write(ShortArray(960), 480)
+        assertEquals("samples, both channels", listOf(960), heard.toList())
+        assertEquals("frames, passed on", listOf(480), sink.written.toList())
+        val failing = TappedSink(sink) { { _: ShortArray, _: Int -> throw IllegalStateException("meter broke") } }
+        assertEquals("a failing tap doesn't stop the music", 10, failing.write(ShortArray(20), 10))
+        assertEquals(10, TappedSink(sink) { null }.write(ShortArray(20), 10))
+    }
+
+    @Test
     fun theNextRunDoesNotShowTheStoppedRunsTitle() {
         player.start()
         val old = conns.awaitAt(0)
-        old.hooks.onMetadata("Old title", "Old artist")
+        old.hooks.onMetadata(SendspinPlayer.Track("Old title", "Old artist"), System.nanoTime())
         old.releaseOnClose = false // its stream/end comes too late to clear the title
         player.stop()
         player.start()
@@ -373,7 +442,7 @@ class SendspinRunsTest {
         new.hooks.onStatus(SendspinPlayer.Status(SendspinPlayer.Phase.PLAYING, serverName = "Music Assistant", paired = true))
         assertFalse(player.statusText(), player.statusText().contains("Old title"))
 
-        new.hooks.onMetadata("New title", "New artist")
+        new.hooks.onMetadata(SendspinPlayer.Track("New title", "New artist"), System.nanoTime())
         assertTrue(player.statusText(), player.statusText().endsWith(": New artist – New title"))
     }
 

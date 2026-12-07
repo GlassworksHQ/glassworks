@@ -3,6 +3,7 @@
     python3 -m venv /tmp/sendspin-venv && /tmp/sendspin-venv/bin/pip install 'aiosendspin[server]==10.2.1'
 
 Usage: sendspin_server.py pair <pairing token>   |   sendspin_server.py guest <client id>
+       sendspin_server.py control <client id>   (guest, then the controller role: what the client sends)
        sendspin_server.py decode <file.flac>   (decodes what the client received, with PyAV)
 
 Prints one JSON object per line on stdout (events the JVM test asserts on); aiosendspin's own log
@@ -21,12 +22,13 @@ import sys
 
 from aiohttp import web
 
-from aiosendspin.models.types import PairMethod
+from aiosendspin.models.types import MediaCommand, PairMethod
 from aiosendspin.noise.keys import Identity
 from aiosendspin.noise.pairing import PairingAttempt
 from aiosendspin.noise.pairing_token import decode_psk_token
 from aiosendspin.noise.trust_store import InMemoryServerPairingStore
 from aiosendspin.server.audio import AudioFormat
+from aiosendspin.server.roles.controller import ControllerEvent, ControllerGroupRole, ControllerV1Role
 from aiosendspin.server.roles.player.v1 import PlayerV1Role
 from aiosendspin.server.server import SendspinServer
 
@@ -111,6 +113,40 @@ def decode(path: str) -> None:
     out(event="decoded", frames=frames, sample_rate=stream.rate, channels=stream.channels, peak=peak, crossings=crossings)
 
 
+async def control(server: SendspinServer, client_id: str) -> None:
+    """The controller role: Music Assistant's transport commands go to the client, and come back as group events."""
+    client = server.get_client(client_id)
+    assert client is not None
+    out(event="roles", roles=sorted(r.role_id for r in client.active_roles))
+    assert any(isinstance(r, ControllerV1Role) for r in client.active_roles), "no controller role"
+    group_role = client.group.group_role("controller")
+    assert isinstance(group_role, ControllerGroupRole)
+    received: list[str] = []
+
+    def on_event(_group, event) -> None:
+        if isinstance(event, ControllerEvent):
+            name = type(event).__name__.removeprefix("Controller").removesuffix("Event").lower()
+            received.append(name)
+            out(event="command", command=name)
+
+    unsub = client.group.add_event_listener(on_event)
+    # The test checks the client sends nothing before the group offers commands, then says "go" on stdin: offering
+    # them first could let the controller state reach the client before that check.
+    await asyncio.get_running_loop().run_in_executor(None, sys.stdin.readline)
+    # What Music Assistant 2.10.9 offers a Sendspin player's group (providers/sendspin/player.py), less repeat and seek.
+    group_role.set_supported_commands(
+        [MediaCommand.PLAY, MediaCommand.PAUSE, MediaCommand.STOP, MediaCommand.NEXT, MediaCommand.PREVIOUS]
+    )
+    out(event="controller_ready")
+    await wait_for(lambda: len(received) >= 4, 15, "four commands")
+    # A group with no transport: the client must drop its commands, and send none.
+    group_role.set_supported_commands([])
+    out(event="commands_cleared")
+    await asyncio.sleep(1.5)
+    out(event="received", commands=received)
+    unsub()
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s")
     mode, arg = sys.argv[1], sys.argv[2]
@@ -156,6 +192,14 @@ async def main() -> None:
 
     role = await wait_for(lambda: player_role(server, client_id), 10, "player role")
     out(event="player_ready", **describe(role, server, client_id))
+
+    if mode == "control":
+        await control(server, client_id)
+        out(event="done")
+        await asyncio.sleep(0.5)
+        await server.close()
+        await runner.cleanup()
+        return
 
     # 3. Audio, then commands.
     await stream_tone(server, client_id, 1.5)

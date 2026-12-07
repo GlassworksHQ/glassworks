@@ -1,6 +1,7 @@
-# pyatv, the Python AirPlay sender PyatvInteropTest streams with (pr.yml, app job). MIT. Locked with hashes for
-# Python 3.12 on Linux x86_64. To change it, regenerate below this comment from the one direct pin:
-#   echo pyatv==0.18.0 | uv pip compile - --generate-hashes --python-version 3.12 \
+# pyatv, the Python AirPlay sender PyatvInteropTest streams with and pairs with (pr.yml, app job). MIT. Locked with
+# hashes for Python 3.12 on Linux x86_64. srptools stays at 1.0.1: pyatv 0.18's HomeKit SRP client
+# (SRPClientSession) breaks on 2.0. To change it, regenerate below this comment from the two direct pins:
+#   printf 'pyatv==0.18.0\nsrptools==1.0.1\n' | uv pip compile - --generate-hashes --python-version 3.12 \
 #     --python-platform x86_64-manylinux_2_28 --only-binary :all:
 aiohappyeyeballs==2.7.1 \
     --hash=sha256:065665c041c42a5938ed220bdcd7230f22527fbec085e1853d2402c8a3615d9d \
@@ -1069,7 +1070,6 @@ protobuf==7.36.2 \
 pyatv==0.18.0 \
     --hash=sha256:3df6af5679eea809ff17954cf9f5d33c7e5ed5a8d1c90fa14090a0425ce5cd8a \
     --hash=sha256:f650807f6d5c15460677152d38c97e83d22ddfe2113d63689e71d9a27b616c35
-    # via -r /tmp/raop-req.in
 pycparser==3.12 \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6
@@ -1224,9 +1224,13 @@ requests==2.34.2 \
     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
     # via pyatv
-srptools==2.0.0 \
-    --hash=sha256:3b5296fde4b70e76443bbeacc641f4e4125c81b6bd20e4e228bba340f00c06c5 \
-    --hash=sha256:566b1cc55964996296b6389294c61f7ee8072f12de800bff4be625f79d930c9b
+six==1.17.0 \
+    --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
+    --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81
+    # via srptools
+srptools==1.0.1 \
+    --hash=sha256:7fa4337256a1542e8f5bb4bed19e1d9aea98fe5ff9baf76693342a1dd6ac7c96 \
+    --hash=sha256:fccb44c949eb2507ba19f349a3087cb8fed2393014d7f0887b06c3186f19d1e9
     # via pyatv
 tabulate==0.10.0 \
     --hash=sha256:e2cfde8f79420f6deeffdeda9aaec3b6bc5abce947655d17ac662b126e48a60d \

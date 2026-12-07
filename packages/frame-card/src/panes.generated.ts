@@ -118,6 +118,18 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/zigbee-thread/src/main/java/dev/glassworks/radio"
   },
   {
+    "id": "video",
+    "name": "Video",
+    "does": "Plays a video or audio link from Home Assistant or a phone, full screen or as a Now playing card.",
+    "requires": [
+      "speaker"
+    ],
+    "status": "alpha",
+    "docs": "docs/video.md",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5.5\" width=\"18\" height=\"13\" rx=\"3\"/><path d=\"M10.5 9.5v5l4-2.5z\"/></svg>",
+    "source": "panes/video/src/main/java/dev/glassworks/video"
+  },
+  {
     "id": "time-zone",
     "name": "Time zone",
     "does": "Keeps the time zone Aqara resets at every boot.",

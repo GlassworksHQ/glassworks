@@ -8,6 +8,13 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **`SendspinPlayer.track`: what plays, in full.** The title, artist and album, the cover's link and the position
+  (`Progress.positionAt`), from the server's metadata. A scheduled update, as Music Assistant sends ahead of a gapless
+  track change, shows once its time comes.
+- **Play, pause and skip: `SendspinPlayer.commands` and `send(command)`.** The player now takes Sendspin's controller
+  role, so an app can play, pause, stop or skip for the whole group it plays in. `commands` lists what the server
+  accepts now, and is empty with a server that doesn't offer the role.
+- **`SendspinPlayer.outputTap`.** Each block of samples the player writes to its output, for a level meter.
 - **`WsClient` limits per connection, and can read past a message that's too large.** `maxMessageBytes` sets the
   longest message `receive()` returns (4 MiB as before). A longer one throws `WsClient.MessageTooLargeException`
   with its size and first bytes, and is never held. With `skipOversizeUpTo` set, `receive()` reads past such a

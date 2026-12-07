@@ -253,13 +253,13 @@ class GenericAppTest {
     @Test fun aTabletRunsTheBaseSetAndAnnouncesItselfAsGlassworks() {
         val runtime = runtime()
         val definitions = runtime.paneDefinitions(app)
-        assertEquals(listOf("assist", "sendspin", "notifications", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
+        assertEquals(listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
         assertTrue(definitions.none { it is CantRun })
 
         val (id, device) = run(runtime)
         assertEquals("Pixel Tablet (Glassworks)", id.model)
         assertEquals("Glassworks 1.0.0", id.compilationTime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "bluetooth-proxy", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), device.paneList().map { it.id })
         assertTrue("its camera's entities", device.entityList().map { it.objectId }.containsAll(listOf("camera", "camera_presence", "camera_privacy", "camera_pane")))
         assertFalse("nothing of the S1", device.entityList().any { it.objectId.startsWith("radio_") || it.objectId.startsWith("base_") })
     }
@@ -297,7 +297,7 @@ class GenericAppTest {
 
         val (id, device) = run(runtime)
         assertEquals("no voice features in Home Assistant", 0, id.voiceFeatures)
-        assertEquals("timers ride with Assist", listOf("sendspin", "notifications", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals("timers ride with Assist", listOf("sendspin", "notifications", "video", "camera", "diagnostics"), device.paneList().map { it.id })
         assertFalse(device.entityList().any { it.objectId == "mute_microphone" })
     }
 
@@ -311,7 +311,7 @@ class GenericAppTest {
         assertFalse("no step in setup", runtime.setupSteps(app).any { it.id == "camera" })
 
         val (_, device) = run(runtime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "bluetooth-proxy", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "bluetooth-proxy", "diagnostics"), device.paneList().map { it.id })
         val ids = device.entityList().map { it.objectId }
         assertEquals("no camera entity in Home Assistant", emptyList<String>(), ids.filter { it.startsWith("camera") || it == "onvif_stream" })
         assertTrue("the core's entities are there", "app_version" in ids)
@@ -320,7 +320,7 @@ class GenericAppTest {
     @Test fun aDeviceWithNoneOfThatHardwareRunsOnlyThePanesThatNeedNothingAndTheCore() {
         features()
         val runtime = runtime()
-        assertEquals(listOf("assist", "sendspin", "bluetooth-proxy", "camera"), runtime.paneDefinitions(app).filterIsInstance<CantRun>().map { it.id })
+        assertEquals(listOf("assist", "sendspin", "video", "bluetooth-proxy", "camera"), runtime.paneDefinitions(app).filterIsInstance<CantRun>().map { it.id })
         val (_, device) = run(runtime)
         assertEquals(listOf("notifications", "diagnostics"), device.paneList().map { it.id })
         assertTrue("the core's entities are there", device.entityList().any { it.objectId == "app_version" })
@@ -368,7 +368,7 @@ class GenericAppTest {
         assertFalse("no card in setup", runtime.setupPanes(app).any { it.choice.title == "Bluetooth proxy" })
 
         val (_, device) = run(runtime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "camera", "diagnostics"), device.paneList().map { it.id })
         assertFalse("no proxy entity in Home Assistant", device.entityList().any { it.objectId.startsWith("bluetooth") })
     }
 

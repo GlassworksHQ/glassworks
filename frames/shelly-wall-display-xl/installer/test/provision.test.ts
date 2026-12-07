@@ -68,6 +68,7 @@ describe('the frame for Kiln', () => {
     expect(kilnFrame.felPick).toBe('Rockchip Loader (2207:350a)');
     expect(kilnFrame.recovery.steps).toEqual(['hold', 'plug']);
     expect(kilnFrame.usb).toBeDefined();
+    expect(kilnFrame.apk).toEqual({ line: 'shelly-wall-display-xl', asset: 'xl-apk' });
     expect(kilnFrame.recipe.fel.writes?.sub).toMatch(/Copy B stays as it is/);
     expect(kilnFrame.recipe.backup.restore).toEqual(['boot', 'uboot_a']);
   });

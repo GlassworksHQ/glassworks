@@ -42,7 +42,8 @@ the network lost. It hands you PCM with the time each packet should be heard on 
 several receivers playing the same stream stay together.
 
 RAOP (Remote Audio Output Protocol) is the protocol's own name, and the one AirPlay speakers announce
-over mDNS (`_raop._tcp`). AirPlay 2 isn't supported yet.
+over mDNS (`_raop._tcp`). AirPlay 2 isn't supported yet: the library has the first pieces of it (see
+[AirPlay 2 groundwork](#airplay-2-groundwork)), but nothing turns them on, and senders see an AirPlay 1 speaker.
 
 It has no Pane API and no app classes. The Glassworks music pane wraps it with settings and entities.
 Package `dev.glassworks.raop`, MIT licensed (the ported ALAC decoder stays Apache-2.0), minSdk 23.
@@ -118,9 +119,34 @@ yourself and start each one when `System.nanoTime()` reaches it, less the output
 | `RaopReceiver` | The receiver: RTSP (`OPTIONS`, `ANNOUNCE`, `SETUP`, `RECORD`, `FLUSH`, `PAUSE`, `SET_PARAMETER`, `GET_PARAMETER`, `TEARDOWN`), the `Apple-Challenge`, the audio, control and timing sockets, resend requests, and the track's volume, metadata, cover and progress. |
 | `RaopReceiver.Output`, `RaopReceiver.Listener` | Where the audio and the track details go. Output calls come one at a time; listener calls come in order on their own thread, so a listener may call `stop()`. |
 | `RaopReceiver.gainOf` | AirPlay's volume (-30 to 0 dB, -144 for mute) as a gain from 0 to 1. |
+| `DacpRemote` | The sender's remote control (DACP), as `Listener.onRemote` hands it over: pause, play or skip the device that plays. |
 | internal | The ALAC decoder (a port of Apple's), RSA and AES, the SDP and DMAP parsers, and the clock sync with the sender. |
+| internal, off | AirPlay 2 groundwork: binary plists, HomeKit transient pairing and the encrypted RTSP channel. |
 
 The manifest adds `INTERNET`. The library doesn't log.
+
+## Pause and skip the sender
+
+A sender that can be controlled names its remote control in its requests, and `Listener.onRemote` hands it to you
+as a `DacpRemote` after `onSessionStarted`. The sender announces the remote over mDNS as `remote.serviceName`
+(`iTunes_Ctrl_<DACP-ID>`) under `_dacp._tcp`. Find it, as you announce the receiver, then send commands to the port
+it gives. `send` blocks for a network round trip (at most `DacpRemote.TIMEOUT_MS` in all), so call it off the main
+thread:
+
+```kotlin
+override fun onRemote(remote: DacpRemote) {
+    // Browse DacpRemote.SERVICE_TYPE for remote.serviceName (NsdManager on Android), then resolve it.
+    val (port, host) = findDacp(remote.serviceName) ?: return // no announcement: the sender can't be controlled
+    if (!remote.isSender(host)) return // another host announces the sender's name: not the sender's port
+    executor.execute { remote.send(DacpRemote.Command.NEXT, port) } // GET /ctrl-int/1/nextitem, Active-Remote: …
+}
+```
+
+`send` only connects to `remote.sender`, the address the AirPlay session came from (with its interface, for a
+link-local IPv6 sender), as shairport-sync does: anyone on the network can announce `iTunes_Ctrl_<DACP-ID>`, and the
+`Active-Remote` token is the session's credential. `isSender` turns down a resolved address of the same family that
+isn't the sender's. `send` returns false when the sender refuses or doesn't answer. Then the remote is gone; stop
+offering its buttons. `DacpRemote.toString()` leaves the token out, so don't log it either.
 
 ## How AirPlay 1 works
 
@@ -140,10 +166,34 @@ The parts a receiver has to get right, in the order a sender uses them:
    sender's clock and its own. On the control port, sync packets say which RTP time is heard at which
    NTP time. Together they give each packet's time on the receiver's clock.
 
+## AirPlay 2 groundwork
+
+AirPlay 2 is on its way, one piece at a time, in the order the
+[AirPlay 2 research note](../../docs/research/airplay2.md#the-plan) gives. The pieces so far are internal and switched
+off: the receiver doesn't advertise AirPlay 2, and with the switch off it answers exactly as before.
+
+- **Binary plists** (`BinaryPlist`). Apple's `bplist00`, which AirPlay 2 uses for `/info`, SETUP and most other
+  bodies: dicts, arrays, ASCII and UTF-16 strings, integers of every width, reals, booleans, data, dates and UIDs. It
+  writes a file byte for byte as Python's `plistlib` does. It refuses a malformed file (offsets out of range, counts
+  larger than the file, cycles, nesting deeper than 32, more than 100,000 values) with an error instead of looping or
+  allocating what the file claims.
+- **Transient pairing** (`TransientPairing`, `Tlv8`, `SrpServer`). HomeKit pair-setup M1 to M4 with the transient flag,
+  as AirPlay 2 senders run it: SRP-6a in RFC 5054's 3072-bit group with SHA-512, user `Pair-Setup`, PIN 3939, in TLV8.
+  Transient pairing has no pair-verify and keeps no keys. Full HomeKit pairing (M5 and M6, pair-verify, stored
+  controllers) comes later.
+- **The encrypted RTSP channel** (`HapInputStream`, `HapOutputStream`). After M4, both sides derive keys with
+  HKDF-SHA-512 (`Control-Salt`, `Control-Write-Encryption-Key`, `Control-Read-Encryption-Key`) and every byte is sent
+  in ChaCha20-Poly1305 frames of up to 1,024 bytes, as HomeKit does.
+
+With the internal switch on (tests only), the RTSP server also takes HTTP/1.1 request lines, the way senders pair,
+and answers `POST /pair-pin-start`, `POST /pair-setup` and `GET /info` (a binary plist with the receiver's name and id,
+no feature bits yet).
+
 ## Gradle
 
 Not on Maven Central yet. In this repository: `implementation(project(":raop"))`. An Android library
-(AAR), minSdk 23 (Android 6), with no dependencies beyond the Kotlin standard library.
+(AAR), minSdk 23 (Android 6). Besides the Kotlin standard library it depends on Bouncy Castle
+(`org.bouncycastle:bcprov-jdk18on`, MIT) for ChaCha20-Poly1305 and HKDF, which Android doesn't have at API 23.
 
 ## Tests
 
@@ -155,6 +205,19 @@ Not on Maven Central yet. In this repository: `implementation(project(":raop"))`
 - `RaopReceiverTest` plays a sender written from the protocol against the receiver: the challenge
   (checked with the public key), an encrypted ALAC stream with one packet lost and resent, the times
   each packet is heard, volume, metadata, progress, a second sender taking over and a format it refuses.
+- `BinaryPlistTest` reads files Python's `plistlib` wrote back to their values, writes those values to the same bytes,
+  and refuses malformed files. `src/test/resources/bplist/make-bplist-fixtures.py` makes the files.
+- `HapPairingTest` checks SRP-6a against RFC 5054's test vectors and against srptools (the SRP pyatv pairs with),
+  HKDF against RFC 5869 and pyatv, ChaCha20-Poly1305 against RFC 8439, the frames against pyatv's HAP session, and
+  transient pair-setup M1 to M4, including the wrong PIN. `src/test/resources/hap/make-hap-vectors.py` makes the
+  vectors.
+- `AirPlay2GroundworkTest` pairs with the receiver over loopback, reads `/info` on the encrypted channel, and checks
+  that with the switch off nothing of it answers.
 - `PyatvInteropTest` streams a WAV from pyatv 0.18.0, an AirPlay sender we didn't write, and checks
-  every sample. It skips unless `RAOP_ATVREMOTE` points at pyatv's `atvremote`; CI installs it from
-  `test-requirements.txt`.
+  every sample, and that the receiver reads pyatv's `DACP-ID` and `Active-Remote`. Then pyatv pairs with the
+  receiver the way it pairs with an Apple TV (transient pair-setup, PIN 3939), checks the receiver's M4 proof, and
+  reads `/info` over the encrypted channel; with the wrong PIN the receiver refuses it. It skips unless
+  `RAOP_ATVREMOTE` points at pyatv's `atvremote`; CI installs it from `test-requirements.txt`.
+- `DacpRemoteTest` sends each DACP command to a fake remote that answers as iOS does, and checks a refusal, a
+  closed port, a remote that never answers and one that trickles its answer, a link-local IPv6 sender, and which
+  resolved addresses count as the sender's.

@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
       "../frames/*/{installer,android,panes}/**",
       "../frames/*/clarity/report.*",
       "../frames/*/clarity/*/report.*",
+      // a post's diagram sources (site/blog/<post>/src): the build serves only the rendered images
+      "./blog/*/src/**",
     ],
   },
   // Hosts allowed to load dev-server resources (HMR, dev chunks) when you open

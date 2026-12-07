@@ -7,7 +7,7 @@ export function SiteFooter({ layout = "sidebar" }: { layout?: "sidebar" | "quiet
   if (layout === "sidebar") {
     return (
       <footer className={chrome.foot}>
-        <span>Home Assistant is a trademark of the Open Home Foundation. Glassworks isn&rsquo;t affiliated with it.</span>
+        <span>Home Assistant is a trademark of the Open Home Foundation. Glassworks isn&rsquo;t affiliated with either.</span>
         <span className={chrome.footLinks}>
           <a href={links.discord}>Discord</a>
           <a href="/blog/feed.xml">Feed</a>
@@ -21,7 +21,7 @@ export function SiteFooter({ layout = "sidebar" }: { layout?: "sidebar" | "quiet
     <footer className={f.footer}>
       <div className={f.inner}>
         <p className={f.notice}>
-          Home Assistant is a trademark of the Open Home Foundation. Glassworks isn&rsquo;t affiliated with it.
+          Home Assistant is a trademark of the Open Home Foundation. Glassworks isn&rsquo;t affiliated with either.
         </p>
         <nav className={f.links} aria-label="Footer">
           <Link href="/frames">Devices</Link>

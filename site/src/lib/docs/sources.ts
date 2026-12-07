@@ -90,6 +90,7 @@ function load(): Source[] {
     ["sendspin", "Music Assistant (Sendspin)"],
     ["airplay", "AirPlay"],
     ["notifications", "Notifications"],
+    ["video", "Video"],
     ["esphome", "ESPHome & Automations"],
     ["updates", "Updates"],
     ["blueprints", "Blueprints"],

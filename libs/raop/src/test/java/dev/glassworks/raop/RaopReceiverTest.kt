@@ -431,6 +431,37 @@ class RaopReceiverTest {
         }
     }
 
+    @Test fun theSenderNamesItsRemoteControlAfterItStarts() {
+        val seen = CopyOnWriteArrayList<String>()
+        val r = RaopReceiver("Test panel", hw, out, object : RaopReceiver.Listener {
+            override fun onSessionStarted(sender: String) { seen += "started" }
+            override fun onRemote(remote: DacpRemote) { seen += "remote ${remote.dacpId} ${remote.activeRemote} ${remote.sender.hostAddress}" }
+            override fun onSessionEnded() { seen += "ended" }
+        })
+        val ctl = DatagramSocket(0, loopback)
+        try {
+            val port = r.start(0, loopback)
+            fun session(headers: Map<String, String>) = Rtsp(port).use { rtsp ->
+                // iOS and pyatv send both headers on every request; ANNOUNCE's are the ones kept.
+                rtsp.request("ANNOUNCE", "rtsp://x/1", mapOf("Content-Type" to "application/sdp") + headers, "v=0\r\na=rtpmap:96 L16/44100/2\r\n".toByteArray())
+                rtsp.request("SETUP", "rtsp://x/1", mapOf("Transport" to "RTP/AVP/UDP;control_port=${ctl.localPort};timing_port=${ctl.localPort}") + headers)
+                assertEquals(200, rtsp.request("RECORD", "rtsp://x/1", headers).code)
+                assertEquals(200, rtsp.request("TEARDOWN", "rtsp://x/1", headers).code)
+            }
+            session(mapOf("DACP-ID" to "14D3D7A1E3D4B1E2", "Active-Remote" to "3482910331"))
+            session(emptyMap()) // a sender with no remote control: no buttons for it
+            session(mapOf("DACP-ID" to "14D3D7A1E3D4B1E2", "Active-Remote" to "not-a-number"))
+            val until = System.nanoTime() + 5_000_000_000L
+            while (seen.size < 7 && System.nanoTime() < until) Thread.sleep(10)
+            assertEquals(
+                listOf("started", "remote 14D3D7A1E3D4B1E2 3482910331 127.0.0.1", "ended", "started", "ended", "started", "ended"),
+                seen.toList(),
+            )
+        } finally {
+            r.stop(); ctl.close()
+        }
+    }
+
     @Test fun sdpKeepsThePayloadTypeTheAudioCarries() {
         assertEquals(98, SdpAudio.parse("v=0\r\na=rtpmap:98 L16/44100/2\r\n")!!.payloadType)
         assertEquals(98, SdpAudio.parse("v=0\r\nm=audio 0 RTP/AVP 98\r\na=rtpmap:98 L16/44100/2\r\n")!!.payloadType)
