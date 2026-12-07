@@ -1,0 +1,8278 @@
+{
+ "schema": "glassworks.perf/4",
+ "protocol_version": 1,
+ "clarity": 1,
+ "measured_on": "2026-12-07",
+ "runs_attempted": 3,
+ "frame": {
+  "id": "lululemon-mirror",
+  "name": "lululemon-mirror",
+  "device": {
+   "touch": false,
+   "engine": "vitro",
+   "model": "mirror",
+   "manufacturer": "unknown",
+   "android": "6.0.1",
+   "api": 23,
+   "abi": "arm64-v8a",
+   "abilist": [
+    "arm64-v8a",
+    "armeabi-v7a",
+    "armeabi"
+   ],
+   "soc": "msm8916",
+   "cpu": {
+    "cores": 4,
+    "parts": [
+     "0xd03"
+    ],
+    "max_mhz": [
+     1209
+    ]
+   },
+   "mem_total_kb": 952252,
+   "display": {
+    "px": [
+     1920,
+     1080
+    ],
+    "density": "240",
+    "vsync_ms": 16.667
+   },
+   "compile": {
+    "dexopt": [],
+    "before": [],
+    "clarity_compiled": false,
+    "primary_cpu_abi": "arm64-v8a",
+    "compiled": null,
+    "warning": null
+   },
+   "thermal_c": {
+    "tsens_tz_sensor0": 0.057,
+    "tsens_tz_sensor1": 0.057,
+    "tsens_tz_sensor2": 0.055,
+    "tsens_tz_sensor4": 0.056,
+    "tsens_tz_sensor5": 0.058,
+    "pm8916_tz": 49.836,
+    "battery": 24.6
+   },
+   "loadavg": [
+    "6.35",
+    "7.14",
+    "6.81"
+   ]
+  },
+  "app": {
+   "package": "dev.glassworks.generic_android.legacy",
+   "version_name": "1.0.0-33a683a",
+   "version_code": null,
+   "apk_bytes": 105967661,
+   "geckoview": null,
+   "version_label": "given"
+  }
+ },
+ "apk": [],
+ "ram": {
+  "reference_idle": {
+   "samples": 3,
+   "app_pss_kb": {
+    "median": 241789.0,
+    "min": 241495.0,
+    "max": 247139.0,
+    "n": 3
+   },
+   "by_role_pss_kb": {
+    "main": {
+     "median": 241789.0,
+     "min": 241495.0,
+     "max": 247139.0,
+     "n": 3
+    }
+   },
+   "main_kb": {
+    "code_kb": {
+     "median": 49524.0,
+     "min": 49504.0,
+     "max": 49588.0,
+     "n": 3
+    },
+    "graphics_kb": {
+     "median": 71992.0,
+     "min": 71180.0,
+     "max": 72144.0,
+     "n": 3
+    },
+    "java_heap_kb": {
+     "median": 64872.0,
+     "min": 63144.0,
+     "max": 66336.0,
+     "n": 3
+    },
+    "native_heap_kb": {
+     "median": 40720.0,
+     "min": 38764.0,
+     "max": 43152.0,
+     "n": 3
+    },
+    "private_other_kb": {
+     "median": 4960.0,
+     "min": 4948.0,
+     "max": 4964.0,
+     "n": 3
+    },
+    "stack_kb": {
+     "median": 1208.0,
+     "min": 1204.0,
+     "max": 1216.0,
+     "n": 3
+    },
+    "system_kb": {
+     "median": 10205.0,
+     "min": 10139.0,
+     "max": 10719.0,
+     "n": 3
+    },
+    "total_pss_kb": {
+     "median": 241749.0,
+     "min": 241595.0,
+     "max": 247139.0,
+     "n": 3
+    }
+   },
+   "device_used_pct": null,
+   "cpu_app_pct_of_core": {
+    "median": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "n": 3
+   }
+  },
+  "graded_peak": {
+   "samples": 12,
+   "app_pss_kb": 235362,
+   "by_role_pss_kb": {
+    "main": 235362
+   },
+   "app_rss_hwm_kb": 208340,
+   "mem_available_min_kb": null
+  },
+  "panes": [],
+  "screen_off_samples": [],
+  "panes_waiting": [],
+  "panes_not_switched": [],
+  "budget": {
+   "budget": {
+    "app_pss_max_pct_of_ram": 50,
+    "device_available_min_pct": 15
+   },
+   "checks": {
+    "app_pss_peak": {
+     "value_kb": 235362,
+     "budget_kb": 476126,
+     "ok": true
+    },
+    "device_available_min": {
+     "value_kb": null,
+     "budget_kb": 142838,
+     "ok": null
+    }
+   },
+   "ok": null
+  },
+  "pane_budget": {}
+ },
+ "fake_ha": {
+  "commands": 950,
+  "unknown": {},
+  "failed": {},
+  "stream_sent": 3332,
+  "stream_late_max_ms": 62.6,
+  "stream_late_detail_max_ms": 26.0,
+  "stream_dropped": 0,
+  "stream_unsettled": 0,
+  "reset_unsent": 0,
+  "gave_up": 0,
+  "log_missing": 0,
+  "log_broken": 0,
+  "log_flush": {
+   "ok": true,
+   "seq": 5406,
+   "lost": 0
+  },
+  "log_unconfirmed": false,
+  "log_empty": false
+ },
+ "webrtc_transport": {
+  "transport": "lan-turn",
+  "chosen_by": "auto",
+  "reason": "UDP from the panel didn't arrive (or it has no toybox nc to send it), and adb reverse isn't used: the relay over TCP on the LAN, as the fake Home Assistant's pages go",
+  "limited": null
+ },
+ "ha_transport": {
+  "transport": "lan",
+  "chosen_by": "flag",
+  "reason": "set with --ha-transport lan"
+ },
+ "test_network": {
+  "gateway": {
+   "sent": 40,
+   "received": 40,
+   "min_ms": 0.6,
+   "median_ms": 1.2,
+   "p95_ms": 2.6,
+   "max_ms": 8.9
+  },
+  "panel": {
+   "sent": 40,
+   "received": 40,
+   "min_ms": 2.7,
+   "median_ms": 10.8,
+   "p95_ms": 59.8,
+   "max_ms": 124.7
+  },
+  "link": "wired",
+  "adb_over_network": true,
+  "quiet": true,
+  "tail_ms": 20,
+  "ha_over_lan": true,
+  "carried": [
+   "live updates",
+   "camera video"
+  ],
+  "limited": null
+ },
+ "grade": {
+  "rubric_version": 2,
+  "grade": "B",
+  "meaning": "a good wall panel for typical dashboards, with a camera",
+  "capped_by_start": false,
+  "provisional": true,
+  "missing": [],
+  "bands": {
+   "light": {
+    "tap": "good",
+    "scroll": "n/a",
+    "updates": "premium",
+    "load": "good",
+    "camera": "none",
+    "blocking": "good",
+    "dialog": "good"
+   },
+   "typical-nocam": {
+    "tap": "good",
+    "scroll": "n/a",
+    "updates": "good",
+    "load": "good",
+    "camera": "none",
+    "blocking": "needs-improvement",
+    "dialog": "good"
+   },
+   "typical": {
+    "tap": "good",
+    "scroll": "n/a",
+    "updates": "good",
+    "load": "good",
+    "camera": "good",
+    "blocking": "needs-improvement",
+    "dialog": "good"
+   },
+   "heavy": {
+    "tap": "good",
+    "scroll": "n/a",
+    "updates": "good",
+    "load": "good",
+    "camera": "fluid",
+    "blocking": "poor",
+    "dialog": "good"
+   }
+  },
+  "levels": {
+   "light": "good",
+   "typical-nocam": "good",
+   "typical": "good",
+   "heavy": null
+  },
+  "start": {
+   "value": 4511.0,
+   "band": "needs-improvement"
+  },
+  "not_applicable": {
+   "scroll": "this frame has no touch"
+  },
+  "viewport": {
+   "state": "ok",
+   "reason": null
+  },
+  "provisional_reasons": [
+   "typical: the live changes' send times rest on a clock tie looser than \u00b120 ms in some run"
+  ],
+  "headline": "lululemon-mirror: Clarity B, a good wall panel for typical dashboards, with a camera. Held back by large dashboards: a camera takes 2.1 s to show its first frame and shows 93% of its frames; the main thread is blocked for 3.0 s after the view is drawn. Provisional: typical: the live changes' send times rest on a clock tie looser than \u00b120 ms in some run."
+ },
+ "graded": {
+  "reference": {
+   "runs": 3,
+   "graded_runs": 3,
+   "start_ms": {
+    "median": 4511.0,
+    "min": 4226.0,
+    "max": 4836.0,
+    "n": 3
+   },
+   "start_errors": [],
+   "engine_uris": [
+    "vitro"
+   ],
+   "android_ttid_ms": {
+    "median": 2755.0,
+    "min": 2718.0,
+    "max": 2924.0,
+    "n": 3
+   },
+   "engine_ready_ms": {
+    "median": 1677.0,
+    "min": 1519.0,
+    "max": 1754.0,
+    "n": 3
+   },
+   "restart_to": "usable",
+   "launch": [
+    "relaunched-by-system"
+   ],
+   "own_page_states": [
+    "reference"
+   ],
+   "orders": [
+    [
+     "light",
+     "typical-nocam",
+     "typical",
+     "heavy"
+    ],
+    [
+     "typical-nocam",
+     "typical",
+     "heavy",
+     "light"
+    ],
+    [
+     "typical",
+     "heavy",
+     "light",
+     "typical-nocam"
+    ]
+   ],
+   "cpu_max_mhz": 1209.6,
+   "cpu_clock_s": 5.0,
+   "bad_page_lines": 0,
+   "lost_scroll_steps": 0,
+   "timed_out": [],
+   "protocols": [
+    1
+   ],
+   "clarity": [
+    1
+   ],
+   "warmups": [
+    null,
+    null,
+    null
+   ],
+   "tiers": {
+    "light": {
+     "inp_ms": {
+      "median": 48.0,
+      "min": 48.0,
+      "max": 56.0,
+      "n": 3
+     },
+     "input_method": [
+      "vitro-frame"
+     ],
+     "load_ms": {
+      "median": 631.0,
+      "min": 491.0,
+      "max": 634.0,
+      "n": 3
+     },
+     "load_errors": [],
+     "blocking_ms": {
+      "median": 16.67,
+      "min": 0.0,
+      "max": 33.34,
+      "n": 3
+     },
+     "usable_ms": {
+      "median": 631.0,
+      "min": 491.0,
+      "max": 634.0,
+      "n": 3
+     },
+     "drawn_ms": {
+      "median": 464.0,
+      "min": 341.0,
+      "max": 517.0,
+      "n": 3
+     },
+     "cpu_mhz": {
+      "median": 1209.6,
+      "min": 1209.6,
+      "max": 1209.6,
+      "n": 84
+     },
+     "cpu_mhz_by_core": {
+      "0": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "1": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "2": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "3": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      }
+     },
+     "scroll": {
+      "p95_ms": null,
+      "jank_pct": null,
+      "frozen_pct": null,
+      "fps": null,
+      "n": null
+     },
+     "scroll_bands": [],
+     "scroll_levels": [],
+     "scroll_level": null,
+     "scroll_runs": [],
+     "updates_runs": [
+      {
+       "latency_n": 21,
+       "latency_median_ms": 51.2,
+       "latency_p95_ms": 90.9,
+       "frames": {
+        "p95_ms": 16.67,
+        "jank_pct": 0.0,
+        "frozen_pct": 0.0,
+        "fps": 60.01,
+        "n": 22
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 22,
+       "latency_median_ms": 47.8,
+       "latency_p95_ms": 122.1,
+       "frames": {
+        "p95_ms": 16.67,
+        "jank_pct": 5.0,
+        "frozen_pct": 0.0,
+        "fps": 54.56,
+        "n": 20
+       },
+       "sent": 23,
+       "arrived": 22
+      },
+      {
+       "latency_n": 21,
+       "latency_median_ms": 68.4,
+       "latency_p95_ms": 119.5,
+       "frames": {
+        "p95_ms": 16.67,
+        "jank_pct": 4.55,
+        "frozen_pct": 0.0,
+        "fps": 54.97,
+        "n": 22
+       },
+       "sent": 22,
+       "arrived": 21
+      }
+     ],
+     "scroll_band": null,
+     "scroll_sources": [],
+     "scroll_limited_by": [],
+     "scroll_errors": [
+      "no swipes",
+      "no swipes",
+      "no swipes"
+     ],
+     "scrolled_px": null,
+     "first_scroll_ms": null,
+     "sf_valid": [
+      null,
+      null,
+      null
+     ],
+     "scroll_raf_only": [],
+     "sf_swipes": 0,
+     "swipes_moved": 0,
+     "swipes_at_edge": 0,
+     "updates": {
+      "p95_ms": {
+       "median": 16.67,
+       "min": 16.67,
+       "max": 16.67,
+       "n": 3
+      },
+      "jank_pct": {
+       "median": 4.55,
+       "min": 0.0,
+       "max": 5.0,
+       "n": 3
+      },
+      "frozen_pct": {
+       "median": 0.0,
+       "min": 0.0,
+       "max": 0.0,
+       "n": 3
+      },
+      "fps": {
+       "median": 54.97,
+       "min": 54.56,
+       "max": 60.01,
+       "n": 3
+      },
+      "n": {
+       "median": 22.0,
+       "min": 20.0,
+       "max": 22.0,
+       "n": 3
+      }
+     },
+     "updates_bands": [
+      "good",
+      "good",
+      "good"
+     ],
+     "updates_band": "good",
+     "updates_errors": [],
+     "updates_all_p95_ms": {
+      "median": 16.67,
+      "min": 16.67,
+      "max": 16.67,
+      "n": 3
+     },
+     "latency_p95_ms": {
+      "median": 119.5,
+      "min": 90.9,
+      "max": 122.1,
+      "n": 3
+     },
+     "latency_median_ms": {
+      "median": 51.2,
+      "min": 47.8,
+      "max": 68.4,
+      "n": 3
+     },
+     "camera_runs": [],
+     "camera_levels": [],
+     "camera_level": null,
+     "timed_out_runs": 0,
+     "timed_out_tasks": [],
+     "camera_fallback": null,
+     "dialog_runs": [
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 422.3291129999998,
+       "frames": {
+        "p95_ms": 50.0,
+        "jank_pct": 100.0,
+        "frozen_pct": 0.0,
+        "fps": 25.57,
+        "n": 23
+       },
+       "open_ms": 105.7,
+       "close_ms": 264.4,
+       "longest_frame_ms": 105.7,
+       "dropped": 31,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 103.6,
+         "shown_ms": 403.6,
+         "graph_ms": null,
+         "settled_ms": 403.5666360000032,
+         "close_ms": 252,
+         "dropped": 10,
+         "longest_frame_ms": 103.6,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 105.7,
+         "shown_ms": 422.3,
+         "graph_ms": null,
+         "settled_ms": 422.3291129999998,
+         "close_ms": 236.8,
+         "dropped": 11,
+         "longest_frame_ms": 105.7,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 95.9,
+         "shown_ms": 379.2,
+         "graph_ms": 162.6,
+         "settled_ms": 379.2397850000052,
+         "close_ms": 264.4,
+         "dropped": 10,
+         "longest_frame_ms": 95.9,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 487.84640599999693,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 92.0,
+        "frozen_pct": 0.0,
+        "fps": 25.01,
+        "n": 25
+       },
+       "open_ms": 154.5,
+       "close_ms": 262.2,
+       "longest_frame_ms": 154.5,
+       "dropped": 35,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 154.5,
+         "shown_ms": 487.8,
+         "graph_ms": null,
+         "settled_ms": 487.84640599999693,
+         "close_ms": 262.2,
+         "dropped": 11,
+         "longest_frame_ms": 154.5,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 88.6,
+         "shown_ms": 405.3,
+         "graph_ms": null,
+         "settled_ms": 405.305475000001,
+         "close_ms": 219.5,
+         "dropped": 11,
+         "longest_frame_ms": 88.6,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 86.2,
+         "shown_ms": 436.2,
+         "graph_ms": 136.2,
+         "settled_ms": 436.20561199999065,
+         "close_ms": 224.8,
+         "dropped": 13,
+         "longest_frame_ms": 86.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 446.597065000009,
+       "frames": {
+        "p95_ms": 50.0,
+        "jank_pct": 91.3,
+        "frozen_pct": 0.0,
+        "fps": 24.22,
+        "n": 23
+       },
+       "open_ms": 146.6,
+       "close_ms": 277.6,
+       "longest_frame_ms": 146.6,
+       "dropped": 34,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 146.6,
+         "shown_ms": 446.6,
+         "graph_ms": null,
+         "settled_ms": 446.597065000009,
+         "close_ms": 277.6,
+         "dropped": 10,
+         "longest_frame_ms": 146.6,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 109.7,
+         "shown_ms": 426.3,
+         "graph_ms": null,
+         "settled_ms": 426.3378870000015,
+         "close_ms": 261.8,
+         "dropped": 12,
+         "longest_frame_ms": 109.7,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 108.1,
+         "shown_ms": 441.4,
+         "graph_ms": 124.7,
+         "settled_ms": 441.4151169999968,
+         "close_ms": 263,
+         "dropped": 12,
+         "longest_frame_ms": 108.1,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      }
+     ],
+     "dialog_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "dialog_level": "good",
+     "dialog_settled_ms": {
+      "median": 446.6,
+      "min": 422.33,
+      "max": 487.85,
+      "n": 3
+     },
+     "dialog_open_ms": {
+      "median": 146.6,
+      "min": 105.7,
+      "max": 154.5,
+      "n": 3
+     },
+     "dialog_close_ms": {
+      "median": 264.4,
+      "min": 262.2,
+      "max": 277.6,
+      "n": 3
+     },
+     "dialog_errors": [],
+     "dialog_settles_away": [],
+     "updates_levels": [
+      "premium",
+      "premium",
+      "premium"
+     ],
+     "updates_level": "premium",
+     "swipes_during_updates": [],
+     "paint_to_screen_ms": null,
+     "positions": [
+      1,
+      4,
+      3
+     ],
+     "by_position": {
+      "1": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 90.9,
+        "updates_level": "premium",
+        "inp_ms": 48,
+        "load_ms": 491,
+        "dialog_settled_ms": 422.3291129999998,
+        "dialog_level": "good"
+       }
+      ],
+      "4": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 122.1,
+        "updates_level": "premium",
+        "inp_ms": 48,
+        "load_ms": 634,
+        "dialog_settled_ms": 487.84640599999693,
+        "dialog_level": "good"
+       }
+      ],
+      "3": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 119.5,
+        "updates_level": "premium",
+        "inp_ms": 56,
+        "load_ms": 631,
+        "dialog_settled_ms": 446.597065000009,
+        "dialog_level": "good"
+       }
+      ]
+     },
+     "fcp_ms": null,
+     "clock_rtt_ms": [
+      13.7,
+      10.7,
+      15.1
+     ],
+     "arrivals": [
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 25.1,
+       "wait_max_ms": 79.5,
+       "clock_rtt_ms": 13.7
+      },
+      {
+       "sent": 23,
+       "arrived": 22,
+       "wait_p95_ms": 23.5,
+       "wait_max_ms": 27.2,
+       "clock_rtt_ms": 10.7
+      },
+      {
+       "sent": 22,
+       "arrived": 21,
+       "wait_p95_ms": 33.3,
+       "wait_max_ms": 59.1,
+       "clock_rtt_ms": 15.1
+      }
+     ],
+     "nodes": [
+      510,
+      2469
+     ],
+     "cards": [
+      20
+     ],
+     "viewport": [
+      [
+       [
+        720,
+        1280
+       ],
+       1.5
+      ]
+     ]
+    },
+    "typical-nocam": {
+     "inp_ms": {
+      "median": 48.0,
+      "min": 48.0,
+      "max": 48.0,
+      "n": 3
+     },
+     "input_method": [
+      "vitro-frame"
+     ],
+     "load_ms": {
+      "median": 507.0,
+      "min": 472.0,
+      "max": 520.0,
+      "n": 3
+     },
+     "load_errors": [],
+     "blocking_ms": {
+      "median": 200.01,
+      "min": 166.69,
+      "max": 233.18,
+      "n": 3
+     },
+     "usable_ms": {
+      "median": 1231.0,
+      "min": 1218.0,
+      "max": 1310.0,
+      "n": 3
+     },
+     "drawn_ms": {
+      "median": 374.0,
+      "min": 338.0,
+      "max": 420.0,
+      "n": 3
+     },
+     "cpu_mhz": {
+      "median": 1209.6,
+      "min": 1209.6,
+      "max": 1209.6,
+      "n": 84
+     },
+     "cpu_mhz_by_core": {
+      "0": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "1": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "2": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      },
+      "3": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 21
+      }
+     },
+     "scroll": {
+      "p95_ms": null,
+      "jank_pct": null,
+      "frozen_pct": null,
+      "fps": null,
+      "n": null
+     },
+     "scroll_bands": [],
+     "scroll_levels": [],
+     "scroll_level": null,
+     "scroll_runs": [],
+     "updates_runs": [
+      {
+       "latency_n": 21,
+       "latency_median_ms": 54.2,
+       "latency_p95_ms": 127.7,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 13.33,
+        "frozen_pct": 0.0,
+        "fps": 47.38,
+        "n": 15
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 22,
+       "latency_median_ms": 26.9,
+       "latency_p95_ms": 104.2,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 7.69,
+        "frozen_pct": 0.0,
+        "fps": 48.74,
+        "n": 13
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 21,
+       "latency_median_ms": 54.3,
+       "latency_p95_ms": 126.5,
+       "frames": {
+        "p95_ms": 33.33,
+        "jank_pct": 6.9,
+        "frozen_pct": 0.0,
+        "fps": 52.74,
+        "n": 29
+       },
+       "sent": 22,
+       "arrived": 21
+      }
+     ],
+     "scroll_band": null,
+     "scroll_sources": [],
+     "scroll_limited_by": [],
+     "scroll_errors": [
+      "no swipes",
+      "no swipes",
+      "no swipes"
+     ],
+     "scrolled_px": null,
+     "first_scroll_ms": null,
+     "sf_valid": [
+      null,
+      null,
+      null
+     ],
+     "scroll_raf_only": [],
+     "sf_swipes": 0,
+     "swipes_moved": 0,
+     "swipes_at_edge": 0,
+     "updates": {
+      "p95_ms": {
+       "median": 66.67,
+       "min": 33.33,
+       "max": 66.67,
+       "n": 3
+      },
+      "jank_pct": {
+       "median": 7.69,
+       "min": 6.9,
+       "max": 13.33,
+       "n": 3
+      },
+      "frozen_pct": {
+       "median": 0.0,
+       "min": 0.0,
+       "max": 0.0,
+       "n": 3
+      },
+      "fps": {
+       "median": 48.74,
+       "min": 47.38,
+       "max": 52.74,
+       "n": 3
+      },
+      "n": {
+       "median": 15.0,
+       "min": 13.0,
+       "max": 29.0,
+       "n": 3
+      }
+     },
+     "updates_bands": [
+      "poor",
+      "poor",
+      "needs-improvement"
+     ],
+     "updates_band": "poor",
+     "updates_errors": [],
+     "updates_all_p95_ms": {
+      "median": 16.67,
+      "min": 16.67,
+      "max": 16.67,
+      "n": 3
+     },
+     "latency_p95_ms": {
+      "median": 126.5,
+      "min": 104.2,
+      "max": 127.7,
+      "n": 3
+     },
+     "latency_median_ms": {
+      "median": 54.2,
+      "min": 26.9,
+      "max": 54.3,
+      "n": 3
+     },
+     "camera_runs": [],
+     "camera_levels": [],
+     "camera_level": null,
+     "timed_out_runs": 0,
+     "timed_out_tasks": [],
+     "camera_fallback": null,
+     "dialog_runs": [
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 418.79872700000124,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 85.71,
+        "frozen_pct": 0.0,
+        "fps": 22.91,
+        "n": 21
+       },
+       "open_ms": 102.1,
+       "close_ms": 279.6,
+       "longest_frame_ms": 102.1,
+       "dropped": 34,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 102.1,
+         "shown_ms": 418.8,
+         "graph_ms": null,
+         "settled_ms": 418.79872700000124,
+         "close_ms": 279.6,
+         "dropped": 11,
+         "longest_frame_ms": 102.1,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 91.3,
+         "shown_ms": 408,
+         "graph_ms": null,
+         "settled_ms": 407.96128699999826,
+         "close_ms": 237.8,
+         "dropped": 12,
+         "longest_frame_ms": 91.3,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 94.2,
+         "shown_ms": 377.6,
+         "graph_ms": 177.6,
+         "settled_ms": 377.56896000000415,
+         "close_ms": 236.9,
+         "dropped": 11,
+         "longest_frame_ms": 94.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 417.3129279999994,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 77.27,
+        "frozen_pct": 0.0,
+        "fps": 23.56,
+        "n": 22
+       },
+       "open_ms": 106.1,
+       "close_ms": 259,
+       "longest_frame_ms": 106.1,
+       "dropped": 34,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 100.4,
+         "shown_ms": 417.3,
+         "graph_ms": null,
+         "settled_ms": 417.3129279999994,
+         "close_ms": 237.4,
+         "dropped": 11,
+         "longest_frame_ms": 100.4,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 106.1,
+         "shown_ms": 406.1,
+         "graph_ms": null,
+         "settled_ms": 406.0805160000018,
+         "close_ms": 255.4,
+         "dropped": 11,
+         "longest_frame_ms": 106.1,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 89.9,
+         "shown_ms": 406.6,
+         "graph_ms": 106.6,
+         "settled_ms": 406.59529499999917,
+         "close_ms": 259,
+         "dropped": 12,
+         "longest_frame_ms": 89.9,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 500.3250189999817,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 95.45,
+        "frozen_pct": 0.0,
+        "fps": 22.76,
+        "n": 22
+       },
+       "open_ms": 150.3,
+       "close_ms": 347.4,
+       "longest_frame_ms": 150.3,
+       "dropped": 36,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 150.3,
+         "shown_ms": 500.3,
+         "graph_ms": null,
+         "settled_ms": 500.3250189999817,
+         "close_ms": 236.1,
+         "dropped": 13,
+         "longest_frame_ms": 150.3,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 96.2,
+         "shown_ms": 412.9,
+         "graph_ms": null,
+         "settled_ms": 412.88245199999074,
+         "close_ms": 347.4,
+         "dropped": 12,
+         "longest_frame_ms": 96.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 91.2,
+         "shown_ms": 391.2,
+         "graph_ms": 157.8,
+         "settled_ms": 391.1841739999945,
+         "close_ms": 256.2,
+         "dropped": 11,
+         "longest_frame_ms": 91.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      }
+     ],
+     "dialog_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "dialog_level": "good",
+     "dialog_settled_ms": {
+      "median": 418.8,
+      "min": 417.31,
+      "max": 500.33,
+      "n": 3
+     },
+     "dialog_open_ms": {
+      "median": 106.1,
+      "min": 102.1,
+      "max": 150.3,
+      "n": 3
+     },
+     "dialog_close_ms": {
+      "median": 279.6,
+      "min": 259.0,
+      "max": 347.4,
+      "n": 3
+     },
+     "dialog_errors": [],
+     "dialog_settles_away": [],
+     "updates_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "updates_level": "good",
+     "swipes_during_updates": [],
+     "paint_to_screen_ms": null,
+     "positions": [
+      2,
+      1,
+      4
+     ],
+     "by_position": {
+      "2": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 127.7,
+        "updates_level": "good",
+        "inp_ms": 48,
+        "load_ms": 472,
+        "dialog_settled_ms": 418.79872700000124,
+        "dialog_level": "good"
+       }
+      ],
+      "1": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 104.2,
+        "updates_level": "good",
+        "inp_ms": 48,
+        "load_ms": 520,
+        "dialog_settled_ms": 417.3129279999994,
+        "dialog_level": "good"
+       }
+      ],
+      "4": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 126.5,
+        "updates_level": "good",
+        "inp_ms": 48,
+        "load_ms": 507,
+        "dialog_settled_ms": 500.3250189999817,
+        "dialog_level": "good"
+       }
+      ]
+     },
+     "fcp_ms": null,
+     "clock_rtt_ms": [
+      10,
+      39.8,
+      9.7
+     ],
+     "arrivals": [
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 23.3,
+       "wait_max_ms": 41.9,
+       "clock_rtt_ms": 10
+      },
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": -4.1,
+       "wait_max_ms": -3.1,
+       "clock_rtt_ms": 39.8
+      },
+      {
+       "sent": 22,
+       "arrived": 21,
+       "wait_p95_ms": 57.7,
+       "wait_max_ms": 95.7,
+       "clock_rtt_ms": 9.7
+      }
+     ],
+     "nodes": [
+      887,
+      1102,
+      2468
+     ],
+     "cards": [
+      50
+     ],
+     "viewport": [
+      [
+       [
+        720,
+        1280
+       ],
+       1.5
+      ]
+     ]
+    },
+    "typical": {
+     "inp_ms": {
+      "median": 64.0,
+      "min": 56.0,
+      "max": 88.0,
+      "n": 3
+     },
+     "input_method": [
+      "vitro-frame"
+     ],
+     "load_ms": {
+      "median": 502.0,
+      "min": 475.0,
+      "max": 531.0,
+      "n": 3
+     },
+     "load_errors": [],
+     "blocking_ms": {
+      "median": 350.05,
+      "min": 267.02,
+      "max": 366.7,
+      "n": 3
+     },
+     "usable_ms": {
+      "median": 1635.0,
+      "min": 1550.0,
+      "max": 1642.0,
+      "n": 3
+     },
+     "drawn_ms": {
+      "median": 458.0,
+      "min": 352.0,
+      "max": 464.0,
+      "n": 3
+     },
+     "cpu_mhz": {
+      "median": 1209.6,
+      "min": 1209.6,
+      "max": 1209.6,
+      "n": 108
+     },
+     "cpu_mhz_by_core": {
+      "0": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 27
+      },
+      "1": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 27
+      },
+      "2": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 27
+      },
+      "3": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 27
+      }
+     },
+     "scroll": {
+      "p95_ms": null,
+      "jank_pct": null,
+      "frozen_pct": null,
+      "fps": null,
+      "n": null
+     },
+     "scroll_bands": [],
+     "scroll_levels": [],
+     "scroll_level": null,
+     "scroll_runs": [],
+     "updates_runs": [
+      {
+       "latency_n": 22,
+       "latency_median_ms": 32.9,
+       "latency_p95_ms": 127.9,
+       "frames": {
+        "p95_ms": 83.33,
+        "jank_pct": 7.69,
+        "frozen_pct": 0.0,
+        "fps": 45.86,
+        "n": 13
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 21,
+       "latency_median_ms": 39.6,
+       "latency_p95_ms": 158.3,
+       "frames": {
+        "p95_ms": 83.33,
+        "jank_pct": 16.67,
+        "frozen_pct": 0.0,
+        "fps": 42.33,
+        "n": 12
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 22,
+       "latency_median_ms": 36.3,
+       "latency_p95_ms": 124.5,
+       "frames": {
+        "p95_ms": 33.33,
+        "jank_pct": 12.5,
+        "frozen_pct": 0.0,
+        "fps": 53.33,
+        "n": 16
+       },
+       "sent": 22,
+       "arrived": 22
+      }
+     ],
+     "scroll_band": null,
+     "scroll_sources": [],
+     "scroll_limited_by": [],
+     "scroll_errors": [
+      "no swipes",
+      "no swipes",
+      "no swipes"
+     ],
+     "scrolled_px": null,
+     "first_scroll_ms": null,
+     "sf_valid": [
+      null,
+      null,
+      null
+     ],
+     "scroll_raf_only": [],
+     "sf_swipes": 0,
+     "swipes_moved": 0,
+     "swipes_at_edge": 0,
+     "updates": {
+      "p95_ms": {
+       "median": 83.33,
+       "min": 33.33,
+       "max": 83.33,
+       "n": 3
+      },
+      "jank_pct": {
+       "median": 12.5,
+       "min": 7.69,
+       "max": 16.67,
+       "n": 3
+      },
+      "frozen_pct": {
+       "median": 0.0,
+       "min": 0.0,
+       "max": 0.0,
+       "n": 3
+      },
+      "fps": {
+       "median": 45.86,
+       "min": 42.33,
+       "max": 53.33,
+       "n": 3
+      },
+      "n": {
+       "median": 13.0,
+       "min": 12.0,
+       "max": 16.0,
+       "n": 3
+      }
+     },
+     "updates_bands": [
+      "poor",
+      "poor",
+      "needs-improvement"
+     ],
+     "updates_band": "poor",
+     "updates_errors": [],
+     "updates_all_p95_ms": {
+      "median": 16.67,
+      "min": 16.67,
+      "max": 16.67,
+      "n": 3
+     },
+     "latency_p95_ms": {
+      "median": 127.9,
+      "min": 124.5,
+      "max": 158.3,
+      "n": 3
+     },
+     "latency_median_ms": {
+      "median": 36.3,
+      "min": 32.9,
+      "max": 39.6,
+      "n": 3
+     },
+     "camera_runs": [
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 1479.5,
+       "shown_pct": 99.8,
+       "max_gap_ms": 134.1,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1479.5,
+         "shown_pct": 99.8,
+         "max_gap_ms": 134.1,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 449,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      },
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 1405,
+       "shown_pct": 99.6,
+       "max_gap_ms": 146.6,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1405,
+         "shown_pct": 99.6,
+         "max_gap_ms": 146.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 448,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      },
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 1175,
+       "shown_pct": 99.3,
+       "max_gap_ms": 151.8,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1175,
+         "shown_pct": 99.3,
+         "max_gap_ms": 151.8,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 447,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      }
+     ],
+     "camera_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "camera_level": "good",
+     "timed_out_runs": 0,
+     "timed_out_tasks": [],
+     "camera_fallback": {
+      "path": "hls",
+      "runs": [
+       {
+        "path": "hls",
+        "transports": [
+         "hls"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 3081.2,
+        "shown_pct": 100,
+        "max_gap_ms": 130.2,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3081.2,
+          "shown_pct": 100,
+          "max_gap_ms": 130.2,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "typical-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       },
+       {
+        "path": "hls",
+        "transports": [
+         "hls"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 2970.5,
+        "shown_pct": 100,
+        "max_gap_ms": 120.6,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2970.5,
+          "shown_pct": 100,
+          "max_gap_ms": 120.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "typical-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       },
+       {
+        "path": "hls",
+        "transports": [
+         "hls"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 2901.4,
+        "shown_pct": 100,
+        "max_gap_ms": 99.4,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2901.4,
+          "shown_pct": 100,
+          "max_gap_ms": 99.4,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "typical-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       }
+      ],
+      "levels": [
+       "fluid",
+       "fluid",
+       "fluid"
+      ],
+      "level": "fluid"
+     },
+     "dialog_runs": [
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 491.0045809999865,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 100.0,
+        "frozen_pct": 0.0,
+        "fps": 21.29,
+        "n": 22
+       },
+       "open_ms": 137.2,
+       "close_ms": 281,
+       "longest_frame_ms": 137.2,
+       "dropped": 40,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 107.7,
+         "shown_ms": 491,
+         "graph_ms": null,
+         "settled_ms": 491.0045809999865,
+         "close_ms": 281,
+         "dropped": 15,
+         "longest_frame_ms": 107.7,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 137.2,
+         "shown_ms": 453.8,
+         "graph_ms": null,
+         "settled_ms": 453.8450909999956,
+         "close_ms": 278.6,
+         "dropped": 12,
+         "longest_frame_ms": 137.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 82.4,
+         "shown_ms": 415.7,
+         "graph_ms": 165.7,
+         "settled_ms": 415.70149700000184,
+         "close_ms": 260.7,
+         "dropped": 13,
+         "longest_frame_ms": 82.4,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 481.339141000004,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 95.0,
+        "frozen_pct": 0.0,
+        "fps": 20.34,
+        "n": 20
+       },
+       "open_ms": 148,
+       "close_ms": 260,
+       "longest_frame_ms": 148,
+       "dropped": 39,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 148,
+         "shown_ms": 481.3,
+         "graph_ms": null,
+         "settled_ms": 481.339141000004,
+         "close_ms": 260,
+         "dropped": 13,
+         "longest_frame_ms": 148,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 113.3,
+         "shown_ms": 446.7,
+         "graph_ms": null,
+         "settled_ms": 446.7263050000038,
+         "close_ms": 255.8,
+         "dropped": 13,
+         "longest_frame_ms": 113.3,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 90.3,
+         "shown_ms": 406.9,
+         "graph_ms": 206.9,
+         "settled_ms": 406.9141159999999,
+         "close_ms": 235.1,
+         "dropped": 13,
+         "longest_frame_ms": 90.3,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 454.17141200000333,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 85.71,
+        "frozen_pct": 0.0,
+        "fps": 21.35,
+        "n": 21
+       },
+       "open_ms": 120.8,
+       "close_ms": 276.9,
+       "longest_frame_ms": 120.8,
+       "dropped": 38,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 114.6,
+         "shown_ms": 431.3,
+         "graph_ms": null,
+         "settled_ms": 431.3079929999949,
+         "close_ms": 276.9,
+         "dropped": 12,
+         "longest_frame_ms": 114.6,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 84.6,
+         "shown_ms": 418,
+         "graph_ms": null,
+         "settled_ms": 418.0063050000026,
+         "close_ms": 262.6,
+         "dropped": 13,
+         "longest_frame_ms": 84.6,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 120.8,
+         "shown_ms": 454.2,
+         "graph_ms": 137.5,
+         "settled_ms": 454.17141200000333,
+         "close_ms": 237.1,
+         "dropped": 13,
+         "longest_frame_ms": 120.8,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      }
+     ],
+     "dialog_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "dialog_level": "good",
+     "dialog_settled_ms": {
+      "median": 481.34,
+      "min": 454.17,
+      "max": 491.0,
+      "n": 3
+     },
+     "dialog_open_ms": {
+      "median": 137.2,
+      "min": 120.8,
+      "max": 148.0,
+      "n": 3
+     },
+     "dialog_close_ms": {
+      "median": 276.9,
+      "min": 260.0,
+      "max": 281.0,
+      "n": 3
+     },
+     "dialog_errors": [],
+     "dialog_settles_away": [],
+     "updates_levels": [
+      "good",
+      "fluid",
+      "good"
+     ],
+     "updates_level": "good",
+     "swipes_during_updates": [],
+     "paint_to_screen_ms": null,
+     "positions": [
+      3,
+      2,
+      1
+     ],
+     "by_position": {
+      "3": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 127.9,
+        "updates_level": "good",
+        "inp_ms": 56,
+        "load_ms": 475,
+        "dialog_settled_ms": 491.0045809999865,
+        "dialog_level": "good"
+       }
+      ],
+      "2": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 158.3,
+        "updates_level": "fluid",
+        "inp_ms": 64,
+        "load_ms": 502,
+        "dialog_settled_ms": 481.339141000004,
+        "dialog_level": "good"
+       }
+      ],
+      "1": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 124.5,
+        "updates_level": "good",
+        "inp_ms": 88,
+        "load_ms": 531,
+        "dialog_settled_ms": 454.17141200000333,
+        "dialog_level": "good"
+       }
+      ]
+     },
+     "fcp_ms": null,
+     "clock_rtt_ms": [
+      21.8,
+      32.7,
+      41.4
+     ],
+     "arrivals": [
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 14.4,
+       "wait_max_ms": 19.5,
+       "clock_rtt_ms": 21.8
+      },
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 11.5,
+       "wait_max_ms": 17.1,
+       "clock_rtt_ms": 32.7
+      },
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 30.4,
+       "wait_max_ms": 35.2,
+       "clock_rtt_ms": 41.4
+      }
+     ],
+     "nodes": [
+      890,
+      1440,
+      1482
+     ],
+     "cards": [
+      50
+     ],
+     "viewport": [
+      [
+       [
+        720,
+        1280
+       ],
+       1.5
+      ]
+     ]
+    },
+    "heavy": {
+     "inp_ms": {
+      "median": 120.0,
+      "min": 88.0,
+      "max": 152.0,
+      "n": 3
+     },
+     "input_method": [
+      "vitro-frame"
+     ],
+     "load_ms": {
+      "median": 802.0,
+      "min": 750.0,
+      "max": 810.0,
+      "n": 3
+     },
+     "load_errors": [],
+     "blocking_ms": {
+      "median": 3033.52,
+      "min": 2900.85,
+      "max": 3049.73,
+      "n": 3
+     },
+     "usable_ms": {
+      "median": 8095.0,
+      "min": 7301.0,
+      "max": 8248.0,
+      "n": 3
+     },
+     "drawn_ms": {
+      "median": 760.0,
+      "min": 734.0,
+      "max": 769.0,
+      "n": 3
+     },
+     "cpu_mhz": {
+      "median": 1209.6,
+      "min": 1209.6,
+      "max": 1209.6,
+      "n": 120
+     },
+     "cpu_mhz_by_core": {
+      "0": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 30
+      },
+      "1": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 30
+      },
+      "2": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 30
+      },
+      "3": {
+       "median": 1209.6,
+       "min": 1209.6,
+       "max": 1209.6,
+       "n": 30
+      }
+     },
+     "scroll": {
+      "p95_ms": null,
+      "jank_pct": null,
+      "frozen_pct": null,
+      "fps": null,
+      "n": null
+     },
+     "scroll_bands": [],
+     "scroll_levels": [],
+     "scroll_level": null,
+     "scroll_runs": [],
+     "updates_runs": [
+      {
+       "latency_n": 18,
+       "latency_median_ms": 60.9,
+       "latency_p95_ms": 104.4,
+       "frames": {
+        "p95_ms": 33.33,
+        "jank_pct": 30.0,
+        "frozen_pct": 0.0,
+        "fps": 41.39,
+        "n": 20
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 12,
+       "latency_median_ms": 32.1,
+       "latency_p95_ms": 186.1,
+       "frames": {
+        "p95_ms": 33.33,
+        "jank_pct": 13.64,
+        "frozen_pct": 0.0,
+        "fps": 52.78,
+        "n": 22
+       },
+       "sent": 22,
+       "arrived": 22
+      },
+      {
+       "latency_n": 18,
+       "latency_median_ms": 31.4,
+       "latency_p95_ms": 105.7,
+       "frames": {
+        "p95_ms": 50.0,
+        "jank_pct": 18.75,
+        "frozen_pct": 0.0,
+        "fps": 45.69,
+        "n": 16
+       },
+       "sent": 22,
+       "arrived": 21
+      }
+     ],
+     "scroll_band": null,
+     "scroll_sources": [],
+     "scroll_limited_by": [],
+     "scroll_errors": [
+      "no swipes",
+      "no swipes",
+      "no swipes"
+     ],
+     "scrolled_px": null,
+     "first_scroll_ms": null,
+     "sf_valid": [
+      null,
+      null,
+      null
+     ],
+     "scroll_raf_only": [],
+     "sf_swipes": 0,
+     "swipes_moved": 0,
+     "swipes_at_edge": 0,
+     "updates": {
+      "p95_ms": {
+       "median": 33.33,
+       "min": 33.33,
+       "max": 50.0,
+       "n": 3
+      },
+      "jank_pct": {
+       "median": 18.75,
+       "min": 13.64,
+       "max": 30.0,
+       "n": 3
+      },
+      "frozen_pct": {
+       "median": 0.0,
+       "min": 0.0,
+       "max": 0.0,
+       "n": 3
+      },
+      "fps": {
+       "median": 45.69,
+       "min": 41.39,
+       "max": 52.78,
+       "n": 3
+      },
+      "n": {
+       "median": 20.0,
+       "min": 16.0,
+       "max": 22.0,
+       "n": 3
+      }
+     },
+     "updates_bands": [
+      "needs-improvement",
+      "needs-improvement",
+      "poor"
+     ],
+     "updates_band": "needs-improvement",
+     "updates_errors": [],
+     "updates_all_p95_ms": {
+      "median": 33.33,
+      "min": 33.33,
+      "max": 33.33,
+      "n": 3
+     },
+     "latency_p95_ms": {
+      "median": 105.7,
+      "min": 104.4,
+      "max": 186.1,
+      "n": 3
+     },
+     "latency_median_ms": {
+      "median": 32.1,
+      "min": 31.4,
+      "max": 60.9,
+      "n": 3
+     },
+     "camera_runs": [
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc",
+        "web_rtc",
+        "web_rtc",
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 2059.3,
+       "shown_pct": 92.7,
+       "max_gap_ms": 193.3,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1928.7,
+         "shown_pct": 94.9,
+         "max_gap_ms": 174.2,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 427,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1988.1,
+         "shown_pct": 94,
+         "max_gap_ms": 193.3,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 423,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2059.3,
+         "shown_pct": 92.9,
+         "max_gap_ms": 166.7,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 418,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1988.7,
+         "shown_pct": 92.7,
+         "max_gap_ms": 179.3,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 417,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      },
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc",
+        "web_rtc",
+        "web_rtc",
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 1998.5,
+       "shown_pct": 93.3,
+       "max_gap_ms": 226.9,
+       "stall_total_ms": 226.9,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1959.9,
+         "shown_pct": 94.2,
+         "max_gap_ms": 185.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 424,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1630.4,
+         "shown_pct": 96.7,
+         "max_gap_ms": 211,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 435,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1998,
+         "shown_pct": 93.3,
+         "max_gap_ms": 226.7,
+         "stall_total_ms": 226.7,
+         "stall_presented": null,
+         "frames": 420,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [
+          [
+           134893.88,
+           135120.54
+          ]
+         ],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 1
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1998.5,
+         "shown_pct": 94.4,
+         "max_gap_ms": 226.9,
+         "stall_total_ms": 226.9,
+         "stall_presented": null,
+         "frames": 425,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [
+          [
+           134865.63,
+           135092.56
+          ]
+         ],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 1
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      },
+      {
+       "path": "web_rtc",
+       "transports": [
+        "web_rtc",
+        "web_rtc",
+        "web_rtc",
+        "web_rtc"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 2099.1,
+       "shown_pct": 93.6,
+       "max_gap_ms": 173.4,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1669.2,
+         "shown_pct": 96.4,
+         "max_gap_ms": 167.3,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 434,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 1518,
+         "shown_pct": 95.6,
+         "max_gap_ms": 167.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 430,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2097.8,
+         "shown_pct": 93.6,
+         "max_gap_ms": 173.4,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 421,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2099.1,
+         "shown_pct": 95.3,
+         "max_gap_ms": 169.9,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 429,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (freeze rule)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "web_rtc",
+         "errors": [],
+         "freezes": 0
+        }
+       ],
+       "fetches": null,
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       }
+      }
+     ],
+     "camera_levels": [
+      "fluid",
+      "fluid",
+      "fluid"
+     ],
+     "camera_level": "fluid",
+     "timed_out_runs": 0,
+     "timed_out_tasks": [],
+     "camera_fallback": {
+      "path": "hls",
+      "runs": [
+       {
+        "path": "hls",
+        "transports": [
+         "hls",
+         "hls",
+         "hls",
+         "hls"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 3335.4,
+        "shown_pct": 100,
+        "max_gap_ms": 133.5,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2655.5,
+          "shown_pct": 100,
+          "max_gap_ms": 119.2,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3328.7,
+          "shown_pct": 100,
+          "max_gap_ms": 116.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3335.4,
+          "shown_pct": 100,
+          "max_gap_ms": 133.5,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3243.1,
+          "shown_pct": 100,
+          "max_gap_ms": 118.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "heavy-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       },
+       {
+        "path": "hls",
+        "transports": [
+         "hls",
+         "hls",
+         "hls",
+         "hls"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 3158.1,
+        "shown_pct": 99.8,
+        "max_gap_ms": 154.8,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2611.9,
+          "shown_pct": 100,
+          "max_gap_ms": 154.7,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3065,
+          "shown_pct": 99.8,
+          "max_gap_ms": 153,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 449,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3158.1,
+          "shown_pct": 100,
+          "max_gap_ms": 154.8,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3155.7,
+          "shown_pct": 99.8,
+          "max_gap_ms": 120.2,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 449,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "heavy-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       },
+       {
+        "path": "hls",
+        "transports": [
+         "hls",
+         "hls",
+         "hls",
+         "hls"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 3312.7,
+        "shown_pct": 100,
+        "max_gap_ms": 133.2,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2967,
+          "shown_pct": 100,
+          "max_gap_ms": 130.4,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3308,
+          "shown_pct": 100,
+          "max_gap_ms": 132.5,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3306.4,
+          "shown_pct": 100,
+          "max_gap_ms": 131,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 3312.7,
+          "shown_pct": 100,
+          "max_gap_ms": 133.2,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 450,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (gaps over 500 ms)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "hls",
+          "errors": [],
+          "freezes": null
+         }
+        ],
+        "fetches": null,
+        "view": "heavy-hls",
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        },
+        "error": null
+       }
+      ],
+      "levels": [
+       "fluid",
+       "fluid",
+       "fluid"
+      ],
+      "level": "fluid"
+     },
+     "dialog_runs": [
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 511.83495600000606,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 95.0,
+        "frozen_pct": 0.0,
+        "fps": 20.69,
+        "n": 20
+       },
+       "open_ms": 178.5,
+       "close_ms": 289,
+       "longest_frame_ms": 178.5,
+       "dropped": 38,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 178.5,
+         "shown_ms": 511.8,
+         "graph_ms": null,
+         "settled_ms": 511.83495600000606,
+         "close_ms": 272.1,
+         "dropped": 13,
+         "longest_frame_ms": 178.5,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 136.7,
+         "shown_ms": 453.4,
+         "graph_ms": null,
+         "settled_ms": 453.3936649999814,
+         "close_ms": 273.3,
+         "dropped": 12,
+         "longest_frame_ms": 136.7,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 127.1,
+         "shown_ms": 443.8,
+         "graph_ms": 260.4,
+         "settled_ms": 443.7823320000025,
+         "close_ms": 289,
+         "dropped": 13,
+         "longest_frame_ms": 127.1,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 568.6851029999962,
+       "frames": {
+        "p95_ms": 100.0,
+        "jank_pct": 80.95,
+        "frozen_pct": 0.0,
+        "fps": 19.09,
+        "n": 21
+       },
+       "open_ms": 151.8,
+       "close_ms": 313.9,
+       "longest_frame_ms": 151.8,
+       "dropped": 45,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 151.8,
+         "shown_ms": 568.7,
+         "graph_ms": null,
+         "settled_ms": 568.6851029999962,
+         "close_ms": 272.3,
+         "dropped": 17,
+         "longest_frame_ms": 151.8,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 137.3,
+         "shown_ms": 504.1,
+         "graph_ms": null,
+         "settled_ms": 504.0690139999788,
+         "close_ms": 313.9,
+         "dropped": 14,
+         "longest_frame_ms": 137.3,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 139,
+         "shown_ms": 455.8,
+         "graph_ms": 239.1,
+         "settled_ms": 455.75583099998767,
+         "close_ms": 284.9,
+         "dropped": 14,
+         "longest_frame_ms": 139,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      },
+      {
+       "n": 3,
+       "failed": 0,
+       "settled_ms": 494.2225899999903,
+       "frames": {
+        "p95_ms": 66.67,
+        "jank_pct": 95.45,
+        "frozen_pct": 0.0,
+        "fps": 21.29,
+        "n": 22
+       },
+       "open_ms": 153.5,
+       "close_ms": 329.7,
+       "longest_frame_ms": 153.5,
+       "dropped": 40,
+       "modes": [
+        "bottom-sheet"
+       ],
+       "reduced_motion": false,
+       "errors": [],
+       "dialogs": [
+        {
+         "entity": "light.clarity_2",
+         "kind": "light",
+         "open_ms": 153.5,
+         "shown_ms": 486.8,
+         "graph_ms": null,
+         "settled_ms": 486.805228000012,
+         "close_ms": 281,
+         "dropped": 13,
+         "longest_frame_ms": 153.5,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "climate.clarity_0",
+         "kind": "climate",
+         "open_ms": 133.5,
+         "shown_ms": 483.3,
+         "graph_ms": null,
+         "settled_ms": 483.3299729999999,
+         "close_ms": 292.7,
+         "dropped": 13,
+         "longest_frame_ms": 133.5,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        },
+        {
+         "entity": "sensor.clarity_10",
+         "kind": "sensor",
+         "open_ms": 144.2,
+         "shown_ms": 494.2,
+         "graph_ms": 277.5,
+         "settled_ms": 494.2225899999903,
+         "close_ms": 329.7,
+         "dropped": 14,
+         "longest_frame_ms": 144.2,
+         "show_duration_ms": 240,
+         "error": null,
+         "close_error": null
+        }
+       ]
+      }
+     ],
+     "dialog_levels": [
+      "good",
+      "good",
+      "good"
+     ],
+     "dialog_level": "good",
+     "dialog_settled_ms": {
+      "median": 511.83,
+      "min": 494.22,
+      "max": 568.69,
+      "n": 3
+     },
+     "dialog_open_ms": {
+      "median": 153.5,
+      "min": 151.8,
+      "max": 178.5,
+      "n": 3
+     },
+     "dialog_close_ms": {
+      "median": 313.9,
+      "min": 289.0,
+      "max": 329.7,
+      "n": 3
+     },
+     "dialog_errors": [],
+     "dialog_settles_away": [],
+     "updates_levels": [
+      "good",
+      "fluid",
+      "good"
+     ],
+     "updates_level": "good",
+     "swipes_during_updates": [],
+     "paint_to_screen_ms": null,
+     "positions": [
+      4,
+      3,
+      2
+     ],
+     "by_position": {
+      "4": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 104.4,
+        "updates_level": "good",
+        "inp_ms": 152,
+        "load_ms": 802,
+        "dialog_settled_ms": 511.83495600000606,
+        "dialog_level": "good"
+       }
+      ],
+      "3": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 186.1,
+        "updates_level": "fluid",
+        "inp_ms": 120,
+        "load_ms": 810,
+        "dialog_settled_ms": 568.6851029999962,
+        "dialog_level": "good"
+       }
+      ],
+      "2": [
+       {
+        "scroll_fps": null,
+        "scroll_p95_ms": null,
+        "scroll_level": null,
+        "latency_p95_ms": 105.7,
+        "updates_level": "good",
+        "inp_ms": 88,
+        "load_ms": 750,
+        "dialog_settled_ms": 494.2225899999903,
+        "dialog_level": "good"
+       }
+      ]
+     },
+     "fcp_ms": null,
+     "clock_rtt_ms": [
+      20.9,
+      13.5,
+      8.3
+     ],
+     "arrivals": [
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 40.5,
+       "wait_max_ms": 49.3,
+       "clock_rtt_ms": 20.9
+      },
+      {
+       "sent": 22,
+       "arrived": 22,
+       "wait_p95_ms": 37.4,
+       "wait_max_ms": 111.7,
+       "clock_rtt_ms": 13.5
+      },
+      {
+       "sent": 22,
+       "arrived": 21,
+       "wait_p95_ms": 25.6,
+       "wait_max_ms": 28.5,
+       "clock_rtt_ms": 8.3
+      }
+     ],
+     "nodes": [
+      2519,
+      2854
+     ],
+     "cards": [
+      120
+     ],
+     "viewport": [
+      [
+       [
+        720,
+        1280
+       ],
+       1.5
+      ]
+     ]
+    }
+   },
+   "errors": [],
+   "per_run": [
+    {
+     "run": 1,
+     "ttid_ms": 2755,
+     "launch": "relaunched-by-system",
+     "own_page_state": "reference",
+     "own_page_loads": 0,
+     "engine_uri": "vitro",
+     "engine_ready_ms": 1754,
+     "restart_to": "usable",
+     "camera_fallback": {
+      "typical": {
+       "path": "hls",
+       "transports": [
+        "hls"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 3081.2,
+       "shown_pct": 100,
+       "max_gap_ms": 130.2,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3081.2,
+         "shown_pct": 100,
+         "max_gap_ms": 130.2,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "typical-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      },
+      "heavy": {
+       "path": "hls",
+       "transports": [
+        "hls",
+        "hls",
+        "hls",
+        "hls"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 3335.4,
+       "shown_pct": 100,
+       "max_gap_ms": 133.5,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2655.5,
+         "shown_pct": 100,
+         "max_gap_ms": 119.2,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3328.7,
+         "shown_pct": 100,
+         "max_gap_ms": 116.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3335.4,
+         "shown_pct": 100,
+         "max_gap_ms": 133.5,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3243.1,
+         "shown_pct": 100,
+         "max_gap_ms": 118.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "heavy-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      }
+     },
+     "bad_page_lines": 0,
+     "lost_scroll_steps": 0,
+     "timed_out": [],
+     "cpu_khz": [
+      [
+       "light",
+       1796630421.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630427.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630432.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630437.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630442.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630447.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630452.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630472.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630477.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630482.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630487.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630492.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630498.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630503.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630518.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630523.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630528.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630533.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630538.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630543.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630548.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630553.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630559.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630579.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630584.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630589.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630594.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630599.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630605.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630610.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630615.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630620.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630625.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630640.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630645.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630651.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630656.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630661.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630666.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796630671.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630686.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630691.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630696.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630701.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630706.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630712.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630717.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796630722.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ]
+     ],
+     "cpu_max_khz": {
+      "0": 1209600,
+      "1": 1209600,
+      "2": 1209600,
+      "3": 1209600
+     },
+     "cpu_clock_s": 5.0,
+     "start_ms": 4226,
+     "start_error": null,
+     "tiers": {
+      "light": {
+       "tier": "light",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 491,
+       "first_screen_cards": 20,
+       "usable_ms": 491,
+       "blocking_ms": 0,
+       "long_frames": 1,
+       "drawn_ms": 341,
+       "busy_ms": [
+        76
+       ],
+       "updates_all": {
+        "n": 99,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 16.67,
+        "fps": 60,
+        "jank_pct": 0,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 22,
+        "median_ms": 16.7,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.7,
+        "max_ms": 16.7,
+        "fps": 60.01,
+        "jank_pct": 0.0,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 21,
+        "median_ms": 51.2,
+        "p95_ms": 90.9,
+        "max_ms": 140.6,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 25.1,
+        "wait_max_ms": 79.5,
+        "clock_rtt_ms": 13.7
+       },
+       "updates_run": {
+        "latency_n": 21,
+        "latency_median_ms": 51.2,
+        "latency_p95_ms": 90.9,
+        "frames": {
+         "p95_ms": 16.67,
+         "jank_pct": 0.0,
+         "frozen_pct": 0.0,
+         "fps": 60.01,
+         "n": 22
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 422.3291129999998,
+        "frames": {
+         "p95_ms": 50.0,
+         "jank_pct": 100.0,
+         "frozen_pct": 0.0,
+         "fps": 25.57,
+         "n": 23
+        },
+        "open_ms": 105.7,
+        "close_ms": 264.4,
+        "longest_frame_ms": 105.7,
+        "dropped": 31,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 103.6,
+          "shown_ms": 403.6,
+          "graph_ms": null,
+          "settled_ms": 403.5666360000032,
+          "close_ms": 252,
+          "dropped": 10,
+          "longest_frame_ms": 103.6,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 105.7,
+          "shown_ms": 422.3,
+          "graph_ms": null,
+          "settled_ms": 422.3291129999998,
+          "close_ms": 236.8,
+          "dropped": 11,
+          "longest_frame_ms": 105.7,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 95.9,
+          "shown_ms": 379.2,
+          "graph_ms": 162.6,
+          "settled_ms": 379.2397850000052,
+          "close_ms": 264.4,
+          "dropped": 10,
+          "longest_frame_ms": 95.9,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 49,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 48,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 510,
+       "cards": 20,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 1
+      },
+      "typical-nocam": {
+       "tier": "typical-nocam",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 472,
+       "first_screen_cards": 20,
+       "usable_ms": 1218,
+       "blocking_ms": 200.01,
+       "long_frames": 13,
+       "drawn_ms": 338,
+       "busy_ms": [
+        197,
+        12
+       ],
+       "updates_all": {
+        "n": 95,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 66.67,
+        "fps": 57.57,
+        "jank_pct": 2.11,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 15,
+        "median_ms": 16.7,
+        "p95_ms": 66.67,
+        "p95_raw_ms": 66.7,
+        "max_ms": 66.7,
+        "fps": 47.38,
+        "jank_pct": 13.33,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 21,
+        "median_ms": 54.2,
+        "p95_ms": 127.7,
+        "max_ms": 128.7,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 23.3,
+        "wait_max_ms": 41.9,
+        "clock_rtt_ms": 10
+       },
+       "updates_run": {
+        "latency_n": 21,
+        "latency_median_ms": 54.2,
+        "latency_p95_ms": 127.7,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 13.33,
+         "frozen_pct": 0.0,
+         "fps": 47.38,
+         "n": 15
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 418.79872700000124,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 85.71,
+         "frozen_pct": 0.0,
+         "fps": 22.91,
+         "n": 21
+        },
+        "open_ms": 102.1,
+        "close_ms": 279.6,
+        "longest_frame_ms": 102.1,
+        "dropped": 34,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 102.1,
+          "shown_ms": 418.8,
+          "graph_ms": null,
+          "settled_ms": 418.79872700000124,
+          "close_ms": 279.6,
+          "dropped": 11,
+          "longest_frame_ms": 102.1,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 91.3,
+          "shown_ms": 408,
+          "graph_ms": null,
+          "settled_ms": 407.96128699999826,
+          "close_ms": 237.8,
+          "dropped": 12,
+          "longest_frame_ms": 91.3,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 94.2,
+          "shown_ms": 377.6,
+          "graph_ms": 177.6,
+          "settled_ms": 377.56896000000415,
+          "close_ms": 236.9,
+          "dropped": 11,
+          "longest_frame_ms": 94.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 49,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 48,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 1102,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 2
+      },
+      "typical": {
+       "tier": "typical",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 475,
+       "first_screen_cards": 20,
+       "usable_ms": 1642,
+       "blocking_ms": 366.7,
+       "long_frames": 14,
+       "drawn_ms": 458,
+       "busy_ms": [
+        172,
+        57
+       ],
+       "updates_all": {
+        "n": 95,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 83.33,
+        "fps": 57.57,
+        "jank_pct": 1.05,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 13,
+        "median_ms": 16.7,
+        "p95_ms": 83.33,
+        "p95_raw_ms": 83.4,
+        "max_ms": 83.4,
+        "fps": 45.86,
+        "jank_pct": 7.69,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 22,
+        "median_ms": 32.9,
+        "p95_ms": 127.9,
+        "max_ms": 129.9,
+        "skipped": 0,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 14.4,
+        "wait_max_ms": 19.5,
+        "clock_rtt_ms": 21.8
+       },
+       "updates_run": {
+        "latency_n": 22,
+        "latency_median_ms": 32.9,
+        "latency_p95_ms": 127.9,
+        "frames": {
+         "p95_ms": 83.33,
+         "jank_pct": 7.69,
+         "frozen_pct": 0.0,
+         "fps": 45.86,
+         "n": 13
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 1479.5,
+        "shown_pct": 99.8,
+        "max_gap_ms": 134.1,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1479.5,
+          "shown_pct": 99.8,
+          "max_gap_ms": 134.1,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 449,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 491.0045809999865,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 100.0,
+         "frozen_pct": 0.0,
+         "fps": 21.29,
+         "n": 22
+        },
+        "open_ms": 137.2,
+        "close_ms": 281,
+        "longest_frame_ms": 137.2,
+        "dropped": 40,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 107.7,
+          "shown_ms": 491,
+          "graph_ms": null,
+          "settled_ms": 491.0045809999865,
+          "close_ms": 281,
+          "dropped": 15,
+          "longest_frame_ms": 107.7,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 137.2,
+          "shown_ms": 453.8,
+          "graph_ms": null,
+          "settled_ms": 453.8450909999956,
+          "close_ms": 278.6,
+          "dropped": 12,
+          "longest_frame_ms": 137.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 82.4,
+          "shown_ms": 415.7,
+          "graph_ms": 165.7,
+          "settled_ms": 415.70149700000184,
+          "close_ms": 260.7,
+          "dropped": 13,
+          "longest_frame_ms": 82.4,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 76,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 56,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 1440,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 3
+      },
+      "heavy": {
+       "tier": "heavy",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 802,
+       "first_screen_cards": 19,
+       "usable_ms": 8248,
+       "blocking_ms": 3033.52,
+       "long_frames": 76,
+       "drawn_ms": 769,
+       "busy_ms": [
+        216,
+        148,
+        134,
+        225,
+        222,
+        263,
+        142,
+        79
+       ],
+       "updates_all": {
+        "n": 86,
+        "median_ms": 16.67,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.33,
+        "max_ms": 83.33,
+        "fps": 52.12,
+        "jank_pct": 11.63,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 20,
+        "median_ms": 16.7,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.3,
+        "max_ms": 83.4,
+        "fps": 41.39,
+        "jank_pct": 30.0,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 18,
+        "median_ms": 60.9,
+        "p95_ms": 104.4,
+        "max_ms": 104.4,
+        "skipped": 4,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 40.5,
+        "wait_max_ms": 49.3,
+        "clock_rtt_ms": 20.9
+       },
+       "updates_run": {
+        "latency_n": 18,
+        "latency_median_ms": 60.9,
+        "latency_p95_ms": 104.4,
+        "frames": {
+         "p95_ms": 33.33,
+         "jank_pct": 30.0,
+         "frozen_pct": 0.0,
+         "fps": 41.39,
+         "n": 20
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc",
+         "web_rtc",
+         "web_rtc",
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 2059.3,
+        "shown_pct": 92.7,
+        "max_gap_ms": 193.3,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1928.7,
+          "shown_pct": 94.9,
+          "max_gap_ms": 174.2,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 427,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1988.1,
+          "shown_pct": 94,
+          "max_gap_ms": 193.3,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 423,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2059.3,
+          "shown_pct": 92.9,
+          "max_gap_ms": 166.7,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 418,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1988.7,
+          "shown_pct": 92.7,
+          "max_gap_ms": 179.3,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 417,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 511.83495600000606,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 95.0,
+         "frozen_pct": 0.0,
+         "fps": 20.69,
+         "n": 20
+        },
+        "open_ms": 178.5,
+        "close_ms": 289,
+        "longest_frame_ms": 178.5,
+        "dropped": 38,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 178.5,
+          "shown_ms": 511.8,
+          "graph_ms": null,
+          "settled_ms": 511.83495600000606,
+          "close_ms": 272.1,
+          "dropped": 13,
+          "longest_frame_ms": 178.5,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 136.7,
+          "shown_ms": 453.4,
+          "graph_ms": null,
+          "settled_ms": 453.3936649999814,
+          "close_ms": 273.3,
+          "dropped": 12,
+          "longest_frame_ms": 136.7,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 127.1,
+          "shown_ms": 443.8,
+          "graph_ms": 260.4,
+          "settled_ms": 443.7823320000025,
+          "close_ms": 289,
+          "dropped": 13,
+          "longest_frame_ms": 127.1,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 70,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 152,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2854,
+       "cards": 120,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 4
+      }
+     },
+     "order": [
+      "light",
+      "typical-nocam",
+      "typical",
+      "heavy"
+     ],
+     "warmup": null,
+     "between": [
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving"
+     ],
+     "error": null
+    },
+    {
+     "run": 2,
+     "ttid_ms": 2924,
+     "launch": "relaunched-by-system",
+     "own_page_state": "reference",
+     "own_page_loads": 0,
+     "engine_uri": "vitro",
+     "engine_ready_ms": 1677,
+     "restart_to": "usable",
+     "camera_fallback": {
+      "typical": {
+       "path": "hls",
+       "transports": [
+        "hls"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 2970.5,
+       "shown_pct": 100,
+       "max_gap_ms": 120.6,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2970.5,
+         "shown_pct": 100,
+         "max_gap_ms": 120.6,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "typical-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      },
+      "heavy": {
+       "path": "hls",
+       "transports": [
+        "hls",
+        "hls",
+        "hls",
+        "hls"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 3158.1,
+       "shown_pct": 99.8,
+       "max_gap_ms": 154.8,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2611.9,
+         "shown_pct": 100,
+         "max_gap_ms": 154.7,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3065,
+         "shown_pct": 99.8,
+         "max_gap_ms": 153,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 449,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3158.1,
+         "shown_pct": 100,
+         "max_gap_ms": 154.8,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3155.7,
+         "shown_pct": 99.8,
+         "max_gap_ms": 120.2,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 449,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "heavy-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      }
+     },
+     "bad_page_lines": 0,
+     "lost_scroll_steps": 0,
+     "timed_out": [],
+     "cpu_khz": [
+      [
+       "typical-nocam",
+       1796630818.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630823.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630828.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630833.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630838.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630843.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796630848.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630868.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630874.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630879.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630884.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630889.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630894.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630899.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630904.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796630909.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630924.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630929.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630935.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630940.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630945.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630950.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630955.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630960.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630966.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796630971.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630991.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796630996.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631001.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631006.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631011.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631016.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631021.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631036.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631041.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631047.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631052.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631057.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631062.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631067.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631082.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631087.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631092.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631098.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631103.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631108.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631113.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631118.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ]
+     ],
+     "cpu_max_khz": {
+      "0": 1209600,
+      "1": 1209600,
+      "2": 1209600,
+      "3": 1209600
+     },
+     "cpu_clock_s": 5.0,
+     "start_ms": 4511,
+     "start_error": null,
+     "tiers": {
+      "typical-nocam": {
+       "tier": "typical-nocam",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 520,
+       "first_screen_cards": 20,
+       "usable_ms": 1231,
+       "blocking_ms": 166.69,
+       "long_frames": 11,
+       "drawn_ms": 420,
+       "busy_ms": [
+        126,
+        8
+       ],
+       "updates_all": {
+        "n": 96,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 66.67,
+        "fps": 58.18,
+        "jank_pct": 1.04,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 13,
+        "median_ms": 16.7,
+        "p95_ms": 66.67,
+        "p95_raw_ms": 66.7,
+        "max_ms": 66.7,
+        "fps": 48.74,
+        "jank_pct": 7.69,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 22,
+        "median_ms": 26.9,
+        "p95_ms": 104.2,
+        "max_ms": 104.2,
+        "skipped": 0,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": -4.1,
+        "wait_max_ms": -3.1,
+        "clock_rtt_ms": 39.8
+       },
+       "updates_run": {
+        "latency_n": 22,
+        "latency_median_ms": 26.9,
+        "latency_p95_ms": 104.2,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 7.69,
+         "frozen_pct": 0.0,
+         "fps": 48.74,
+         "n": 13
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 417.3129279999994,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 77.27,
+         "frozen_pct": 0.0,
+         "fps": 23.56,
+         "n": 22
+        },
+        "open_ms": 106.1,
+        "close_ms": 259,
+        "longest_frame_ms": 106.1,
+        "dropped": 34,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 100.4,
+          "shown_ms": 417.3,
+          "graph_ms": null,
+          "settled_ms": 417.3129279999994,
+          "close_ms": 237.4,
+          "dropped": 11,
+          "longest_frame_ms": 100.4,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 106.1,
+          "shown_ms": 406.1,
+          "graph_ms": null,
+          "settled_ms": 406.0805160000018,
+          "close_ms": 255.4,
+          "dropped": 11,
+          "longest_frame_ms": 106.1,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 89.9,
+          "shown_ms": 406.6,
+          "graph_ms": 106.6,
+          "settled_ms": 406.59529499999917,
+          "close_ms": 259,
+          "dropped": 12,
+          "longest_frame_ms": 89.9,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 30,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 48,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 887,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 1
+      },
+      "typical": {
+       "tier": "typical",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 502,
+       "first_screen_cards": 20,
+       "usable_ms": 1550,
+       "blocking_ms": 267.02,
+       "long_frames": 13,
+       "drawn_ms": 352,
+       "busy_ms": [
+        153,
+        70
+       ],
+       "updates_all": {
+        "n": 94,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 83.33,
+        "fps": 56.96,
+        "jank_pct": 2.13,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 12,
+        "median_ms": 16.7,
+        "p95_ms": 83.33,
+        "p95_raw_ms": 83.3,
+        "max_ms": 83.3,
+        "fps": 42.33,
+        "jank_pct": 16.67,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 21,
+        "median_ms": 39.6,
+        "p95_ms": 158.3,
+        "max_ms": 159.3,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 11.5,
+        "wait_max_ms": 17.1,
+        "clock_rtt_ms": 32.7
+       },
+       "updates_run": {
+        "latency_n": 21,
+        "latency_median_ms": 39.6,
+        "latency_p95_ms": 158.3,
+        "frames": {
+         "p95_ms": 83.33,
+         "jank_pct": 16.67,
+         "frozen_pct": 0.0,
+         "fps": 42.33,
+         "n": 12
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 1405,
+        "shown_pct": 99.6,
+        "max_gap_ms": 146.6,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1405,
+          "shown_pct": 99.6,
+          "max_gap_ms": 146.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 448,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 481.339141000004,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 95.0,
+         "frozen_pct": 0.0,
+         "fps": 20.34,
+         "n": 20
+        },
+        "open_ms": 148,
+        "close_ms": 260,
+        "longest_frame_ms": 148,
+        "dropped": 39,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 148,
+          "shown_ms": 481.3,
+          "graph_ms": null,
+          "settled_ms": 481.339141000004,
+          "close_ms": 260,
+          "dropped": 13,
+          "longest_frame_ms": 148,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 113.3,
+          "shown_ms": 446.7,
+          "graph_ms": null,
+          "settled_ms": 446.7263050000038,
+          "close_ms": 255.8,
+          "dropped": 13,
+          "longest_frame_ms": 113.3,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 90.3,
+          "shown_ms": 406.9,
+          "graph_ms": 206.9,
+          "settled_ms": 406.9141159999999,
+          "close_ms": 235.1,
+          "dropped": 13,
+          "longest_frame_ms": 90.3,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 2,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 64,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 1482,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 2
+      },
+      "heavy": {
+       "tier": "heavy",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 810,
+       "first_screen_cards": 19,
+       "usable_ms": 7301,
+       "blocking_ms": 2900.85,
+       "long_frames": 66,
+       "drawn_ms": 760,
+       "busy_ms": [
+        237,
+        140,
+        166,
+        143,
+        161,
+        202,
+        133,
+        22
+       ],
+       "updates_all": {
+        "n": 90,
+        "median_ms": 16.67,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.33,
+        "max_ms": 50,
+        "fps": 54.55,
+        "jank_pct": 8.89,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 22,
+        "median_ms": 16.7,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.4,
+        "max_ms": 33.4,
+        "fps": 52.78,
+        "jank_pct": 13.64,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 12,
+        "median_ms": 32.1,
+        "p95_ms": 186.1,
+        "max_ms": 186.1,
+        "skipped": 10,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 37.4,
+        "wait_max_ms": 111.7,
+        "clock_rtt_ms": 13.5
+       },
+       "updates_run": {
+        "latency_n": 12,
+        "latency_median_ms": 32.1,
+        "latency_p95_ms": 186.1,
+        "frames": {
+         "p95_ms": 33.33,
+         "jank_pct": 13.64,
+         "frozen_pct": 0.0,
+         "fps": 52.78,
+         "n": 22
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc",
+         "web_rtc",
+         "web_rtc",
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 1998.5,
+        "shown_pct": 93.3,
+        "max_gap_ms": 226.9,
+        "stall_total_ms": 226.9,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1959.9,
+          "shown_pct": 94.2,
+          "max_gap_ms": 185.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 424,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1630.4,
+          "shown_pct": 96.7,
+          "max_gap_ms": 211,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 435,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1998,
+          "shown_pct": 93.3,
+          "max_gap_ms": 226.7,
+          "stall_total_ms": 226.7,
+          "stall_presented": null,
+          "frames": 420,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [
+           [
+            134893.88,
+            135120.54
+           ]
+          ],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 1
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1998.5,
+          "shown_pct": 94.4,
+          "max_gap_ms": 226.9,
+          "stall_total_ms": 226.9,
+          "stall_presented": null,
+          "frames": 425,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [
+           [
+            134865.63,
+            135092.56
+           ]
+          ],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 1
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 568.6851029999962,
+        "frames": {
+         "p95_ms": 100.0,
+         "jank_pct": 80.95,
+         "frozen_pct": 0.0,
+         "fps": 19.09,
+         "n": 21
+        },
+        "open_ms": 151.8,
+        "close_ms": 313.9,
+        "longest_frame_ms": 151.8,
+        "dropped": 45,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 151.8,
+          "shown_ms": 568.7,
+          "graph_ms": null,
+          "settled_ms": 568.6851029999962,
+          "close_ms": 272.3,
+          "dropped": 17,
+          "longest_frame_ms": 151.8,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 137.3,
+          "shown_ms": 504.1,
+          "graph_ms": null,
+          "settled_ms": 504.0690139999788,
+          "close_ms": 313.9,
+          "dropped": 14,
+          "longest_frame_ms": 137.3,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 139,
+          "shown_ms": 455.8,
+          "graph_ms": 239.1,
+          "settled_ms": 455.75583099998767,
+          "close_ms": 284.9,
+          "dropped": 14,
+          "longest_frame_ms": 139,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 79,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 120,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2854,
+       "cards": 120,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 3
+      },
+      "light": {
+       "tier": "light",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 634,
+       "first_screen_cards": 20,
+       "usable_ms": 634,
+       "blocking_ms": 16.67,
+       "long_frames": 1,
+       "drawn_ms": 517,
+       "busy_ms": [
+        69
+       ],
+       "updates_all": {
+        "n": 97,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 50,
+        "fps": 58.79,
+        "jank_pct": 1.03,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 20,
+        "median_ms": 16.7,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.7,
+        "max_ms": 50.0,
+        "fps": 54.56,
+        "jank_pct": 5.0,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 22,
+        "median_ms": 47.8,
+        "p95_ms": 122.1,
+        "max_ms": 122.1,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 23,
+        "arrived": 22,
+        "wait_p95_ms": 23.5,
+        "wait_max_ms": 27.2,
+        "clock_rtt_ms": 10.7
+       },
+       "updates_run": {
+        "latency_n": 22,
+        "latency_median_ms": 47.8,
+        "latency_p95_ms": 122.1,
+        "frames": {
+         "p95_ms": 16.67,
+         "jank_pct": 5.0,
+         "frozen_pct": 0.0,
+         "fps": 54.56,
+         "n": 20
+        },
+        "sent": 23,
+        "arrived": 22
+       },
+       "state_ticks": 21,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 487.84640599999693,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 92.0,
+         "frozen_pct": 0.0,
+         "fps": 25.01,
+         "n": 25
+        },
+        "open_ms": 154.5,
+        "close_ms": 262.2,
+        "longest_frame_ms": 154.5,
+        "dropped": 35,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 154.5,
+          "shown_ms": 487.8,
+          "graph_ms": null,
+          "settled_ms": 487.84640599999693,
+          "close_ms": 262.2,
+          "dropped": 11,
+          "longest_frame_ms": 154.5,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 88.6,
+          "shown_ms": 405.3,
+          "graph_ms": null,
+          "settled_ms": 405.305475000001,
+          "close_ms": 219.5,
+          "dropped": 11,
+          "longest_frame_ms": 88.6,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 86.2,
+          "shown_ms": 436.2,
+          "graph_ms": 136.2,
+          "settled_ms": 436.20561199999065,
+          "close_ms": 224.8,
+          "dropped": 13,
+          "longest_frame_ms": 86.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 69,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 48,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2469,
+       "cards": 20,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 4
+      }
+     },
+     "order": [
+      "typical-nocam",
+      "typical",
+      "heavy",
+      "light"
+     ],
+     "warmup": null,
+     "between": [
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving"
+     ],
+     "error": null
+    },
+    {
+     "run": 3,
+     "ttid_ms": 2718,
+     "launch": "relaunched-by-system",
+     "own_page_state": "reference",
+     "own_page_loads": 0,
+     "engine_uri": "vitro",
+     "engine_ready_ms": 1519,
+     "restart_to": "usable",
+     "camera_fallback": {
+      "typical": {
+       "path": "hls",
+       "transports": [
+        "hls"
+       ],
+       "fallbacks": [
+        null
+       ],
+       "first_frame_ms": 2901.4,
+       "shown_pct": 100,
+       "max_gap_ms": 99.4,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 1,
+       "expected": 1,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2901.4,
+         "shown_pct": 100,
+         "max_gap_ms": 99.4,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "typical-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      },
+      "heavy": {
+       "path": "hls",
+       "transports": [
+        "hls",
+        "hls",
+        "hls",
+        "hls"
+       ],
+       "fallbacks": [
+        null,
+        null,
+        null,
+        null
+       ],
+       "first_frame_ms": 3312.7,
+       "shown_pct": 100,
+       "max_gap_ms": 133.2,
+       "stall_total_ms": 0,
+       "uncovered_ms": 0.0,
+       "streams": 4,
+       "expected": 4,
+       "window_ms": 30000,
+       "detail": [
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 2967,
+         "shown_pct": 100,
+         "max_gap_ms": 130.4,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3308,
+         "shown_pct": 100,
+         "max_gap_ms": 132.5,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3306.4,
+         "shown_pct": 100,
+         "max_gap_ms": 131,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        },
+        {
+         "w": null,
+         "h": null,
+         "first_frame_ms": 3312.7,
+         "shown_pct": 100,
+         "max_gap_ms": 133.2,
+         "stall_total_ms": 0,
+         "stall_presented": null,
+         "frames": 450,
+         "decoded": null,
+         "dropped": null,
+         "waiting": null,
+         "source": "vitro-frames",
+         "webrtc": null,
+         "others": [],
+         "gaps_source": "vitro-frames (gaps over 500 ms)",
+         "callback_gaps": null,
+         "span_ms": 30000,
+         "stalls_at": [],
+         "transport": "hls",
+         "errors": [],
+         "freezes": null
+        }
+       ],
+       "fetches": null,
+       "view": "heavy-hls",
+       "media": {
+        "codecs": [
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc",
+         "OMX.qcom.video.decoder.avc"
+        ],
+        "flushes": 0,
+        "eos": 0
+       },
+       "error": null
+      }
+     },
+     "bad_page_lines": 0,
+     "lost_scroll_steps": 0,
+     "timed_out": [],
+     "cpu_khz": [
+      [
+       "typical",
+       1796631210.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631215.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631220.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631225.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631230.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631235.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631240.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631245.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical",
+       1796631250.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631265.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631271.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631276.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631281.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631286.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631291.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631296.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631301.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631307.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy",
+       1796631312.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631332.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631337.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631342.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631347.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631352.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631357.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "light",
+       1796631362.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631382.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631387.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631393.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631398.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631403.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631408.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-nocam",
+       1796631413.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631428.5,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631433.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631438.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631443.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631449.0,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631454.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "typical-hls",
+       1796631459.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631474.3,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631479.6,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631484.7,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631489.8,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631494.9,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631500.1,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631505.2,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ],
+      [
+       "heavy-hls",
+       1796631510.4,
+       {
+        "0": 1209600,
+        "1": 1209600,
+        "2": 1209600,
+        "3": 1209600
+       }
+      ]
+     ],
+     "cpu_max_khz": {
+      "0": 1209600,
+      "1": 1209600,
+      "2": 1209600,
+      "3": 1209600
+     },
+     "cpu_clock_s": 5.0,
+     "start_ms": 4836,
+     "start_error": null,
+     "tiers": {
+      "typical": {
+       "tier": "typical",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 531,
+       "first_screen_cards": 20,
+       "usable_ms": 1635,
+       "blocking_ms": 350.05,
+       "long_frames": 16,
+       "drawn_ms": 464,
+       "busy_ms": [
+        223,
+        75
+       ],
+       "updates_all": {
+        "n": 97,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 33.33,
+        "fps": 58.78,
+        "jank_pct": 3.09,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 16,
+        "median_ms": 16.7,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.3,
+        "max_ms": 33.3,
+        "fps": 53.33,
+        "jank_pct": 12.5,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 22,
+        "median_ms": 36.3,
+        "p95_ms": 124.5,
+        "max_ms": 124.5,
+        "skipped": 0,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 22,
+        "wait_p95_ms": 30.4,
+        "wait_max_ms": 35.2,
+        "clock_rtt_ms": 41.4
+       },
+       "updates_run": {
+        "latency_n": 22,
+        "latency_median_ms": 36.3,
+        "latency_p95_ms": 124.5,
+        "frames": {
+         "p95_ms": 33.33,
+         "jank_pct": 12.5,
+         "frozen_pct": 0.0,
+         "fps": 53.33,
+         "n": 16
+        },
+        "sent": 22,
+        "arrived": 22
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null
+        ],
+        "first_frame_ms": 1175,
+        "shown_pct": 99.3,
+        "max_gap_ms": 151.8,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 1,
+        "expected": 1,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1175,
+          "shown_pct": 99.3,
+          "max_gap_ms": 151.8,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 447,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 454.17141200000333,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 85.71,
+         "frozen_pct": 0.0,
+         "fps": 21.35,
+         "n": 21
+        },
+        "open_ms": 120.8,
+        "close_ms": 276.9,
+        "longest_frame_ms": 120.8,
+        "dropped": 38,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 114.6,
+          "shown_ms": 431.3,
+          "graph_ms": null,
+          "settled_ms": 431.3079929999949,
+          "close_ms": 276.9,
+          "dropped": 12,
+          "longest_frame_ms": 114.6,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 84.6,
+          "shown_ms": 418,
+          "graph_ms": null,
+          "settled_ms": 418.0063050000026,
+          "close_ms": 262.6,
+          "dropped": 13,
+          "longest_frame_ms": 84.6,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 120.8,
+          "shown_ms": 454.2,
+          "graph_ms": 137.5,
+          "settled_ms": 454.17141200000333,
+          "close_ms": 237.1,
+          "dropped": 13,
+          "longest_frame_ms": 120.8,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 63,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 88,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 890,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 1
+      },
+      "heavy": {
+       "tier": "heavy",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 750,
+       "first_screen_cards": 19,
+       "usable_ms": 8095,
+       "blocking_ms": 3049.73,
+       "long_frames": 77,
+       "drawn_ms": 734,
+       "busy_ms": [
+        224,
+        146,
+        156,
+        163,
+        144,
+        190,
+        181,
+        61
+       ],
+       "updates_all": {
+        "n": 90,
+        "median_ms": 16.67,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.33,
+        "max_ms": 66.67,
+        "fps": 54.54,
+        "jank_pct": 5.56,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 16,
+        "median_ms": 16.7,
+        "p95_ms": 50.0,
+        "p95_raw_ms": 50.0,
+        "max_ms": 50.0,
+        "fps": 45.69,
+        "jank_pct": 18.75,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 18,
+        "median_ms": 31.4,
+        "p95_ms": 105.7,
+        "max_ms": 105.7,
+        "skipped": 4,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 21,
+        "wait_p95_ms": 25.6,
+        "wait_max_ms": 28.5,
+        "clock_rtt_ms": 8.3
+       },
+       "updates_run": {
+        "latency_n": 18,
+        "latency_median_ms": 31.4,
+        "latency_p95_ms": 105.7,
+        "frames": {
+         "p95_ms": 50.0,
+         "jank_pct": 18.75,
+         "frozen_pct": 0.0,
+         "fps": 45.69,
+         "n": 16
+        },
+        "sent": 22,
+        "arrived": 21
+       },
+       "state_ticks": 20,
+       "camera_run": {
+        "path": "web_rtc",
+        "transports": [
+         "web_rtc",
+         "web_rtc",
+         "web_rtc",
+         "web_rtc"
+        ],
+        "fallbacks": [
+         null,
+         null,
+         null,
+         null
+        ],
+        "first_frame_ms": 2099.1,
+        "shown_pct": 93.6,
+        "max_gap_ms": 173.4,
+        "stall_total_ms": 0,
+        "uncovered_ms": 0.0,
+        "streams": 4,
+        "expected": 4,
+        "window_ms": 30000,
+        "detail": [
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1669.2,
+          "shown_pct": 96.4,
+          "max_gap_ms": 167.3,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 434,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 1518,
+          "shown_pct": 95.6,
+          "max_gap_ms": 167.6,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 430,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2097.8,
+          "shown_pct": 93.6,
+          "max_gap_ms": 173.4,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 421,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         },
+         {
+          "w": null,
+          "h": null,
+          "first_frame_ms": 2099.1,
+          "shown_pct": 95.3,
+          "max_gap_ms": 169.9,
+          "stall_total_ms": 0,
+          "stall_presented": null,
+          "frames": 429,
+          "decoded": null,
+          "dropped": null,
+          "waiting": null,
+          "source": "vitro-frames",
+          "webrtc": null,
+          "others": [],
+          "gaps_source": "vitro-frames (freeze rule)",
+          "callback_gaps": null,
+          "span_ms": 30000,
+          "stalls_at": [],
+          "transport": "web_rtc",
+          "errors": [],
+          "freezes": 0
+         }
+        ],
+        "fetches": null,
+        "media": {
+         "codecs": [
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc",
+          "OMX.qcom.video.decoder.avc"
+         ],
+         "flushes": 0,
+         "eos": 0
+        }
+       },
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 494.2225899999903,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 95.45,
+         "frozen_pct": 0.0,
+         "fps": 21.29,
+         "n": 22
+        },
+        "open_ms": 153.5,
+        "close_ms": 329.7,
+        "longest_frame_ms": 153.5,
+        "dropped": 40,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 153.5,
+          "shown_ms": 486.8,
+          "graph_ms": null,
+          "settled_ms": 486.805228000012,
+          "close_ms": 281,
+          "dropped": 13,
+          "longest_frame_ms": 153.5,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 133.5,
+          "shown_ms": 483.3,
+          "graph_ms": null,
+          "settled_ms": 483.3299729999999,
+          "close_ms": 292.7,
+          "dropped": 13,
+          "longest_frame_ms": 133.5,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 144.2,
+          "shown_ms": 494.2,
+          "graph_ms": 277.5,
+          "settled_ms": 494.2225899999903,
+          "close_ms": 329.7,
+          "dropped": 14,
+          "longest_frame_ms": 144.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 65,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 88,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2519,
+       "cards": 120,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 2
+      },
+      "light": {
+       "tier": "light",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 631,
+       "first_screen_cards": 20,
+       "usable_ms": 631,
+       "blocking_ms": 33.34,
+       "long_frames": 1,
+       "drawn_ms": 464,
+       "busy_ms": [
+        97
+       ],
+       "updates_all": {
+        "n": 97,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 50,
+        "fps": 58.78,
+        "jank_pct": 1.03,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 22,
+        "median_ms": 16.7,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.7,
+        "max_ms": 50.0,
+        "fps": 54.97,
+        "jank_pct": 4.55,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 21,
+        "median_ms": 68.4,
+        "p95_ms": 119.5,
+        "max_ms": 119.5,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 21,
+        "wait_p95_ms": 33.3,
+        "wait_max_ms": 59.1,
+        "clock_rtt_ms": 15.1
+       },
+       "updates_run": {
+        "latency_n": 21,
+        "latency_median_ms": 68.4,
+        "latency_p95_ms": 119.5,
+        "frames": {
+         "p95_ms": 16.67,
+         "jank_pct": 4.55,
+         "frozen_pct": 0.0,
+         "fps": 54.97,
+         "n": 22
+        },
+        "sent": 22,
+        "arrived": 21
+       },
+       "state_ticks": 20,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 446.597065000009,
+        "frames": {
+         "p95_ms": 50.0,
+         "jank_pct": 91.3,
+         "frozen_pct": 0.0,
+         "fps": 24.22,
+         "n": 23
+        },
+        "open_ms": 146.6,
+        "close_ms": 277.6,
+        "longest_frame_ms": 146.6,
+        "dropped": 34,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 146.6,
+          "shown_ms": 446.6,
+          "graph_ms": null,
+          "settled_ms": 446.597065000009,
+          "close_ms": 277.6,
+          "dropped": 10,
+          "longest_frame_ms": 146.6,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 109.7,
+          "shown_ms": 426.3,
+          "graph_ms": null,
+          "settled_ms": 426.3378870000015,
+          "close_ms": 261.8,
+          "dropped": 12,
+          "longest_frame_ms": 109.7,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 108.1,
+          "shown_ms": 441.4,
+          "graph_ms": 124.7,
+          "settled_ms": 441.4151169999968,
+          "close_ms": 263,
+          "dropped": 12,
+          "longest_frame_ms": 108.1,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 13,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 56,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2469,
+       "cards": 20,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 3
+      },
+      "typical-nocam": {
+       "tier": "typical-nocam",
+       "css": [
+        720,
+        1280
+       ],
+       "dpr": 1.5,
+       "protocol": 1,
+       "clarity": 1,
+       "load_ms": 507,
+       "first_screen_cards": 20,
+       "usable_ms": 1310,
+       "blocking_ms": 233.18,
+       "long_frames": 11,
+       "drawn_ms": 374,
+       "busy_ms": [
+        114,
+        9
+       ],
+       "updates_all": {
+        "n": 95,
+        "median_ms": 16.67,
+        "p95_ms": 16.67,
+        "p95_raw_ms": 16.67,
+        "max_ms": 66.67,
+        "fps": 57.57,
+        "jank_pct": 2.11,
+        "frozen_pct": 0
+       },
+       "updates": {
+        "n": 29,
+        "median_ms": 16.7,
+        "p95_ms": 33.33,
+        "p95_raw_ms": 33.3,
+        "max_ms": 66.6,
+        "fps": 52.74,
+        "jank_pct": 6.9,
+        "frozen_pct": 0.0
+       },
+       "latency": {
+        "n": 21,
+        "median_ms": 54.3,
+        "p95_ms": 126.5,
+        "max_ms": 145.1,
+        "skipped": 1,
+        "unshown_floor_ms": 250.1
+       },
+       "arrivals": {
+        "sent": 22,
+        "arrived": 21,
+        "wait_p95_ms": 57.7,
+        "wait_max_ms": 95.7,
+        "clock_rtt_ms": 9.7
+       },
+       "updates_run": {
+        "latency_n": 21,
+        "latency_median_ms": 54.3,
+        "latency_p95_ms": 126.5,
+        "frames": {
+         "p95_ms": 33.33,
+         "jank_pct": 6.9,
+         "frozen_pct": 0.0,
+         "fps": 52.74,
+         "n": 29
+        },
+        "sent": 22,
+        "arrived": 21
+       },
+       "state_ticks": 20,
+       "camera_run": null,
+       "dialog_run": {
+        "n": 3,
+        "failed": 0,
+        "settled_ms": 500.3250189999817,
+        "frames": {
+         "p95_ms": 66.67,
+         "jank_pct": 95.45,
+         "frozen_pct": 0.0,
+         "fps": 22.76,
+         "n": 22
+        },
+        "open_ms": 150.3,
+        "close_ms": 347.4,
+        "longest_frame_ms": 150.3,
+        "dropped": 36,
+        "modes": [
+         "bottom-sheet"
+        ],
+        "reduced_motion": false,
+        "errors": [],
+        "dialogs": [
+         {
+          "entity": "light.clarity_2",
+          "kind": "light",
+          "open_ms": 150.3,
+          "shown_ms": 500.3,
+          "graph_ms": null,
+          "settled_ms": 500.3250189999817,
+          "close_ms": 236.1,
+          "dropped": 13,
+          "longest_frame_ms": 150.3,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "climate.clarity_0",
+          "kind": "climate",
+          "open_ms": 96.2,
+          "shown_ms": 412.9,
+          "graph_ms": null,
+          "settled_ms": 412.88245199999074,
+          "close_ms": 347.4,
+          "dropped": 12,
+          "longest_frame_ms": 96.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         },
+         {
+          "entity": "sensor.clarity_10",
+          "kind": "sensor",
+          "open_ms": 91.2,
+          "shown_ms": 391.2,
+          "graph_ms": 157.8,
+          "settled_ms": 391.1841739999945,
+          "close_ms": 256.2,
+          "dropped": 11,
+          "longest_frame_ms": 91.2,
+          "show_duration_ms": 240,
+          "error": null,
+          "close_error": null
+         }
+        ]
+       },
+       "dialog_settle": {
+        "ms": 82,
+        "clean": true,
+        "closed": 0,
+        "pending": [],
+        "open": false,
+        "history": false
+       },
+       "inp_ms": 48,
+       "input_method": "vitro-frame",
+       "fcp_ms": null,
+       "nodes": 2468,
+       "cards": 50,
+       "scroll": null,
+       "scroll_error": "no swipes",
+       "position": 4
+      }
+     },
+     "order": [
+      "typical",
+      "heavy",
+      "light",
+      "typical-nocam"
+     ],
+     "warmup": null,
+     "between": [
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving",
+      "moving"
+     ],
+     "error": null
+    }
+   ]
+  }
+ },
+ "detail": {
+  "synthetic": null,
+  "open_split": {
+   "light": {
+    "runs": 0,
+    "vitro": {
+     "first_pass_ms": 197.3,
+     "chunks": 0,
+     "chunk_make_ms": 0,
+     "chunk_place_ms": 0,
+     "measure_ms": 40.3,
+     "measure_passes": 1,
+     "layout_ms": 11.4,
+     "layout_passes": 1,
+     "cards_ms": {
+      "tile": 85.8,
+      "entities": 42.2,
+      "glance": 18.4,
+      "clock": 18.2,
+      "sensor": 13.6
+     }
+    }
+   },
+   "typical-nocam": {
+    "runs": 0,
+    "vitro": {
+     "first_pass_ms": 144.4,
+     "chunks": 15,
+     "chunk_make_ms": 315.3,
+     "chunk_place_ms": 28.8,
+     "measure_ms": 181.9,
+     "measure_passes": 15,
+     "layout_ms": 80.4,
+     "layout_passes": 15,
+     "cards_ms": {
+      "tile": 152,
+      "entities": 144.3,
+      "glance": 58,
+      "sensor": 31.2,
+      "clock": 13,
+      "history-graph": 8.1,
+      "picture": 4.8
+     }
+    }
+   },
+   "typical": {
+    "runs": 0,
+    "vitro": {
+     "first_pass_ms": 143.7,
+     "chunks": 18,
+     "chunk_make_ms": 398.1,
+     "chunk_place_ms": 33.4,
+     "measure_ms": 168,
+     "measure_passes": 18,
+     "layout_ms": 82.7,
+     "layout_passes": 18,
+     "cards_ms": {
+      "tile": 178.5,
+      "entities": 166.7,
+      "glance": 62.2,
+      "sensor": 56.5,
+      "clock": 12.1,
+      "history-graph": 10.5,
+      "picture": 3.6,
+      "picture-entity": 3
+     }
+    }
+   },
+   "heavy": {
+    "runs": 0,
+    "vitro": {
+     "first_pass_ms": 268.7,
+     "chunks": 75,
+     "chunk_make_ms": 1780.8,
+     "chunk_place_ms": 194.7,
+     "measure_ms": 706.6,
+     "measure_passes": 78,
+     "layout_ms": 425,
+     "layout_passes": 78,
+     "cards_ms": {
+      "entities": 878.5,
+      "tile": 555,
+      "glance": 170.7,
+      "sensor": 162.9,
+      "picture": 77.2,
+      "history-graph": 56.2,
+      "clock": 16.2,
+      "grid": 14.2,
+      "picture-entity": 14.2
+     }
+    }
+   }
+  }
+ },
+ "real_use": null,
+ "thermal": [
+  {
+   "phase": "start",
+   "zones": {
+    "tsens_tz_sensor0": 57.0,
+    "tsens_tz_sensor1": 57.0,
+    "tsens_tz_sensor2": 55.0,
+    "tsens_tz_sensor4": 56.0,
+    "tsens_tz_sensor5": 57.0,
+    "pm8916_tz": 49.9,
+    "battery": 24.6
+   }
+  },
+  {
+   "phase": "refstart-1",
+   "zones": {
+    "tsens_tz_sensor0": 57.0,
+    "tsens_tz_sensor1": 57.0,
+    "tsens_tz_sensor2": 55.0,
+    "tsens_tz_sensor4": 55.0,
+    "tsens_tz_sensor5": 57.0,
+    "pm8916_tz": 50.0,
+    "battery": 24.6
+   }
+  },
+  {
+   "phase": "refstart-2",
+   "zones": {
+    "tsens_tz_sensor0": 59.0,
+    "tsens_tz_sensor1": 59.0,
+    "tsens_tz_sensor2": 57.0,
+    "tsens_tz_sensor4": 58.0,
+    "tsens_tz_sensor5": 60.0,
+    "pm8916_tz": 52.0,
+    "battery": 24.6
+   }
+  },
+  {
+   "phase": "refstart-3",
+   "zones": {
+    "tsens_tz_sensor0": 60.0,
+    "tsens_tz_sensor1": 59.0,
+    "tsens_tz_sensor2": 57.0,
+    "tsens_tz_sensor4": 58.0,
+    "tsens_tz_sensor5": 61.0,
+    "pm8916_tz": 51.9,
+    "battery": 24.6
+   }
+  },
+  {
+   "phase": "end",
+   "zones": {
+    "tsens_tz_sensor0": 62.0,
+    "tsens_tz_sensor1": 61.0,
+    "tsens_tz_sensor2": 58.0,
+    "tsens_tz_sensor4": 61.0,
+    "tsens_tz_sensor5": 63.0,
+    "pm8916_tz": 53.2,
+    "battery": 24.6
+   }
+  }
+ ],
+ "notes": {
+  "good": "Typical with a camera dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick.",
+  "limits": "Bigger dashboards slow down: heavy blocks for 3.0 s after it is drawn.",
+  "causes": [
+   "The app's memory peaks at 230 of 465 MB."
+  ],
+  "text": "Typical with a camera dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick. Bigger dashboards slow down: heavy blocks for 3.0 s after it is drawn. The app's memory peaks at 230 of 465 MB. Provisional: 1 thing wasn't measured fully.",
+  "rubric": 2
+ }
+}
