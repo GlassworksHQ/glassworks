@@ -118,6 +118,22 @@ class NativeOptionsTest {
         assertTrue(LovelaceParser.parseCard(plain).raw === plain)
     }
 
+    /**
+     * entity-filter's `conditions`: HA's addEntityToCondition aims a group's `conditions` given as one object, not a
+     * list, too (`ensureArray`), so the row it matches shows.
+     */
+    @Test
+    fun anEntityFilterGroupOfOneConditionObjectIsAimedAtTheRow() {
+        val on = dev.glassworks.engine.vitro.data.EntityState("light.a", "on", emptyMap())
+        val lookup: (String) -> dev.glassworks.engine.vitro.data.EntityState? = { if (it == "light.a") on else null }
+        for (group in listOf("and", "or")) {
+            val conditions = org.json.JSONArray("""[{"condition": "$group", "conditions": {"condition": "state", "state": "on"}}]""")
+            assertTrue(group, dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(conditions, "light.a").all { it.evaluate(lookup) })
+        }
+        val not = org.json.JSONArray("""[{"condition": "not", "conditions": {"condition": "state", "state": "off"}}]""")
+        assertTrue(dev.glassworks.engine.vitro.model.EntityFilterConfig.conditionsFor(not, "light.a").all { it.evaluate(lookup) })
+    }
+
     /** HA's normalizeSectionConfig: a section's `title` becomes a heading card ahead of its cards, and goes. */
     @Test
     fun aSectionTitleBecomesAHeadingCard() {

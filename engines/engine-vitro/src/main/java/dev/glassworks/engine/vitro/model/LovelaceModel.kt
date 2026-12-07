@@ -1503,7 +1503,8 @@ object EntityFilterConfig {
     /** HA's `addEntityToCondition`: an entity-less state or numeric_state condition (in and/or/not too) aimed at [id]. */
     private fun aimAt(c: JSONObject, id: String): JSONObject {
         val out = JSONObject(c.toString())
-        out.optJSONArray("conditions")?.let { list ->
+        // A group's `conditions`: a list, or one condition HA's `ensureArray` makes a list of one.
+        (out.optJSONArray("conditions") ?: out.optJSONObject("conditions")?.let { JSONArray().put(it) })?.let { list ->
             out.put("conditions", JSONArray((0 until list.length()).mapNotNull { list.optJSONObject(it)?.let { k -> aimAt(k, id) } }))
             return out
         }
