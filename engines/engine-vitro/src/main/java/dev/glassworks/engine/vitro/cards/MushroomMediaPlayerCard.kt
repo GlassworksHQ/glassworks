@@ -72,6 +72,12 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
     init {
         if (mediaControls.isNotEmpty() || volumeControls.isNotEmpty()) {
             val row = controlRow() as GapRow
+            // `.actions` (utils/card-styles.ts) clips only at its padding box (`overflow-x: auto`): on a narrow card the
+            // first button's icon spills into its 12 px padding and the last one's into the gap before the other
+            // control's button (device parity run 47904899667, `w150/mushroom-media-paused-every-control`).
+            row.clipChildren = false
+            controls.clipChildren = false
+            controls.clipToPadding = false
             // The active control is `flex: 1` (media-player-card.ts:298-301); a mushroom-button in `.actions` is a
             // `--control-height` square that doesn't shrink (shared/button.ts: `flex: none`), `--control-spacing` apart.
             for (group in listOf(mediaGroup, volumeGroup)) {
