@@ -125,7 +125,8 @@ test('an editor toggle on a field that is not a boolean gives no true or false',
 
 const HELPER = `
 export const handleIt = (config, action) => { if (config.camera_image) return config.entity; };
-export function migrate(config) { const { legacy_key, ...rest } = config; return { ...rest, other: legacy_key }; }`;
+export function migrate(config) { const { legacy_key, ...rest } = config; return { ...rest, other: legacy_key }; }
+export const cloneConfig = (config) => ({ ...config });`;
 
 const READER = `
 import { handleIt, migrate } from "./helper";
@@ -140,6 +141,29 @@ export class ReaderCard extends LitElement {
   }
   _renderThing = memoizeOne((config) => config.untyped_key);
   _later() { return this._config.typed_key + this._config["quoted_key"]; }
+}`;
+
+const RETURNED_COPY = `
+import { cloneConfig, handleIt, migrate } from "./helper";
+export class MigratedCard extends LitElement {
+  render() {
+    const c = migrate(this._config);
+    handleIt(c, "tap");
+    const { destructured_key } = migrate(this._config);
+    const cloned = cloneConfig(this._config);
+    return c.legacy_option + destructured_key + cloned.cloned_option + migrate(this._config).direct_option;
+  }
+}`;
+
+const RETURNED_COPY_LEAKS = `
+import { migrate } from "./helper";
+import { someLib } from "some-package";
+export class ReturnedLeakCard extends LitElement {
+  _stash() { this._saved = migrate(this._config); }
+  _wrap() { return [migrate(this._config)]; }
+  _expose() { return migrate(this._config); }
+  _external() { someLib(migrate(this._config)); }
+  _aliasLeak() { const c = migrate(this._config); this._other = c; }
 }`;
 
 const ESCAPES = `
@@ -169,6 +193,24 @@ test("configReads reports where the whole config goes that it can't follow", () 
   assert.equal(r.escapes.length, 2, r.escapes.join(' ; '));
   assert.ok(r.escapes.some((e) => e.includes('someLib(config)')));
   assert.ok(r.escapes.some((e) => e.includes('<hui-elsewhere>')));
+});
+
+test("configReads follows a copy returned by a helper into the caller's variable", () => {
+  const r = reader('migrated', RETURNED_COPY);
+  for (const k of ['legacy_option', 'destructured_key', 'cloned_option', 'direct_option', 'camera_image', 'entity', 'legacy_key']) {
+    assert.ok(r.reads.has(k), `expected read of ${k}; got [${[...r.reads.keys()].join(', ')}] and escapes [${r.escapes.join(' ; ')}]`);
+  }
+  assert.deepEqual(r.escapes, []);
+});
+
+test('configReads records an escape when a returned copy cannot be followed', () => {
+  const r = reader('returned-leak', RETURNED_COPY_LEAKS);
+  assert.equal(r.escapes.length, 5, r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes('someLib(config)')), r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes(':5 ')), r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes(':6 ')), r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes(':7 ')), r.escapes.join(' ; '));
+  assert.ok(r.escapes.some((e) => e.includes(':9 ')), r.escapes.join(' ; '));
 });
 
 test("haReads lists only the frontend's own cards with fully known reads, each with the base fields and `style`", () => {
