@@ -115,11 +115,9 @@ Dropping GeckoView killed the giant RAM footprint and JS stalls immediately. Hol
 - **Skip off-screen work:** On a 17-screen dashboard, off-screen cards skip Android's `RenderThread` draw pass while keeping their heights and camera surfaces intact.
 - **Cheap corners and text updates:** Rounded cards skip hardware outline clipping when content doesn't touch the corners, and live text ticks avoid full-dashboard relayouts.
 
-<!--
-[Embed the S1 side-by-side video here once video support lands in site/src/lib/docs/render.ts
-(currently sanitized out) and the final 1.1 cut is refreshed from
-C:\Users\Eduardo\scratch\vitro-video\compose\vitro-vs-web-cut-1280.mp4 (76 s, 5.1 MB, on METIS).]
--->
+<video controls playsinline preload="metadata" width="1280" height="720" poster="/blog/vitro/vitro-blog-poster.webp" aria-label="Side-by-side 60 fps comparison of GeckoView versus Vitro on the Aqara S1 Plus: flicking through 120 cards and 4 live WebRTC cameras, cold start, and light and More-Info taps">
+  <source src="/blog/vitro/vitro-blog.mp4" type="video/mp4" />
+</video>
 
 On the heavy dashboard, GeckoView keeps the picture moving at about 23 fps, but the page underneath only redraws 3.6 times a second, so values and newly revealed cards lag behind. Vitro draws every frame: 58 fps, page and screen alike. Typical idle RAM drops from **1,039 MB** to **269 MB** (**74% less RAM**), and an app restart drops from **15.5 seconds** to **2.8 seconds**.
 
