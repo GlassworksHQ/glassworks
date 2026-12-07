@@ -98,7 +98,8 @@ RULES = {
     'parity_ffmpeg': Rule('scripts: ffmpeg for the parity harness\'s still video tests', when=(
         'tools/vitro-parity', 'engines/engine-vitro/src/test/parity/fixtures/images/camera.png',
         'engines/engine-vitro/src/test/parity/fixtures/videos')),
-    'perf_webrtc': Rule('perf-webrtc', when=PERF),
+    # The kiosk's content script: room.e2e.test.mjs checks Clarity's scroll room against its CSS for HA's view (#1608).
+    'perf_webrtc': Rule('perf-webrtc', when=PERF + ('engines/engine-gecko/src/main/assets/extension/content.js',)),
     # Vitro's device parity run on an emulator (tools/vitro-parity/README.md, "On the device"): Vitro, the engines and the
     # corpus under engines/, the core it draws in and the build files its APK is made with, the harness and the fake HA
     # it runs against. Its 12 shards are the heaviest job, so it skips what can't change a drawn pixel (maintainer,

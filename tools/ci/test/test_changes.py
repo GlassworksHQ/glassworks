@@ -90,6 +90,9 @@ class PrTypes(unittest.TestCase):
     def test_clarity_runs_its_tests(self):
         self.assertEqual(running('tools/perf/perfrun.py'), {'perf', 'perf_webrtc', 'web'})
 
+    def test_the_kiosks_content_script_runs_the_scroll_room_check(self):
+        self.assertIn('perf_webrtc', running('engines/engine-gecko/src/main/assets/extension/content.js'))
+
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
                   'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):

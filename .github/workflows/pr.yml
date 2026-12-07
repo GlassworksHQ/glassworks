@@ -1281,6 +1281,8 @@ jobs:
             dialogs)
               # Clarity v3 (#211): HA's more-info dialogs in HA's real frontend, at the S1's viewport.
               GW_PERF_FAKE_PYTHON="$PY" node --test tools/perf/test/dialog.e2e.test.mjs
+              # Clarity's scroll room against the GeckoView kiosk's own CSS for HA's view (#1608).
+              node --test tools/perf/test/room.e2e.test.mjs
               ;;
             *) echo "::error::no such part: $PART"; exit 1 ;;
           esac
