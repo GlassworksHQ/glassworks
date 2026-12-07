@@ -9,6 +9,8 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-07
+
 ### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the panel's own views instead of a browser, as in the S1 and generic Android apps. It's off by
