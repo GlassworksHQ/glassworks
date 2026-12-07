@@ -365,32 +365,6 @@ class HacsParityWaveTest {
         assertEquals("select.select_option", calls.last().service)
     }
 
-    @Test
-    fun mushroomMediaPlayerShowsMediaInfoAndControls() {
-        val st = store(
-            entity("media_player.kitchen", "playing", "media_title" to "So What", "media_artist" to "Miles Davis", "volume_level" to 0.42, "is_volume_muted" to false),
-        )
-        val card = MushroomMediaPlayerCardView(
-            context(st),
-            card(
-                """{"type": "custom:mushroom-media-player-card", "entity": "media_player.kitchen", "use_media_info": true,
-                   "show_volume_level": true, "media_controls": ["on_off", "previous", "play_pause_stop", "next"],
-                   "volume_controls": ["volume_mute", "volume_set", "volume_buttons"]}""",
-            ),
-        )
-        idle()
-        assertTrue("So What" in card.texts())
-        assertTrue(card.texts().any { it == "Miles Davis · 42%" })
-        card.click("Pause"); assertEquals("media_player.media_play_pause", calls.last().service)
-        card.click("Next track"); assertEquals("media_player.media_next_track", calls.last().service)
-        card.click("Previous track"); assertEquals("media_player.media_previous_track", calls.last().service)
-        card.click("Power"); assertEquals("media_player.turn_off", calls.last().service)
-        card.click("Mute")
-        assertEquals("media_player.volume_mute", calls.last().service)
-        assertTrue(calls.last().data.getBoolean("is_volume_muted"))
-        card.click("Volume up"); assertEquals("media_player.volume_up", calls.last().service)
-    }
-
     // ---- auto-entities ----
 
     private fun builder(store: EntityStore): (CardConfig) -> View = { c ->

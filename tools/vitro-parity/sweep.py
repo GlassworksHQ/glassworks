@@ -117,6 +117,7 @@ def bases():
         "card:custom:mushroom-person-card": mat({"type": "custom:mushroom-person-card", "entity": E("person", "home")}, ("person", "home")),
         "card:custom:mushroom-lock-card": mat({"type": "custom:mushroom-lock-card", "entity": E("lock", "unlocked")}, ("lock", "unlocked")),
         "card:custom:mushroom-humidifier-card": mat({"type": "custom:mushroom-humidifier-card", "entity": E("humidifier", "on")}, ("humidifier", "on")),
+        "card:custom:mushroom-media-player-card": mat({"type": "custom:mushroom-media-player-card", "entity": E("media_player", "playing")}, ("media_player", "playing")),
         "card:custom:mushroom-template-card": mat({"type": "custom:mushroom-template-card", "entity": E(*LIGHT), "primary": "Reading Lamp"}, LIGHT),
         "card:custom:mushroom-title-card": mat({"type": "custom:mushroom-title-card", "title": "Good evening"}),
         "card:custom:mushroom-chips-card": mat({"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": E(*LIGHT)}, {"type": "entity", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
@@ -257,6 +258,10 @@ FIELD_SAMPLES = {
     ("card:picture-glance", "state_filter"): {"on": "sepia(100%)"},
     ("card:picture-elements", "state_image"): {"on": ALBUM},
     ("card:picture-elements", "state_filter"): {"on": "sepia(100%)"},
+    # media-player-card-config.ts: every control the card has, in its editor's order (the playing sample player has
+    # power, skipping, pause and the volume slider and mute; the card draws only those, and the media control first)
+    ("card:custom:mushroom-media-player-card", "media_controls"): ["on_off", "shuffle", "previous", "play_pause_stop", "next", "repeat"],
+    ("card:custom:mushroom-media-player-card", "volume_controls"): ["volume_set", "volume_mute", "volume_buttons"],
     # stack-in-card.ts: what the stack keeps of its children's look (each false unless kept)
     ("card:custom:stack-in-card", "keep"): {"background": True, "margin": True},
     # hui-entities-card.ts: a header and a footer element (createHeaderFooterElement)

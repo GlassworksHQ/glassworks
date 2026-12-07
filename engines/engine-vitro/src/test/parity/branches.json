@@ -31,15 +31,10 @@
    "repo": "custom-cards/stack-in-card",
    "ref": "0.2.0",
    "commit": "6d8401dd2c90f25565bfc5e913dff262ddd331ef"
-  },
-  "mini-media-player": {
-   "repo": "kalkih/mini-media-player",
-   "ref": "v1.16.12",
-   "commit": "cb3d71023926552edee8630c4d23eb09dfe2b7bc"
   }
  },
  "inputs": {
-  "native-options.json": "6d70482e1bd2bcfb80be56e4f73f2edc72e4f06e2f69402d4e882cba0304cba7",
+  "native-options.json": "41d1ed5abd451a5fa7add7f99a3f22bfbca687363944a2c4a3624f1ccecbb269",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -4914,1402 +4909,8 @@
    "fields": {}
   },
   "card:custom:mini-media-player": {
-   "source": "mini-media-player",
-   "type": "MiniMediaPlayerConfiguration",
-   "files": [
-    "src/components/button.ts",
-    "src/components/checkbox.ts",
-    "src/components/dropdown.js",
-    "src/components/groupItem.ts",
-    "src/components/groupList.ts",
-    "src/components/mediaControls.js",
-    "src/components/powerstrip.js",
-    "src/components/progress.js",
-    "src/components/shortcuts.js",
-    "src/components/soundMenu.ts",
-    "src/components/sourceMenu.ts",
-    "src/components/tts.js",
-    "src/config/config.ts",
-    "src/config/types.ts",
-    "src/const.ts",
-    "src/ensureComponents.ts",
-    "src/main.ts",
-    "src/model.ts",
-    "src/sharedStyle.ts",
-    "src/style.ts",
-    "src/translations.ts",
-    "src/types.ts",
-    "src/utils/colorGenerator.js",
-    "src/utils/getProgress.ts",
-    "src/utils/handleClick.js",
-    "src/utils/misc.ts",
-    "src/utils/translation.ts"
-   ],
-   "availability": [
-    "src/components/checkbox.ts:13 disabled",
-    "src/components/checkbox.ts:14 disabled",
-    "src/components/groupItem.ts:30 disabled",
-    "src/components/groupList.ts:51 disabled",
-    "src/components/groupList.ts:63 disabled",
-    "src/components/groupList.ts:85 disabled",
-    "src/components/mediaControls.js:126 disabled",
-    "src/components/powerstrip.js:36 isActive",
-    "src/components/powerstrip.js:48 isActive",
-    "src/components/shortcuts.js:26 isActive",
-    "src/main.ts:188 isActive",
-    "src/main.ts:208 isActive",
-    "src/main.ts:236 isActive",
-    "src/main.ts:246 isActive",
-    "src/main.ts:285 isActive",
-    "src/main.ts:302 isActive",
-    "src/main.ts:325 isActive",
-    "src/main.ts:354 isActive",
-    "src/main.ts:391 isActive",
-    "src/model.ts:31 isActive",
-    "src/model.ts:59 UNAVAILABLE",
-    "src/model.ts:66 isActive",
-    "src/model.ts:219 isActive",
-    "src/types.ts:88 UNAVAILABLE"
-   ],
-   "fields": {
-    "adaptive_color": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/main.ts:438"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:438 truthiness"
-       ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/main.ts:438 truthiness"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/main.ts:438 truthiness"
-       ]
-      }
-     ]
-    },
-    "artwork": {
-     "kind": "string",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/main.ts:168",
-      "src/main.ts:241",
-      "src/main.ts:246",
-      "src/main.ts:250",
-      "src/main.ts:258",
-      "src/main.ts:285",
-      "src/main.ts:437",
-      "src/main.ts:439",
-      "src/model.ts:162"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:168 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:168 read",
-        "src/main.ts:241 compare",
-        "src/main.ts:246 compare",
-        "src/main.ts:250 compare",
-        "src/main.ts:258 compare",
-        "src/main.ts:285 compare",
-        "src/main.ts:437 compare",
-        "src/main.ts:439 includes",
-        "src/model.ts:162 compare"
-       ]
-      },
-      {
-       "value": "cover",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/main.ts:439 includes"
-       ]
-      },
-      {
-       "value": "default",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/main.ts:241 compare",
-        "src/main.ts:285 compare"
-       ]
-      },
-      {
-       "value": "full-cover-fit",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/main.ts:439 includes"
-       ]
-      },
-      {
-       "value": "full-cover",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/main.ts:439 includes"
-       ]
-      },
-      {
-       "value": "material",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/main.ts:246 compare",
-        "src/main.ts:250 compare",
-        "src/main.ts:258 compare",
-        "src/main.ts:437 compare"
-       ]
-      },
-      {
-       "value": "none",
-       "from": [
-        "MiniMediaPlayerConfiguration.artwork: type",
-        "src/model.ts:162 compare"
-       ]
-      }
-     ]
-    },
-    "background": {
-     "kind": "string",
-     "claimed": false,
-     "reads": [
-      "src/main.ts:227",
-      "src/main.ts:271",
-      "src/main.ts:274"
-     ],
-     "arms": [
-      {
-       "value": "",
-       "from": [
-        "src/main.ts:271 truthiness",
-        "src/main.ts:274 read"
-       ]
-      },
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:227 default",
-        "src/main.ts:271 truthiness",
-        "src/main.ts:274 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:227 default",
-        "src/main.ts:271 truthiness",
-        "src/main.ts:274 read"
-       ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/main.ts:227 default"
-       ]
-      }
-     ]
-    },
-    "collapse": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/main.ts:188",
-      "src/main.ts:232",
-      "src/main.ts:433"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:188 truthiness",
-        "src/main.ts:232 read",
-        "src/main.ts:433 truthiness"
-       ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/main.ts:188 truthiness",
-        "src/main.ts:433 truthiness"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/main.ts:188 truthiness",
-        "src/main.ts:232 read",
-        "src/main.ts:433 truthiness"
-       ]
-      }
-     ]
-    },
-    "entity": {
-     "kind": "string",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/config/config.ts:5",
-      "src/config/config.ts:9",
-      "src/main.ts:45",
-      "src/model.ts:28"
-     ],
-     "arms": [
-      {
-       "value": "",
-       "from": [
-        "src/model.ts:28 truthiness"
-       ]
-      },
-      {
-       "value": "$set",
-       "from": [
-        "src/config/config.ts:5 read",
-        "src/config/config.ts:9 read(.split)",
-        "src/main.ts:45 read",
-        "src/model.ts:28 truthiness"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/config/config.ts:5 read",
-        "src/config/config.ts:9 read(.split)",
-        "src/main.ts:45 read",
-        "src/model.ts:28 truthiness"
-       ]
-      }
-     ]
-    },
-    "flow": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/components/mediaControls.js:47",
-      "src/main.ts:183",
-      "src/main.ts:231"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:47 default",
-        "src/main.ts:183 read",
-        "src/main.ts:231 read"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/components/mediaControls.js:47 default",
-        "src/main.ts:183 read",
-        "src/main.ts:231 read"
-       ]
-      }
-     ]
-    },
-    "group": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/main.ts:228"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:228 read"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/main.ts:228 read"
-       ]
-      }
-     ]
-    },
-    "hide": {
-     "kind": "object",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:17",
-      "src/components/mediaControls.js:21",
-      "src/components/mediaControls.js:43",
-      "src/components/mediaControls.js:46",
-      "src/components/mediaControls.js:48",
-      "src/components/mediaControls.js:57",
-      "src/components/mediaControls.js:110",
-      "src/components/mediaControls.js:163",
-      "src/components/mediaControls.js:213",
-      "src/components/mediaControls.js:231",
-      "src/components/mediaControls.js:234",
-      "src/components/mediaControls.js:235",
-      "src/components/mediaControls.js:242",
-      "src/components/mediaControls.js:254",
-      "src/components/mediaControls.js:266",
-      "src/components/powerstrip.js:28",
-      "src/components/powerstrip.js:32",
-      "src/components/powerstrip.js:36",
-      "src/components/powerstrip.js:48",
-      "src/components/powerstrip.js:52",
-      "src/components/powerstrip.js:56",
-      "src/components/powerstrip.js:60",
-      "src/config/config.ts:36",
-      "src/main.ts:212",
-      "src/main.ts:213",
-      "src/main.ts:225",
-      "src/main.ts:235",
-      "src/main.ts:284",
-      "src/main.ts:289",
-      "src/main.ts:302",
-      "src/main.ts:314",
-      "src/main.ts:320",
-      "src/model.ts:178"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/mediaControls.js:242 read(.jump)",
-        "src/components/mediaControls.js:254 read(.jump)",
-        "src/components/powerstrip.js:48 read(.controls)",
-        "src/components/powerstrip.js:48 read(.volume)",
-        "src/config/config.ts:36 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:17 truthiness(.shuffle)",
-        "src/components/mediaControls.js:21 truthiness(.repeat)",
-        "src/components/mediaControls.js:43 truthiness(.volume)",
-        "src/components/mediaControls.js:46 truthiness(.controls)",
-        "src/components/mediaControls.js:48 truthiness(.prev)",
-        "src/components/mediaControls.js:57 truthiness(.next)",
-        "src/components/mediaControls.js:110 truthiness(.volume_level)",
-        "src/components/mediaControls.js:163 truthiness(.mute)",
-        "src/components/mediaControls.js:213 truthiness(.play_pause)",
-        "src/components/mediaControls.js:231 truthiness(.play_stop)",
-        "src/components/mediaControls.js:234 truthiness(.play_pause)",
-        "src/components/mediaControls.js:235 truthiness(.play_pause)",
-        "src/components/mediaControls.js:242 read(.jump)",
-        "src/components/mediaControls.js:254 read(.jump)",
-        "src/components/mediaControls.js:266 truthiness(.play_pause)",
-        "src/components/powerstrip.js:28 truthiness(.group_button)",
-        "src/components/powerstrip.js:32 truthiness(.power)",
-        "src/components/powerstrip.js:36 truthiness(.power_state)",
-        "src/components/powerstrip.js:48 read(.controls)",
-        "src/components/powerstrip.js:48 read(.volume)",
-        "src/components/powerstrip.js:52 truthiness(.source)",
-        "src/components/powerstrip.js:56 truthiness(.sound_mode)",
-        "src/components/powerstrip.js:60 truthiness(.state_label)",
-        "src/config/config.ts:36 read",
-        "src/main.ts:212 truthiness(.runtime)",
-        "src/main.ts:213 truthiness(.runtime_remaining)",
-        "src/main.ts:225 truthiness(.icon)",
-        "src/main.ts:235 truthiness(.runtime)",
-        "src/main.ts:284 truthiness(.icon)",
-        "src/main.ts:289 truthiness(.artwork_border)",
-        "src/main.ts:302 truthiness(.icon_state)",
-        "src/main.ts:314 truthiness(.name)",
-        "src/main.ts:320 truthiness(.info)",
-        "src/model.ts:178 truthiness(.progress)"
-       ]
-      },
-      {
-       "value": {
-        "artwork_border": "$set"
-       },
-       "from": [
-        "src/main.ts:289 truthiness(.artwork_border)"
-       ]
-      },
-      {
-       "value": {
-        "controls": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:46 truthiness(.controls)"
-       ]
-      },
-      {
-       "value": {
-        "group_button": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:28 truthiness(.group_button)"
-       ]
-      },
-      {
-       "value": {
-        "icon_state": "$set"
-       },
-       "from": [
-        "src/main.ts:302 truthiness(.icon_state)"
-       ]
-      },
-      {
-       "value": {
-        "icon": "$set"
-       },
-       "from": [
-        "src/main.ts:225 truthiness(.icon)",
-        "src/main.ts:284 truthiness(.icon)"
-       ]
-      },
-      {
-       "value": {
-        "info": "$set"
-       },
-       "from": [
-        "src/main.ts:320 truthiness(.info)"
-       ]
-      },
-      {
-       "value": {
-        "mute": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:163 truthiness(.mute)"
-       ]
-      },
-      {
-       "value": {
-        "name": "$set"
-       },
-       "from": [
-        "src/main.ts:314 truthiness(.name)"
-       ]
-      },
-      {
-       "value": {
-        "next": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:57 truthiness(.next)"
-       ]
-      },
-      {
-       "value": {
-        "play_pause": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:213 truthiness(.play_pause)",
-        "src/components/mediaControls.js:234 truthiness(.play_pause)",
-        "src/components/mediaControls.js:235 truthiness(.play_pause)",
-        "src/components/mediaControls.js:266 truthiness(.play_pause)"
-       ]
-      },
-      {
-       "value": {
-        "play_stop": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:231 truthiness(.play_stop)"
-       ]
-      },
-      {
-       "value": {
-        "power_state": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:36 truthiness(.power_state)"
-       ]
-      },
-      {
-       "value": {
-        "power": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:32 truthiness(.power)"
-       ]
-      },
-      {
-       "value": {
-        "prev": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:48 truthiness(.prev)"
-       ]
-      },
-      {
-       "value": {
-        "progress": "$set"
-       },
-       "from": [
-        "src/model.ts:178 truthiness(.progress)"
-       ]
-      },
-      {
-       "value": {
-        "repeat": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:21 truthiness(.repeat)"
-       ]
-      },
-      {
-       "value": {
-        "runtime_remaining": "$set"
-       },
-       "from": [
-        "src/main.ts:213 truthiness(.runtime_remaining)"
-       ]
-      },
-      {
-       "value": {
-        "runtime": "$set"
-       },
-       "from": [
-        "src/main.ts:212 truthiness(.runtime)",
-        "src/main.ts:235 truthiness(.runtime)"
-       ]
-      },
-      {
-       "value": {
-        "shuffle": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:17 truthiness(.shuffle)"
-       ]
-      },
-      {
-       "value": {
-        "sound_mode": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:56 truthiness(.sound_mode)"
-       ]
-      },
-      {
-       "value": {
-        "source": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:52 truthiness(.source)"
-       ]
-      },
-      {
-       "value": {
-        "state_label": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:60 truthiness(.state_label)"
-       ]
-      },
-      {
-       "value": {
-        "volume_level": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:110 truthiness(.volume_level)"
-       ]
-      },
-      {
-       "value": {
-        "volume": "$set"
-       },
-       "from": [
-        "src/components/mediaControls.js:43 truthiness(.volume)"
-       ]
-      }
-     ]
-    },
-    "icon": {
-     "kind": "string",
-     "claimed": true,
-     "reads": [
-      "src/main.ts:306"
-     ],
-     "arms": [
-      {
-       "value": "",
-       "from": [
-        "src/main.ts:306 read"
-       ]
-      },
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:306 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:306 read"
-       ]
-      }
-     ]
-    },
-    "icon_image": {
-     "kind": "string",
-     "claimed": false,
-     "reads": [
-      "src/main.ts:296",
-      "src/main.ts:298"
-     ],
-     "arms": [
-      {
-       "value": "",
-       "from": [
-        "src/main.ts:296 truthiness",
-        "src/main.ts:298 read"
-       ]
-      },
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:296 truthiness",
-        "src/main.ts:298 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:296 truthiness",
-        "src/main.ts:298 read"
-       ]
-      }
-     ]
-    },
-    "idle_view": {
-     "kind": "object",
-     "claimed": true,
-     "reads": [
-      "src/main.ts:418",
-      "src/model.ts:30",
-      "src/model.ts:198",
-      "src/model.ts:200",
-      "src/model.ts:201",
-      "src/model.ts:202",
-      "src/model.ts:207",
-      "src/model.ts:209",
-      "src/model.ts:213"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:418 read(.after)",
-        "src/model.ts:30 truthiness",
-        "src/model.ts:198 read",
-        "src/model.ts:209 read(.after)"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:418 read(.after)",
-        "src/model.ts:30 truthiness",
-        "src/model.ts:198 read",
-        "src/model.ts:200 truthiness(.when_idle)",
-        "src/model.ts:201 truthiness(.when_standby)",
-        "src/model.ts:202 truthiness(.when_paused)",
-        "src/model.ts:207 truthiness(.after)",
-        "src/model.ts:209 read(.after)",
-        "src/model.ts:213 truthiness(.after)"
-       ]
-      },
-      {
-       "value": {
-        "after": "$set"
-       },
-       "from": [
-        "src/model.ts:207 truthiness(.after)",
-        "src/model.ts:213 truthiness(.after)"
-       ]
-      },
-      {
-       "value": {
-        "when_idle": "$set"
-       },
-       "from": [
-        "src/model.ts:200 truthiness(.when_idle)"
-       ]
-      },
-      {
-       "value": {
-        "when_paused": "$set"
-       },
-       "from": [
-        "src/model.ts:202 truthiness(.when_paused)"
-       ]
-      },
-      {
-       "value": {
-        "when_standby": "$set"
-       },
-       "from": [
-        "src/model.ts:201 truthiness(.when_standby)"
-       ]
-      }
-     ]
-    },
-    "info": {
-     "kind": "string",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/main.ts:132",
-      "src/main.ts:154",
-      "src/main.ts:325",
-      "src/main.ts:326",
-      "src/main.ts:330"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:132 compare",
-        "src/main.ts:154 compare",
-        "src/main.ts:325 compare",
-        "src/main.ts:326 compare",
-        "src/main.ts:330 compare"
-       ]
-      },
-      {
-       "value": "default",
-       "from": [
-        "MiniMediaPlayerConfiguration.info: type"
-       ]
-      },
-      {
-       "value": "scroll",
-       "from": [
-        "MiniMediaPlayerConfiguration.info: type",
-        "src/main.ts:132 compare",
-        "src/main.ts:154 compare",
-        "src/main.ts:326 compare",
-        "src/main.ts:330 compare"
-       ]
-      },
-      {
-       "value": "short",
-       "from": [
-        "MiniMediaPlayerConfiguration.info: type",
-        "src/main.ts:325 compare"
-       ]
-      }
-     ]
-    },
-    "jump_amount": {
-     "kind": "number",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:37"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/mediaControls.js:37 default"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:37 default"
-       ]
-      },
-      {
-       "value": 10,
-       "from": [
-        "src/components/mediaControls.js:37 default"
-       ]
-      }
-     ]
-    },
-    "max_volume": {
-     "kind": "number",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:25",
-      "src/config/config.ts:49"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/mediaControls.js:25 default",
-        "src/config/config.ts:49 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:25 default",
-        "src/config/config.ts:49 read"
-       ]
-      },
-      {
-       "value": 100,
-       "from": [
-        "src/components/mediaControls.js:25 default"
-       ]
-      }
-     ]
-    },
-    "min_volume": {
-     "kind": "number",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:29",
-      "src/config/config.ts:50"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/mediaControls.js:29 default",
-        "src/config/config.ts:50 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:29 default",
-        "src/config/config.ts:50 read"
-       ]
-      },
-      {
-       "value": 0,
-       "from": [
-        "src/components/mediaControls.js:29 default"
-       ]
-      }
-     ]
-    },
-    "more_info": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": false,
-     "reads": [],
-     "arms": []
-    },
-    "name": {
-     "kind": "string",
-     "claimed": true,
-     "reads": [
-      "src/main.ts:108"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:108 default"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:108 default"
-       ]
-      }
-     ]
-    },
-    "replace_mute": {
-     "kind": "string",
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:164"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:164 switch"
-       ]
-      },
-      {
-       "value": "next",
-       "from": [
-        "MiniMediaPlayerConfiguration.replace_mute: type",
-        "src/components/mediaControls.js:164 switch"
-       ]
-      },
-      {
-       "value": "play_pause",
-       "from": [
-        "MiniMediaPlayerConfiguration.replace_mute: type",
-        "src/components/mediaControls.js:164 switch"
-       ]
-      },
-      {
-       "value": "play_stop",
-       "from": [
-        "MiniMediaPlayerConfiguration.replace_mute: type",
-        "src/components/mediaControls.js:164 switch"
-       ]
-      },
-      {
-       "value": "play",
-       "from": [
-        "src/components/mediaControls.js:164 switch"
-       ]
-      },
-      {
-       "value": "stop",
-       "from": [
-        "MiniMediaPlayerConfiguration.replace_mute: type",
-        "src/components/mediaControls.js:164 switch"
-       ]
-      }
-     ]
-    },
-    "scale": {
-     "kind": "number",
-     "claimed": true,
-     "reads": [
-      "src/main.ts:352"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:352 read",
-        "src/main.ts:352 truthiness"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:352 read",
-        "src/main.ts:352 truthiness"
-       ]
-      }
-     ]
-    },
-    "shortcuts": {
-     "kind": "object",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/config/config.ts:47",
-      "src/main.ts:194"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/config/config.ts:47 read",
-        "src/main.ts:194 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/config/config.ts:47 read",
-        "src/main.ts:194 read"
-       ]
-      }
-     ]
-    },
-    "sonos": {
-     "kind": "object",
-     "deprecated": true,
-     "claimed": false,
-     "reads": [
-      "src/config/config.ts:42"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/config/config.ts:42 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/config/config.ts:42 read"
-       ]
-      }
-     ]
-    },
-    "sound_mode": {
-     "kind": "string",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/components/powerstrip.js:44",
-      "src/components/powerstrip.js:82"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/powerstrip.js:44 compare",
-        "src/components/powerstrip.js:82 compare"
-       ]
-      },
-      {
-       "value": "default",
-       "from": [
-        "MiniMediaPlayerConfiguration.sound_mode: type"
-       ]
-      },
-      {
-       "value": "full",
-       "from": [
-        "MiniMediaPlayerConfiguration.sound_mode: type",
-        "src/components/powerstrip.js:82 compare"
-       ]
-      },
-      {
-       "value": "icon",
-       "from": [
-        "MiniMediaPlayerConfiguration.sound_mode: type",
-        "src/components/powerstrip.js:44 compare"
-       ]
-      }
-     ]
-    },
-    "source": {
-     "kind": "string",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/powerstrip.js:40",
-      "src/components/powerstrip.js:75"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/powerstrip.js:40 compare",
-        "src/components/powerstrip.js:75 compare"
-       ]
-      },
-      {
-       "value": "default",
-       "from": [
-        "MiniMediaPlayerConfiguration.source: type"
-       ]
-      },
-      {
-       "value": "full",
-       "from": [
-        "MiniMediaPlayerConfiguration.source: type",
-        "src/components/powerstrip.js:75 compare"
-       ]
-      },
-      {
-       "value": "icon",
-       "from": [
-        "MiniMediaPlayerConfiguration.source: type",
-        "src/components/powerstrip.js:40 compare"
-       ]
-      }
-     ]
-    },
-    "speaker_group": {
-     "kind": "object",
-     "required": true,
-     "claimed": false,
-     "reads": [
-      "src/components/powerstrip.js:24",
-      "src/components/powerstrip.js:28",
-      "src/config/config.ts:43",
-      "src/main.ts:54",
-      "src/main.ts:55",
-      "src/main.ts:150",
-      "src/main.ts:201",
-      "src/main.ts:342",
-      "src/model.ts:122",
-      "src/model.ts:240",
-      "src/model.ts:269",
-      "src/model.ts:364",
-      "src/model.ts:366"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/powerstrip.js:28 length(.entities)",
-        "src/config/config.ts:43 read",
-        "src/main.ts:54 truthiness",
-        "src/main.ts:55 read(.group_mgmt_entity)",
-        "src/main.ts:201 read(.entities)",
-        "src/model.ts:122 read(.platform)",
-        "src/model.ts:366 read(.entities)"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/powerstrip.js:24 default(.icon)",
-        "src/config/config.ts:43 read",
-        "src/main.ts:54 truthiness",
-        "src/main.ts:54 truthiness(.group_mgmt_entity)",
-        "src/main.ts:55 read(.group_mgmt_entity)",
-        "src/main.ts:150 default(.expanded)",
-        "src/main.ts:201 read(.entities)",
-        "src/main.ts:342 truthiness(.show_group_count)",
-        "src/model.ts:122 read(.platform)",
-        "src/model.ts:240 truthiness(.supports_master)",
-        "src/model.ts:269 truthiness(.sync_volume)",
-        "src/model.ts:364 truthiness(.entities)",
-        "src/model.ts:364 truthiness(.sync_volume)",
-        "src/model.ts:366 read(.entities)"
-       ]
-      },
-      {
-       "value": {
-        "entities": "$set"
-       },
-       "from": [
-        "src/model.ts:364 truthiness(.entities)"
-       ]
-      },
-      {
-       "value": {
-        "entities": []
-       },
-       "from": [
-        "src/components/powerstrip.js:28 length(.entities)"
-       ]
-      },
-      {
-       "value": {
-        "expanded": "$set"
-       },
-       "from": [
-        "src/main.ts:150 default(.expanded)"
-       ]
-      },
-      {
-       "value": {
-        "expanded": false
-       },
-       "from": [
-        "src/main.ts:150 default(.expanded)"
-       ]
-      },
-      {
-       "value": {
-        "group_mgmt_entity": "$set"
-       },
-       "from": [
-        "src/main.ts:54 truthiness(.group_mgmt_entity)"
-       ]
-      },
-      {
-       "value": {
-        "icon": "$set"
-       },
-       "from": [
-        "src/components/powerstrip.js:24 default(.icon)"
-       ]
-      },
-      {
-       "value": {
-        "show_group_count": "$set"
-       },
-       "from": [
-        "src/main.ts:342 truthiness(.show_group_count)"
-       ]
-      },
-      {
-       "value": {
-        "supports_master": "$set"
-       },
-       "from": [
-        "src/model.ts:240 truthiness(.supports_master)"
-       ]
-      },
-      {
-       "value": {
-        "sync_volume": "$set"
-       },
-       "from": [
-        "src/model.ts:269 truthiness(.sync_volume)",
-        "src/model.ts:364 truthiness(.sync_volume)"
-       ]
-      }
-     ]
-    },
-    "tap_action": {
-     "kind": "object",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/main.ts:229",
-      "src/main.ts:280"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:280 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:229 compare(.action)",
-        "src/main.ts:280 read"
-       ]
-      },
-      {
-       "value": {
-        "action": "none"
-       },
-       "from": [
-        "src/main.ts:229 compare(.action)"
-       ]
-      }
-     ]
-    },
-    "toggle_power": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/model.ts:263"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/model.ts:263 truthiness"
-       ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/model.ts:263 truthiness"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/model.ts:263 truthiness"
-       ]
-      }
-     ]
-    },
-    "tts": {
-     "kind": "object",
-     "claimed": false,
-     "reads": [
-      "src/main.ts:195",
-      "src/main.ts:196"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/main.ts:195 truthiness",
-        "src/main.ts:196 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/main.ts:195 truthiness",
-        "src/main.ts:196 read"
-       ]
-      }
-     ]
-    },
-    "volume_stateless": {
-     "kind": "boolean",
-     "required": true,
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:100",
-      "src/components/mediaControls.js:105"
-     ],
-     "arms": [
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:100 truthiness",
-        "src/components/mediaControls.js:105 read"
-       ]
-      },
-      {
-       "value": false,
-       "from": [
-        "src/components/mediaControls.js:100 truthiness"
-       ]
-      },
-      {
-       "value": true,
-       "from": [
-        "src/components/mediaControls.js:100 truthiness",
-        "src/components/mediaControls.js:105 read"
-       ]
-      }
-     ]
-    },
-    "volume_step": {
-     "kind": "number",
-     "claimed": true,
-     "reads": [
-      "src/components/mediaControls.js:131",
-      "src/model.ts:336",
-      "src/model.ts:339",
-      "src/model.ts:345",
-      "src/model.ts:348"
-     ],
-     "arms": [
-      {
-       "value": "$set",
-       "from": [
-        "src/components/mediaControls.js:131 default",
-        "src/model.ts:336 read",
-        "src/model.ts:336 truthiness",
-        "src/model.ts:339 read",
-        "src/model.ts:345 read",
-        "src/model.ts:345 truthiness",
-        "src/model.ts:348 read"
-       ]
-      },
-      {
-       "value": "$unset",
-       "from": [
-        "src/components/mediaControls.js:131 default",
-        "src/model.ts:336 read",
-        "src/model.ts:336 truthiness",
-        "src/model.ts:339 read",
-        "src/model.ts:345 read",
-        "src/model.ts:345 truthiness",
-        "src/model.ts:348 read"
-       ]
-      },
-      {
-       "value": 1,
-       "from": [
-        "src/components/mediaControls.js:131 default"
-       ]
-      }
-     ]
-    }
-   }
+   "gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12",
+   "fields": {}
   },
   "card:custom:modern-circular-gauge": {
    "unpinned": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
@@ -10205,8 +8806,565 @@
    }
   },
   "card:custom:mushroom-media-player-card": {
-   "gap": "Vitro's controls and layout don't match Mushroom's media player card",
-   "fields": {}
+   "source": "mushroom",
+   "type": "MediaPlayerCardConfig",
+   "files": [
+    "src/cards/media-player-card/media-player-card.ts",
+    "src/cards/media-player-card/utils.ts",
+    "src/utils/appearance.ts",
+    "src/utils/base-card.ts",
+    "src/utils/info.ts",
+    "src/shared/state-info.ts"
+   ],
+   "availability": [
+    "src/cards/media-player-card/media-player-card.ts:197 isActive",
+    "src/cards/media-player-card/utils.ts:45 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:62 UNAVAILABLE",
+    "src/cards/media-player-card/utils.ts:83 UNAVAILABLE",
+    "src/utils/base-card.ts:111 isActive",
+    "src/utils/base-card.ts:178 isActive",
+    "src/utils/base-card.ts:264 isActive",
+    "src/utils/base-card.ts:266 disabled",
+    "src/utils/base-card.ts:277 isAvailable",
+    "src/utils/info.ts:34 isAvailable"
+   ],
+   "fields": {
+    "collapsible_controls": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:197",
+      "src/utils/base-card.ts:79",
+      "src/utils/base-card.ts:105",
+      "src/utils/base-card.ts:172"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:88 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:197 truthiness",
+        "src/utils/base-card.ts:79 truthiness",
+        "src/utils/base-card.ts:105 truthiness",
+        "src/utils/base-card.ts:172 truthiness"
+       ]
+      }
+     ]
+    },
+    "double_tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:213"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:213 read"
+       ]
+      }
+     ]
+    },
+    "entity": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:161",
+      "src/utils/base-card.ts:45",
+      "src/utils/base-card.ts:47",
+      "src/utils/base-card.ts:48",
+      "src/utils/base-card.ts:254"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:161 truthiness",
+        "src/utils/base-card.ts:45 truthiness",
+        "src/utils/base-card.ts:47 read",
+        "src/utils/base-card.ts:48 read",
+        "src/utils/base-card.ts:254 read"
+       ]
+      }
+     ]
+    },
+    "fill_container": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:15"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/utils/appearance.ts:15 default"
+       ]
+      }
+     ]
+    },
+    "hold_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:212"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:212 read"
+       ]
+      }
+     ]
+    },
+    "icon": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:80",
+      "src/cards/media-player-card/utils.ts:106"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:80 read",
+        "src/cards/media-player-card/utils.ts:106 read"
+       ]
+      }
+     ]
+    },
+    "icon_type": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:18"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:18 default"
+       ]
+      },
+      {
+       "value": "entity-picture",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "icon",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.icon_type: type"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:14"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:14 default"
+       ]
+      },
+      {
+       "value": "default",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "MediaPlayerCardConfig.layout: type"
+       ]
+      }
+     ]
+    },
+    "media_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:91",
+      "src/cards/media-player-card/media-player-card.ts:102",
+      "src/cards/media-player-card/media-player-card.ts:257"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:102 read",
+        "src/cards/media-player-card/media-player-card.ts:257 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:91 length",
+        "src/cards/media-player-card/media-player-card.ts:102 read"
+       ]
+      }
+     ]
+    },
+    "name": {
+     "kind": "array|object|string",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:43"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/utils.ts:43 read"
+       ]
+      }
+     ]
+    },
+    "primary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:16"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:16 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.primary_info: type"
+       ]
+      }
+     ]
+    },
+    "secondary_info": {
+     "kind": "string",
+     "claimed": true,
+     "reads": [
+      "src/utils/appearance.ts:17"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/utils/appearance.ts:17 default"
+       ]
+      },
+      {
+       "value": "last-changed",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "last-updated",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "name",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "none",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      },
+      {
+       "value": "state",
+       "from": [
+        "MediaPlayerCardConfig.secondary_info: type"
+       ]
+      }
+     ]
+    },
+    "show_volume_level": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:185"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:51 editor-option",
+        "src/cards/media-player-card/media-player-card.ts:185 truthiness"
+       ]
+      }
+     ]
+    },
+    "tap_action": {
+     "kind": "action",
+     "claimed": true,
+     "reads": [],
+     "arms": []
+    },
+    "use_media_info": {
+     "kind": "boolean",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/utils.ts:46",
+      "src/cards/media-player-card/utils.ts:63",
+      "src/cards/media-player-card/utils.ts:84"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/cards/media-player-card/media-player-card-editor.ts:50 editor-option",
+        "src/cards/media-player-card/utils.ts:46 truthiness",
+        "src/cards/media-player-card/utils.ts:63 truthiness",
+        "src/cards/media-player-card/utils.ts:84 truthiness"
+       ]
+      }
+     ]
+    },
+    "volume_controls": {
+     "kind": "array",
+     "claimed": true,
+     "reads": [
+      "src/cards/media-player-card/media-player-card.ts:92",
+      "src/cards/media-player-card/media-player-card.ts:105",
+      "src/cards/media-player-card/media-player-card.ts:258"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:105 read",
+        "src/cards/media-player-card/media-player-card.ts:258 default"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/cards/media-player-card/media-player-card.ts:92 length",
+        "src/cards/media-player-card/media-player-card.ts:105 read"
+       ]
+      }
+     ]
+    }
+   }
   },
   "card:custom:mushroom-number-card": {
    "source": "mushroom",

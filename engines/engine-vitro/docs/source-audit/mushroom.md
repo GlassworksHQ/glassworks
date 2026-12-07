@@ -72,7 +72,7 @@ branch.
 |---|---|---|---|---|---|---|
 | E1 | No entity, entity not found, and found again | M1, M2; the card comes back whole, actions included | | missing | match | M1, M2, `mushroom-entity-transition-missing-to-found` |
 | E6 | `renderNotFound` with `icon_type: none`, or both infos `none` | The state item drops those slots | — | routed (`native-options.json` allows `icon`, `name` and `state` only) | routed | `native-options.json` |
-| E2 | `computeEntityPicture` with `icon_type: entity-picture` | The picture | `TileCardView.renderPicture`; the person, lock and humidifier cards `MushroomShellCardView.setShapePicture` | match | match | `s-mushroom-entity-icon_type-entity-picture`, `mushroom-person` (picture) |
+| E2 | `computeEntityPicture` with `icon_type: entity-picture` | The picture | `TileCardView.renderPicture`; the person, lock, humidifier and media player cards `MushroomShellCardView.setShapePicture` | match | match | `s-mushroom-entity-icon_type-entity-picture`, `mushroom-person` (picture) |
 | E3 | `renderIcon` with `icon_color` | `--icon-color` and a 20% shape | `mushroomIconColor` | match | match | `m-mushroom-entity-*` |
 | E4 | `renderBadge` | M4 | | missing | match | `m-mushroom-entity-sensor-unavailable` |
 | E5 | `computeInfoDisplay` | name, state (relative for timestamps, `button`, `input_button`, `scene`), last changed or updated, none | `mushroomStateLine`, `TimestampText.MUSHROOM` | match | match | `m-mushroom-entity-*` |
