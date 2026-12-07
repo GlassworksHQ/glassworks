@@ -49,10 +49,14 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
     private var mediaIcon: String? = null
     private var shown: EntityState? = null
 
-    /** `mushroom-media-player-media-control`'s `mushroom-button-group`. */
-    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity() }
-    /** `mushroom-media-player-volume-control`'s `mushroom-button-group`. */
-    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity() }
+    /**
+     * `mushroom-media-player-media-control`'s `mushroom-button-group`. Its buttons shrink (`width: 0; flex-shrink: 1`)
+     * and nothing clips their icons: on a narrow card, a button a few px wide still draws its whole icon over its edges
+     * (device parity run 47894086359, `w150/mushroom-media-paused-every-control`), so neither the group nor a button clips.
+     */
+    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    /** `mushroom-media-player-volume-control`'s `mushroom-button-group`, unclipped as [mediaGroup]. */
+    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
     /** What each group draws now: rebuilt only when it changes. */
     private var mediaKey: List<MediaButton>? = null
     private var volumeKey: List<String>? = null
@@ -214,6 +218,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
      * when the group is too narrow, growing to an equal share when the group fills, `--spacing` apart.
      */
     private fun addGroupCell(group: GapRow, button: View, grow: Boolean) {
+        (button as? android.view.ViewGroup)?.clipChildren = false
         if (grow) {
             group.addView(button, LinearLayout.LayoutParams(0, buttonPx, 1f))
         } else {
