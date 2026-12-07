@@ -232,6 +232,38 @@ test('buildDisplay keeps the areas the case names, and referencedAreas finds the
   assert.ok(!('areas' in buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, [])));
 });
 
+test('a home summary, however deep, keeps every state and every area, and its entities\' hidden and category fields', async () => {
+  const { buildDisplay, capturedAreaIds, readsAllAreas } = await import('../lib/display.mjs');
+  const { followsAllEntities } = await import('../lib/states.mjs');
+  // Nested as HA's Home dashboard has it: a sections view, a grid, a conditional.
+  const home = { type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'heading', heading: 'Summaries' },
+    { type: 'conditional', conditions: [], card: { type: 'home-summary', summary: 'climate' } }] }] };
+  const plain = { type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'tile', entity: 'light.lamp' }, { type: 'area', area: 'kitchen' }] }] };
+  // It counts across the home: every state the page holds, not only the ones the config names (it names none).
+  assert.equal(followsAllEntities(home), true);
+  assert.equal(followsAllEntities(plain), false);
+  // The climate summary reads each area's temperature sensor: every area, named or not.
+  assert.equal(readsAllAreas(home), true);
+  assert.equal(readsAllAreas(plain), false);
+  const areas = [{ area_id: 'kitchen', name: 'Kitchen', temperature_entity_id: 'sensor.kitchen_t' }, { area_id: 'office', name: 'Office' }];
+  assert.deepEqual(capturedAreaIds(home, areas), ['kitchen', 'office']);
+  assert.deepEqual(capturedAreaIds(plain, areas), ['kitchen']);
+  const d = buildDisplay(new Set(), { entities: [] }, [], () => undefined, () => undefined, {}, areas, capturedAreaIds(home, areas));
+  assert.deepEqual(d.areas.map((a) => a.area_id), ['kitchen', 'office']);
+  // `hb` (hidden) and `ec` (entity category): a home summary leaves those entities out, so the reference keeps them.
+  const registry = { entities: [
+    { ei: 'light.attic', pl: 'zha', hb: true },
+    { ei: 'sensor.battery', pl: 'zha', ec: 1, lb: ['x'] },
+    { ei: 'light.lamp', pl: 'zha', hb: null },
+  ] };
+  const e = buildDisplay(new Set(['light.attic', 'sensor.battery', 'light.lamp']), registry, [], () => undefined, () => undefined).entities;
+  assert.deepEqual(e, [
+    { ei: 'light.attic', pl: 'zha', hb: true },
+    { ei: 'light.lamp', pl: 'zha' },
+    { ei: 'sensor.battery', pl: 'zha', ec: 1 },
+  ]);
+});
+
 test('the to-do, logbook and forecast subscriptions are recorded and waited for, the logbook scrubbed', async () => {
   const { wsRecorder, pendingFirstEvents } = await import('../lib/wsdata.mjs');
   const { scrubGraphCalls } = await import('../lib/scrub.mjs');

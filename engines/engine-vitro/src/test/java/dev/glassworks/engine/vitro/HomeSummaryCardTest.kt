@@ -88,6 +88,38 @@ class HomeSummaryCardTest {
         assertEquals(listOf("Lights", "2 on"), lines(card))
     }
 
+    @Test fun aHiddenSummaryWaitsAndCatchesUpOnceAsItShows() {
+        put("light.kitchen", "on"); put("light.hall", "off")
+        val vv = render(summary("light"))
+        val card = cards(vv).single()
+        card.setViewHidden(true)
+        val before = card.rendersRun
+        put("light.hall", "on"); ShadowLooper.idleMainLooper()
+        put("light.porch", "on"); ShadowLooper.idleMainLooper()
+        assertEquals("hidden: no render", before, card.rendersRun)
+        assertEquals("what it showed as it hid", listOf("Lights", "1 on"), lines(card))
+        card.setViewHidden(false)
+        assertEquals("shown: one render for everything it missed", before + 1, card.rendersRun)
+        assertEquals(listOf("Lights", "3 on"), lines(card))
+        put("light.kitchen", "off"); draw(vv)
+        assertEquals(listOf("Lights", "2 on"), lines(card))
+    }
+
+    @Test fun aBurstOfChangesRendersTheSummaryOnce() {
+        put("light.kitchen", "off"); put("light.hall", "off")
+        val vv = render(summary("light"))
+        val card = cards(vv).single()
+        val before = card.rendersRun
+        // Changes that come together (one of HA's batches, told on the socket's thread): one render for them all.
+        put("light.kitchen", "on"); put("light.hall", "on"); put("light.porch", "on")
+        ShadowLooper.idleMainLooper()
+        assertEquals(before + 1, card.rendersRun)
+        assertEquals(listOf("Lights", "3 on"), lines(card))
+        // One that doesn't concern it (not a light) renders nothing.
+        put("switch.fan", "on"); ShadowLooper.idleMainLooper()
+        assertEquals(before + 1, card.rendersRun)
+    }
+
     @Test fun theRegistriesArrivingChangeWhatIsCounted() {
         // HA's registries land after the states: a light hidden in HA no longer counts once they're in.
         put("light.kitchen", "on"); put("light.spot", "on")

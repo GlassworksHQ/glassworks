@@ -975,6 +975,21 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
+     * [observe] for a card that reads many of the store's entities (a summary counting every light): [onChange] runs
+     * after any change to an entity [concerns], through the same queue, so a hidden or culled card waits and catches
+     * up once as it shows, and a burst of changes renders once. The card draws its first state itself.
+     */
+    protected fun observeAny(concerns: (String) -> Boolean, onChange: () -> Unit) {
+        lateinit var sub: Subscription
+        sub = Subscription(
+            subscribe = { ctx.store.subscribeAny { changed -> if (changed.any(concerns)) requestRender(sub) } },
+            renewable = !isAttachedToWindow,
+            catchUp = { rendersRun++; guarded("update") { onChange() } },
+        )
+        add(sub)
+    }
+
+    /**
      * [s]'s entity changed (any thread): its render is queued, and the card posts one pass for everything queued
      * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show.
      */

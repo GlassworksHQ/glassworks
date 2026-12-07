@@ -65,7 +65,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         render()
         // HA's registries (areas, hidden entities, categories) land after the states: the store renotifies then.
         observe(EntityStore.DISPLAY_KEY) { render() }
-        renewing { ctx.store.subscribeAny { changed -> if (changed.any(::concerns)) ctx.main.post { render() } } }
+        // Any state it counts: queued as an entity's change is, so a hidden card waits and a burst renders once.
+        observeAny(::concerns) { render() }
     }
 
     /** Whether a change to [entityId] can change the summary: its domains, and the alert entities. */
