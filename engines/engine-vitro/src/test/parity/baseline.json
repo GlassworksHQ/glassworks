@@ -538,9 +538,9 @@
   "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro follows, #1235): the view header's text-only markdown card puts its 28 px h1 on a 37 CSS px line, not Chromium's 33, so the header is 4 px taller than in the Chrome-drawn reference and the sections under it start that much lower. The header's layout (hui-view-header: its padding, the card's width, the badges) matches; the device run judges the look (2026-12-07, fake HA)"
  },
  "mirror/view-sections-sidebar-header": {
-  "bounds": 4.7,
+  "bounds": 2.7,
   "font": 0,
   "missingText": 0,
-  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro follows, #1235): the view header's text-only markdown card puts its 24 px h2 on a 32 CSS px line, not Chromium's 28, so the header is about 4 px taller than in the Chrome-drawn reference and the sections under it start that much lower. The header's layout (hui-view-header: its padding, the card's width, the badges) matches, and on S1 and the tablet, where the header is a row as tall as its 36 px badges, so does the case; the mirror stacks the header's card over the badges; the device run judges the look (2026-12-07, fake HA)"
+  "reason": "GeckoView's `line-height: normal` (the panels' engine, which Vitro follows, #1235): the view header's text-only markdown card puts its 24 px h2 on a 32 CSS px line, not Chromium's 28, so the stacked header comes out about 3 px taller than in the Chrome-drawn reference (its heading's 28 px floor, HA's XL line, takes up part of the difference) and the sections under it start that much lower. The header's layout (hui-view-header: its padding, the card's width, the badges) matches, and on S1 and the tablet, where the header is a row as tall as its 36 px badges, so does the case; the mirror stacks the header's card over the badges; the device run judges the look (2026-12-07, fake HA)"
  }
 }
