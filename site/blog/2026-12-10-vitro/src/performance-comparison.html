@@ -135,8 +135,8 @@
 <div class="site">glassworks.dev/clarity</div>
 
 <script>
-  // On-screen GeckoView compositor scroll rate (~24 fps), pending SurfaceFlinger confirmation.
-  const WEB_ONSCREEN_FPS = 24;
+  // On-screen scroll: SurfaceFlinger presents per heavy swipe, median of 3 runs (web 22.9, Vitro 58.9 fps).
+  const WEB_ONSCREEN_FPS = 23;
   // One entry per panel. `max` is the right end of the track (linear scale); `good` draws Clarity's
   // good bar: `dir` "below" shades 0..good (lower is better), "above" shades good..max.
   const PANELS = [

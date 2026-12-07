@@ -10,7 +10,7 @@ draft: true
 <!--
 Draft. Goes out with Glassworks 1.1, the release Vitro lands in (not 1.0), once #799 and #980 are
 on main (which also adds the `/blueprints#vitro-check` compatibility checker referenced below) and
-the official post-#980 S1, Pixel Tablet, and Mirror (#796) Vitro Clarity runs finish.
+the official post-#980 S1, Pixel Tablet, and Shelly XL Vitro Clarity runs finish.
 Comparisons are like for like (same compiled build, 2026-12-06): both columns are the official S1
 Clarity runs of each engine, Clarity 1, protocol 1, rubric 2, the same four reference dashboards,
 cameras over WebRTC, 3 runs each, both ART-compiled (`speed-profile`) from app `1.0.1-33a683a` and
@@ -18,10 +18,9 @@ committed in `frames/aqara-s1-plus/clarity/{web,vitro}/` on `exp/vitro`. The ear
 s1cam3 (an older protocol, HLS cameras, a different "open" metric): don't go back to it. Tap isn't
 timed the same way on both sides (Event Timing to the next paint on the web, the end of the first
 frame drawn after the handlers on Vitro), and "shown" counts decoded frames on the web and drawn
-pictures on Vitro. On-screen GeckoView scroll rate (~24 fps) is pending SurfaceFlinger confirmation
-(kept in one sentence below and `WEB_ONSCREEN_FPS` in `src/performance-comparison.html`). Owed before
-publishing: Pixel Tablet, Mirror, and Shelly XL re-grades, and island memory on the S1 and the Mirror
-(Clarity's dashboards have no custom cards).
+pictures on Vitro. On-screen scroll is SurfaceFlinger presents per heavy swipe, median of runs:
+web 22.9, Vitro 58.9 fps. Owed before publishing: Pixel Tablet and Shelly XL re-grades, and island
+memory on the S1 (Clarity's dashboards have no custom cards). The Mirror's Vitro grade comes later.
 performance-comparison.webp and architecture.webp are rendered from the HTML in src/ with
 `node src/render.mjs` (how to run it is in its header). Change the numbers or the text there and
 render again, never edit the images by hand.
@@ -147,7 +146,7 @@ Both engines ran the same compiled build and version of Clarity on the same four
 | **Typical: scrolling** | 23.6 fps | **59.7 fps** | **2.5× higher fps** |
 | **Restart** | 15.5 s | **2.8 s** | **5.6× faster** |
 
-On the heavy dashboard, GeckoView keeps the picture moving at about 24 fps, but the page underneath only redraws 3.6 times a second, so values and newly revealed cards lag behind. Vitro draws every frame: 58 fps, page and screen alike. That split happens because GeckoView scrolls on a separate compositor thread even while the heavy view's main thread stays blocked for 36.2 seconds after it is drawn. On screen the motion looks passable, but what is inside the cards stalls and a long fling can reach cards that haven't been drawn yet. Clarity grades the worse of the two numbers on purpose because a page that can't redraw isn't smooth, and any scroll ratio we quote uses the on-screen rate (about 2.5×), not the page-redraw rate.
+On the heavy dashboard, GeckoView keeps the picture moving at about 23 fps, but the page underneath only redraws 3.6 times a second, so values and newly revealed cards lag behind. Vitro draws every frame: 58 fps, page and screen alike. That split happens because GeckoView scrolls on a separate compositor thread even while the heavy view's main thread stays blocked for 36.2 seconds after it is drawn. On screen the motion looks passable, but what is inside the cards stalls and a long fling can reach cards that haven't been drawn yet. Clarity grades the worse of the two numbers on purpose because a page that can't redraw isn't smooth, and any scroll ratio we quote uses the on-screen rate (about 2.5×), not the page-redraw rate.
 
 Two other rows don't measure exactly the same thing on both engines. Tap latency on the web engine is the browser's Event Timing up to the next paint; on Vitro it ends with the first frame drawn after the tap's handlers run. Camera frames shown counts decoded frames on the web engine and drawn pictures on Vitro.
 
@@ -155,7 +154,7 @@ If you saw an earlier preview showing **5.7 fps** on the web engine, that run us
 
 Memory is where dropping the browser shows most. At idle on the typical dashboard, the app sat at **269 MB** with Vitro against **1,039 MB** with the web engine, **74% less RAM**. Clarity's dashboards use only Home Assistant's built-in cards, so no browser island ran. Each custom card that needs a browser island adds a small browser page of its own, and we haven't measured island-heavy dashboards on the S1 or the Mirror yet.
 
-*[Add Pixel Tablet, lululemon Mirror, and Shelly XL before/after numbers once their official re-grades finish.]*
+*[Add Pixel Tablet and Shelly XL before/after numbers once their official re-grades finish; the Mirror's Vitro grade comes later.]*
 
 Hitting **A+ premium** doesn't mean we're pretending everything is perfect, either. That's the whole point of Clarity publishing raw numbers next to the letter grade: on the 120-card heavy view, blocked frames still add up to **283 ms** after the view is drawn, the view takes **2.4 seconds** to become fully usable, a restart takes **2.8 seconds** (down from 15.5 s on GeckoView), and the four cameras still stall for **825 ms** in total over Clarity's 30-second window. Those are real bottlenecks we can still squeeze down.
 
