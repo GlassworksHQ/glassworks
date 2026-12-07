@@ -206,12 +206,6 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   lululemon Mirror, the details of an alarm, a vacuum, a cover, a light, a switch, a fan, a lock or a thermostat put
   their controls in the middle of the sheet, as Home Assistant does, instead of right under the state. A vacuum's fan
   speed and a thermostat's modes sit at the bottom. Landscape panels such as the S1 and tablets look as before.
-- **Vitro's details sheet no longer closes Glassworks when something in it goes wrong.** With Vitro on, a control in
-  an entity's details (More Info) that hits an error closes the sheet, the way a card that fails shows Home Assistant's
-  error card, instead of closing the app. A sheet opened before the entity's state arrived shows its full controls once
-  the state comes (a color light's brightness and color, a fan's speed). A lock that can open, and a fan with presets,
-  a direction or oscillation, open Home Assistant's own details, which have those controls. A number, a battery level
-  or a volume that isn't a real number ("NaN") no longer crashes the sheet.
 - **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
   Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
   get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
