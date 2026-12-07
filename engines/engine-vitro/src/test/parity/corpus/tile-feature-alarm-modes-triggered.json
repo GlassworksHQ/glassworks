@@ -1,0 +1,48 @@
+{
+ "title": "Tile: alarm-modes in triggered state shows Disarm button",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "alarm_control_panel.house_alarm": "triggered"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "alarm_control_panel.house_alarm",
+  "features": [
+   {
+    "type": "alarm-modes"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.house_alarm": {
+    "state": "triggered",
+    "last_changed": "-1m",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "manual",
+    "di": "dev-house-alarm",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house-alarm",
+    "name": "House"
+   }
+  ]
+ }
+}

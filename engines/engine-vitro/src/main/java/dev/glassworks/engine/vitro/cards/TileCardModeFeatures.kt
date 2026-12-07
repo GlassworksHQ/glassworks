@@ -1,0 +1,415 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.View.GONE
+import android.view.View.VISIBLE
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+
+// Mode-select and command tile features ported from HA frontend 20261125.1:
+// `alarm-modes`, `lock-commands`, `select-options` (dropdown & buttons + options filter),
+// and `climate-hvac-modes` (icons & dropdown + hvac_modes filter).
+
+private val TileCardView.ctx: VitroCardContext get() = cardContext
+
+private val ALARM_DISARM_ONLY_STATES = setOf("triggered", "arming", "pending")
+
+/**
+ * HA's `ha-control-select-menu` as `HuiModeSelectCardFeatureBase` renders it (`show-arrow`, `hide-label`):
+ * with [hasLeadingIcon] false (`select-options`), `paddingStart = 20dp` and child 0 is [valueView];
+ * with [hasLeadingIcon] true (`climate-hvac-modes`), `paddingStart = 10dp`, child 0 is [leadingIcon] (20×20dp,
+ * `marginEnd = 10dp`), child 1 is [valueView], child 2 is [arrowIcon] (20×20dp, `marginStart = 10dp`).
+ */
+internal class SelectMenuControl(
+    val box: HaSelectMenuBox,
+    val leadingIcon: MdiIconView?,
+    val valueView: TextView,
+    val arrowIcon: MdiIconView,
+) {
+    fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
+        val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
+        valueView.setTextIfChanged(if (unavailable) "" else text)
+        valueView.setTextColor(fg)
+        if (leadingIcon != null && iconName != null) leadingIcon.setIcon(iconName, fg)
+        arrowIcon.setIcon("mdi:menu-down", fg)
+        box.isEnabled = !unavailable
+        box.isClickable = !unavailable
+    }
+}
+
+internal fun buildSelectMenuControl(
+    ctx: VitroCardContext,
+    hasLeadingIcon: Boolean,
+    label: String,
+    onTap: (View) -> Unit,
+): SelectMenuControl {
+    val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
+    }
+    var leading: MdiIconView? = null
+    lateinit var arrow: MdiIconView
+    val box = HaSelectMenuBox(ctx.context, featureFill(ctx)).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(ctx.px(if (hasLeadingIcon) 10f else 20f), 0, ctx.px(10f), 0)
+        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        isClickable = true
+        contentDescription = label
+        if (hasLeadingIcon) {
+            leading = MdiIconView(ctx.context).also {
+                addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) })
+            }
+        }
+        addView(valueView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+        addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
+        setGuardedClickListener { v -> if (v.isEnabled) onTap(v) }
+    }
+    return SelectMenuControl(box, leading, valueView, arrow)
+}
+
+/**
+ * `hui-alarm-modes-card-feature.ts`: for an `alarm_control_panel`, shows a single Disarm `ha-control-button` while
+ * `triggered`, `arming` or `pending`, and an `ha-control-select` of the supported modes in HA's reversed order
+ * (filtered by `modes` when configured) otherwise. Asks for a code via [HaCodeDialog] when `setProtectedAlarmControlPanelMode`
+ * requires one and no `default_code` is stored in the entity registry.
+ */
+internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: String): View {
+    val configured = cfg?.optJSONArray("modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val select = HaControlSelect(ctx)
+    val disarmGroup = ButtonGroup(ctx)
+    val holder = FrameLayout(ctx.context).apply {
+        addView(select, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(disarmGroup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+    var shownModes: List<String>? = null
+    var bind: (EntityState?) -> Unit = {}
+
+    fun setMode(mode: String, optimistic: Boolean) {
+        val cur = ctx.store[entityId] ?: return
+        val spec = ALARM_MODES_BY_NAME[mode] ?: return
+        val disarm = mode == "disarmed"
+        val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
+        val needsCode = (disarm && codeFormat != null) ||
+            (!disarm && cur.attributes["code_arm_required"] == true && codeFormat != null)
+
+        fun send(code: String?) {
+            val payload = JSONObject().put("entity_id", entityId)
+            if (code != null) payload.put("code", code)
+            if (optimistic) {
+                ctx.callOptimistic(cur.copy(state = mode), "alarm_control_panel", spec.service, payload)
+            } else {
+                ctx.callService("alarm_control_panel", spec.service, payload, null)
+            }
+        }
+
+        if (!needsCode) {
+            send(null)
+            return
+        }
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
+            val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
+                ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
+            ctx.main.post {
+                if (defaultCode != null) {
+                    send(null)
+                } else {
+                    val title = HaText.ui(if (disarm) "ui.card.alarm_control_panel.disarm" else "ui.card.alarm_control_panel.arm")
+                        .ifEmpty { if (disarm) "Disarm" else "Arm" }
+                    HaCodeDialog.ask(
+                        ctx = ctx,
+                        codeFormat = codeFormat,
+                        title = title,
+                        submitText = title,
+                        onCancel = { bind(ctx.store[entityId]) },
+                        onCode = { code -> send(code) },
+                    )
+                }
+            }
+        }
+    }
+
+    bind = { s ->
+        val supported = s != null && s.domain == "alarm_control_panel"
+        holder.visibility = if (supported) VISIBLE else GONE
+        if (s != null && supported) {
+            val disarmOnly = s.state in ALARM_DISARM_ONLY_STATES
+            disarmGroup.visibility = if (disarmOnly) VISIBLE else GONE
+            select.visibility = if (disarmOnly) GONE else VISIBLE
+            if (disarmOnly) {
+                disarmGroup.bind(
+                    listOf(
+                        GroupButton(
+                            key = "disarm",
+                            icon = "mdi:shield-off",
+                            label = HaText.ui("ui.card.alarm_control_panel.disarm").ifEmpty { "Disarm" },
+                            disabled = false,
+                        ) { setMode("disarmed", optimistic = false) },
+                    ),
+                )
+            } else {
+                val supportedModes = supportedAlarmModes(s).reversed()
+                val modes = filterModes(supportedModes, configured)
+                if (modes != shownModes) {
+                    shownModes = modes
+                    select.setOptions(
+                        modes.map { mode ->
+                            val spec = ALARM_MODES_BY_NAME.getValue(mode)
+                            HaControlSelect.Option(
+                                value = mode,
+                                icon = spec.icon,
+                                label = null,
+                                ariaLabel = alarmModeLabel(mode).ifEmpty { mode },
+                            ) { v ->
+                                val cur = ctx.store[entityId] ?: return@Option
+                                if (v == cur.state || cur.state == "unavailable") return@Option
+                                setMode(v, optimistic = true)
+                            }
+                        },
+                    )
+                }
+                val current = supportedModes.firstOrNull { it == s.state }
+                val color = HaStateColor.of(ctx, s) ?: featureColor(s)
+                select.bind(current, color, s.state == "unavailable", background = disabledColor(ctx))
+            }
+        }
+    }
+    featureBinders += { s -> bind(s) }
+    return holder
+}
+
+/**
+ * `hui-lock-commands-card-feature.ts`: for a `lock`, an `ha-control-button-group` of Lock (`mdi:lock`) and Unlock
+ * (`mdi:lock-open-variant`), disabled per `canLock` / `canUnlock`. Asks for a text code via [HaCodeDialog] when
+ * `code_format` is set and no `default_code` exists in the entity registry (`callProtectedLockService`).
+ */
+internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
+    val group = ButtonGroup(ctx)
+
+    fun invokeLock(service: String) {
+        val cur = ctx.store[entityId] ?: return
+        fun send(code: String?) {
+            val payload = JSONObject().put("entity_id", entityId)
+            if (code != null) payload.put("code", code)
+            ctx.callService("lock", service, payload, null)
+        }
+        val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
+        if (codeFormat == null) {
+            send(null)
+            return
+        }
+        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
+            val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
+                ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
+            ctx.main.post {
+                if (defaultCode != null) {
+                    send(null)
+                } else {
+                    val label = HaText.ui(if (service == "unlock") "ui.card.lock.unlock" else "ui.card.lock.lock")
+                        .ifEmpty { if (service == "unlock") "Unlock" else "Lock" }
+                    HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
+                }
+            }
+        }
+    }
+
+    featureBinders += { s ->
+        val supported = s != null && s.domain == "lock"
+        group.visibility = if (supported) VISIBLE else GONE
+        if (s != null && supported) {
+            group.bind(
+                listOf(
+                    GroupButton(
+                        key = "lock",
+                        icon = "mdi:lock",
+                        label = HaText.ui("ui.card.lock.lock").ifEmpty { "Lock" },
+                        disabled = !canLock(s),
+                    ) { invokeLock("lock") },
+                    GroupButton(
+                        key = "unlock",
+                        icon = "mdi:lock-open-variant",
+                        label = HaText.ui("ui.card.lock.unlock").ifEmpty { "Unlock" },
+                        disabled = !canUnlock(s),
+                    ) { invokeLock("unlock") },
+                ),
+            )
+        }
+    }
+    return group
+}
+
+/**
+ * `hui-select-options-card-feature.ts` on `HuiModeSelectCardFeatureBase`: for `select` or `input_select`, filters
+ * `attributes.options` by `options` when configured, and renders either `ha-control-select` (`style: buttons`) or
+ * `ha-control-select-menu` (`style: dropdown`, default).
+ */
+internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: String): View {
+    val style = cfg?.optString("style", "").orEmpty().ifEmpty { "dropdown" }
+    val configured = cfg?.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+
+    fun supported(s: EntityState): List<String> =
+        (s.attributes["options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
+
+    fun filtered(s: EntityState): List<String> = filterModes(supported(s), configured)
+    fun optionLabel(s: EntityState, opt: String): String = HaDisplay.stateLabel(s.copy(state = opt)) ?: opt
+
+    fun pickOption(opt: String) {
+        val cur = ctx.store[entityId] ?: return
+        if (cur.state == "unavailable" || opt == cur.state || opt !in supported(cur)) return
+        ctx.callOptimistic(
+            cur.copy(state = opt),
+            cur.domain,
+            "select_option",
+            JSONObject().put("entity_id", entityId).put("option", opt),
+        )
+    }
+
+    if (style == "buttons") {
+        val select = HaControlSelect(ctx)
+        var shownOpts: List<Pair<String, String>>? = null
+        featureBinders += { s ->
+            val ok = s != null && (s.domain == "select" || s.domain == "input_select")
+            select.visibility = if (ok) VISIBLE else GONE
+            if (s != null && ok) {
+                val opts = filtered(s).map { it to optionLabel(s, it) }
+                if (opts != shownOpts) {
+                    shownOpts = opts
+                    select.setOptions(
+                        opts.map { (value, label) ->
+                            HaControlSelect.Option(value, icon = null, label = label, ariaLabel = label) { v -> pickOption(v) }
+                        },
+                    )
+                }
+                select.bind(s.state, featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+            }
+        }
+        return select
+    }
+
+    val menu = buildSelectMenuControl(
+        ctx = ctx,
+        hasLeadingIcon = false,
+        label = HaText.ui("ui.card.select.option").ifEmpty { "Option" },
+    ) { anchor ->
+        val cur = ctx.store[entityId] ?: return@buildSelectMenuControl
+        if (cur.state == "unavailable") return@buildSelectMenuControl
+        val opts = filtered(cur)
+        if (opts.isEmpty()) return@buildSelectMenuControl
+        val popup = PopupMenu(ctx.context, anchor)
+        opts.forEachIndexed { i, opt -> popup.menu.add(0, i, i, optionLabel(cur, opt)) }
+        popup.setOnMenuItemClickListener { item ->
+            opts.getOrNull(item.itemId)?.let(::pickOption)
+            true
+        }
+        popup.show()
+    }
+    featureBinders += { s ->
+        val ok = s != null && (s.domain == "select" || s.domain == "input_select")
+        menu.box.visibility = if (ok) VISIBLE else GONE
+        if (s != null && ok) {
+            val unavailable = s.state == "unavailable"
+            val opts = filtered(s)
+            val text = if (!unavailable && s.state in opts) optionLabel(s, s.state) else ""
+            menu.bind(ctx, text, unavailable)
+        }
+    }
+    return menu.box
+}
+
+/**
+ * `hui-climate-hvac-modes-card-feature.ts` on `HuiModeSelectCardFeatureBase`: for `climate`, renders either
+ * `ha-control-select` (`style: icons`, default) or `ha-control-select-menu` (`style: dropdown`) with the current
+ * mode's icon (falling back to `mdi:thermostat` when no option matches).
+ */
+internal fun TileCardView.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
+    val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
+    val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+
+    fun pickMode(mode: String) {
+        val cur = ctx.store[entityId] ?: return
+        if (mode == cur.state || cur.state == "unavailable") return
+        ctx.callOptimistic(
+            cur.copy(state = mode),
+            "climate",
+            "set_hvac_mode",
+            JSONObject().put("entity_id", entityId).put("hvac_mode", mode),
+        )
+    }
+
+    if (style == "dropdown") {
+        val menu = buildSelectMenuControl(
+            ctx = ctx,
+            hasLeadingIcon = true,
+            label = HaText.ui("ui.card.climate.mode").ifEmpty { "Mode" },
+        ) { anchor ->
+            val cur = ctx.store[entityId] ?: return@buildSelectMenuControl
+            if (cur.state == "unavailable") return@buildSelectMenuControl
+            val modes = hvacModeOptions(cur, configured)
+            if (modes.isEmpty()) return@buildSelectMenuControl
+            val popup = PopupMenu(ctx.context, anchor)
+            modes.forEachIndexed { i, m -> popup.menu.add(0, i, i, HaDisplay.stateLabel(cur.copy(state = m)) ?: m) }
+            popup.setOnMenuItemClickListener { item ->
+                modes.getOrNull(item.itemId)?.let(::pickMode)
+                true
+            }
+            popup.show()
+        }
+        featureBinders += { s ->
+            val supported = s != null && s.domain == "climate"
+            menu.box.visibility = if (supported) VISIBLE else GONE
+            if (s != null && supported) {
+                val unavailable = s.state == "unavailable"
+                val modes = hvacModeOptions(s, configured)
+                val matched = !unavailable && s.state in modes
+                val text = if (matched) HaDisplay.stateLabel(s.copy(state = s.state)) ?: s.state else ""
+                val icon = if (matched) hvacModeIcon(s.state) else "mdi:thermostat"
+                menu.bind(ctx, text, unavailable, iconName = icon)
+            }
+        }
+        return menu.box
+    }
+
+    val select = HaControlSelect(ctx)
+    var shownModes: List<String>? = null
+    featureBinders += { s ->
+        val supported = s != null && s.domain == "climate"
+        select.visibility = if (supported) VISIBLE else GONE
+        if (s != null && supported) {
+            val modes = hvacModeOptions(s, configured)
+            if (modes != shownModes) {
+                shownModes = modes
+                select.setOptions(
+                    modes.map { mode ->
+                        HaControlSelect.Option(mode, hvacModeIcon(mode), null, HaDisplay.stateLabel(s.copy(state = mode)) ?: mode) { v ->
+                            pickMode(v)
+                        }
+                    },
+                )
+            }
+            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+        }
+    }
+    return select
+}

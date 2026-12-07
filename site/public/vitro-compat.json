@@ -1653,7 +1653,13 @@
           },
           "fan-speed": {
             "keys": {
-              "type": "any"
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
+              }
             }
           },
           "select-options": {
@@ -1661,22 +1667,23 @@
               "type": "any",
               "style": {
                 "values": [
-                  "dropdown"
-                ],
-                "why": "Vitro draws the dropdown only"
+                  "dropdown",
+                  "buttons"
+                ]
+              },
+              "options": {
+                "list": "text"
               }
             }
           },
           "numeric-input": {
-            "by": "style",
-            "default": "(unset)",
-            "why": "without a style HA draws a slider; Vitro draws the buttons",
-            "cases": {
-              "buttons": {
-                "keys": {
-                  "type": "any",
-                  "style": "any"
-                }
+            "keys": {
+              "type": "any",
+              "style": {
+                "values": [
+                  "buttons",
+                  "slider"
+                ]
               }
             }
           },
@@ -1685,9 +1692,9 @@
               "type": "any",
               "style": {
                 "values": [
-                  "icons"
-                ],
-                "why": "Vitro draws the icons only"
+                  "icons",
+                  "dropdown"
+                ]
               },
               "hvac_modes": {
                 "list": {
@@ -1709,9 +1716,9 @@
               "type": "any",
               "style": {
                 "values": [
-                  "buttons"
-                ],
-                "why": "Vitro draws the buttons only"
+                  "buttons",
+                  "slider"
+                ]
               }
             }
           },
@@ -1721,6 +1728,28 @@
             }
           },
           "light-color-temp": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "alarm-modes": {
+            "keys": {
+              "type": "any",
+              "modes": {
+                "list": {
+                  "values": [
+                    "armed_home",
+                    "armed_away",
+                    "armed_night",
+                    "armed_vacation",
+                    "armed_custom_bypass",
+                    "disarmed"
+                  ]
+                }
+              }
+            }
+          },
+          "lock-commands": {
             "keys": {
               "type": "any"
             }
@@ -2779,7 +2808,12 @@
         }
       },
       "mushroomChipCardMod": {
-        "keys": {"style": {"pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$", "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"}}
+        "keys": {
+          "style": {
+            "pattern": "^\\s*(?:(?:ha-card|:host)\\s*\\{\\s*(?:--(?:mush-)?chip-[a-z-]+\\s*:[^;{}]+(?:;\\s*|(?=\\})))*\\}\\s*)+$",
+            "why": "a chip's card_mod draws natively when it only sets `--chip-*` variables on `ha-card` or `:host`: card-mod applies it to the chip's `ha-card`, where Mushroom reads them (`--chip-spacing` and `--mush-chip-*` do nothing there, in HA and in Vitro)"
+          }
+        }
       },
       "mushroomChip": {
         "anyOf": [
@@ -3927,9 +3961,9 @@
           },
           "features_position": {
             "values": [
-              "bottom"
-            ],
-            "why": "inline features aren't compared with HA yet"
+              "bottom",
+              "inline"
+            ]
           },
           "tap_action": "@action",
           "hold_action": "@action",

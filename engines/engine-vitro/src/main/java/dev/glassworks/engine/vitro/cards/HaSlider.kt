@@ -108,6 +108,10 @@ internal class HaHorizontalSliderView(
     /** The track's color while off: `--state-inactive-color`, or the unavailable color. */
     var inactiveColor: Int = ctx.theme.stateInactiveColor
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** Explicit `--control-slider-background` when it differs from [accentColor] (e.g. `target-temperature` slider). */
+    var trackColor: Int? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
     private var dragging = false
 
     /** Where the fill is heading: the last value set or dragged to, even while it is still animating there. */
@@ -292,7 +296,7 @@ internal class HaHorizontalSliderView(
         canvas.save()
         canvas.clipPath(clipPath)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
-        trackPaint.color = CardSurface.withAlpha(if (active) accentColor else inactiveColor, 0.20f)
+        trackPaint.color = CardSurface.withAlpha(trackColor ?: if (active) accentColor else inactiveColor, 0.20f)
         canvas.drawRect(bounds, trackPaint)
         if (haGeometry) {
             if (active) {

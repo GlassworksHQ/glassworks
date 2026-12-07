@@ -271,7 +271,7 @@ class InlineOptimisticControlsTest {
     @Test fun tileNumberButtons() {
         // ha-control-number-buttons keeps the value a press set; each press steps from what it shows.
         put("number.target", "5", "min" to 0, "max" to 10, "step" to 1)
-        val t = tile("number.target", """{"type": "numeric-input"}""")
+        val t = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
         fun button(label: String) = all(t).single { it.contentDescription?.toString() == label }
         val stepper = button("Increase").parent as ViewGroup
         fun value() = all(stepper).filterIsInstance<TextView>().single().text.toString()
@@ -467,7 +467,7 @@ class InlineOptimisticControlsTest {
         val heat = HaDisplay.stateLabel(EntityState("climate.hall", "heat", emptyMap())) ?: "heat"
         all(t).single { it.contentDescription?.toString() == heat }.performClick(); idle()
         put("number.target", "unavailable", "min" to 0, "max" to 10, "step" to 1)
-        val n = tile("number.target", """{"type": "numeric-input"}""")
+        val n = tile("number.target", """{"type": "numeric-input", "style": "buttons"}""")
         all(n).single { it.contentDescription?.toString() == "Increase" }.performClick(); idle()
         put("select.mode", "unavailable", "options" to listOf("Day", "Night"))
         val sel = tile("select.mode", """{"type": "select-options"}""")

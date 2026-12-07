@@ -329,8 +329,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                // hui-card-features beside the content: calc(50% - var(--column-gap) / 2 - 12px), 12 px end padding.
-                val w = (MeasureSpec.getSize(widthMeasureSpec) / 2 - ctx.px(16f)).coerceAtLeast(0)
+                // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
+                // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections grid, 0px outside.
+                val colGap = if (ctx.cardLayout == "grid") 8f else 0f
+                val extraW = (tileContainer?.layoutParams as? MarginLayoutParams)?.let { -(it.leftMargin + it.rightMargin) } ?: 0
+                val containerW = MeasureSpec.getSize(widthMeasureSpec) + extraW
+                val w = (containerW / 2 - ctx.px(colGap / 2f + 12f)).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
             }
         }
@@ -516,7 +520,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
         val entityId = config.entity
         val features = buildFeatures(row, entityId, pad, vertical) {
-            row.setPadding(pad, pad, 0, pad)
+            row.setPadding(pad, 0, 0, 0)
             (labels.layoutParams as LinearLayout.LayoutParams).marginEnd = pad
         }
         val rootCol = features.rootCol

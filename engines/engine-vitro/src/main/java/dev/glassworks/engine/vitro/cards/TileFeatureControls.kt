@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLAT
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -121,10 +122,14 @@ internal fun featureBoxWidth(card: View, v: View): Int {
     val inner = featureBoxWidth(card, parent) - parent.paddingLeft - parent.paddingRight
     if (!shares) return inner - margins(v)
     val shown = (0 until parent.childCount).map { parent.getChildAt(it) }.filter { it.visibility != View.GONE }
-    // LinearLayout shares out only what the others leave: every one there by weight alone, else read v's own.
-    if (shown.any { (it.layoutParams as? LinearLayout.LayoutParams)?.let { p -> p.weight > 0f && p.width == 0 } != true }) return v.width
-    val total = shown.sumOf { (it.layoutParams as LinearLayout.LayoutParams).weight.toDouble() }
-    return ((inner - shown.sumOf { margins(it) }) * weight / total).toInt()
+    val weighted = shown.filter { (it.layoutParams as? LinearLayout.LayoutParams)?.let { p -> p.weight > 0f && p.width == 0 } == true }
+    val fixed = shown.filter { it !in weighted }
+    // LinearLayout shares out what fixed-width siblings (e.g. an inline-below divider gutter) leave.
+    if (fixed.any { it.layoutParams.width < 0 }) return v.width
+    val fixedW = fixed.sumOf { it.layoutParams.width + margins(it) }
+    val total = weighted.sumOf { (it.layoutParams as LinearLayout.LayoutParams).weight.toDouble() }
+    if (total <= 0.0) return v.width
+    return (((inner - fixedW - weighted.sumOf { margins(it) }).coerceAtLeast(0)) * weight / total).toInt()
 }
 
 /** HA's `MEDIA_PLAYER_PLAYBACK_CONTROLS_FEATURES` (`media-player-playback-controls.ts`): a control needs any of these. */
@@ -308,3 +313,65 @@ internal fun TileCardView.featureCssColor(): Int? = when {
     isTile -> config.raw.optString("color", "").takeIf { it.isNotEmpty() }?.let { HaStateColor.cssColor(cardContext, it) }
     else -> null
 }
+
+/** HA's `filterModes` (`card-features/common/filter-modes.ts`): keeps [configured] modes that exist in [supported], in [configured]'s order. */
+internal fun filterModes(supported: List<String>, configured: List<String>?): List<String> =
+    if (configured != null) configured.filter { it in supported } else supported
+
+/** `AlarmControlPanelEntityFeature` bits (`data/alarm_control_panel.ts`). */
+internal const val ALARM_ARM_HOME = 1
+internal const val ALARM_ARM_AWAY = 2
+internal const val ALARM_ARM_NIGHT = 4
+internal const val ALARM_ARM_CUSTOM_BYPASS = 16
+internal const val ALARM_ARM_VACATION = 32
+
+internal class AlarmModeSpec(val mode: String, val featureBit: Int?, val service: String, val icon: String)
+
+/** HA's `ALARM_MODES` (`data/alarm_control_panel.ts`), in HA's exact key order. */
+internal val ALARM_MODES: List<AlarmModeSpec> = listOf(
+    AlarmModeSpec("armed_home", ALARM_ARM_HOME, "alarm_arm_home", "mdi:home"),
+    AlarmModeSpec("armed_away", ALARM_ARM_AWAY, "alarm_arm_away", "mdi:lock"),
+    AlarmModeSpec("armed_night", ALARM_ARM_NIGHT, "alarm_arm_night", "mdi:moon-waning-crescent"),
+    AlarmModeSpec("armed_vacation", ALARM_ARM_VACATION, "alarm_arm_vacation", "mdi:airplane"),
+    AlarmModeSpec("armed_custom_bypass", ALARM_ARM_CUSTOM_BYPASS, "alarm_arm_custom_bypass", "mdi:shield"),
+    AlarmModeSpec("disarmed", null, "alarm_disarm", "mdi:shield-off"),
+)
+
+internal val ALARM_MODES_BY_NAME: Map<String, AlarmModeSpec> = ALARM_MODES.associateBy { it.mode }
+
+/** HA's `supportedAlarmModes(stateObj)` (`data/alarm_control_panel.ts`). */
+internal fun supportedAlarmModes(s: EntityState): List<String> =
+    ALARM_MODES.filter { it.featureBit == null || supports(s, it.featureBit) }.map { it.mode }
+
+/** HA's `ui.card.alarm_control_panel.modes.<mode>`. */
+internal fun alarmModeLabel(mode: String): String = when (mode) {
+    "armed_home" -> HaText.ui("ui.card.alarm_control_panel.modes.armed_home")
+    "armed_away" -> HaText.ui("ui.card.alarm_control_panel.modes.armed_away")
+    "armed_night" -> HaText.ui("ui.card.alarm_control_panel.modes.armed_night")
+    "armed_vacation" -> HaText.ui("ui.card.alarm_control_panel.modes.armed_vacation")
+    "armed_custom_bypass" -> HaText.ui("ui.card.alarm_control_panel.modes.armed_custom_bypass")
+    else -> HaText.ui("ui.card.alarm_control_panel.modes.disarmed")
+}
+
+private val LOCK_WAITING_STATES = setOf("opening", "unlocking", "locking")
+
+/** HA's `canLock(stateObj)` (`data/lock.ts`). */
+internal fun canLock(s: EntityState): Boolean =
+    s.state != "unavailable" && (s.attributes["assumed_state"] == true || (s.state != "locked" && s.state !in LOCK_WAITING_STATES))
+
+/** HA's `canUnlock(stateObj)` (`data/lock.ts`). */
+internal fun canUnlock(s: EntityState): Boolean =
+    s.state != "unavailable" && (s.attributes["assumed_state"] == true || (s.state != "unlocked" && s.state !in LOCK_WAITING_STATES))
+
+/** HA's `ha-control-slider` `steppedValue(percentageToValue(frac))`: snapped to [step] and bounded to `[min, max]`. */
+internal fun steppedSliderValue(frac: Float, min: Double, max: Double, step: Double): Double {
+    val raw = min + frac.coerceIn(0f, 1f).toDouble() * (max - min)
+    val snapped = if (step > 0.0) Math.round(raw / step) * step else raw
+    val bounded = snapped.coerceIn(min, max)
+    return if (step > 0.0) ClimateTargets.roundToStep(bounded, step) else bounded
+}
+
+/** HA's `--ha-color-border-neutral-quiet`: `--ha-color-neutral-40` (#5e5e5e) on dark, `--ha-color-neutral-90` (#e6e6e6) on light. */
+internal fun borderNeutralQuiet(ctx: VitroCardContext): Int =
+    ThemeResolver.parseColor(ctx.theme.vars["ha-color-border-neutral-quiet"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
+        ?: if (ctx.theme.dark) 0xFF5E5E5E.toInt() else 0xFFE6E6E6.toInt()

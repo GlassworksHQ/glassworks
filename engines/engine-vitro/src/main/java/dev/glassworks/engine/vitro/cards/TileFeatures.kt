@@ -79,6 +79,7 @@ internal object CoverState {
 /** HA's fan speeds (`data/fan.ts`): a fan with few steps is set by named or numbered speeds instead of a slider. */
 internal object FanSpeeds {
     private const val MAX_FOR_BUTTONS = 6
+    private const val MAX_FOR_DISCRETE_SPEEDS = 11
 
     /** HA 2026.12's narrowest speed button (`SPEED_BUTTON_MIN_WIDTH`, WCAG 2.2 AA's target size), in CSS px. */
     const val BUTTON_MIN_WIDTH = 24
@@ -90,12 +91,25 @@ internal object FanSpeeds {
 
     private fun jsRound(v: Double): Long = floor(v + 0.5).toLong()
 
-    /** `computeFanSpeeds`: the speeds for a `percentage_step` of [step], or null when there are too many for buttons. */
+    /** `computeFanSpeedCount`: off plus the discrete speeds for `percentage_step` [step]. */
+    fun speedCount(step: Double): Int = (jsRound(100.0 / step) + 1).toInt()
+
+    /** `computeFanSpeeds`: up to 11 speeds (`MAX_FOR_DISCRETE_SPEEDS`), or null above that. */
     fun speeds(step: Double): List<String>? {
-        val count = (jsRound(100.0 / step) + 1).toInt()
-        if (count > MAX_FOR_BUTTONS) return null
+        val count = speedCount(step)
+        if (count > MAX_FOR_DISCRETE_SPEEDS) return null
         return NAMED[count] ?: (listOf("off") + (1 until count).map { "$it" })
     }
+
+    /** `computeDefaultFanSpeedStyle`: buttons for up to 6 speeds, slider above. */
+    fun defaultStyle(step: Double): String = if (speedCount(step) <= MAX_FOR_BUTTONS) "buttons" else "slider"
+
+    /** `supportsFanSpeedStyleChoice`: 3..11 speeds; 2-speed off/on always draws buttons, >11 always draws a slider. */
+    fun supportsStyleChoice(step: Double): Boolean = speedCount(step) in 3..MAX_FOR_DISCRETE_SPEEDS
+
+    /** `resolveFanSpeedStyle`: honors [style] only when the fan supports a style choice. */
+    fun resolveStyle(step: Double, style: String?): String =
+        if (supportsStyleChoice(step)) (style ?: defaultStyle(step)) else defaultStyle(step)
 
     /** `isNumberedFanSpeed`. */
     fun numbered(speed: String): Boolean = speed.toDoubleOrNull() != null
