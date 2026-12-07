@@ -986,6 +986,7 @@ jobs:
         run: |
           python3 tools/perf/test/parallel.py --set fast
           node --test tools/perf/test/page.test.mjs tools/perf/test/grade.test.mjs tools/perf/test/browserguard.test.mjs tools/perf/test/fakelog.test.mjs
+          GW_PERF_E2E=1 node --test tools/perf/test/room.e2e.test.mjs
       - name: The Manage page's All panels script (#466)
         run: node --test core/src/test/js/*.test.mjs
       - name: Perf test runner and fakes, end to end (slow set)
