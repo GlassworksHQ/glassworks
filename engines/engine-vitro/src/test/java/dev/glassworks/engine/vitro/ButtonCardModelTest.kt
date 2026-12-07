@@ -68,6 +68,142 @@ class ButtonCardModelTest {
         assertTrue(dashboard.getJSONArray("views").getJSONObject(0).getJSONArray("cards").getJSONObject(0).has("template"))
     }
 
+    // ---- Template loops: button-card merges a card's templates, then each nested card merges its own. A nested card
+    // whose config is one of its enclosing cards' again would nest without end: it keeps its `template:` (an island
+    // shows button-card's own answer) and the dashboard still parses.
+
+    private fun dashboard(templates: String, vararg cards: String): JSONObject =
+        JSONObject("""{"button_card_templates": $templates, "views": [{"cards": [${cards.joinToString(",")}]}]}""")
+
+    /** The config of the card in [card]'s `custom_fields.<field>.card`. */
+    private fun fieldCard(card: JSONObject, field: String): JSONObject =
+        card.getJSONObject("custom_fields").getJSONObject(field).getJSONObject("card")
+
+    /** The nested cards from [card] down through [fields], outermost first. */
+    private fun chain(card: JSONObject, vararg fields: String): List<JSONObject> {
+        val out = arrayListOf(card)
+        for (f in fields) out += fieldCard(out.last(), f)
+        return out
+    }
+
+    @Test
+    fun aTemplateWhoseCardUsesItselfStopsWhereTheCardRepeats() {
+        val parsed = LovelaceParser.parseDashboard(dashboard(
+            """{"a": {"name": "A", "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "a"}}}}}""",
+            """{"type": "custom:button-card", "template": "a", "entity": "light.a"}""",
+            """{"type": "markdown", "content": "still here"}""",
+        ))
+        // The whole dashboard parses.
+        assertEquals("markdown", parsed.views[0].cards[1].type)
+        val (outer, inner, again) = chain(parsed.views[0].cards[0].raw, "x", "x")
+        assertEquals("A", outer.getString("name"))
+        assertEquals("light.a", outer.getString("entity"))
+        // The nested card isn't the outer one (no entity), so it merges `a` too; the card that brings is itself again.
+        assertFalse(inner.has("template"))
+        assertEquals("A", inner.getString("name"))
+        assertEquals("a", again.getString("template"))
+        assertFalse(again.has("custom_fields"))
+    }
+
+    @Test
+    fun twoTemplatesNestingEachOthersCardsStopWhereACardRepeats() {
+        val parsed = LovelaceParser.parseDashboard(dashboard(
+            """{"a": {"name": "A", "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "b"}}}},
+                "b": {"name": "B", "custom_fields": {"y": {"card": {"type": "custom:button-card", "template": "a"}}}}}""",
+            """{"type": "custom:button-card", "template": "a"}""",
+        ))
+        val outer = parsed.views[0].cards[0].raw
+        assertEquals("A", outer.getString("name"))
+        val b = fieldCard(outer, "x")
+        assertFalse(b.has("template"))
+        assertEquals("B", b.getString("name"))
+        // b's card is the outer card's config exactly: it stays as written.
+        val again = fieldCard(b, "y")
+        assertEquals("a", again.getString("template"))
+        assertFalse(again.has("name"))
+    }
+
+    @Test
+    fun aLoopThroughAnInheritedTemplateStops() {
+        // `a` inherits `b`, and `b`'s card names `a`: merging `a` brings b's card, which merges `a` again.
+        val parsed = LovelaceParser.parseDashboard(dashboard(
+            """{"a": {"template": "b", "name": "A"},
+                "b": {"custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "a"}}}}}""",
+            """{"type": "custom:button-card", "template": "a", "entity": "light.a"}""",
+            """{"type": "custom:button-card", "template": "a"}""",
+        ))
+        for (card in parsed.views[0].cards) {
+            val outer = card.raw
+            assertEquals("A", outer.getString("name"))
+            // However deep it goes before repeating, it ends with a card left for the island.
+            var c = outer
+            var depth = 0
+            while (!c.has("template")) { c = fieldCard(c, "x"); depth++ }
+            assertEquals("a", c.getString("template"))
+            assertTrue("$depth", depth in 1..2)
+        }
+    }
+
+    @Test
+    fun aCardTheUserNestsWithTheSameTemplateStillMerges() {
+        // Not a loop: `tile` holds no card. The user wrote both cards, each naming `tile`.
+        val outer = LovelaceParser.parseDashboard(dashboard(
+            """{"tile": {"name": "T"}}""",
+            """{"type": "custom:button-card", "template": "tile",
+                "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "tile", "entity": "light.a"}}}}""",
+        )).views[0].cards[0].raw
+        assertEquals("T", outer.getString("name"))
+        val inner = fieldCard(outer, "x")
+        assertFalse(inner.toString(), inner.has("template"))
+        assertEquals("T", inner.getString("name"))
+        assertEquals("light.a", inner.getString("entity"))
+    }
+
+    @Test
+    fun aNestedCardsOwnSettingsBeatItsTemplatesDefaults() {
+        // As in button-card: the outer card's templates and its own config merge first, so the nested card's config
+        // holds `name: Explicit` (from `outer`) and `template: child` (from the dashboard card); then the nested card
+        // merges `child` under its own settings, which win.
+        val outer = LovelaceParser.parseDashboard(dashboard(
+            """{"outer": {"custom_fields": {"x": {"card": {"type": "custom:button-card", "name": "Explicit", "entity": "light.chosen"}}}},
+                "child": {"name": "Default", "entity": "light.default", "icon": "mdi:star"}}""",
+            """{"type": "custom:button-card", "template": "outer", "custom_fields": {"x": {"card": {"template": "child"}}}}""",
+        )).views[0].cards[0].raw
+        val inner = fieldCard(outer, "x")
+        assertFalse(inner.has("template"))
+        assertEquals("Explicit", inner.getString("name"))
+        assertEquals("light.chosen", inner.getString("entity"))
+        assertEquals("mdi:star", inner.getString("icon"))
+    }
+
+    @Test
+    fun aCardInsideAStateEntryMergesItsTemplate() {
+        val outer = LovelaceParser.parseDashboard(dashboard(
+            """{"base": {"name": "B"}, "tile": {"name": "T"}}""",
+            """{"type": "custom:button-card", "template": "base", "entity": "light.a",
+                "state": [{"value": "on", "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "tile"}}}}]}""",
+        )).views[0].cards[0].raw
+        assertEquals("B", outer.getString("name"))
+        val inState = fieldCard(outer.getJSONArray("state").getJSONObject(0), "x")
+        assertFalse(inState.toString(), inState.has("template"))
+        assertEquals("T", inState.getString("name"))
+    }
+
+    @Test
+    fun theSameTemplateInSiblingCardsStillMergesInEach() {
+        val cards = LovelaceParser.parseDashboard(dashboard(
+            """{"tile": {"name": "T"},
+                "row": {"custom_fields": {"l": {"card": {"type": "custom:button-card", "template": "tile"}}, "r": {"card": {"type": "custom:button-card", "template": "tile"}}}}}""",
+            """{"type": "custom:button-card", "template": "row"}""",
+            """{"type": "custom:button-card", "template": "tile"}""",
+        )).views[0].cards
+        for (f in listOf("l", "r")) {
+            assertFalse(f, fieldCard(cards[0].raw, f).has("template"))
+            assertEquals(f, "T", fieldCard(cards[0].raw, f).getString("name"))
+        }
+        assertEquals("T", cards[1].raw.getString("name"))
+    }
+
     @Test
     fun mergeDeepFlattensOneListLevelAsConcatDoes() {
         val out = ButtonCardTemplates.mergeDeep(JSONObject("""{"a": [1], "o": {"x": 1}}"""), JSONObject("""{"a": [[2, 3], 4], "o": {"y": 2}}"""))
