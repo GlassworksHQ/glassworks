@@ -194,8 +194,7 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **A Vitro card button can no longer close the app.** Mushroom's climate − and + now step a thermostat whose
   minimum is above its maximum, or whose step is 0, as Home Assistant does, and a card button that still hits a
   problem turns that card into Home Assistant's error card instead of closing the app. A slider too narrow for its
-  marker, and a Markdown picture whose SVG size is `NaN` or huge, draw instead of failing, and a button-card template
-  that uses itself inside its own card shows in its web page instead of stopping the whole dashboard from loading.
+  marker, and a Markdown picture whose SVG size is `NaN` or huge, now draw instead of failing.
 - **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
   at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
   they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
