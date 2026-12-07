@@ -6,14 +6,14 @@ import { HeroModel } from "@/components/FrameCard";
 import { RatingLabel, RatingValue, SpecLabel, paneIcon } from "@/components/DeviceBits";
 import { Chip, FactRow, ListCard, Row, Sq, StageChip, Tile, Tiles, manage as m } from "@/components/Manage";
 import { BookGlyph, CreditGlyph, KilnGlyph } from "@/components/Glyphs";
-import { ClarityPanel } from "@/components/clarity/Clarity";
+import { ClarityPanel, VitroChip } from "@/components/clarity/Clarity";
 import { ClarityChipLink } from "@/components/clarity/ClarityChipLink";
 import { CompletenessPanel } from "@/components/completeness/Completeness";
 import { RecipeList } from "@/components/Recipes";
-import { CLARITY, clarityFor } from "@/lib/clarity";
+import { CLARITY, clarityFor, vitroFor } from "@/lib/clarity";
 import { frameById, frames, installLink } from "@/lib/frames";
 import { recipesForFrame } from "@/lib/recipes";
-import { getDocs } from "@/lib/docs";
+import { getDocs, getPosts } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
 import { KIND_TEXT, completeness, testedText } from "@glassworks/frame-card";
 import { frameSeo, ratingKeys, ratingText, ships, type Support } from "@/lib/frameText";
@@ -60,6 +60,9 @@ async function Device({ params }: { params: Params }) {
   const install = installLink(d);
   const base = d.base ? frameById(d.base) : undefined;
   const c = clarityFor(d.id);
+  // Vitro's grade beside it, once frame.json publishes it; "Turn on Vitro" goes to the post's how-to
+  const v = vitroFor(d);
+  const vitroPost = v ? (await getPosts()).find((p) => p.slug === "vitro") : undefined;
   const live = ships(d.status);
   const done = completeness(d, { base, clarity: c.state === "graded" ? (c.grade.grade ?? undefined) : undefined });
 
@@ -96,6 +99,11 @@ async function Device({ params }: { params: Params }) {
                     {CLARITY} {c.grade.grade}
                   </b>
                 </Chip>
+              </ClarityChipLink>
+            )}
+            {v?.state === "graded" && (
+              <ClarityChipLink className={s.chipLink}>
+                <VitroChip c={v} />
               </ClarityChipLink>
             )}
             <Chip>
@@ -189,7 +197,7 @@ async function Device({ params }: { params: Params }) {
       </Tiles>
 
       <div className={s.clarity}>
-        <ClarityPanel frameId={d.id} />
+        <ClarityPanel frame={d} vitroHref={vitroPost ? `${vitroPost.url}#give-it-a-spin` : undefined} />
       </div>
 
       <CompletenessPanel c={done} community={d.tested?.by === "community"} />

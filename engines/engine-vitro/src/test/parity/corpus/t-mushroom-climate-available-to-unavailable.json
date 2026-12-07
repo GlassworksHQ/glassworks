@@ -1,0 +1,82 @@
+{
+ "title": "card:custom:mushroom-climate-card: climate.climate_heat becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "climate.climate_heat": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "climate.climate_heat": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "supported_features": 385,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "source": [
+   "src/cards/climate-card/climate-card.ts:188 isActive",
+   "src/cards/climate-card/climate-card.ts:225 isAvailable",
+   "src/cards/climate-card/climate-card.ts:234 disabled",
+   "src/cards/climate-card/climate-card.ts:247 isAvailable",
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-climate-card",
+  "entity": "climate.climate_heat"
+ },
+ "fixture": {
+  "states": {
+   "climate.climate_heat": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_heat",
+    "pl": "demo",
+    "di": "dev-hallway",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

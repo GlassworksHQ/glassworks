@@ -35,6 +35,7 @@ def port(n):
 sys.path.insert(0, os.path.dirname(HERE))
 import fakeha  # noqa: E402
 import perfrun  # noqa: E402
+import opensplit as S  # noqa: E402
 import report  # noqa: E402
 import perflib as P  # noqa: E402
 import summary  # noqa: E402
@@ -107,6 +108,21 @@ class Runner(unittest.TestCase):
         with open(os.path.join(self.out, "netcheck.json")) as f:
             self.assertNotIn("192.0.2", f.read())
         self.assertIn("this computer's network", self.proc.stderr)
+
+    def test_by_default_the_fake_goes_through_adb_reverse_as_before(self):
+        """--ha-transport adb, the default: the two reverse ports, removed on exit; every page on the device's 127.0.0.1;
+        no ha_transport.json, and nothing in the report or the network check about the LAN."""
+        self.assertEqual([c for c in self.commands if c.startswith("reverse")],
+                         [f"reverse tcp:{port(89)} tcp:{port(89)}", f"reverse tcp:{port(90)} tcp:{port(90)}",
+                          f"reverse --remove tcp:{port(89)}", f"reverse --remove tcp:{port(90)}"])
+        urls = [u for c in self.commands for u in re.findall(r"http://[^/' ]+", c)]
+        self.assertTrue(urls)
+        self.assertEqual(set(urls), {f"http://127.0.0.1:{port(89)}"})
+        self.assertFalse(os.path.exists(os.path.join(self.out, "ha_transport.json")))
+        self.assertNotIn("ha_transport", self.rep)
+        self.assertNotIn("ha_over_lan", self.rep["test_network"])
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertNotIn("Home Assistant over the LAN", f.read())
 
     def test_report_has_every_part(self):
         r = self.rep
@@ -243,7 +259,10 @@ class Runner(unittest.TestCase):
         self.assertEqual(sum(1 for c in shell if c == "input tap 720 360"), 12)    # 2 on each page and HLS copy (#202)
         self.assertEqual(sum(1 for c in shell if c.startswith("input swipe ")), 8)            # 2 on each page; none on a copy
         forbidden = re.compile(r"(^|[;&|]\s*)(settings|svc|cmd|setprop|am broadcast|pm (?!path\b))|--ez (?!test_hold )")   # no pane is switched without --pane-ram
-        self.assertEqual([c for c in shell if forbidden.search(c)], [])
+        # The compile an update does (run.sh's default): these two commands, once each, and nothing else of the kind.
+        compile_ = ["am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                    "androidx.profileinstaller.ProfileInstallReceiver", "cmd package compile -m speed-profile -f sh.edm.s1kiosk"]
+        self.assertEqual([c for c in shell if forbidden.search(c)], compile_)
         extras = {m for c in shell for m in re.findall(r"--e\w \w+", c)}
         self.assertEqual(extras, {"--es open", "--es test_dashboard", "--ez test_hold", "--ei test_hold_s"})
         opens = [re.search(r"--es open '([^']+)'", c).group(1) for c in shell if "--es open" in c]
@@ -295,6 +314,387 @@ class Runner(unittest.TestCase):
         stops = [i for i, c in enumerate(self.commands) if c.startswith("shell am force-stop")]
         for i in stops:
             self.assertTrue(any(c.endswith(hold) for c in self.commands[i + 1:]), self.commands[i])
+
+    def test_the_open_split_is_detail(self):
+        """The kiosk's frame split names its view, not the page's nonce: each view keeps its own, and the report shows
+        their medians as detail. The grade doesn't read it (A+ above, as before)."""
+        with open(os.path.join(self.out, "refstart-1.json")) as f:
+            raw = json.load(f)
+        for t in ("light", "typical-nocam", "typical", "heavy"):
+            fs = raw["tiers"][t]["frame_split"]
+            self.assertEqual([f["total"] for f in fs["slow"]], [180.5, 92.0], t)
+            self.assertEqual(fs["window"]["sum"]["layout_measure"], 132.5, t)
+            self.assertNotIn("main", fs["window"], t)                    # profile.sh's only: absent, not zeros
+            self.assertNotIn("late", fs, t)
+        split = self.rep["detail"]["open_split"]
+        self.assertEqual(split["heavy"]["phases_ms"]["layout_measure"], 132.5)
+        self.assertNotIn("between_frames_ms", split["heavy"])
+        self.assertNotIn("vitro", split["heavy"])                       # the web engine: no Vitro build
+        # The test dashboard a graded run shows doesn't ask the app for the main thread's log.
+        self.assertFalse([c for c in self.commands if "clarity_main_thread" in c])
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertIn("## Detail: where each view's open went (not graded)", f.read())
+
+    def test_the_app_is_compiled_first_as_an_update_does(self):
+        """Clarity grades the app as users' updates leave it: ProfileInstaller's broadcast, then cmd package compile, as
+        adb's shell, before the first graded run; device.json has the state before and after."""
+        k = lambda s: next(i for i, c in enumerate(self.commands) if s in c)  # noqa: E731
+        self.assertLess(k("shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                          "androidx.profileinstaller.ProfileInstallReceiver"), k("shell cmd package compile -m speed-profile -f sh.edm.s1kiosk"))
+        self.assertLess(k("shell cmd package compile"), k("shell am force-stop"))
+        # No root: only compile's probe for it (perfrun.root_shell), which this fake's shell answers as no root.
+        self.assertFalse([c for c in self.commands if (c.startswith("shell su") or " su -c" in c) and "id -u" not in c])
+        c = self.rep["frame"]["device"]["compile"]
+        self.assertEqual(c["before"], [{"isa": "arm", "status": "speed-profile", "reason": "bg-dexopt"}])
+        self.assertEqual(c["dexopt"], [{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}])
+        self.assertTrue(c["clarity_compiled"])
+        self.assertEqual(c["profile_installer_result"], 1)
+        self.assertEqual(c["primary_cpu_abi"], "armeabi-v7a")
+        self.assertEqual((c["odex_bytes_before"], c["odex_bytes"]), (54000000, 54000000))
+        self.assertTrue(c["compiled"])
+        self.assertNotIn("WARNING", self.proc.stderr)
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertIn("Graded compiled: speed-profile (cmdline, arm, armeabi-v7a, compiled code 54.0 MB). Clarity compiled the app before "
+                          "the runs, as an update does, from speed-profile (bg-dexopt).", f.read())
+
+
+class CompileFails(unittest.TestCase):
+    """A compile that doesn't take leaves the app as a test install left it, measured slower than it is: the run goes
+    on, and the grade is provisional with that as the reason, said in report.md and on stderr."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        env, state = fake_env(cls.tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(93)}", GW_PERF_COLD_SETTLE="0",
+                              GW_PERF_RUN_GAP="0", GW_PERF_BETWEEN_QUIET="0.5", FAKE_UNCOMPILED="1",
+                              FAKE_COMPILE_FAILS="1")
+        cls.out = os.path.join(cls.tmp, "out")
+        cls.proc = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", cls.out, "--port", port(93),
+                                   "--taps", "2", "--skip-synthetic", "--skip-real-use"], env=env, capture_output=True,
+                                  text=True, timeout=300)
+        with open(os.path.join(cls.out, "report.json")) as f:
+            cls.rep = json.load(f)
+
+    def test_the_grade_is_provisional_for_it(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+        g = self.rep["grade"]
+        self.assertTrue(g["provisional"])
+        self.assertIn("the app wasn't compiled when graded (arm: status run-from-apk, reason unknown): Clarity's compile "
+                      "didn't take", g["provisional_reasons"])
+        c = self.rep["frame"]["device"]["compile"]
+        self.assertTrue(c["clarity_compiled"])
+        self.assertFalse(c["compiled"])
+        self.assertEqual(c["compile_said"], "Failure: dex2oat failed")
+        self.assertIn("WARNING: the app wasn't compiled when measured", self.proc.stderr)
+        with open(os.path.join(self.out, "report.md")) as f:
+            md = f.read()
+        self.assertIn("Graded compiled: run-from-apk (unknown, arm, armeabi-v7a, compiled code 0.5 MB)", md)
+        self.assertIn("**Warning: the app wasn't compiled when measured", md)
+
+
+class CompileGoesWrong(unittest.TestCase):
+    """A compile that hangs doesn't stop the run: it's given up on, recorded, and the grade goes provisional. A
+    ProfileInstaller that didn't write the profile is said, since speed-profile then compiles little."""
+
+    def compile(self, **env_extra):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_UNCOMPILED="1", **env_extra)
+        self.state = state
+        perfrun_ = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        for cmd in ("device", "compile"):
+            p = subprocess.run([sys.executable, perfrun_, cmd, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        with open(os.path.join(tmp, "device.json")) as f:
+            return p, json.load(f)["compile"]
+
+    def test_a_hung_compile_is_given_up_on(self):
+        p, c = self.compile(FAKE_COMPILE_SLOW="5", GW_PERF_COMPILE_TIMEOUT_S="1")
+        self.assertEqual(c["compile_said"], "timed out")
+        self.assertFalse(c["compiled"])
+        self.assertIn("Clarity's compile didn't take (timed out)", c["warning"])
+        g = report.grade_part({"frame": "x", "compile": c}, [], 0, None, lambda r: None, lambda r, t: None)[1]
+        self.assertTrue(any("wasn't compiled when graded" in r for r in g.get("provisional_reasons", [])))
+
+    def commands(self):
+        with open(os.path.join(self.state, "commands.log")) as f:
+            return f.read().splitlines()
+
+    def test_with_root_profman_writes_the_profile(self):
+        p, c = self.compile(FAKE_ROOT="1")
+        self.assertEqual((c["profile_by"], c["profman_said"]), ("profman", "profman exit 0"))
+        pm = next(x for x in self.commands() if "--copy-and-update-profile-key" in x)
+        apk = "/data/app/sh.edm.s1kiosk-1/base.apk"
+        for part in ("--reference-profile-file=/data/misc/profiles/ref/sh.edm.s1kiosk/primary.prof",
+                     f"--apk={apk}", f"--dex-location={apk}", "/apex/com.android.runtime/bin/profman"):
+            self.assertIn(part, pm)
+        self.assertTrue(pm.rstrip().endswith("rm -f /data/local/tmp/gw-clarity-baseline.prof"), pm)
+        self.assertIn("shell cmd package compile -m speed-profile -f --check-prof false sh.edm.s1kiosk", self.commands())
+        self.assertIsNone(c["profile_installer_result"])                  # no broadcast
+        self.assertTrue(c["compiled"])
+        self.assertNotIn("notes", c)                                       # no "ProfileInstaller answered None"
+        self.assertIn("profman exit 0", p.stderr)
+        self.assertIn("its baseline profile written by profman as root, as an update's broadcast should leave it", S.compile_line(c))
+
+    def test_a_profman_that_fails_falls_back_to_the_broadcast(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_PROFMAN_FAILS="1")
+        self.assertNotIn("profile_by", c)
+        self.assertEqual((c["profman_said"], c["profile_installer_result"]), ("profman exit 1", 1))
+        self.assertTrue(c["compiled"])
+        self.assertIn("profman didn't write the profile (profman exit 1)", p.stderr)
+        self.assertIn("shell cmd package compile -m speed-profile -f sh.edm.s1kiosk", self.commands())   # no --check-prof
+        self.assertNotIn("by profman", S.compile_line(c))
+
+    def test_a_hung_profman_falls_back_and_the_run_goes_on(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_ROOT_SLOW="3", GW_PERF_ROOT_STEP_TIMEOUT_S="1")
+        self.assertEqual((c["profman_said"], c["profile_installer_result"]), ("timed out", 1))
+        self.assertTrue(c["compiled"])
+        self.assertIn("shell rm -f /data/local/tmp/gw-clarity-baseline.prof", self.commands())     # removed after the hang
+
+    def test_an_apk_without_a_baseline_profile_is_said(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_NO_BASELINE="1")
+        self.assertEqual(c["profman_said"], "no baseline profile in the APK (unzip exit 11)")
+        self.assertNotIn("profile_by", c)
+
+    def test_without_adb_root_no_su_is_tried(self):
+        p, c = self.compile()
+        self.assertFalse([x for x in self.commands() if " su " in f" {x} " or "profman" in x])
+        self.assertNotIn("profman_said", c)
+
+    def test_profman_only_on_android_10_and_11(self):
+        p, c = self.compile(FAKE_ROOT="1", FAKE_SDK="33")
+        self.assertNotIn("profman_said", c)
+        self.assertFalse([x for x in self.commands() if "profman" in x])
+
+    def test_a_profile_not_written_is_said(self):
+        p, c = self.compile(FAKE_PROFILE_RESULT="0")
+        self.assertTrue(c["compiled"])
+        self.assertEqual(c["profile_installer_result"], 0)
+        self.assertIn("ProfileInstaller answered 0", p.stderr)
+        self.assertEqual((c["odex_bytes_before"], c["odex_bytes"]), (498000, 54000000))
+
+
+class LateSplit(unittest.TestCase):
+    """A window that ran on past its view's usable can end after the next view opened: it goes to its own view, marked
+    late, never to the view open then and never dropped."""
+
+    def test_it_goes_to_its_own_view(self):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_LATE_SPLIT="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        order = c["order"]
+        for t in order[:-1]:                     # the last view's summary would come after the run
+            fs = c["tiers"][t]["frame_split"]
+            self.assertTrue(fs.get("late"), t)
+            self.assertEqual(fs["window"]["sum"]["total"], 272.5, t)
+        self.assertNotIn("window", c["tiers"][order[-1]]["frame_split"])
+
+
+class NoCompile(unittest.TestCase):
+    """--no-compile grades the app as installed: nothing compiled, and an uncompiled one is said at once."""
+
+    def test_device_says_so_at_once(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_UNCOMPILED="1")
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "device", "--out", tmp,
+                            "--frame", "test-frame", "--no-compile"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("WARNING: the app wasn't compiled when measured (arm: status run-from-apk, reason unknown)", p.stderr)
+        self.assertIn("Run without --no-compile", p.stderr)
+        with open(os.path.join(tmp, "device.json")) as f:
+            dev = json.load(f)
+        self.assertFalse(dev["compile"]["compiled"])
+        self.assertFalse(dev["compile"]["clarity_compiled"])
+        md = report.markdown({"frame": {"name": "x", "device": dev, "app": dev["app"]}, "grade": {"headline": "h"},
+                              "notes": {}, "graded": {"reference": None}, "detail": {"synthetic": None},
+                              "real_use": None})
+        self.assertIn("Graded as installed (--no-compile): run-from-apk (unknown, arm, armeabi-v7a, compiled code 0.5 MB).", md)
+
+    def test_without_the_flag_device_waits_for_the_compile(self):
+        tmp = tempfile.mkdtemp()
+        env, _ = fake_env(tmp, FAKE_UNCOMPILED="1")
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "device", "--out", tmp,
+                            "--frame", "test-frame"], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn("WARNING", p.stderr)
+
+    def test_android_6_isnt_compiled(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_ANDROID6="1", FAKE_SDK="23")
+        perfrun = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        for cmd in ("device", "compile"):
+            p = subprocess.run([sys.executable, perfrun, cmd, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("no compile on API 23", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("cmd package compile", f.read())
+
+
+class SlowLogDump(unittest.TestCase):
+    """On an S1 whose log buffer was full, one whole `logcat -d` took 12.7 s (2026-12-04), and the test dashboard's 15 s
+    check read the kiosk's answer too late: twice a run failed. The checks read only the log's last lines."""
+
+    def test_the_checks_never_dump_the_whole_buffer(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_LOGCAT_DUMP_S="30")
+        perfrun_ = os.path.join(os.path.dirname(HERE), "perfrun.py")
+        t0 = time.monotonic()
+        for args in (["hold"], ["engine"], ["testdash", "--url", "http://127.0.0.1:8089/clarity-ref/start"],
+                     ["panes", "--set", "sendspin_enabled=true", "--settle", "0", "--tries", "1"]):
+            p = subprocess.run([sys.executable, perfrun_, *args, "--out", tmp, "--frame", "test-frame"], env=env,
+                               capture_output=True, text=True, timeout=120)
+            self.assertEqual(p.returncode, 0, f"{args}: {p.stderr[-800:]}")
+        self.assertLess(time.monotonic() - t0, 60)
+        self.assertFalse(os.path.exists(os.path.join(state, "full_dumps.json")), "a whole-buffer dump")
+
+
+class FramePackages(unittest.TestCase):
+    """Each frame's app package, from its frame data (run.sh and profile.sh take it when --package isn't given)."""
+
+    def test_each_frame(self):
+        frames = os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "frames")
+        self.assertEqual(P.frame_packages(frames, "shelly-wall-display-xl"), ["dev.glassworks.shelly_xl"])
+        self.assertEqual(P.frame_packages(frames, "lululemon-mirror"), ["dev.glassworks.generic_android.legacy"])
+        self.assertEqual(P.frame_packages(frames, "google-pixel-tablet"), ["dev.glassworks.generic_android"])
+        self.assertEqual(P.frame_packages(frames, "generic-android"),
+                         ["dev.glassworks.generic_android", "dev.glassworks.generic_android.legacy"])
+        self.assertEqual(P.frame_packages(frames, "aqara-s1-plus"), [])          # sh.edm.s1kiosk, run.sh's default
+        self.assertEqual(P.frame_packages(frames, "test-frame"), [])
+        self.assertEqual(P.frame_packages(frames, "../etc"), [])
+
+
+class Profile(unittest.TestCase):
+    """profile.sh: one view opened once from a restart to the start view, no taps, swipes or dialogs; the split read
+    and the table printed; everything it set put back."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        env, cls.state = fake_env(cls.tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5")
+        cls.out = os.path.join(cls.tmp, "out")
+        cls.proc = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "heavy", "--frame",
+                                   "test-frame", "--out", cls.out, "--port", port(95)], env=env, capture_output=True,
+                                  text=True, timeout=180)
+        with open(os.path.join(cls.state, "commands.log")) as f:
+            cls.commands = f.read().splitlines()
+
+    def test_it_succeeds_with_one_screen(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+        self.assertIn("Clarity profile: heavy on web (Test Panel, Android 10, app 0.4.3)", self.proc.stdout)
+        self.assertIn("Compiled: speed-profile (bg-dexopt), arm, armeabi-v7a; as installed", self.proc.stdout)
+        self.assertIn("main thread between frames 420 ms", self.proc.stdout)
+        self.assertLessEqual(len(self.proc.stdout.splitlines()), 40)
+
+    def test_one_view_once_with_nothing_else(self):
+        views = [c for c in self.commands if c.startswith("view ")]
+        self.assertEqual(len(views), 1, views)
+        self.assertTrue(views[0].startswith("view heavy ") and views[0].endswith("taps=0"), views)
+        self.assertFalse([c for c in self.commands if c.startswith(("shell input tap", "shell input swipe"))])
+        with open(os.path.join(self.out, "profile.json")) as f:
+            prof = json.load(f)
+        self.assertIsNone(prof["error"])
+        self.assertEqual(prof["page"]["tier"], "heavy")
+        self.assertEqual(prof["frame_split"]["window"]["frames"], 31)
+
+    def test_everything_goes_back(self):
+        self.assertIn("reverse --remove tcp:" + port(95), self.commands)
+        i = max(k for k, c in enumerate(self.commands) if "test_dashboard ''" in c)
+        self.assertLess(i, max(k for k, c in enumerate(self.commands) if "--ez test_hold false" in c))
+        self.assertFalse([c for c in self.commands if "kill-server" in c or "start-server" in c])
+
+    def test_an_app_compiled_already_isnt_compiled_again(self):
+        self.assertFalse([c for c in self.commands if "cmd package compile" in c or "am broadcast" in c])
+
+    def test_it_asks_for_the_main_threads_time_and_checks_the_port_first(self):
+        dash = [c for c in self.commands if "--es test_dashboard 'http" in c]
+        self.assertTrue(dash and all("/clarity-ref/start?clarity_main_thread=1'" in c for c in dash), dash)
+        first = next(i for i, c in enumerate(self.commands) if c.startswith("shell am "))
+        self.assertTrue(self.commands[first].endswith("--ez test_hold true --ei test_hold_s 1800"), self.commands[first])
+        self.assertIn("Clarity profile:", self.proc.stdout)
+
+
+class ProfileOnAHeldPanel(unittest.TestCase):
+    """A test hold another run had on stays on: profile.sh ends only the hold it started."""
+
+    def test_the_hold_it_found_stays(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5")
+        with open(os.path.join(state, "test_hold.json"), "w") as f:
+            json.dump(1e12, f)                                            # held, by another run
+        p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out",
+                            os.path.join(tmp, "out"), "--port", port(95)], env=env, capture_output=True, text=True,
+                           timeout=180)
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertIn("a test hold was on already", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("--ez test_hold false", f.read())
+
+    def test_a_port_in_use_stops_it_before_the_device(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp)
+        with FakeHA() as ha:
+            busy = ha.url.rsplit(":", 1)[1]
+            p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out",
+                                os.path.join(tmp, "out"), "--port", busy], env=env, capture_output=True, text=True,
+                               timeout=120)
+        self.assertEqual(p.returncode, 2, p.stderr)
+        self.assertIn("already in use", p.stderr)
+        with open(os.path.join(state, "commands.log")) as f:
+            self.assertNotIn("shell am ", f.read())
+
+
+
+def profile_sh(tmp, *extra, **env_extra):
+    env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(95)}", GW_PERF_PROFILE_QUIET_S="0.5", **env_extra)
+    out = os.path.join(tmp, "out")
+    p = subprocess.run([os.path.join(os.path.dirname(HERE), "profile.sh"), "--view", "light", "--out", out, "--port",
+                        port(95), *extra], env=env, capture_output=True, text=True, timeout=180)
+    with open(os.path.join(state, "commands.log")) as f:
+        return p, out, f.read().splitlines()
+
+
+class ProfileCompile(unittest.TestCase):
+    """profile.sh on an app a test install left uncompiled: compiled as an update does (ProfileInstaller's broadcast,
+    then cmd package compile), before the restart the view opens from, with the state before and after recorded.
+    --no-compile measures it as installed, and says so."""
+
+    def test_compiled_before_the_view(self):
+        p, out, commands = profile_sh(tempfile.mkdtemp(), FAKE_UNCOMPILED="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        k = lambda s: next(i for i, c in enumerate(commands) if s in c)  # noqa: E731
+        self.assertLess(k("am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
+                          "androidx.profileinstaller.ProfileInstallReceiver"), k("cmd package compile -m speed-profile -f"))
+        self.assertLess(k("cmd package compile"), k("am force-stop"))
+        with open(os.path.join(out, "device.json")) as f:
+            c = json.load(f)["compile"]
+        self.assertEqual(c["before"][0]["status"], "run-from-apk")
+        self.assertEqual(c["dexopt"][0], {"isa": "arm", "status": "speed-profile", "reason": "cmdline"})
+        self.assertTrue(c["compiled"])
+        self.assertIn("Clarity compiled it, from run-from-apk (unknown)", p.stdout)
+        # profile.json keeps the state the table prints, in device.json's shape.
+        with open(os.path.join(out, "profile.json")) as f:
+            pc = json.load(f)["compile"]
+        self.assertEqual(pc, c)
+        self.assertEqual(pc["before"], [{"isa": "arm", "status": "run-from-apk", "reason": "unknown"}])
+        self.assertEqual(pc["dexopt"], [{"isa": "arm", "status": "speed-profile", "reason": "cmdline"}])
+        self.assertTrue(pc["clarity_compiled"])
+        self.assertEqual(pc["profile_installer_result"], 1)
+        self.assertEqual((pc["odex_bytes_before"], pc["odex_bytes"]), (498000, 54000000))
+        self.assertNotIn("NOT COMPILED", p.stdout)
+
+    def test_no_compile_measures_it_as_installed(self):
+        p, out, commands = profile_sh(tempfile.mkdtemp(), "--no-compile", FAKE_UNCOMPILED="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertFalse([c for c in commands if "cmd package compile" in c or "am broadcast" in c])
+        self.assertIn("WARNING: the app wasn't compiled when measured", p.stderr)
+        self.assertIn("NOT COMPILED", p.stdout)
+        with open(os.path.join(out, "profile.json")) as f:
+            pc = json.load(f)["compile"]
+        self.assertFalse(pc["clarity_compiled"])
+        self.assertFalse(pc["compiled"])
+        self.assertEqual(pc["before"], pc["dexopt"])
+        self.assertEqual(pc["odex_bytes"], 498000)
 
 
 def fake_env(tmp, **extra):
@@ -752,6 +1152,37 @@ class SurfaceFlingerNames(unittest.TestCase):
             self.assertIsNotNone(r.get("load_ms"), (t, r.get("load_error")))
             self.assertIsNotNone(r.get("latency"), (t, r.get("updates_error")))
             self.assertIs(r["sf_valid"], True, t)               # scrolling from frames on screen, not rAF only
+
+    def test_vitro_on_android_15_and_later_reads_its_vri_layer(self):
+        # The Pixel Tablet's Android 17 (2026-11-26): Vitro's frames are on `VRI-<pkg>/<activity>#n`, not on the window's
+        # container `<hash> <pkg>/<activity>#n`. The runner took only the container, and the grade came out E (open,
+        # restart and live updates not measured on every page).
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_SF_WRAPPED="1", FAKE_VITRO="true", GW_PERF_ENGINE="vitro")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        self.assertTrue(c["presents_mono_ms"])
+        with open(os.path.join(tmp, "state", "commands.log")) as f:
+            latency = {c for c in f.read().splitlines() if "--latency" in c}
+        self.assertTrue(any("--latency 'VRI-sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#158'" in c for c in latency), latency)
+        self.assertFalse(any("SurfaceView" in c for c in latency), latency)    # never GeckoView's, on Vitro
+        run = self.build(tmp)["graded"]["reference"]["per_run"][0]
+        self.assertIsNone(run["start_error"])
+        # Every graded view is there (Sourcery on #949: an empty `tiers` would pass the checks below), each measured.
+        with open(os.path.join(os.path.dirname(HERE), "page", "tiers.json")) as f:
+            self.assertEqual(sorted(run["tiers"]), sorted(json.load(f)["ORDER"]))
+        for t, r in run["tiers"].items():
+            self.assertIsNotNone(r.get("load_ms"), (t, r.get("load_error")))
+            self.assertIs(r["sf_valid"], True, t)
+
+    def test_vitro_on_android_15_and_later_checks_its_fallbacks_surfaceview(self):
+        # Greptile on #949: sfcheck's page is a web page, which Vitro shows in its GeckoView fallback, so the check reads
+        # the SurfaceView's BLAST layer (`<hash> SurfaceView[…](BLAST)#n`), not the VRI layer Vitro's own frames are on.
+        # With Vitro on, the Android 17 fake answered only the VRI layer, and the check read no frames.
+        p, out = sfcheck(tempfile.mkdtemp(), FAKE_SF_WRAPPED="1", FAKE_VITRO="true", GW_PERF_ENGINE="vitro")
+        self.assertEqual(p.returncode, 0, p.stderr[-800:])
+        self.assertIsNone(out["why"])
+        self.assertGreater(out["frames"], 0)
+        self.assertGreaterEqual(out["reach_ms"], P.SF_ONE_READ_MS)
 
     def test_a_listing_it_cant_read_is_said_once(self):
         tmp = tempfile.mkdtemp()
@@ -1225,10 +1656,18 @@ class Restart(unittest.TestCase):
         self.assertEqual(c["fallback"]["heavy-hls"]["error"], "the screen went off during this view")
 
     def test_a_screen_off_in_a_graded_view_stays_the_runs_error_when_a_copy_follows(self):
-        """CodeRabbit on #205: the copies after it must not take a graded view's screen-off away."""
-        p, c, _ = self.run_short(90, fallback="typical-hls,heavy-hls", FAKE_SCREEN_OFF="typical")
+        """CodeRabbit on #205: the copies after it must not take a graded view's screen-off away.
+
+        The deadline isn't what this checks, so it is far from the run: all six views must finish. At
+        90 s the run (about 43 s on an idle machine) failed on a busy CI runner, where the runner's real
+        CPU time counts five times on the scaled clock, and heavy-hls was cut off at 88 s (#799's CI, run 47540872414)."""
+        p, c, _ = self.run_short(600, fallback="typical-hls,heavy-hls", FAKE_SCREEN_OFF="typical")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("the screen went off during the graded run", c["error"])
+        self.assertEqual(c["screen_off"][0]["during"], "typical")
+        # The copies did run after the screen-off, and finished: the case this test is about.
+        self.assertTrue(c["fallback"]["typical-hls"]["done"])
+        self.assertTrue(c["fallback"]["heavy-hls"]["done"])
         self.assertNotIn("fallback_error", c)
 
     def test_a_view_that_cant_finish_times_out_and_the_run_is_still_graded(self):
@@ -1984,6 +2423,137 @@ class SignInStays(unittest.TestCase):
         self.assertEqual([c for c in commands if "--es url" in c], [])
 
 
+def lan_address():
+    """An address of this computer for the fake Home Assistant over the LAN that isn't 127.0.0.1, so a URL left on
+    loopback shows: 127.0.0.2 where loopback takes it (Linux), else this computer's own LAN address (macOS), found
+    at run time and never written down, if the kiosk would take it (perflib.local_address: not a VPN's or a public
+    one). None when neither works here."""
+    for addr in ("127.0.0.2", None):
+        try:
+            if addr is None:
+                import webrtc
+                addr = webrtc.media_address()
+            with socket.socket() as s:
+                s.bind((addr, 0))
+            if P.local_address(addr):
+                return addr
+        except Exception:      # noqa: BLE001 (no such address here, no route, no ifaddr)
+            continue
+    return None
+
+
+class HaOverLan(unittest.TestCase):
+    """run.sh --ha-transport lan (the Mirror's Android 6 over network adb, where `adb reverse` fails): the fake listens on
+    this computer's LAN address only, every page the panel gets is there, no reverse is made or removed, and the
+    report and the network check say the fake's traffic crossed the network."""
+
+    def run_sh(self, n, *extra, **env_extra):
+        self.lan = lan_address()
+        if not self.lan:
+            self.skipTest("no address here for the fake over the LAN")
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, **dict(dict(FAKE_HA_URL=f"http://{self.lan}:{port(n)}", GW_PERF_WEBRTC_ADDR=self.lan,
+                                               GW_PERF_COLD_SETTLE="0", GW_PERF_RUN_GAP="0", GW_PERF_BETWEEN_QUIET="0.3"),
+                                          **env_extra))
+        out = os.path.join(tmp, "out")
+        p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", out, "--port", port(n), "--taps", "2",
+                            "--quick", *extra], env=env, capture_output=True, text=True, timeout=300)
+        with open(os.path.join(state, "commands.log")) as f:
+            commands = f.read().splitlines()
+        rep = None
+        if p.returncode == 0:
+            with open(os.path.join(out, "report.json")) as f:
+                rep = json.load(f)
+        return p, out, commands, rep
+
+    def assert_over_the_lan(self, n, out, commands, rep, chosen_by):
+        urls = [u for c in commands for u in re.findall(r"http://[^/' ]+", c)]
+        self.assertTrue(urls)
+        self.assertEqual(set(urls), {f"http://{self.lan}:{port(n)}"})   # the test page, the check, the reference views
+        self.assertTrue(any("--es test_dashboard 'http://" in c for c in commands))
+        self.assertTrue(any("/clarity/page/sfcheck.html" in c for c in commands))
+        self.assertTrue(any("/clarity/page/index.html" in c for c in commands))
+        with open(os.path.join(out, "ha_transport.json")) as f:
+            text = f.read()
+        self.assertNotIn(self.lan, text)                                          # no address recorded
+        self.assertEqual((json.loads(text)["transport"], json.loads(text)["chosen_by"]), ("lan", chosen_by))
+        self.assertEqual(rep["ha_transport"]["transport"], "lan")
+        n_ = rep["test_network"]
+        self.assertIs(n_["ha_over_lan"], True)
+        self.assertIn("live updates", n_["carried"])     # USB adb, but the fake's stream crossed this computer's network
+        # Nothing went through adb: the camera video takes the LAN too (no toybox nc answered: the relay over TCP).
+        self.assertEqual(rep["webrtc_transport"]["transport"], "lan-turn")
+        with open(os.path.join(out, "report.md")) as f:
+            self.assertIn("**Home Assistant over the LAN:**", f.read())
+        with open(os.path.join(out, "server.log")) as f:
+            # Bound there, not every address; a LAN address isn't written in the run's directory (loopback is).
+            self.assertIn(f"on http://{self.lan}:{port(n)}" if self.lan.startswith("127.")
+                          else f"on this computer's LAN address, port {port(n)}", f.read())
+        self.assertEqual(rep["grade"]["grade"], "A+")
+        self.assertFalse(rep["grade"]["provisional"], rep["grade"].get("provisional_reasons"))
+
+    def test_explicit_lan_makes_no_reverse_and_every_url_is_on_the_lan(self):
+        p, out, commands, rep = self.run_sh(85, "--ha-transport", "lan")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertEqual([c for c in commands if c.startswith("reverse")], [])
+        self.assert_over_the_lan(85, out, commands, rep, "flag")
+        self.assertIn("over the LAN, on this computer's LAN address only", p.stderr)
+        self.assertNotIn(self.lan, p.stderr)                                       # the run's log names no address
+
+    def test_auto_takes_the_lan_when_adb_reverse_fails_as_on_the_mirror(self):
+        p, out, commands, rep = self.run_sh(87, "--ha-transport", "auto", FAKE_REVERSE_FAILS="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        # One try, which failed: nothing made, nothing removed.
+        self.assertEqual([c for c in commands if c.startswith("reverse")], [f"reverse tcp:{port(87)} tcp:{port(87)}"])
+        self.assertIn("more than one device/emulator", p.stderr)
+        self.assert_over_the_lan(87, out, commands, rep, "auto")
+        self.assertIn("more than one device/emulator", rep["ha_transport"]["reason"])
+
+    def test_the_default_fails_where_adb_reverse_does(self):
+        """Off by default: a device whose reverse fails stops the run, as before, rather than going over the LAN."""
+        p, out, commands, _ = self.run_sh(99, "--skip-synthetic", "--skip-real-use", FAKE_REVERSE_FAILS="1")
+        self.assertEqual(p.returncode, 2, p.stderr[-2000:])
+        self.assertIn("run with --ha-transport lan", p.stderr)
+        self.assertFalse(os.path.exists(os.path.join(out, "ha_transport.json")))
+        self.assertEqual([c for c in commands if c.startswith("shell am force-stop")], [])
+
+    def test_auto_where_adb_reverse_works_keeps_it(self):
+        p, out, commands, rep = self.run_sh(91, "--ha-transport", "auto", "--skip-synthetic", "--skip-real-use")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertIn(f"reverse tcp:{port(91)} tcp:{port(91)}", commands)
+        self.assertIn(f"reverse --remove tcp:{port(91)}", commands)
+        urls = {u for c in commands for u in re.findall(r"http://[^/' ]+", c)}
+        self.assertEqual(urls, {f"http://127.0.0.1:{port(91)}"})
+        self.assertEqual(rep["ha_transport"], {"transport": "adb", "chosen_by": "auto", "reason": "adb reverse works on this device"})
+        self.assertNotIn("ha_over_lan", rep["test_network"])
+
+    def test_a_lan_address_the_kiosk_wouldnt_take_stops_the_run_first(self):
+        """A VPN's or a public address on this computer's default route: the kiosk refuses a test dashboard there, so
+        the run stops before the fake starts, saying it's the address (not the app). 192.0.2.10 is TEST-NET-1."""
+        p, out, commands, _ = self.run_sh(77, "--ha-transport", "lan", "--skip-synthetic", "--skip-real-use",
+                                          GW_PERF_WEBRTC_ADDR="192.0.2.10")
+        self.assertEqual(p.returncode, 2, p.stderr[-2000:])
+        self.assertIn("isn't on a private network", p.stderr)
+        self.assertNotIn("192.0.2.10", p.stderr)
+        self.assertFalse(os.path.exists(os.path.join(out, "server.log")))
+        self.assertEqual([c for c in commands if "test_dashboard 'http" in c], [])
+
+    def test_an_app_that_takes_loopback_only_is_refused_with_why(self):
+        p, out, commands, _ = self.run_sh(93, "--ha-over-lan", "--skip-synthetic", "--skip-real-use",
+                                          FAKE_TEST_DASH_LOOPBACK_ONLY="1")
+        self.assertEqual(p.returncode, 2, p.stderr[-2000:])
+        self.assertIn("takes a test dashboard on a local network address", p.stderr)
+
+    def test_lan_refuses_webrtc_over_adb(self):
+        p = subprocess.run([RUN, "--frame", "test-frame", "--ha-transport", "lan", "--webrtc-transport", "adb"],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("doesn't use", p.stderr)
+        p = subprocess.run([RUN, "--frame", "test-frame", "--ha-transport", "usb"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--ha-transport is adb, lan or auto", p.stderr)
+
+
 class Android6(unittest.TestCase):
     """The lululemon Mirror's Android 6 (FAKE_ANDROID6, as an API 23 emulator answered on 2026-11-18): logcat has
     no -v monotonic, ps ignores -A -o, there is no nproc, the app's layer is plain `SurfaceView`, and the kiosk is
@@ -2378,3 +2948,259 @@ class PaneRamRuns(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_PKG = "sh.edm.s1kiosk"     # fake_adb's kiosk
+
+
+def vitro_run(tmp, *extra, **env_extra):
+    """run.sh against the fake panel drawing with Vitro (FAKE_VITRO: the kiosk's setting at the start)."""
+    env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(97)}", GW_PERF_COLD_SETTLE="0", GW_PERF_RUN_GAP="0",
+                          GW_PERF_BETWEEN_QUIET="0.5", **env_extra)
+    out = os.path.join(tmp, "out")
+    proc = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", out, "--port", port(97), "--taps", "2",
+                           *extra], env=env, capture_output=True, text=True, timeout=300)
+    with open(os.path.join(state, "commands.log")) as f:
+        commands = f.read().splitlines()
+    rep = None
+    if proc.returncode == 0:
+        with open(os.path.join(out, "report.json")) as f:
+            rep = json.load(f)
+    return proc, state, out, commands, rep
+
+
+class Vitro(unittest.TestCase):
+    """docs/perf.md, "Vitro": --engine vitro on a kiosk with Vitro off switches Settings → Labs → Vitro on for the run,
+    grades the native harness's lines (VitroClarity) as it grades the web harness's, reads the frames off the app's
+    window, and puts the setting back on exit. The cameras can't be measured the same way, so they're missing, under
+    the rules for any missing measurement: here (every other task premium) that leaves the letter open, provisional."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.proc, cls.state, cls.out, cls.commands, cls.rep = vitro_run(cls.tmp, "--engine", "vitro", FAKE_VITRO="false")
+
+    def test_run_succeeds(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+
+    def test_the_setting_goes_on_for_the_run_and_back_after(self):
+        with open(os.path.join(self.state, "intents.json")) as f:
+            vitro = [i["vitro"] for i in json.load(f) if "vitro" in i]
+        self.assertEqual(vitro, ["true", "false"])
+        with open(os.path.join(self.state, "settings.json")) as f:
+            self.assertEqual(json.load(f)["vitro"], "false")
+        # Back last but for the hold: after the test dashboard ended, before the hold did.
+        i = max(k for k, c in enumerate(self.commands) if "--ez vitro false" in c)
+        self.assertLess(max(k for k, c in enumerate(self.commands) if "test_dashboard ''" in c), i)
+        self.assertLess(i, max(k for k, c in enumerate(self.commands) if "--ez test_hold false" in c))
+
+    def test_vitros_build_split_is_kept_on_each_view(self):
+        with open(os.path.join(self.out, "refstart-1.json")) as f:
+            heavy = json.load(f)["tiers"]["heavy"]
+        self.assertEqual(heavy["vitro_build"]["chunks"], 14)
+        self.assertTrue(heavy["done"])                       # not the view's last word
+        self.assertEqual(self.rep["detail"]["open_split"]["heavy"]["vitro"]["cards_ms"]["entities"], 420.0)
+
+    def test_it_is_recorded_as_vitro(self):
+        self.assertEqual(self.rep["frame"]["device"]["engine"], "vitro")
+        self.assertEqual(self.rep["graded"]["reference"]["engine_uris"], ["vitro"])
+        with open(os.path.join(self.out, "report.md")) as f:
+            self.assertIn("measured on Vitro", f.read())
+
+    def test_the_frames_are_the_windows(self):
+        reads = [c for c in self.commands if "--latency" in c]
+        self.assertTrue(any(f"'{FAKE_PKG}/{FAKE_PKG}.MainActivity#0'" in c for c in reads))
+        # The SurfaceView only for the check page (GeckoView's fallback, sfcheck).
+        sfcheck_at = max(k for k, c in enumerate(self.commands) if "sfcheck.html" in c)
+        self.assertFalse(any("--latency 'SurfaceView" in c for c in self.commands[sfcheck_at + 30:]))
+
+    def test_every_task_but_the_cameras_is_graded(self):
+        ref = self.rep["graded"]["reference"]
+        self.assertEqual(ref["errors"], [])
+        self.assertGreater(ref["start_ms"]["median"], 0)
+        self.assertEqual(ref["restart_to"], "usable")
+        for t in ("light", "typical-nocam", "typical", "heavy"):
+            s_ = ref["tiers"][t]
+            for k in ("load_ms", "inp_ms", "blocking_ms"):
+                self.assertIsNotNone(s_[k], (t, k))
+            self.assertEqual(s_["updates_level"], "premium", t)
+            self.assertEqual(s_["scroll_sources"], ["surfaceflinger"], t)
+            self.assertEqual(len(s_["dialog_runs"]), 1, t)
+        g = self.rep["grade"]
+        self.assertEqual(sorted(g["missing"]), ["heavy.camera", "typical.camera"])
+        # Every other task premium: the cameras alone decide between A+ and C (typical without a camera is premium).
+        self.assertTrue(g["provisional"])
+        self.assertIn("typical, heavy: cameras not measured on Vitro (this build's cameras don't report to Clarity: it "
+                      "plays them over MJPEG, and the reference views' cameras are WebRTC)", g["provisional_reasons"])
+
+    def test_no_web_page_parts(self):
+        outs = os.listdir(self.out)
+        self.assertFalse([f for f in outs if f.startswith(("synthetic-", "coldstart-"))], outs)
+        self.assertIn("Vitro: skipping the animation test page", self.proc.stderr)
+
+    def test_the_summary_says_vitro_and_is_published_only_as_vitros(self):
+        """docs/perf.md, "Published results": a frame's results sit in one folder per engine. A Vitro summary goes to
+        clarity/vitro/clarity.json, never to the top-level clarity.json (the web engine's copy) or web/'s."""
+        s_ = summary.measurements(self.rep)
+        self.assertEqual(s_["engine"], "vitro")
+        clarity = os.path.join("frames", "aqara-s1-plus", "clarity")
+        with self.assertRaisesRegex(summary.Refused, "not the web engine's.*clarity/vitro/clarity.json"):
+            summary.check_publishable(s_, os.path.join(clarity, "clarity.json"))
+        with self.assertRaisesRegex(summary.Refused, "web/clarity.json is the web engine's.*vitro/clarity.json"):
+            summary.check_publishable(s_, os.path.join(clarity, "web", "clarity.json"))
+        summary.check_publishable(s_, os.path.join(clarity, "vitro", "clarity.json"))      # its engine's folder
+        summary.check_publishable(s_, os.path.join(self.tmp, "vitro-summary.json"))        # elsewhere: written
+        web = {k: v for k, v in s_.items() if k != "engine"}
+        summary.check_publishable(web, os.path.join(clarity, "clarity.json"))
+        summary.check_publishable(web, os.path.join(clarity, "web", "clarity.json"))
+        summary.check_publishable(dict(s_, engine="web"), "clarity.json")
+        with self.assertRaisesRegex(summary.Refused, "vitro/clarity.json is the vitro engine's"):
+            summary.check_publishable(web, os.path.join(clarity, "vitro", "clarity.json"))
+
+    def test_given_a_frames_clarity_folder_the_summary_goes_to_its_engines_folder(self):
+        folder = os.path.join(self.tmp, "frames", "x", "clarity")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(self.tmp, "vitro-report.json"), "w") as f:
+            json.dump(self.rep, f)
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), os.path.join(self.tmp, "vitro-report.json"), folder,
+                            "--allow-provisional"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        written = os.path.join(folder, "vitro", "clarity.json")
+        self.assertIn(written, p.stdout)
+        with open(written) as f:
+            self.assertEqual(json.load(f)["engine"], "vitro")
+        self.assertFalse(os.path.exists(os.path.join(folder, "clarity.json")))
+        # An engine's own folder: its clarity.json.
+        self.assertEqual(summary.out_path({"engine": "vitro"}, os.path.join(folder, "vitro")), written)
+        self.assertEqual(summary.out_path({}, os.path.join(folder, "nope.json")), os.path.join(folder, "nope.json"))
+        # Any other folder (a run's, perf-s1/) is refused, not filled with a web/ or vitro/ folder.
+        run = os.path.join(self.tmp, "perf-s1")
+        os.makedirs(run, exist_ok=True)
+        with self.assertRaisesRegex(summary.Refused, "not a frame's clarity folder"):
+            summary.out_path({}, run)
+        p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), os.path.join(self.tmp, "vitro-report.json"), run,
+                            "--allow-provisional"], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("summary not written", p.stderr)
+        self.assertEqual(os.listdir(run), [])
+
+
+class VitroCameras(unittest.TestCase):
+    """docs/perf.md, "Vitro": a build whose cameras report to Clarity (ClarityCameras) logs the camera line the web
+    harness logs, from each stream's own pictures, and the camera task is graded as on the web engine: with every task
+    measured the letter is firm, not provisional. Which kind each camera played is recorded and said."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.proc, cls.state, cls.out, cls.commands, cls.rep = vitro_run(
+            cls.tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use", FAKE_VITRO="false",
+            FAKE_VITRO_CAMERAS="web_rtc")
+
+    def test_run_succeeds(self):
+        self.assertEqual(self.proc.returncode, 0, self.proc.stderr[-3000:])
+
+    def test_the_cameras_are_graded_and_the_grade_is_firm(self):
+        g = self.rep["grade"]
+        self.assertEqual(g["missing"], [])
+        self.assertFalse(g["provisional"], g.get("provisional_reasons"))
+        for t in ("typical", "heavy"):
+            s_ = self.rep["graded"]["reference"]["tiers"][t]
+            self.assertEqual(s_["camera_level"], "good", t)
+            (run,) = s_["camera_runs"]
+            self.assertEqual(run["path"], "web_rtc")
+            self.assertEqual(run["first_frame_ms"], 640.0)
+            self.assertEqual(run["uncovered_ms"], 0.0)
+            self.assertNotIn("stalls_reported", run)
+
+    def test_the_transport_is_recorded_and_said(self):
+        tiers = self.rep["graded"]["reference"]["tiers"]
+        self.assertEqual(tiers["typical"]["camera_runs"][0]["transports"], ["web_rtc"])
+        self.assertEqual(tiers["heavy"]["camera_runs"][0]["transports"], ["web_rtc"] * 4)
+        self.assertEqual(tiers["heavy"]["camera_runs"][0]["detail"][0]["gaps_source"], "vitro-frames (freeze rule)")
+        # The HLS copies play HLS, detail as on the web engine.
+        self.assertEqual(tiers["typical"]["camera_fallback"]["runs"][0]["transports"], ["hls"])
+        with open(os.path.join(self.out, "report.md")) as f:
+            md = f.read()
+        self.assertIn("typical cameras on Vitro: over WebRTC, 1 of 1 camera in 1 run.", md)
+        self.assertIn("heavy cameras on Vitro: over WebRTC, 4 of 4 cameras in 1 run.", md)
+        self.assertNotIn("fell back", md)
+
+
+class VitroCamerasFellBack(unittest.TestCase):
+    """A Vitro run whose cameras fell back to MJPEG (WebRTC never played): measured, as on the web engine a camera that
+    doesn't play over WebRTC is, so the camera task fails, and the report says plainly that they fell back."""
+
+    def test_the_fallback_fails_the_cameras_and_says_so(self):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
+                                                    FAKE_VITRO="false", FAKE_VITRO_CAMERAS="mjpeg")
+        self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
+        g = rep["grade"]
+        self.assertEqual(g["missing"], [])
+        self.assertFalse(g["provisional"], g.get("provisional_reasons"))
+        tiers = rep["graded"]["reference"]["tiers"]
+        for t in ("typical", "heavy"):
+            self.assertEqual(tiers[t]["camera_level"], "slow", t)
+            self.assertEqual(tiers[t]["camera_runs"][0]["fell_back"], ["mjpeg"])
+        # Typical without a camera is premium; with one, the fallback holds it at C.
+        self.assertEqual(g["grade"], "C")
+        with open(os.path.join(out, "report.md")) as f:
+            md = f.read()
+        self.assertIn("typical cameras on Vitro: over WebRTC, 0 of 1 camera in 1 run; **fell back to MJPEG, 1 of 1 camera "
+                      "in 1 run**, graded on WebRTC as on the web engine (web_rtc: no answer to the offer).", md)
+        self.assertIn("a camera fell back to MJPEG on Vitro (it never played over WebRTC)", md)
+
+
+class VitroAlreadyOn(unittest.TestCase):
+    """A kiosk already on Vitro, with no --engine: the run grades Vitro (the engine the kiosk said with the hold) and
+    changes no setting."""
+
+    def test_it_grades_vitro_and_switches_nothing(self):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--skip-synthetic", "--skip-real-use", FAKE_VITRO="true")
+        self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
+        self.assertFalse([c for c in commands if "--ez vitro" in c])
+        self.assertEqual(rep["frame"]["device"]["engine"], "vitro")
+
+
+class VitroSwitchFails(unittest.TestCase):
+    """The kiosk saves vitro=true but never says it runs Vitro (FAKE_VITRO_STUCK): the run stops, and the setting is put
+    back all the same, from what the hold said before anything was sent."""
+
+    def test_the_setting_goes_back_after_a_failed_switch(self):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
+                                                    FAKE_VITRO="false", FAKE_VITRO_STUCK="1")
+        self.assertEqual(proc.returncode, 2, proc.stderr[-3000:])
+        self.assertIn("didn't switch to vitro", proc.stderr)
+        with open(os.path.join(state, "intents.json")) as f:
+            self.assertEqual([i["vitro"] for i in json.load(f) if "vitro" in i], ["true", "false"])
+        with open(os.path.join(state, "settings.json")) as f:
+            self.assertEqual(json.load(f)["vitro"], "false")
+
+
+class VitroRestoreFails(unittest.TestCase):
+    """The setting can't be put back after the run (FAKE_VITRO_NO_RESTORE): the run says how to, and fails (exit 3), as
+    when the dashboard can't be put back."""
+
+    def test_a_setting_left_changed_fails_the_run(self):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
+                                                    "--skip-reference", FAKE_VITRO="false", FAKE_VITRO_NO_RESTORE="1")
+        self.assertEqual(proc.returncode, 3, proc.stderr[-3000:])
+        self.assertIn("COULD NOT put Vitro back", proc.stderr)
+        self.assertIn("--ez vitro false", proc.stderr)
+
+
+class EngineNotSaid(unittest.TestCase):
+    """A kiosk that doesn't say its engine: --engine vitro is refused before anything changes; without --engine the run
+    is the web engine's, as before."""
+
+    def test_vitro_is_refused(self):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
+                                                    FAKE_NO_ENGINE_LINE="1")
+        self.assertEqual(proc.returncode, 2, proc.stderr[-3000:])
+        self.assertIn("didn't switch to vitro", proc.stderr)
+        self.assertFalse([c for c in commands if "--ez vitro" in c])

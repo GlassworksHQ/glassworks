@@ -5,12 +5,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import vm from "node:vm";
 
 const SOURCE = readFileSync(process.env.CONTENT_JS, "utf8");
 
-/** content.js in a fresh page: [launchScreen] in the body or not, [externalAuth] in the URL or not. */
-function page({ launchScreen = true, externalAuth = true, search = null, hass = null, vars = {} } = {}) {
+/**
+ * content.js in a fresh page: [launchScreen] in the body or not, [externalAuth] in the URL or not. [hui]: HA's
+ * dashboard is drawn, `hui-root` behind home-assistant's shadow roots, its own shadow root stubbed ([editing]: in edit
+ * mode): the styles content.js puts in it are `huiStyles`.
+ */
+function page({ launchScreen = true, externalAuth = true, search = null, hass = null, vars = {}, storage = null, frame = false, hui = false, editing = false } = {}) {
   const posted = [];
   const timers = [];
   let frames = [];
@@ -22,17 +27,35 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
   const appended = [];
   const events = [];
   const fromApp = [];
+  const winListeners = {};
+  // The page's localStorage ([storage]: its items, changed by the test as it goes).
+  const items = storage ?? {};
+  let storageReads = 0;
+
+  // home-assistant > home-assistant-main > ha-panel-lovelace > hui-root, each behind its shadow root.
+  const huiStyles = [];
+  const huiRoot = {
+    querySelector: (sel) => sel.startsWith("style#") ? huiStyles.find((st) => !st.removed && "style#" + st.id === sel) ?? null
+      : (editing && /edit-mode/.test(sel) ? {} : null),
+    appendChild: (el) => { huiStyles.push(el); },
+  };
+  const shadowOf = (name, inner) => ({ shadowRoot: { querySelector: (sel) => (sel === name ? inner : null) } });
+  const lovelace = shadowOf("hui-root", { shadowRoot: huiRoot });
+  const haElement = { wrappedJSObject: { hass }, ...shadowOf("home-assistant-main", shadowOf("ha-panel-lovelace", lovelace)) };
 
   const window = {
     wrappedJSObject: { externalBus: (m) => toPage.push(m) },
     dispatchEvent: (e) => events.push(e),
+    addEventListener: (type, fn) => { (winListeners[type] ||= []).push(fn); },
   };
+  window.top = frame ? {} : window;
   const document = {
     readyState: "loading",
+    hidden: false,
     addEventListener: (type, fn) => { (domListeners[type] ||= []).push(fn); },
     getElementById: (id) => (id === "ha-launch-screen" ? launch : null),
     // <home-assistant> with the frontend's hass object, when the test gives one.
-    querySelector: (sel) => (sel === "home-assistant" && hass ? { wrappedJSObject: { hass } } : null),
+    querySelector: (sel) => (sel !== "home-assistant" ? null : hui ? haElement : hass ? { wrappedJSObject: { hass } } : null),
     createElement: (tag) => ({ tag, removed: false, remove() { this.removed = true; } }),
     head: null, // document_start: no <head> yet
     documentElement: { appendChild: (el) => appended.push(el) },
@@ -41,7 +64,12 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
     window, document, console,
     location: { search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URLSearchParams,
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: {
+      get length() { storageReads++; return Object.keys(items).length; },
+      key: (i) => Object.keys(items)[i] ?? null,
+      getItem: (k) => (k in items ? items[k] : null),
+      setItem: (k, v) => { items[k] = String(v); },
+    },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
     browser: { runtime: { connectNative: () => ({
       postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
@@ -66,7 +94,14 @@ function page({ launchScreen = true, externalAuth = true, search = null, hass = 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    posted, toPage, window, appended, events,
+    posted, toPage, window, appended, events, items,
+    /** The styles in hui-root's shadow root, not removed. */
+    huiStyles: () => huiStyles.filter((st) => !st.removed),
+    /** How often the script looked at localStorage. */
+    storageReads: () => storageReads,
+    storage: () => posted.filter((m) => m.type === "pageStorage").map((m) => JSON.parse(m.json)),
+    /** The page goes away (pagehide). */
+    pagehide() { (winListeners.pagehide || []).forEach((f) => f()); },
     /** The app sends [m] over the native port. */
     send(m) { fromApp.forEach((f) => f(m)); },
     ready: () => posted.filter((m) => m.type === "ready"),
@@ -293,3 +328,122 @@ test("colors that aren't plain are left out, and a missing accent takes the prim
   assert.deepEqual(q.posted.filter((m) => m.type === "haTheme"), [{ type: "haTheme", dark: false }]);
 });
 
+
+/** The app's config with Vitro on: it asks for the page's storage. */
+const VITRO_CONFIG = { type: "config", config: { pageStorage: true } };
+
+test("with Vitro off (no pageStorage in the app's config), localStorage is never read or sent", () => {
+  const p = page({ hass: { themes: {} }, storage: { thc_snooze: '{"h_1":99}' } });
+  p.advance(20_000);
+  p.items.thc_snooze = '{"h_1":100}';
+  p.pagehide();
+  p.send({ type: "config", config: { hideHeader: false } });
+  p.advance(20_000);
+  p.pagehide();
+  assert.deepEqual(p.storage(), []);
+  assert.equal(p.storageReads(), 0, "no 5 s walk over the page's storage either");
+});
+
+test("the copy starts when the app's config asks for it, from the reply or a later push", async () => {
+  const p = page({ hass: { themes: {} }, storage: { a: "1" } });
+  const ask = p.posted.find((m) => m.type === "config");
+  p.send({ type: "reply", id: ask.id, config: { pageStorage: true } });
+  await new Promise((r) => setImmediate(r)); // the reply's promise settles
+  p.advance(5_000);
+  assert.deepEqual(p.storage(), [{ a: "1", dockedSidebar: '"always_hidden"' }]);
+  p.send(VITRO_CONFIG); // a second config doesn't start a second watch
+  p.items.a = "2";
+  p.advance(5_000);
+  assert.equal(p.storage().length, 2);
+});
+
+test("Home Assistant's localStorage is sent without credentials, and again only when it changes", () => {
+  const p = page({ hass: { themes: {} }, storage: { thc_snooze: '{"h_1":99}', hassTokens: '{"access_token":"x"}', selectedTheme: '"dark"' } });
+  p.send(VITRO_CONFIG);
+  p.advance(5_000);
+  // The helper's own dockedSidebar is there too: HA's page holds it, so an island sees it as well.
+  assert.deepEqual(p.storage(), [{ dockedSidebar: '"always_hidden"', selectedTheme: '"dark"', thc_snooze: '{"h_1":99}' }]);
+  p.advance(5_000);
+  assert.equal(p.storage().length, 1, "nothing new: nothing sent");
+  p.items.thc_snooze = '{"h_1":99,"h_2":120}';
+  p.items.my_card_auth = "secret";
+  p.advance(5_000);
+  assert.equal(p.storage().length, 2);
+  assert.equal(p.storage()[1].thc_snooze, '{"h_1":99,"h_2":120}');
+  assert.ok(!("my_card_auth" in p.storage()[1]), "a key that names auth stays in the page");
+  assert.ok(!("hassTokens" in p.storage()[1]));
+});
+
+test("a change is sent as the page goes away, before the next check", () => {
+  const p = page({ hass: { themes: {} }, storage: {} });
+  p.send(VITRO_CONFIG);
+  p.advance(5_000);
+  p.items.thc_kiosk = "1";
+  p.pagehide();
+  assert.equal(p.storage().at(-1).thc_kiosk, "1");
+});
+
+test("storage is never sent from a frame or from a page that isn't Home Assistant", () => {
+  const f = page({ hass: { themes: {} }, storage: { a: "1" }, frame: true });
+  f.send(VITRO_CONFIG);
+  f.advance(20_000);
+  f.pagehide();
+  assert.deepEqual(f.storage(), []);
+  const other = page({ storage: { a: "1" } });
+  other.send(VITRO_CONFIG);
+  other.advance(20_000);
+  assert.deepEqual(other.storage(), []);
+});
+
+// ---- the kiosk's header, and a subview's way back (#1001) -------------------------------------------------
+// Home Assistant's toolbar is hidden on a kiosk, but a subview keeps it: its back arrow is the only way out where the
+// panel has no Back key. hui-root (frontend 20261125.1) marks a subview only by drawing `ha-icon-button-arrow-prev` in
+// its `.header`, so the rules are scoped to its top div not holding one. Node has no CSS engine: these read the rules.
+const SUBVIEW_ARROW = ":not(:has(.header ha-icon-button-arrow-prev))";
+const KIOSK = { type: "config", config: { hideHeader: true } };
+
+/** [css]'s rules as [selector, declarations]. */
+const rulesOf = (css) => css.split("}").map((r) => r.split("{")).filter((r) => r[0].trim()).map(([sel, decl]) => [sel.trim(), decl.trim()]);
+
+/** The kiosk's style in hui-root, on a page whose dashboard is drawn. */
+function kioskCss(opts = {}) {
+  const p = page({ hass: { themes: {} }, hui: true, ...opts });
+  p.send(KIOSK);
+  return p.huiStyles().filter((st) => st.id === "glassworks-hui").map((st) => st.textContent);
+}
+
+test("the kiosk hides HA's header on a view, and keeps a subview's, back arrow and title", () => {
+  const [css] = kioskCss();
+  assert.ok(css, "the kiosk's style is in hui-root");
+  const rules = rulesOf(css);
+  // Every rule that hides the header, zeroes its height or takes the view's room for it holds only off a subview.
+  const hiding = rules.filter(([sel, decl]) => /\.header\b/.test(sel) && /display:\s*none/.test(decl) && !/action-items/.test(sel)
+    || /--header-height:\s*0/.test(decl) || /#view/.test(sel));
+  assert.equal(hiding.length, 3, css);
+  for (const [sel] of hiding) assert.ok(sel.includes(SUBVIEW_ARROW), `holds on a subview too: ${sel}`);
+  // On a subview, HA's search, Assist and menu stay hidden: the arrow and the title are all the kiosk shows.
+  assert.ok(rules.some(([sel, decl]) => /\.header \.action-items/.test(sel) && /display:\s*none/.test(decl)));
+  for (const [sel, decl] of rules) {
+    if (sel.includes(SUBVIEW_ARROW)) continue;
+    assert.ok(!/display:\s*none|visibility:\s*hidden/.test(decl) || /action-items/.test(sel), `hides more than HA's menus on a subview: ${sel}`);
+    assert.ok(!/arrow-prev|main-title|--header-height|padding-top/.test(sel + decl), `touches a subview's toolbar: ${sel}`);
+  }
+});
+
+test("the kiosk's header style stays off in edit mode and on a page opened with ?kiosk=0", () => {
+  assert.deepEqual(kioskCss({ editing: true }), []);
+  assert.deepEqual(kioskCss({ search: "?kiosk=0" }), []);
+});
+
+test("the parity harness, its device extension and the showcase hide the header with the kiosk's own CSS", () => {
+  // Vitro's references are HA as the kiosk shows it: a copy that kept the old rule would capture subviews without
+  // their toolbar, and Vitro's would then differ from its references (#1001).
+  const [css] = kioskCss();
+  const norm = (x) => x.replace(/\s+/g, " ").trim();
+  const root = resolve(dirname(process.env.CONTENT_JS), "../../../../../..");
+  for (const file of ["tools/vitro-parity/capture.mjs", "engines/engine-vitro/src/androidTest/assets/parity-extension/content.js", "tools/showcase/render.mjs"]) {
+    const copy = readFileSync(resolve(root, file), "utf8").match(/['"`]([^'"`]*--header-height[^'"`]*)['"`]/);
+    assert.ok(copy, `${file} has the kiosk's header CSS`);
+    assert.equal(norm(copy[1]), norm(css), file);
+  }
+});

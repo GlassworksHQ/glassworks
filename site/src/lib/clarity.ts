@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gradeSummary, type Grade, type Rubric, type Summary } from "../../../tools/perf/grade";
 import rubricJson from "../../../tools/perf/page/rubric.json";
+import { enginePublished, type FrameDesign } from "@glassworks/frame-card";
 
 /*
  * Clarity, the Glassworks wall-panel performance grade (docs/perf.md in this repo).
@@ -29,6 +30,8 @@ export type Page = {
   camera?: { runs?: CameraRun[] };
   scroll?: { fps?: number | null; p95_ms?: number | null; runs?: FrameRun[] };
   updates?: { latency_p95_ms?: number | null; runs?: { latency_p95_ms?: number | null; frames?: FrameRun | null }[] };
+  /** the more-info dialogs: each run's slowest one, from the tap to settled (rubric dialog_levels); null when one never settled */
+  dialog?: { settled_ms?: number | null; runs?: { n?: number; failed?: number; settled_ms?: number | null }[] };
   /** how many runs measured each task; a lost run counts, as it failed every task */
   runs?: Record<string, number>;
   /** runs in which the panel closed this page's browser page (killed or crashed): every task failed in them */
@@ -50,7 +53,25 @@ export type ClaritySummary = Summary & {
   apk?: { file?: string; abis?: string[]; bytes?: number }[] | null;
   /** the report's plain-words notes; they judge by the rubric version they name (#201) */
   notes?: { text?: string; rubric?: number } | null;
+  /** the engine measured, only when it isn't the web engine ("vitro", docs/perf.md "Vitro") */
+  engine?: string;
 };
+
+/** The engines Clarity grades a frame on (frames/README.md#engines): web, the default, and Vitro. */
+export type Engine = "web" | "vitro";
+
+/**
+ * The summary as the frame's grade, or null: only the web engine's. A summary of another engine (Vitro) is never shown
+ * as the frame's grade: it is shown as that engine's, beside it (vitroFor), once frame.json publishes it.
+ */
+export function frameGradeSummary(s: ClaritySummary | null): ClaritySummary | null {
+  return s && (!s.engine || s.engine === "web") ? s : null;
+}
+
+/** The summary as Vitro's, or null: only a summary that says it measured Vitro. */
+export function vitroSummary(s: ClaritySummary | null): ClaritySummary | null {
+  return s?.engine === "vitro" ? s : null;
+}
 
 export type Graded = { state: "graded"; summary: ClaritySummary; grade: Grade };
 export type Clarity =
@@ -64,13 +85,24 @@ const SCHEMA = "glassworks.perf-summary/3";
 
 /*
  * Sample summaries for working on the site before any frame has one: CLARITY_FIXTURES=<dir> reads
- * <dir>/<frame id>.json for frames without a clarity.json. Never on Vercel, so a sample can't ship.
+ * <dir>/<frame id>.json (web) and <dir>/<frame id>.vitro.json for frames without one. Never on Vercel,
+ * so a sample can't ship.
  */
 const FIXTURES = process.env.VERCEL ? undefined : process.env.CLARITY_FIXTURES;
+/*
+ * CLARITY_ENGINES=all shows every engine's grade, published or not, for screenshots and review of a
+ * grade before frame.json publishes it. Never on Vercel, so an unpublished grade can't ship.
+ */
+const ALL_ENGINES = !process.env.VERCEL && process.env.CLARITY_ENGINES === "all";
 
-function read(id: string): ClaritySummary | null {
-  const real = path.join(FRAMES, id, "clarity", "clarity.json");
-  const file = fs.existsSync(real) ? real : FIXTURES ? path.resolve(process.cwd(), FIXTURES, `${id}.json`) : null;
+/**
+ * A frame's summary for one engine. The web engine's is the top-level clarity.json (a byte copy of web/, which Kiln
+ * reads too); every other engine's is in its own folder, clarity/<engine>/clarity.json (docs/perf.md).
+ */
+function read(id: string, engine: Engine): ClaritySummary | null {
+  const real = path.join(FRAMES, id, "clarity", ...(engine === "web" ? [] : [engine]), "clarity.json");
+  const fixture = FIXTURES ? path.resolve(process.cwd(), FIXTURES, engine === "web" ? `${id}.json` : `${id}.${engine}.json`) : null;
+  const file = fs.existsSync(real) ? real : fixture;
   if (!file || !fs.existsSync(file)) return null;
   const s = JSON.parse(fs.readFileSync(file, "utf8")) as ClaritySummary;
   if (!String(s.schema ?? "").startsWith("glassworks.perf-summary/")) {
@@ -81,21 +113,39 @@ function read(id: string): ClaritySummary | null {
 
 const cache = new Map<string, Clarity>();
 
-/** A frame's Clarity: its summary and the grade worked out from it, or "none" without a summary. */
-export function clarityFor(id: string): Clarity {
-  if (!cache.has(id)) {
-    const summary = read(id);
-    if (!summary) cache.set(id, { state: "none" });
+/**
+ * A frame's Clarity on one engine: its summary and the grade worked out from it, or "none" without a summary. The web
+ * engine's is the frame's grade. Whether another engine's may be shown is frame.json's call: ask vitroFor.
+ */
+export function clarityFor(id: string, engine: Engine = "web"): Clarity {
+  const key = `${engine}:${id}`;
+  if (!cache.has(key)) {
+    const raw = read(id, engine);
+    const summary = engine === "web" ? frameGradeSummary(raw) : vitroSummary(raw);
+    if (!summary) cache.set(key, { state: "none" });
     else {
       let grade = gradeSummary(summary, rubric);
       if (grade.status === "graded" && summary.schema !== SCHEMA) {
         grade = { status: "re-measure", grade: null, meaning: null, why: `an older summary (${summary.schema}), from before Clarity v${rubric.clarity}: re-measure` };
       }
-      cache.set(id, grade.status === "graded" ? { state: "graded", summary, grade } : { state: grade.status, summary, grade });
+      cache.set(key, grade.status === "graded" ? { state: "graded", summary, grade } : { state: grade.status, summary, grade });
     }
   }
-  return cache.get(id)!;
+  return cache.get(key)!;
 }
+
+/**
+ * A frame's Vitro Clarity, when the site may show it: null while frame.json doesn't list Vitro or says
+ * `published: false` (a release hasn't shipped Vitro to the frame's panels yet), so the page reads as it did before
+ * Vitro. Published but not measured yet, it is { state: "none" }: the page says so.
+ */
+export function vitroFor(f: Pick<FrameDesign, "id" | "engines">): Clarity | null {
+  const shown = ALL_ENGINES ? !!f.engines?.some((e) => e.id === "vitro") : enginePublished(f, "vitro");
+  return shown ? clarityFor(f.id, "vitro") : null;
+}
+
+/** Vitro's maturity on the frame, for its tag: "labs" behind Settings → Labs, else stable */
+export const vitroMaturity = (f: Pick<FrameDesign, "engines">) => f.engines?.find((e) => e.id === "vitro")?.maturity ?? "stable";
 
 /* ---------- words ---------- */
 
@@ -118,6 +168,7 @@ export const TASK_NAME: Record<string, string> = {
   load: "Open the view",
   blocking: "Blocking after it",
   camera: "Cameras",
+  dialog: "More-info dialog",
 };
 /**
  * The table's rows: one per task, except that the blocking shares the open's row, so the two read as
@@ -241,6 +292,12 @@ export function measured(page: Page | undefined, task: string): string | null {
   if (task === "camera") {
     return cameraNow(page);
   }
+  if (task === "dialog") {
+    const runs = page.dialog?.runs ?? [];
+    const settled = runs.length ? medianOf(runs.map((r) => r.settled_ms)) : (page.dialog?.settled_ms ?? null);
+    if (settled != null) return `settled in ${msAt(settled, rubric.grade.dialog_levels.map((l) => l.settled_max_ms))}`;
+    return runs.some((r) => (r.failed ?? 0) > 0) ? "didn't settle" : null;
+  }
   // the runs' unrounded p95s, as goal() and grade.ts judge them; summary.py rounds the aggregate
   const runs = page.updates?.runs ?? [];
   const late = runs.length ? medianOf(runs.map((r) => r.latency_p95_ms)) : (page.updates?.latency_p95_ms ?? null);
@@ -363,3 +420,52 @@ export const TRANSPORT_NAME: Record<string, string> = {
   "lan-turn": "camera video over the LAN, relayed (TURN)",
   adb: "camera video over adb",
 };
+
+/* ---------- two engines ---------- */
+
+/** A task's median in words without the sentence around it ("1.2 s", not "drawn in 1.2 s"), for a cell of its own */
+export function measuredAlone(page: Page | undefined, task: string): string | null {
+  if (!page || lostDecides(page)) return measured(page, task);
+  const M = rubric.metrics;
+  if (task === "load") return page.open_ms == null ? null : msAt(page.open_ms, edges(M.load_ms));
+  if (task === "blocking") return page.blocking_ms == null ? null : msAt(page.blocking_ms, edges(M.blocking_ms));
+  return measured(page, task);
+}
+
+/**
+ * A task's median on a page as one number, to set two engines side by side: milliseconds for every task but scroll,
+ * frames per second for scroll. The same medians measured() words. Null when it wasn't measured, or when lost runs
+ * decide the page (the number would stand for the lost runs).
+ */
+export function taskNumber(page: Page | undefined, task: string): number | null {
+  if (!page || lostDecides(page)) return null;
+  if (task === "tap") return page.inp_ms ?? null;
+  if (task === "load") return page.open_ms ?? null;
+  if (task === "blocking") return page.blocking_ms ?? null;
+  if (task === "scroll") {
+    const runs = page.scroll?.runs ?? [];
+    return runs.length ? medianOf(runs.map((r) => r.fps)) : (page.scroll?.fps ?? null);
+  }
+  if (task === "dialog") {
+    const runs = page.dialog?.runs ?? [];
+    return runs.length ? medianOf(runs.map((r) => r.settled_ms)) : (page.dialog?.settled_ms ?? null);
+  }
+  if (task === "camera") {
+    const key = (r: CameraRun) => (r.timed_out || r.lost ? Infinity : (r.first_frame_ms ?? Infinity));
+    const runs = [...(page.camera?.runs ?? [])].sort((a, b) => key(a) - key(b));
+    const v = runs.length ? key(runs[Math.floor(runs.length / 2)]) : null;
+    return v == null || v === Infinity ? null : v;
+  }
+  if (task !== "updates") return null;
+  const runs = page.updates?.runs ?? [];
+  return runs.length ? medianOf(runs.map((r) => r.latency_p95_ms)) : (page.updates?.latency_p95_ms ?? null);
+}
+
+/**
+ * How much better one engine does a task than the other, as a factor (2 = twice as fast or twice the frames), or null
+ * when either wasn't measured. Above 1, `to` is better; below 1, worse.
+ */
+export function taskFactor(task: string, from: number | null, to: number | null): number | null {
+  if (from == null || to == null || from <= 0 || to <= 0) return null;
+  return task === "scroll" ? to / from : from / to;
+}

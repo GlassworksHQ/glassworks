@@ -1,0 +1,775 @@
+{
+ "schema": "glassworks.perf-summary/3",
+ "test": "Clarity",
+ "clarity": 1,
+ "protocol_version": 1,
+ "report_schema": "glassworks.perf/4",
+ "measured_on": "2026-12-07",
+ "frame": {
+  "id": "google-pixel-tablet",
+  "name": "google-pixel-tablet"
+ },
+ "app_version": "1.0.0-33a683a",
+ "viewport": {
+  "css": [
+   1280,
+   800
+  ],
+  "dpr": 2,
+  "default_dpr": 2.0
+ },
+ "runs": {
+  "attempted": 3,
+  "graded": 3
+ },
+ "pages": {
+  "light": {
+   "inp_ms": 32.0,
+   "open_ms": 232.0,
+   "blocking_ms": 0.0,
+   "usable_ms": 232,
+   "scroll": {
+    "fps": 59.6,
+    "p95_ms": 16.67,
+    "scrolled_px": 6736,
+    "sf_valid": [
+     true,
+     true,
+     true
+    ],
+    "during_updates": [
+     6,
+     6,
+     6
+    ],
+    "swipes_moved": 18,
+    "swipes_at_edge": 0,
+    "runs": [
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 0.98,
+      "frozen_pct": 0.0,
+      "fps": 59.56,
+      "n": 407
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.22,
+      "frozen_pct": 0.0,
+      "fps": 59.43,
+      "n": 409
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 0.98,
+      "frozen_pct": 0.0,
+      "fps": 59.59,
+      "n": 410
+     }
+    ]
+   },
+   "updates": {
+    "latency_p95_ms": 78.8,
+    "latency_median_ms": 61.9,
+    "pacing_p95_ms": 16.67,
+    "runs": [
+     {
+      "latency_n": 21,
+      "latency_median_ms": 60.6,
+      "latency_p95_ms": 76.3,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.22,
+       "n": 20
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 61.9,
+      "latency_p95_ms": 78.8,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.26,
+       "n": 23
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 68.9,
+      "latency_p95_ms": 84.0,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.18,
+       "n": 24
+      },
+      "sent": 22,
+      "arrived": 22
+     }
+    ]
+   },
+   "camera": {
+    "runs": [],
+    "path": null,
+    "fallback": null
+   },
+   "timed_out_runs": 0,
+   "runs": {
+    "tap": 3,
+    "scroll": 3,
+    "updates": 3,
+    "open": 3,
+    "blocking": 3,
+    "camera": 0,
+    "dialog": 3
+   },
+   "dialog": {
+    "settled_ms": 307,
+    "runs": [
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 285.73999999999796,
+      "frames": {
+       "p95_ms": 33.33,
+       "jank_pct": 20.69,
+       "frozen_pct": 0.0,
+       "fps": 45.84,
+       "n": 29
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 307.4200000000128,
+      "frames": {
+       "p95_ms": 33.33,
+       "jank_pct": 16.67,
+       "frozen_pct": 0.0,
+       "fps": 42.36,
+       "n": 24
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 314.179999999993,
+      "frames": {
+       "p95_ms": 33.33,
+       "jank_pct": 8.0,
+       "frozen_pct": 0.0,
+       "fps": 53.64,
+       "n": 25
+      }
+     }
+    ]
+   }
+  },
+  "typical-nocam": {
+   "inp_ms": 32.0,
+   "open_ms": 534.0,
+   "blocking_ms": 0.0,
+   "usable_ms": 544,
+   "scroll": {
+    "fps": 59.3,
+    "p95_ms": 16.67,
+    "scrolled_px": 6710,
+    "sf_valid": [
+     true,
+     true,
+     true
+    ],
+    "during_updates": [
+     6,
+     6,
+     6
+    ],
+    "swipes_moved": 18,
+    "swipes_at_edge": 0,
+    "runs": [
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.49,
+      "frozen_pct": 0.0,
+      "fps": 59.27,
+      "n": 403
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 0.98,
+      "frozen_pct": 0.0,
+      "fps": 59.44,
+      "n": 408
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 2.27,
+      "frozen_pct": 0.0,
+      "fps": 58.78,
+      "n": 397
+     }
+    ]
+   },
+   "updates": {
+    "latency_p95_ms": 83.3,
+    "latency_median_ms": 72.4,
+    "pacing_p95_ms": 16.67,
+    "runs": [
+     {
+      "latency_n": 21,
+      "latency_median_ms": 73.0,
+      "latency_p95_ms": 79.9,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.23,
+       "n": 23
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 72.4,
+      "latency_p95_ms": 84.8,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.2,
+       "n": 24
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 67.1,
+      "latency_p95_ms": 83.3,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.2,
+       "n": 26
+      },
+      "sent": 22,
+      "arrived": 22
+     }
+    ]
+   },
+   "camera": {
+    "runs": [],
+    "path": null,
+    "fallback": null
+   },
+   "timed_out_runs": 0,
+   "runs": {
+    "tap": 3,
+    "scroll": 3,
+    "updates": 3,
+    "open": 3,
+    "blocking": 3,
+    "camera": 0,
+    "dialog": 3
+   },
+   "dialog": {
+    "settled_ms": 312,
+    "runs": [
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 320.6600000000035,
+      "frames": {
+       "p95_ms": 66.67,
+       "jank_pct": 12.0,
+       "frozen_pct": 0.0,
+       "fps": 39.53,
+       "n": 25
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 277.09999999999854,
+      "frames": {
+       "p95_ms": 66.67,
+       "jank_pct": 13.33,
+       "frozen_pct": 0.0,
+       "fps": 45.09,
+       "n": 15
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 312.04000000000815,
+      "frames": {
+       "p95_ms": 66.67,
+       "jank_pct": 7.14,
+       "frozen_pct": 0.0,
+       "fps": 44.25,
+       "n": 28
+      }
+     }
+    ]
+   }
+  },
+  "typical": {
+   "inp_ms": 40.0,
+   "open_ms": 524.0,
+   "blocking_ms": 49.76,
+   "usable_ms": 669,
+   "scroll": {
+    "fps": 59.1,
+    "p95_ms": 16.67,
+    "scrolled_px": 6732,
+    "sf_valid": [
+     true,
+     true,
+     true
+    ],
+    "during_updates": [
+     6,
+     6,
+     6
+    ],
+    "swipes_moved": 18,
+    "swipes_at_edge": 0,
+    "runs": [
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.97,
+      "frozen_pct": 0.0,
+      "fps": 58.99,
+      "n": 406
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.73,
+      "frozen_pct": 0.0,
+      "fps": 59.14,
+      "n": 404
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.72,
+      "frozen_pct": 0.0,
+      "fps": 59.13,
+      "n": 407
+     }
+    ]
+   },
+   "updates": {
+    "latency_p95_ms": 86.3,
+    "latency_median_ms": 35.9,
+    "pacing_p95_ms": 16.67,
+    "runs": [
+     {
+      "latency_n": 22,
+      "latency_median_ms": 35.9,
+      "latency_p95_ms": 66.5,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.21,
+       "n": 21
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 22,
+      "latency_median_ms": 33.1,
+      "latency_p95_ms": 100.4,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 0.0,
+       "frozen_pct": 0.0,
+       "fps": 60.18,
+       "n": 25
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 66.1,
+      "latency_p95_ms": 86.3,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 4.76,
+       "frozen_pct": 0.0,
+       "fps": 57.47,
+       "n": 21
+      },
+      "sent": 22,
+      "arrived": 22
+     }
+    ]
+   },
+   "camera": {
+    "runs": [
+     {
+      "first_frame_ms": 866.9,
+      "shown_pct": 100,
+      "max_gap_ms": 216.67,
+      "stall_total_ms": 0,
+      "uncovered_ms": 0.0
+     },
+     {
+      "first_frame_ms": 707.2,
+      "shown_pct": 99.8,
+      "max_gap_ms": 216.82,
+      "stall_total_ms": 0,
+      "uncovered_ms": 0.0
+     },
+     {
+      "first_frame_ms": 1967.7,
+      "shown_pct": 100,
+      "max_gap_ms": 216.67,
+      "stall_total_ms": 0,
+      "uncovered_ms": 2
+     }
+    ],
+    "path": "web_rtc",
+    "fallback": {
+     "path": "hls",
+     "runs": [
+      {
+       "first_frame_ms": 2405.4,
+       "shown_pct": 100,
+       "max_gap_ms": 116.4,
+       "stall_total_ms": 0
+      },
+      {
+       "first_frame_ms": 2374.5,
+       "shown_pct": 100,
+       "max_gap_ms": 99.8,
+       "stall_total_ms": 0
+      },
+      {
+       "first_frame_ms": 2421.2,
+       "shown_pct": 100,
+       "max_gap_ms": 99.8,
+       "stall_total_ms": 0
+      }
+     ]
+    }
+   },
+   "timed_out_runs": 0,
+   "runs": {
+    "tap": 3,
+    "scroll": 3,
+    "updates": 3,
+    "open": 3,
+    "blocking": 3,
+    "camera": 3,
+    "dialog": 3
+   },
+   "dialog": {
+    "settled_ms": 327,
+    "runs": [
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 327.1000000000058,
+      "frames": {
+       "p95_ms": 66.67,
+       "jank_pct": 26.09,
+       "frozen_pct": 0.0,
+       "fps": 36.38,
+       "n": 23
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 361.0599999999977,
+      "frames": {
+       "p95_ms": 66.67,
+       "jank_pct": 15.38,
+       "frozen_pct": 0.0,
+       "fps": 40.11,
+       "n": 26
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 324.1399999999994,
+      "frames": {
+       "p95_ms": 50.0,
+       "jank_pct": 16.67,
+       "frozen_pct": 0.0,
+       "fps": 37.99,
+       "n": 24
+      }
+     }
+    ]
+   }
+  },
+  "heavy": {
+   "inp_ms": 40.0,
+   "open_ms": 481.0,
+   "blocking_ms": 863.5,
+   "usable_ms": 2240,
+   "scroll": {
+    "fps": 59.1,
+    "p95_ms": 16.67,
+    "scrolled_px": 6740,
+    "sf_valid": [
+     true,
+     true,
+     true
+    ],
+    "during_updates": [
+     6,
+     6,
+     6
+    ],
+    "swipes_moved": 18,
+    "swipes_at_edge": 0,
+    "runs": [
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.48,
+      "frozen_pct": 0.0,
+      "fps": 59.1,
+      "n": 406
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 2.22,
+      "frozen_pct": 0.0,
+      "fps": 58.87,
+      "n": 405
+     },
+     {
+      "p95_ms": 16.67,
+      "jank_pct": 1.47,
+      "frozen_pct": 0.0,
+      "fps": 59.13,
+      "n": 407
+     }
+    ]
+   },
+   "updates": {
+    "latency_p95_ms": 77.7,
+    "latency_median_ms": 39.1,
+    "pacing_p95_ms": 16.67,
+    "runs": [
+     {
+      "latency_n": 22,
+      "latency_median_ms": 38.5,
+      "latency_p95_ms": 55.0,
+      "frames": {
+       "p95_ms": 33.33,
+       "jank_pct": 10.0,
+       "frozen_pct": 0.0,
+       "fps": 54.64,
+       "n": 20
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 22,
+      "latency_median_ms": 39.1,
+      "latency_p95_ms": 93.7,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 4.76,
+       "frozen_pct": 0.0,
+       "fps": 57.39,
+       "n": 21
+      },
+      "sent": 22,
+      "arrived": 22
+     },
+     {
+      "latency_n": 21,
+      "latency_median_ms": 61.1,
+      "latency_p95_ms": 77.7,
+      "frames": {
+       "p95_ms": 16.67,
+       "jank_pct": 5.0,
+       "frozen_pct": 0.0,
+       "fps": 57.32,
+       "n": 20
+      },
+      "sent": 22,
+      "arrived": 22
+     }
+    ]
+   },
+   "camera": {
+    "runs": [
+     {
+      "first_frame_ms": 1111.6,
+      "shown_pct": 99.5,
+      "max_gap_ms": null,
+      "stall_total_ms": null,
+      "stalls_reported": false,
+      "uncovered_ms": 986
+     },
+     {
+      "first_frame_ms": 1074.6,
+      "shown_pct": 98.2,
+      "max_gap_ms": null,
+      "stall_total_ms": null,
+      "stalls_reported": false,
+      "uncovered_ms": 931
+     },
+     {
+      "first_frame_ms": 1890,
+      "shown_pct": 99.8,
+      "max_gap_ms": null,
+      "stall_total_ms": null,
+      "stalls_reported": false,
+      "uncovered_ms": 985
+     }
+    ],
+    "path": "web_rtc",
+    "fallback": {
+     "path": "hls",
+     "runs": [
+      {
+       "first_frame_ms": 2659.1,
+       "shown_pct": 100,
+       "max_gap_ms": 133.1,
+       "stall_total_ms": 0
+      },
+      {
+       "first_frame_ms": 2584,
+       "shown_pct": 100,
+       "max_gap_ms": 116.7,
+       "stall_total_ms": 0
+      },
+      {
+       "first_frame_ms": 2672.7,
+       "shown_pct": 100,
+       "max_gap_ms": 116.5,
+       "stall_total_ms": 0
+      }
+     ]
+    }
+   },
+   "timed_out_runs": 0,
+   "runs": {
+    "tap": 3,
+    "scroll": 3,
+    "updates": 3,
+    "open": 3,
+    "blocking": 3,
+    "camera": 3,
+    "dialog": 3
+   },
+   "dialog": {
+    "settled_ms": 444,
+    "runs": [
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 462.72000000000116,
+      "frames": {
+       "p95_ms": 233.33,
+       "jank_pct": 40.0,
+       "frozen_pct": 0.0,
+       "fps": 22.55,
+       "n": 15
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 444.320000000007,
+      "frames": {
+       "p95_ms": 133.33,
+       "jank_pct": 11.76,
+       "frozen_pct": 0.0,
+       "fps": 40.8,
+       "n": 17
+      }
+     },
+     {
+      "n": 3,
+      "failed": 0,
+      "settled_ms": 437.4400000000023,
+      "frames": {
+       "p95_ms": 250.0,
+       "jank_pct": 22.22,
+       "frozen_pct": 0.0,
+       "fps": 26.42,
+       "n": 18
+      }
+     }
+    ]
+   }
+  }
+ },
+ "restart_ms": 1734.0,
+ "gaps": [],
+ "unmeasured": [
+  "heavy: 3 camera run(s) whose receiver counts left up to 1.0 s of the window out (getStats answered late): stalls n/a, not measured"
+ ],
+ "not_comparable": null,
+ "report": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/google-pixel-tablet/clarity/report.md",
+ "ram": {
+  "idle_app_pss_kb": 1384656,
+  "idle_by_process_pss_kb": {
+   "crashhelper": 6667,
+   "gpu": 434656,
+   "main": 352601,
+   "media": 24101,
+   "tab": 544733,
+   "utility": 17941
+  },
+  "peak_app_pss_kb": 1331842,
+  "peak_by_process_pss_kb": {
+   "crashhelper": 6838,
+   "gpu": 599883,
+   "main": 314252,
+   "media": 24726,
+   "tab": 401859,
+   "utility": 0
+  },
+  "panes": [],
+  "panes_waiting": [],
+  "panes_not_switched": [
+   "bluetooth-proxy",
+   "notifications",
+   "timers",
+   "video"
+  ],
+  "budget_ok": true
+ },
+ "apk": null,
+ "notes": {
+  "good": "Typical with a camera dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth.",
+  "limits": "Bigger dashboards slow down: heavy blocks for 0.9 s after it is drawn.",
+  "causes": [
+   "Memory isn't the limit (1301 of 3721 MB)."
+  ],
+  "text": "Typical with a camera dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Bigger dashboards slow down: heavy blocks for 0.9 s after it is drawn. Memory isn't the limit (1301 of 3721 MB).",
+  "rubric": 2
+ },
+ "webrtc_transport": {
+  "transport": "lan-udp",
+  "chosen_by": "auto",
+  "reason": "the panel reached this computer over UDP on the LAN, as a real setup's video goes",
+  "possibly_limited": false
+ },
+ "complete": false
+}

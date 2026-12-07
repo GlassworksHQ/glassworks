@@ -1,0 +1,1163 @@
+// What HA's page shows, read in the page itself: the card slots and every text as it is shown, ellipsis and clamped
+// lines included. The device parity run (device.mjs, DeviceParityRun on the emulator) runs it in GeckoView through
+// the test's web extension; it uses nothing but the DOM, so headless Chromium can run it too (capture.mjs's strict
+// text gate can take [pageProbe] as it is).
+//
+// Touches: HA's page only, and only when asked: `freeze` finishes its animations and stops HA's marquees, `align` moves each card's cell by
+// under a device pixel (an inline `position: relative` offset). To read a cut it adds one hidden span to the body, which
+// measures the "…" and goes before the probe returns. Nothing outside the page. Runs inside HA's page (its source is
+// sent as a string): it must stay self-contained, no imports and nothing from this module's scope. [topLevelViewCards]
+// (lib/slots.mjs) is passed in.
+
+/**
+ * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
+ * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
+ * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
+ * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko's TextOverflow
+ * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
+ * text drawn twice on one spot is read once), `lines` (line boxes shown), `box` (the shown characters' bounds) and its
+ * font. `loaded`: whether HA has drawn the view at all. With `align`, every slot is first moved to a whole device
+ * pixel, and `alignedCards` counts the cards that sit offset for it.
+ *
+ * With `moreInfo` (a More Info screen, once its cards have drawn: [moreInfoDialog] found `dialog`, the surface of HA's
+ * open dialog, or none yet), the one slot is that dialog's surface (`type` `ha-more-info-dialog`, `mode` dialog or
+ * bottom-sheet), and only the texts inside it count; the cards under its scrim aren't slots. No slot until it's open.
+ */
+export async function pageProbe(opts, topLevelViewCards) {
+  if (opts && opts.freeze) {
+    const roots = [document];
+    for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot) roots.push(el.shadowRoot);
+    const seen = new Set();
+    for (const root of roots) {
+      for (const a of root.getAnimations ? root.getAnimations() : []) {
+        if (seen.has(a)) continue;
+        seen.add(a);
+        try {
+          const t = a.effect && a.effect.getComputedTiming();
+          if (t && t.iterations === Infinity) a.cancel(); else a.finish();
+        } catch (e) { /* not ours to stop */ }
+      }
+    }
+    // HA's own marquee, `ha-marquee-text` (the clock card's date, frontend 20261125.1), isn't a CSS animation: `_animate`
+    // moves its text a step each `requestAnimationFrame`, with a `setTimeout` pause at either end, so the cancel above
+    // can't reach it and a date too wide for its card scrolled on between the run's screenshots (`clock-date` and
+    // `locale-fr-clock` unsettled at w150). It stops where HA's `_setupAnimation` starts it, at 0, with its frame and its
+    // pause cancelled and nothing left to schedule the next one; Vitro's `DateLine` holds the same place (HoldsStill).
+    // On the device the parity extension holds every marquee there from the start (content.js holdMarquee): stopped
+    // here only, one that had moved under a device pixel was captured where it had been (#1453). This stays for a page
+    // without the extension.
+    for (const root of roots) {
+      for (const m of root.querySelectorAll('ha-marquee-text')) {
+        try {
+          if (m._animationFrame) cancelAnimationFrame(m._animationFrame);
+          if (m._pauseTimeout) clearTimeout(m._pauseTimeout);
+          m._animationFrame = undefined;
+          m._pauseTimeout = undefined;
+          m._position = 0;
+          m._direction = 'left';
+          const span = m.shadowRoot && m.shadowRoot.querySelector('.marquee-text');
+          if (span) span.style.transform = 'translateX(0px)';
+        } catch (e) { /* not HA's marquee */ }
+      }
+    }
+  }
+  try { await document.fonts.ready; } catch (e) { /* no fonts API */ }
+
+  const all = [];
+  const walkAll = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walkAll(e.shadowRoot); });
+  walkAll(document);
+  // Whether HA has drawn the view: its layout element (masonry, sections, panel, sidebar, or a custom view's, a
+  // `hui-view`'s child) has rendered. No slots on a drawn view is a view with no card shown; on a page that hasn't
+  // drawn one yet it's a page still loading, which the run keeps waiting for (ScreenReadiness).
+  const LAYOUTS = ['hui-masonry-view', 'hui-sections-view', 'hui-panel-view', 'hui-sidebar-view'];
+  const loaded = all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+    && !!e.shadowRoot && e.hasUpdated !== false);
+  // Whether the page has settled: HA's icons load from lazy chunks after their card renders (an `ha-icon` with an
+  // `icon` and no path drawn yet), and a Lit element can still have an update queued. A page waiting on a chunk can
+  // hold still between two screenshots, so the run waits for both to reach 0 (DeviceParityRun).
+  // An `ha-state-icon` with a state and no icon of its own draws nothing at all until HA's icon data for that state
+  // has loaded (its `_iconTask`, frontend 20261125.1: `nothing` while the task runs), so there's no `ha-icon` to count
+  // yet: one with a state object and neither an `ha-icon` nor its fallback `ha-svg-icon` drawn is waiting too.
+  const iconsPending = all.filter((e) => (e.localName === 'ha-icon' && e.icon && !(e.shadowRoot && e.shadowRoot.querySelector('ha-svg-icon')?.path))
+    || (e.localName === 'ha-state-icon' && e.stateObj && e.hasUpdated && !(e.shadowRoot && e.shadowRoot.querySelector('ha-icon, ha-svg-icon')))).length;
+  const updating = all.filter((e) => e.isUpdatePending === true).length;
+  // A card or element whose code is still a lazy chunk on its way (a custom element not defined yet), and a chart whose
+  // ECharts hasn't drawn (no canvas or svg in it yet): the page isn't finished either (CI caught graphs and shortcut
+  // cards still blank on a screen that held still).
+  const undefinedElements = all.filter((e) => e.localName.includes('-') && !customElements.get(e.localName)).length;
+  const chartsPending = all.filter((e) => e.localName === 'ha-chart-base' && !(e.shadowRoot && e.shadowRoot.querySelector('canvas, svg'))).length;
+  // A media control card whose last measure isn't the card it draws (hui-media-control-card's _measureCard: narrow under
+  // 350 px, very narrow under 300, the art as wide as the card is tall). The card measures itself after its first
+  // draw and then on a ResizeObserver it attaches only to an `ha-card` it has drawn; one measured while its section
+  // was still being laid out keeps that measure, and draws every width without its controls and progress bar (CI: a
+  // 498 px card drawn "very narrow"). The parity extension attaches such a card again, as capture.mjs's
+  // MEDIA_MEASURE_JS does in Chromium, and the run waits for the measure.
+  const mediaPending = all.filter((e) => {
+    if (e.localName !== 'hui-media-control-card' || !e.shadowRoot || !e.isConnected) return false;
+    const card = e.shadowRoot.querySelector('ha-card');
+    if (!card || !card.offsetWidth) return false;
+    return e._narrow !== (card.offsetWidth < 350) || e._veryNarrow !== (card.offsetWidth < 300) || e._cardHeight !== card.offsetHeight;
+  }).length;
+  // A card whose card-mod styles haven't landed yet: card-mod attaches its `card-mod` element to the card after the card
+  // has drawn (a timer), then works out and renders the styles, so a card can stand in its plain look, in the flow,
+  // between two screenshots that agree (CI once caught a `position: fixed` tile still in the flow). Pending: a card
+  // whose config has `card_mod` and no `card-mod` element attached yet, one not in the page yet, or a `card-mod`
+  // element given styles that has rendered none of them yet (neither its own nor its children's).
+  const hasInput = (v) => (typeof v === 'string' ? v.trim() !== '' : !!v && typeof v === 'object' && Object.keys(v).length > 0);
+  let cardModPending = 0;
+  for (const e of all) {
+    if (e.localName === 'hui-card' && e._element) {
+      const cfg = e._element.config || e._element._config || e.config;
+      const mods = e._element._cardMod;
+      if (cfg && hasInput(cfg.card_mod) && (!mods || !mods.length || mods.some((m) => !m.isConnected))) cardModPending++;
+    } else if (e.localName === 'card-mod') {
+      if (hasInput(e.card_mod_input) && !e._rendered_styles && !e._styles && !Object.keys(e.card_mod_children || {}).length) cardModPending++;
+    }
+  }
+  // Every card at a whole device pixel (`align`, the device run's captures). Gecko snaps what a card draws to device
+  // pixels where it lands on the page, so a card whose cell sits at y + 0.6 device px draws its icon or label a pixel
+  // off from the same card at a whole pixel, where Vitro's views always sit (a Mushroom chip's icon at the card's top
+  // + 14 instead of + 15). Where a card lands on a dashboard is arbitrary, and the crop that compares it is rounded to
+  // a whole pixel, so each cell is moved to its nearest whole device pixel with `position: relative` offsets: they
+  // move the card's paint and nothing else's layout (HA's grid `.card` is relative already). Each call takes the cell
+  // from where it is now, so a layout that changed is aligned again (the run probes before and after every
+  // screenshot, and keeps one only when they agree).
+  let alignedCards = 0;
+  if (opts && opts.align) {
+    const dpr = window.devicePixelRatio || 1;
+    const moved = window.__gwAligned || (window.__gwAligned = new WeakMap());
+    const cells = [];
+    for (const sec of all) if (sec.localName === 'hui-grid-section' && sec.shadowRoot) cells.push(...sec.shadowRoot.querySelectorAll('.container > .card'));
+    if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
+    for (const el of cells) {
+      const s = getComputedStyle(el);
+      if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
+      // A card pinned elsewhere (card-mod's `position: fixed`) or offset by its own styles isn't ours to move.
+      const was = moved.get(el);
+      if ((s.position !== 'static' && s.position !== 'relative') || (!was && (el.style.top || el.style.left))) continue;
+      const r = el.getBoundingClientRect();
+      // CSS px to the nearest whole device pixel. Under 0.02 device px is whole already: Gecko's smallest step is
+      // 1/60 CSS px (0.025 device px at 1.5), and Blink's 1/64 px can't hit every device pixel at 1.5 (the e2e test).
+      const by = (v) => (Math.abs(Math.round(v * dpr) - v * dpr) < 0.02 ? 0 : (Math.round(v * dpr) - v * dpr) / dpr);
+      const dx = by(r.x); const dy = by(r.y);
+      const at = { x: ((was && was.x) || 0) + dx, y: ((was && was.y) || 0) + dy };
+      if (dx || dy) {
+        moved.set(el, at);
+        if (s.position === 'static') el.style.position = 'relative';
+        el.style.left = at.x ? `${at.x}px` : '';
+        el.style.top = at.y ? `${at.y}px` : '';
+      }
+      if (at.x || at.y) alignedCards++;
+    }
+  }
+  const slots = [];
+  // Each slot's cell (a section's grid cell, or a view's top-level card), for the texts it holds ([ownerSlot]).
+  const owners = new Map();
+  const sections = all.filter((e) => e.localName === 'hui-grid-section');
+  const dialogMode = !!(opts && opts.moreInfo);
+  if (dialogMode && opts.dialog) {
+    const r = opts.dialog.el.getBoundingClientRect();
+    owners.set(opts.dialog.el, 0);
+    slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: 'ha-more-info-dialog', mode: opts.dialog.mode, section: -1 });
+  }
+  if (!dialogMode) sections.forEach((sec, si) => {
+    if (!sec.shadowRoot) return;
+    for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
+      if (cell.classList.contains('hidden')) continue;
+      const card = cell.querySelector('hui-card');
+      const inner = card && [...card.children].find((c) => c.localName !== 'style');
+      let r = cell.getBoundingClientRect();
+      // A cell with no height or width while its card draws (a card asking for 0 rows, whose frame still shows; one
+      // card-mod pins with `position: fixed`): the card's own box is the slot, as the host capture reads it
+      // (capture.mjs, slotsInPage), and as Vitro's dump reads its card.
+      if ((r.width < 1 || r.height < 1) && inner) {
+        const ir = inner.getBoundingClientRect();
+        const ha = inner.shadowRoot && inner.shadowRoot.querySelector('ha-card');
+        r = ir.width >= 1 && ir.height >= 1 ? ir : (ha ? ha.getBoundingClientRect() : ir);
+      }
+      if (r.width < 1 || r.height < 1) continue;
+      owners.set(cell, slots.length);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: si });
+    }
+  });
+  if (!dialogMode && !sections.length && topLevelViewCards) {
+    for (const card of topLevelViewCards(document)) {
+      const inner = [...card.children].find((c) => c.localName !== 'style');
+      const r = card.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      owners.set(card, slots.length);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1 });
+    }
+  }
+
+  const up = (e) => e.assignedSlot || e.parentElement || (e.getRootNode && e.getRootNode().host);
+  const px = (v) => parseFloat(v) || 0;
+  // A CSS color as {r, g, b, a}, or null for one that isn't rgb()/rgba() (Gecko and Blink give computed colors so).
+  const rgba = (c) => {
+    const m = /^rgba?\(([^)]*)\)$/.exec(String(c).trim());
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean);
+    if (p.length < 3) return null;
+    const a = p.length > 3 ? (p[3].endsWith('%') ? parseFloat(p[3]) / 100 : parseFloat(p[3])) : 1;
+    return { r: parseFloat(p[0]), g: parseFloat(p[1]), b: parseFloat(p[2]), a };
+  };
+  // The color text in [el] is painted in, at [r] (its box, viewport px), and how the probe knows it (`paint`). HA's
+  // number buttons lay a 20% `--control-number-buttons-background-color` over their value (`.value:before`, absolute,
+  // over the whole positioned `.value`): CSS color #e1e1e1, painted #c2c2c2, which is what Vitro paints and reports,
+  // and the weight gate weighs each side's ink against its color. The probe models that one shape only: a single
+  // translucent `::before` or `::after`, absolutely positioned, filling its own positioned and untransformed element's
+  // whole padding box in one color (no filter, blend mode, clip or mask) and the text's whole box, clear of its rounded
+  // corners, on the text's own element or an ancestor short of the first stacking context, over opaque text no element
+  // fades. Then `paint` is "blended" and the color the blend. Anything else that may lie over the text, it doesn't
+  // guess: `paint` is "unknown: <why>" and the color stays the CSS one, which the probe reported for every text before.
+  // A fill that surely misses the text's box is no overlay of it, and a hidden one paints nothing. `paint` is left out
+  // for a text with no overlay ("css").
+  // A stacking context: past one, an ancestor's fill paints under the text or over it by CSS paint order, which the
+  // probe doesn't follow. HA's control buttons lay the same 20% fill over their label, but give the label `opacity:
+  // .95` (`.button ::slotted(*)`), a stacking context painted after the fill: the More Info cover dialog's "Open",
+  // "Stop" and "Close" paint #d8d8d8, which the probe once read as #c2c2c2 (weight -9.5% on 9 cards).
+  const stacks = (e, es) => es.position !== 'static' || parseFloat(es.opacity) < 1 || es.transform !== 'none' || es.filter !== 'none'
+    || (es.backdropFilter && es.backdropFilter !== 'none') || es.perspective !== 'none' || es.clipPath !== 'none'
+    || (es.maskImage && es.maskImage !== 'none') || es.mixBlendMode !== 'normal' || es.isolation === 'isolate'
+    || (es.zIndex !== 'auto' && up(e) && /(flex|grid)$/.test(getComputedStyle(up(e)).display)) || /\b(paint|layout|strict|content)\b/.test(es.contain || '')
+    || /\b(opacity|transform|filter|perspective|clip-path|mask|isolation|mix-blend-mode|z-index|position)\b/.test(es.willChange || '')
+    || (es.containerType && es.containerType !== 'normal');
+  // An element's padding box in the viewport, or null when a transform (its own or an ancestor's) makes its client
+  // rect something other than the box layout gave it.
+  const paddingBox = (e, es) => {
+    const b = e.getBoundingClientRect();
+    if (Math.abs(b.width - e.offsetWidth) > 1 || Math.abs(b.height - e.offsetHeight) > 1) return null;
+    return { l: b.left + px(es.borderLeftWidth), t: b.top + px(es.borderTopWidth), r: b.right - px(es.borderRightWidth), b: b.bottom - px(es.borderBottomWidth) };
+  };
+  // Where an absolutely positioned pseudo-element of a positioned [e] lies: its border box from its resolved insets and
+  // size, or null when they don't add up to its containing block, e's padding box.
+  const pseudoBox = (pb, ps) => {
+    const extra = ps.boxSizing === 'border-box' ? 0 : 1;
+    const w = parseFloat(ps.width) + extra * (px(ps.paddingLeft) + px(ps.paddingRight) + px(ps.borderLeftWidth) + px(ps.borderRightWidth));
+    const h = parseFloat(ps.height) + extra * (px(ps.paddingTop) + px(ps.paddingBottom) + px(ps.borderTopWidth) + px(ps.borderBottomWidth));
+    const l = pb.l + px(ps.left) + px(ps.marginLeft); const t = pb.t + px(ps.top) + px(ps.marginTop);
+    if (!(w >= 0 && h >= 0)) return null;
+    if (Math.abs(pb.r - px(ps.right) - px(ps.marginRight) - (l + w)) > 1 || Math.abs(pb.b - px(ps.bottom) - px(ps.marginBottom) - (t + h)) > 1) return null;
+    return { l, t, r: l + w, b: t + h };
+  };
+  // Whether the text's box [r] lies clear of the rounded corners of a fill with border box [box]: inside the box inset by
+  // its largest corner radius across or down.
+  const clearOfCorners = (ps, box, r) => {
+    const w = box.r - box.l; const h = box.b - box.t;
+    let rad = 0;
+    for (const k of ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']) {
+      String(ps[k] || '0').split(/\s+/).forEach((v, i) => { rad = Math.max(rad, v.endsWith('%') ? parseFloat(v) / 100 * (i ? h : w) : parseFloat(v) || 0); });
+    }
+    if (!(rad > 0)) return true;
+    return (r.left >= box.l + rad && r.right <= box.r - rad) || (r.top >= box.t + rad && r.bottom <= box.b - rad);
+  };
+  const paintedColor = (el, color, r) => {
+    const c = rgba(color);
+    if (!c || !r) return { color, paint: 'css' };
+    let overlay = null;
+    let why = null;
+    let past = null;
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      if (parseFloat(es.opacity) < 1) why = why || 'opacity';
+      for (const pseudo of ['::before', '::after']) {
+        const ps = getComputedStyle(e, pseudo);
+        if (!ps.content || ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
+        // A hidden pseudo-element keeps its box and paints nothing.
+        if (ps.visibility !== 'visible') continue;
+        const bg = rgba(ps.backgroundColor);
+        const alpha = bg ? bg.a * (parseFloat(ps.opacity) || 0) : 0;
+        const image = !!ps.backgroundImage && ps.backgroundImage !== 'none';
+        if (!(alpha > 0) && !image) continue;
+        // In flow, a box beside the text; under the content (z-index below 0), under the text.
+        if (ps.position === 'static') continue;
+        if (ps.zIndex !== 'auto' && parseInt(ps.zIndex, 10) < 0) continue;
+        const pb = ps.position === 'absolute' && es.position !== 'static' ? paddingBox(e, es) : null;
+        const box = pb && ps.transform === 'none' ? pseudoBox(pb, ps) : null;
+        if (box && (box.r <= r.left || box.l >= r.right || box.b <= r.top || box.t >= r.bottom)) continue;
+        let reason = null;
+        if (past) reason = `past ${past}`;
+        else if (ps.position !== 'absolute') reason = `a ${ps.position} pseudo-element`;
+        else if (es.position === 'static') reason = 'a static owner';
+        else if (!pb || ps.transform !== 'none') reason = 'a transform';
+        else if (!box || Math.abs(box.l - pb.l) > 0.5 || Math.abs(box.t - pb.t) > 0.5 || Math.abs(box.r - pb.r) > 0.5 || Math.abs(box.b - pb.b) > 0.5) reason = 'a partial fill';
+        // A nowrap label can run past its element, and the fill with it: only text the fill covers whole (to within a
+        // CSS px, a glyph box's overhang) takes its color.
+        else if (box.l > r.left + 1 || box.r < r.right - 1 || box.t > r.top + 1 || box.b < r.bottom - 1) reason = 'text past its fill';
+        else if (ps.filter !== 'none' || (ps.backdropFilter && ps.backdropFilter !== 'none') || ps.mixBlendMode !== 'normal') reason = 'a filter';
+        // A clip or a mask hides part of the fill, or all of it, and its box doesn't show which.
+        else if ((ps.clip && ps.clip !== 'auto') || (ps.clipPath && ps.clipPath !== 'none') || (ps.maskImage && ps.maskImage !== 'none')
+          || (ps.webkitMaskImage && ps.webkitMaskImage !== 'none') || (ps.maskBorderSource && ps.maskBorderSource !== 'none')) reason = 'a clip or mask';
+        // Rounded corners leave the fill's corners out: the text must lie clear of them.
+        else if (!clearOfCorners(ps, box, r)) reason = 'a rounded corner';
+        else if (image) reason = 'an image fill';
+        else if (overlay) reason = 'several overlays';
+        if (reason) { why = why || reason; continue; }
+        overlay = { bg, alpha };
+      }
+      if (!past && stacks(e, es)) past = es.containerType && es.containerType !== 'normal' && es.position === 'static' ? 'a container' : 'a stacking context';
+      if (e.localName === 'ha-card') break;
+    }
+    if (overlay && c.a < 1) why = why || 'a translucent text color';
+    if (why) return { color, paint: `unknown: ${why}` };
+    if (!overlay) return { color, paint: 'css' };
+    const { bg, alpha } = overlay;
+    const v = [c.r + (bg.r - c.r) * alpha, c.g + (bg.g - c.g) * alpha, c.b + (bg.b - c.b) * alpha].map((x) => Math.round(Math.min(255, Math.max(0, x))));
+    return { color: `rgb(${v.join(', ')})`, paint: 'blended' };
+  };
+  const visible = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const s = getComputedStyle(e);
+      if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity === 0) return false;
+      if (e.classList.contains('visually-hidden') || e.classList.contains('sr-only')) return false;
+      if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || /^inset\((50|100)%\)$/.test(s.clipPath)) return false;
+      const r = e.getBoundingClientRect();
+      if (r.width <= 1 && r.height <= 1 && s.overflow !== 'visible') return false;
+    }
+    return true;
+  };
+  // Gecko lays text out in app units, 1/60 CSS px, and a client rect is a whole number of them: every width and edge
+  // the cut is decided on is compared in app units, as TextOverflow.cpp compares them (#1379, its research
+  // note vitro-gecko-text-advances.md). Blink's 1/64 px rounds to the nearest.
+  const au = (v) => Math.round(v * 60);
+  // The "…" Gecko reserves: its marker, shaped in the block's own font with no letter spacing (TextOverflow's
+  // GetEllipsisTextRun), measured the same way in a hidden span the probe adds to the page and removes before it
+  // returns. A canvas measures in other units (Gecko's canvas rounds to device units, at the font's unscaled size).
+  let meter = null;
+  const markers = new Map();
+  const ellipsisWidth = (s) => {
+    const font = ['fontStyle', 'fontWeight', 'fontSize', 'fontFamily', 'fontStretch', 'fontVariant', 'fontFeatureSettings', 'fontVariationSettings', 'fontKerning'];
+    const key = font.map((k) => s[k]).join('|');
+    if (markers.has(key)) return markers.get(key);
+    if (!meter) {
+      meter = document.createElement('span');
+      meter.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;letter-spacing:normal;word-spacing:normal;text-transform:none';
+      meter.textContent = '…';
+      document.body.appendChild(meter);
+    }
+    for (const k of font) meter.style[k] = s[k];
+    const r = document.createRange();
+    r.selectNodeContents(meter.firstChild);
+    const b = r.getBoundingClientRect();
+    const w = (au(b.right) - au(b.left)) / 60;
+    markers.set(key, w);
+    return w;
+  };
+  // The slot whose cell holds [el] (flat tree), -1 for none: a text belongs to its own card, as Vitro's dump reads the
+  // texts of its card's views. HA's ha-card doesn't clip, so a card's text can start outside its cell: a large clock
+  // in a 150 px column centers its digits past both its edges, its first one in the gap between sections or in the
+  // next section's cell.
+  const ownerSlot = (el) => {
+    for (let e = el; e && e.nodeType === 1; e = up(e)) {
+      const i = owners.get(e);
+      if (i !== undefined) return i;
+    }
+    return -1;
+  };
+  const slotOf = (r) => {
+    const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;
+    return slots.findIndex((s) => cx >= s.x - 1 && cx <= s.x + s.w + 1 && cy >= s.y - 1 && cy <= s.y + s.h + 1);
+  };
+  const transform = (t, how) => how === 'uppercase' ? t.toUpperCase() : how === 'lowercase' ? t.toLowerCase()
+    : how === 'capitalize' ? t.replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()) : t;
+  // A `::first-letter` text-transform (HA's logbook: `.primary-text:first-letter { text-transform: capitalize }` draws
+  // a raw state "off" as "Off"): the letter as drawn. It belongs to the text's block container (its first ancestor
+  // that isn't inline; a flex item such as that span is blockified) and reaches only the text its first letter is in.
+  const BLOCK_CONTAINERS = new Set(['block', 'inline-block', 'list-item', 'flow-root', 'table-cell', 'table-caption']);
+  const firstLetter = (n, box) => {
+    let e = box;
+    while (e && e.nodeType === 1 && ['inline', 'contents'].includes(getComputedStyle(e).display)) e = e.parentElement;
+    if (!e || e.nodeType !== 1 || !BLOCK_CONTAINERS.has(getComputedStyle(e).display)) return null;
+    const how = getComputedStyle(e, '::first-letter').textTransform;
+    if (how !== 'uppercase' && how !== 'lowercase' && how !== 'capitalize') return null;
+    const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      if (/\S/.test(t.textContent)) return t === n ? how : null;
+    }
+    return null;
+  };
+  const transformFirstLetter = (t, how) => how ? t.replace(/[\p{L}\p{N}]/u, (c) => how === 'lowercase' ? c.toLowerCase() : c.toUpperCase()) : t;
+
+  const texts = [];
+  // The parts of characters the clip cuts that no run reads (`read`'s `peek`): boxes only, CSS px in the viewport.
+  const textMasks = [];
+  const onText = (n) => {
+    const raw = n.textContent;
+    const text = raw.replace(/\s+/g, ' ').trim();
+    // A text node straight in a shadow root (a Lit template that is only text, as hui-timestamp-display draws "In 3
+    // hours") has no parent element: its box is the shadow root's host.
+    const box = n.assignedSlot || n.parentElement || (n.parentNode && n.parentNode.host);
+    if (!text || !box) return;
+    const whole = document.createRange();
+    whole.selectNodeContents(n);
+    const wr = whole.getBoundingClientRect();
+    if (wr.width <= 0 || wr.height <= 0) return;
+    // The card a text sits in: the cell that holds it, else where it starts. A long text cut by an ellipsis runs far
+    // past its card, so the middle of its whole range can lie outside it.
+    const first = [...whole.getClientRects()].find((r) => r.width > 0 && r.height > 0) || wr;
+    const owned = ownerSlot(box);
+    // A dialog's texts are the ones inside it: a card's text under its scrim isn't the dialog's wherever it lies.
+    const slot = owned >= 0 || dialogMode ? owned : slotOf({ left: first.left, top: first.top, width: Math.min(first.width, 2), height: first.height });
+    if (slot < 0 || !visible(box)) return;
+    const st = getComputedStyle(box);
+    // Every clipping ancestor up to the card (flat tree): the shown area is their padding boxes' intersection. The
+    // text's own block cuts at its content box when it has text-overflow: ellipsis; one with -webkit-line-clamp keeps
+    // that many lines. text-overflow works on a block's own line boxes only: on the block the text's line sits in
+    // (its first ancestor that isn't inline or `display: contents`), and only when that is a block container. A flex
+    // or grid container has no lines of its own (its text is an anonymous flex item), so HA's `.footer` that is a
+    // flex box with text-overflow shows no "…" in Gecko or Blink, and a text in a block inside the cutting box isn't
+    // on that box's lines either: it is only clipped.
+    // No screen in the clips: a text is read up to its card and no further, as Vitro's dump reads it (SlotClip: the
+    // window's edge isn't a clip there). A layout-card in the canvas's last column keeps a tile's name past the 1080 CSS
+    // px the page is wide, where both screenshots cut it at the screen but both dumps read it whole (`w150/
+    // t-layout-removed-to-added`, `layout-card`, `x-layout-card-tile-plain-glass`). The probe once stopped at the
+    // viewport on the belief that Vitro's dump did, and the two lanes met in batch 6 (docs/research/vitro-device-parity.md).
+    let clip = { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
+    let ell = null;
+    let clamp = 0;
+    let clampEll = null;
+    let block = null;
+    for (let e = box; e && e.nodeType === 1; e = up(e)) {
+      const es = getComputedStyle(e);
+      const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
+      const own = !block && es.display !== 'inline' && es.display !== 'contents';
+      if (own) block = e;
+      if (lc > 0 && !clamp) {
+        clamp = lc;
+        // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
+        const cr = e.getBoundingClientRect();
+        clampEll = { right: cr.right - px(es.borderRightWidth) - px(es.paddingRight), width: ellipsisWidth(es), slack: 0 };
+      }
+      // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
+      // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
+      // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
+      // have no `:host { display }`), whose state and button run on past the card's padding: GeckoView draws "Unavailable"
+      // and "Activate" whole there, where a clip at that edge would read "Unavaila" and "Activa".
+      if ((es.overflowX !== 'visible' || es.overflowY !== 'visible') && es.display !== 'inline' && es.display !== 'contents') {
+        const er = e.getBoundingClientRect();
+        const c = { l: er.left + px(es.borderLeftWidth), t: er.top + px(es.borderTopWidth), r: er.right - px(es.borderRightWidth), b: er.bottom - px(es.borderBottomWidth) };
+        if (es.overflowX !== 'visible') { clip.l = Math.max(clip.l, c.l); clip.r = Math.min(clip.r, c.r); }
+        if (es.overflowY !== 'visible') { clip.t = Math.max(clip.t, c.t); clip.b = Math.min(clip.b, c.b); }
+        const lines = !/(flex|grid)$/.test(es.display) && (!/-webkit-(inline-)?box$/.test(es.display) || lc > 0);
+        if (own && lines && es.textOverflow === 'ellipsis' && es.overflowX !== 'visible') {
+          // A box that can scroll sideways cuts only past one device pixel (TextOverflow.cpp's scroll snapping
+          // allowance); `hidden` and `clip` can't scroll, so any overflow cuts there.
+          const scrolls = es.overflowX === 'auto' || es.overflowX === 'scroll';
+          ell = { right: c.r - px(es.paddingRight), width: ellipsisWidth(es), slack: scrolls ? Math.round(60 / (window.devicePixelRatio || 1)) : 0 };
+        }
+      }
+      if (e.localName === 'ha-card') break;
+    }
+    // What the reader sees of [nodes], the text nodes of one line, as one run: every character's place and what Gecko's
+    // TextOverflow keeps of it. Gecko cuts a line as a whole, over every text node on it, so a cut that falls in a
+    // later node takes that node's characters and puts its "…" after the last one kept, wherever it is.
+    const read = (nodes) => {
+      // Character by character, with the line each sits on.
+      const chars = [];
+      const range = document.createRange();
+      for (const nd of nodes) {
+        const rawNd = nd.textContent;
+        for (let i = 0; i < rawNd.length; i++) {
+          range.setStart(nd, i);
+          range.setEnd(nd, i + 1);
+          const rs = range.getClientRects();
+          const r = rs.length ? rs[0] : null;
+          chars.push({ ch: rawNd[i], r: r && r.width + r.height > 0 ? r : null });
+        }
+      }
+      const lineTops = [];
+      const lineOf = (r) => {
+        let k = lineTops.findIndex((t) => Math.abs(t - r.top) < r.height / 2);
+        if (k < 0) { lineTops.push(r.top); k = lineTops.length - 1; }
+        return k;
+      };
+      for (const c of chars) c.line = c.r ? lineOf(c.r) : -1;
+      const order = lineTops.map((t, k) => [t, k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      const rank = new Map(order.map((k, i) => [k, i]));
+      for (const c of chars) c.line = c.line < 0 ? -1 : rank.get(c.line);
+      // A character is shown when its middle is inside the clip: a glyph's box can overhang its advance (the "T" of
+      // "Thursday" pokes left of the edge it starts on) without being cut.
+      const shown = (r) => (r.left + r.right) / 2 >= clip.l && (r.left + r.right) / 2 <= clip.r && (r.top + r.bottom) / 2 >= clip.t && (r.top + r.bottom) / 2 <= clip.b;
+      let ellipsized = false;
+      const keep = chars.map((c) => !!(c.r && shown(c.r)));
+      // Whitespace between kept characters reads as a space.
+      for (let i = 0; i < chars.length; i++) if (!chars[i].r && /\s/.test(chars[i].ch)) keep[i] = null;
+      const linesShown = [...new Set(chars.filter((c, i) => keep[i] && c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      let cutLine = -1;
+      // The lines an ellipsis cuts (`ell` below).
+      const cutLines = new Set();
+      // Clamped: the lines past the clamp are cut whether or not the box's height already hides them.
+      const linesAll = [...new Set(chars.filter((c) => c.line >= 0).map((c) => c.line))].sort((a, b) => a - b);
+      if (clamp && linesAll.length > clamp) {
+        cutLine = linesAll[clamp - 1];
+        chars.forEach((c, i) => { if (c.line > cutLine) keep[i] = false; });
+      }
+      // The characters the clip drops (their middle is past it), for `peek` below.
+      const clipped = chars.map((c) => !!(c.r && !shown(c.r)));
+      // The characters an ellipsis leaves undrawn on a line the clip shows only a sliver of (below).
+      const unseen = chars.map(() => false);
+      // A clamped block with no text-overflow of its own still cuts its last line for the ellipsis.
+      if (!ell && cutLine >= 0 && clampEll) ell = clampEll;
+      if (ell) {
+        // Gecko's TextOverflow, in app units with no slack: a line whose text ends past the content edge by a single
+        // app unit is cut ("Bins go out tonight" at 176.025 px in a 176 px box), and it keeps each character whose
+        // right edge is at or before (edge - "…"), the clusters MeasureCharClippedText fits; the rest go, and the line
+        // shows an ellipsis even when every character it keeps already fit.
+        const edge = au(ell.right);
+        const limit = edge - au(ell.width);
+        for (const line of linesShown) {
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over) continue;
+          // Not even one character fits before the ellipsis: GeckoView then draws no lone "…" but the text itself,
+          // clipped at the padding box (a narrow entities row's "Ru" of "Rumpus Room"), which is what `shown` kept.
+          // Blink draws the "…"; the device run's web side is GeckoView. A clamped line keeps its cut either way.
+          if (line !== cutLine && !on.some(([c, i]) => keep[i] && c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (keep[i] && c.r && au(c.r.right) > limit) keep[i] = false;
+          ellipsized = true;
+          cutLines.add(line);
+          chars[on[on.length - 1][1]].ellipsisAfter = true;
+        }
+        // A line the clip shows only a sliver of (no character's middle inside it) is cut all the same: its characters
+        // past the "…" aren't drawn, so nothing of them shows; unless none fits before the "…", when GeckoView draws
+        // the text clipped (as above).
+        for (const line of linesAll) {
+          if (linesShown.includes(line)) continue;
+          const on = chars.map((c, i) => [c, i]).filter(([c]) => c.line === line);
+          const over = on.some(([c]) => c.r && au(c.r.right) > edge + ell.slack) || line === cutLine;
+          if (!over || !on.some(([c]) => c.r && !/\s/.test(c.ch) && au(c.r.right) <= limit)) continue;
+          for (const [c, i] of on) if (c.r && au(c.r.right) > limit) unseen[i] = true;
+        }
+      } else if (cutLine >= 0) {
+        ellipsized = true;
+      }
+      // What the clip lets show of the characters it drops (their middle is past it): a glyph's sliver, such as the top
+      // device row of a logbook's last entry, which the card cuts at its bottom edge. The run doesn't read them, yet
+      // their ink shows in the capture, and GeckoView draws such a sliver or drops it depending on where its 1024 x 512
+      // px picture tiles cut the card on the screen. The report leaves these parts out of the ink and shape gates as it
+      // does every text box (`textMasks`), so a card's score doesn't hang on where its screen put it. Not on a line an
+      // ellipsis or a line clamp cuts: GeckoView draws none of its characters past the "…", so nothing of them shows,
+      // and a mask there would hide what one side draws where the other cut.
+      // One box a line: a text cut at both its top and its bottom shows two slivers, and one box around both would
+      // cover whatever lies between them.
+      const peeks = new Map();
+      chars.forEach((c, i) => {
+        if (!clipped[i] || unseen[i] || /\s/.test(c.ch) || cutLines.has(c.line) || (cutLine >= 0 && c.line >= cutLine)) return;
+        const l = Math.max(c.r.left, clip.l); const t = Math.max(c.r.top, clip.t);
+        const r = Math.min(c.r.right, clip.r); const b = Math.min(c.r.bottom, clip.b);
+        if (r <= l || b <= t) return;
+        const p = peeks.get(c.line);
+        peeks.set(c.line, p ? { l: Math.min(p.l, l), t: Math.min(p.t, t), r: Math.max(p.r, r), b: Math.max(p.b, b) } : { l, t, r, b });
+      });
+      const peek = [...peeks.values()];
+      // Under a negative letter-spacing each character's box is its advance less the spacing, so the last one ends short
+      // of the glyph it holds: Gecko's range for the "4" of "21.4" at -0.02em stops 1.1 px before the digit's own edge, and
+      // the run's ink, measured inside this box, lost its last column or two (markdown-cardmod's text width +3.9%, the
+      // ink of a run the box cut). The box takes the spacing back, so it holds what the run draws.
+      const overhang = Math.max(0, -(parseFloat(st.letterSpacing) || 0));
+      let out = '';
+      let bx = null;
+      let lastLine = -1;
+      let lines = 0;
+      const lastKeptOnLine = new Map();
+      chars.forEach((c, i) => { if (keep[i] === true && c.line >= 0) lastKeptOnLine.set(c.line, i); });
+      chars.forEach((c, i) => {
+        if (keep[i] === true) {
+          if (c.line !== lastLine && lastLine >= 0) out += ' ';
+          if (c.line !== lastLine) { lines++; lastLine = c.line; }
+          out += c.ch;
+          if (!/\s/.test(c.ch)) {
+            const r = c.r;
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, r.right + overhang), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: r.right + overhang, b: r.bottom };
+          }
+          if (lastKeptOnLine.get(c.line) === i && chars.some((x) => x.line === c.line && x.ellipsisAfter)) {
+            // The ellipsis comes right after the last character kept, a space included: GeckoView keeps every character
+            // that ends before the ellipsis's place, so "Front Door Lock" cut after its space reads "Front Door …" (and
+            // Android's ellipsis does the same where the space fits, VitroDump). A collapsed space has no box to keep.
+            out = out.replace(/\s+$/, /\s/.test(c.ch) && c.r.width > 0.5 ? ' ' : '') + '…';
+            // The ellipsis is drawn right after the last character kept, and it's part of the run as read: its box
+            // takes it in, as Vitro's dump does (VitroDump.run), so both sides' ink is measured over the same glyphs.
+            const r = c.r;
+            const right = r.right + (ell ? ell.width : ellipsisWidth(st));
+            bx = bx ? { l: Math.min(bx.l, r.left), t: Math.min(bx.t, r.top), r: Math.max(bx.r, right), b: Math.max(bx.b, r.bottom) } : { l: r.left, t: r.top, r: right, b: r.bottom };
+          }
+        } else if (keep[i] === null && lastLine >= 0) {
+          out += ' ';
+        }
+      });
+      if (ellipsized && !out.includes('…')) out = out.replace(/\s+$/, '') + '…';
+      return { out, ellipsized, lines, bx, peek };
+    };
+    // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
+    // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
+    // one by one, the node holding the cut would show its "·" and no "…" where GeckoView draws the "…" and no "·"
+    // (the same pixels as Vitro's one text, #1309). A line that isn't cut reads node by node, as before.
+    let group = [n];
+    if (ell && block && !clamp) {
+      const ownBlock = (m) => {
+        for (let e = m.assignedSlot || m.parentElement || (m.parentNode && m.parentNode.host); e && e.nodeType === 1; e = up(e)) {
+          const d = getComputedStyle(e).display;
+          if (d !== 'inline' && d !== 'contents') return e;
+        }
+        return null;
+      };
+      const firstRect = (m) => {
+        const r = document.createRange();
+        r.selectNodeContents(m);
+        return [...r.getClientRects()].find((x) => x.width > 0 && x.height > 0) || null;
+      };
+      const mine = firstRect(n);
+      const found = [];
+      const collect = (root) => {
+        for (const c of root.childNodes) {
+          if (c.nodeType === 3) { if (c.textContent.trim()) found.push(c); }
+          else if (c.nodeType === 1) {
+            if (c.localName === 'style' || c.localName === 'script' || c === meter) continue;
+            if (c.shadowRoot) collect(c.shadowRoot);
+            collect(c);
+          }
+        }
+      };
+      collect(block);
+      const mates = found.filter((m) => {
+        if (m === n) return true;
+        const r = firstRect(m);
+        return !!(r && mine && Math.abs(r.top - mine.top) < mine.height / 2 && ownBlock(m) === block);
+      });
+      if (mates.length > 1) group = mates;
+    }
+    let res = read(group);
+    if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
+    // The line's first node speaks for all of them once the line is cut.
+    if (group[0] !== n) return;
+    const { out, ellipsized, lines, bx, peek } = res;
+    for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
+    const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
+    const letter = firstLetter(n, box);
+    const vis = transformFirstLetter(transform(out.replace(/\s+/g, ' ').trim(), st.textTransform), letter);
+    if (!vis) return;
+    // A character's rect is the font's content area (Gecko: ceil(ascent) + ceil(descent) device px), which is taller
+    // than the line box when `line-height` is well under the font's size (a line box shorter than the font's em:
+    // a large clock's digits at `line-height: 0.8`). Vitro's dump reads that text's line box (CssLineBoxSpan), so the
+    // box here is cut to it, about the same center: the area above and below belongs to the lines next to it, and reading it
+    // takes their glyphs into the run's ink ("08" read 105 device px wide with the date's "Novemb…" tops in its
+    // box, and 101 in the line box Vitro reads, the digits themselves).
+    // Measured against the font SIZE, not the content area: Gecko's content area on the emulator is ceil(ascent) +
+    // ceil(descent), 1.2 em for Roboto, so "more than a tenth taller than the line" held for every `line-height: 1`
+    // text (Calendar's "+1", a picture's "Accent", Mushroom's "Away"), which Vitro's dump doesn't cut: the web's box
+    // went 1 to 3 px shorter than the one in the green run, over the same pixels, and the weight gate read +9% to +40%
+    // (run 46908809976). A normal, 1.2 or 1 line keeps the content area, as before the cut existed.
+    let outBox = bx;
+    if (bx && lines === 1) {
+      const lh = parseFloat(st.lineHeight);
+      const fontSize = parseFloat(st.fontSize);
+      if (lh > 0 && fontSize > 0 && lh <= 0.9 * fontSize && lh <= 0.9 * (bx.b - bx.t)) {
+        const mid = (bx.t + bx.b) / 2;
+        outBox = { ...bx, t: mid - lh / 2, b: mid + lh / 2 };
+      }
+    }
+    const painted = paintedColor(box, st.color, bx && { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b });
+    texts.push({
+      slot, text: transformFirstLetter(transform(runText, st.textTransform), letter), visible: vis, lines, ellipsized,
+      box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
+      size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
+    });
+    holders.push(box);
+  };
+  const holders = [];
+  const walk = (root) => {
+    for (const n of root.childNodes) {
+      if (n.nodeType === 3) onText(n);
+      else if (n.nodeType === 1) {
+        if (n.localName === 'style' || n.localName === 'script' || n === meter) continue;
+        if (n.shadowRoot) walk(n.shadowRoot);
+        walk(n);
+      }
+    }
+  };
+  if (slots.length) walk(document.body);
+  if (meter) meter.remove();
+  // The same text drawn twice on one spot reads once, as the reader sees it: HA's logbook keeps the first day's header
+  // in its list and draws a floating copy over it on the card's background (`.floating-date`). A text goes when the
+  // element on top at its middle holds the other one (hit-tested down through the shadow roots).
+  const hit = (x, y) => {
+    let root = document; let e = null;
+    for (let k = 0; k < 64; k++) {
+      const n = root.elementFromPoint(x, y);
+      if (!n || n === e) break;
+      e = n;
+      if (!n.shadowRoot) break;
+      root = n.shadowRoot;
+    }
+    return e;
+  };
+  const covered = new Set();
+  texts.forEach((a, i) => texts.forEach((b, j) => {
+    if (i === j || covered.has(j) || a.slot !== b.slot || a.visible !== b.visible || !a.box || !b.box) return;
+    if (a.box.x >= b.box.x + b.box.w || b.box.x >= a.box.x + a.box.w || a.box.y >= b.box.y + b.box.h || b.box.y >= a.box.y + a.box.h) return;
+    for (let h = hit(a.box.x + a.box.w / 2, a.box.y + a.box.h / 2); h; h = up(h)) {
+      if (h === holders[j]) { covered.add(i); return; }
+      if (h === holders[i]) return;
+    }
+  }));
+  for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) texts.splice(i, 1);
+  // Whether HA draws the page dark (its hass's theme state): the run waits for the batch's mode, since HA can read
+  // the theme the page's storage held for the screen before (DeviceParityRun).
+  const hass = document.querySelector('home-assistant')?.hass;
+  // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
+  // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
+  // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts
+  // were German). A made-up sensor's 1234.5 W formatted by HA, against the same number formatted as that locale says
+  // (HA's numberFormatToLocale): 1 while they differ.
+  let formatsPending = 0;
+  const formatLocale = hass?.locale ? { language: hass.locale.language, number_format: hass.locale.number_format } : null;
+  try {
+    const loc = hass?.locale;
+    if (loc && typeof hass.formatEntityState === 'function' && loc.number_format !== 'none') {
+      const byFormat = { comma_decimal: ['en-US', 'en'], decimal_comma: ['de', 'es', 'it'], space_comma: ['fr', 'sv', 'cs'], quote_decimal: ['de-CH'], system: undefined };
+      const want = new Intl.NumberFormat(loc.number_format in byFormat ? byFormat[loc.number_format] : loc.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(1234.5);
+      const got = String(hass.formatEntityState({ entity_id: 'sensor.gw_format_probe', state: '1234.5', attributes: { unit_of_measurement: 'W' }, last_changed: '', last_updated: '', context: { id: '' } }));
+      if (!got.includes(want)) formatsPending = 1;
+      if (formatLocale) formatLocale.sample = got;
+      // Whether HA formats through formatjs's Intl.NumberFormat polyfill (it does on Gecko), which formats a language
+      // whose data hasn't loaded in its default English (content.js's gw_lang).
+      if (formatLocale) formatLocale.polyfilled = !!Intl.NumberFormat.polyfilled;
+    }
+  } catch (e) { /* no formatters yet: HA isn't up */ }
+  // Each ECharts canvas: its box (CSS px in the viewport), the bitmap zrender gave it (`canvas.width`/`height`, device
+  // px) and the section it is in, so a chart's own placement and scale can be read next to Vitro's (#1306).
+  const charts = [];
+  for (const e of all) {
+    if (e.localName !== 'ha-chart-base' || !e.shadowRoot) continue;
+    let si = -1;
+    for (let p = e; p; p = up(p)) {
+      if (p.localName === 'hui-grid-section') { si = sections.indexOf(p); break; }
+    }
+    for (const c of e.shadowRoot.querySelectorAll('canvas')) {
+      const r = c.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      charts.push({ section: si, x: r.x, y: r.y, w: r.width, h: r.height, bw: c.width, bh: c.height });
+    }
+  }
+  // Each calendar card's month grid (HA's FullCalendar, whose own class names are hashed: HA names its parts with
+  // `dayRowClass`, `dayCellTopClass` and `moreLinkClass`), so where its weeks and "+N" links land can be read next to
+  // Vitro's: each week row's box and the bottom of its tallest day top (CSS px in the viewport), each day's events box,
+  // each event's and each "+N" link's box, with their week, and every scrolling box in the calendar with its scroll
+  // (`scrollTop`, `scrollHeight`, `clientHeight`).
+  // FullCalendar sizes the weeks of a fixed-height grid itself, unevenly by fractions of a px, and starts a grid that
+  // scrolls at a week of its choosing: neither follows from the card's config alone.
+  const calendars = [];
+  for (const e of all) {
+    if (e.localName !== 'ha-full-calendar' || !e.shadowRoot) continue;
+    let si = -1;
+    for (let p = e; p; p = up(p)) {
+      if (p.localName === 'hui-grid-section') { si = sections.indexOf(p); break; }
+    }
+    const inside = [];
+    const walk = (r) => r.querySelectorAll('*').forEach((x) => { inside.push(x); if (x.shadowRoot) walk(x.shadowRoot); });
+    walk(e.shadowRoot);
+    const box = (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    const rowEls = inside.filter((x) => x.classList && x.classList.contains('ha-fc-day-row'));
+    const rows = rowEls.map((row) => {
+      let dayTop = null;
+      for (const t of row.querySelectorAll('.ha-fc-day-top')) {
+        const b = t.getBoundingClientRect();
+        if (b.height > 0) dayTop = Math.max(dayTop ?? -Infinity, b.bottom);
+      }
+      return { ...box(row), dayTop };
+    });
+    const links = inside.filter((x) => x.classList && x.classList.contains('ha-fc-more-link')).map((l) => ({
+      ...box(l), row: rowEls.findIndex((row) => row.contains(l)), text: (l.textContent || '').replace(/\s+/g, ' ').trim(),
+    }));
+    // Each day's events box (`dayCellInnerClass`), and each event in it (`eventClass`): FullCalendar places the "+N" link
+    // under the events it measures, so a link's place is read against theirs.
+    const days = inside.filter((x) => x.classList && x.classList.contains('ha-fc-day-events')).map((x) => ({
+      ...box(x), row: rowEls.findIndex((row) => row.contains(x)),
+    }));
+    const events = inside.filter((x) => x.classList && x.classList.contains('ha-fc-event')).map((x) => ({
+      ...box(x), row: rowEls.findIndex((row) => row.contains(x)), dot: x.classList.contains('ha-fc-dot-event'),
+    })).filter((x) => x.w > 0 && x.h > 0);
+    const scrollers = inside.filter((x) => x.scrollHeight > x.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(x).overflowY))
+      .map((x) => ({ ...box(x), top: x.scrollTop, height: x.scrollHeight, client: x.clientHeight }));
+    calendars.push({ section: si, ...box(e), rows, days, events, links, scrollers });
+  }
+  // HA's marquees (`ha-marquee-text`): what each measured as its overflow when it was set up (`measured`, HA's
+  // `_maxOffset`), what its text overflows now, and where it stands (CSS px). The parity extension holds each at 0
+  // (content.js holdMarquee); a `measured` past `overflow` is a marquee set up while its card was narrower, which would
+  // scroll a text that fits ("The French clock's date line" in docs/research/vitro-device-parity.md).
+  const marquees = all.filter((e) => e.localName === 'ha-marquee-text').map((e) => {
+    const span = e.shadowRoot && e.shadowRoot.querySelector('.marquee-text');
+    const box = e.shadowRoot && e.shadowRoot.querySelector('.marquee-container');
+    const r = e.getBoundingClientRect();
+    return {
+      x: r.x, y: r.y, w: r.width, text: (e.textContent || '').replace(/\s+/g, ' ').trim(),
+      measured: typeof e._maxOffset === 'number' ? e._maxOffset : null,
+      overflow: span && box ? Math.max(0, span.offsetWidth - box.offsetWidth) : null,
+      position: typeof e._position === 'number' ? e._position : null,
+      // Whether the parity extension's hold took (content.js holdMarquee): false on a frontend whose marquee lost `_animate`.
+      held: e.__gwHeld === true,
+    };
+  });
+  return {
+    loaded, slots, texts, textMasks, charts, calendars, marquees, alignedCards, dark: hass?.themes ? !!hass.themes.darkMode : null, iconsPending, updating, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
+  };
+}
+
+/**
+ * HA's More Info dialog for `opts.moreInfo` (an entity id) on the page: `{el, mode}`, the dialog's surface (the `<dialog>`
+ * inside its `wa-dialog`, a centred dialog, or its `wa-drawer`, a bottom sheet, whichever `ha-adaptive-dialog` chose
+ * for the window, as capture.mjs's DIALOG_JS reads it) once its content (`ha-more-info-info`) is in, else null. While
+ * none is open, it opens one as a card's tap does (`hass-more-info` on `home-assistant`), once, and again after 5 s
+ * if it still isn't there. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function moreInfoDialog(opts) {
+  const find = (root, name) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === name) return e;
+      if (e.shadowRoot) { const f = find(e.shadowRoot, name); if (f) return f; }
+    }
+    return null;
+  };
+  const surface = () => {
+    const mi = find(document, 'ha-more-info-dialog');
+    if (!mi || !mi.shadowRoot || !find(mi.shadowRoot, 'ha-more-info-info')) return null;
+    for (const host of ['wa-dialog', 'wa-drawer']) {
+      const w = find(mi.shadowRoot, host);
+      const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
+      if (!d) continue;
+      const r = d.getBoundingClientRect();
+      if (r.width >= 1 && r.height >= 1) return { el: d, mode: host === 'wa-drawer' ? 'bottom-sheet' : 'dialog' };
+    }
+    return null;
+  };
+  const open = surface();
+  if (open || !opts || !opts.moreInfo) return open;
+  const asked = window.__gwMoreInfo;
+  if (!asked || asked.id !== opts.moreInfo || Date.now() - asked.at > 5000) {
+    const ha = document.querySelector('home-assistant');
+    if (ha) {
+      ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
+      window.__gwMoreInfo = { id: opts.moreInfo, at: Date.now() };
+    }
+  }
+  return null;
+}
+
+/**
+ * HA's masonry columns, laid out with every card's settled size. `hui-masonry-view` puts each card in the first column
+ * under 5 rows, else the shortest (the first of a tie), by its `getCardSize()`, asked each time it builds its columns.
+ * The answer can depend on when it's asked: HA takes 1 for one that takes over 500 ms (`compute-card-size.ts`:
+ * `promiseTimeout(500, …).catch(() => 1)`), and a card inside a container answers without a state object until the
+ * container is on the page (a container passes `hass` on only once connected), so a Mushroom light card in a
+ * stack-in-card weighs 1 on HA's first pass and 2 on any pass after. Whether HA builds its columns again after its
+ * first pass (a card that fires `card-updated`, as a custom card defined late does) is a race: the emulator showed
+ * both, on the same wall panel (`r-wall-panel`: its fan card in the first column after one pass, the third after two).
+ *
+ * So for each masonry view: every card's size asked again, without HA's 500 ms limit (up to [SIZE_WAIT_MS]), placed by
+ * HA's own rule, and compared with the columns HA built. When they differ and HA has placed every card, HA is asked to
+ * lay the view out again the way it does when a card changes: the card fires `card-updated`, which `hui-view` answers
+ * with a new `cards` list, and `hui-masonry-view` builds its columns again (its `_createColumns`, which keeps the
+ * columns and moves only the cards whose place changed). Nothing but HA's own code moves a card. At most
+ * [MAX_RELAYOUTS] times a page, and never on a capture's probe (`freeze`), which only reads.
+ *
+ * Returns `pending` (cards not where their settled sizes put them, or 1 while HA is still placing cards or a card's size
+ * isn't known yet: the run waits on it as on its other flags), `relayouts` (this page's, in all), each view's
+ * `columns` (card indices per column), `sizes`, `differs` (cards off their place now) and `before` (the columns HA had
+ * built before its first re-layout, null when it needed none), and `columnOf`, each card's column (index in HA's `#columns`), which the probe adds to its
+ * slots. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export async function masonrySettle(opts) {
+  const MAX_RELAYOUTS = 3;
+  const SIZE_WAIT_MS = 5000;
+  const WAIT_PLACED_MS = 4000;
+  const views = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-masonry-view') views.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const columnOf = new Map();
+  const firstBuilt = window.__gwMasonryBefore || (window.__gwMasonryBefore = new WeakMap());
+  const out = { pending: 0, relayouts: window.__gwMasonryRelayouts || 0, views: [], columnOf };
+  if (!views.length) return out;
+  // hui-masonry-view's getColumnIndex, as it is.
+  const columnIndex = (sizes, size) => {
+    let min = 0;
+    for (let i = 0; i < sizes.length; i++) {
+      if (sizes[i] < 5) { min = i; break; }
+      if (sizes[i] < sizes[min]) min = i;
+    }
+    sizes[min] += size;
+    return min;
+  };
+  const late = {};
+  const within = (p, ms) => Promise.race([Promise.resolve(p), new Promise((ok) => setTimeout(() => ok(late), ms))]);
+  // A card's size as hui-card answers it (`computeCardSize` of its element), without the 500 ms limit: undefined
+  // while it isn't known (no answer within SIZE_WAIT_MS, or a card whose code isn't defined yet). An element that
+  // never answered isn't waited on again on this page, so the capture's probes don't each wait for it.
+  const never = window.__gwMasonryNever || (window.__gwMasonryNever = new WeakSet());
+  const realSize = async (card) => {
+    const el = card._element;
+    if (!el) return 1;
+    if (never.has(el)) return undefined;
+    if (typeof el.getCardSize === 'function') {
+      try {
+        const s = await within(el.getCardSize(), SIZE_WAIT_MS);
+        if (s === late) never.add(el);
+        return s === late ? undefined : s;
+      } catch (e) { return 1; }
+    }
+    return customElements.get(el.localName) ? 1 : undefined;
+  };
+  // Where the settled sizes put each card: HA's columns (min(columns, cards)), the empty ones removed as HA removes them.
+  const expected = (sizes, columns) => {
+    const n = Math.min(columns, sizes.length);
+    const acc = new Array(n).fill(0);
+    const lists = Array.from({ length: n }, () => []);
+    sizes.forEach((s, i) => lists[columnIndex(acc, s)].push(i));
+    return lists.filter((l) => l.length);
+  };
+  const placed = (view) => {
+    const root = view.shadowRoot && view.shadowRoot.getElementById('columns');
+    if (!root) return null;
+    const cards = view.cards || [];
+    const cols = [...root.children].map((c) => [...c.children].map((k) => cards.indexOf(k)).filter((i) => i >= 0));
+    return cols.flat().length === cards.length ? cols : null;
+  };
+  const differing = (actual, want) => {
+    const at = new Map();
+    want.forEach((l, c) => l.forEach((i, k) => at.set(i, `${c}/${k}`)));
+    let n = 0;
+    actual.forEach((l, c) => l.forEach((i, k) => { if (at.get(i) !== `${c}/${k}`) n++; }));
+    return n;
+  };
+  for (const view of views) {
+    const cards = view.cards || [];
+    // passes: how many times HA has built the columns (its own `_createColumnsIteration`), ours included.
+    const info = { columns: null, sizes: null, differs: 0, relayouts: 0, before: null, passes: view._createColumnsIteration ?? null };
+    out.views.push(info);
+    if (!cards.length) continue;
+    // HA hasn't counted its columns yet, or is still placing cards (its own pass awaits each card's size in turn).
+    if (!view._columns || view.lovelace?.editMode) { out.pending += 1; continue; }
+    let actual = placed(view);
+    if (!actual) { out.pending += 1; continue; }
+    const sizes = await Promise.all(cards.map(realSize));
+    info.sizes = sizes;
+    if (sizes.some((s) => s === undefined)) { out.pending += 1; continue; }
+    const want = expected(sizes, view._columns);
+    info.differs = differing(actual, want);
+    if (info.differs && !(opts && opts.freeze) && (window.__gwMasonryRelayouts || 0) < MAX_RELAYOUTS) {
+      window.__gwMasonryRelayouts = (window.__gwMasonryRelayouts || 0) + 1;
+      info.relayouts++;
+      // What HA had built before its first re-layout, for the run's record (kept for the page's later probes).
+      if (!firstBuilt.has(view)) firstBuilt.set(view, actual.map((l) => l.slice()));
+      // hui-card's own event (HA's fireEvent: bubbling, composed), from the view's first card.
+      const ev = new Event('card-updated', { bubbles: true, composed: true });
+      ev.detail = {};
+      cards[0].dispatchEvent(ev);
+      // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
+      const t0 = Date.now();
+      while (Date.now() - t0 < WAIT_PLACED_MS) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        const now = placed(view);
+        if (now && !differing(now, want)) break;
+      }
+      actual = placed(view) || actual;
+      info.differs = actual ? differing(actual, want) : cards.length;
+    }
+    info.columns = actual;
+    info.before = firstBuilt.get(view) || null;
+    info.passes = view._createColumnsIteration ?? null;
+    actual.forEach((l, c) => l.forEach((i) => columnOf.set(cards[i], c)));
+    out.pending += info.differs;
+  }
+  out.relayouts = window.__gwMasonryRelayouts || 0;
+  return out;
+}
+
+/**
+ * HA's graph footers (`hui-graph-base`, the line under a sensor card or an entity card's graph footer), measured as HA
+ * measures them on a page that is done loading, not as the page's timing left them.
+ *
+ * `hui-graph-base` has no ResizeObserver. It reads its own size in `_setCoordinates` (`_size`: `clientWidth`, and
+ * `clientHeight || clientWidth / 5`), each time its coordinates change (the history arriving, and every minute), and
+ * draws its svg in a viewBox of that size. The svg is as wide as the footer and as tall as that viewBox's ratio makes
+ * it, and the footer is pinned to the card's bottom (a sections grid's `.with-fixed-footer`), so the line's rows follow
+ * the ratio of the *last* measure. A mounted footer measures first on an empty base (`clientHeight` 0: a viewBox of
+ * `w x w/5`, so an svg a fifth as tall as it is wide) and again once it has drawn (`clientHeight`: that svg's height,
+ * rounded to a whole CSS px), and ends at `round(w) x round(w / 5)`. A measure taken at any other moment (a card that was
+ * wider, or a base that was already drawn) keeps its own whole px of height, and every later measure keeps that too
+ * (`round(w * h / w)` is `h` again), so a page the emulator drew slowly could keep a footer a device px or two taller
+ * than the settled one and never correct it (the device run's `sensor-graph-quiet` at 498 and 672 px: the web's line
+ * 1 and 2 px above the same line on a page that measured once, desktop Gecko at the same size and density).
+ *
+ * A footer whose points were laid out for another width than it has (the last point's x isn't its width) lays them out
+ * again first, by HA's own `_computeCoordinates`: measuring the base alone would leave them in a part of the card.
+ *
+ * A footer whose viewBox isn't that settled one is measured again from the start, by HA's own `_setCoordinates` and
+ * the page's own render: the svg hidden (the empty base's `clientHeight` 0), measured, shown and drawn, measured
+ * again. Coordinates are never recomputed by us (the line's points are HA's). A capture's probe (`freeze`) measures only
+ * a footer whose points were laid out for another width (HA's sections view can widen after the settle loop's last
+ * probe); one whose only fault is its height it leaves. A footer that is loading, hidden or not drawn yet is left alone
+ * and counted in `pending`.
+ *
+ * Returns `pending` (footers not drawn yet), `reset` (footers measured again now) and each footer's `width`, the
+ * viewBox `was` and `now`, the width its `points` were laid out for and whether they were `recomputed`. Runs inside
+ * HA's page: self-contained, as [pageProbe].
+ */
+export async function graphSettle(opts) {
+  const bases = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'hui-graph-base') bases.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, reset: 0, graphs: [] };
+  const frame = () => new Promise((ok) => requestAnimationFrame(() => ok()));
+  const size = (b) => (b._size ? [b._size.width, b._size.height] : null);
+  for (const b of bases) {
+    const info = { width: b.clientWidth, was: size(b), now: null, reset: false };
+    out.graphs.push(info);
+    const svg = b.shadowRoot && b.shadowRoot.querySelector('svg');
+    // Not drawn yet: HA has no size for it, or the history hasn't come (the shimmering line), or it isn't on the page.
+    if (!b.isConnected || b.loading || !svg || !b._size || !b.coordinates || !b.clientWidth || typeof b._setCoordinates !== 'function') {
+      if (b.isConnected && b.clientWidth) out.pending++;
+      continue;
+    }
+    info.now = info.was;
+    const w = b.clientWidth;
+    // Points computed for another width than the footer has now: `hui-graph-header-footer` lays its points out in its own
+    // `clientWidth` (the last point's x is that width), when its history arrives and every minute. A footer that took its
+    // points while its card was narrower (a section not at its width yet) keeps them, and its base, measuring in the same
+    // moment, drew them in a viewBox of that narrow width, which the svg stretches over the card as it is: a line that
+    // fills it. Measuring the base again at the card's width alone would leave those points in a fraction of the card
+    // (the device run's `s-sensor-graph-line` at 324 and 498 px: HA's line and fill ended 149 px in, the width of the
+    // 150 px card). So the footer lays its points out again first, by HA's own `_computeCoordinates`, as its next
+    // minute's redraw does; they are never recomputed by us.
+    const host = b.getRootNode && b.getRootNode().host;
+    const xs = b.coordinates.map((c) => c && c[0]).filter((x) => Number.isFinite(x));
+    const laidOutFor = xs.length ? Math.max(...xs) : w;
+    info.points = Math.round(laidOutFor);
+    const wrongWidth = Math.abs(laidOutFor - w) > 1 && !!host && typeof host._computeCoordinates === 'function';
+    if (!wrongWidth && b._size.width === w && b._size.height === Math.round(w / 5)) continue;
+    // A capture's probe (`freeze`) leaves a footer whose only fault is its height: that's a px or two, and the settle loop
+    // measures it. Points from another width it lays out again too, as HA's next minute's redraw would: HA's sections view
+    // lays every section out in one 150 px column until its ResizeObserver first reports, a footer whose history arrives
+    // in that moment lays its points out in 149 px, and when the view widens only after the settle loop's last probe, the
+    // capture kept 149-wide points stretched over the card (CI runs 47587930131, 47620370192 and 47621362163:
+    // sensor-graph-quiet, sensor-graph-no-state-class and s-sensor-limits-min-1000-max-1030 at 498 and 672 px). The capture
+    // takes its screenshot only once later ones agree, so a footer drawn again here is captured as it now stands.
+    if (opts && opts.freeze && !wrongWidth) continue;
+    if (wrongWidth) {
+      host._computeCoordinates();
+      await host.updateComplete;
+      await b.updateComplete;
+      await frame();
+      info.recomputed = true;
+    }
+    // The first measure, on an empty base: hidden, the svg leaves the host no height. HA's own method, then its own
+    // render at that size.
+    if (b._cancelAnimation) b._cancelAnimation();
+    b._size = undefined;
+    svg.style.display = 'none';
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    b.requestUpdate();
+    await b.updateComplete;
+    (b.shadowRoot.querySelector('svg') || svg).style.removeProperty('display');
+    svg.style.removeProperty('display');
+    await frame();
+    // The second, of the svg that drew: its height, in whole px.
+    b._setCoordinates(b.coordinates);
+    if (b._cancelAnimation) b._cancelAnimation();
+    // HA glides the line from where it was to its new points; the points are the same, so it stays.
+    b._displayCoordinates = b.coordinates;
+    b.requestUpdate();
+    await b.updateComplete;
+    await frame();
+    info.now = size(b);
+    info.reset = true;
+    out.reset++;
+  }
+  return out;
+}
+
+/**
+ * apexcharts-card's charts (apexcharts 5, bundled in apexcharts-card 2.2.3), drawn at the width their element has, as
+ * apexcharts draws them once its own resize handling has caught up.
+ *
+ * apexcharts sizes a chart of width '100%' by its element (`el`: its clientWidth less its horizontal padding) when it
+ * draws, and draws again when its parent resizes, but only once its opening animation has ended
+ * (`_parentResizeCallback` checks `animationEnded`): a resize that comes during the animation is dropped for good. HA's
+ * sections view lays every section out in one 150 px column until its ResizeObserver first reports, so a chart that
+ * drew then and whose section widened during its animation kept the narrow chart in a wide card (the device run's
+ * `x-census-apexcharts-card-donut-title` at 498 px: HA's card 288 px tall, the 150 px card's height, against 451; CI
+ * runs 47600060702, 47620370192 and 47624490255).
+ *
+ * A chart whose drawn width (`w.globals.svgWidth`) differs from its element's by more than 1 px is drawn again by
+ * apexcharts' own resize path (`_windowResize`, what a window resize calls: a redraw 150 ms later, at the element's
+ * width then), once per width, and counts in `pending` until it has; the settle loop waits for it as for a chart not
+ * drawn yet (`chartsPending`). A capture's probe (`freeze`) does the same: the view can widen after the settle loop's
+ * last probe, and the capture keeps a screenshot only once later ones agree. A chart with a width of its own in its
+ * config, or with no chart yet, is left alone. Never HA's charts (ECharts, `ha-chart-base`), which resize themselves.
+ * Leaving HA's sections view to lay out as it does matters: a card that measures itself once on its first update (the
+ * tile's media playback feature) is narrow on every panel's first load, and Vitro draws it so.
+ *
+ * Returns `pending` and each chart's element `width`, the width it was `drawn` at and whether it was `resized` now.
+ * Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function apexSettle(opts) {
+  const cards = [];
+  const walk = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'apexcharts-card') cards.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
+  walk(document);
+  const out = { pending: 0, charts: [] };
+  for (const card of cards) {
+    const chart = card._apexChart;
+    const el = chart && chart.el;
+    const g = chart && chart.w && chart.w.globals;
+    if (!el || !g || !el.isConnected || !el.clientWidth || typeof chart._windowResize !== 'function') continue;
+    if (String(chart.w.config && chart.w.config.chart && chart.w.config.chart.width) !== '100%') {
+      out.charts.push({ width: null, drawn: g.svgWidth, resized: false });
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    const width = Math.round(el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
+    const info = { width, drawn: g.svgWidth, resized: false };
+    out.charts.push(info);
+    if (!(Math.abs(g.svgWidth - width) > 1)) { delete card.__gwApexResizedFor; continue; }
+    out.pending++;
+    // Once per width: a probe while the redraw is on its way would push apexcharts' 150 ms debounce back again.
+    if (card.__gwApexResizedFor === width) continue;
+    card.__gwApexResizedFor = width;
+    chart._windowResize();
+    info.resized = true;
+  }
+  return out;
+}
+
+/**
+ * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
+ * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
+ * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
+ * `column`; the result carries `masonryPending` (a flag the run waits on), `masonryRelayouts` and `masonry`. The graph
+ * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
+ * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
+ */
+export function probeSource(topLevelViewCards) {
+  return `async (opts) => {
+    const m = await (${masonrySettle})(opts);
+    const g = await (${graphSettle})(opts);
+    const a = (${apexSettle})(opts);
+    const r = await (${pageProbe})(opts && opts.moreInfo ? { ...opts, dialog: (${moreInfoDialog})(opts) } : opts, ${topLevelViewCards});
+    if (m.columnOf.size && r.slots.every((s) => s.section === -1)) {
+      // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
+      // in the same frame.
+      const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
+      if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+    }
+    r.masonryPending = m.pending;
+    r.masonryRelayouts = m.relayouts;
+    r.masonry = m.views;
+    r.graphsPending = g.pending + g.reset;
+    r.graphsReset = g.reset;
+    r.graphs = g.graphs;
+    r.chartsPending = (r.chartsPending || 0) + a.pending;
+    r.apexcharts = a.charts;
+    return r;
+  }`;
+}

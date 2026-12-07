@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: no_background = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "no_background",
+   "arm": "false"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "no_background": false
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

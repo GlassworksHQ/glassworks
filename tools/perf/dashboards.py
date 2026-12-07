@@ -8,6 +8,7 @@ The counts are in page/tiers.json, the one source the harness reads too.
 import json
 import os
 import random
+import re
 import struct
 import time
 import zlib
@@ -57,6 +58,53 @@ def stream_context(kind, gen, k, late_ms=0):
     and that it is this stream's. (smoke10: one change went out 92 ms late; timed from its fixed
     time, it would have read 92 ms slower than the panel showed it.)"""
     return f"01JC1ARITY{kind}{gen:05d}{k:06d}{max(0, min(9999, round(late_ms))):04d}"
+
+
+class Slot:
+    """One live change's context id (stream_context), stamped once, when the fake sends the change: when the
+    first websocket it goes to writes it (fakeha.py Conn). Its lateness is from its fixed time `due` (the fake's
+    monotonic clock) to then, so whatever held the change in the fake counts, and a change two connections carry
+    has the same id on both (the harness drops the second). `on_stamp(slot)` runs once, right after the stamp.
+
+    The stamp is taken as the frame is made, right before the connection's `sendall`: time spent blocked inside
+    that send (the frontend isn't reading, its TCP path is full) counts against the frontend, as before the
+    queues, and as in HA; time the change waited in the fake (the stream, a lock, the queue behind earlier
+    frames) counts as late. Each holder (the hand-over in set_state, each connection's queued frame) lets go of
+    the slot once its frame is sent or discarded; `on_end(slot)` runs when the last one has, so a stream knows
+    when every frontend has its changes. A change counts as sent only once a frame carrying it has been written
+    whole (`delivered`); one that ends without (no frontend subscribed, its frames discarded when a connection
+    closed or was given up, a send that failed) reached no frontend, and the stream logs it as dropped."""
+
+    def __init__(self, kind, gen, k, due, on_stamp=None, on_end=None):
+        import threading
+        self.kind, self.gen, self.k, self.due, self.on_stamp, self.on_end = kind, gen, k, due, on_stamp, on_end
+        self.lock, self.id, self.late_ms, self.delivered = threading.Lock(), None, None, False
+        self.held = 1                   # the hand-over: set_state lets go once the change is queued everywhere
+
+    def hold(self):
+        with self.lock:
+            self.held += 1
+
+    def deliver(self):
+        """A frame carrying it has been written whole to a frontend's socket."""
+        self.delivered = True
+
+    def let_go(self):
+        with self.lock:
+            self.held -= 1
+            ended = self.held == 0
+        if ended and self.on_end:
+            self.on_end(self)
+
+    def stamp(self):
+        with self.lock:
+            if self.id is not None:
+                return self.id
+            self.late_ms = (time.monotonic() - self.due) * 1000
+            self.id = stream_context(self.kind, self.gen, self.k, self.late_ms)
+        if self.on_stamp:
+            self.on_stamp(self)
+        return self.id
 
 
 # ---- the entities
@@ -329,6 +377,28 @@ def history(entity_ids, start, end, now=None):
     return out
 
 
+def statistics_metadata(statistic_ids):
+    """recorder/get_statistics_metadata, as HA's recorder answers it (and the parity harness's fake,
+    tools/vitro-parity/fakehome.py): one entry per asked entity of the home with a state class, none
+    for the rest. A measurement has a mean, a total a sum. HA's own dialog doesn't ask (the fake's
+    config doesn't list `recorder`, and ha-more-info-history checks it first); this keeps any client
+    that asks from reading the fake as broken."""
+    st = states()
+    units = {"temperature": "temperature", "power": "power", "energy": "energy"}
+    out = []
+    for sid in statistic_ids or []:
+        a = (st.get(sid) or {}).get("attributes") or {}
+        sc = a.get("state_class")
+        if sc not in ("measurement", "total", "total_increasing"):
+            continue
+        mean = sc == "measurement"
+        unit = a.get("unit_of_measurement")
+        out.append({"statistic_id": sid, "display_unit_of_measurement": unit, "has_mean": mean, "mean_type": 1 if mean else 0,
+                    "has_sum": not mean, "name": None, "source": "recorder", "statistics_unit_of_measurement": unit,
+                    "unit_class": units.get(a.get("device_class"))})
+    return out
+
+
 def statistics(statistic_ids, start_time, end_time, period, now=None):
     """recorder/statistics_during_period (the sensor card's graph for sensors with a state class):
     seeded points ending at the asked window's end, {id: [{start, end, mean, min, max, state}]}, times
@@ -357,15 +427,18 @@ def _png(w, h, rnd):
     import colorsys
     h0, h1 = (199 + rnd.random() * 60) / 360, (199 + rnd.random() * 60) / 360
     circles = [(rnd.random() * w, rnd.random() * h, 8 + rnd.random() * 40, (199 + rnd.random() * 60) / 360) for _ in range(40)]
+    # The same pixels as a plain loop over every circle, faster: each circle's color is worked out once, and a
+    # row only tests the circles it crosses.
+    shown = [(cx, cy, cr * cr, colorsys.hls_to_rgb(ch, 0.6, 0.6)) for cx, cy, cr, ch in circles[:12]]
     rows = []
     for y in range(h):
         row = bytearray([0])
+        crossing = [c for c in shown if (y - c[1]) ** 2 < c[2]]
         for x in range(w):
             f = (x / w + y / h) / 2
             r, g, b = colorsys.hls_to_rgb(h0 + (h1 - h0) * f, 0.35 - 0.2 * f, 0.45)
-            for cx, cy, cr, ch in circles[:12]:
-                if (x - cx) ** 2 + (y - cy) ** 2 < cr * cr:
-                    r2, g2, b2 = colorsys.hls_to_rgb(ch, 0.6, 0.6)
+            for cx, cy, rr, (r2, g2, b2) in crossing:
+                if (x - cx) ** 2 + (y - cy) ** 2 < rr:
                     r, g, b = (r + r2) / 2, (g + g2) / 2, (b + b2) / 2
             row += bytes([int(r * 255), int(g * 255), int(b * 255)])
         rows.append(bytes(row))
@@ -377,6 +450,20 @@ def _png(w, h, rnd):
 
 
 _assets = {}
+
+
+def pictures():
+    """Every picture the reference dashboard shows (/clarity/<name>), by name."""
+    return sorted(set(re.findall(r"/clarity/(picture-\d+\.png)", json.dumps(lovelace(DASHBOARD)))), key=lambda n: int(n[8:-4]))
+
+
+def draw_pictures():
+    """Draws every picture now. Drawn on its first request instead, heavy's first open drew 11 of them at once
+    (about 0.3 s each in pure Python on a Windows host, 5 s in all holding the GIL), while its camera offers waited
+    on the WebRTC loop: the fake answered them in 5 to 8 s, the panel fell back to HLS, and run 1's camera failed
+    in every grade (METIS, 2026-12-03). The fake draws them before it serves anything."""
+    for name in pictures():
+        asset(name)
 
 
 def asset(name):
@@ -392,12 +479,20 @@ def asset(name):
         def read(n):
             with open(os.path.join(HERE, "page", n), "rb") as f:
                 return f.read()
-        import hafrontend
-        cfg = dict(TIERS, FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
-                   CARDS={v: len(view_cards(v)) for v in VIEWS})
-        body = read("stats.js") + b"\nwindow.GW_CLARITY = " + json.dumps(cfg).encode() + b";\n" + read("harness.js")
+        body = read("stats.js") + b"\nwindow.GW_CLARITY = " + json.dumps(page_config()).encode() + b";\n" + read("harness.js")
         return ("application/javascript", body)
+    if name == "config.json":
+        # The same config for Vitro's native harness (VitroClarity), which runs no page to put it in.
+        return ("application/json", json.dumps(page_config()).encode())
     return None
+
+
+def page_config():
+    """What a harness measures with: tiers.json, the frontend's release, the head's entities and cards, the views and
+    their card counts. The web harness gets it in its script (window.GW_CLARITY), Vitro's at /clarity/config.json."""
+    import hafrontend
+    return dict(TIERS, FRONTEND=hafrontend.VERSION, HEAD_ENTITIES=head(), VIEWS=VIEWS, HEAD_CARDS=head_cards(),
+                CARDS={v: len(view_cards(v)) for v in VIEWS})
 
 
 class Stream:
@@ -412,6 +507,8 @@ class Stream:
         self.start = time.monotonic()
         self.thread = None
         self.record = record or (lambda entry: None)
+        # Changes handed to the fake but not yet sent (stamped): settle() waits for them.
+        self.unsent, self.sent_cv = 0, threading.Condition()
         h = head()
         self.targets, self.switches = h["sensors"] + h["rows"], h["switches"]
 
@@ -422,6 +519,31 @@ class Stream:
         v = float(self.states[e]["state"]) + (((k * 13) % 6) + 1) / 10 * (1 if k % 2 else -1)
         return e, f"{v:.1f}"
 
+    def slot(self, kind, k, due):
+        """Change k's context (Slot), stamped when the fake sends it. When every frame carrying it has been sent or
+        discarded, the stream logs how late it went out (also in the context: the report shows the rhythm), or
+        that no frontend got it."""
+        def ended(slot):
+            if slot.delivered:
+                self.record({"stream": kind, "k": k, "late_ms": round(slot.late_ms, 1)})
+            else:                       # no frontend got it whole: none subscribed, or each frame was discarded
+                self.record({"stream": kind, "k": k, "dropped": True})
+            with self.sent_cv:
+                self.unsent -= 1
+                self.sent_cv.notify_all()
+        with self.sent_cv:
+            self.unsent += 1
+        return Slot(kind, self.gen, k, due, None, ended)
+
+    def settle(self, timeout):
+        """Waits up to `timeout` s until every change this stream handed over has gone out to every frontend it was
+        queued for, or been dropped (and is logged). False if some hadn't by then."""
+        end = time.monotonic() + timeout
+        with self.sent_cv:
+            while self.unsent > 0 and self.sent_cv.wait(max(0.0, end - time.monotonic())):
+                pass
+            return self.unsent == 0
+
     def run(self):
         import time
         start, every, flip = self.start, 1 / TIERS["LIVE"]["updatesPerS"], TIERS["LIVE"]["flipEveryMs"] / 1000
@@ -431,16 +553,13 @@ class Stream:
             wait = min(nxt_k, nxt_f) - time.monotonic()
             if wait > 0 and self.stop.wait(wait):
                 return
+            # Each change's lateness is stamped when it is sent (Slot), from its fixed time: set_state
+            # only hands it to each frontend's connection, so a slow one can't hold back the next change.
             if time.monotonic() >= nxt_k:
                 k += 1
                 e, v = self.sensor_change(k)
-                late = (time.monotonic() - nxt_k) * 1000
-                self.set_state(e, v, context=stream_context("S", self.gen, k, late))
-                # How late the fake itself sent it (also in the context): the report shows the rhythm.
-                self.record({"stream": "S", "k": k, "late_ms": round(late, 1)})
+                self.set_state(e, v, context=self.slot("S", k, nxt_k))
             if time.monotonic() >= nxt_f:
                 f += 1
                 e = self.switches[f % len(self.switches)]
-                late = (time.monotonic() - nxt_f) * 1000
-                self.set_state(e, "off" if self.states[e]["state"] == "on" else "on", context=stream_context("F", self.gen, f, late))
-                self.record({"stream": "F", "k": f, "late_ms": round(late, 1)})
+                self.set_state(e, "off" if self.states[e]["state"] == "on" else "on", context=self.slot("F", f, nxt_f))

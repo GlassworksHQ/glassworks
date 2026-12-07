@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-dark.svg">
+      <img alt="Shelly Wall Display XL, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-shelly-wall-display-xl-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
 <h1 align="center">Shelly Wall Display XL</h1>
 
 <p align="center">
@@ -28,6 +37,12 @@
       <img alt="Roadmap" src="https://www.glassworks.dev/brand/badge-roadmap-on-light.svg" height="30">
     </picture>
   </a>
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-xl">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-dark.svg">
+      <img alt="Clarity" src="https://www.glassworks.dev/frames/shelly-wall-display-xl/clarity-on-light.svg" height="30">
+    </picture>
+  </a>
 </p>
 
 **Status: beta.** The Shelly Wall Display XL (model `SAWD-3A1XE10EU2`, codename Blake) is a **full frame** for
@@ -37,6 +52,8 @@ one-click Undo back to stock Shelly software, the Glassworks app, root side, har
 all been verified end to end on a real panel.
 
 ## Status
+
+**Clarity v1: web D, Vitro A** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, scrolling averages 31.7 fps and the main thread stays blocked for 2.3 seconds after the view draws. With [Vitro](../../docs/vitro.md) on, it's a good wall panel even for large dashboards, short of an A+ only because a more-info dialog's open animation on the heavy dashboard misses a few refreshes. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([Clarity performance grades](../../docs/clarity.md)).
 
 What works today:
 
@@ -63,6 +80,8 @@ What works today:
   presence (`KEY_F5`/`KEY_F6`), bezel buttons (`KEY_F1`–`KEY_F4`), bezel LEDs (`gpio147`–`150`), latching relay
   (`relay1`), root side ([`tools/root/`](tools/root)), early Rockchip RSCE boot splash, and 1280 × 800 boot animation
   all run on real hardware.
+- **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). 🧪 Experimental · off
+  by default; turns itself off if the app keeps crashing right after it starts.
 
 What is still to confirm during beta: wired wall-switch polarity (`event5` open vs. closed) and long-term field testing
 across additional units.

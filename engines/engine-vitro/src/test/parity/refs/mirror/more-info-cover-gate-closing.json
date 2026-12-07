@@ -1,0 +1,327 @@
+{
+ "case": "more-info-cover-gate-closing",
+ "frame": "mirror",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 720,
+  "height": 1240
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 720,
+   "h": 1232,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Driveway",
+   "x": 60,
+   "y": 18,
+   "w": 58,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Gate",
+   "x": 60,
+   "y": 34,
+   "w": 43,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Closing · 70%",
+   "x": 248,
+   "y": 92,
+   "w": 214,
+   "h": 42,
+   "size": 36,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10 minutes ago",
+   "x": 298.8,
+   "y": 142.19,
+   "w": 112.41,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Open",
+   "x": 225,
+   "y": 836.39,
+   "w": 28,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Stop",
+   "x": 342.5,
+   "y": 836.39,
+   "w": 25,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Close",
+   "x": 456,
+   "y": 836.39,
+   "w": 30,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(111, 111, 111)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 254,
+   "y": 896.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 270,
+   "y": 896.39,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "50",
+   "x": 342,
+   "y": 896.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 358,
+   "y": 896.39,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "90",
+   "x": 430,
+   "y": 896.39,
+   "w": 16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "%",
+   "x": 446,
+   "y": 896.39,
+   "w": 10,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "cover.driveway_gate": {
+   "s": "closing",
+   "a": {
+    "device_class": "gate",
+    "current_position": 70,
+    "supported_features": 15,
+    "friendly_name": "Driveway Gate"
+   },
+   "lc": 1794499080,
+   "lu": 1794499080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "cover.driveway_gate",
+    "pl": "zha",
+    "di": "device-1",
+    "en": "Gate",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Driveway"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "cover"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "cover": {
+     "_": {
+      "default": "mdi:dock-top",
+      "state": {
+       "closed": "mdi:card",
+       "closing": "mdi:arrow-down-box",
+       "opening": "mdi:arrow-up-box"
+      }
+     },
+     "gate": {
+      "default": "mdi:gate-open",
+      "state": {
+       "closed": "mdi:gate",
+       "closing": "mdi:arrow-collapse-horizontal",
+       "opening": "mdi:arrow-split-vertical"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.cover.entity_component._.state.closed": "Closed",
+    "component.cover.entity_component._.state.closing": "Closing",
+    "component.cover.entity_component._.state.open": "Open",
+    "component.cover.entity_component._.state.opening": "Opening",
+    "component.cover.entity_component._.state.stopped": "Stopped",
+    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
+    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
+    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
+    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
+    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
+    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "cover.driveway_gate"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-driveway-gate",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "cover.driveway_gate",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-cover-driveway_gate",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {
+     "cover": {
+      "favorite_positions": [
+       10,
+       50,
+       90
+      ]
+     }
+    },
+    "original_name": "Gate",
+    "platform": "zha",
+    "translation_key": null,
+    "unique_id": "cover.driveway_gate",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  }
+ ]
+}

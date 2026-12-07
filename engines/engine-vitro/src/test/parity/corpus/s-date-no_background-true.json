@@ -1,0 +1,20 @@
+{
+ "title": "card:date: no_background = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "no_background",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "date",
+  "no_background": true
+ },
+ "fixture": {
+  "states": {}
+ }
+}

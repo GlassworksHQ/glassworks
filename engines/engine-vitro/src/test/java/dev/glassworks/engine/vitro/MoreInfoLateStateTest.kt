@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.RgbColorWheelView
+import dev.glassworks.engine.vitro.cards.VerticalSliderPillView
+import dev.glassworks.engine.vitro.cards.VerticalTogglePillView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * A sheet opened before its entity has a state (one outside the dashboard's, whose state comes once the sheet follows
+ * it) builds its dialog again when the state comes, as HA's dialog renders what the state says: a dimmable colour
+ * light gets its brightness slider and colour wheel, not the plain toggle a light without a state gets.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoLateStateTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
+        // The logbook without the history: the History button shows only once there's a state for the logbook to read.
+        haConfig = { JSONObject().put("components", JSONArray().put("logbook")) },
+        navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun MoreInfoSheet.history(): View = ((surface as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(2)
+
+    @Test
+    fun aColourLightWhoseStateComesLaterGetsItsBrightnessAndColour() {
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(LIGHT)
+        idle()
+        assertTrue("no state yet: the plain toggle", all(sheet).any { it is VerticalTogglePillView })
+        assertEquals("no History button without a state", View.GONE, sheet.history().visibility)
+        store.putLocal(colourLight())
+        idle()
+        assertTrue("the brightness slider", all(sheet).any { it is VerticalSliderPillView })
+        assertTrue("the colour wheel", all(sheet).any { it is RgbColorWheelView })
+        assertTrue("no toggle left from before", all(sheet).none { it is VerticalTogglePillView })
+        // The History button is what a sheet opened with the state shows.
+        val opened = MoreInfoSheet(ctx()) {}.also { it.show(LIGHT); idle() }
+        assertEquals(opened.history().visibility, sheet.history().visibility)
+        assertEquals(View.VISIBLE, sheet.history().visibility)
+    }
+
+    @Test
+    fun aFanWhoseStateComesLaterGetsItsSpeedSlider() {
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(FAN)
+        idle()
+        assertTrue(all(sheet).none { it is VerticalSliderPillView })
+        store.putLocal(EntityState(FAN, "on", mapOf("friendly_name" to "Ceiling", "percentage" to 50, "supported_features" to 1)))
+        idle()
+        assertTrue("the speed slider", all(sheet).any { it is VerticalSliderPillView })
+    }
+
+    @Test
+    fun laterStatesUpdateTheDialogWithoutBuildingItAgain() {
+        store.putLocal(colourLight())
+        val sheet = MoreInfoSheet(ctx()) {}
+        sheet.show(LIGHT)
+        idle()
+        val wheel = all(sheet).single { it is RgbColorWheelView }
+        store.putLocal(colourLight().copy(state = "off"))
+        idle()
+        assertTrue("the same wheel", all(sheet).single { it is RgbColorWheelView } === wheel)
+    }
+
+    private fun colourLight() = EntityState(LIGHT, "on", mapOf(
+        "friendly_name" to "Desk", "brightness" to 128, "color_mode" to "rgb",
+        "supported_color_modes" to listOf("rgb"), "rgb_color" to listOf(255, 120, 0),
+    ))
+
+    private companion object {
+        const val LIGHT = "light.desk"
+        const val FAN = "fan.ceiling"
+    }
+}

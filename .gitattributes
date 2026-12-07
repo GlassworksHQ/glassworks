@@ -18,6 +18,7 @@ tools/vitro-parity/hacore-*.json linguist-generated
 
 # Measured results (Clarity's reports)
 frames/*/clarity/report.json linguist-generated
+frames/*/clarity/*/report.json linguist-generated
 
 # Build outputs committed on purpose (CI rebuilds them and fails on a difference)
 core/src/main/assets/setup/** linguist-generated
@@ -28,3 +29,9 @@ branding/glass-tile/bootanimation.zip linguist-generated
 branding/glass-tile/bootlogo.bmp linguist-generated
 branding/lululemon-mirror/outputs.json linguist-generated
 branding/lululemon-mirror/bootanimation*.zip linguist-generated
+
+# The island page's scripts: the loader strips their license header and the page's bytes are checked against goldens, so
+# their line ends stay LF on every checkout (a Windows core.autocrlf one would make them CRLF).
+engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/island/*.js text eol=lf
+# Their goldens, which IslandPageGoldenTest compares byte for byte with an LF page: never converted on checkout.
+engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/island-golden/* -text

@@ -59,6 +59,10 @@
     "height": 1600
   },
   "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": true }
+  ],
   "dock": true,
   "specs": [
     {

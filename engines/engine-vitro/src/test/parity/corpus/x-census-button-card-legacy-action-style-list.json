@@ -1,0 +1,60 @@
+{
+ "title": "Census shape: a button-card for a script with the old top-level `action` and `service`, and an old `style` list (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "script.house_movie_time": "off"
+ },
+ "card": {
+  "type": "custom:button-card",
+  "entity": "script.house_movie_time",
+  "color_type": "card",
+  "icon": "mdi:chevron-up-circle",
+  "size": "70%",
+  "action": "call-service",
+  "service": {
+   "domain": "script",
+   "action": "turn_on",
+   "data": {
+    "entity_id": "script.house_movie_time"
+   }
+  },
+  "style": [
+   {
+    "background-color": "rgb(32, 34, 56)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "script.house_movie_time": {
+    "state": "off",
+    "last_changed": "-2d",
+    "attributes": {
+     "last_triggered": "@-2d",
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:movie-open",
+     "friendly_name": "House Movie Time"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.house_movie_time",
+    "pl": "script",
+    "di": "dev-house",
+    "en": "Movie Time",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

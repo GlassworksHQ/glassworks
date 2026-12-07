@@ -37,6 +37,10 @@ import android.system.OsConstants
  *
  * The queries live in an open class so a test can build one for any level without Robolectric:
  * [Platform] is the one for the device the app runs on.
+ *
+ * The call a query guards, when it is above Android 10, goes in a nested `private object ApiNN` (as [Api30] here),
+ * never inline in the class that asks: Android 10 would verify that whole class again at every start
+ * (docs/research/art-start-path.md, StartPathVerifyTest).
  */
 open class PlatformApi(
     /** The API level this instance answers for. Use it for logs, not for decisions. */
@@ -119,8 +123,78 @@ open class PlatformApi(
     /** `Settings.Panel` (the Wi-Fi sheet over the app) exists (Android 10). */
     val hasSettingsPanel: Boolean get() = apiLevel >= 29
 
+    /** A drawable's rounded outline can be read back: `Outline.getRadius` (and `GradientDrawable`'s getters) exist (Android 7). */
+    val hasGradientDrawableGetters: Boolean get() = apiLevel >= 24
+
+    /** `android.icu.text.BreakIterator` exists (Android 7): Unicode line breaking as the platform lays text out. Below it, `java.text.BreakIterator`. */
+    val hasIcuBreakIterator: Boolean get() = apiLevel >= 24
+
+    /**
+     * A hardware-accelerated canvas draws `Paint.setShadowLayer` around shapes, not only text (Android 9). Below it,
+     * a shape's soft shadow has to be drawn some other way.
+     */
+    val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
+
+    /** `TextView.setFallbackLineSpacing` exists, so text can keep CSS line boxes exact (Android 9). */
+    val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /**
+     * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
+     * and `make` with `useFallbackLineSpacing`, Android 13): text a view draws itself the same way does too.
+     */
+    val hasBoringFallbackLineSpacing: Boolean get() = apiLevel >= 33
+
     /** `Font.Builder` can load a variable font from memory (Android 10). */
     val hasFontBuilder: Boolean get() = apiLevel >= 29
+
+    /** `Paint.getUnderlinePosition` and `getUnderlineThickness` read the font's own underline (Android 10). */
+    val hasPaintUnderlineMetrics: Boolean get() = apiLevel >= 29
+
+    /** `Paint.getFontVariationSettings` exists (Android 8). Below it, a paint has no variation settings. */
+    val hasPaintFontVariations: Boolean get() = apiLevel >= 26
+
+    /** `Paint.getWordSpacing` exists (Android 10). Below it, a paint's word spacing is always 0. */
+    val hasPaintWordSpacing: Boolean get() = apiLevel >= 29
+
+    /**
+     * `Canvas.drawDoubleRoundRect` exists (Android 10): a ring between two rounded rects, which Skia draws analytically.
+     * Below it, the ring is an even-odd path, which Skia rasterizes into a coverage mask on the RenderThread.
+     */
+    val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
+
+    /**
+     * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
+     * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
+     */
+    val hasTypefaceBuilder: Boolean get() = apiLevel >= 26
+
+    /**
+     * A clickable view takes keyboard focus by itself (`View.FOCUSABLE_AUTO`, Android 8), and `View.getFocusable`
+     * exists. Below it, a control must be made focusable for keys to reach it.
+     */
+    val hasFocusableAuto: Boolean get() = apiLevel >= 26
+
+    /**
+     * Hardware drawing tells each parent which view below it changed (`ViewParent.onDescendantInvalidated`,
+     * Android 8). Below it, the change climbs through `invalidateChildInParent` instead.
+     */
+    val hasDescendantInvalidated: Boolean get() = apiLevel >= 26
+
+    /**
+     * A window reports each frame's phases (`Window.addOnFrameMetricsAvailableListener`, Android 7) with the vsync it
+     * was meant for (`FrameMetrics.INTENDED_VSYNC_TIMESTAMP`, Android 8), which ties a frame to Clarity's clock. Below
+     * it, Clarity's frame split (dev.glassworks.clarity.ClarityFrames) records nothing.
+     */
+    val hasFrameMetrics: Boolean get() = apiLevel >= 26
+
+    /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
+    val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
+
+    /**
+     * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
+     * as (`2,700 K`). Below it, TalkBack reads a slider's value as a percentage of its range.
+     */
+    val hasStateDescription: Boolean get() = apiLevel >= 30
 
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
@@ -169,6 +243,9 @@ open class PlatformApi(
     /** `ActivityManager.getHistoricalProcessExitReasons` exists (Android 11). Below it, the reason a process ended is not kept. */
     val hasApplicationExitInfo: Boolean get() = apiLevel >= 30
 
+    /** `Settings.Global.BOOT_COUNT` exists (Android 7): one boot told from the next. Below it, [bootCount] is null. */
+    val hasBootCount: Boolean get() = apiLevel >= 24
+
     /**
      * How an ordinary app opens a Wi-Fi hotspot for setup (#197). From Android 8, the public
      * `WifiManager.startLocalOnlyHotspot`. Below it there is none, and the hidden `setWifiApEnabled`
@@ -213,12 +290,7 @@ open class PlatformApi(
      * default, and AlarmManager lends none of its own. The option exists from Android 14; below it
      * the default already lends it, so null.
      */
-    @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: ALLOW_IF_VISIBLE needs a visible window, and a restart has none
-    fun backgroundStartOptions(): Bundle? =
-        if (apiLevel >= 34) ActivityOptions.makeBasic()
-            .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            .toBundle()
-        else null
+    fun backgroundStartOptions(): Bundle? = if (apiLevel >= 34) Api34.backgroundStartOptions() else null
 
     /**
      * Calls [callback] as the default network comes, goes and changes. Below Android 7 there is no
@@ -257,10 +329,32 @@ open class PlatformApi(
      */
     fun lastExitReason(context: Context, processName: String): Int? {
         if (!hasApplicationExitInfo) return null
-        val am = context.getSystemService(ActivityManager::class.java) ?: return null
-        return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
-            .firstOrNull { it.processName == processName }?.reason
+        return Api30.lastExitReason(context, processName)
     }
+
+    /** How one of this app's processes ended, as Android kept it ([processExit]). */
+    class ProcessExit(
+        /** An `ApplicationExitInfo.REASON_*` value. */
+        val reason: Int,
+        /** Android's own words for it (the signal, the ANR's subject), if any. */
+        val description: String?,
+        /** When it ended, ms since the epoch. */
+        val atWallMs: Long,
+    )
+
+    /**
+     * How this app's process [pid] ended: null when the platform keeps no reasons ([hasApplicationExitInfo]) or has
+     * none for that process. Never throws.
+     */
+    fun processExit(context: Context, pid: Int): ProcessExit? {
+        if (!hasApplicationExitInfo) return null
+        return runCatching { Api30.processExit(context, pid) }.getOrNull()
+    }
+
+    /** How many times this device has booted ([hasBootCount]); null below Android 7, or where the device doesn't say. */
+    fun bootCount(context: Context): Int? =
+        if (!hasBootCount) null
+        else runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }.getOrNull()
 
     /**
      * The Wi-Fi link's details: from the network's capabilities from Android 12, where `getConnectionInfo`
@@ -323,12 +417,42 @@ open class PlatformApi(
 
     /** An [Intent] extra, read with the typed getter from Android 13 and the deprecated one below. */
     fun intentExtra(intent: Intent, name: String): Intent? =
-        if (apiLevel >= 33) intent.getParcelableExtra(name, Intent::class.java)
+        if (apiLevel >= 33) Api33.intentExtra(intent, name)
         else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(name)
 
     /** Device-protected storage context (Android 7+), readable before user unlock during Direct Boot. */
     fun deviceProtectedContext(context: Context): Context =
         if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
+
+    // The calls above Android 10, each in a class of its own and reached only behind its query. Android 10's verifier
+    // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and
+    // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
+    // Their arguments and results are types Android 10 has.
+
+    private object Api30 {
+        fun lastExitReason(context: Context, processName: String): Int? {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return null
+            return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
+                .firstOrNull { it.processName == processName }?.reason
+        }
+
+        fun processExit(context: Context, pid: Int): ProcessExit? =
+            context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
+                ?.let { ProcessExit(it.reason, it.description, it.timestamp) }
+    }
+
+    private object Api33 {
+        fun intentExtra(intent: Intent, name: String): Intent? = intent.getParcelableExtra(name, Intent::class.java)
+    }
+
+    private object Api34 {
+        // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: ALLOW_IF_VISIBLE needs a visible window, and a restart has none
+        @Suppress("DEPRECATION")
+        fun backgroundStartOptions(): Bundle = ActivityOptions.makeBasic()
+            .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            .toBundle()
+    }
 }
 
 /** The ways an ordinary app opens a Wi-Fi hotspot ([PlatformApi.hotspotKind]). */

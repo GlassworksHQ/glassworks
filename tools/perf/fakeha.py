@@ -8,12 +8,16 @@ answers the commands the pinned frontend sends (recorded in test/fakeha-traffic.
 other one so a newer frontend can't pass unnoticed.
 
 Its cameras play over WebRTC (webrtc.py: an aiortc peer behind a TURN relay on --port + 1) when
-aiortc is here (run.sh runs it from webrtcenv.py's venv), and over HLS.
+aiortc is here (run.sh runs it from webrtcenv.py's venv), over HLS, and over MJPEG (HA's
+camera_proxy_stream, which every camera has). /clarity/cameras reports what each transport is
+serving right now, for the camera end-to-end test (tools/vitro-camera-e2e).
 
 Only for the perf test: it listens on 127.0.0.1 (the panel reaches both ports through `adb reverse`),
-and its sign-in accepts anyone, because there is nothing behind it.
+and its sign-in accepts anyone, because there is nothing behind it. With --bind (run.sh --ha-transport lan, for a
+device whose `adb reverse` doesn't work) it listens on that one address instead, this computer's LAN address, for
+the run only: never on every address.
 
-  tools/perf/fakeha.py --port 8089 [--log traffic.jsonl] [--turn-port 8090]
+  tools/perf/fakeha.py --port 8089 [--log traffic.jsonl] [--turn-port 8090] [--bind 127.0.0.1]
 """
 import argparse
 import base64
@@ -21,7 +25,9 @@ import hashlib
 import json
 import mimetypes
 import os
+import queue
 import re
+import signal
 import socket
 import struct
 import sys
@@ -49,18 +55,22 @@ def ws_accept(key):
     return base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
 
 
-def ws_read(sock):
-    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks."""
+def ws_read(sock, deadline=None, limit=None):
+    """One message from the client: (opcode, payload bytes). Joins fragments, unmasks. With `deadline` (monotonic),
+    the whole message must come by then (TimeoutError), however slowly its bytes trickle in; with `limit`, a message
+    longer than that many bytes is refused (ValueError) before it is read."""
     data, op0 = b"", None
     while True:
-        h = _recv(sock, 2)
+        h = _recv(sock, 2, deadline)
         fin, op, masked, n = h[0] & 0x80, h[0] & 0x0F, h[1] & 0x80, h[1] & 0x7F
         if n == 126:
-            n = struct.unpack(">H", _recv(sock, 2))[0]
+            n = struct.unpack(">H", _recv(sock, 2, deadline))[0]
         elif n == 127:
-            n = struct.unpack(">Q", _recv(sock, 8))[0]
-        mask = _recv(sock, 4) if masked else b"\0\0\0\0"
-        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n)))
+            n = struct.unpack(">Q", _recv(sock, 8, deadline))[0]
+        if limit is not None and len(data) + n > limit:
+            raise ValueError("message too long")
+        mask = _recv(sock, 4, deadline) if masked else b"\0\0\0\0"
+        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(_recv(sock, n, deadline)))
         if op in (8, 9, 10):              # control frames come whole, between fragments
             return op, payload
         op0 = op0 if op == 0 else op
@@ -69,9 +79,14 @@ def ws_read(sock):
             return op0, data
 
 
-def _recv(sock, n):
+def _recv(sock, n, deadline=None):
     buf = b""
     while len(buf) < n:
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("too slow")
+            sock.settimeout(left)
         chunk = sock.recv(n - len(buf))
         if not chunk:
             raise ConnectionError("closed")
@@ -91,7 +106,115 @@ def ws_frame(payload, op=1):
     return head + payload
 
 
+# ---- the log
+
+# Lines waiting for the log writer, at most (LogWriter): about 100 s of a busy run's logging.
+LOG_PENDING_MAX = 100_000
+
+
+class LogWriter:
+    """Writes the fake's log (--log, JSON lines) on a thread of its own. Whoever logs (the live stream, a
+    websocket, the WebRTC peer) only queues the line, and never waits on the disk. Before, each caller wrote and
+    flushed it under the hub's lock, which every state change takes: on METIS (2026-12-05) the host's disk stalled
+    100-600 ms, the live stream waited behind it, and 1-2 changes in about 5,000 went out 219-416 ms late. The
+    lines keep the order they were logged in, and each is written within milliseconds.
+
+    A line it can't write is lost, never silently: `lost` counts them, the first loss is said once on stderr
+    (run.sh keeps it in server.log), and flush() is False from then on. The report reads this log, so a short one
+    must not pass for a whole one. A writer that stopped (an error it can't go on from) says so on stderr too.
+
+    Each entry gets the next `seq` (1, 2, ...), so a line lost anywhere shows as a gap, and report.py checks the
+    sequence. At most LOG_PENDING_MAX lines wait: past that (a disk stalled for minutes) a line is lost and counted,
+    never a wait for the caller."""
+
+    def __init__(self, f):
+        self.log, self.q = f, queue.SimpleQueue()
+        self.lost, self.stopped, self.said, self.seq, self.queued = 0, None, set(), 0, 0
+        self.said_lock = threading.Lock()
+        self.thread = threading.Thread(target=self._run, daemon=True, name="fakeha-log")
+        self.thread.start()
+
+    def entry(self, e):
+        """Queues one entry (a dict) as a line, numbered: the numbers are in the order the lines are queued."""
+        body = json.dumps(e)
+        self.put(lambda seq: body[:-1] + (", " if len(body) > 2 else "") + f'"seq": {seq}}}\n')
+
+    def put(self, line):
+        """Queues a line (or a function of its number that makes it)."""
+        with self.said_lock:
+            if callable(line):
+                self.seq += 1
+                line = line(self.seq)
+            why = (repr(self.stopped) if self.stopped is not None else
+                   f"more than {LOG_PENDING_MAX} lines waiting" if self.queued >= LOG_PENDING_MAX else None)
+            if why is None:
+                self.queued += 1
+                self.q.put(line)
+        if why is not None:
+            self._lose(1, why)
+
+    def flush(self, timeout=5):
+        """Waits until every line queued before this call is written. False if that took longer than `timeout`, if
+        the writer has stopped, or if any line was lost."""
+        if self.stopped is not None or not self.thread.is_alive():
+            self._say("stopped", f"fakeha: the log writer has stopped ({self.stopped!r}); nothing more is logged")
+            return False
+        done = threading.Event()
+        self.q.put(done)
+        return done.wait(timeout) and self.lost == 0
+
+    def _say(self, key, text):
+        """Prints `text` on stderr once for `key`."""
+        with self.said_lock:
+            if key in self.said:
+                return
+            self.said.add(key)
+        print(text, file=sys.stderr, flush=True)
+
+    def _lose(self, n, why):
+        with self.said_lock:
+            self.lost += n
+        self._say("lost", f"fakeha: can't write the log ({why!r}): its lines are lost from here on, and the report "
+                          f"will miss them (LogWriter.lost counts them)")
+
+    def _run(self):
+        try:
+            while True:
+                items = [self.q.get()]
+                try:
+                    while len(items) < 1000:
+                        items.append(self.q.get_nowait())
+                except queue.Empty:
+                    pass
+                lines = [i for i in items if isinstance(i, str)]
+                with self.said_lock:
+                    self.queued -= len(lines)
+                if lines:
+                    try:
+                        self.log.write("".join(lines))
+                        self.log.flush()
+                    except Exception as e:  # a log that can't be written loses lines; the fake still serves
+                        self._lose(len(lines), e)
+                for i in items:
+                    if isinstance(i, threading.Event):
+                        i.set()
+        except BaseException as e:          # never expected: say so, and let every later flush() know at once
+            self.stopped = e
+            self._say("stopped", f"fakeha: the log writer has stopped ({e!r}); nothing more is logged")
+            raise
+
+
 # ---- Home Assistant's websocket API
+
+# How long a reset waits for its states to reach every frontend before the next view (Hub.reset), and a stopped
+# stream for its last changes to (Hub.stream), and a reset for the log to catch up. Together well under the runner's
+# 10 s for a request: an open may wait for a stop still settling, resetting and flushing.
+RESET_WAIT_S = 2
+SETTLE_S = 4
+RESET_FLUSH_S = 1
+# The sign-in message, at most: HA's frontend sends about 60 bytes.
+AUTH_MAX_BYTES = 16 << 10
+
 
 class Hub:
     """The fixed home: states, dashboards, the update stream, and every open connection."""
@@ -101,12 +224,17 @@ class Hub:
         self.lock = threading.Lock()
         self.conns = set()
         self.log = log
+        self.log_writer = LogWriter(log) if log else None
         self.unknown = set()
         self._stream = None
         self.gen = 0
         # One start or stop at a time (a cancel can meet a page's still): the join below runs outside
         # self.lock, which the worker's set_state needs, but inside this one.
         self.stream_lock = threading.Lock()
+        # A view's stop (/clarity/still, /clarity/cancel) and the next view's open take turns (Handler.do_GET).
+        self.view_lock = threading.Lock()
+        # The views whose stream was stopped (their nonces): a late start or stop for one of them is stale.
+        self.stopped = set()
         # The runner's current command for the harness (open a view). It stays until that view's
         # stream stops (/clarity/still): a page asks for one other than the last it ran, so a request
         # left behind by a page that died (a force-stopped frontend's long poll) can't use it up.
@@ -116,14 +244,80 @@ class Hub:
         # The frontend websockets' traffic each second (#202, smoke 5): bytes and messages each way,
         # and the longest a send to the panel blocked (its TCP path through adb backing up).
         self.ws_lock, self.ws_io = threading.Lock(), None
+        # What the cameras serve right now (/clarity/cameras): open MJPEG streams and each HLS
+        # stream's fetches, so a test sees a stream pause (no more frames or fetches) or close.
+        self.cam_lock, self.mjpeg_live, self.mjpeg_n, self.hls_fetches = threading.Lock(), {}, 0, {}
+        # Every MJPEG frame sent and HLS fetch served per camera, ended or expired streams' too: running totals, so a
+        # stream that ends (or whose record expires) between two reads still counts.
+        self.mjpeg_sent, self.hls_fetched = {}, {}
 
-    def ws_note(self, down=0, up=0, send_ms=0.0):
+    def mjpeg_open(self, cam):
+        with self.cam_lock:
+            self.mjpeg_n += 1
+            self.mjpeg_live[self.mjpeg_n] = {"camera": cam, "frames": 0, "last": time.monotonic()}
+            n = self.mjpeg_n
+        self.record({"t": time.time(), "mjpeg_open": cam, "stream": n})
+        return n
+
+    def mjpeg_frame(self, n):
+        with self.cam_lock:
+            s = self.mjpeg_live.get(n)
+            if s:
+                s["frames"] += 1
+                s["last"] = time.monotonic()
+                self.mjpeg_sent[s["camera"]] = self.mjpeg_sent.get(s["camera"], 0) + 1
+
+    def mjpeg_close(self, n):
+        with self.cam_lock:
+            s = self.mjpeg_live.pop(n, None)
+        if s:
+            self.record({"t": time.time(), "mjpeg_closed": s["camera"], "stream": n, "frames": s["frames"]})
+
+    def hls_fetch(self, token, cam, name):
+        with self.cam_lock:
+            # A stream nobody fetched for 5 minutes is long over (HA's stream ends after 5 minutes idle, too).
+            now = time.monotonic()
+            for t in [t for t, f in self.hls_fetches.items() if now - f["last"] > 300]:
+                del self.hls_fetches[t]
+            f = self.hls_fetches.setdefault(token, {"camera": cam, "playlists": 0, "segments": 0, "last": 0.0})
+            f["segments" if name.startswith("segment/") else "playlists"] += 1
+            f["last"] = time.monotonic()
+            self.hls_fetched[cam] = self.hls_fetched.get(cam, 0) + 1
+
+    def cameras(self):
+        """What each transport serves now. `idle_s`: since the stream's last frame (MJPEG) or fetch (HLS)."""
+        now = time.monotonic()
+        with self.cam_lock:
+            mjpeg = [{"stream": n, "camera": s["camera"], "frames": s["frames"], "idle_s": round(now - s["last"], 2)}
+                     for n, s in self.mjpeg_live.items()]
+            hls = [{"token": t, "camera": f["camera"], "playlists": f["playlists"], "segments": f["segments"],
+                    "idle_s": round(now - f["last"], 2)} for t, f in self.hls_fetches.items()]
+            sent, fetched = dict(self.mjpeg_sent), dict(self.hls_fetched)
+        w = self.webrtc
+        rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0)}
+               for sid, s in list(w.sessions.items())] if w else []
+        return {"mjpeg": mjpeg, "mjpeg_sent": sent, "hls": hls, "hls_fetched": fetched, "webrtc": rtc,
+                "webrtc_available": w is not None}
+
+    def fire(self, event_type, data):
+        """An HA bus event to every frontend subscribed to its type (subscribe_events)."""
+        with self.lock:
+            conns = list(self.conns)
+        for c in conns:
+            for mid, kind in list(c.event_subs.items()):
+                if kind in (event_type, None):     # queued: a frontend that went drops it (Conn._queue)
+                    c.event(mid, {"event_type": event_type, "data": data, "origin": "LOCAL", "time_fired": _iso_now(),
+                                  "context": {"id": D.context(), "parent_id": None, "user_id": None}})
+
+    def ws_note(self, down=0, up=0, send_ms=0.0, wait_ms=0.0):
         with self.ws_lock:
-            io = self.ws_io = self.ws_io or {"down_kb": 0.0, "down_msgs": 0, "up_kb": 0.0, "up_msgs": 0, "send_ms_max": 0.0}
+            io = self.ws_io = self.ws_io or {"down_kb": 0.0, "down_msgs": 0, "up_kb": 0.0, "up_msgs": 0, "send_ms_max": 0.0,
+                                             "wait_ms_max": 0.0}
             if down:
                 io["down_kb"] += down / 1024
                 io["down_msgs"] += 1
                 io["send_ms_max"] = max(io["send_ms_max"], send_ms)
+                io["wait_ms_max"] = max(io["wait_ms_max"], wait_ms)
             if up:
                 io["up_kb"] += up / 1024
                 io["up_msgs"] += 1
@@ -165,7 +359,22 @@ class Hub:
             back = [e for e, st in first.items() if self.states[e]["state"] != st["state"]]
         for e in back:
             self.set_state(e, first[e]["state"])
-        self.record({"t": time.time(), "reset": len(back)})
+        # The states going back reach every frontend before the next view opens, as when the fake wrote them itself:
+        # one behind a backed-up connection would land in the next view's measurement.
+        unsent = 0
+        if back:
+            with self.lock:
+                conns = list(self.conns)
+            barriers = [b for b in (c.barrier() for c in conns) if b]
+            end = time.monotonic() + RESET_WAIT_S
+            unsent = sum(not b.wait(max(0.0, end - time.monotonic())) for b in barriers)
+        self.record(dict({"t": time.time(), "reset": len(back)}, **({"reset_unsent": unsent} if unsent else {})))
+        # Between views, the view's log is on disk before the runner moves on, as when every line was written at
+        # once: a fake the runner ends with a kill (on Windows, TerminateProcess: no handler runs) loses nothing.
+        # One that can't be is said (LogWriter); /clarity/flush, before the report, says whether it caught up.
+        w = getattr(self, "log_writer", None)
+        if w:
+            w.flush(RESET_FLUSH_S)
         return len(back)
 
     def open_view(self, cmd):
@@ -203,26 +412,38 @@ class Hub:
             if old:
                 old.stop.set()
         if old and old.thread:
-            old.thread.join(timeout=5)
+            end = time.monotonic() + SETTLE_S
+            old.thread.join(timeout=SETTLE_S)
+            # And its last changes have gone out to every frontend (and are logged), as when the worker sent them itself.
+            # A frontend that took longer still gets them during the next view: said in the log, which makes the
+            # report provisional (report.py), and its changes still go to their own view (their generation's).
+            if not getattr(old, "settle", lambda t: True)(max(0.0, end - time.monotonic())):
+                self.record({"t": time.time(), "unsettled": old.gen, "unsent": old.unsent})
         with self.lock:
             if on:
                 self.gen += 1
                 gen = self.gen
                 self._stream = D.Stream(self.set_state, self.states, gen=gen,
                                         record=lambda e: self.record(dict(e, t=time.time(), gen=gen)))
+                # The generation's start, after the view's `open` line: report.py gives each change to the view its
+                # generation started in (a change sent long after, behind a backed-up frontend, is still that view's).
+                self.record({"t": time.time(), "live": gen})
                 self._stream.thread = threading.Thread(target=self._stream.run, daemon=True)
                 self._stream.thread.start()
                 return {"gen": gen, "start_ms": round(self._stream.start * 1000, 3)}
             return {"gen": self.gen}
 
     def record(self, entry):
-        if self.log:
-            with self.lock:
-                self.log.write(json.dumps(entry) + "\n")
-                self.log.flush()
+        """One line in the log (--log): queued for its writer (LogWriter), never written by the caller."""
+        w = getattr(self, "log_writer", None)
+        if w:
+            w.entry(entry)
 
     def set_state(self, entity_id, state, attributes=None, context=None):
-        """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff)."""
+        """Change one entity, as HA does, and tell every subscriber (subscribe_entities' diff). Each
+        connection gets the change in the order the states changed, and sends it on its own thread (Conn).
+        A live change's context (dashboards.Slot) is stamped when the first connection writes it; one no
+        frontend receives (none subscribed, or every frame discarded) is logged as dropped, never as sent."""
         now = time.time()
         with self.lock:
             s = self.states[entity_id]
@@ -234,8 +455,17 @@ class Hub:
             if attributes:
                 diff["+"]["a"] = attributes
             conns = list(self.conns)
-        for c in conns:
-            c.entities_changed({entity_id: diff})
+            hook = getattr(D, "states_changed", None)
+            after = {e: dict(v) for e, v in self.states.items()} if hook else None
+            # Queued under the lock, so two changes to one entity reach every frontend in the order they were made.
+            for c in conns:
+                c.entities_changed({entity_id: diff})
+        if hasattr(context, "let_go"):    # a live change: handed over to every connection that takes it
+            # Its frames hold it until each is sent or discarded; when the last lets go, the stream logs it as sent
+            # (a frame was delivered) or dropped (none was: no frontend subscribed, or each was discarded).
+            context.let_go()
+        if hook:        # a home that answers more of HA on a change (the parity harness's subscribe_condition)
+            hook(conns, after)
 
 
 def compressed(state):
@@ -244,20 +474,139 @@ def compressed(state):
             "lc": state["last_changed"], "lu": state["last_updated"]}
 
 
+# Messages queued for one frontend when the fake gives the connection up, as HA's websocket API does
+# (homeassistant/components/websocket_api/const.py MAX_PENDING_MSG, 4096 at 2026.11.0): a frontend that stopped reading.
+PENDING_MAX = 4096
+# And bytes: a frontend that stops reading while it asks for every state again and again would otherwise hold
+# thousands of large answers. HA has no such limit; no frontend Clarity runs comes near it.
+PENDING_BYTES_MAX = 64 << 20
+# A live change's frame is made when it is written; it is counted at this size until then.
+LAZY_FRAME_BYTES = 512
+# Websockets that haven't signed in yet, at most, and how long one may take to: the fake has no real sign-in, and with
+# --bind (run.sh --ha-transport lan) anyone on the LAN reaches it for the run. A connection holds one thread until
+# it signs in, and gets its writer thread only once it has.
+PREAUTH_MAX = 16
+AUTH_TIMEOUT_S = 10
+_preauth = threading.BoundedSemaphore(PREAUTH_MAX)
+
+
 class Conn:
-    """One frontend connection."""
+    """One frontend connection. What it sends goes through a queue that a writer thread of its own empties,
+    as HA queues each connection's messages: whoever sends (the live stream, the WebRTC peer, another
+    request's thread) never waits on this frontend's socket. Before, the live stream wrote to every socket
+    itself, and a backed-up one held every later change.
+
+    A live change (dashboards.Slot) is held by each frame that carries it until the frame is sent or dropped, so a
+    stopped stream knows when every frontend has its changes. A frame dropped because the fake gave the connection
+    up (`gave_up`: too far behind) doesn't count as sent; one the frontend closed on counts as sent then, as before
+    the queues, when a send to a closed socket failed at once."""
 
     def __init__(self, hub, sock):
-        self.hub, self.sock, self.send_lock = hub, sock, threading.Lock()
+        self.hub, self.sock = hub, sock
         self.entity_subs = []
+        self.event_subs = {}        # subscribe_events id -> its event type (None: every event)
         self.webrtc = {}            # camera/webrtc/offer subscription id -> its session
+        # Each item: (a frame's bytes, a function that makes the message when it's written, or a barrier Event;
+        # the live changes' Slots in it; when it was queued; its counted size). None ends the writer.
+        self.out, self.out_lock, self.closed, self.gave_up = queue.SimpleQueue(), threading.Lock(), False, False
+        self.pending = self.pending_bytes = 0
+        self.preauth = False        # holds a place among the connections not signed in yet (Handler.websocket)
+        self.writer = threading.Thread(target=self._write, daemon=True, name="fakeha-ws-out")
+
+    def _queue(self, data, slots=()):
+        """Queues a frame (bytes) or a message maker; False if the connection is closed or too far behind."""
+        size = len(data) if isinstance(data, (bytes, bytearray)) else LAZY_FRAME_BYTES
+        with self.out_lock:
+            if not self.closed and self.pending + 1 < PENDING_MAX and self.pending_bytes + size <= PENDING_BYTES_MAX:
+                self.pending += 1
+                self.pending_bytes += size
+                for s in slots:
+                    s.hold()
+                self.out.put((data, slots, time.monotonic(), size))
+                return True
+            behind = not self.closed
+        if behind:
+            self.hub.record({"t": time.time(), "ws_closed": "backlog", "pending": self.pending + 1,
+                             "pending_kb": round((self.pending_bytes + size) / 1024)})
+            self.close(gave_up=True)
+        return False                    # not held: unless another frontend gets it, the change ends as dropped
+
+    def barrier(self):
+        """An Event the writer sets once everything queued before it is sent (or dropped); None if closed."""
+        done = threading.Event()
+        with self.out_lock:
+            if self.closed:
+                return None
+            self.pending += 1
+            self.out.put((done, (), time.monotonic(), 0))
+        return done
+
+    def close(self, gave_up=False):
+        """Ends the writer (what it hasn't sent is dropped) and the socket, which ends the reader too."""
+        with self.out_lock:
+            if self.closed:
+                return
+            self.gave_up, self.closed = gave_up, True
+            self.out.put(None)
+        if not self.writer.is_alive():      # never signed in: nothing queued, no writer to end
+            self._drop_left()
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def _drop(self, data, slots):
+        """A queued item that won't be sent: a live change's frame lets go of it undelivered."""
+        if isinstance(data, threading.Event):
+            data.set()
+        for s in slots:
+            s.let_go()
+
+    def _drop_left(self):
+        while True:
+            try:
+                item = self.out.get_nowait()
+            except queue.Empty:
+                return
+            if item:
+                self._drop(item[0], item[1])
+
+    def _write(self):
+        while True:
+            item = self.out.get()
+            if item is None:
+                break
+            data, slots, queued, size = item
+            with self.out_lock:
+                self.pending -= 1
+                self.pending_bytes -= size
+            if self.closed:
+                self._drop(data, slots)
+                continue
+            if isinstance(data, threading.Event):
+                data.set()
+                continue
+            if callable(data):              # a live change: its context is stamped now, as it goes out
+                try:
+                    data = ws_frame(json.dumps(data(), separators=(",", ":")).encode())
+                except Exception as e:      # never end the writer: the connection would hang
+                    self.hub.record({"t": time.time(), "failed": "ws_send", "error": repr(e)})
+                    self._drop(None, slots)
+                    continue
+            try:
+                t0 = time.monotonic()
+                self.sock.sendall(data)
+                self.hub.ws_note(down=len(data), send_ms=(time.monotonic() - t0) * 1000, wait_ms=(t0 - queued) * 1000)
+                for s in slots:
+                    s.deliver()             # written whole: this frontend has it
+            except OSError:
+                self.close()
+            for s in slots:
+                s.let_go()
+        self._drop_left()                   # what was left: so a stopped stream's settle and log see every change
 
     def send(self, msg):
-        data = ws_frame(json.dumps(msg, separators=(",", ":")).encode())
-        with self.send_lock:
-            t0 = time.monotonic()
-            self.sock.sendall(data)
-            self.hub.ws_note(down=len(data), send_ms=(time.monotonic() - t0) * 1000)
+        self._queue(ws_frame(json.dumps(msg, separators=(",", ":")).encode()))
 
     def result(self, mid, result=None, success=True, error=None):
         msg = {"id": mid, "type": "result", "success": success}
@@ -268,19 +617,50 @@ class Conn:
         self.send({"id": mid, "type": "event", "event": ev})
 
     def entities_changed(self, changes):
-        for mid in list(self.entity_subs):
-            try:
+        """Queues a subscribe_entities diff for each subscription. A live change's context (a Slot) is
+        stamped when the frame is made, right before it's written. Returns how many frames carry a Slot."""
+        slots = tuple(d["+"]["c"] for d in changes.values() if hasattr(d["+"].get("c"), "stamp"))
+        if not slots:
+            for mid in list(self.entity_subs):
                 self.event(mid, {"c": changes})
-            except OSError:
-                pass
+            return 0
+
+        def made(mid):
+            return lambda: {"id": mid, "type": "event", "event": {"c": {
+                e: dict(d, **{"+": dict(d["+"], c=d["+"]["c"].stamp() if hasattr(d["+"]["c"], "stamp") else d["+"]["c"])})
+                for e, d in changes.items()}}}
+        return sum(self._queue(made(mid), slots) for mid in list(self.entity_subs))
+
+    def release_preauth(self):
+        """Gives back this connection's place among the ones not signed in yet (Handler.websocket took it)."""
+        with self.out_lock:
+            held, self.preauth = self.preauth, False
+        if held:
+            _preauth.release()
+
+    def _send_now(self, msg):
+        """Before sign-in, nothing else sends to this frontend: written here, with no writer thread yet."""
+        data = ws_frame(json.dumps(msg, separators=(",", ":")).encode())
+        self.sock.sendall(data)
+        self.hub.ws_note(down=len(data))
 
     def run(self):
-        self.send({"type": "auth_required", "ha_version": HA_VERSION})
-        op, data = ws_read(self.sock)
-        msg = json.loads(data)
-        if msg.get("type") != "auth":
-            return
-        self.send({"type": "auth_ok", "ha_version": HA_VERSION})
+        # A home module that pins its own frontend says which HA serves it (the parity harness's).
+        version = getattr(D, "HA_VERSION", HA_VERSION)
+        try:
+            # One deadline for the whole sign-in: a client that trickles its bytes can't hold its place longer.
+            deadline = time.monotonic() + AUTH_TIMEOUT_S
+            self.sock.settimeout(AUTH_TIMEOUT_S)
+            self._send_now({"type": "auth_required", "ha_version": version})
+            op, data = ws_read(self.sock, deadline, AUTH_MAX_BYTES)
+            msg = json.loads(data)
+            if msg.get("type") != "auth":
+                return
+            self._send_now({"type": "auth_ok", "ha_version": version})
+            self.sock.settimeout(None)
+        finally:
+            self.release_preauth()
+        self.writer.start()
         self.hub.conns.add(self)
         try:
             while True:
@@ -289,8 +669,7 @@ class Conn:
                 if op == 8:
                     return
                 if op == 9:
-                    with self.send_lock:
-                        self.sock.sendall(ws_frame(data, 10))
+                    self._queue(ws_frame(data, 10))
                     continue
                 if op != 1:
                     continue
@@ -299,6 +678,7 @@ class Conn:
                     self.handle(m)
         finally:
             self.hub.conns.discard(self)
+            self.close()
             for sid in self.webrtc.values():
                 self.hub.webrtc and self.hub.webrtc.close(sid)
 
@@ -318,8 +698,15 @@ class Conn:
             self.result(mid, None, success=False, error={"code": "home_assistant_error", "message": repr(e)})
 
 
+def _iso_now():
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
 def _sub_events(c, m):
-    c.result(m["id"])           # no events of these kinds happen in the fixed home
+    # The fixed home fires nothing on its own; /clarity/lovelace_updated fires that one (Hub.fire).
+    c.event_subs[m["id"]] = m.get("event_type")
+    c.result(m["id"])
 
 
 def _sub_entities(c, m):
@@ -334,6 +721,7 @@ def _unsub(c, m):
     sub = m.get("subscription")
     if sub in c.entity_subs:
         c.entity_subs.remove(sub)
+    c.event_subs.pop(sub, None)
     sid = c.webrtc.pop(sub, None)
     if sid and c.hub.webrtc:
         c.hub.webrtc.close(sid)             # HA closes the camera's WebRTC session with its subscription
@@ -356,6 +744,25 @@ def _history_stream(c, m):
     ids = m.get("entity_ids") or []
     c.event(m["id"], {"states": D.history(ids, m.get("start_time"), m.get("end_time")),
                       "start_time": m.get("start_time"), "end_time": m.get("end_time")})
+
+
+def _logbook_stream(c, m):
+    """logbook/event_stream (homeassistant/components/logbook/websocket_api.py), as HA's More Info Activity section and
+    logbook card subscribe: the window's history first (`partial`: more may follow), then an empty message that ends the
+    history, after which only live rows would come. The home's own rows (`D.logbook(entity_ids, start, end)`) if it has
+    any; the fixed home has none, so HA's "No activity found"."""
+    c.result(m["id"])
+    rows = getattr(D, "logbook", None)
+    events = rows(m.get("entity_ids") or [], m.get("start_time"), m.get("end_time")) if rows else []
+    c.event(m["id"], {"events": events, "start_time": m.get("start_time"), "end_time": m.get("end_time"), "partial": True})
+    c.event(m["id"], {"events": [], "start_time": m.get("start_time"), "end_time": m.get("end_time")})
+
+
+def _history_during_period(c, m):
+    """history/history_during_period (HA's recorder API, compressed as with minimal_response: {entity: [{s, lu}]}): the
+    same seeded points as history/stream. Vitro's native more-info graph asks this way (VitroClarity, docs/perf.md
+    "Vitro"); HA's frontend streams."""
+    c.result(m["id"], D.history(m.get("entity_ids") or [], m.get("start_time"), m.get("end_time")))
 
 
 def _camera_stream(c, m):
@@ -487,6 +894,9 @@ HANDLERS = {
     "config/label_registry/list": _const([]),
     "call_service": _call_service,
     "history/stream": _history_stream,
+    "history/history_during_period": _history_during_period,
+    "logbook/event_stream": _logbook_stream,
+    "recorder/get_statistics_metadata": lambda c, m: c.result(m["id"], D.statistics_metadata(m.get("statistic_ids"))),
     "recorder/statistics_during_period": lambda c, m: c.result(m["id"], D.statistics(
         m.get("statistic_ids"), m.get("start_time"), m.get("end_time"), m.get("period"))),
     "ping": lambda c, m: c.send({"id": m["id"], "type": "pong"}),
@@ -545,6 +955,11 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/api/websocket":
             return self.websocket()
+        # A home may serve routes of its own (the parity harness's fixtures and cards: tools/vitro-parity/fakehome.py).
+        own = getattr(D, "http_get", None)
+        hit = own and own(path, urllib.parse.parse_qs(url.query, keep_blank_values=True))
+        if hit:
+            return self.send_bytes(*hit)
         if path == "/auth/authorize":
             # HA's sign-in, without its login page: straight back to the frontend with a code, and
             # storeToken=true as a ticked "keep me signed in" sends.
@@ -565,14 +980,41 @@ class Handler(BaseHTTPRequestHandler):
             # A view's stop that comes after the next view opened (a busy page holds it: protocol 8
             # doesn't wait for it; the runner sends one too) mustn't stop or cancel that one.
             nonce = urllib.parse.parse_qs(url.query).get("nonce", [""])[0]
-            cur = Handler.hub.cmd
-            if path.endswith("still") and nonce and cur is not None and cur.get("nonce") != nonce:
-                return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
-            out = Handler.hub.stream(path.endswith("live"))
-            if path.endswith("still"):
-                Handler.hub.done_view()
-                Handler.hub.reset()
+            # A stop waits for its stream's last changes and its reset (seconds, behind a backed-up frontend), and the
+            # runner may open the next view meanwhile: starts, stops and opens take turns (view_lock), so a request
+            # always applies to its own view. One for a view that isn't the current command's, or whose stream was
+            # already stopped (a late request from a page that moved on), changes nothing: `stale` (a stale start
+            # gets no generation, so that page measures nothing).
+            with Handler.hub.view_lock:
+                cur = Handler.hub.cmd
+                if nonce and ((cur is not None and cur.get("nonce") != nonce) or nonce in Handler.hub.stopped):
+                    return self.send_bytes(200, json.dumps({"stale": True}).encode(), "application/json")
+                if path.endswith("live"):
+                    out = Handler.hub.stream(True)
+                else:
+                    out = Handler.hub.stream(False)
+                    Handler.hub.done_view()
+                    Handler.hub.reset()
+                    if nonce:
+                        Handler.hub.stopped.add(nonce)
             return self.send_bytes(200, json.dumps(out).encode(), "application/json")
+        if path == "/clarity/flush":
+            # The runner, before the report: every line logged so far is on disk (`ok`), or why not. `seq` is the last
+            # line's number the log must reach, `lost` the lines it can't have (report.py checks all three).
+            w = Handler.hub.log_writer
+            if w is None:
+                return self.send_bytes(200, json.dumps({"ok": False, "error": "no log (--log)"}).encode(), "application/json")
+            try:
+                timeout = min(120.0, float(urllib.parse.parse_qs(url.query).get("timeout", ["30"])[0]))
+            except ValueError:
+                timeout = 30.0
+            # The run is over: no stream may log after the count is taken (one still running is stopped and settled
+            # first), and one flush at a time (view_lock).
+            with Handler.hub.view_lock:
+                Handler.hub.stream(False)
+                seq = w.seq
+                ok = w.flush(timeout)
+            return self.send_bytes(200, json.dumps({"ok": ok, "seq": seq, "lost": w.lost}).encode(), "application/json")
         if path == "/clarity/time":
             # The fake's monotonic clock, for the harness to tie its own clock to (round trips).
             return self.send_bytes(200, json.dumps({"ms": round(time.monotonic() * 1000, 3)}).encode(), "application/json")
@@ -584,11 +1026,28 @@ class Handler(BaseHTTPRequestHandler):
                   and all(re.fullmatch(r"[0-9.]{1,12}", q.get(k, "0")) for k in ("run", "taps", "swipes", "dialogs", "vsync", "warmup")))
             if not ok:
                 return self.send_bytes(400, b"bad command", "text/plain")
-            Handler.hub.reset()          # a no-op unless something changed after the last view
-            Handler.hub.open_view(q)
+            with Handler.hub.view_lock:     # after a stop still running (its settle and reset), never during it
+                # A view whose stop hasn't come (or will come late) doesn't stream into this one: its stream stops and
+                # settles here, before the reset, and its own late stop or start is stale.
+                prev = Handler.hub.cmd
+                if Handler.hub._stream is not None:
+                    Handler.hub.stream(False)
+                if prev and prev.get("nonce"):
+                    Handler.hub.stopped.add(prev["nonce"])
+                Handler.hub.reset()          # a no-op unless something changed after the last view
+                Handler.hub.open_view(q)
             return self.send_bytes(204, b"", "text/plain")
         if path.startswith("/api/hls/"):
             return self.hls(path)
+        if path.startswith("/api/camera_proxy_stream/"):
+            return self.mjpeg(urllib.parse.unquote(path[len("/api/camera_proxy_stream/"):]))
+        if path == "/clarity/cameras":
+            return self.send_bytes(200, json.dumps(Handler.hub.cameras()).encode(), "application/json")
+        if path == "/clarity/lovelace_updated":
+            # A dashboard's config changed (HA's lovelace_updated): the frontend fetches it again.
+            q = urllib.parse.parse_qs(url.query)
+            Handler.hub.fire("lovelace_updated", {"url_path": q.get("url_path", [None])[0], "mode": "storage"})
+            return self.send_bytes(204, b"", "text/plain")
         if path.startswith("/api/camera_proxy/"):
             # The camera's still (the card's poster): the home's own if it has one, else a generated picture.
             still = D.asset(f"still-{path[len('/api/camera_proxy/'):]}.png") or D.asset("picture-0.png")
@@ -596,9 +1055,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/clarity/cancel":
             # The runner, before each restart: a view that was cut short leaves no command, no stream
             # and no changed state behind, as /clarity/still would have.
-            Handler.hub.done_view()
-            Handler.hub.stream(False)
-            Handler.hub.reset()
+            with Handler.hub.view_lock:
+                prev = Handler.hub.cmd
+                Handler.hub.done_view()
+                Handler.hub.stream(False)
+                Handler.hub.reset()
+                if prev and prev.get("nonce"):
+                    Handler.hub.stopped.add(prev["nonce"])
             return self.send_bytes(204, b"", "text/plain")
         if path == "/clarity/next":
             after = urllib.parse.parse_qs(url.query).get("after", [""])[0]
@@ -633,6 +1096,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(200, body[1], body[0], cache=cache)
         if path.startswith(("/frontend_latest/", "/frontend_es5/", "/static/")) or path in ("/service_worker.js", "/sw-modern.js", "/sw-legacy.js"):
             return self.static(path)
+        if path.startswith(("/local/", "/hacsfiles/")):
+            # HA serves /local/ from its config's www folder and HACS /hacsfiles/ from its own: a file the home
+            # doesn't serve (its http_get above) is a 404 there, never the app shell. A 200 page for a missing file
+            # made Vitro take Bubble Card's absent modules file as present (tablet Vitro run 3, 2026-11-26).
+            return self.send_bytes(404, b"", "text/plain")
         # Every other path is a frontend route (a dashboard, a view): the app shell, as HA serves it.
         return self.send_bytes(200, Handler.index, "text/html; charset=utf-8")
 
@@ -644,13 +1112,19 @@ class Handler(BaseHTTPRequestHandler):
         if not st:
             return self.send_bytes(404, b"", "text/plain")
         cfg, prof = D.TIERS["CAMERA"], camera.PROFILES[st["profile"]]
-        loop = camera.segments(st["profile"])
+        # A home may play a video of its own for a camera (the parity harness's still: fakehome.camera_video), as
+        # (segments in its loop, its folder(), its size "WxH" or None for the profile's); else camera.py's loop. The
+        # folder is asked only for a segment.
+        own = getattr(D, "camera_video", None)
+        loop, folder, size = (own(st["camera"], st["profile"]) if own else
+                              (camera.segments(st["profile"]), lambda: os.path.join(camera.root(), st["profile"]), None))
         name = m.group(2)
+        Handler.hub.hls_fetch(m.group(1), st["camera"], name)
         if name == "master_playlist.m3u8":
             # As HA's HlsMasterPlaylistView: only once the stream has made two segments (it waits).
             due = st["t0"] + cfg.get("masterAfterSegments", 0) * cfg["segmentS"]
             time.sleep(max(0.0, min(10.0, due - time.monotonic())))
-            w, h = prof["size"].split("x")
+            w, h = (size or prof["size"]).split("x")
             body = (f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH={int(prof['bitrate'][:-1]) * 1000},CODECS=\"avc1.4d401f\","
                     f"RESOLUTION={w}x{h},FRAME-RATE={cfg['fps']}\nplaylist.m3u8\n")
             return self.send_bytes(200, body.encode(), "application/vnd.apple.mpegurl")
@@ -666,7 +1140,7 @@ class Handler(BaseHTTPRequestHandler):
                 lines += [f"#EXTINF:{cfg['segmentS']:.6f},", f"segment/{n}.m4s"]
             return self.send_bytes(200, ("\n".join(lines) + "\n").encode(), "application/vnd.apple.mpegurl")
         try:
-            d = os.path.join(camera.root(), st["profile"])
+            d = folder()
         except camera.Unavailable as e:
             # No ffmpeg (only the fake runs; run.sh checks first): say why, don't end the request thread.
             Handler.hub.record({"t": time.time(), "camera_error": str(e)})
@@ -676,6 +1150,48 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes(404, b"", "text/plain")                        # not made yet
         with open(os.path.join(d, f), "rb") as fh:
             return self.send_bytes(200, fh.read(), "video/mp4" if f.endswith(".mp4") else "video/iso.segment")
+
+    def mjpeg(self, cam):
+        """HA's camera_proxy_stream: the camera as multipart JPEG pictures at its frame rate, for as long
+        as the client reads (camera.mjpeg_frames, decoded from the same segments). The fake checks no
+        token, as its sign-in accepts anyone. A home may send pictures of its own for a camera (the parity
+        harness's still: fakehome.camera_mjpeg), as (their type, the pictures, pictures a second)."""
+        own = getattr(D, "camera_mjpeg", None)
+        mine = own and own(cam)
+        if mine:
+            ctype, frames, fps = mine
+        else:
+            prof = getattr(D, "CAMERA_PROFILES", {}).get(cam)
+            if not prof:
+                return self.send_bytes(404, b"", "text/plain")
+            try:
+                frames = camera.mjpeg_frames(prof)
+            except camera.Unavailable as e:
+                Handler.hub.record({"t": time.time(), "camera_error": str(e)})
+                return self.send_bytes(500, str(e).encode(), "text/plain")
+            ctype, fps = "image/jpeg", camera.FPS
+        self.send_response(200)
+        self.send_header("Content-Type", "multipart/x-mixed-replace;boundary=frame")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        if self.command == "HEAD":
+            return
+        n = Handler.hub.mjpeg_open(cam)
+        try:
+            t0, k = time.monotonic(), 0
+            while True:
+                part = frames[k % len(frames)]
+                self.wfile.write(b"--frame\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n" % (ctype.encode(), len(part)) + part + b"\r\n")
+                self.wfile.flush()
+                k += 1
+                Handler.hub.mjpeg_frame(n)
+                time.sleep(max(0.0, t0 + k / fps - time.monotonic()))
+        except OSError:
+            pass                        # the client went (BrokenPipe, reset): the stream ends with it
+        finally:
+            Handler.hub.mjpeg_close(n)
 
     def static(self, path):
         full = os.path.normpath(os.path.join(Handler.front, path.lstrip("/")))
@@ -694,7 +1210,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urllib.parse.urlsplit(self.path)
         n = int(self.headers.get("Content-Length") or 0)
-        body = urllib.parse.parse_qs(self.rfile.read(n).decode()) if n else {}
+        raw = self.rfile.read(n) if n else b""
+        own = getattr(D, "http_post", None)
+        hit = own and own(url.path, raw)
+        if hit:
+            return self.send_bytes(*hit)
+        body = urllib.parse.parse_qs(raw.decode()) if raw else {}
         if url.path == "/auth/token":
             tok = {"access_token": "clarity-access", "token_type": "Bearer", "expires_in": 86400 * 365}
             if (body.get("grant_type") or [""])[0] == "authorization_code":
@@ -708,19 +1229,37 @@ class Handler(BaseHTTPRequestHandler):
         key = self.headers.get("Sec-WebSocket-Key")
         if not key:
             return self.send_bytes(400, b"", "text/plain")
+        # A home may hold websockets off for a while: HA restarting (tools/vitro-camera-e2e/home.py's drop).
+        refused = getattr(D, "ws_refused", None)
+        if refused and refused():
+            return self.send_bytes(503, b"", "text/plain")
+        # Websockets not signed in yet, at most PREAUTH_MAX (Conn): one more is refused as HA refuses when it's busy.
+        if not _preauth.acquire(blocking=False):
+            Handler.hub.record({"t": time.time(), "ws_refused": "preauth", "max": PREAUTH_MAX})
+            self.close_connection = True
+            return self.send_bytes(503, b"", "text/plain", extra={"Connection": "close"})
+        conn = Conn(Handler.hub, self.connection)
+        conn.preauth = True
+        try:
+            self.upgrade(key, conn)
+        finally:
+            conn.release_preauth()
+        self.close_connection = True
+
+    def upgrade(self, key, conn):
         self.send_response(101)
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
         self.send_header("Sec-WebSocket-Accept", ws_accept(key))
         self.end_headers()
         self.wfile.flush()
-        sock = self.connection
-        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         try:
-            Conn(Handler.hub, sock).run()
+            conn.run()
         except (ConnectionError, OSError, ValueError):
             pass
-        self.close_connection = True
+        finally:
+            conn.close()
 
 
 def render_index(front, harness_url):
@@ -745,26 +1284,33 @@ def harness_url():
     return f"/clarity/harness-{hashlib.sha256(D.asset('harness.js')[1]).hexdigest()[:16]}.js"
 
 
-def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", home=None):
+def serve(port, log_path=None, harness=True, turn_port=None, transport="adb", home=None, bind="127.0.0.1"):
     """turn_port: where the WebRTC relay listens (0: any free port; None: port + 1). The panel reaches
     it through adb reverse, as it reaches `port`. `home`: a module like dashboards.py to serve instead
-    of Clarity's (tools/showcase/home.py); the WebRTC peer serves Clarity's cameras only."""
+    of Clarity's (tools/showcase/home.py); the WebRTC peer serves Clarity's cameras only. `bind`: the one
+    address the HTTP server listens on, loopback unless the panel reaches it over the LAN (run.sh --ha-transport).
+    A home with a `frontend_root()` serves that frontend build instead of Clarity's pin (the parity harness's)."""
     global D
     D = home or CLARITY
-    front = hafrontend.root()
+    front = getattr(D, "frontend_root", hafrontend.root)()
     Handler.front = os.path.realpath(front)
     Handler.harness = harness_url()
     Handler.index = render_index(front, Handler.harness if harness else None)
     Handler.hub = hub = Hub(open(log_path, "a") if log_path else None)
     threading.Thread(target=hub.ws_seconds, daemon=True).start()
-    if webrtc.available() and D is CLARITY:
+    # Before the WebRTC peer's warm-up, which would share the GIL with them (dashboards.draw_pictures).
+    if D is CLARITY:
+        D.draw_pictures()
+    # A home with Clarity's cameras (its CAMERA_PROFILES; WEBRTC_CAMERAS = True) gets the peer too.
+    if webrtc.available() and (D is CLARITY or getattr(D, "WEBRTC_CAMERAS", False)):
         hub.webrtc = webrtc.WebRTC((port + 1 if port else 0) if turn_port is None else turn_port, camera.annexb,
-                                   camera.FPS, record=hub.record, transport=transport)
+                                   camera.FPS, record=hub.record, transport=transport,
+                                   preload=sorted(set(D.CAMERA_PROFILES.values())))
         hub.turn_port = hub.webrtc.turn_port
         hub.record({"t": time.time(), "webrtc_transport": transport, "media": hub.webrtc.addr})
     # The frontend fetches dozens of modules at once; the default backlog (5) resets connections.
     ThreadingHTTPServer.request_queue_size = 256
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    srv = ThreadingHTTPServer((bind, port), Handler)
     srv.daemon_threads = True
     return srv
 
@@ -777,14 +1323,29 @@ def main():
     ap.add_argument("--turn-port", type=int, help="the WebRTC relay's port (default: --port + 1)")
     ap.add_argument("--webrtc-transport", default="adb", choices=webrtc.TRANSPORTS,
                     help="adb (the test's); lan-turn and lan-udp are diagnostics for a panel on this network")
+    ap.add_argument("--bind", default="127.0.0.1",
+                    help="the one address to listen on: 127.0.0.1 (adb reverse), or this computer's LAN address "
+                         "(run.sh --ha-transport lan); never every address")
     a = ap.parse_args()
-    srv = serve(a.port, a.log, not a.no_harness, a.turn_port, a.webrtc_transport)
+    if a.bind in ("", "0.0.0.0", "::"):
+        ap.error("--bind takes one address, never every address")
+    srv = serve(a.port, a.log, not a.no_harness, a.turn_port, a.webrtc_transport, bind=a.bind)
     w = Handler.hub.webrtc
+    # The run's directory keeps this log: a LAN address isn't written in it (run.sh --ha-transport lan).
+    where = f"http://{a.bind}:{a.port}" if a.bind.startswith("127.") else f"this computer's LAN address, port {a.port}"
     turn = (f"WebRTC over {w.transport}, relay on {w.addr if w.transport == 'lan-turn' else '127.0.0.1'}:{Handler.hub.turn_port}, "
             f"media on {w.addr}" if w
             else "no WebRTC (aiortc isn't here: tools/perf/webrtc-requirements.txt)")
-    print(f"fake Home Assistant {HA_VERSION}, frontend {hafrontend.VERSION}, on http://127.0.0.1:{a.port}; {turn}", flush=True)
-    srv.serve_forever()
+    # What it serves: Clarity's pin, or the stub GW_PERF_FRONTEND points at instead (never labelled as the pin).
+    frontend = f"unpinned ({os.environ['GW_PERF_FRONTEND']})" if os.environ.get("GW_PERF_FRONTEND") else hafrontend.VERSION
+    print(f"fake Home Assistant {HA_VERSION}, frontend {frontend}, on {where}; {turn}", flush=True)
+    # run.sh ends the fake with a kill (SIGTERM): the log's queued lines are written before it exits.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        srv.serve_forever()
+    finally:
+        if Handler.hub.log_writer and not Handler.hub.log_writer.flush(2):
+            print("fakeha: the log hadn't caught up when the fake stopped (LogWriter)", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":

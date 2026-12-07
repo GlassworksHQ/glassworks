@@ -1,0 +1,187 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import dev.glassworks.engine.vitro.device.IslandComposite
+import dev.glassworks.engine.vitro.device.IslandMiss
+import dev.glassworks.engine.vitro.device.IslandMiss.Outcome.DRAWN
+import dev.glassworks.engine.vitro.device.IslandMiss.Outcome.MISSED
+import dev.glassworks.engine.vitro.device.IslandMiss.Outcome.UNSETTLED
+import dev.glassworks.engine.vitro.device.IslandPasses
+import dev.glassworks.engine.vitro.parity.DeviceParityReportTest.Companion.Capture
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A device-parity screen whose islands weren't all drawn at the capture (#1442): CI's log said `islands: 10 of 12 drawn,
+ * …`, the capture was taken anyway, and the cards of the undrawn islands were judged. A card whose island was missed
+ * couldn't be compared; one whose page draws nothing stays unsettled; the rest are judged.
+ *
+ * The screen has six island slots, each its own card, driven through the island wait's own bookkeeping
+ * ([IslandPasses], one pass every 500 ms) and compared with HA's card by the report's own pixel test
+ * ([DeviceParityReportTest.drewLikeHa]):
+ * - 0 drew;
+ * - 1 is partly composited (pure black from a line to its bottom), though its page says it's done;
+ * - 2 is one flat fill and its page has been done a while: a card that draws nothing, where HA's card shows more;
+ * - 3 is one flat fill and its page never finished, where HA's card is that same flat fill;
+ * - 4 drew, then went flat while its page stayed done: it lost its surface (#1486's page left inactive);
+ * - 5 is one flat fill and has no island page (a placeholder).
+ */
+class IslandMissTest {
+    private val pages = listOf("p0", "p1", "p2", "p3", "p4", null)
+    private val partial = setOf(1)
+
+    /** Each slot at time [t], ms, as the wait's pass sees it. */
+    private fun islandsAt(t: Long) = pages.mapIndexed { k, page ->
+        when (k) {
+            0 -> IslandPasses.Island(page, undrawn = false, partial = false, done = true)
+            1 -> IslandPasses.Island(page, undrawn = true, partial = true, done = true)
+            2 -> IslandPasses.Island(page, undrawn = true, partial = false, done = t >= 1_000)
+            3 -> IslandPasses.Island(page, undrawn = true, partial = false, done = false)
+            4 -> IslandPasses.Island(page, undrawn = t >= 2_000, partial = false, done = t >= 500)
+            else -> IslandPasses.Island(page, undrawn = true, partial = false, done = false)
+        }
+    }
+
+    /** The wait's passes from 0 to [until], ms, every 500 ms, with the run's 5 s empty-card wait. */
+    private fun passes(until: Long): Pair<IslandPasses, Int> {
+        val p = IslandPasses(emptyMs = 5_000)
+        var shown = 0
+        for (t in 0..until step 500) shown = p.pass(islandsAt(t), t)
+        return p to shown
+    }
+
+    // A screenshot 720 x 100 px: six slots of 100 x 80 at x = 120k, y = 10, at density 1 (an 8 px inset).
+    private val w = 720
+    private val h = 100
+    private val page = 0xFF18181B.toInt()
+    private val card = 0xFF1C1C1C.toInt()
+    private val empty = 0xFF2A2A2A.toInt()
+    private val ink = 0xFFE0E0E0.toInt()
+    private fun rect(k: Int) = intArrayOf(120 * k, 10, 100, 80)
+
+    /** A capture with each slot filled by [fill] (slot, x, y within the slot) and HA's page around them. */
+    private fun capture(fill: (k: Int, x: Int, y: Int) -> Int): Capture {
+        val px = IntArray(w * h) { page }
+        for (k in 0 until 6) { val r = rect(k); for (y in 0 until r[3]) for (x in 0 until r[2]) px[(r[1] + y) * w + r[0] + x] = fill(k, x, y) }
+        return Capture(px, w, h) { rect(it) }
+    }
+
+    /** A card with text across it: more than one flat fill. */
+    private fun drawn(x: Int, y: Int) = if (y in 30..40 && x in 20..80) ink else card
+
+    private val web = capture { k, x, y -> if (k == 3) empty else drawn(x, y) }
+    private val vitro = capture { k, x, y ->
+        when (k) {
+            0 -> drawn(x, y)
+            1 -> if (y >= 40) IslandComposite.BLACK else drawn(x, y)
+            else -> empty
+        }
+    }
+
+    /** The run's result for this screen: the capture's undrawn slots, and of those the missed ones, with why. */
+    private fun vitroResult(facts: IslandMiss.WaitFacts): JSONObject {
+        val undrawn = listOf(1, 2, 3, 4, 5)
+        val missed = IslandMiss.missed(undrawn, partial, { pages[it] }, facts.drawsNothing)
+        return JSONObject()
+            .put("screen", JSONObject().put("w", w).put("h", h).put("density", 1.0))
+            .put("undrawnIslands", JSONArray(undrawn))
+            .put("missedIslands", JSONArray(missed))
+            .put("missedWhy", JSONArray(missed.map { IslandMiss.why(it in partial, pages[it], facts) }))
+            .put("islands", JSONObject().put("drawn", 10).put("total", 12).put("done", 12).put("outcome", "out of time").put("ms", 40_012))
+    }
+
+    private fun outcome(vit: JSONObject, k: Int, web: Capture = this.web) = DeviceParityReportTest.islandOutcome(vit, listOf(k), listOf(k), web, vitro)
+
+    @Test
+    fun theWaitCountsADrawnIslandAndAPageThatDrawsNothingAsIn() {
+        // 0 drew; 2 done 6 s and flat; 4 done since 0.5 s and flat (the wait doesn't tell it from 2). 1 is partly
+        // composited, 3 never done, 5 has no page.
+        assertEquals(3, passes(7_000).second)
+    }
+
+    @Test
+    fun onlyAFlatIslandThatNeverDrewCountsAsDrawingNothing() {
+        // Not the page that drew and lost its surface (4), nor the partly composited one (1), nor the one drawn (0).
+        assertEquals(setOf("p2"), passes(7_000).first.facts(reported = true).drawsNothing)
+    }
+
+    @Test
+    fun drawingNothingIsMeasuredAtTheLastPass() {
+        // p2 is done from 1 s: at the 5.5 s pass that's 4.5 s, under the 5 s wait; at the 6 s pass, 5 s.
+        assertEquals(emptySet<String>(), passes(5_500).first.facts(reported = true).drawsNothing)
+        assertEquals(setOf("p2"), passes(6_000).first.facts(reported = true).drawsNothing)
+    }
+
+    @Test
+    fun aCardWhoseIslandWasNotDrawnCouldNotBeComparedAndTheDrawnOnesAreJudged() {
+        val vit = vitroResult(passes(7_000).first.facts(reported = true))
+        assertEquals(listOf(1, 3, 4, 5), (0 until vit.getJSONArray("missedIslands").length()).map { vit.getJSONArray("missedIslands").getInt(it) })
+        assertEquals(DRAWN, outcome(vit, 0))
+        assertEquals(MISSED, outcome(vit, 1))
+        // Drew, then lost its surface: missed, not a card that draws nothing.
+        assertEquals(MISSED, outcome(vit, 4))
+        assertEquals(MISSED, outcome(vit, 5))
+    }
+
+    @Test
+    fun aPageThatDrawsNothingStaysUnsettledAndOneLikeHaIsJudged() {
+        val vit = vitroResult(passes(7_000).first.facts(reported = true))
+        assertEquals(UNSETTLED, outcome(vit, 2))
+        // Never finished, but HA's card is that same flat fill: it drew what HA draws.
+        assertEquals(DRAWN, outcome(vit, 3))
+    }
+
+    @Test
+    fun anIslandBlackToItsBottomWhereHaIsTooIsJudged() {
+        val vit = vitroResult(passes(7_000).first.facts(reported = true))
+        val blackWeb = capture { k, x, y -> if (k == 1 && y >= 40) IslandComposite.BLACK else if (k == 3) empty else drawn(x, y) }
+        assertEquals(DRAWN, outcome(vit, 1, blackWeb))
+    }
+
+    @Test
+    fun aMissedSlotOutweighsTheCardsOtherSlots() {
+        val vit = vitroResult(passes(7_000).first.facts(reported = true))
+        fun card(vararg k: Int) = DeviceParityReportTest.islandOutcome(vit, k.toList(), k.toList(), web, vitro)
+        assertEquals(MISSED, card(0, 4))
+        assertEquals(MISSED, card(2, 1))
+        assertEquals(UNSETTLED, card(0, 2))
+        assertEquals(DRAWN, card(0, 3))
+    }
+
+    @Test
+    fun aScreenWhoseIslandsAllDrewIsJudged() {
+        val drawnAll = JSONObject().put("screen", JSONObject().put("density", 1.0)).put("undrawnIslands", JSONArray()).put("missedIslands", JSONArray())
+        assertEquals(DRAWN, DeviceParityReportTest.islandOutcome(drawnAll, listOf(0, 1), listOf(0, 1), web, vitro))
+    }
+
+    @Test
+    fun eachMissedIslandSaysWhyAsFarAsTheRunCanTell() {
+        val facts = passes(7_000).first.facts(reported = true)
+        assertEquals("composited only down to a line, black below it", IslandMiss.why(true, "p1", facts))
+        assertEquals("one flat fill, its page not done", IslandMiss.why(false, "p3", facts))
+        assertEquals("one flat fill after it had drawn", IslandMiss.why(false, "p4", facts))
+        assertEquals("one flat fill, with no island page", IslandMiss.why(false, null, facts))
+        assertEquals("one flat fill, and no island page reported anything", IslandMiss.why(false, "p3", passes(7_000).first.facts(reported = false)))
+    }
+
+    @Test
+    fun theErrorSaysWhyWhatTheWaitFoundAndWhetherTheScreenWasDrawnTwice() {
+        val vit = vitroResult(passes(7_000).first.facts(reported = true))
+        val once = DeviceParityReportTest.islandMissError(vit, JSONObject(), listOf(4))
+        assertEquals("couldn't be compared: an island of it wasn't drawn at the capture (one flat fill after it had drawn); " +
+            "the screen's islands: 10 of 12 drawn when the 40 s wait ended, out of time", once)
+        // A second draw for any reason: the island was missed on it too.
+        for (why in listOf("islands", "blank")) {
+            val twice = DeviceParityReportTest.islandMissError(vit, JSONObject().put("redrawn", why), listOf(4))
+            assertTrue(twice, twice.endsWith(", on the screen's second draw too"))
+        }
+        assertFalse(once.contains("emulator"))
+    }
+}

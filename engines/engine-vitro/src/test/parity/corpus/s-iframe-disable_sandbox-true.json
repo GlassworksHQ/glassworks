@@ -1,0 +1,23 @@
+{
+ "title": "card:iframe: disable_sandbox = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "disable_sandbox",
+   "arm": "true"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png",
+  "disable_sandbox": true
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

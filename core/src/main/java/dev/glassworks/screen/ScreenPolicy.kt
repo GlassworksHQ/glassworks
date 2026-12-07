@@ -34,7 +34,8 @@ import kotlin.math.log10
  *  - [stayOn] pauses the idle timeout and changes nothing else: no wake, no brightness. A frame with no
  *    presence sensor keeps the screen on with it until setup is done and the dashboard is up (#449).
  *  - [testHold] keeps the screen on past the idle timeout for a test run, and changes nothing else:
- *    brightness stays as it is. It ends by itself.
+ *    brightness stays as it is. It ends by itself. A [sleep] asked for while it lasts (Home Assistant's away mode
+ *    turning the panel off) waits for it to end: an off screen voids a Clarity run.
  *  - A voice run pauses the idle timeout while it runs ([voiceRunning]) and while it shows ([voiceShowing]), so the
  *    screen doesn't go dark in the middle of a long answer; the countdown starts again when the run ends.
  *
@@ -76,7 +77,7 @@ class ScreenPolicy(
         const val TEST_HOLD_MAX_S = 3600
         const val TEST_HOLD_EXTRA = "test_hold"
         const val TEST_HOLD_S_EXTRA = "test_hold_s"
-        /** A loopback dashboard for the test hold ([testDashboard]); "" ends it. */
+        /** A loopback or local network dashboard for the test hold ([testDashboard]); "" ends it. */
         const val TEST_DASHBOARD_EXTRA = "test_dashboard"
         /** The [stayOn] reasons of a voice run: in progress ([voiceRunning]), on screen ([voiceShowing]). */
         const val VOICE_RUN = "voice run"
@@ -257,7 +258,7 @@ class ScreenPolicy(
         // before the kiosk's idle timeout can turn it off.
         resumeTestHold(ctx)
         // A test hold from before start() (the intent that launched the activity) hasn't woken it yet.
-        if (testHeld) wake(TEST_HOLD)
+        if (testHeld) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
     /** Undoes [start]: the sensors, the screen broadcasts, the brightness observer and the tick. [start] may run again. */
@@ -299,8 +300,16 @@ class ScreenPolicy(
      * Turns the screen on and keeps it on until the idle timeout counts down from now (#257), also after
      * a lockNow() sleep, when nothing else would keep it on.
      */
-    fun wake(reason: String) {
+    fun wake(reason: String) = wake(reason, dropsWaitingSleep = true)
+
+    /**
+     * [wake], from the policy itself when [dropsWaitingSleep] is false: a test hold's start or renewal, a [hold], the
+     * screen coming back on. Those keep a sleep asked for during the test hold ([sleep]) waiting for its end; a wake
+     * someone asks for (Home Assistant, a person approaching) drops it.
+     */
+    private fun wake(reason: String, dropsWaitingSleep: Boolean) {
         Log.i(logTag, "wake ($reason)")
+        if (dropsWaitingSleep) sleepAfterTestHold = null
         lastActivity = SystemClock.elapsedRealtime()
         setKeepOn(true)
         keepAwake()
@@ -354,7 +363,7 @@ class ScreenPolicy(
     fun hold(reason: String) {
         val first = holds.isEmpty()
         holds += reason
-        if (started) wake(reason)
+        if (started) wake(reason, dropsWaitingSleep = false)
         if (first && started) updateBrightness(immediate = true)
     }
 
@@ -378,7 +387,7 @@ class ScreenPolicy(
         testHeld = true
         testHoldUntil = SystemClock.elapsedRealtime() + s * 1000L
         file.write(testHoldUntil, TestHold.boot(context), testDashboard)
-        if (started) wake(TEST_HOLD)
+        if (started) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
     /**
@@ -394,7 +403,7 @@ class ScreenPolicy(
                 return
             }
             want != null && !TestHoldFile.isTestDashboard(want) -> {
-                Log.w(logTag, "test dashboard refused: only http on 127.0.0.1 or localhost")
+                Log.w(logTag, "test dashboard refused: only http on 127.0.0.1, localhost or a local network address")
                 return
             }
             want != null && !testHeld -> {
@@ -456,6 +465,10 @@ class ScreenPolicy(
             Log.i(logTag, "test dashboard off ($why)")
             onTestDashboard?.invoke(null)
         }
+        // The sleep the hold kept off, now: not when the policy stops (the activity goes; the next start decides).
+        val pending = sleepAfterTestHold
+        sleepAfterTestHold = null
+        if (pending != null && why != "stopped") sleep(pending, asked = true)
     }
 
     /**
@@ -506,7 +519,18 @@ class ScreenPolicy(
         if (holds.isEmpty() && started) updateBrightness(immediate = true)
     }
 
-    fun sleep(reason: String) = sleep(reason, asked = true)
+    fun sleep(reason: String) {
+        if (testHeld) {
+            // A test run's screen stays on; the panel goes dark as asked once the hold ends (unless a wake comes first).
+            sleepAfterTestHold = reason
+            Log.i(logTag, "sleep ($reason) after the test hold")
+            return
+        }
+        sleep(reason, asked = true)
+    }
+
+    /** A [sleep] asked for during a [testHold], done when the hold ends or expires; a [wake] drops it. */
+    private var sleepAfterTestHold: String? = null
 
     /**
      * [asked]: someone turned the screen off (Home Assistant), not the idle timeout. Without device admin, "always" then
@@ -593,7 +617,7 @@ class ScreenPolicy(
             val wasSystemOff = systemScreenOff
             systemScreenOff = false
             if (blackout && wasSystemOff) {
-                wake("screen on")
+                wake("screen on", dropsWaitingSleep = false)
                 return
             }
             screenOn = !blackout

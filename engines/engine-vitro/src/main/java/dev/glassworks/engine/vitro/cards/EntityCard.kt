@@ -1,0 +1,249 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.LocalRelayout
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+import dev.glassworks.engine.vitro.ui.HaGridSize
+
+/**
+ * Native HA `entity` card (`hui-entity-card`), and the `sensor` card, which is an entity card with a graph footer
+ * (`hui-sensor-card`): the name (16 px, medium, secondary) on a 40 px line under 8 px of padding with the icon on
+ * its right, the value (28 px) and its unit (16 px, secondary) on one baseline 4 px higher, 16 px in from the
+ * sides and above the bottom. A `footer: {type: graph}` (or the sensor card's `graph: line`) draws
+ * [GraphFooterView] along the bottom: pinned to it in a sections grid, where the card fills its slot (2 rows by
+ * default), and below the value elsewhere.
+ */
+class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    // hui-entity-card's `.name` and `.info > *`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
+    // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
+    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM, cut = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    private val iconView = MdiIconView(ctx.context)
+    private val valueView = extLabel(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR, cut = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, cut = true).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val footerConfig: JSONObject? =
+        if (config.type == "sensor") GraphFooterView.sensorFooter(config.raw)
+        else config.raw.optJSONObject("footer")?.takeIf { it.optString("type") == "graph" }
+    private val footer: GraphFooterView? = footerConfig?.let { GraphFooterView(ctx, it) }
+
+    /** HA pins the footer to the bottom only in a sections grid (`layout === "grid"`), where the card fills its slot. */
+    private val fixedFooter = footer != null && ctx.cardLayout == "grid"
+
+    /** The graph footer's redraw waits while the card does ([paused]). */
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        footer?.setPaused(paused)
+    }
+
+    /**
+     * A new value or unit (text sized to itself) lays out this card again, not the dashboard, as long as the card keeps
+     * its size ([LocalRelayout]): the 5 Hz sensor of a long view no longer measures the whole view. Null while
+     * CardSurface's constructor runs.
+     */
+    private var local: LocalRelayout? = LocalRelayout(this)
+
+    override fun requestLayout() {
+        if (local?.take() != true) super.requestLayout()
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    init {
+        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val header = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
+            addView(nameView, LinearLayout.LayoutParams(0, ctx.px(40f), 1f))
+            addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
+        }
+        col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // `.info`: baseline-aligned value and unit, line-height 1.2, 4 px up into the header's padding.
+        valueView.setLineSpacing(0f, 1f)
+        val info = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = true
+            setPadding(ctx.px(16f), 0, ctx.px(16f), ctx.px(16f))
+            // `.first-part { margin-right: 4px }` sits on the value, with a unit after it or none (this card always puts
+            // the unit last): a 115.7 px "Unknown" in the 116.7 px that 150 px leaves is cut to "Unkno…" in the 112.7 px
+            // the margin leaves (hui-entity-card.ts:241, :401-405, frontend 20261125.1).
+            addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, 0f).apply { marginEnd = ctx.px(4f) })
+            addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+        lineBox(valueView, 28f)
+        lineBox(unitView, 16f)
+        // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
+        // div without one), so a card taller than its content (a sections slot, `height: 100%`) splits the rest into
+        // the two gaps: the value line sits lower than right under the header. With a pinned footer
+        // (`.with-fixed-footer`) it's `flex-start`. The gaps only grow when the card has an exact height.
+        val spaced = !fixedFooter
+        if (spaced) col.addView(View(ctx.context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        col.addView(info, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ctx.px(4f) })
+        if (spaced) col.addView(View(ctx.context), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        if (footer != null && !fixedFooter) col.addView(footer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(col, LayoutParams(MATCH_PARENT, if (spaced) MATCH_PARENT else WRAP_CONTENT))
+        if (footer != null && fixedFooter) addView(footer, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+
+        val eid = config.entity
+        isClickable = true
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
+        bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
+        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        enablePressFeedback()
+        // hui-entity-card (and the sensor card, its subclass): hui-warning instead of the card while the entity doesn't exist.
+        if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) update(s) } else render(null)
+    }
+
+    /** A state change: only what's inside the card changes ([render]), so [local] lays out only the card. */
+    private fun update(s: EntityState?) {
+        val l = local
+        if (l == null) render(s) else l.run { render(s) }
+    }
+
+    /** A line box of `--ha-line-height-condensed` (1.2) around [tv]'s [sizeCss] px text, as `.info` sets it. */
+    private fun lineBox(tv: TextView, sizeCss: Float) {
+        val fm = tv.paint.fontMetrics
+        val content = fm.descent - fm.ascent
+        val half = ((1.2f * sizeCss * ctx.dp * ctx.theme.fontScale - content) / 2f).coerceAtLeast(0f).toInt()
+        tv.setPadding(0, half, 0, half)
+    }
+
+    /** HA's `_getStateColor`: `color`, `state_color`, or (the entity card's default) a light; never for the sensor card. */
+    private fun colored(s: EntityState?): Boolean {
+        if (s == null) return false
+        val raw = config.raw
+        if (raw.optString("color").isNotEmpty()) return true
+        if (raw.has("state_color")) return raw.optBoolean("state_color")
+        return config.type != "sensor" && s.domain == "light"
+    }
+
+    /**
+     * HA's `_computeColor`: an explicit `color` (a theme color name or any CSS color) while the entity is active, else
+     * none; `color: state` (or no color) the state's own color, which `stateColorCss` makes `--state-unavailable-color`
+     * for an unavailable entity (an unavailable light's icon is grey, not the card's inactive blue).
+     */
+    private fun stateColor(s: EntityState?): Int? {
+        if (s == null) return null
+        val cfg = config.raw.optString("color").trim()
+        if (cfg.isNotEmpty() && cfg != "state") {
+            if (!s.isActive) return null
+            return ThemeResolver.parseColor(ctx.theme.vars["$cfg-color"]) ?: MushroomColors.parse(cfg, ctx.theme)
+        }
+        if (s.state == "unavailable") return unavailableIconColor()
+        // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
+        if (!HaTimelineChart.isStateColored(s)) return null
+        // The reported color comes before the domain's (`rgb_color`, as a light reports it).
+        val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+        if (rgb != null && rgb.size >= 3) return android.graphics.Color.rgb(rgb[0], rgb[1], rgb[2])
+        return iconColorFor(ctx, s)
+    }
+
+    private fun unavailableIconColor(): Int =
+        HaStateColor.property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor
+
+    private fun render(s: EntityState?) {
+        // The same text isn't set again: setText lays the text out again, and asks for a layout, even then.
+        nameView.setTextIfChanged(config.name(s) ?: s?.displayName ?: config.entity.orEmpty())
+        val color = if (colored(s)) stateColor(s) else null
+        // HA's `filter: stateColorBrightness`: a colored light's icon dims with its brightness.
+        // iconColorCSS: `ha-state-icon[data-state="unavailable"]` takes `--state-unavailable-color`, under the card's
+        // `--state-icon-color`, whether or not the card colors the icon by state.
+        val unavailable = s?.state == "unavailable"
+        val iconColor = color?.let { stateColorBrightness(s, it) }
+            ?: if (unavailable) unavailableIconColor() else ctx.theme.stateIconColor
+        iconView.setIcon(MdiIcons.resolveIconName(config.icon, s), iconColor)
+        val (value, unit) = valueAndUnit(config.raw, s)
+        valueView.setTextIfChanged(value)
+        unitView.setTextIfChanged(unit)
+        val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
+        if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
+        // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
+        // override); otherwise, on every render, the theme's accent.
+        footer?.color = color?.takeIf { config.raw.optString("color").isNotEmpty() } ?: ctx.theme.accentColor
+    }
+
+    companion object {
+        /** HA's entity card value: the `attribute` if set, else the state; the unit from config or the entity. */
+        fun valueAndUnit(raw: JSONObject, s: EntityState?): Pair<String, String> {
+            if (s == null) return "–" to ""
+            val unitCfg = raw.optString("unit", "")
+            val attr = raw.optString("attribute", "")
+            if (attr.isNotEmpty()) {
+                val v = s.attributes[attr]?.toString() ?: "–"
+                return v to unitCfg
+            }
+            val unit = unitCfg.ifEmpty { s.unit.orEmpty() }
+            if (unit.isNotEmpty() && !s.isUnavailable) {
+                // formatEntityStateToParts: the number as HA formats it (display precision, grouping), the unit apart.
+                val number = s.state.trim().toBigDecimalOrNull()?.let {
+                    HaDisplay.formatState(s.state, HaDisplay.displayPrecision(s.entityId), (s.attributes["step"] as? Number)?.toDouble())
+                }
+                return (number ?: s.state) to unit
+            }
+            // formatEntityStateToParts: HA's formatEntityState, without the tile's extras ("On", not "65%").
+            return s.plainState() to ""
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// light
+// ---------------------------------------------------------------------------------------------
+
+internal object EntityCardSpec : CardSpec(
+    type = "entity",
+    build = { EntityCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 + (if (has("footer")) 3 else 0) },
+    gridMinimums = { HaGridSize(6, 2) },
+    // hui-entity-card's (and so hui-sensor-card's) getGridOptions: 6 columns, 2 rows.
+    gridDefaults = { HaGridSize(6, 2) },
+    fullHeight = true,
+    configError = { entityCard() },
+)
+
+internal object SensorCardSpec : CardSpec(
+    type = "sensor",
+    build = { EntityCardView(ctx, card) },
+    masonry = MasonrySize.Static { 2 + (if (raw.optString("graph") == "line") 3 else 0) },
+    gridMinimums = { HaGridSize(6, 2) },
+    // hui-entity-card's (and so hui-sensor-card's) getGridOptions: 6 columns, 2 rows.
+    gridDefaults = { HaGridSize(6, 2) },
+    fullHeight = true,
+    configError = { if (!truthy("entity") || domainOf("entity") !in SENSOR_DOMAINS) "Specify an entity from within the sensor domain" else null },
+)

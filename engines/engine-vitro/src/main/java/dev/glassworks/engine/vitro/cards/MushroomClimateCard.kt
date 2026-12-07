@@ -1,0 +1,306 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * mushroom-input-number's `.container`: a row of − (the first child), the value (the second) and + (the third),
+ * `justify-content: center` with the value `flex: 1 0 [valueBasis]`. A flex item's automatic minimum size keeps the
+ * value's box at least as wide as its text, so it's the wider of the two. With room, the value's box takes what the
+ * buttons leave; without (a 150 px card's range), the three overflow both sides equally and the box clips them. The
+ * buttons are as tall as the content box.
+ */
+internal class MushroomInputNumberLayout(context: Context, private val valueBasis: Int) : ViewGroup(context) {
+    // `overflow: hidden` clips at the box's edge, not inside its 6 px padding: an overflowing − and + show to the edge
+    // (device run: m-mushroom-climate-climate-heat-cool at 150 px, the glyphs cut at the box as GeckoView cuts them).
+    init { clipToPadding = false }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) 0 else MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val inner = (h - paddingTop - paddingBottom).coerceAtLeast(0)
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val hs = if (i == 1) MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else MeasureSpec.makeMeasureSpec(inner, MeasureSpec.EXACTLY)
+            c.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), hs)
+        }
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (childCount < 3) return
+        val minus = getChildAt(0)
+        val value = getChildAt(1)
+        val plus = getChildAt(2)
+        val inner = right - left - paddingLeft - paddingRight
+        // `min-width: auto`: the value's box never narrower than its text.
+        val base = maxOf(valueBasis, value.measuredWidth)
+        val free = inner - minus.measuredWidth - base - plus.measuredWidth
+        // Overflowing, the items start half the overflow before the content box (a browser snaps it half up).
+        var x = paddingLeft + if (free >= 0) 0 else Math.floorDiv(free + 1, 2)
+        val box = base + maxOf(free, 0)
+        val innerH = bottom - top - paddingTop - paddingBottom
+        minus.layout(x, paddingTop, x + minus.measuredWidth, paddingTop + minus.measuredHeight)
+        x += minus.measuredWidth
+        val tx = x + Math.floorDiv(box - value.measuredWidth + 1, 2)
+        val ty = paddingTop + Math.floorDiv(innerH - value.measuredHeight + 1, 2)
+        value.layout(tx, ty, tx + value.measuredWidth, ty + value.measuredHeight)
+        x += box
+        plus.layout(x, paddingTop, x + plus.measuredWidth, paddingTop + plus.measuredHeight)
+    }
+}
+
+/**
+ * `custom:mushroom-climate-card`: Mushroom's climate card. The shape in the HVAC mode's color with the HVAC action's
+ * badge, the state and the current temperature (and humidity) under the name ("Heat ⸱ 19.5 °C"), and the target
+ * temperature control (− value +) or the `hvac_modes` buttons, with a button to switch between them.
+ */
+class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    private val configModes = stringList(config.raw, "hvac_modes")
+    private val row = controlRow()
+    private var activeControl: String? = null
+    private val tempValue = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
+    /** mushroom-input-number: − value + on one 42 px pill. */
+    private val tempControl = inputNumber(tempValue, null, "Decrease", "Increase") { step(it) }
+
+    /**
+     * A heat/cool range: Mushroom's two input numbers side by side, the low end washed in the heat color and the high
+     * end in the cool color (`--rgb-state-climate-heat` / `-cool` at 5 %, the icons and the value in it).
+     */
+    private val lowValue = mushroomLabel(ctx, 14f, HEAT, 700).apply { gravity = Gravity.CENTER }
+    private val highValue = mushroomLabel(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
+    // mushroom-button-group (`fill`): the two inputs are `width: 0; flex: 1 1 126px`, so they share the row equally
+    // however narrow it is (their minimum width is 0, so the row never scrolls), each cutting what it can't hold.
+    private val rangeControl = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") {
+            stepRange(ClimateHandle.LOW, it)
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") {
+            stepRange(ClimateHandle.HIGH, it)
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginStart = ctx.px(10f) })
+    }
+
+    /**
+     * One mushroom-input-number around [value]: 6 px in, − and + as their icons with 4 px on the outer side, the value
+     * between them (`flex: 1 0 20px`), in [tint] (else the text color) on its 5 % wash ([MushroomInputNumberLayout]).
+     */
+    private fun inputNumber(value: TextView, tint: Int?, minusLabel: String, plusLabel: String, onStep: (Int) -> Unit) =
+        MushroomInputNumberLayout(ctx.context, ctx.px(20f)).apply {
+            val pad = ctx.px(6f)
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = ctx.px(12f).toFloat()
+                setColor(CardSurface.withAlpha(tint ?: ctx.theme.primaryTextColor, 0.05f))
+            }
+            // `.container { overflow: hidden }` with the control's radius.
+            clipToOutline = true
+            fun stepper(icon: String, description: String, dir: Int) = FrameLayout(ctx.context).apply {
+                isClickable = true
+                contentDescription = description
+                val outer = ctx.px(4f)
+                if (dir < 0) setPadding(outer, 0, 0, 0) else setPadding(0, 0, outer, 0)
+                addView(MdiIconView(ctx.context).apply { setIcon(icon, tint ?: ctx.theme.primaryTextColor) },
+                    FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
+                setGuardedClickListener { onStep(dir) }
+                applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
+            }
+            addView(stepper("mdi:minus", minusLabel, -1))
+            // The value's text runs past its box when it's wider, centered on it: never ellipsized.
+            value.ellipsize = null
+            addView(value)
+            addView(stepper("mdi:plus", plusLabel, +1))
+        }
+
+    private val modeRow = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+    private val modeButtons = LinkedHashMap<String, FrameLayout>()
+    private val switchButtons = LinkedHashMap<String, View>()
+
+    init {
+        row.addView(tempControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
+        row.addView(rangeControl, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
+        row.addView(modeRow, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
+        CONTROL_ICONS.forEach { (c, icon) ->
+            val b = mushroomButton(icon, if (c == "temperature_control") "Temperature" else "HVAC modes") {
+                activeControl = c
+                eid?.let { render(ctx.store[it]) }
+            }
+            switchButtons[c] = b
+            row.addView(b, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) })
+        }
+        start()
+    }
+
+    private fun step(dir: Int) {
+        val id = eid ?: return
+        val s = ctx.store[id] ?: return
+        val cur = (s.attributes["temperature"] as? Number)?.toDouble() ?: return
+        if (!cur.isFinite()) return
+        val step = stepOf(s)
+        val (min, max) = limitsOf(s)
+        // HA's clamp, `Math.min(Math.max(value, min), max)`: a min above the max (an integration can report one) gives
+        // the max, where coerceIn would throw from this click.
+        val next = minOf(maxOf(Math.round((cur + dir * step) / step) * step, min), max)
+        if (!next.isFinite()) return
+        // Optimistic, so a second press steps from the first one's value, as Mushroom's own pending value does.
+        ctx.callOptimistic(ClimateTargets.withValue(s, next), "climate", "set_temperature",
+            JSONObject().put("entity_id", id).put("temperature", next))
+    }
+
+    /**
+     * One end of the range a step up or down: Mushroom sends that end with the other one as it is; the end stays
+     * within the device's min and max and, as HA's climate service requires, the low end never passes the high one.
+     */
+    private fun stepRange(handle: ClimateHandle, dir: Int) {
+        val id = eid ?: return
+        val s = ctx.store[id] ?: return
+        val targets = ClimateTargets.of(s.attributes)
+        // A single target wins: a range button left from before the state changed sends nothing.
+        if (!targets.isRange) return
+        val low = targets.low ?: return
+        val high = targets.high ?: return
+        if (!low.isFinite() || !high.isFinite()) return
+        val (min, max) = limitsOf(s)
+        val (lo, hi) = ClimateTargets.stepped(handle, dir * stepOf(s), low, high, min, max)
+        if (lo == low && hi == high) return
+        ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(id, lo, hi))
+    }
+
+    /**
+     * `target_temp_step`, else HA's default: 0.5 in °C, 1 in °F. HA reads `target_temp_step || default`, so 0 is no
+     * step; a negative or endless one (no integration means it) takes the default too, never a NaN target.
+     */
+    private fun stepOf(s: EntityState): Double = (s.attributes["target_temp_step"] as? Number)?.toDouble()
+        ?.takeIf { it.isFinite() && it > 0.0 }
+        ?: if ((s.attributes["temperature_unit"] as? String)?.contains("F") == true) 1.0 else 0.5
+
+    /** `min_temp` and `max_temp`, either one open when it's missing or not a number. */
+    private fun limitsOf(s: EntityState): Pair<Double, Double> =
+        ((s.attributes["min_temp"] as? Number)?.toDouble()?.takeIf { !it.isNaN() } ?: Double.NEGATIVE_INFINITY) to
+            ((s.attributes["max_temp"] as? Number)?.toDouble()?.takeIf { !it.isNaN() } ?: Double.POSITIVE_INFINITY)
+
+    /** Mushroom's `_controls`: the temperature with a target to show, the modes the entity has and the card lists. */
+    private fun controlsFor(s: EntityState?): List<String> {
+        if (s == null) return emptyList()
+        val out = ArrayList<String>(2)
+        // A target to show, read as the control reads it (a range needs its feature bit).
+        val target = ClimateTargets.of(s.attributes).let { it.value != null || it.isRange }
+        if (target && config.raw.optBoolean("show_temperature_control")) out += "temperature_control"
+        if (modesOf(s).isNotEmpty()) out += "hvac_mode_control"
+        return out
+    }
+
+    private fun modesOf(s: EntityState): List<String> =
+        (s.attributes["hvac_modes"] as? List<*>)?.map { it.toString() }.orEmpty()
+            .filter { it in configModes }.sortedBy { MODE_ORDER.indexOf(it).let { i -> if (i < 0) 99 else i } }
+
+    override fun render(s: EntityState?) {
+        val state = s?.state.orEmpty()
+        val color = MODE_COLORS[state] ?: ctx.theme.disabledTextColor
+        val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:thermostat"
+        if (s != null && !s.isUnavailable) setShape(icon, color, true) else setShapeDisabled(icon)
+        val action = s?.attributes?.get("hvac_action") as? String
+        val badgeIcon = action?.takeIf { it != "off" && s?.isUnavailable == false }?.let { ACTION_ICONS[it] }
+        setBadge(badgeIcon, ACTION_COLORS[action] ?: ctx.theme.disabledTextColor)
+        val unit = (s?.attributes?.get("temperature_unit") as? String) ?: "°C"
+        // HA's label for the mode ("Heat"), not the action.
+        // climate-card.ts: `formatEntityState(stateObj)`, whose "Unavailable" and "Unknown" are the frontend's own words.
+        val line = StringBuilder(s?.let { if (it.isUnavailable) it.formattedState() else dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
+        (s?.attributes?.get("current_temperature") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} $unit") }
+        (s?.attributes?.get("current_humidity") as? Number)?.let { line.append(MUSH_SEPARATOR).append("${formatNumber(it.toDouble())} %") }
+        setSecondary(line.toString())
+
+        val available = controlsFor(s)
+        if (activeControl !in available) activeControl = available.firstOrNull()
+        // Mushroom: the single target when there is one, else the range.
+        val targets = s?.let { ClimateTargets.of(it.attributes) }
+        val range = targets?.isRange == true
+        tempControl.visibility = if (activeControl == "temperature_control" && !range) VISIBLE else GONE
+        rangeControl.visibility = if (activeControl == "temperature_control" && range) VISIBLE else GONE
+        modeRow.visibility = if (activeControl == "hvac_mode_control") VISIBLE else GONE
+        switchButtons.forEach { (c, b) -> b.visibility = if (available.size > 1 && c != activeControl && c in available) VISIBLE else GONE }
+        if (s != null) {
+            val target = (s.attributes["temperature"] as? Number)?.toDouble()
+            val decimals = if (stepOf(s) % 1.0 == 0.0) 0 else 1
+            tempValue.text = target?.let { HaDisplay.formatFixed(it, decimals) } ?: "–"
+            lowValue.text = targets?.low?.let { HaDisplay.formatFixed(it, decimals) } ?: "–"
+            highValue.text = targets?.high?.let { HaDisplay.formatFixed(it, decimals) } ?: "–"
+            val modes = modesOf(s)
+            if (modeButtons.keys.toList() != modes) {
+                modeRow.removeAllViews()
+                modeButtons.clear()
+                modes.forEach { m ->
+                    val b = mushroomButton(MODE_ICONS[m] ?: "mdi:thermostat", m) { call("climate", "set_hvac_mode") { it.put("hvac_mode", m) } }
+                    // Mushroom's mode buttons pick one mode: radios, checked on the current one.
+                    dev.glassworks.engine.vitro.ui.VitroAccess.role(b, dev.glassworks.engine.vitro.ui.A11yRole.RADIO) { eid?.let { ctx.store[it] }?.state == m }
+                    modeButtons[m] = b
+                    addCell(modeRow, b)
+                }
+            }
+            // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey).
+            modeButtons.forEach { (m, b) ->
+                val mc = if (m == "off") GREY else MODE_COLORS[m] ?: ctx.theme.disabledTextColor
+                val current = m == state
+                (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", if (current) mc else ctx.theme.primaryTextColor)
+                (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(if (current) mc else ctx.theme.primaryTextColor, if (current) 0.2f else 0.05f))
+            }
+        }
+        controls.visibility = if (available.isEmpty()) GONE else VISIBLE
+        if (available.isNotEmpty()) collapseWhen(state == "off")
+    }
+
+    private companion object {
+        val MODE_ORDER = listOf("auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off")
+        val MODE_COLORS = mapOf(
+            "auto" to 0xFF4CAF50.toInt(), "cool" to 0xFF2196F3.toInt(), "dry" to 0xFFFF9800.toInt(),
+            "fan_only" to 0xFF009688.toInt(), "heat" to 0xFFFF6F22.toInt(), "heat_cool" to 0xFF4CAF50.toInt(),
+        )
+        val ACTION_COLORS = mapOf("cooling" to 0xFF2196F3.toInt(), "drying" to 0xFFFF9800.toInt(), "heating" to 0xFFFF6F22.toInt())
+        val MODE_ICONS = mapOf(
+            "auto" to "mdi:thermostat-auto", "cool" to "mdi:snowflake", "dry" to "mdi:water-percent", "fan_only" to "mdi:fan",
+            "heat" to "mdi:fire", "heat_cool" to "mdi:sun-snowflake-variant", "off" to "mdi:power",
+        )
+        val ACTION_ICONS = mapOf("cooling" to "mdi:snowflake", "drying" to "mdi:water-percent", "heating" to "mdi:fire", "idle" to "mdi:clock-outline")
+        val CONTROL_ICONS = mapOf("temperature_control" to "mdi:thermometer", "hvac_mode_control" to "mdi:thermostat")
+        val GREY = 0xFF9E9E9E.toInt()
+        val HEAT = MODE_COLORS.getValue("heat")
+        val COOL = MODE_COLORS.getValue("cool")
+
+        fun formatNumber(v: Double): String =
+            dev.glassworks.engine.vitro.data.HaDisplay.formatValue(v, 1)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// custom:mushroom-select-card
+// ---------------------------------------------------------------------------------------------------------------
+
+internal object MushroomClimateCardSpec : CardSpec(
+    type = "custom:mushroom-climate-card",
+    build = { MushroomClimateCardView(ctx, card) },
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+    emptyWithoutEntity = true,
+)

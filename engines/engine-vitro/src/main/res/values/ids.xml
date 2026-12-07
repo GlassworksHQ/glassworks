@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This Source Code Form is subject to the terms of the Mozilla Public
+   - License, v. 2.0. If a copy of the MPL was not distributed with this
+   - file, You can obtain one at https://mozilla.org/MPL/2.0/. -->
+<resources>
+    <!-- The view tag that holds a view's ActionGestures (HA's action handler). -->
+    <item name="vitro_action_gestures" type="id" />
+    <!-- The view tag that holds what a view listens to from its build, ended when it's dropped unattached. -->
+    <item name="vitro_build_listeners" type="id" />
+    <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
+    <item name="vitro_sheet_swipe_locked" type="id" />
+</resources>

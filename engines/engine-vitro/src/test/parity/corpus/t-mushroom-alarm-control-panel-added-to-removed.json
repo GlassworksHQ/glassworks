@@ -1,0 +1,54 @@
+{
+ "title": "card:custom:mushroom-alarm-control-panel-card: alarm_control_panel.alarm_control_panel_disarmed disappears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "transition": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": null
+  },
+  "source": [
+   "src/cards/alarm-control-panel-card/alarm-control-panel-card.ts:168 disabled",
+   "src/utils/base-card.ts:111 isActive",
+   "src/utils/base-card.ts:178 isActive",
+   "src/utils/base-card.ts:264 isActive",
+   "src/utils/base-card.ts:266 disabled",
+   "src/utils/base-card.ts:277 isAvailable",
+   "src/utils/info.ts:34 isAvailable"
+  ]
+ },
+ "card": {
+  "type": "custom:mushroom-alarm-control-panel-card",
+  "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_disarmed",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

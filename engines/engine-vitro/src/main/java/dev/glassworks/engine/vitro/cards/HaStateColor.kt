@@ -1,0 +1,190 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.theme.HaRootVars
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * HA's state colors (`stateColorCss`, `common/entity/state_color.ts`): for a state-colored domain the first of
+ * `--state-<domain>-<device_class>-<state>-color`, `--state-<domain>-<state>-color`,
+ * `--state-<domain>-<active|inactive>-color` and `--state-<active|inactive>-color` the theme or HA's defaults set; a
+ * battery sensor by its level; `--state-unavailable-color` while unavailable; none for any other domain.
+ */
+internal object HaStateColor {
+    private val STATE_COLORED = setOf(
+        "alarm_control_panel", "alert", "automation", "binary_sensor", "calendar", "camera", "climate", "cover",
+        "device_tracker", "fan", "group", "humidifier", "input_boolean", "lawn_mower", "light", "lock", "media_player",
+        "person", "plant", "remote", "schedule", "script", "siren", "sun", "switch", "timer", "timer_list", "update", "vacuum",
+        "valve", "water_heater", "weather",
+    )
+
+    /** HA's named colors (`--<name>-color`, `color.globals.ts`). */
+    private val NAMED = mapOf(
+        "red" to 0xFFF44336, "pink" to 0xFFE91E63, "purple" to 0xFF926BC7, "deep-purple" to 0xFF6E41AB,
+        "indigo" to 0xFF3F51B5, "blue" to 0xFF2196F3, "light-blue" to 0xFF03A9F4, "cyan" to 0xFF00BCD4,
+        "teal" to 0xFF009688, "green" to 0xFF4CAF50, "light-green" to 0xFF8BC34A, "lime" to 0xFFCDDC39,
+        "yellow" to 0xFFFFEB3B, "amber" to 0xFFFFC107, "orange" to 0xFFFF9800, "deep-orange" to 0xFFFF6F22,
+        "brown" to 0xFF795548, "light-grey" to 0xFFBDBDBD, "grey" to 0xFF9E9E9E, "dark-grey" to 0xFF606060,
+        "blue-grey" to 0xFF607D8B, "black" to 0xFF000000, "white" to 0xFFFFFFFF, "disabled" to 0xFFBDBDBD,
+    ).mapValues { it.value.toInt() }
+
+    /** HA's default `--state-*` colors, by property, as named colors. */
+    private val DEFAULTS = mapOf(
+        "state-active-color" to "amber", "state-inactive-color" to "grey",
+        "state-alarm_control_panel-armed_away-color" to "green", "state-alarm_control_panel-armed_custom_bypass-color" to "green",
+        "state-alarm_control_panel-armed_home-color" to "green", "state-alarm_control_panel-armed_night-color" to "green",
+        "state-alarm_control_panel-armed_vacation-color" to "green", "state-alarm_control_panel-arming-color" to "orange",
+        "state-alarm_control_panel-disarming-color" to "orange", "state-alarm_control_panel-pending-color" to "orange",
+        "state-alarm_control_panel-triggered-color" to "red",
+        "state-alert-off-color" to "orange", "state-alert-on-color" to "red",
+        "state-binary_sensor-active-color" to "amber",
+        "state-binary_sensor-battery-on-color" to "red", "state-binary_sensor-carbon_monoxide-on-color" to "red",
+        "state-binary_sensor-gas-on-color" to "red", "state-binary_sensor-glass_break-on-color" to "red",
+        "state-binary_sensor-heat-on-color" to "red", "state-binary_sensor-lock-on-color" to "red",
+        "state-binary_sensor-moisture-on-color" to "red", "state-binary_sensor-problem-on-color" to "red",
+        "state-binary_sensor-safety-on-color" to "red", "state-binary_sensor-smoke-on-color" to "red",
+        "state-binary_sensor-sound-on-color" to "red", "state-binary_sensor-tamper-on-color" to "red",
+        "state-climate-auto-color" to "green", "state-climate-cool-color" to "blue", "state-climate-dry-color" to "orange",
+        "state-climate-fan_only-color" to "cyan", "state-climate-heat-color" to "deep-orange", "state-climate-heat-cool-color" to "amber",
+        "state-cover-active-color" to "blue", "state-device_tracker-active-color" to "blue", "state-device_tracker-home-color" to "green",
+        "state-fan-active-color" to "cyan", "state-humidifier-on-color" to "blue", "state-lawn_mower-active-color" to "teal",
+        "state-lawn_mower-error-color" to "red", "state-light-active-color" to "amber",
+        "state-lock-jammed-color" to "red", "state-lock-locked-color" to "green", "state-lock-locking-color" to "orange",
+        "state-lock-unlocked-color" to "red", "state-lock-unlocking-color" to "orange", "state-lock-open-color" to "red",
+        "state-lock-opening-color" to "orange", "state-media_player-active-color" to "light-blue",
+        "state-person-active-color" to "blue", "state-person-home-color" to "green", "state-plant-active-color" to "red",
+        "state-siren-active-color" to "red", "state-sun-above_horizon-color" to "amber", "state-sun-below_horizon-color" to "indigo",
+        "state-switch-active-color" to "amber", "state-update-active-color" to "orange", "state-vacuum-active-color" to "teal",
+        "state-vacuum-error-color" to "red", "state-valve-active-color" to "blue",
+        "state-sensor-battery-high-color" to "green", "state-sensor-battery-low-color" to "red", "state-sensor-battery-medium-color" to "orange",
+        "state-water_heater-eco-color" to "green", "state-water_heater-electric-color" to "orange", "state-water_heater-gas-color" to "orange",
+        "state-water_heater-heat_pump-color" to "orange", "state-water_heater-high_demand-color" to "deep-orange",
+        "state-water_heater-performance-color" to "deep-orange",
+        "state-weather-clear_night-color" to "deep-purple", "state-weather-cloudy-color" to "light-grey",
+        "state-weather-exceptional-color" to "red", "state-weather-fog-color" to "grey", "state-weather-hail-color" to "cyan",
+        "state-weather-lightning-color" to "yellow", "state-weather-lightning_rainy-color" to "lime",
+        "state-weather-partlycloudy-color" to "blue-grey", "state-weather-pouring-color" to "indigo",
+        "state-weather-rainy-color" to "blue", "state-weather-snowy_rainy-color" to "light-blue",
+        "state-weather-sunny-color" to "amber", "state-weather-windy-color" to "green", "state-weather-windy_variant-color" to "green",
+    )
+
+    /** A `--<name>` custom property's color: the theme's, else HA's default. */
+    fun property(ctx: VitroCardContext, name: String): Int? {
+        ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
+        DEFAULTS[name]?.let { return named(ctx, it) }
+        if (name.endsWith("-color")) haNamed(ctx, name.removeSuffix("-color"))?.let { return it }
+        return null
+    }
+
+    private fun named(ctx: VitroCardContext, color: String): Int? =
+        ThemeResolver.parseColor(ctx.theme.vars["$color-color"]) ?: haNamed(ctx, color)
+
+    /**
+     * A named color as HA's page declares `--<name>-color` for the mode ([HaRootVars]), else [NAMED]. One differs by
+     * mode: `--disabled-color` is #bdbdbd in light and #464646 in dark (a template card's `color: disabled`, #1048).
+     */
+    private fun haNamed(ctx: VitroCardContext, color: String): Int? {
+        if (color !in NAMED) return null
+        val root = HaRootVars.of(ctx.theme.dark)
+        return root["$color-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, root, 0)) } ?: NAMED[color]
+    }
+
+    /** HA's `computeCssColor`: a theme color name as its `--<name>-color`, any other value as a CSS color. */
+    fun cssColor(ctx: VitroCardContext, value: String?): Int? {
+        val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val key = v.lowercase(Locale.ROOT)
+        if (key == "primary") return ctx.theme.primaryColor
+        if (key == "accent") return ctx.theme.accentColor
+        named(ctx, key)?.let { return it }
+        return MarkdownInline.parseCssColor(v) ?: ThemeResolver.parseColor(v)
+    }
+
+    /**
+     * `stateColorCss(stateObj, state)`, or null where HA gives none. Without [inactiveDefault] the chain stops short of
+     * `--state-inactive-color`, as under a heading badge's `--state-inactive-color: initial`.
+     */
+    fun of(ctx: VitroCardContext, s: EntityState, state: String = s.state, inactiveDefault: Boolean = true): Int? {
+        // HA's iconColorCSS reads --state-unavailable-color (a theme may set it); HA's default is the disabled text color.
+        if (state == "unavailable") return property(ctx, "state-unavailable-color") ?: ctx.theme.disabledTextColor
+        val domain = s.domain
+        val dc = s.deviceClass
+        if (domain == "sensor" && dc == "battery") {
+            val v = state.toDoubleOrNull()
+            if (v != null) {
+                return property(ctx, when {
+                    v >= 70 -> "state-sensor-battery-high-color"
+                    v >= 30 -> "state-sensor-battery-medium-color"
+                    else -> "state-sensor-battery-low-color"
+                })
+            }
+        }
+        if (domain !in STATE_COLORED) return null
+        val active = HaStateActive.of(s, state)
+        val key = state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
+        val activeKey = if (active) "active" else "inactive"
+        val props = buildList {
+            if (dc != null) add("state-$domain-$dc-$key-color")
+            add("state-$domain-$key-color")
+            add("state-$domain-$activeKey-color")
+            if (active || inactiveDefault) add("state-$activeKey-color")
+        }
+        for (p in props) property(ctx, p)?.let { return it }
+        return null
+    }
+
+    /** HA's `CLIMATE_HVAC_ACTION_TO_MODE` (`data/climate.ts`). */
+    private val HVAC_ACTION_TO_MODE = mapOf(
+        "cooling" to "cool", "defrosting" to "heat", "drying" to "dry", "fan" to "fan_only", "heating" to "heat",
+        "idle" to "off", "off" to "off", "preheating" to "heat",
+    )
+
+    /**
+     * The color HA draws a state icon in when it follows the state: `<state-badge>` with `color: "state"` (the glance
+     * card's default) and the button card's `_computeColor` (no `color` set). Both set `--state-inactive-color` to the
+     * icon color (`initial` under the badge, `--state-icon-color` on the button), so an inactive state with no color of
+     * its own draws in `--state-icon-color`; `rgb_color` wins over the state's color, and `hvac_action` takes its mode's
+     * color (or none for an action HA doesn't map). The badge applies `hvac_action` after `rgb_color`, the button
+     * before ([hvacOverRgb]). An unavailable icon is `--state-unavailable-color` either way (`iconColorCSS`). The
+     * brightness filter ([stateColorBrightness]) comes on top. [iconColor] is the color the badge inherits where the
+     * state gives none: `--state-icon-color`, or what its parent sets (a buttons row's chip: `--secondary-text-color`).
+     */
+    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.theme.stateIconColor): Int {
+        if (s == null) return iconColor
+        if (s.state == "unavailable") return of(ctx, s) ?: iconColor
+        val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }
+            ?.takeIf { c -> c.all { it != null } }?.let { Color.rgb(it[0]!!.coerceIn(0, 255), it[1]!!.coerceIn(0, 255), it[2]!!.coerceIn(0, 255)) }
+        val hvac = (s.attributes["hvac_action"] as? String)?.takeIf { it.isNotEmpty() }
+        fun hvacColor(): Int = HVAC_ACTION_TO_MODE[hvac]?.let { of(ctx, s, it, inactiveDefault = false) } ?: iconColor
+        if (hvac != null && (hvacOverRgb || rgb == null)) return hvacColor()
+        if (rgb != null) return rgb
+        return of(ctx, s, inactiveDefault = false) ?: iconColor
+    }
+}
+
+/** The icon color of an entity in HA: the domain's active color when on, else `--state-icon-color`. */
+internal fun iconColorFor(ctx: VitroCardContext, s: EntityState?): Int =
+    if (s?.isActive == true) ctx.theme.activeColor(s.domain) else ctx.theme.stateIconColor
+
+// ---------------------------------------------------------------------------------------------
+// entity
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * HA's `stateColorBrightness` on the button card's icon: `filter: brightness((brightness + 245) / 5 %)` for an entity
+ * with a `brightness` attribute (not a plant), which scales the icon's color channels.
+ */
+internal fun stateColorBrightness(s: EntityState?, color: Int): Int {
+    val b = (s?.attributes?.get("brightness") as? Number)?.toDouble()?.takeIf { it != 0.0 } ?: return color
+    if (s.domain == "plant") return color
+    val f = ((b + 245) / 500).toFloat()
+    fun ch(c: Int) = (c * f).roundToInt().coerceIn(0, 255)
+    return Color.argb(Color.alpha(color), ch(Color.red(color)), ch(Color.green(color)), ch(Color.blue(color)))
+}

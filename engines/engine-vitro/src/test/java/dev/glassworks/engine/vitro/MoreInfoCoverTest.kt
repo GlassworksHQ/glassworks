@@ -1,0 +1,380 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CoverActionButton
+import dev.glassworks.engine.vitro.cards.CoverControlView
+import dev.glassworks.engine.vitro.cards.CoverLogic
+import dev.glassworks.engine.vitro.cards.CoverMode
+import dev.glassworks.engine.vitro.cards.CoverShapes
+import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.PercentSpring
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * More Info of a cover on HA 2026.12 (`more-info-cover`): which buttons, mode toggle and favorites it shows for what the
+ * cover supports, the services they call, the state header's value and hints, and what HA's older release gets.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MoreInfoCoverTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val calls = ArrayList<Pair<String, JSONObject?>>()
+    private val ws = ArrayList<JSONObject>()
+    private val frontend = ArrayList<String>()
+    private val store = EntityStore()
+
+    private fun ctx(version: String = "2026.12.0", entry: JSONObject? = JSONObject().put("entity_id", ID).put("options", JSONObject()), admin: Boolean = true) =
+        VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) },
+            callService = { d, s, data, _ -> calls += "$d.$s" to data },
+            callWs = { msg, done ->
+                ws += msg
+                if (entry != null) done(true, entry, null) else done(false, null, JSONObject().put("code", "not_found"))
+            },
+            navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", admin) },
+        )
+
+    private fun cover(state: String, features: Int, vararg attrs: Pair<String, Any?>) =
+        EntityState(ID, state, mapOf("supported_features" to features, "friendly_name" to "Shade") + attrs)
+
+    private fun sheet(s: EntityState, context: VitroCardContext = ctx()): MoreInfoSheet {
+        store.putLocal(s)
+        val sheet = MoreInfoSheet(context) {}
+        // HA's dialog in its frontend: VitroView sets this on a panel.
+        sheet.inFrontend = { id, view, reason -> frontend += "$id $view $reason" }
+        activity.setContentView(sheet)
+        sheet.show(ID)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return sheet
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun MoreInfoSheet.view(): MoreInfoCoverView? = all(this).filterIsInstance<MoreInfoCoverView>().singleOrNull()
+    private fun MoreInfoSheet.texts() = all(this).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun MoreInfoSheet.button(label: String) = all(this).filterIsInstance<CoverActionButton>().single { it.label == label }
+
+    @Test
+    fun aShadeShowsItsValueItsButtonsAndTheDefaultFavorites() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val v = s.view()!!
+        assertTrue("the state with the position", "Open · 60%" in s.texts())
+        assertEquals(listOf("Open cover" to true, "Stop cover" to true, "Close cover" to true), v.buttons())
+        assertEquals("the entry was read", "config/entity_registry/get", ws.single().getString("type"))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), v.favoriteValues)
+        assertEquals("no mode toggle without tilt", View.GONE, v.modeGroup.visibility)
+        s.button("Open cover").performClick()
+        s.button("Stop cover").performClick()
+        s.button("Close cover").performClick()
+        assertEquals(listOf("cover.open_cover", "cover.stop_cover", "cover.close_cover"), calls.map { it.first })
+        assertTrue(calls.all { it.second?.getString("entity_id") == ID })
+    }
+
+    @Test
+    fun aFavoriteSetsThePositionAndTheHeaderSaysWhatWasRequested() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "25%" }.performClick()
+        assertEquals("cover.set_cover_position", calls.single().first)
+        assertEquals(25, calls.single().second!!.getInt("position"))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("the request hint", "Requested 25%" in s.texts())
+        // HA reports it got there: the hint goes, the time is back.
+        store.putLocal(cover("open", 15, "device_class" to "shade", "current_position" to 25))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("Requested 25%" in s.texts())
+        assertTrue("Open · 25%" in s.texts())
+    }
+
+    @Test
+    fun aClosedCoverShowsTheStateAloneAndCantClose() {
+        val s = sheet(cover("closed", 15, "current_position" to 0))
+        assertTrue("Closed" in s.texts())
+        assertEquals(listOf("Open cover" to true, "Stop cover" to true, "Close cover" to false), s.view()!!.buttons())
+    }
+
+    @Test
+    fun aCoverWithoutARegistryEntryHasNoFavorites() {
+        val s = sheet(cover("open", 15, "current_position" to 40), ctx(entry = null))
+        assertNull(s.view()!!.favoriteValues)
+    }
+
+    @Test
+    fun theEntrysFavoritesAreNormalizedAsHasAre() {
+        val entry = JSONObject().put("options", JSONObject().put("cover", JSONObject()
+            .put("favorite_positions", JSONArray(listOf(10, "50", 120, 10, "x", -5)))
+            .put("favorite_tilt_positions", JSONArray(listOf(30)))))
+        assertEquals(listOf(10.0, 50.0, 100.0, 0.0), MoreInfoCoverView.favoritesOf(entry, CoverMode.POSITION))
+        assertEquals(listOf(30.0), MoreInfoCoverView.favoritesOf(entry, CoverMode.TILT))
+        assertEquals(listOf(0.0, 25.0, 75.0, 100.0), MoreInfoCoverView.favoritesOf(JSONObject(), CoverMode.TILT))
+    }
+
+    @Test
+    fun anOpenCloseOnlyCoverHasNoStopAndNoFavorites() {
+        val s = sheet(cover("closed", 3, "device_class" to "garage"))
+        val v = s.view()!!
+        assertEquals(listOf("Open cover" to true, "Close cover" to false), v.buttons())
+        assertNull("no position to set", v.favoriteValues)
+        // The value comes from the state: the drawing shows it closed, with a handle to swipe.
+        assertEquals(0.0, CoverLogic.currentValue(store[ID], CoverMode.POSITION)!!, 0.0)
+    }
+
+    @Test
+    fun aBlindWithTiltSwitchesModes() {
+        val s = sheet(cover("open", 255, "device_class" to "blind", "current_position" to 100, "current_tilt_position" to 50))
+        val v = s.view()!!
+        assertEquals(View.VISIBLE, v.modeGroup.visibility)
+        assertTrue("Open · 100%" in s.texts())
+        // Fully open: Open is disabled.
+        assertEquals(false, v.buttons().first().second)
+        all(v.modeGroup).single { it.contentDescription == "Tilt position" }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("the tilt in the header", "Open · 50%" in s.texts())
+        assertEquals(listOf("Open cover tilt" to true, "Stop cover" to true, "Close cover tilt" to true), v.buttons())
+        s.button("Open cover tilt").performClick()
+        s.button("Close cover tilt").performClick()
+        s.button("Stop cover").performClick()
+        assertEquals(listOf("cover.open_cover_tilt", "cover.close_cover_tilt", "cover.stop_cover_tilt"), calls.map { it.first })
+    }
+
+    @Test
+    fun aTiltOnlyCoverStartsInTiltMode() {
+        val s = sheet(cover("open", 240, "current_tilt_position" to 30))
+        val v = s.view()!!
+        assertEquals(View.GONE, v.modeGroup.visibility)
+        assertEquals(listOf("Open cover tilt" to true, "Stop cover" to true, "Close cover tilt" to true), v.buttons())
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "75%" }.performClick()
+        assertEquals("cover.set_cover_tilt_position", calls.single().first)
+        assertEquals(75, calls.single().second!!.getInt("tilt_position"))
+    }
+
+    @Test
+    fun keysMoveTheValueAndSendItAfterHalfASecond() {
+        val s = sheet(cover("open", 15, "current_position" to 60))
+        val control = s.view()!!.controlView
+        control.requestFocus()
+        control.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        control.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        assertTrue("what the drag sets", "62%" in s.texts())
+        assertTrue("where it is now", "Currently 60%" in s.texts())
+        assertTrue(calls.isEmpty())
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals("cover.set_cover_position", calls.single().first)
+        assertEquals(62, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun anUnavailableCoverDisablesEverything() {
+        val s = sheet(cover("unavailable", 15, "device_class" to "awning"))
+        val v = s.view()!!
+        assertTrue(v.buttons().none { it.second })
+        assertEquals(0.4f, v.controlView.alpha, 0f)
+        assertFalse(v.controlView.isFocusable)
+    }
+
+    @Test
+    fun holdingAFavoriteOpensHasDialogForAnAdmin() {
+        val s = sheet(cover("open", 15, "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "75%" }.performLongClick()
+        assertEquals(1, frontend.size)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun holdingAFavoriteIsATapForEveryoneElse() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx(admin = false))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "75%" }.performLongClick()
+        assertTrue(frontend.isEmpty())
+        assertEquals(75, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun beforeHa202612TheSheetDrawsTheOlderDialog() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx(version = "2026.11.3"))
+        assertNull(s.view())
+        assertTrue(ws.isEmpty())
+    }
+
+    @Test
+    fun theTiltAngleFollowsHasRules() {
+        val s = cover("open", 240)
+        assertEquals(-63.0, CoverLogic.tiltAngle(s, 30.0), 1e-9)
+        assertEquals(30.0, CoverLogic.tiltOpenness(s, 30.0), 1e-9)
+        val angles = cover("open", 240, "tilt_start_angle" to -90, "tilt_end_angle" to 90)
+        assertEquals(0.0, CoverLogic.tiltAngle(angles, 50.0), 1e-9)
+        assertEquals(100.0, CoverLogic.tiltOpenness(angles, 50.0), 1e-9)
+    }
+
+    @Test
+    fun eachDeviceClassHasItsShape() {
+        assertEquals(CoverShapes.roller, CoverShapes.of("shade", CoverMode.POSITION))
+        assertEquals(CoverShapes.venetian, CoverShapes.of("blind", CoverMode.POSITION))
+        assertEquals(CoverShapes.slide, CoverShapes.of("gate", CoverMode.POSITION))
+        assertEquals(CoverShapes.panel, CoverShapes.of("door", CoverMode.POSITION))
+        assertEquals(CoverShapes.slats, CoverShapes.of("shade", CoverMode.TILT))
+        // A value read back from where the handle is drawn.
+        for (shape in listOf(CoverShapes.roller, CoverShapes.awning, CoverShapes.curtain, CoverShapes.slide, CoverShapes.slats)) {
+            val (x, y) = shape.handleAt(40.0)
+            assertEquals(40.0, shape.valueAt(x, y), 1e-9)
+        }
+    }
+
+    // ---- touch: the drawing as HA's pointer handlers read it ----
+
+    /** A touch on the control at [units] of its 200-unit height. */
+    private fun touch(v: View, action: Int, units: Double, at: Long = 0L): Boolean {
+        val y = (units / 200.0 * v.height).toFloat()
+        val e = android.view.MotionEvent.obtain(0L, at, action, v.width / 2f, y, 0)
+        return v.dispatchTouchEvent(e).also { e.recycle() }
+    }
+
+    /** Where the roller's handle is for [value] (coverBottom, 2 units over the edge). */
+    private fun rollerUnits(value: Double) = 190 - 1.7 * value - 2
+
+    @Test
+    fun draggingTheShadeSetsWhereItWasDropped() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        assertTrue(c.height > 0)
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(60.0))
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(45.0), 10)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 20)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("the header shows what the drop sets", "30%" in s.texts())
+        assertTrue(calls.isEmpty())
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 30)
+        assertEquals("cover.set_cover_position", calls.single().first)
+        assertEquals(30, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun aTapSetsTheValueUnderIt() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        val c = s.view()!!.controlView
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(25.0))
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(25.0), 5)
+        assertEquals(25, calls.single().second!!.getInt("position"))
+    }
+
+    @Test
+    fun anOpenCloseOnlyCoverOpensOnASwipePastHalfway() {
+        val s = sheet(cover("closed", 3, "device_class" to "garage"))
+        val c = s.view()!!.controlView
+        // Closed (0): a swipe opens it; short of halfway, nothing is sent.
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0))
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(30.0), 10)
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(30.0), 20)
+        assertTrue(calls.isEmpty())
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0), 100)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(40.0), 110)
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(80.0), 120)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("past halfway: it says so", "Opens on release" in s.texts())
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(80.0), 130)
+        assertEquals("cover.open_cover", calls.single().first)
+    }
+
+    @Test
+    fun stopClearsTheRequest() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "25%" }.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("Requested 25%" in s.texts())
+        s.button("Stop cover").performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("Requested 25%" in s.texts())
+        assertEquals(listOf("cover.set_cover_position", "cover.stop_cover"), calls.map { it.first })
+    }
+
+    @Test
+    fun aRequestStaysWhileTheCoverMovesAndGoesWhenItStopsElsewhere() {
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to 60))
+        all(s).filterIsInstance<TextView>().single { it.text.toString() == "25%" }.performClick()
+        store.putLocal(cover("closing", 15, "device_class" to "shade", "current_position" to 50))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("moving toward it", "Requested 25%" in s.texts())
+        store.putLocal(cover("open", 15, "device_class" to "shade", "current_position" to 40))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("stopped short: the request is over", "Requested 25%" in s.texts())
+    }
+
+    @Test
+    fun aFractionalFavoriteIsShownAndSentAsHas() {
+        val entry = JSONObject().put("options", JSONObject().put("cover", JSONObject().put("favorite_positions", JSONArray(listOf(33.5, 50)))))
+        val s = sheet(cover("open", 15, "current_position" to 33.5), ctx(entry = entry))
+        val pill = all(s).filterIsInstance<TextView>().single { it.text.toString() == "33.5%" }
+        pill.performClick()
+        assertEquals(33.5, calls.single().second!!.getDouble("position"), 0.0)
+        assertEquals(listOf(33.5, 50.0), s.view()!!.favoriteValues)
+    }
+
+    @Test
+    fun aPositionThatIsntAFiniteNumberSettlesInsteadOfAnimatingForever() {
+        // HA's JSON can't carry NaN, but a number attribute can be one: no position, and the drawing at rest.
+        assertNull(CoverLogic.number(cover("open", 15, "current_position" to Double.NaN), "current_position"))
+        assertNull(CoverLogic.number(cover("open", 15, "current_position" to Double.POSITIVE_INFINITY), "current_position"))
+        val spring = PercentSpring()
+        spring.jumpTo(40.0)
+        assertFalse("no goal: the spring stays where it is, at rest", spring.moveTo(Double.NaN, 0.016))
+        assertEquals(40.0, spring.value, 0.0)
+        assertFalse(spring.jumpTo(Double.NaN))
+        assertEquals(40.0, spring.value, 0.0)
+        // A real goal after that still settles: within a few seconds of 16 ms steps, it says it's at rest.
+        assertTrue((0 until 600).any { !spring.moveTo(70.0, 0.016) })
+        assertEquals(70.0, spring.value, 0.0)
+        // The sheet for such a cover: its frame loop ends.
+        val s = sheet(cover("open", 15, "device_class" to "shade", "current_position" to Double.NaN))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        val looping = CoverControlView::class.java.getDeclaredField("looping").apply { isAccessible = true }
+            .getBoolean(all(s).filterIsInstance<CoverControlView>().single())
+        assertFalse("the cover's springs came to rest", looping)
+    }
+
+    @Test
+    fun anEmptyListOfClosedTiltsClosesTheTiltToZero() {
+        // `closed_tilt_positions: []`: no closed tilt of its own, so closing the slats asks for 0, as HA's `[0]` default.
+        for (closed in listOf<Any>(emptyList<Double>(), JSONArray())) {
+            val state = cover("open", 240, "current_tilt_position" to 30, "closed_tilt_positions" to closed)
+            val requests = dev.glassworks.engine.vitro.cards.CoverRequests {}
+            requests.commandSent(dev.glassworks.engine.vitro.cards.CoverCommand(CoverMode.TILT, "close"), state)
+            assertEquals(dev.glassworks.engine.vitro.cards.CoverRequest(CoverMode.TILT, 0.0), requests.request)
+        }
+        calls.clear()
+        val s = sheet(cover("open", 240, "current_tilt_position" to 30, "closed_tilt_positions" to emptyList<Double>()))
+        s.button("Close cover tilt").performClick()
+        assertEquals(listOf("cover.close_cover_tilt"), calls.map { it.first })
+        assertFalse("the sheet stays open", s.isDismissed)
+    }
+
+    private companion object {
+        const val ID = "cover.shade"
+    }
+}

@@ -242,6 +242,10 @@
     "compactBudget": 22901
   },
   "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "labs", "published": false }
+  ],
   "app": {
     "id": "dev.glassworks.generic_android.legacy",
     "activity": "dev.glassworks.MainActivity",

@@ -1,0 +1,322 @@
+{
+ "case": "x-census-apexcharts-card-boolean-5min-delay",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 343
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 326.31,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1",
+   "x": 27.17,
+   "y": 24.67,
+   "w": 6.13,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.8",
+   "x": 18,
+   "y": 74.17,
+   "w": 15.3,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.6",
+   "x": 18,
+   "y": 123.67,
+   "w": 15.3,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.4",
+   "x": 18,
+   "y": 173.18,
+   "w": 15.3,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.2",
+   "x": 18,
+   "y": 222.68,
+   "w": 15.3,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0",
+   "x": 27.17,
+   "y": 272.18,
+   "w": 6.13,
+   "h": 13,
+   "size": 11,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:03:10",
+   "x": 34.79,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:03:50",
+   "x": 94.22,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:04:30",
+   "x": 153.65,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:05:10",
+   "x": 213.07,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:05:50",
+   "x": 272.5,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:06:30",
+   "x": 331.93,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10:07:10",
+   "x": 391.36,
+   "y": 291.52,
+   "w": 46.72,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "input_boolean.house_guest_mode": {
+   "s": "on",
+   "a": {
+    "icon": "mdi:account-multiple",
+    "friendly_name": "House Guest Mode"
+   },
+   "lc": 1794499610,
+   "lu": 1794499610
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "device-1",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "input_boolean"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "input_boolean": {
+     "_": {
+      "default": "mdi:check-circle-outline",
+      "state": {
+       "off": "mdi:close-circle-outline"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.input_boolean.entity_component._.state.off": "Off",
+    "component.input_boolean.entity_component._.state.on": "On",
+    "component.input_boolean.entity_component._.state_attributes.editable.name": "Managed via UI",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.false": "No",
+    "component.input_boolean.entity_component._.state_attributes.editable.state.true": "Yes"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "input_boolean.house_guest_mode"
+    ],
+    "start_time": "2026-11-12T16:03:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": false,
+    "no_attributes": false,
+    "significant_changes_only": false,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "input_boolean.house_guest_mode",
+      "state": "off",
+      "attributes": {
+       "icon": "mdi:account-multiple",
+       "friendly_name": "House Guest Mode"
+      },
+      "last_changed": "2026-11-12T16:03:00+00:00",
+      "last_updated": "2026-11-12T16:03:00+00:00"
+     },
+     {
+      "entity_id": "input_boolean.house_guest_mode",
+      "state": "on",
+      "attributes": {
+       "icon": "mdi:account-multiple",
+       "friendly_name": "House Guest Mode"
+      },
+      "last_changed": "2026-11-12T16:04:00+00:00",
+      "last_updated": "2026-11-12T16:04:00+00:00"
+     },
+     {
+      "entity_id": "input_boolean.house_guest_mode",
+      "state": "off",
+      "attributes": {
+       "icon": "mdi:account-multiple",
+       "friendly_name": "House Guest Mode"
+      },
+      "last_changed": "2026-11-12T16:05:30+00:00",
+      "last_updated": "2026-11-12T16:05:30+00:00"
+     },
+     {
+      "entity_id": "input_boolean.house_guest_mode",
+      "state": "on",
+      "attributes": {
+       "icon": "mdi:account-multiple",
+       "friendly_name": "House Guest Mode"
+      },
+      "last_changed": "2026-11-12T16:06:50+00:00",
+      "last_updated": "2026-11-12T16:06:50+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

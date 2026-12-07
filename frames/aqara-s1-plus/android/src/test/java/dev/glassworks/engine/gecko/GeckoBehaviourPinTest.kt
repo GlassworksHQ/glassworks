@@ -84,7 +84,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("GeckoView", "LoadingOverlay", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("GeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         assertEquals(-1, views[0].layoutParams.width)
@@ -161,6 +161,57 @@ class GeckoBehaviourPinTest {
         assertEquals(dash, KioskPrefs(h.app).urlSetting)
         assertEquals(emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "  ")) })
     }
+
+    /**
+     * A path opens on Home Assistant's origin, its query and fragment kept: the engine never gets the bare path, which
+     * GeckoView can't load and the legacy engine's lockdown refuses for its missing origin (the Mirror, Vitro's fallback).
+     */
+    @Test
+    fun `open with a path loads it on the dashboard's origin`() = harness().use { h ->
+        assertEquals(listOf("s1.load $base/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        assertEquals(
+            listOf("s1.load $base/logbook?entity_id=light.kitchen#top"),
+            h.eventsDuring { h.newIntent(Intent().putExtra("open", "/logbook?entity_id=light.kitchen#top")) },
+        )
+        assertEquals(listOf("s1.load $base/config/dashboard"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "config/dashboard")) })
+        assertEquals("a scheme-relative URL names a host", emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "//192.0.2.30/history")) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    @Test
+    fun `open with a path drops the default port as the panel writes Home Assistant's address`() =
+        harness(prefs = { it.urlSetting = "http://192.0.2.10:80/lovelace/0" }).use { h ->
+            assertEquals(listOf("s1.load http://192.0.2.10/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        }
+
+    /**
+     * Home (the panel is the home app) goes back to the dashboard from any page HA's frontend shows: on the Mirror, a page
+     * HA's router had sent to its own Home panel stayed there until the app restarted. On the dashboard, nothing reloads.
+     */
+    @Test
+    fun `home goes back to the dashboard from another page, and does nothing on it`() = harness().use { h ->
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        h.newIntent(Intent().putExtra("open", "/history"))
+        h.at("$base/home?external_auth=1")
+        assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.newIntent(home) })
+        h.at("$dash?external_auth=1")
+        assertEquals("already there", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    /**
+     * On the dashboard, Home reloads nothing: a dashboard set without a view is on any of its views (FrontendUrlsResolveTest
+     * pins the hosts java.net.URI reads none from, and HA's root).
+     */
+    @Test
+    fun `home on a view of a dashboard set without one does nothing`() =
+        harness(prefs = { it.urlSetting = "$base/dashboard-wall" }).use { h ->
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            h.at("$base/dashboard-wall/kitchen")
+            assertEquals("a view of it", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+            h.at("$base/history")
+            assertEquals("not vacuous", listOf("s1.load $base/dashboard-wall"), h.eventsDuring { h.newIntent(home) })
+        }
 
     @Test
     fun `reload reloads, and comes before a one-off open in the same intent`() = harness().use { h ->
@@ -276,13 +327,19 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `page start shows the connecting screen with the host`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
         h.send(h.connect(dash), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
         h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        // A new session's empty page is no page change: neither the screen nor the bar.
         h.progress.onPageStart(h.session, "about:blank")
+        h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        assertFalse(h.loadingBar.isShowing)
+        // A page change once a page is on screen keeps it (LoadingBarTest): the connecting screen is for the first load.
         h.progress.onPageStart(h.session, dash)
-        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
+        assertFalse(h.loading.isShowing)
     }
 
     @Test
@@ -713,7 +770,7 @@ class GeckoBehaviourPinTest {
     fun `config, state and unknown requests are answered on the port with their id`() = harness().use { h ->
         val port = h.connect(dash)
         assertEquals(
-            listOf("""{"config":{"hideHeader":true,"hideSidebar":true},"type":"reply","id":1}"""),
+            listOf("""{"config":{"hideHeader":true,"hideSidebar":true,"pageStorage":false},"type":"reply","id":1}"""),
             h.send(port, org.json.JSONObject().put("type", "config").put("id", 1)).map { it.toString() },
         )
         val state = h.send(port, org.json.JSONObject().put("type", "state").put("id", 2)).single()
@@ -784,6 +841,21 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
+    fun `with Vitro off the app keeps no copy of Home Assistant's localStorage`() = harness().use { h ->
+        // GeckoView alone (Vitro off): the helper is told not to read the page's storage, and a copy sent anyway is
+        // dropped, even from the top-level Home Assistant page that Vitro would believe.
+        val top = h.connect(dash)
+        val config = h.send(top, org.json.JSONObject().put("type", "config").put("id", 7)).single().getJSONObject("config")
+        assertFalse(config.getBoolean("pageStorage"))
+        h.send(top, org.json.JSONObject().put("type", "pageStorage").put("json", """{"thc_snooze":"1"}"""), replies = 0)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300) // a copy that is kept is written off the main thread: give it the time
+        val stored = h.activity.getSharedPreferences("ha_page_storage", android.content.Context.MODE_PRIVATE)
+        assertTrue(stored.all.isEmpty())
+        assertNull(dev.glassworks.web.HaPageStorage.of(h.activity).items(dash))
+    }
+
+    @Test
     fun `Home Assistant's dark mode is believed only from the top-level Home Assistant page`() = harness().use { h ->
         val prefs = dev.glassworks.KioskPrefs(h.activity)
         val frame = h.connect(dash, topLevel = false)
@@ -816,7 +888,7 @@ class GeckoBehaviourPinTest {
         h.activity.glassworks.screen.onStateChanged!!.invoke()
         assertEquals(listOf("state", "state"), a.posted.map { it.getString("type") })
         h.newIntent(Intent().putExtra("hide_header", false))
-        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true}}""", b.posted.last().toString())
+        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true,"pageStorage":false}}""", b.posted.last().toString())
         b.delegate!!.onDisconnect(b)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
         assertEquals(4, a.posted.size)

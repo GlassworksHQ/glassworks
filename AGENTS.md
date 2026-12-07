@@ -10,7 +10,7 @@ HA is the brain, ESPHome is the wire, the dashboard is the UI, and nothing gets 
 
 1. **Never brick hardware; always keep a way back.** Read first, back up and hash partitions before writing, verify writes by read-back, and prefer RAM-only paths (`FEL`, `fastboot boot`). Only maintainer-approved exception: stock lululemon Mirror in-place restore (fastboot lacks read-back and restore resets adb trust), verified exhaustively pre-write in `kiln/packages/kiln-core/src/restore.ts`.
 2. **No secrets or device-unique values anywhere** (commits, logs, PRs, screenshots, fixtures): HA tokens, API keys, Wi-Fi passwords/SSIDs, Thread datasets/keys, serials, MACs, EUI64s, PAN IDs, vbmeta hashes. Use RFC 5737 (`192.0.2.x`), `homeassistant.local`, and fictional network names.
-3. **No GPL payloads shipped by us.** Download Magisk by hash; never vendor it. Only maintainer-approved exception: `desugar_jdk_libs` (GPL-2.0 + Classpath exception) in legacy Android 6–7 APKs. Record new dependency licenses in `THIRD-PARTY-NOTICES.md` and `LICENSES/`.
+3. **No GPL payloads shipped by us.** Download Magisk by hash; never vendor it. Only maintainer-approved exception: `desugar_jdk_libs` (GPL-2.0 + Classpath exception) in legacy Android 6–7 APKs and Vitro's unreleased debug test app (`:vitro-test`). Record new dependency licenses in `THIRD-PARTY-NOTICES.md` and `LICENSES/`.
 4. **Boot patch, root helper, radio, or `frames/aqara-s1-plus/tools/root` changes require real-panel verification before merge.** Say so in the PR.
 5. **Shared dev panel etiquette:** check installed version and radio mode before modifying it, and restore it afterward.
 

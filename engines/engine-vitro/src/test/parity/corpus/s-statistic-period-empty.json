@@ -1,0 +1,54 @@
+{
+ "title": "card:statistic: period = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "period",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "statistic",
+  "entity": "sensor.living_room_temperature",
+  "name": "Average today",
+  "stat_type": "mean",
+  "period": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "19.72",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1
+   }
+  ],
+  "history": {
+   "sensor.living_room_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 4.4
+    }
+   }
+  }
+ }
+}

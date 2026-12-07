@@ -1,0 +1,508 @@
+{
+ "about": "Legacy groups (orders 0, 2, 1 and none), people without a picture, a scene-only area and an area hidden and reordered by the strategy's options. Groups ordered 3, 1, none and 2 come first, so V8's sort reverses its first run and inserts the rest. A later generation: HA's page has the title translations by then.",
+ "is_admin": false,
+ "css_vars": {
+  "--light-primary-color": "#b3e5fc",
+  "--text-light-primary-color": "#212121",
+  "--primary-text-color": "#212121"
+ },
+ "ui": {
+  "ui.panel.lovelace.strategy.original-states.helpers": "Helpers",
+  "ui.panel.lovelace.strategy.original-states.empty_state_title": "Welcome Home",
+  "ui.panel.lovelace.strategy.original-states.empty_state_content": "This page allows you to control your devices, however it looks like you have no devices set up yet.",
+  "ui.panel.lovelace.strategy.original-states.empty_state_action": "Go to the integrations page",
+  "ui.panel.lovelace.cards.energy.energy_distribution.title_today": "Energy distribution today"
+ },
+ "titles": {
+  "component.light.title": "Light",
+  "component.switch.title": "Switch",
+  "component.sensor.title": "Sensor",
+  "component.binary_sensor.title": "Binary sensor",
+  "component.climate.title": "Climate",
+  "component.media_player.title": "Media player",
+  "component.scene.title": "Scene",
+  "component.cover.title": "Cover",
+  "component.lock.title": "Lock",
+  "component.fan.title": "Fan",
+  "component.weather.title": "Weather",
+  "component.camera.title": "Camera",
+  "component.person.title": "Person"
+ },
+ "strategy": {
+  "type": "original-states",
+  "areas": {
+   "hidden": [
+    "garage"
+   ],
+   "order": [
+    "office",
+    "bedroom"
+   ]
+  }
+ },
+ "areas": [
+  {
+   "area_id": "bedroom",
+   "name": "Bedroom"
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage"
+  },
+  {
+   "area_id": "hall",
+   "name": "Hall"
+  },
+  {
+   "area_id": "office",
+   "name": "Office"
+  }
+ ],
+ "devices": [],
+ "entities": {
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  },
+  "entities": [
+   {
+    "ei": "light.bed",
+    "pl": "hue",
+    "ai": "bedroom",
+    "en": "Bed lamp"
+   },
+   {
+    "ei": "light.garage",
+    "pl": "hue",
+    "ai": "garage",
+    "en": "Garage"
+   },
+   {
+    "ei": "scene.hall_bright",
+    "pl": "homeassistant",
+    "ai": "hall",
+    "en": "Bright"
+   },
+   {
+    "ei": "scene.hall_dim",
+    "pl": "homeassistant",
+    "ai": "hall",
+    "en": "Dim"
+   },
+   {
+    "ei": "switch.desk",
+    "pl": "tplink",
+    "ai": "office",
+    "en": "Desk"
+   },
+   {
+    "ei": "fan.desk",
+    "pl": "tplink",
+    "ai": "office",
+    "en": "desk fan"
+   },
+   {
+    "ei": "sensor.desk_power",
+    "pl": "tplink",
+    "ai": "office",
+    "en": "Desk power"
+   }
+  ]
+ },
+ "states": [
+  {
+   "entity_id": "group.attic",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Attic",
+    "entity_id": [
+     "light.attic"
+    ],
+    "order": 3
+   }
+  },
+  {
+   "entity_id": "group.basement",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Basement",
+    "entity_id": [
+     "light.basement"
+    ],
+    "order": 1
+   }
+  },
+  {
+   "entity_id": "group.shed",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Shed",
+    "entity_id": [
+     "light.shed"
+    ]
+   }
+  },
+  {
+   "entity_id": "group.loft",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Loft",
+    "entity_id": [
+     "light.loft"
+    ],
+    "order": 2
+   }
+  },
+  {
+   "entity_id": "group.downstairs",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Downstairs",
+    "entity_id": [
+     "light.kitchen",
+     "light.dining"
+    ],
+    "order": 2
+   }
+  },
+  {
+   "entity_id": "group.upstairs",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Upstairs",
+    "entity_id": [
+     "light.landing"
+    ],
+    "order": 0
+   }
+  },
+  {
+   "entity_id": "group.outside",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Outside",
+    "entity_id": [
+     "light.patio",
+     "switch.fountain"
+    ],
+    "order": 1,
+    "control": "hidden"
+   }
+  },
+  {
+   "entity_id": "group.misc",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Misc",
+    "entity_id": [
+     "switch.kettle"
+    ]
+   }
+  },
+  {
+   "entity_id": "light.kitchen",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Kitchen"
+   }
+  },
+  {
+   "entity_id": "light.dining",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Dining"
+   }
+  },
+  {
+   "entity_id": "light.landing",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Landing"
+   }
+  },
+  {
+   "entity_id": "light.patio",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Patio"
+   }
+  },
+  {
+   "entity_id": "switch.fountain",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Fountain"
+   }
+  },
+  {
+   "entity_id": "switch.kettle",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Kettle"
+   }
+  },
+  {
+   "entity_id": "light.bed",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Bed lamp"
+   }
+  },
+  {
+   "entity_id": "light.garage",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Garage"
+   }
+  },
+  {
+   "entity_id": "scene.hall_bright",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "Bright"
+   }
+  },
+  {
+   "entity_id": "scene.hall_dim",
+   "state": "unknown",
+   "attributes": {
+    "friendly_name": "Dim"
+   }
+  },
+  {
+   "entity_id": "switch.desk",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Desk"
+   }
+  },
+  {
+   "entity_id": "fan.desk",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "desk fan"
+   }
+  },
+  {
+   "entity_id": "sensor.desk_power",
+   "state": "40",
+   "attributes": {
+    "friendly_name": "Desk power"
+   }
+  },
+  {
+   "entity_id": "person.sam",
+   "state": "home",
+   "attributes": {
+    "friendly_name": "Sam Lee Park Jr"
+   }
+  },
+  {
+   "entity_id": "person.jo",
+   "state": "not_home",
+   "attributes": {
+    "friendly_name": "jo"
+   }
+  },
+  {
+   "entity_id": "person.max",
+   "state": "home",
+   "attributes": {
+    "friendly_name": "Max",
+    "entity_picture": "/api/image/serve/max/512x512"
+   }
+  },
+  {
+   "entity_id": "light.room_10",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Room 10"
+   }
+  },
+  {
+   "entity_id": "light.room_9",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Room 9"
+   }
+  },
+  {
+   "entity_id": "light.room_b",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "room b"
+   }
+  },
+  {
+   "entity_id": "light.room_a",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Room A"
+   }
+  },
+  {
+   "entity_id": "light.attic",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Attic"
+   }
+  },
+  {
+   "entity_id": "light.basement",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Basement"
+   }
+  },
+  {
+   "entity_id": "light.shed",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Shed"
+   }
+  },
+  {
+   "entity_id": "light.loft",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Loft"
+   }
+  }
+ ],
+ "expected": {
+  "path": "default_view",
+  "title": "Home",
+  "cards": [
+   {
+    "type": "entities",
+    "entities": [
+     "switch.desk",
+     "fan.desk",
+     "sensor.desk_power"
+    ],
+    "title": "Office"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.bed"
+    ],
+    "title": "Bedroom"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "scene.hall_bright",
+     "scene.hall_dim"
+    ],
+    "title": "Hall"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.basement"
+    ],
+    "title": "Basement",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "switch.fountain",
+     "light.patio"
+    ],
+    "title": "Outside",
+    "show_header_toggle": false
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.loft"
+    ],
+    "title": "Loft",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.dining",
+     "light.kitchen"
+    ],
+    "title": "Downstairs",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.attic"
+    ],
+    "title": "Attic",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.shed"
+    ],
+    "title": "Shed",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.landing"
+    ],
+    "title": "Upstairs",
+    "show_header_toggle": true
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "switch.kettle"
+    ],
+    "title": "Misc",
+    "show_header_toggle": true
+   },
+   {
+    "type": "grid",
+    "square": true,
+    "columns": 3,
+    "cards": [
+     {
+      "type": "picture-entity",
+      "entity": "person.sam",
+      "aspect_ratio": "1",
+      "show_name": false,
+      "image": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='50' style='background-color:%23b3e5fc'%3E%3Cg%3E%3Ctext font-family='roboto' x='50%25' y='50%25' text-anchor='middle' stroke='%23212121' font-size='1.3em' dy='.3em'%3ESLP%3C/text%3E%3C/g%3E%3C/svg%3E"
+     },
+     {
+      "type": "picture-entity",
+      "entity": "person.jo",
+      "aspect_ratio": "1",
+      "show_name": false,
+      "image": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50' width='50' height='50' style='background-color:%23b3e5fc'%3E%3Cg%3E%3Ctext font-family='roboto' x='50%25' y='50%25' text-anchor='middle' stroke='%23212121' font-size='1.3em' dy='.3em'%3Ej%3C/text%3E%3C/g%3E%3C/svg%3E"
+     },
+     {
+      "type": "picture-entity",
+      "entity": "person.max",
+      "aspect_ratio": "1",
+      "show_name": false,
+      "image": "/api/image/serve/max/512x512"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.room_9",
+     "light.room_10",
+     "light.room_a",
+     "light.room_b"
+    ],
+    "title": "Light"
+   }
+  ]
+ },
+ "frontend": "20261125.1",
+ "titles_loaded": true
+}

@@ -1,0 +1,26 @@
+{
+ "title": "State change: a Mushroom entity card's entity missing (Mushroom's not-found card), then found",
+ "card": {
+  "type": "custom:mushroom-entity-card",
+  "entity": "sensor.attic_humidity"
+ },
+ "before": {
+  "states": {
+   "sensor.attic_humidity": null
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_humidity": {
+    "state": "48",
+    "last_changed": "-3m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Attic humidity"
+    }
+   }
+  }
+ }
+}

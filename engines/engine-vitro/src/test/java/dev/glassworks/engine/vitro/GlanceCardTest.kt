@@ -1,0 +1,219 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The glance card's content and lines as GeckoView draws them at 1.5x (the device parity run's web dump, frontend
+ * 20261028.5): each 22.4 px line ends where the browser rounds its exact edge, and a title wraps. GeckoView's cards
+ * hold 199.2 device px inside their borders with names and states, 165.6 with one of them, 115.2 without the icon,
+ * and 327.6 under a two-line title. The card's border isn't the glance card's: [content] leaves it out.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: a title that wraps, a name too wide for its column
+@Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
+class GlanceCardTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+    private fun context(): VitroCardContext {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Pendant")))
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
+        store.putLocal(EntityState("sensor.living_temp", "21.4", mapOf("friendly_name" to "Living Room Temperature", "unit_of_measurement" to "°C")))
+        return VitroCardContext(
+            context = activity,
+            haBase = FakeHaServer.BASE,
+            store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+        )
+    }
+
+    private fun glance(extra: String = "", entities: String = """["light.kitchen", "switch.patio"]""", cssWidth: Int = 324): GlanceCardView {
+        val card = GlanceCardView(context(), LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": $entities $extra}""")))
+        val dp = activity.resources.displayMetrics.density
+        card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        return card
+    }
+
+    /** The card's height inside its border (the glance card sets no padding of its own). */
+    private fun GlanceCardView.content(): Int = measuredHeight - paddingTop - paddingBottom
+
+    private fun texts(v: View): List<TextView> = when (v) {
+        is TextView -> listOf(v)
+        is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test
+    fun aGlanceCardIsAsTallAsGeckoViewDrawsIt() {
+        assertEquals(1.5f, activity.resources.displayMetrics.density)
+        // 24 + 33.6 + 84 + 33.6 + 18 + 6: lines of 34 and 33, not 34 each.
+        assertEquals(199, glance().content())
+        assertEquals(166, glance(""", "show_state": false""").content())
+        assertEquals(166, glance(""", "show_name": false""").content())
+        // Without the icon: 24 + 33.6 + 33.6 + 18 + 6.
+        assertEquals(115, glance(""", "show_icon": false""").content())
+    }
+
+    @Test
+    fun aLongTitleWrapsAsHasCardHeaderDoes() {
+        val card = glance(""", "title": "Living Room"""", cssWidth = 150)
+        val title = texts(card).first { it.text.toString() == "Living Room" }
+        assertEquals(2, title.lineCount)
+        assertNull(title.ellipsize)
+        // (20 + 2 × 28.8 + 24) and the rows from 152.4: 327.6 in GeckoView.
+        assertEquals(328, card.content())
+        // One line where it fits: 20 + 28.8 + 24, the rows from 109.2.
+        assertEquals(284, glance(""", "title": "Living Room"""").content())
+    }
+
+    @Test
+    fun aTitleWordWiderThanTheCardStaysWholeAndRunsPastItsBox() {
+        // x-census-glance-icons-titled at w150 (#1440): "Downstairs" is 117.4 px in HA's 24 px header and the title's box
+        // is 116 px. `h1.card-header` breaks between words only, so the word stays on one line and runs over the end
+        // padding; Android broke it into "Downstair" / "s" and the rows under it moved down a line.
+        val card = glance(""", "title": "Downstairs"""", cssWidth = 150)
+        val title = texts(card).first { it.text.toString() == "Downstairs" }
+        assertEquals(1, title.lineCount)
+        val box = card.width - card.paddingLeft - card.paddingRight - title.paddingLeft - title.paddingRight
+        assertTrue("the word is wider than its box", title.paint.measureText("Downstairs") > box)
+        assertTrue("its line isn't cut by the view's own box", title.width - title.paddingLeft - title.paddingRight >= title.paint.measureText("Downstairs"))
+        assertEquals("from the box's start", (title.parent as ViewGroup).paddingLeft, title.left)
+        // The rows sit under one title line: as tall as a card whose title fits.
+        assertEquals(glance(""", "title": "Downstairs"""").content(), card.content())
+        assertEquals("Downstairs", title.contentDescription)
+
+        // Two words break between them, as Gecko does: the short one alone, the long one whole on the next line.
+        val two = texts(glance(""", "title": "Big Downstairs"""", cssWidth = 150)).first { it.text.toString().replace('\n', ' ') == "Big Downstairs" }
+        assertEquals(2, two.lineCount)
+        assertEquals("Big", two.text.substring(two.layout.getLineStart(0), two.layout.getLineEnd(0)).trim())
+        assertEquals("Downstairs", two.text.substring(two.layout.getLineStart(1), two.layout.getLineEnd(1)).trim())
+
+        // Wide enough again, the title is the whole text it was, in its own box.
+        val wide = texts(glance(""", "title": "Downstairs"""", cssWidth = 324)).first { it.text.toString() == "Downstairs" }
+        assertEquals(1, wide.lineCount)
+        assertNull(wide.contentDescription)
+    }
+
+    @Test
+    fun aSqueezedItemShowsItsFirstLettersCutAsGeckoViewDoes() {
+        val six = """["sensor.living_temp", "light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
+        val narrow = texts(glance(entities = six, cssWidth = 150)).first { it.text.toString() == "Living Room Temperature" }
+        // An 11 px column: no letter fits before the "…", so the name is cut at its box, from its start.
+        assertNull(narrow.ellipsize)
+        assertTrue(narrow.paint.measureText(narrow.text.toString()) > narrow.width)
+        // Where a letter and the "…" fit, it shows its ellipsis: Android's, or Gecko's cut where Android keeps other
+        // characters (GeckoCutText).
+        val wide = texts(glance(entities = six, cssWidth = 672)).first { it.text.toString() == "Living Room Temperature" }
+        val line = wide.layout
+        assertTrue(line.getEllipsisCount(0) > 0 || line.text.endsWith("…"))
+        assertFalse(wide.paint.measureText("L…") > wide.width)
+    }
+
+    @Test
+    fun aLineCutWithItsEllipsisStartsAtItsBoxLeftEdgeAsCssAlignsAnOverflowingLine() {
+        val five = """["sensor.living_temp", "sensor.living_temp", "sensor.living_temp", "sensor.living_temp", "sensor.living_temp"]"""
+        val cut = texts(glance(entities = five, cssWidth = 498)).first { it.text.toString() == "Living Room Temperature" }
+        val line = cut.layout
+        // Cut with its "…" (Android's or Gecko's), not squeezed to a clip.
+        assertTrue(line.getEllipsisCount(0) > 0 || line.text.endsWith("…"))
+        // CSS start-aligns a line too wide for its box before the ellipsis cuts it: its first glyph at the box's left
+        // edge, not centered in the room the "…" leaves (t-glance-added-to-removed).
+        assertEquals(android.view.Gravity.START, cut.gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+        // A line that fits stays centered.
+        val whole = texts(glance(cssWidth = 498)).first { it.text.toString() == "Patio Heater" }
+        assertEquals(android.view.Gravity.CENTER_HORIZONTAL, whole.gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test
+    fun aWarningBesideAnItemIsLaidOutWithExactEdgesAsGeckoViewDoes() {
+        // t-glance-added-to-removed at 324: the light is gone, the switch stays. GeckoView's warning is 50% - 4 px
+        // wide (a LinearLayout would give it half of what's left after its margins: 3 px more), 127.2 px tall (three
+        // rounded lines and the padding make 128), centered in the row the item beside it makes 169.2 px tall.
+        val store = EntityStore()
+        store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio Heater")))
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.markSnapshot(setOf("light.kitchen", "switch.patio"), owner)
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+            resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val card = GlanceCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["light.kitchen", "switch.patio"]}""")))
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * 1.5f).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        fun find(v: View): View? =
+            if (v is dev.glassworks.engine.vitro.cards.GlanceGrid) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val row = (find(card) as ViewGroup).getChildAt(0) as ViewGroup
+        val warning = row.getChildAt(0)
+        val item = row.getChildAt(1)
+        val rowWidth = row.width
+        assertEquals(Math.round(rowWidth / 2f) - 6, warning.width)
+        assertEquals(rowWidth - Math.round(rowWidth / 2f), item.width)
+        assertEquals(127, warning.height)
+        assertEquals(169, row.height)
+        // 169.2 - 127.2 = 42 px: 21 above the warning, where the browser puts it.
+        assertEquals(21, warning.top)
+        assertEquals(3, warning.left)
+    }
+
+    /**
+     * The five `.entity` boxes of a 672 px card are 191.6 device px wide each (a fifth of 958), and GeckoView rounds
+     * each icon's left edge to the nearest device px from its exact position: 103, 294, 486, 678 and 869 from the
+     * card's left, where a LinearLayout's whole-px columns put four of them a px left (device parity case
+     * w672/m-glance-cover, the card's icons measured on the emulator).
+     */
+    @Test
+    fun anIconSitsWhereGeckoViewSnapsIt() {
+        val five = """["light.kitchen", "switch.patio", "sensor.living_temp", "light.kitchen", "switch.patio"]"""
+        val card = glance(entities = five, cssWidth = 672)
+        val icons = ArrayList<MdiIconView>()
+        fun collect(v: View) { if (v is MdiIconView) icons += v else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i)) }
+        collect(card)
+        assertEquals(5, icons.size)
+        assertEquals(1008, card.width)
+        val border = card.contentInsetPx
+        assertEquals("the border GeckoView lays out at 1.5x", 1, border)
+        val lefts = icons.map { icon ->
+            val box = android.graphics.Rect(0, 0, icon.width, icon.height)
+            card.offsetDescendantRectToMyCoords(icon, box)
+            box.left + Math.round(icon.translationX)
+        }
+        assertEquals(listOf(103, 294, 486, 678, 869), lefts)
+    }
+}

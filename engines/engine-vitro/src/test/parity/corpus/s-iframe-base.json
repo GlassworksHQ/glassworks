@@ -1,0 +1,50 @@
+{
+ "title": "card:iframe: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "allow",
+   "arm": "unset"
+  },
+  {
+   "field": "allow_open_top_navigation",
+   "arm": "unset"
+  },
+  {
+   "field": "aspect_ratio",
+   "arm": "unset"
+  },
+  {
+   "field": "disable_sandbox",
+   "arm": "unset"
+  },
+  {
+   "field": "hide_background",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  },
+  {
+   "field": "url",
+   "arm": "local-vitro-harness-fixtures-images-albu"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

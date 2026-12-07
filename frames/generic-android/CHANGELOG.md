@@ -12,6 +12,26 @@ line of each version is what Home Assistant shows on the update card. A change o
 ## [Unreleased]
 
 ### Added
+- **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
+  dashboards with the device's own views instead of a browser. It's meant for low-power panels, where the browser is
+  the heaviest thing running. It's off by default. Whatever it can't draw the way Home Assistant does falls back to
+  the web engine, and if the app keeps crashing with Vitro on, it turns Vitro off by itself and says why. See
+  [Try Vitro](../../docs/vitro.md).
+  - It draws 40 of Home Assistant's built-in card types and many popular HACS cards natively, including most of
+    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, auto-entities, swipe-card,
+    stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles it can draw.
+  - A custom card it can't draw shows in a small browser view of its own, and a view it can't draw, such as one with
+    a map, opens in Home Assistant's frontend.
+  - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
+    media players, vacuums, updates, sensors and more.
+  - Live cameras play over WebRTC, as Home Assistant does, with HLS and MJPEG when WebRTC isn't there.
+  - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
+  - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
+    in browser views, or by Home Assistant's frontend.
+  - Paste a dashboard into the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check) to see
+    which cards it draws natively.
+  - Both builds have it. The legacy build for Android 6 and 7, which the lululemon Mirror runs, has seen the least
+    testing so far, so expect rough edges there.
 - **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
   (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
   Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
@@ -64,6 +84,28 @@ line of each version is what Home Assistant shows on the update card. A change o
   entity IDs, so automations and dashboards keep working.
 - **Android settings moved to the device page.** The shortcut to Android's settings app now lives on the device's own
   settings page instead of **Screen**.
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
+- **The dashboard shows sooner after the app starts.** The app now waits to start its voice assistant, music player
+  and ESPHome device until the dashboard starts to show, or the setup screen does, so they no longer slow down the
+  first draw. If neither shows within 10 seconds, for example when Home Assistant can't be reached, they start
+  anyway. Once started, they work as before.
+- **The app starts faster.** The app now tells Android which of its code runs at start, so Android prepares that code
+  ahead of time the next time it optimizes its apps, and Android 10 and older check less of the app's code at every start.
+
+### Fixed
+- **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
+  Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
+  get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
+  Vitro. Other views still fill the screen with no header.
+- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
+  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
+  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
+  as a Home Assistant page: on the legacy build the screen said the address wasn't
+  your Home Assistant's.
 
 ## [1.0.0] - 2026-12-01
 

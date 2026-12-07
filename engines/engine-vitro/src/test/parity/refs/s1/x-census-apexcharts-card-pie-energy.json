@@ -1,0 +1,378 @@
+{
+ "case": "x-census-apexcharts-card-pie-energy",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 470
+ },
+ "docSize": {
+  "width": 960,
+  "height": 502
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 453.59,
+   "type": "apexcharts-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Energy by room",
+   "x": 17,
+   "y": 12,
+   "w": 111.03,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.42",
+   "x": 328.42,
+   "y": 108.19,
+   "w": 23.36,
+   "h": 14,
+   "size": 12,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2.17",
+   "x": 365.42,
+   "y": 255.42,
+   "w": 23.36,
+   "h": 14,
+   "size": 12,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.36",
+   "x": 299.45,
+   "y": 329.77,
+   "w": 23.36,
+   "h": 14,
+   "size": 12,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6.85",
+   "x": 108.69,
+   "y": 247.76,
+   "w": 23.36,
+   "h": 14,
+   "size": 12,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.94",
+   "x": 211.4,
+   "y": 76.52,
+   "w": 23.36,
+   "h": 14,
+   "size": 12,
+   "weight": 600,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen:",
+   "x": 87.06,
+   "y": 413.59,
+   "w": 43.36,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3.42 kWh",
+   "x": 133.77,
+   "y": 413.59,
+   "w": 52.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Laundry:",
+   "x": 210.8,
+   "y": 413.59,
+   "w": 46.7,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2.17 kWh",
+   "x": 260.84,
+   "y": 413.59,
+   "w": 52.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Office:",
+   "x": 337.88,
+   "y": 413.59,
+   "w": 34.69,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1.36 kWh",
+   "x": 375.89,
+   "y": 413.59,
+   "w": 52.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Heating:",
+   "x": 144.59,
+   "y": 435.59,
+   "w": 44.7,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6.85 kWh",
+   "x": 192.63,
+   "y": 435.59,
+   "w": 52.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lighting:",
+   "x": 269.66,
+   "y": 435.59,
+   "w": 45.38,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.94 kWh",
+   "x": 318.36,
+   "y": 435.59,
+   "w": 52.03,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.house_heating_energy": {
+   "s": "6.85",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "House Heating Energy"
+   },
+   "lc": 1794499560,
+   "lu": 1794499560
+  },
+  "sensor.house_kitchen_energy": {
+   "s": "3.42",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "House Kitchen Energy"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.house_laundry_energy": {
+   "s": "2.17",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "House Laundry Energy"
+   },
+   "lc": 1794499140,
+   "lu": 1794499140
+  },
+  "sensor.house_lighting_energy": {
+   "s": "0.94",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "House Lighting Energy"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "sensor.house_office_energy": {
+   "s": "1.36",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "House Office Energy"
+   },
+   "lc": 1794499320,
+   "lu": 1794499320
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.house_heating_energy",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Heating Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_kitchen_energy",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Kitchen Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_laundry_energy",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Laundry Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_lighting_energy",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Lighting Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_office_energy",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Office Energy",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "House"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ }
+}

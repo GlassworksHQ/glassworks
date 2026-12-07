@@ -1,0 +1,37 @@
+{
+ "title": "card:heading: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "badges",
+   "arm": "unset"
+  },
+  {
+   "field": "heading",
+   "arm": "living-room"
+  },
+  {
+   "field": "heading_style",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living Room"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

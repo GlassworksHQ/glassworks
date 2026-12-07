@@ -5,7 +5,7 @@ This library contains one file of ported code under another licence:
 
 dev/glassworks/raop/Alac.kt is a Kotlin port of Apple's ALAC decoder (codec/ALACDecoder.cpp, ag_dec.c,
 dp_dec.c, matrix_dec.c and ALACBitUtilities.c).
-  Copyright (c) 2011 Apple Inc. All rights reserved. Apache License 2.0 (META-INF/LICENSE-APACHE-2.0).
+  Copyright (c) 2011 Apple Inc. All rights reserved. Apache License 2.0 (META-INF/dev.glassworks/raop/LICENSE-APACHE-2.0).
   https://github.com/macosforge/alac
 
 Ported from commit c38887c5c5e64a4b31108733bd79ca9b2496d987. Changes: rewritten in Kotlin for 16-bit

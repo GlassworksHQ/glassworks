@@ -1,0 +1,21 @@
+{
+ "title": "card:custom:mushroom-title-card: title = \"Good evening\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "good-evening"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "title": "Good evening"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

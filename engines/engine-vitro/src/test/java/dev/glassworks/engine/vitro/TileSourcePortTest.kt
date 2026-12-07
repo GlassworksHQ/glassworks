@@ -1,0 +1,452 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
+import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+
+/**
+ * The arms of `hui-tile-card` (frontend 20261028.5) that the parity harness can't see because they act rather than
+ * draw: its action defaults, the icon's label, the pulse and the timer's blink, and its grid options. The table they
+ * come from is engines/engine-vitro/docs/source-audit/tile.md.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class TileSourcePortTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val calls = mutableListOf<String>()
+    private val moreInfo = mutableListOf<String>()
+
+    /** The clock every card here reads (`VitroCardContext.now`). */
+    private val nowMs = 1_800_000_000_000L
+
+    private fun ctx() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = store, now = { nowMs },
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { domain, service, data, _ -> calls += "$domain.$service ${data?.optString("entity_id")}" },
+        navigate = {}, openMoreInfo = { moreInfo += it },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+
+    private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) =
+        store.putLocal(EntityState(id, state, mapOf("friendly_name" to id.substringAfter('.').replace('_', ' ')) + attrs,
+            lastChanged = (nowMs - 3_600_000) / 1000.0, lastUpdated = (nowMs - 3_600_000) / 1000.0))
+
+    private fun all(v: View): List<View> =
+        listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** The tile's icon box: the clickable parent of its glyph. */
+    private fun icon(tile: View): View = all(tile).filterIsInstance<MdiIconView>().first().parent as View
+
+    @Test
+    fun aLongPressIsATapWithoutAHoldAction() {
+        put("light.porch", "off")
+        // getTileActionDefaults: no hold action, so the long press is the tap, as HA's action handler takes it.
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.porch", "tap_action": {"action": "toggle"}}"""))
+        assertFalse(tile.isLongClickable)
+        assertTrue(tile.isClickable)
+        // The icon's own long press is its tap too (icon_hold_action is none).
+        assertFalse(icon(tile).isLongClickable)
+        // A configured hold action still runs.
+        val held = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.porch", "hold_action": {"action": "more-info"}}"""))
+        assertTrue(held.isLongClickable)
+        held.performLongClick()
+        assertEquals(listOf("light.porch"), moreInfo)
+    }
+
+    @Test
+    fun aTileWithNoActionIsNotAButton() {
+        put("sensor.rain", "4")
+        // hasTileCardAction false: ha-tile-container gets no button role and its ripple is off.
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "sensor.rain", "tap_action": {"action": "none"}}"""))
+        assertFalse(tile.isClickable)
+        assertTrue(TileCardView(ctx(), card("""{"type": "tile", "entity": "sensor.rain"}""")).isClickable)
+    }
+
+    @Test
+    fun theIconIsNamedForWhatItsToggleDoes() {
+        put("light.porch", "off")
+        put("button.hallway_chime", "2026-11-28T09:00:00+00:00")
+        put("scene.movie_night", "2026-11-28T09:00:00+00:00")
+        fun label(id: String) = icon(TileCardView(ctx(), card("""{"type": "tile", "entity": "$id", "name": "X"}"""))).contentDescription.toString()
+        assertEquals("Toggle X", label("light.porch"))
+        assertEquals("Press X", label("button.hallway_chime"))
+        assertEquals("Activate X", label("scene.movie_night"))
+    }
+
+    @Test
+    fun thePressedIconGrows() {
+        put("light.porch", "off")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.porch"}"""))
+        val wrap = icon(tile)
+        val frame = wrap.parent as View
+        fun touch(action: Int) = wrap.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, action, 1f, 1f, 0))
+        touch(android.view.MotionEvent.ACTION_DOWN)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1.2f, frame.scaleX, 0.01f)
+        touch(android.view.MotionEvent.ACTION_UP)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1f, frame.scaleX, 0.01f)
+    }
+
+    @Test
+    fun alarmsAndJammedLocksPulseOtherStatesDont() {
+        fun pulsing(id: String, state: String): Boolean {
+            put(id, state)
+            return TileCardView(ctx(), card("""{"type": "tile", "entity": "$id"}""")).isPulsing
+        }
+        for (s in listOf("pending", "arming", "triggered")) assertTrue(s, pulsing("alarm_control_panel.house", s))
+        assertFalse(pulsing("alarm_control_panel.house", "armed_away"))
+        assertTrue(pulsing("lock.front_door", "jammed"))
+        assertFalse(pulsing("lock.front_door", "unlocked"))
+    }
+
+    @Test
+    fun timerJustFinishedIsHasRule() {
+        fun s(state: String, transition: String? = null) =
+            EntityState("timer.tea", state, if (transition == null) emptyMap() else mapOf("last_transition" to transition))
+        assertTrue(TileCardView.timerJustFinished(s("active"), s("idle", "finished")))
+        assertTrue(TileCardView.timerJustFinished(s("paused"), s("idle", "finished")))
+        // Cancelled, already idle, or no state before: no blink.
+        assertFalse(TileCardView.timerJustFinished(s("active"), s("idle", "cancelled")))
+        assertFalse(TileCardView.timerJustFinished(s("idle"), s("idle", "finished")))
+        assertFalse(TileCardView.timerJustFinished(null, s("idle", "finished")))
+    }
+
+    @Test
+    fun gridOptionsAreClampedToTheTilesMinimums() {
+        // getGridOptions: 6 columns minimum (3 vertical, 12 inline) and min_rows = rows.
+        assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "tile", "entity": "light.porch",
+            "features": [{"type": "light-brightness"}], "grid_options": {"columns": 3, "rows": 1}}""")))
+        assertEquals(HaGridSize(3, 2), HaGridSize.of(card("""{"type": "tile", "entity": "light.porch", "vertical": true,
+            "grid_options": {"columns": 3}}""")))
+        assertEquals(HaGridSize(12, 2), HaGridSize.of(card("""{"type": "tile", "entity": "light.porch",
+            "features_position": "inline", "features": [{"type": "toggle"}, {"type": "light-brightness"}],
+            "grid_options": {"columns": 6}}""")))
+        // computeCardFeatureRows: inline, the features after the first fill two columns.
+        assertEquals(false to 2, HaGridSize.tileFeatureLayout(JSONObject("""{"features": [{}, {}]}""")))
+        assertEquals(true to 1, HaGridSize.tileFeatureLayout(JSONObject("""{"features_position": "inline", "features": [{}, {}, {}]}""")))
+        assertEquals(true to 2, HaGridSize.tileFeatureLayout(JSONObject("""{"features_position": "inline", "features": [{}, {}, {}, {}]}""")))
+        assertEquals(false to 2, HaGridSize.tileFeatureLayout(JSONObject("""{"vertical": true, "features_position": "inline", "features": [{}, {}]}""")))
+    }
+
+    private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    /** The tile on screen: attached to the activity's window, laid out at the S1's width. */
+    private fun attach(tile: TileCardView): TileCardView {
+        activity.setContentView(tile, ViewGroup.LayoutParams(600, ViewGroup.LayoutParams.WRAP_CONTENT))
+        idle(0)
+        return tile
+    }
+
+    private fun stateText(tile: View): String =
+        all(tile).filterIsInstance<android.widget.TextView>().map { it.text.toString() }.drop(1).first()
+
+    @Test
+    fun buttonsScenesAndInputButtonsShowTheirStateAsARelativeTime() {
+        // HA's state-display: `hui-timestamp-display` relative, capitalized (T24).
+        fun iso(agoMs: Long) = Instant.ofEpochMilli(nowMs - agoMs).toString()
+        put("button.hallway_chime", iso(5 * 60_000))
+        put("input_button.reset_filter", iso(3 * 86_400_000L))
+        put("scene.movie_night", iso(2 * 3_600_000L))
+        put("scene.reading_corner", "unknown")
+        fun text(id: String) = stateText(TileCardView(ctx(), card("""{"type": "tile", "entity": "$id"}""")))
+        assertEquals("5 minutes ago", text("button.hallway_chime"))
+        assertEquals("3 days ago", text("input_button.reset_filter"))
+        assertEquals("2 hours ago", text("scene.movie_night"))
+        assertEquals("Unknown", text("scene.reading_corner"))
+    }
+
+    @Test
+    fun thePulseFadesOutAndBackEachSecond() {
+        // `pulse`: opacity 1 → 0 → 1 over 1 s, each half on CSS's ease.
+        assertEquals(1f, TileCardView.pulseAlpha(0f), 0.001f)
+        assertEquals(0f, TileCardView.pulseAlpha(0.5f), 0.001f)
+        assertEquals(1f, TileCardView.pulseAlpha(0.9999f), 0.01f)
+        // ease is fast in the middle: a quarter in, the icon is mostly gone.
+        assertTrue(TileCardView.pulseAlpha(0.25f) < 0.25f)
+    }
+
+    @Test
+    fun thePulseRunsOnlyWhileTheTileIsDrawn() {
+        put("lock.front_door", "jammed")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "lock.front_door"}""")))
+        val frame = icon(tile).parent as View
+        assertTrue(tile.isPulseRunning)
+        // Culled (outside the drawn band): it stops, whole; drawn again, it pulses again.
+        tile.setCulled(true)
+        assertFalse(tile.isPulseRunning)
+        assertEquals(1f, frame.alpha, 0f)
+        tile.setCulled(false)
+        assertTrue(tile.isPulseRunning)
+        // A hidden cached view (its root hidden): it stops too, and starts when shown.
+        (tile.parent as View).visibility = View.GONE
+        assertFalse(tile.isPulseRunning)
+        (tile.parent as View).visibility = View.VISIBLE
+        assertTrue(tile.isPulseRunning)
+        // Unjammed: the pulse ends and the icon stays whole.
+        put("lock.front_door", "locked")
+        idle(0)
+        assertFalse(tile.isPulsing)
+        assertFalse(tile.isPulseRunning)
+        assertEquals(1f, frame.alpha, 0f)
+        // Detached: nothing runs.
+        put("lock.front_door", "jammed")
+        idle(0)
+        assertTrue(tile.isPulseRunning)
+        activity.setContentView(View(activity))
+        assertFalse(tile.isPulseRunning)
+    }
+
+    @Test
+    fun theTimerBlinksTheErrorColorTwice() {
+        // Error from 125 to 375 ms of each 500 ms run, twice; nothing after the second run.
+        val on = (0 until 1100 step 25).filter { TileCardView.timerBlinkShowsError(it.toFloat()) }
+        assertEquals((125 until 375 step 25).toList() + (625 until 875 step 25).toList(), on)
+    }
+
+    @Test
+    fun aStateChangeDuringTheBlinkKeepsTheErrorColor() {
+        val errorRed = 0xFFDB4437.toInt()
+        put("timer.tea", "active")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "timer.tea", "icon_tap_action": {"action": "toggle"}}""")))
+        val glyph = all(tile).filterIsInstance<MdiIconView>().first()
+        tile.paintTileIcon(errorRed)
+        // The finish redraws the tile (its color fades to inactive): the blink keeps the icon until it ends.
+        put("timer.tea", "idle", mapOf("last_transition" to "finished"))
+        idle(200)
+        assertEquals(errorRed, glyph.tintColor)
+        tile.paintTileIcon(null)
+        assertTrue(glyph.tintColor != errorRed)
+    }
+
+    @Test
+    fun aTimerBlinksWhenItFinishesButNotWhenTheFinishIsSeenLate() {
+        put("timer.tea", "active")
+        val tile = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "timer.tea"}""")))
+        // Finished now: the blink starts.
+        store.putLocal(EntityState("timer.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = nowMs / 1000.0))
+        idle(0)
+        assertEquals(1, tile.blinksStarted)
+        // Active again, then finished a minute ago (the tile was culled and catches up now): HA blinked at the finish,
+        // off screen, so nothing blinks now.
+        put("timer.tea", "active")
+        idle(0)
+        store.putLocal(EntityState("timer.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = (nowMs - 60_000) / 1000.0))
+        idle(0)
+        assertEquals(1, tile.blinksStarted)
+        // Only a timer blinks (hui-tile-card's willUpdate checks the domain).
+        put("input_boolean.tea", "on")
+        val other = attach(TileCardView(ctx(), card("""{"type": "tile", "entity": "input_boolean.tea"}""")))
+        store.putLocal(EntityState("input_boolean.tea", "idle", mapOf("last_transition" to "finished"), lastChanged = nowMs / 1000.0))
+        idle(0)
+        assertEquals(0, other.blinksStarted)
+    }
+
+    @Test
+    fun aHiddenStateKeepsItsEmptyLineInAFixedInfoHeight() {
+        put("light.reading_lamp", "off")
+        // A vertical tile in a sections grid (the fixed info height), with hide_state: HA keeps an empty secondary, so
+        // the 32 px primary and its 2 px gap are centred in the 48 px block: the name's box starts 7 px down, not 8.
+        val c = ctx().apply { cardLayout = "grid" }
+        val tile = TileCardView(c, card("""{"type": "tile", "entity": "light.reading_lamp", "vertical": true, "hide_state": true}"""))
+        tile.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+        tile.layout(0, 0, 300, 240)
+        val texts = all(tile).filterIsInstance<android.widget.TextView>()
+        val name = texts[0]
+        val labels = name.parent as View
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(48f * dp, labels.height.toFloat(), 1f)
+        assertEquals(7f * dp, name.top.toFloat(), 1f)
+        assertEquals(View.INVISIBLE, texts[1].visibility)
+    }
+
+    @Test
+    fun anUnavailableTileKeepsItsIconShapeInTheUnavailableColor() {
+        // ha-tile-icon draws `.container.background` whenever it's interactive (hasTileIconAction, from the config
+        // alone) and shows no image: an unavailable fan keeps its round shape, in --state-unavailable-color at 20%.
+        put("fan.bedroom_ceiling", "unavailable")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "fan.bedroom_ceiling"}"""))
+        val shape = icon(tile).background as android.graphics.drawable.GradientDrawable
+        val glyph = all(tile).filterIsInstance<MdiIconView>().first()
+        assertEquals(glyph.tintColor and 0xFFFFFF, shape.color!!.defaultColor and 0xFFFFFF)
+        assertEquals(0x33, shape.color!!.defaultColor ushr 24)
+        // An icon without an action (a sensor) has no shape, unavailable or not.
+        put("sensor.hall", "unavailable")
+        val bare = TileCardView(ctx(), card("""{"type": "tile", "entity": "sensor.hall"}"""))
+        assertEquals(null, icon(bare).background)
+    }
+
+    @Test
+    fun theTilesLinesKeepTheirFractionalLetterSpacing() {
+        // ha-tile-info: 0.1 px on the 14 px name, 0.4 px on the 12 px state. Android 10's Minikin rounds letter spacing
+        // to whole pixels unless the paint is linear, which moved the name's ellipsis a character later than HA's.
+        put("light.hallway", "on")
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.hallway"}"""))
+        val (name, state) = all(tile).filterIsInstance<android.widget.TextView>()
+        assertEquals(0.1f / 14f, name.letterSpacing, 1e-6f)
+        assertEquals(0.4f / 12f, state.letterSpacing, 1e-6f)
+        for (t in listOf(name, state)) assertTrue(t.paintFlags and android.graphics.Paint.LINEAR_TEXT_FLAG != 0)
+        // Spacing turns the optional ligatures off, as Gecko does (cssFontFeatures), only where the text has a pair its face
+        // joins (fi, fl in Roboto): "Hallway" and "On" have none, so no features, and minikin keeps them cached.
+        for (t in listOf(name, state)) assertEquals(null, t.fontFeatureSettings)
+        name.text = "Office"
+        assertEquals(NO_OPTIONAL_LIGATURES, name.fontFeatureSettings)
+        // Back to `normal`: still linear, as all of Vitro's text is (CSS_TEXT_FLAGS), so it measures as a fresh view does.
+        name.setCssLetterSpacing(0f)
+        assertEquals(CSS_TEXT_FLAGS, name.paintFlags and CSS_TEXT_FLAGS)
+        assertEquals(null, name.fontFeatureSettings)
+        val paint = android.graphics.Paint().apply { setCssLetterSpacing(0.01f); setCssLetterSpacing(0f) }
+        assertEquals(CSS_TEXT_FLAGS, paint.flags and CSS_TEXT_FLAGS)
+        assertEquals(android.graphics.Paint.HINTING_OFF, paint.hinting)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSmallLetterSpacingStillDrawsNoLigature() {
+        // hui-heading-card's title: 16 px with `letter-spacing: 0.1px`, 0.006 em. Gecko draws "Office" without Roboto's
+        // "ffi" (43.45 px with HA's Roboto, where the ligature makes it 41.5 + 0.6); Minikin keeps the ligature under
+        // 0.03 em, and the device run measured Vitro's heading 4.7% narrower than HA's.
+        // Minikin past 0.03 em, as Gecko for any spacing: "Office" as its glyphs apart.
+        val size = 48f
+        val spacing = 0.1f / 16f
+        fun paint(em: Float) = android.graphics.Paint().apply { textSize = size; setCssLetterSpacing(em) }
+        val ligated = paint(0f).measureText("Office")
+        val apart = paint(0f).apply { fontFeatureSettings = NO_OPTIONAL_LIGATURES }.measureText("Office")
+        // The host's sans-serif must have the ligature for this to say anything (125 and 129 px on Robolectric's Roboto).
+        org.junit.Assume.assumeTrue("the host font forms “ffi”", apart - ligated > 1f)
+        // With the heading's spacing: the glyphs apart plus six spacings, where Minikin alone kept the ligature.
+        assertEquals(apart + 6 * spacing * size, paint(spacing).measureText("Office"), 1f)
+        // Without spacing the ligature stays, as it does in HA.
+        assertEquals(ligated, paint(spacing).apply { setCssLetterSpacing(0f) }.measureText("Office"), 0.01f)
+    }
+
+    @Test
+    fun everyTextIsSetAsABrowserSetsIt() {
+        // GeckoView on the panel draws HA's text unhinted, scaled to the exact size and placed by subpixel. Android's
+        // default (hinted, whole pixels) drew the S1's in-between sizes (13 px is 19.5 px there) up to 10% heavier.
+        put("light.hallway", "on", mapOf("brightness" to 120, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness"))
+        put("select.mode", "eco", mapOf("options" to listOf("eco", "comfort")))
+        val cards = listOf(
+            TileCardView(ctx(), card("""{"type": "tile", "entity": "light.hallway"}""")),
+            TileCardView(ctx(), card("""{"type": "tile", "entity": "select.mode", "features": [{"type": "select-options"}]}""")),
+            GlanceCardView(ctx(), card("""{"type": "glance", "title": "Rooms", "entities": ["light.hallway", "select.mode"]}""")),
+            ButtonCardView(ctx(), card("""{"type": "button", "entity": "light.hallway", "show_state": true}""")),
+        )
+        for (c in cards) {
+            val texts = all(c).filterIsInstance<android.widget.TextView>()
+            assertTrue("${c.javaClass.simpleName} has text", texts.isNotEmpty())
+            for (t in texts) {
+                assertEquals("${c.javaClass.simpleName}: “${t.text}”", CSS_TEXT_FLAGS, t.paintFlags and CSS_TEXT_FLAGS)
+                assertEquals("${c.javaClass.simpleName}: “${t.text}”", android.graphics.Paint.HINTING_OFF, t.paint.hinting)
+            }
+        }
+    }
+
+    @Test
+    fun theSelectFeaturesFillDrawsOverItsValue() {
+        // ha-control-select-menu's fill is `.select-anchor:before`, a positioned pseudo-element: HA paints it over the
+        // value (225 reads 194 on the dark theme), so Vitro draws it after the value, not as the row's background.
+        put("select.mode", "eco", mapOf("options" to listOf("eco", "comfort")))
+        val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "select.mode", "features": [{"type": "select-options"}]}"""))
+        val box = all(tile).filterIsInstance<HaSelectMenuBox>().single()
+        assertEquals(null, box.background)
+        val value = all(box).filterIsInstance<android.widget.TextView>().single()
+        assertEquals(0.25f / 14f, value.letterSpacing, 1e-6f)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aTilesContainerSnapsWhereGeckoViewSnapsIt() {
+        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable
+        // (1.5 px at density 1.5), but GeckoView floors the card's border to 1 px: the container runs from -0.5 to
+        // 0.5 past the far edges and snaps half up, to 0 and one px past the card. In a 120 px tile with a feature, the
+        // info row is 100 px tall, so the 54 px icon sits 23 px down (22.5 snapped), and the feature box at 100.
+        put("cover.office_blind", "open", mapOf("supported_features" to 15, "current_position" to 100))
+        val c = ctx().apply { cardLayout = "grid" }
+        val tile = TileCardView(c, card("""{"type": "tile", "entity": "cover.office_blind", "features": [{"type": "cover-open-close"}]}"""))
+        tile.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        tile.layout(0, 0, 486, 180)
+        val iconBox = icon(tile).parent as View
+        val row = iconBox.parent as View
+        val container = row.parent as ViewGroup
+        assertEquals(listOf(0, 0, 487, 181), listOf(container.left, container.top, container.right, container.bottom))
+        assertEquals(100, row.height)
+        assertEquals(23, iconBox.top)
+        assertEquals(100, container.getChildAt(1).top)
+        // Without a feature the row is 85 px, and the icon keeps its 15 px (15.5 floored; GeckoView's 15.0).
+        put("light.hallway", "on")
+        val plain = TileCardView(c, card("""{"type": "tile", "entity": "light.hallway"}"""))
+        plain.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(84, View.MeasureSpec.EXACTLY))
+        plain.layout(0, 0, 486, 84)
+        assertEquals(15, (icon(plain).parent as View).top)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aNameWithNoRoomForALetterIsCutNotEllipsized() {
+        // ha-tile-info's spans (`overflow: hidden; text-overflow: ellipsis`): where not even the first letter fits
+        // before the ellipsis, GeckoView draws no lone "…" but the first letters, cut at the span's box (device parity
+        // run: tile-grid-clamped's "R" and "50"). With room for a letter, the name keeps its ellipsis.
+        put("light.reading_lamp", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness"))
+        fun name(width: Int): android.widget.TextView {
+            val tile = TileCardView(ctx(), card("""{"type": "tile", "entity": "light.reading_lamp"}"""))
+            activity.setContentView(tile, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // CutNameText sets its ellipsis in its layout pass, which asks for one more.
+            idle(0)
+            idle(0)
+            return all(tile).filterIsInstance<android.widget.TextView>().first().also { assertEquals("reading lamp", it.text.toString()) }
+        }
+        val dp = activity.resources.displayMetrics.density
+        // 72 px: 10 px of padding each side, the 36 px icon and its 10 px gap leave the name 6 px, under "r…".
+        val narrow = name((72 * dp).toInt())
+        assertEquals(null, narrow.ellipsize)
+        val wide = name((300 * dp).toInt())
+        assertEquals(android.text.TextUtils.TruncateAt.END, wide.ellipsize)
+    }
+
+    @Test
+    fun aTileWithoutAnEntityIsSizedAsHasErrorCard() {
+        // hui-error-card: 6 x 1, and a card size of 1, whatever the tile asked for.
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(card("""{"type": "tile", "vertical": true, "features": [{"type": "toggle"}]}""")))
+        assertEquals(1.0, dev.glassworks.engine.vitro.model.HaCardSize.of(card("""{"type": "tile", "vertical": true}""")), 0.0)
+        // The config's own grid_options still apply on top, as hui-card's do.
+        assertEquals(HaGridSize(12, 1), HaGridSize.of(card("""{"type": "tile", "grid_options": {"columns": 12}}""")))
+    }
+}

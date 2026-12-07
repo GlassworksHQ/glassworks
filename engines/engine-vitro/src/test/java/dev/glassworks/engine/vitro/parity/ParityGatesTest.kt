@@ -1,0 +1,364 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The strict gates on made-up pixels and runs: no Android, no device. */
+class ParityGatesTest {
+    private val black = 0xff000000.toInt()
+    private val white = 0xffffffff.toInt()
+
+    /** [w] x [h] black, with white columns [x0, x1) on rows [y0, y1). */
+    private fun bars(w: Int, h: Int, x0: Int, x1: Int, y0: Int = 2, y1: Int = h - 2) =
+        IntArray(w * h) { i -> if (i % w in x0 until x1 && i / w in y0 until y1) white else black }
+
+    @Test
+    fun inkShareCountsOnlyTheInk() {
+        val a = bars(100, 10, 10, 20)
+        val b = bars(100, 10, 10, 20)
+        val differs = BooleanArray(1000)
+        // Two of the 60 ink samples differ: 1/30 of the ink, 0.2% of the crop.
+        differs[2 * 100 + 10] = true; differs[3 * 100 + 10] = true
+        val ink = ParityGates.inkShare(a, b, differs)
+        assertEquals(60, ink.ink)
+        assertEquals(2.0 / 60, ink.share, 1e-9)
+        // The union: ink on either side counts.
+        assertEquals(120, ParityGates.inkShare(a, bars(100, 10, 30, 40), BooleanArray(1000)).ink)
+    }
+
+    @Test
+    fun weightIsInkPerColumnAndWidthIsItsExtent() {
+        val thin = ParityGates.inkProfile(bars(40, 10, 5, 15), 40, 10, intArrayOf(0, 0, 40, 10))!!
+        val wide = ParityGates.inkProfile(bars(40, 10, 5, 20), 40, 10, intArrayOf(0, 0, 40, 10))!!
+        assertEquals(10, thin.width)
+        assertEquals(15, wide.width)
+        // Solid bars: the same ink per column, whatever the width.
+        assertEquals(thin.weight, wide.weight, 1e-9)
+        val heavier = ParityGates.inkProfile(bars(40, 10, 5, 15, y0 = 1, y1 = 9), 40, 10, intArrayOf(0, 0, 40, 10))!!
+        assertTrue(heavier.weight > thin.weight)
+        assertNull(ParityGates.inkProfile(bars(40, 10, 5, 15), 40, 10, intArrayOf(50, 0, 10, 10)))
+    }
+
+    /** [bars] with [ink] for the bars and [ground] around them, and one column of [fringe] on each side of them. */
+    private fun greyBars(ink: Int, ground: Int, fringe: Int, w: Int = 40, h: Int = 10, x0: Int = 5, x1: Int = 15) =
+        IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                y !in 2 until h - 2 -> ground
+                x in x0 until x1 -> ink
+                x == x0 - 1 || x == x1 -> fringe
+                else -> ground
+            }
+        }
+
+    private fun grey(v: Int) = (0xff shl 24) or (v shl 16) or (v shl 8) or v
+
+    @Test
+    fun faintTextIsWeighedAsPlainTextIs() {
+        val box = intArrayOf(0, 0, 40, 10)
+        // HA's dark card (#1c1c1c) under white text and under a disabled label (#5e5e5e), each with a fringe column at
+        // 35% of the way to its ink: ink for both, so the two weigh the same and are as wide. (A fixed 12% cut kept the
+        // white text's fringe, at 31% contrast, and dropped the label's, at 9%.)
+        val plain = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) * 35 / 100)), 40, 10, box)!!
+        val faint = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) * 35 / 100)), 40, 10, box)!!
+        assertEquals(plain.width, faint.width)
+        assertEquals(plain.weight, faint.weight, 0.01)
+        // A fringe at 10% of the way to its ink is fringe for both.
+        val plainSoft = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) / 10)), 40, 10, box)!!
+        val faintSoft = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) / 10)), 40, 10, box)!!
+        assertEquals(10, plainSoft.width)
+        assertEquals(10, faintSoft.width)
+        // A box over the bare card holds no ink.
+        assertEquals(0, ParityGates.inkProfile(IntArray(400) { grey(0x1c) }, 40, 10, box)!!.width)
+        // The same with each run's text color, as the device dumps give it.
+        val plainC = ParityGates.inkProfile(greyBars(grey(0xff), grey(0x1c), grey(0x1c + (0xff - 0x1c) * 35 / 100)), 40, 10, box, grey(0xff))!!
+        val faintC = ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) * 35 / 100)), 40, 10, box, grey(0x5e))!!
+        assertEquals(plainC.width, faintC.width)
+        assertEquals(plainC.weight, faintC.weight, 0.01)
+        assertEquals(plain.weight, plainC.weight, 0.01)
+        assertEquals(10, ParityGates.inkProfile(greyBars(grey(0x5e), grey(0x1c), grey(0x1c + (0x5e - 0x1c) / 10)), 40, 10, box, grey(0x5e))!!.width)
+        assertEquals(0, ParityGates.inkProfile(IntArray(400) { grey(0x1c) }, 40, 10, box, grey(0x5e))!!.width)
+    }
+
+    private fun rgb(r: Int, g: Int, b: Int) = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+
+    /**
+     * A light grey label (#e1e1e1) over a picture: the picture's white (#f1f3f8) around and under the glyphs (bars on
+     * columns 10 until 20, a fringe column at 35% on each side) and [image] on the box's first [imageCols] columns, with
+     * a column blended half into the white after it.
+     */
+    private fun labelOverImage(image: Int, imageCols: Int, w: Int = 40, h: Int = 12): IntArray {
+        val ground = rgb(0xf1, 0xf3, 0xf8); val ink = grey(0xe1)
+        fun mix(a: Int, b: Int, t: Double) = rgb(
+            ((a shr 16 and 0xff) + ((b shr 16 and 0xff) - (a shr 16 and 0xff)) * t).toInt(),
+            ((a shr 8 and 0xff) + ((b shr 8 and 0xff) - (a shr 8 and 0xff)) * t).toInt(),
+            ((a and 0xff) + ((b and 0xff) - (a and 0xff)) * t).toInt(),
+        )
+        return IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            when {
+                x < imageCols -> image
+                x == imageCols -> mix(ground, image, 0.5)
+                y !in 2 until h - 2 -> ground
+                x in 10 until 20 -> ink
+                x == 9 || x == 20 -> mix(ground, ink, 0.35)
+                else -> ground
+            }
+        }
+    }
+
+    @Test
+    fun textOverAnImageIsWeighedByItsOwnStrokes() {
+        // A picture-elements card's "74%" over its picture: the two engines' boxes sit a pixel or two apart, so one
+        // holds more of the picture's blue than the other. The blue is no blend of the label into its background (it
+        // points another way from the white than the label's grey does), so with the label's color both sides weigh
+        // the label alone: the same weight, and the width of its strokes.
+        val box = intArrayOf(0, 0, 40, 12)
+        val label = grey(0xe1)
+        val blue = rgb(0x1d, 0xbc, 0xf0)
+        val a = ParityGates.inkProfile(labelOverImage(blue, 6), 40, 12, box, label)!!
+        val b = ParityGates.inkProfile(labelOverImage(blue, 4), 40, 12, box, label)!!
+        assertEquals(12, a.width)
+        assertEquals(12, b.width)
+        assertEquals(a.weight, b.weight, 1e-9)
+        // It weighs what the label over the bare white does.
+        val bare = ParityGates.inkProfile(labelOverImage(blue, -1), 40, 12, box, label)!!
+        assertEquals(bare.weight, a.weight, 1e-9)
+        // Without the color the blue sets the peak and is weighed as ink: the two sides differ past the weight gate,
+        // which is what a picture-elements label at 324 px did on the device.
+        val na = ParityGates.inkProfile(labelOverImage(blue, 6), 40, 12, box)!!
+        val nb = ParityGates.inkProfile(labelOverImage(blue, 4), 40, 12, box)!!
+        assertTrue(abs(nb.weight / na.weight - 1) > ParityGates.MAX_WEIGHT)
+        // A grey picture points the label's way, but far past the label's own contrast: not the label's ink either.
+        val darkGrey = grey(0x80)
+        val ga = ParityGates.inkProfile(labelOverImage(darkGrey, 6), 40, 12, box, label)!!
+        val gb = ParityGates.inkProfile(labelOverImage(darkGrey, 4), 40, 12, box, label)!!
+        assertEquals(12, ga.width)
+        assertEquals(ga.weight, gb.weight, 1e-9)
+    }
+
+    private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
+        ParityGates.Run(visible, text, lines, null, 14.0, 400)
+
+    @Test
+    fun visibleTextMustMatchExactly() {
+        val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))
+        assertTrue(same.single().problems.isEmpty())
+        // HA's node inside one Vitro view: found, and what's left of the view ("On") is text the web doesn't show.
+        val merged = ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(run("On · 35 minutes ago")))
+        assertTrue(merged.first().problems.isEmpty())
+        assertTrue(merged.last().problems.single().startsWith(ParityGates.EXTRA))
+        // The ellipsis elsewhere, past the slack ([cutsWithinTwoCharactersPass] has the edges).
+        val cut = ParityGates.matchTexts(listOf(run("10:20 AM…", "10:20 AM UTC")), listOf(run("10:20 …", "10:20 AM UTC"))).single()
+        assertTrue(cut.problems.single(), cut.problems.single().startsWith("cut differently"))
+        // Two short cuts of one text pair on their start (Vitro's run holds only what it shows): "In…" and "I…" of
+        // "Inside", a 150 px glance card. A short start against a whole text isn't enough to call it the same text.
+        val short = ParityGates.matchTexts(listOf(run("In…", "Inside")), listOf(run("I…", "I…"))).single()
+        assertTrue(short.problems.toString(), short.vitro != null && short.problems.isEmpty())
+        assertTrue(ParityGates.matchTexts(listOf(run("In…", "Inside")), listOf(run("Ink"))).first().problems.single().startsWith("not in Vitro"))
+        // Nor a cut whose start the web's full text rules out, and the closest of two cuts is the pair.
+        assertTrue(ParityGates.matchTexts(listOf(run("In…", "Inside")), listOf(run("Ink…", "Ink…"))).first().problems.single().startsWith("not in Vitro"))
+        val closest = ParityGates.matchTexts(listOf(run("Kitch…", "Kitchen")), listOf(run("K…", "K…"), run("Kitc…", "Kitc…"))).first()
+        assertTrue(closest.problems.toString(), closest.problems.isEmpty() && closest.vitro?.visible == "Kitc…")
+        // Another line count.
+        val lines = ParityGates.matchTexts(listOf(run("Living room", lines = 1)), listOf(run("Living room", lines = 2))).single()
+        assertTrue(lines.problems.single().contains("line"))
+        assertTrue(ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Hall"))).first().problems.single().startsWith("not in Vitro"))
+        // HA's "21" and "°" as two nodes, Vitro's "21°C" as one run; a dial's value only in its description.
+        assertTrue(ParityGates.matchTexts(listOf(run("21"), run("°")), listOf(run("21°C"))).all { it.problems.isEmpty() })
+        assertTrue(ParityGates.matchTexts(listOf(run("Heating")), emptyList(), listOf("Thermostat, Heating, 21 °C")).single().problems.isEmpty())
+        // One Vitro run never stands for two identical web runs, and what no web run claims is extra.
+        val twice = ParityGates.matchTexts(listOf(run("Desk Lamp"), run("Desk Lamp")), listOf(run("Desk Lamp")))
+        assertTrue(twice[0].problems.isEmpty())
+        assertTrue(twice[1].problems.single().startsWith("not in Vitro"))
+        val extra = ParityGates.matchTexts(listOf(run("Kitchen")), listOf(run("Kitchen"), run("On · 35 minutes ago")))
+        assertTrue(extra.any { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true })
+        // Split nodes still match one merged run, each in its own place.
+        assertTrue(ParityGates.matchTexts(listOf(run("On"), run("35 minutes ago")), listOf(run("On · 35 minutes ago"))).all { it.problems.isEmpty() })
+    }
+
+    @Test
+    fun cutsWithinTwoCharactersPass() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        val name = "Living Room Lamp"
+        // Both cut, one text: the kept stems may be CUT_SLACK_CHARS apart, either way round.
+        assertTrue(problems(run("Living…", name), run("Living…", name)).isEmpty())
+        assertTrue(problems(run("Living…", name), run("Livin…", name)).isEmpty())
+        assertTrue(problems(run("Living…", name), run("Livi…", name)).isEmpty())
+        assertTrue(problems(run("Livi…", name), run("Living…", name)).isEmpty())
+        // Three apart is a different cut.
+        val three = problems(run("Living…", name), run("Liv…", name))
+        assertTrue(three.toString(), three.single().startsWith("cut differently"))
+        assertTrue(problems(run("Liv…", name), run("Living…", name)).single().startsWith("cut differently"))
+        // A blank counts as a character: "Living R…" keeps two more than "Living…".
+        assertTrue(problems(run("Living R…", name), run("Living…", name)).isEmpty())
+        // Two lines each: a wrapped text's last line is still cut at Gecko's own point (GeckoWrap), so no slack.
+        assertTrue(problems(run("Living…", name, lines = 2), run("Livin…", name, lines = 2)).single().startsWith("cut differently"))
+        // Two characters apart, but on another line count: a problem.
+        assertTrue(problems(run("Living…", name, lines = 1), run("Livin…", name, lines = 2)).single().startsWith("cut differently"))
+        // Two characters apart, but not the same characters: another text.
+        assertTrue(problems(run("Living…", name), run("Lovin…", name)).isNotEmpty())
+    }
+
+    @Test
+    fun oneSideCutPassesOnlyWhenTheOtherBarelyFits() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        // The web cuts "Router" to "Route…" in its 75.5 px; Vitro shows it whole: one character more than the stem.
+        assertTrue(problems(at("Route…", 0, 72, text = "Router"), at("Router", 0, 74)).isEmpty())
+        // Either way round.
+        assertTrue(problems(at("Router", 0, 74), at("Route…", 0, 72)).isEmpty())
+        // Two characters past the stem but no wider than the cut box and a glyph: "Wifi" against "Wi…" (narrow "i"s).
+        assertTrue(problems(at("Wi…", 0, 30, text = "Wifi"), at("Wifi", 0, 34)).isEmpty())
+        // Two characters past the stem and wider by more than a glyph: the whole text clearly fits one box and not the
+        // other, or runs out of its box instead of being cut.
+        val clear = problems(at("Route…", 0, 72), at("Router 2", 0, 100))
+        assertTrue(clear.toString(), clear.single().startsWith("cut differently"))
+        assertTrue(problems(at("Living…", 0, 60), at("Living Room Lamp", 0, 150)).single().startsWith("cut differently"))
+        // Without boxes only the character rule applies.
+        assertTrue(problems(run("Wi…", "Wifi"), run("Wifi")).single().startsWith("cut differently"))
+        // Another line count still differs.
+        assertTrue(problems(at("Route…", 0, 72), at("Router", 0, 74, lines = 2)).single().startsWith("cut differently"))
+        // The whole side must start with what the cut side keeps.
+        assertTrue(problems(at("Route…", 0, 72), at("Rooter", 0, 74)).isNotEmpty())
+        // Whole means all of its text. Vitro lost its ellipsis and is clipped bare, in a box no wider than the web's:
+        // not a cut within the slack (review of #1462).
+        val bare = problems(at("Living…", 0, 60, text = "Living Room Lamp"), at("Living Room L", 0, 60, text = "Living Room Lamp"))
+        assertTrue(bare.toString(), bare.isNotEmpty())
+        // A one-line view without its ellipsis shows only its first wrapped line: not whole either.
+        assertTrue(problems(at("Living…", 0, 60, text = "Living Room Lamp"), at("Living Room", 0, 60, text = "Living Room Lamp")).isNotEmpty())
+        // Vitro whole, but the web cut a longer text than Vitro shows: Vitro left something out.
+        assertTrue(problems(at("Route…", 0, 72, text = "Router 2"), at("Router", 0, 74)).isNotEmpty())
+    }
+
+    @Test
+    fun exactTextsAndOtherCharactersStayExact() {
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro)).flatMap { it.problems }
+        // Neither side cut: the same text exactly, or another one.
+        assertTrue(problems(run("Kitchen"), run("Kitchen")).isEmpty())
+        assertTrue(problems(run("On", "On"), run("Off", "On")).single().startsWith("shows other characters"))
+        // Neither side cut, another line count: still the line problem.
+        assertTrue(problems(run("Kitchen", lines = 1), run("Kitchen", lines = 2)).single().contains("line"))
+    }
+
+    /** A web run on one line, in screen px (the device run's: run 46671479930, `w150/s-alert-base`, at 1.5x). */
+    private fun at(visible: String, x: Int, w: Int, y: Int = 803, h: Int = 22, lines: Int = 1, text: String = visible.removeSuffix("…")) =
+        ParityGates.Run(visible, text, lines, intArrayOf(x, y, w, h), 12.0, 400)
+
+    @Test
+    fun aLineOneEllipsisCutsAcrossHasNodesMatchesVitrosOneRun() {
+        // HA's alert card at 150 px: "Open ·", ha-relative-time and its area in one nowrap span, cut once at its end.
+        val web = listOf(at("Back Door", 1434, 98, y = 774, h = 26), at("Open", 1434, 44), at("·", 1483, 5), at("5 min.…", 1493, 65))
+        val vitro = listOf(at("Back Door", 1434, 99, y = 775, h = 24), at("Open · 5 min.…", 1434, 126, y = 804, h = 21))
+        val pairs = ParityGates.matchTexts(web, vitro)
+        assertTrue(pairs.toString(), pairs.all { it.problems.isEmpty() })
+        assertEquals(4, pairs.size)
+        assertEquals(listOf("Open · 5 min.…"), pairs.drop(1).map { it.vitro?.visible }.distinct())
+        // The cut elsewhere still differs, and so does a part the web shows on another line.
+        val elsewhere = ParityGates.matchTexts(web, listOf(vitro[0], at("Open · 5 mi…", 1434, 120, y = 804, h = 21)))
+        assertTrue(elsewhere.toString(), elsewhere.any { p -> p.problems.any { it.startsWith("cut differently") || it.startsWith("not in Vitro") } })
+        val twoLines = listOf(web[0], at("Open", 1434, 44), at("·", 1483, 5), at("5 min.…", 1434, 65, y = 840))
+        assertTrue(ParityGates.matchTexts(twoLines, vitro).any { it.problems.isNotEmpty() })
+        // No gap between two nodes is no space: "21" and "°…" are "21°…", not "21 °…".
+        val glued = listOf(at("21", 0, 20), at("°…", 20, 14))
+        assertTrue(ParityGates.matchTexts(glued, listOf(at("21°…", 0, 34))).all { it.problems.isEmpty() })
+        assertTrue(ParityGates.matchTexts(glued, listOf(at("21 °…", 0, 38))).any { it.problems.isNotEmpty() })
+        // A Vitro run on more lines, or one without an ellipsis, isn't this: the other checks judge it as before.
+        assertTrue(ParityGates.matchTexts(web, listOf(vitro[0], vitro[1].copy(lines = 2))).any { it.problems.isNotEmpty() })
+    }
+
+    @Test
+    fun aLineWhoseLastNodeShowsOnlyTheEllipsisMatchesVitrosOneRun() {
+        // HA's alert card at 150 px, unavailable: "Unavailable", " · " and ha-relative-time's "1 min. ago" in one cut
+        // span, where not one character of the time fits before the "…": GeckoView draws "Unavailable · …", and the
+        // probe reads the time's node as the "…" alone, after the kept space (run 46832386994,
+        // `w150/t-alert-available-to-unavailable`'s web dump: 781.67, 850.93 and 857.85 CSS px at 1.5x).
+        val web = listOf(at("Unavailable", 1172, 99), at("·", 1276, 5), at("…", 1287, 12))
+        assertTrue(ParityGates.matchTexts(web, listOf(at("Unavailable · …", 1173, 126))).all { it.problems.isEmpty() })
+        // Vitro without the space Gecko keeps is still a different cut.
+        assertTrue(ParityGates.matchTexts(web, listOf(at("Unavailable ·…", 1173, 122))).any { it.problems.isNotEmpty() })
+    }
+
+    @Test
+    fun linesOneViewCutsOnTheirOwnPairLineByLine() {
+        // `markdown-cardmod-ellipsis` (nowrap + text-overflow: ellipsis, "Now playing: Short<br>Up next: …"), device run
+        // 47568096095: GeckoView's probe reads the two text nodes as two runs on two lines, Vitro's dump the one view
+        // as one run of two lines. At 150 px both cut the second line at "long", at 324 px a character apart.
+        val short = "Now playing: Short"
+        val song = "Up next: A very long song title from an even longer album name, live"
+        val w150 = listOf(at(short, 208, 117, y = 4467, h = 17, text = short), at("Up next: A very long …", 208, 135, y = 4490, h = 17, text = song))
+        val v150 = listOf(at("$short Up next: A very long…", 312, 198, y = 6702, h = 60, lines = 2))
+        val pairs = ParityGates.matchTexts(w150, v150)
+        assertTrue(pairs.toString(), pairs.all { it.problems.isEmpty() })
+        assertEquals(2, pairs.size)
+        assertTrue(pairs.all { it.vitro === v150[0] })
+        val w324 = listOf(at(short, 730, 117, y = 1191, h = 17, text = short), at("Up next: A very long song title from an even longe…", 730, 315, y = 1214, h = 17, text = song))
+        val v324 = listOf(at("$short Up next: A very long song title from an even long…", 1095, 463, y = 1786, h = 60, lines = 2))
+        assertTrue(ParityGates.matchTexts(w324, v324).all { it.problems.isEmpty() })
+
+        // A real cut difference still fails: Vitro keeps four characters fewer than the web on the second line.
+        val fewer = ParityGates.matchTexts(w324, listOf(at("$short Up next: A very long song title from an even…", 1095, 430, y = 1786, h = 60, lines = 2)))
+        assertTrue(fewer.toString(), fewer.flatMap { it.problems }.single().startsWith("cut differently"))
+        // So does a whole first line that Vitro cuts, and a line Vitro leaves out (one line fewer).
+        val firstCut = ParityGates.matchTexts(w150, listOf(at("Now playing: Sh… Up next: A very long…", 312, 198, y = 6702, h = 60, lines = 2)))
+        assertTrue(firstCut.toString(), firstCut.any { p -> p.problems.any { it.startsWith("cut differently") } })
+        val oneLine = ParityGates.matchTexts(w150, listOf(at("$short Up next: A very long…", 312, 198, y = 6702, h = 30, lines = 1)))
+        assertTrue(oneLine.toString(), oneLine.any { it.problems.isNotEmpty() })
+        // Lines side by side on one line aren't lines of a block: left to the other checks.
+        val sideBySide = listOf(at(short, 208, 117, y = 4467, h = 17, text = short), at("Up next: A very long …", 330, 135, y = 4467, h = 17, text = song))
+        assertTrue(ParityGates.matchTexts(sideBySide, v150).any { it.problems.isNotEmpty() })
+    }
+
+    @Test
+    fun exactMatchesAreReservedBeforePartialOnes() {
+        // "Light" comes first and sits inside "Hall Light": the exact pair is "Hall Light"'s, and "Light" has no run left.
+        val pairs = ParityGates.matchTexts(listOf(run("Light"), run("Hall Light")), listOf(run("Hall Light")))
+        assertEquals(2, pairs.size)
+        assertEquals("not in Vitro: “Light”", pairs[0].problems.single())
+        assertTrue(pairs[1].problems.toString(), pairs[1].problems.isEmpty())
+        assertEquals("Hall Light", pairs[1].vitro?.visible)
+        // In the other order nothing changes, and a partial match still takes what no exact match wants.
+        val other = ParityGates.matchTexts(listOf(run("Hall Light"), run("Light")), listOf(run("Hall Light"), run("Light · On")))
+        assertTrue(other.toString(), other.all { it.problems.isEmpty() || it.problems.single().startsWith(ParityGates.EXTRA) })
+        assertEquals("Light · On", other[1].vitro?.visible)
+        assertEquals(ParityGates.EXTRA + "“· On”", other.last().problems.single())
+    }
+
+    @Test
+    fun anExtraRunKeepsItsMatchedPartMasked() {
+        // Web "35 minutes ago" inside Vitro's "On · 35 minutes ago" (19 characters, 190 px: 10 px each).
+        val v = ParityGates.Run("On · 35 minutes ago", "On · 35 minutes ago", 1, intArrayOf(100, 40, 190, 20), 14.0, 400)
+        val extra = ParityGates.matchTexts(listOf(run("35 minutes ago")), listOf(v)).single { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true }
+        assertEquals(listOf(0..1, 3..3), extra.extra)
+        val boxes = ParityGates.matchedBoxes(v, extra.extra)
+        // The matched characters 5..18, half a character wider on the left (the box's right edge stops it there).
+        assertEquals(1, boxes.size)
+        assertEquals(listOf(145, 40, 145, 20), boxes.single().toList())
+        // A run with nothing extra keeps its whole box; one with nothing matched has none.
+        assertEquals(listOf(100, 40, 190, 20), ParityGates.matchedBoxes(v, emptyList()).single().toList())
+        val none = ParityGates.matchTexts(listOf(run("Kitchen")), listOf(v)).single { it.problems.singleOrNull()?.startsWith(ParityGates.EXTRA) == true }
+        assertEquals(emptyList<IntArray>(), ParityGates.matchedBoxes(v, none.extra))
+        // Extra text between two matched parts: two parts. On more lines the whole box stays masked.
+        val mid = ParityGates.Run("Desk Lamp on Kitchen", "Desk Lamp on Kitchen", 1, intArrayOf(0, 0, 200, 20), 14.0, 400)
+        val midExtra = ParityGates.matchTexts(listOf(run("Desk Lamp"), run("Kitchen")), listOf(mid)).last().extra
+        assertEquals(listOf(10..11), midExtra)
+        assertEquals(listOf(listOf(0, 0, 95, 20), listOf(125, 0, 75, 20)), ParityGates.matchedBoxes(mid, midExtra).map { it.toList() })
+        assertEquals(listOf(listOf(0, 0, 200, 20)), ParityGates.matchedBoxes(mid.copy(lines = 2), midExtra).map { it.toList() })
+    }
+
+    @Test
+    fun shapeSeesAMovedStroke() {
+        val a = bars(64, 64, 20, 24, 8, 56)
+        assertEquals(1.0, ParityGates.worstSsim(a, a.copyOf(), 64, 64, 2f).ssim, 1e-6)
+        // A bar 12 px (6 CSS px) away: beyond the 2 CSS px shift.
+        assertTrue(ParityGates.worstSsim(a, bars(64, 64, 32, 36, 8, 56), 64, 64, 2f).ssim < ParityGates.MIN_SSIM)
+        // 1 CSS px away: within it.
+        assertTrue(ParityGates.worstSsim(a, bars(64, 64, 22, 26, 8, 56), 64, 64, 2f).ssim > 0.95)
+    }
+}

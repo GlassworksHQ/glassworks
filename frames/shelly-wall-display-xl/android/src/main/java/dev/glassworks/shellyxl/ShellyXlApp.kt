@@ -7,9 +7,13 @@ import android.util.Log
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.VitroSentinel
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.platform.AppBuild
@@ -30,7 +34,9 @@ class ShellyXlApp : Application(), GlassworksApp {
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this, Build.DEVICE)
         Log.i(TAG, "Frame: ${frame.board} (${frame.hardware.manufacturer} ${frame.hardware.model})")
-        runtime(frame, build)
+        // Vitro is read once, here: the engine is chosen for the whole process, so a change waits for a restart. While
+        // it's on, VitroSentinel turns it off for the next start if it keeps crashing the app just after it starts.
+        runtime(frame, build, vitro = VitroSentinel.vitroAtStart(this))
     }
 
     companion object {
@@ -52,20 +58,37 @@ class ShellyXlApp : Application(), GlassworksApp {
         fun frame(app: Application, device: String): Frame =
             ShellyXlFrame.orElse(device, app) { GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen")) }
 
-        /** The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([ShellyXlParts]). */
-        internal fun runtime(frame: Frame, build: AppBuild): GlassworksRuntime =
-            GlassworksRuntime(frame, build, engine(build), ShellyXlParts(), releases = RELEASES)
+        /**
+         * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([ShellyXlParts]). [vitro]:
+         * Settings → Labs had Vitro on when the process started ([engine]).
+         */
+        internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false): GlassworksRuntime =
+            GlassworksRuntime(frame, build, engine(build, vitro), ShellyXlParts(), releases = RELEASES)
 
         /** What the engine starts with, from the settings, read once at the first open: as the generic app's. */
         internal fun engineSettings(context: Context, build: AppBuild): EngineSettings =
             KioskPrefs(context).run { EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug), dashboard = url.ifEmpty { null }) }
 
-        /** GeckoView with the kiosk's helper extension: the same engine, extension and page API as the other apps'. */
-        internal fun engine(build: AppBuild): Engine = GeckoEngine(
-            settings = { context -> engineSettings(context, build) },
-            extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
-            logTag = TAG,
-            generatedBy = PRODUCT,
-        )
+        /**
+         * GeckoView with the kiosk's helper extension: the same engine, extension and page API as the other apps'. With
+         * [vitro] on (Settings → Labs, at process start), Vitro wraps it and draws Lovelace dashboards natively, as in the
+         * S1 and generic apps; off, no [VitroEngine] is made and the app runs on GeckoView alone.
+         */
+        internal fun engine(build: AppBuild, vitro: Boolean = false): Engine {
+            val gecko = GeckoEngine(
+                settings = { context -> engineSettings(context, build) },
+                extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
+                logTag = TAG,
+                generatedBy = PRODUCT,
+            )
+            if (!vitro) return gecko
+            // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
+            VitroWebRtc.register()
+            return VitroEngine(
+                fallback = gecko,
+                settings = { context -> engineSettings(context, build) },
+                tokenProvider = HaToken.panel,
+            )
+        }
     }
 }

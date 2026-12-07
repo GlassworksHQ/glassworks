@@ -1,0 +1,102 @@
+{
+ "title": "Census shape: mini-graph-card of a week's daily maximum as labeled bars, with its own icon, color and unit (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "sensor.house_watering_minutes"
+  ],
+  "name": "Watering, last week",
+  "icon": "mdi:sprinkler",
+  "aggregate_func": "max",
+  "hours_to_show": 168,
+  "group_by": "date",
+  "points_per_hour": 0.0416,
+  "line_color": "#336699",
+  "show": {
+   "graph": "bar",
+   "labels": true
+  },
+  "unit": "min"
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_watering_minutes": {
+    "state": "14",
+    "last_changed": -18000,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "min",
+     "icon": "mdi:sprinkler",
+     "friendly_name": "House Watering Minutes"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_watering_minutes",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Watering Minutes",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_watering_minutes": {
+    "steps": [
+     [
+      "-168h",
+      "0"
+     ],
+     [
+      "-150h",
+      "12"
+     ],
+     [
+      "-149h",
+      "0"
+     ],
+     [
+      "-126h",
+      "15"
+     ],
+     [
+      "-125h",
+      "0"
+     ],
+     [
+      "-78h",
+      "9"
+     ],
+     [
+      "-77h",
+      "0"
+     ],
+     [
+      "-54h",
+      "18"
+     ],
+     [
+      "-53h",
+      "0"
+     ],
+     [
+      "-5h",
+      "14"
+     ]
+    ]
+   }
+  }
+ }
+}

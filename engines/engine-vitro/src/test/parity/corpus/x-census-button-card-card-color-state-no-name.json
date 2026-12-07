@@ -1,0 +1,50 @@
+{
+ "title": "Census shape: a button-card for a switch with no name, its card color changing when it's on (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "custom:button-card",
+  "entity": "switch.switch_on",
+  "color_type": "card",
+  "color": "rgb(10, 12, 20)",
+  "icon": "mdi:coffee",
+  "show_name": false,
+  "state": [
+   {
+    "value": "on",
+    "color": "rgb(210, 210, 212)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

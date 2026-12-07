@@ -1,0 +1,181 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import kotlin.math.abs
+
+/** A view whose height HA's layout leaves unrounded, which [FractionalColumn] places to the device px the running total rounds to. */
+internal interface FractionalHeight {
+    fun fractionalHeight(): Float
+
+    /**
+     * The view has been laid out at [top] px in the column, where Gecko's top is the unrounded [exactTop]: what is placed
+     * inside it by its own fractional offsets settles here.
+     */
+    fun placeAt(exactTop: Float, top: Int) {}
+}
+
+/**
+ * Blocks one under another as a CSS column stacks them: Gecko keeps each block's height unrounded (a 1 px divider is 1.5
+ * device px at 1.5, a two-line entities row 67.2, a three-line logbook value 101.8) and snaps every edge to a device px
+ * where it falls, so an edge is off by half a px at most however many blocks lie above it. A [LinearLayout] gives each
+ * child a whole number of px, and each block that isn't whole moved everything under it: a divider put the entities
+ * card's rows under it a px high, seven two-line rows the last one 1.4 px. Each child with an exact height (a
+ * [FractionalHeight], or one given [exactHeight]) is given the difference between the running total rounded now and one
+ * child before; the rest keep their own heights, and margins count as they are.
+ *
+ * It also measures its children again when its width changes. [View.measure] answers a width a child was measured at
+ * before from its measure cache, without measuring what's inside it (Android measures that before the next layout), so
+ * an exact height read from a child's text after a measure would be the other width's: a card that went from one width
+ * to another and back laid its rows out by the other width's line counts.
+ */
+internal open class FractionalColumn(context: Context) : LinearLayout(context) {
+    init { orientation = VERTICAL }
+
+    /**
+     * How far the column's own top lies below the whole px Vitro placed it at, in px (-0.5 to 0.5 or more): what's above
+     * it in whole px where Gecko's isn't. Every rounding starts from there. A layout that finds it changed asks for one
+     * more pass ([offset]).
+     */
+    var originOffset: () -> Float = { 0f }
+
+    /**
+     * [originOffset] as the last layout read it. A parent can measure what decides it more than once a pass (a card's
+     * header), and the column can be measured between those, so a measure takes the answer a layout found, once it was
+     * settled.
+     */
+    private var offset = 0f
+
+    /** Heights given by the column's owner, for children that are plain views. */
+    private val given = HashMap<View, () -> Float>()
+
+    /** The height each exact child asked for (its layout params') before the column set its own, and what it set. */
+    private val natural = HashMap<View, Int>()
+    private val assigned = HashMap<View, Int>()
+
+    /** How many times the last measure measured the children (tests): twice only when a child's height changed. */
+    internal var lastPasses = 0
+        private set
+
+    /** The width spec of the last measure, so a change measures every child again ([forceMeasure]). */
+    private var lastWidthSpec: Int? = null
+
+    /**
+     * Gives [child] the unrounded height [height] (px) in this column's stacking. It counts only while it rounds to the
+     * height the child measures itself at: a child that grew past it (a bigger font, another control) keeps its own.
+     */
+    fun exactHeight(child: View, height: () -> Float) { given[child] = height }
+
+    /** The exact height of [c], or null for a child the column leaves at its own height. */
+    protected open fun exact(c: View): (() -> Float)? = given[c] ?: (c as? FractionalHeight)?.let { f -> { f.fractionalHeight() } }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (lastWidthSpec != null && lastWidthSpec != widthMeasureSpec) {
+            for (i in 0 until childCount) forceMeasure(getChildAt(i))
+        }
+        lastWidthSpec = widthMeasureSpec
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            // A FractionalHeight's height comes from its lines at its width, never from the height it was given, so it
+            // keeps the one the column gave it: a second measure at the same width measures each such child once.
+            if (exact(c) == null || c is FractionalHeight) continue
+            val lp = c.layoutParams ?: continue
+            // What it asked for, unless the column set this: someone else changed it since, and that is its own now.
+            if (assigned[c] != lp.height) natural[c] = lp.height
+            lp.height = natural[c] ?: lp.height
+            assigned.remove(c)
+        }
+        lastPasses = 1
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // In the column's px, as its children's tops are: from under its top padding.
+        var total = offset + paddingTop
+        var prev = paddingTop
+        var changed = false
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            total += lp.topMargin
+            prev = Math.round(total)
+            val h = exactOf(c)
+            if (h == null) {
+                total += c.measuredHeight + lp.bottomMargin
+                prev = Math.round(total)
+                continue
+            }
+            total += h
+            val end = Math.round(total)
+            val px = (end - prev).coerceAtLeast(0)
+            total += lp.bottomMargin
+            prev = Math.round(total)
+            if (px != c.measuredHeight) {
+                lp.height = px
+                // A FractionalHeight keeps what the column gives it (the first loop skips it), so only a given height
+                // needs to remember it set this.
+                if (c !is FractionalHeight) assigned[c] = px
+                changed = true
+            }
+        }
+        if (changed) {
+            lastPasses = 2
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    /** [c]'s exact height, when it is one the child's own measure agrees with (within a px). */
+    private fun exactOf(c: View): Float? {
+        val h = exact(c)?.invoke() ?: return null
+        // A FractionalHeight is its own judge; a given height counts while it describes the child as measured.
+        return if (c is FractionalHeight || abs(h - c.measuredHeight) < 1f) h else null
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val settled = originOffset()
+        if (abs(settled - offset) > 0.01f) {
+            offset = settled
+            requestLayout()
+        }
+        // What the children place by their own fractional offsets settles now they have their tops.
+        var total = offset + paddingTop
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            val lp = c.layoutParams as LayoutParams
+            total += lp.topMargin
+            val h = exactOf(c)
+            if (h == null) {
+                total += c.height + lp.bottomMargin
+                continue
+            }
+            (c as? FractionalHeight)?.placeAt(total, c.top)
+            total += h + lp.bottomMargin
+        }
+    }
+
+    /**
+     * Every way a child leaves (removeView, removeAllViews, removeViewAt, removeViewInLayout) ends here: the logbook
+     * empties its list with removeAllViews on every render, every minute and on every event.
+     */
+    override fun onViewRemoved(child: View?) {
+        super.onViewRemoved(child)
+        child?.let { given.remove(it); natural.remove(it); assigned.remove(it) }
+    }
+
+    /** How many children the column keeps something for (tests): never more than it holds. */
+    internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys).size
+
+    private companion object {
+        /** [v] and everything in it measure again, whatever their measure caches hold. */
+        fun forceMeasure(v: View) {
+            v.forceLayout()
+            if (v is ViewGroup) for (i in 0 until v.childCount) forceMeasure(v.getChildAt(i))
+        }
+    }
+}

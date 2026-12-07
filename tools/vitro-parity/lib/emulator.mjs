@@ -1,0 +1,120 @@
+// The device parity run's emulator setup (device.mjs's `prepare`): adbd as root, the app heap, the time zone,
+// animations and automatic time off, Android's full-screen notice confirmed, its error dialogs hidden, the screen's size and density. Run at the start and again after Android
+// restarts its system.
+//
+// Touches: only what the `adb` and `shell` it's given touch. device.mjs gives it the one emulator ANDROID_SERIAL names
+// (it refuses a real device before this runs); the tests give it a fake.
+
+/** Android's app heap when neither `dalvik.vm.heap*` property is set: what an AVD made without a heap size gets. */
+export const DEFAULT_HEAP_MB = 16;
+
+/**
+ * The app heap from `dalvik.vm.heapgrowthlimit` and `dalvik.vm.heapsize` (what `getprop` prints, `512m` or `1g`): the
+ * growth limit when set (what an app without largeHeap gets), else the heap size, else Android's default, [assumed].
+ */
+export function heapOf(growthLimit, heapSize) {
+  const heap = (growthLimit || '').trim() || (heapSize || '').trim();
+  const mb = parseInt(heap, 10) * (/g$/i.test(heap) ? 1024 : 1);
+  if (!heap || !Number.isFinite(mb)) return { heap: `${DEFAULT_HEAP_MB}m`, mb: DEFAULT_HEAP_MB, assumed: true };
+  return { heap, mb, assumed: false };
+}
+
+/** The display's own size from `wm size` (`Physical size: 1620x8100`, then an `Override size` line once set), or null. */
+export function physicalSizeOf(wmSize) {
+  const m = /Physical size:\s*(\d+)x(\d+)/.exec(wmSize || '');
+  return m ? `${m[1]}x${m[2]}` : null;
+}
+
+/**
+ * The warning for an emulator whose display isn't the canvas ([sizePx], CSS size times density), or null when it is
+ * (or `wm size` printed no physical size). `wm size` lays the page out at the canvas either way, but the app's window
+ * and its screenshots follow the display: an AVD at the S1's 1440x3600 captures 1620x7200, so a screen whose cards
+ * run past 7200 is drawn again in halves where CI's 1620x8100 display draws it whole. The cards are the same; their neighbors and screens aren't, so a local run's list of differences can't be
+ * set against CI's screen by screen (docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas").
+ */
+export function displayWarning(physical, sizePx) {
+  if (!physical || physical === sizePx) return null;
+  return `device parity: the emulator's display is ${physical}, not the canvas's ${sizePx}: its screenshots stop short of the canvas, and screens that run past them are drawn again in halves, unlike CI's. Start it as CI does: emulator -avd <avd> -skin ${sizePx} …`;
+}
+
+/**
+ * adbd as root: an emulator boots it as the shell user, and so does every reboot. Fails (through [fail]) on an image
+ * whose adbd can't be root (a Play Store image), which can't set the clock.
+ */
+export async function rootAdbd({ adb, shell, sleep, fail }) {
+  await adb('root').catch(() => {});
+  await adb('wait-for-device');
+  await sleep(1500);
+  const whoami = (await shell('id -u')).trim();
+  if (whoami !== '0') fail('adbd could not restart as root: an image without root (Play Store images) cannot set the clock');
+}
+
+/**
+ * The emulator's setup. [state] carries `framework` ('as booted' until Android's framework is started again once for
+ * the app heap) across calls. [env]: `adb(...args)` and `shell(cmd)` (resolve to stdout), `waitOrReboot()` (until the
+ * system answers, rebooting the emulator if it doesn't), `waitForDevice()`, `sleep(ms)`, `log`, `warn`, `fail(msg)`
+ * (doesn't return), and the frame's `tz`, `sizePx` and `dpi`.
+ */
+export async function prepareEmulator(env, state) {
+  const { adb, shell, waitOrReboot, sleep, log, warn } = env;
+  await env.waitForDevice();
+  await waitOrReboot();
+  // After the boot: a reboot starts adbd as the shell user again.
+  await rootAdbd(env);
+  // The emulator sets the app heap (`dalvik.vm.heapsize`, from the AVD's vm.heapSize) during boot, and a zygote
+  // that started before it gives every app the 16 MB default: CI's shards got 576 MB or 16 MB from one config, and
+  // at 16 MB a screen's screenshot runs the test app out of memory. Android's framework is started again once, so
+  // zygote reads the heap the emulator set (a later system restart starts it after the property, too).
+  if (state.framework === 'as booted' && (await shell('getprop dalvik.vm.heapsize')).trim()) {
+    state.framework = 'restarted';
+    // An image whose build sets a growth limit below that heap (the `google_apis` images: 48 MB) gives the test app,
+    // which asks for no large heap, the growth limit: a screen of 40 cards and its dump outgrew 48 MB. CI's `default`
+    // image sets none, so the app gets the whole heap; here too, from the restart below (RAM only: a reboot undoes it).
+    const growth = heapOf(await shell('getprop dalvik.vm.heapgrowthlimit'), '');
+    const size = heapOf('', await shell('getprop dalvik.vm.heapsize'));
+    if (!growth.assumed && growth.mb < size.mb) {
+      await shell(`setprop dalvik.vm.heapgrowthlimit ${size.heap}`).catch(() => {});
+      log(`device parity: the image's app heap growth limit ${growth.heap} -> ${size.heap}, as CI's image has it`);
+    }
+    await shell('setprop sys.boot_completed 0').catch(() => {});
+    await shell('stop').catch(() => {});
+    await shell('start').catch(() => {});
+    await sleep(5000);
+    await waitOrReboot();
+    // waitOrReboot's fallback reboots the emulator when the system doesn't come back, and a reboot starts adbd as
+    // the shell user: root again, as after the first boot (a no-op when adbd still runs as root).
+    await rootAdbd(env);
+    log(`device parity: Android's framework started again for the app heap (${(await shell('getprop dalvik.vm.heapsize')).trim()})`);
+  }
+  // The app's Java heap: an AVD made without a heap size gets 16 MB, which a screen's screenshot alone outgrows,
+  // and every screen then risks an OutOfMemoryError that reads as a crash. Said, so a run on one can be told apart.
+  log(`device parity: ${(await shell('getprop').catch(() => '')).split('\n').filter((l) => /dalvik\.vm\.heap/.test(l)).map((l) => l.trim()).join(' ') || 'no dalvik.vm.heap* properties'}`);
+  const heap = heapOf(await shell('getprop dalvik.vm.heapgrowthlimit'), await shell('getprop dalvik.vm.heapsize'));
+  if (heap.mb < 128) {
+    const what = heap.assumed ? `not set (neither dalvik.vm.heapgrowthlimit nor dalvik.vm.heapsize): Android's default, ${heap.heap}` : heap.heap;
+    warn(`device parity: the emulator's app heap is ${what}: screens will run out of memory (give the AVD vm.heapSize=512, the runner heap-size: 512M)`);
+  }
+  const deviceTz = (await shell('getprop persist.sys.timezone')).trim();
+  if (env.tz && deviceTz !== env.tz) {
+    await shell(`setprop persist.sys.timezone ${env.tz}`);
+    log(`device parity: time zone ${deviceTz || '(none)'} -> ${env.tz} (start the emulator with -timezone ${env.tz} to skip this)`);
+  }
+  for (const cmd of [
+    // ParityActivity hides the bars (immersive sticky), and on an emulator that never confirmed it Android draws its
+    // "Viewing full screen" notice over the top of the first screens, on both sides (ImmersiveModeConfirmation, which
+    // reads this setting and shows nothing once it's `confirmed`). Before the first screen, so no capture shows it.
+    'settings put secure immersive_mode_confirmations confirmed',
+    // No ANR or crash dialog over the screens. A slow boot can leave System UI past its BOOT_COMPLETED broadcast's time
+    // (CI shard 2 of run 46908809976: "ANR in com.android.systemui", 68% kernel CPU), and Android then draws "System UI
+    // isn't responding" over the whole display: every capture of the screen it sits on is black with that box on it, and
+    // the 14 cards of that screen (about 100 card widths) read as drawn by neither side. With the dialogs hidden, Android
+    // doesn't draw one (the wm commands below change the configuration, which is when it reads this setting again).
+    'settings put global hide_error_dialogs 1',
+    'settings put global window_animation_scale 0', 'settings put global transition_animation_scale 0',
+    'settings put global animator_duration_scale 0', 'settings put global auto_time 0', 'settings put global auto_time_zone 0',
+    'settings put system font_scale 1.0', 'settings put global stay_on_while_plugged_in 7',
+    `wm size ${env.sizePx}`, `wm density ${env.dpi}`, 'input keyevent KEYCODE_WAKEUP', 'wm dismiss-keyguard',
+  ]) await shell(cmd).catch((e) => warn(`  ${cmd}: ${e.message}`));
+  const display = displayWarning(physicalSizeOf(await shell('wm size').catch(() => '')), env.sizePx);
+  if (display) warn(display);
+}

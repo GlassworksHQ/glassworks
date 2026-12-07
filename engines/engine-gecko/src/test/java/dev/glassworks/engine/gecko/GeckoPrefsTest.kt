@@ -1,0 +1,41 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.gecko
+
+import dev.glassworks.engine.EngineSettings
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+/** The prefs Gecko starts with: the app's, the page guard's, then a test's own (Vitro's device parity run). */
+class GeckoPrefsTest {
+    private val settings = EngineSettings(secureHosts = listOf("homeassistant.local", "192.0.2.10"), zoom = 0f, remoteDebugging = false)
+
+    @Test
+    fun theAppsOwnPrefsWithoutExtras() {
+        val p = geckoPrefs(settings, null, emptyMap())
+        assertEquals("homeassistant.local,192.0.2.10", p["dom.securecontext.allowlist"])
+        assertEquals(0, p["media.autoplay.default"])
+        assertFalse(p.containsKey("layout.css.devPixelsPerPx"))
+        // The apps leave GeckoView's canvas as it comes: only a test turns its acceleration off.
+        assertFalse(p.containsKey("gfx.canvas.accelerated"))
+    }
+
+    @Test
+    fun aTestsPrefsGoInLastAndWinOverTheGuardsAndTheApps() {
+        val p = geckoPrefs(
+            settings.copy(zoom = 1.25f),
+            guardPrefs = mapOf("media.autoplay.default" to 1, "network.proxy.type" to 1),
+            extraPrefs = mapOf("gfx.canvas.accelerated" to false, "media.autoplay.default" to 5),
+        )
+        assertEquals(false, p["gfx.canvas.accelerated"])
+        assertEquals(5, p["media.autoplay.default"])
+        assertEquals(1, p["network.proxy.type"])
+        assertEquals("1.25", p["layout.css.devPixelsPerPx"])
+        // Written in that order to the YAML: a new key of the test's after the guard's.
+        val keys = p.keys.toList()
+        assertEquals(true, keys.indexOf("gfx.canvas.accelerated") > keys.indexOf("network.proxy.type"))
+    }
+}

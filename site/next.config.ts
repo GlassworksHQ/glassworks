@@ -43,6 +43,7 @@ const nextConfig: NextConfig = {
       "../kiln/{src,apps,packages}/**/!(README.md)",
       "../frames/*/{installer,android,panes}/**",
       "../frames/*/clarity/report.*",
+      "../frames/*/clarity/*/report.*",
       // a post's diagram sources (site/blog/<post>/src): the build serves only the rendered images
       "./blog/*/src/**",
     ],

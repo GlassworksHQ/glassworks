@@ -1,0 +1,400 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.ui.Inter
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlin.math.roundToInt
+
+/** One overlay of a `picture-elements` card, positioned by its `style.left` / `style.top` percentages. */
+data class PictureElement(
+    val type: String,
+    val entity: String?,
+    val icon: String?,
+    val title: String?,
+    val prefix: String,
+    val suffix: String,
+    val xFrac: Float,
+    val yFrac: Float,
+    val raw: JSONObject,
+)
+
+/**
+ * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
+ * `state-label`, `state-badge`, `icon` and `service-button` overlays centered on their `left` / `top` percentages.
+ * The image is `image`, else the `camera_image` entity's picture. `conditional` and `image` elements are not drawn.
+ */
+class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
+    private val floorplan = FloorplanLayout(ctx.context)
+    private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val fixedRatio: Float? = parseAspectRatio(config.raw.optString("aspect_ratio", ""))
+    /** The picture on screen, and the one being loaded (cleared when that load fails, so a later update retries it). */
+    private var shownUrl: String? = null
+    private var loadingUrl: String? = null
+    private var imageRequest = 0
+
+    init {
+        floorplan.ratio = fixedRatio ?: DEFAULT_RATIO
+        floorplan.addView(imageView, FloorplanLayout.Params(fill = true))
+        addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+        val image = config.raw.optString("image", "").ifEmpty { null }
+        val camera = config.raw.optString("camera_image", "").ifEmpty { null }
+        when {
+            image != null -> load(image)
+            camera != null -> observe(camera) { s -> s?.entityPicture?.let(::load) }
+        }
+        parseElements(config.raw.optJSONArray("elements")).forEach(::addElement)
+    }
+
+    private fun load(url: String) {
+        if (url == loadingUrl) return
+        // Every request after this one (or a return to the picture on screen) takes ownership from it: only the newest
+        // call may clear [loadingUrl] or show its picture.
+        val request = ++imageRequest
+        if (url == shownUrl) {
+            loadingUrl = null
+            return
+        }
+        loadingUrl = url
+        ctx.loadImage(url, this) { bmp ->
+            if (request != imageRequest) return@loadImage
+            loadingUrl = null
+            if (bmp == null) return@loadImage
+            shownUrl = url
+            imageView.setImageBitmap(bmp)
+            if (fixedRatio == null && bmp.width > 0) {
+                // No aspect_ratio: follow the picture's own shape, so FIT_XY is exact and nothing is cropped.
+                imageView.scaleType = ImageView.ScaleType.FIT_XY
+                floorplan.ratio = bmp.height.toFloat() / bmp.width
+                floorplan.requestLayout()
+            }
+        }
+    }
+
+    private fun addElement(el: PictureElement) {
+        val view: View = when (el.type) {
+            "state-icon" -> stateIcon(el)
+            "state-label" -> stateLabel(el)
+            "state-badge" -> stateBadge(el)
+            "icon" -> plainIcon(el)
+            "service-button" -> serviceButton(el)
+            else -> return
+        }
+        el.title?.let { view.contentDescription = it }
+        // HA's tooltip (computeTooltip) when the element has no title: "Window light: Off", what TalkBack reads.
+        val eid = el.entity
+        if (el.title == null && eid != null && view !is TextView) {
+            observe(eid) { s -> view.contentDescription = s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid }
+        }
+        floorplan.addView(view, FloorplanLayout.Params(el.xFrac, el.yFrac))
+    }
+
+    /** Whether [eid] doesn't exist, as an element's `!stateObj` reads it: HA draws its hui-warning-element then. */
+    private fun warnsMissing(eid: String, s: EntityState?): Boolean = s == null && ctx.store.isMissing(eid)
+
+    private fun bindActions(view: View, el: PictureElement, defaultTap: String) {
+        val tap = ActionConfig.parse(el.raw.optJSONObject("tap_action"), defaultTap)
+        val hold = ActionConfig.parse(el.raw.optJSONObject("hold_action"), "more-info")
+        view.isClickable = true
+        // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
+        // acts then, and they act again once the entity is back.
+        fun missing() = el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
+        view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
+        view.bindHoldAction(ctx, hold, el.entity) { !missing() }
+        view.bindDoubleTapAction(ctx, ActionConfig.doubleTap(el.raw), el.entity) { !missing() }
+    }
+
+    private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
+
+    private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
+
+    private fun stateIcon(el: PictureElement): View {
+        val icon = MdiIconView(ctx.context)
+        // hui-state-icon-element: a bare 40 px state-badge, its 24 px icon in the middle, nothing behind it.
+        val halo = FrameLayout(ctx.context).apply {
+            addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        }
+        halo.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
+        // hui-state-icon-element: more-info on a tap, whatever the domain (it never toggles by default).
+        bindActions(halo, el, "more-info")
+        val eid = el.entity
+        if (eid != null) {
+            observe(eid) { s ->
+                // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: the 24 px
+                // `mdi:alert-outline` in `--warning-color`, where the state badge was, with no action.
+                val missing = warnsMissing(eid, s)
+                icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), if (missing) haWarningColor(ctx) else tintFor(s))
+            }
+        } else {
+            icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
+        }
+        return halo
+    }
+
+    private fun stateLabel(el: PictureElement): View {
+        // hui-state-label-element: `div { padding: 8px; white-space: nowrap }` in the card's 14 px / 400 on a 22.4 px
+        // line, nothing behind it.
+        val label = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            maxLines = 1
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
+            minHeight = (38.4f * ctx.dp).roundToInt()
+        }
+        bindActions(label, el, "more-info")
+        val eid = el.entity
+        if (eid != null) {
+            observe(eid) { s -> label.text = labelText(el, s) }
+        } else {
+            label.text = labelText(el, null)
+        }
+        return label
+    }
+
+    private fun stateBadge(el: PictureElement): View {
+        // ha-label-badge's `.value`: `overflow: hidden; text-overflow: ellipsis` in a `white-space: nowrap` badge
+        // (ha-label-badge.ts:67, 76-80).
+        val value = extLabel(ctx, 11f, ctx.theme.primaryTextColor, Inter.MEDIUM, cut = true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val icon = MdiIconView(ctx.context)
+        val ring = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(overlayColor(0.85f))
+        }
+        val badge = FrameLayout(ctx.context).apply {
+            background = ring
+            addView(value, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(icon, LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
+        }
+        badge.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
+        bindActions(badge, el, "more-info")
+        val eid = el.entity ?: return badge
+        observe(eid) { s ->
+            // hui-state-badge-element: hui-warning-element (the icon alone, no badge, no action) while the entity
+            // doesn't exist.
+            if (warnsMissing(eid, s)) {
+                badge.background = null
+                value.visibility = GONE
+                icon.visibility = VISIBLE
+                icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(24f); height = ctx.px(24f) }
+                icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                return@observe
+            }
+            badge.background = ring
+            icon.layoutParams = (icon.layoutParams as LayoutParams).apply { width = ctx.px(20f); height = ctx.px(20f) }
+            val color = if (s?.isActive == true) ctx.theme.activeColor(s.domain) else ctx.theme.dividerColor
+            ring.setStroke(ctx.px(2f).coerceAtLeast(1), s?.lightTintColor() ?: color)
+            val shown = s?.takeIf { !it.isUnavailable && (it.unit != null || it.state.toDoubleOrNull() != null) }
+            value.visibility = if (shown != null) VISIBLE else GONE
+            icon.visibility = if (shown != null) GONE else VISIBLE
+            if (shown != null) {
+                value.text = "${shown.state}${shown.unit.orEmpty()}"
+            } else {
+                icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s))
+            }
+        }
+        return badge
+    }
+
+    private fun plainIcon(el: PictureElement): View {
+        val icon = MdiIconView(ctx.context)
+        icon.layoutParams = LayoutParams(ctx.px(24f), ctx.px(24f))
+        bindActions(icon, el, "more-info")
+        val eid = el.entity
+        if (eid != null) {
+            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), tintFor(s)) }
+        } else {
+            icon.setIcon(el.icon ?: "mdi:home", ctx.theme.primaryTextColor)
+        }
+        return icon
+    }
+
+    private fun serviceButton(el: PictureElement): View {
+        // An ha-button in a `white-space: nowrap` element (hui-service-button-element.ts:83-86): its `.label` is
+        // `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292).
+        val button = extLabel(ctx, 13f, ctx.theme.primaryColor, Inter.MEDIUM, cut = true).apply {
+            text = el.title ?: HaText.ui("ui.card.script.run")
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(ctx.px(12f), ctx.px(6f), ctx.px(12f), ctx.px(6f))
+            background = pillBackground(overlayColor(0.85f), 8f * ctx.dp)
+            isClickable = true
+        }
+        val service = el.raw.optString("service", "").ifEmpty { el.raw.optString("action", "") }
+        if (service.contains('.') && !el.raw.has("tap_action")) {
+            val data = el.raw.optJSONObject("service_data") ?: el.raw.optJSONObject("data")
+            val call = ActionConfig("perform-action", service = service, serviceData = data, target = el.raw.optJSONObject("target"))
+            button.setGuardedClickListener { ctx.performAction(call, el.entity) }
+        } else {
+            bindActions(button, el, "none")
+        }
+        return button
+    }
+
+    companion object {
+        /** HA's 16:9 until the image tells us its own shape. */
+        private const val DEFAULT_RATIO = 9f / 16f
+
+        /** `"35%"` → `0.35`; anything that isn't a 0–100 percentage → `0.5` (the center). */
+        fun parsePercent(v: String?): Float {
+            val t = v?.trim().orEmpty()
+            if (!t.endsWith("%")) return 0.5f
+            val n = t.dropLast(1).trim().toFloatOrNull() ?: return 0.5f
+            return if (n in 0f..100f) n / 100f else 0.5f
+        }
+
+        /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
+        fun parseAspectRatio(v: String?): Float? {
+            val t = v?.trim().orEmpty()
+            if (t.isEmpty()) return null
+            if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.takeIf { it > 0f }?.div(100f)
+            val parts = t.split(':', 'x', 'X')
+            if (parts.size == 2) {
+                val w = parts[0].trim().toFloatOrNull() ?: return null
+                val h = parts[1].trim().toFloatOrNull() ?: return null
+                return if (w > 0f && h > 0f) h / w else null
+            }
+            return t.toFloatOrNull()?.takeIf { it > 0f }?.let { 1f / it }
+        }
+
+        /** The drawable `elements[]` of a card, in order, each with its fractional position. */
+        fun parseElements(arr: JSONArray?): List<PictureElement> {
+            if (arr == null) return emptyList()
+            val out = ArrayList<PictureElement>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val style = o.optJSONObject("style")
+                out += PictureElement(
+                    type = o.optString("type", ""),
+                    entity = o.optString("entity", "").ifEmpty { null },
+                    icon = o.optString("icon", "").ifEmpty { null },
+                    title = o.optString("title", "").ifEmpty { null },
+                    prefix = o.optString("prefix", ""),
+                    suffix = o.optString("suffix", ""),
+                    xFrac = parsePercent(style?.optString("left", "")),
+                    yFrac = parsePercent(style?.optString("top", "")),
+                    raw = o,
+                )
+            }
+            return out
+        }
+
+        /** A `state-label`'s text: `prefix`, the state (or `attribute`), `suffix`; `…` while the state is unknown. */
+        fun labelText(el: PictureElement, s: EntityState?): String {
+            val attr = el.raw.optString("attribute", "")
+            val value = when {
+                s == null -> "…"
+                attr.isNotEmpty() -> s.attributes[attr]?.toString() ?: "…"
+                else -> s.formattedState()
+            }
+            return "${el.prefix}$value${el.suffix}"
+        }
+    }
+}
+
+/**
+ * The floorplan box: as tall as [ratio] × its width, the image filling it, and every other child centered on its
+ * fractional `(x, y)` point.
+ */
+internal class FloorplanLayout(context: Context) : FrameLayout(context) {
+    var ratio: Float = 9f / 16f
+
+    class Params(val xFrac: Float = 0.5f, val yFrac: Float = 0.5f, val fill: Boolean = false) :
+        FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+
+    override fun addView(child: View, params: android.view.ViewGroup.LayoutParams) {
+        // Keep an element's own size (set when it was built) and add its position.
+        val own = child.layoutParams
+        val p = params as? Params ?: Params()
+        if (own != null && !p.fill) {
+            p.width = own.width
+            p.height = own.height
+        }
+        super.addView(child, p)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            (w * ratio).roundToInt()
+        }
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val p = c.layoutParams as? Params
+            if (p?.fill == true) {
+                c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            } else {
+                measureChild(c, MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+            }
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val w = right - left
+        val h = bottom - top
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            val p = c.layoutParams as? Params ?: Params()
+            if (p.fill) {
+                c.layout(0, 0, w, h)
+                continue
+            }
+            val cx = (p.xFrac * w).roundToInt()
+            val cy = (p.yFrac * h).roundToInt()
+            val l = cx - c.measuredWidth / 2
+            val t = cy - c.measuredHeight / 2
+            c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// humidifier
+// ---------------------------------------------------------------------------------------------
+
+internal object PictureElementsCardSpec : CardSpec(
+    type = "picture-elements",
+    build = { PictureElementsCardView(ctx, card) },
+    masonry = MasonrySize.Static { 4 },
+    fullHeight = true,
+    configError = {
+        when {
+            !hasImage(raw, ::truthy) -> "Image required"
+            raw.opt("elements") !is JSONArray -> "Elements required"
+            else -> null
+        }
+    },
+)

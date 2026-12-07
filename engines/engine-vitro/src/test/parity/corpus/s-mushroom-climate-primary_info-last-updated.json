@@ -1,0 +1,60 @@
+{
+ "title": "card:custom:mushroom-climate-card: primary_info = \"last-updated\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "primary_info",
+   "arm": "last-updated"
+  }
+ ],
+ "expect": {
+  "climate.climate_heat": "heat"
+ },
+ "route": "island",
+ "islands": true,
+ "card": {
+  "type": "custom:mushroom-climate-card",
+  "entity": "climate.climate_heat",
+  "primary_info": "last-updated"
+ },
+ "fixture": {
+  "states": {
+   "climate.climate_heat": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "Hallway Thermostat"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_heat",
+    "pl": "demo",
+    "di": "dev-hallway",
+    "en": "Thermostat",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

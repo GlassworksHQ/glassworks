@@ -13,6 +13,10 @@ device-unique (no serial, no addresses).
 
   tools/perf/summary.py perf-s1/report.json perf-s1/summary.json [--report-url report.json]
                         [--allow-provisional]
+  tools/perf/summary.py frames/<id>/clarity/vitro/report.json frames/<id>/clarity --report-url <url>
+
+A frame's published summary is its engine's (docs/perf.md "Published results"): given a frame's clarity folder,
+summary.py writes <folder>/<engine>/clarity.json (web or vitro). A Vitro summary is never written as the web engine's.
 
 A summary with gaps (a run failed, a task not measured that could change the letter) or one that isn't
 comparable (not at the default zoom) is not written unless --allow-provisional is given; then `complete` is
@@ -183,6 +187,10 @@ def measurements(rep, report_url="report.json"):
     # Rubric 2: a frame without touch isn't graded on scrolling (grade_summary reads `touch`). Only said when false, so
     # a frame with touch keeps its summary byte for byte (test_summary).
     no_touch = {"touch": False} if (rep["frame"].get("device") or {}).get("touch") is False else {}
+    # The engine, only when it isn't the web engine (Vitro, Settings → Labs): a Vitro result is never shown as the
+    # frame's web one, and a web summary stays byte for byte.
+    engine = (rep["frame"].get("device") or {}).get("engine")
+    vitro = {"engine": engine} if engine and engine != "web" else {}
     return {
         "schema": SCHEMA,
         "test": G.NAME,
@@ -193,6 +201,7 @@ def measurements(rep, report_url="report.json"):
         "measured_on": rep.get("measured_on"),
         "frame": {"id": rep["frame"]["id"], "name": rep["frame"]["name"]},
         **no_touch,
+        **vitro,
         "app_version": (rep["frame"].get("app") or {}).get("version_name"),
         "viewport": {"css": list(seen[0][0]) if len(seen) == 1 and seen[0][0] else None,
                      "dpr": seen[0][1] if len(seen) == 1 else None, "default_dpr": default_dpr},
@@ -215,6 +224,9 @@ def measurements(rep, report_url="report.json"):
         # who chose it, and whether heavy's camera result may be the test's link's (adb). Results over
         # different transports aren't comparable; grade_summary passes it on. None before protocol 7.
         "webrtc_transport": transport_summary(rep.get("webrtc_transport")),
+        # The fake Home Assistant over the LAN (run.sh --ha-transport lan), not adb reverse: said, so the grade says how
+        # it was taken. Only then, so every other summary stays as it was.
+        **({"ha_transport": "lan"} if (rep.get("ha_transport") or {}).get("transport") == "lan" else {}),
     }
 
 
@@ -243,10 +255,68 @@ def summarise(rep, report_url="report.json", allow_provisional=False):
     return out
 
 
+def was_provisional(summary):
+    """Whether [summary] was exported provisional (summarise with allow_provisional): gaps, not comparable, or missing
+    measurements that could change its letter. Not merely incomplete: one missing only what can't change the letter
+    (complete false) is a final letter. A summary these rules can't grade (re-measure) doesn't count as provisional."""
+    if not summary or summary.get("complete") is not False:
+        return False
+    if summary.get("gaps") or summary.get("not_comparable"):
+        return True
+    g = G.grade_summary(summary)
+    return g["status"] == "graded" and bool(g.get("provisional"))
+
+
+# A frame's published results, one folder per engine (docs/perf.md "Published results"): frames/<id>/clarity/<engine>/
+# holds that engine's clarity.json, report.json and report.md. The top-level frames/<id>/clarity/clarity.json (with its
+# report) is the web engine's copy, which glassworks.dev and the README's Clarity badge read until the site reads the
+# engine folders; test_summary checks it is web/'s byte for byte.
+PUBLISHED = "clarity.json"
+ENGINES = ("web", "vitro")
+
+
+def engine_of(summary):
+    """The engine a summary measured: its `engine`, or the web engine when it has none (a web summary never says)."""
+    return summary.get("engine") or "web"
+
+
+def check_publishable(summary, path):
+    """A published summary (clarity.json) sits in its engine's folder: an engine's folder takes only that engine's, and
+    the frame's top-level clarity.json (in a folder named clarity) is the web engine's copy, so only a web summary goes
+    there. Refused otherwise, naming where it goes. Anywhere else it is written, with its `engine`."""
+    if os.path.basename(path) != PUBLISHED:
+        return
+    engine = engine_of(summary)
+    folder = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    if folder in ENGINES and folder != engine:
+        raise Refused(f"this summary is {engine}'s: {folder}/{PUBLISHED} is the {folder} engine's, so it isn't written "
+                      f"there (write it to the frame's {engine}/{PUBLISHED})")
+    if folder == "clarity" and engine != "web":
+        raise Refused(f"this summary is {engine}'s, not the web engine's: a frame's top-level {PUBLISHED} is its web grade, "
+                      f"so it isn't written there (write it to the frame's clarity/{engine}/{PUBLISHED}, or give the "
+                      "clarity folder and summary.py puts it there)")
+
+
+def out_path(summary, out):
+    """Where the summary is written: `out`, or, when `out` is a published folder, its engine's clarity.json in it (a
+    frame's clarity folder: <out>/<engine>/clarity.json; an engine's own folder: <out>/clarity.json). Any other folder
+    is refused: give the file to write."""
+    if not os.path.isdir(out):
+        return out
+    name = os.path.basename(os.path.normpath(os.path.abspath(out)))
+    if name in ENGINES:
+        return os.path.join(out, PUBLISHED)
+    if name == "clarity":
+        return os.path.join(out, engine_of(summary), PUBLISHED)
+    raise Refused(f"{out} is a folder, not a frame's clarity folder (frames/<id>/clarity) or an engine's "
+                  f"({', '.join(ENGINES)}): give the file to write, e.g. {os.path.join(out, 'summary.json')}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("report", help="a finished report.json")
-    ap.add_argument("out", help="where to write the summary (JSON)")
+    ap.add_argument("out", help="where to write the summary (JSON); a frame's clarity folder puts it in the engine's folder "
+                                "there (<out>/<engine>/clarity.json)")
     ap.add_argument("--report-url", default="report.json", help="relative path or URL of the full report")
     ap.add_argument("--allow-provisional", action="store_true", help="export incomplete measurements, marked")
     a = ap.parse_args()
@@ -254,12 +324,15 @@ def main():
         rep = json.load(f)
     try:
         out = summarise(rep, a.report_url, a.allow_provisional)
+        path = out_path(out, a.out)
+        check_publishable(out, path)
     except Refused as e:
         sys.exit(f"summary not written: {e}")
-    with open(a.out, "w") as f:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w") as f:
         json.dump(out, f, indent=1)
         f.write("\n")
-    print(f"{out['frame']['name']}: summary{'' if out['complete'] else ' (incomplete)'} -> {a.out}")
+    print(f"{out['frame']['name']}: summary{'' if out['complete'] else ' (incomplete)'} -> {path}")
 
 
 if __name__ == "__main__":

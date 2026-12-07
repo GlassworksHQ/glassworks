@@ -1,0 +1,117 @@
+{
+ "title": "Census shape: a titled glance of binary sensors and a sensor with their own names and icons (10 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "binary_sensor.binary_sensor_motion": "on",
+  "binary_sensor.binary_sensor_door_closed": "off",
+  "binary_sensor.binary_sensor_door_open": "on"
+ },
+ "card": {
+  "type": "glance",
+  "title": "Downstairs",
+  "entities": [
+   {
+    "entity": "binary_sensor.binary_sensor_motion",
+    "icon": "mdi:run-fast",
+    "name": "Motion"
+   },
+   {
+    "entity": "binary_sensor.binary_sensor_door_closed",
+    "icon": "mdi:door-closed",
+    "name": "Back"
+   },
+   {
+    "entity": "binary_sensor.binary_sensor_door_open",
+    "icon": "mdi:door-open",
+    "name": "Garage"
+   },
+   {
+    "entity": "sensor.sensor_temperature",
+    "icon": "mdi:thermometer",
+    "name": "Temperature"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.binary_sensor_motion": {
+    "state": "on",
+    "last_changed": "-30s",
+    "attributes": {
+     "device_class": "motion",
+     "friendly_name": "Back Door"
+    }
+   },
+   "binary_sensor.binary_sensor_door_closed": {
+    "state": "off",
+    "last_changed": "-1h",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   },
+   "binary_sensor.binary_sensor_door_open": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   },
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.binary_sensor_motion",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.binary_sensor_door_closed",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.binary_sensor_door_open",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-back",
+    "name": "Back"
+   },
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

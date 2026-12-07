@@ -8,30 +8,25 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
-### Changed
-- **Timers follow your Assist look and theme surfaces.** With **Edge glow** picked on the **Appearance** page (the
-  default), running timers now show a single-edge countdown beam alongside compact theme-tinted glass pills, break out
-  around all four edges in amber for the last 10 seconds, and finish with a full-perimeter theme glow and floating
-  caption that keeps your dashboard in view. Switching **Assist** to **Orb** keeps the circular rings and full-screen
-  orb completion stage, now with glass tinted to each theme's background.
-- **Timers start at the top center by default.** New panels dock running timers at the top center so the top edge
-  belongs to timers and the bottom edge stays clear. If you already dragged your timers somewhere else, they stay
-  where you put them.
-- **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
-  is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
-  whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
-  entity IDs, so automations and dashboards keep working.
-- **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
-  every frame update for the current signature and a post-quantum one, and refuses an update that has only the
-  first. Comes with Kiln.
-- **Ready for post-quantum frame updates.** The app installs frame updates that carry a post-quantum signature
-  alongside the current one. Frame updates from now on need this version of the app.
-- **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
-  Aqara's apps with your Wi-Fi and settings. **Reset to Aqara factory settings** first brings back Aqara's apps and removes
-  Glassworks when Android is running, then restores the original software and has the panel erase itself on its next
-  start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
-
 ### Added
+- **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
+  dashboards with the panel's own views instead of a browser. It's meant for low-power panels, where the browser is
+  the heaviest thing running. It's off by default. Whatever it can't draw the way Home Assistant does falls back to
+  the web engine, and if the app keeps crashing with Vitro on, it turns Vitro off by itself and says why. See
+  [Try Vitro](docs/vitro.md).
+  - It draws 40 of Home Assistant's built-in card types and many popular HACS cards natively, including most of
+    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, auto-entities, swipe-card,
+    stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles it can draw.
+  - A custom card it can't draw shows in a small browser view of its own, and a view it can't draw, such as one with
+    a map, opens in Home Assistant's frontend.
+  - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
+    media players, vacuums, updates, sensors and more.
+  - Live cameras play over WebRTC, as Home Assistant does, with HLS and MJPEG when WebRTC isn't there.
+  - It follows Home Assistant 2026.12, and keeps an older Home Assistant's look where the two differ.
+  - **Settings → Labs** and the Manage page's Engine tile show how each view is drawn: all natively, with some cards
+    in browser views, or by Home Assistant's frontend.
+  - Paste a dashboard into the [Vitro compatibility check](https://www.glassworks.dev/blueprints#vitro-check) to see
+    which cards it draws natively.
 - **What's playing can show on the dashboard.** Turn on **Show what's playing** under **Settings → Panes → Music**
   (or its new switch in Home Assistant), and the bottom edge of the screen glows softly in your theme's colors while
   Music Assistant or AirPlay plays. When a track starts, a small card rises above the glow for a few seconds with the
@@ -61,16 +56,63 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 - **Thermal status in Home Assistant.** A new diagnostic entity, **Thermal status**, says when Android slows the panel
   down to cool it (`none`, `light`, `moderate`, up to `shutdown`). It's off until you turn it on in the device page.
 
-### Fixed
-- **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
-  at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
-  they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
-
 ### Changed
+- **Timers follow your Assist look and theme surfaces.** With **Edge glow** picked on the **Appearance** page (the
+  default), running timers now show a single-edge countdown beam alongside compact theme-tinted glass pills, break out
+  around all four edges in amber for the last 10 seconds, and finish with a full-perimeter theme glow and floating
+  caption that keeps your dashboard in view. Switching **Assist** to **Orb** keeps the circular rings and full-screen
+  orb completion stage, now with glass tinted to each theme's background.
+- **Timers start at the top center by default.** New panels dock running timers at the top center so the top edge
+  belongs to timers and the bottom edge stays clear. If you already dragged your timers somewhere else, they stay
+  where you put them.
+- **A new Music switch covers the whole Music pane.** Home Assistant's **Music Assistant player (Sendspin)** switch
+  is now called **Sendspin**, and still turns the Music Assistant player on and off. A new **Music** switch turns the
+  whole Music pane on and off, AirPlay included. The status sensor is now called **Sendspin status**. Both keep their
+  entity IDs, so automations and dashboards keep working.
+- **New installs take only frame updates with both signatures.** A panel installed with Kiln from now on checks
+  every frame update for the current signature and a post-quantum one, and refuses an update that has only the
+  first. Comes with Kiln.
+- **Ready for post-quantum frame updates.** The app installs frame updates that carry a post-quantum signature
+  alongside the current one. Frame updates from now on need this version of the app.
+- **Undo can factory-reset the panel for you.** Kiln's Undo now starts on **Keep your settings**, which brings back
+  Aqara's apps with your Wi-Fi and settings. **Reset to Aqara factory settings** first brings back Aqara's apps and removes
+  Glassworks when Android is running, then restores the original software and has the panel erase itself on its next
+  start, so it comes back to Aqara's setup with nothing to do on the screen. It still works if Android no longer starts. Comes with Kiln; the panel needs no update.
 - **Aqara settings moved to the S1 Plus page.** The shortcut to Aqara's own settings app now lives under **S1 Plus** instead of **Screen**.
 - **The radio's repeater modes and Zigbee2MQTT are no longer experimental.** The Zigbee and Thread repeaters lose their
   β tag on the panel and in Kiln, and the Silicon Labs choice of the **Zigbee stack** select is now named
   *Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)*. If an automation picks it by its old name, change it to the new one.
+- **Changing pages keeps the current page on screen.** Opening another dashboard or page now leaves the one you're
+  on in place, with a thin loading bar along the top edge until the new one is ready, the way a browser does, instead
+  of the startup screen. A page that's ready right away, such as another view of the same dashboard, shows no bar at
+  all. The startup screen still covers the panel for the first load, signing in, and when Home Assistant can't be
+  reached.
+- **The dashboard shows sooner after the panel starts.** The panel now waits to start its voice assistant, music
+  player, wall base and ESPHome device until the dashboard starts to show, or the setup screen does, so they no
+  longer slow down the first draw. If neither shows within 10 seconds, for example when Home Assistant can't be
+  reached, they start anyway. Once started, they work as before. With Vitro on, the dashboard also asks Home
+  Assistant for its states as soon as it gets the layout.
+- **The app starts faster after a restart.** Android now checks the app's code once, when it installs an update,
+  instead of again every time the app starts, which took about a quarter of a second of each start on the panel. The
+  app also tells Android which of its code runs at start, so Android can prepare that code ahead of time the next time
+  it optimizes its apps.
+- **The S1 prepares the app's code after each update.** About a minute after an update installs, the panel compiles
+  the code the app runs at start, in the background and at low priority, so the update itself isn't slower. After
+  that, the dashboard comes up sooner on every start: on the panel, a big dashboard drew in about 1.8 s instead of
+  about 2.5 s. The compile is listed on the Manage page's diagnostics. Comes with the frame bundle.
+
+### Fixed
+- **Calmer setup screens on Android 6 and 7 with animations off.** With **Remove animations** (or the animator scale
+  at 0) on, the connecting light, the "Waiting for Home Assistant" pulse and the Improv spinner now hold still. Before,
+  they redrew the screen nonstop on these Android versions, which kept the app busy the whole time.
+- **In full screen, a subview keeps its back arrow, so you can always leave it.** With Full screen on (the default),
+  Home Assistant's header is hidden, and a subview's back arrow went with it, so a panel that opened a subview could
+  get stuck there. A subview now keeps Home Assistant's header with its back arrow and title, in both the web view and
+  Vitro. Other views still fill the screen with no header.
+- **`--es open` takes a path on your Home Assistant.** `adb shell am start … --es open /history` (or `/logbook`,
+  `/config/dashboard`, with any query) now opens that page on the Home Assistant your dashboard is on, as a full
+  address always did, with Vitro on or off. Before, the app handed the bare path to its browser, which didn't open it
+  as a Home Assistant page.
 
 ## [1.0.0] - 2026-12-01
 

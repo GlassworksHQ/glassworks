@@ -13,16 +13,20 @@ import dev.glassworks.radio.SysProps
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RootUpdateInstallerTest {
-    /** The boot image's side: `ctl.start s1kiosk_update` moves the status to [afterStart]. */
-    private class Props(val afterStart: String? = null) : SysProps {
+    /**
+     * The boot image's side: `ctl.start s1kiosk_update` moves the status to [afterStart], from the
+     * [answerFrom]th start on (the ones before find the service still running, and init ignores them).
+     */
+    private class Props(val afterStart: String? = null, val answerFrom: Int = 1) : SysProps {
         val p = HashMap<String, String>()
         val sets = ArrayList<Pair<String, String>>()
         var clock = 0L
+        val starts get() = sets.count { it.first == "ctl.start" }
         override fun get(name: String) = p[name] ?: ""
         override fun set(name: String, value: String) {
             sets += name to value
             p[name] = value
-            if (name == "ctl.start" && afterStart != null) p["sys.s1kiosk.update.status"] = afterStart
+            if (name == "ctl.start" && afterStart != null && starts >= answerFrom) p["sys.s1kiosk.update.status"] = afterStart
         }
         override fun sleep(ms: Long) { clock += ms }
     }
@@ -62,6 +66,28 @@ class RootUpdateInstallerTest {
         val failure = installer(props).install("1.2.3", installing = {}, over = { false })
         assertEquals("the root update service did not start (s1kiosk_update)", failure)
         assertTrue(props.clock in 30_001L..32_000L)
+    }
+
+    @Test fun aRequestTheServiceMissedIsStartedAgainUntilItIsTaken() {
+        // The service was finishing a compile: init ignored the first start, the third finds it gone.
+        val props = Props(afterStart = "running: checking the request", answerFrom = 3)
+        assertNull(installer(props).install("1.2.3", installing = {}, over = { props.clock >= 20_000 }))
+        assertEquals(3, props.starts)
+        assertTrue(props.clock in 20_000L..21_000L)
+        assertEquals("running: checking the request", props.p["sys.s1kiosk.update.status"])
+    }
+
+    @Test fun anUnansweredRequestIsStartedAgainEveryFewSecondsWithinTheTimeout() {
+        val props = Props()
+        installer(props).install("1.2.3", installing = {}, over = { false })
+        // 30 s at one start per 4 s: the first, then 7 more, none after the timeout.
+        assertEquals(8, props.starts)
+    }
+
+    @Test fun aStatusThatMovedOnIsNeverStartedAgain() {
+        val props = Props(afterStart = "running: installing")
+        installer(props).install("1.2.3", installing = {}, over = { props.clock >= 20_000 })
+        assertEquals(1, props.starts)
     }
 
     @Test fun anAttemptThatEndsStopsFollowingWithoutAFailure() {

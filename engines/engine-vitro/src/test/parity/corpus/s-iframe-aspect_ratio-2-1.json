@@ -1,0 +1,23 @@
+{
+ "title": "card:iframe: aspect_ratio = \"2:1\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "aspect_ratio",
+   "arm": "2-1"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png",
+  "aspect_ratio": "2:1"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

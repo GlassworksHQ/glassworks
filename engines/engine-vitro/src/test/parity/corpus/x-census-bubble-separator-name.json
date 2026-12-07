@@ -1,0 +1,15 @@
+{
+ "title": "Census shape: a Bubble Card separator with only a name (3 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "separator",
+  "name": "Today and tomorrow"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

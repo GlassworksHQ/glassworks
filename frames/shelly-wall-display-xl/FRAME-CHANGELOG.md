@@ -9,6 +9,12 @@ Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+### Changed
+
+- **The app is compiled after each update.** Once a Glassworks app update installs, the frame compiles the app's
+  start path ahead of time in the background, at low priority, as the Aqara S1 Plus does. The dashboard comes up
+  faster on the next start. You can see the compile's progress in the frame's diagnostics.
+
 ## [0.2.0] - 2026-12-03
 
 **Over-the-air frame updates with post-quantum hybrid signing. Needs the Glassworks XL 0.2.0 app or later.**

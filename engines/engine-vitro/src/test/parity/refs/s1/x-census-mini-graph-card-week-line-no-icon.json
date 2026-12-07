@@ -1,0 +1,838 @@
+{
+ "case": "x-census-mini-graph-card-week-line-no-icon",
+ "frame": "s1",
+ "haVersion": "2026.12.0b2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 230
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 213.42,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Load, last week",
+   "x": 17,
+   "y": 20,
+   "w": 116.14,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2,026.3",
+   "x": 17,
+   "y": 56.52,
+   "w": 107.53,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 128.03,
+   "y": 69.47,
+   "w": 17.39,
+   "h": 23,
+   "size": 19.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.sensor_power": {
+   "s": "2026.3",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "W",
+    "device_class": "power",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "device-1",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Living Room"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "power": {
+      "default": "mdi:flash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.sensor_power"
+    ],
+    "start_time": "2026-11-05T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.sensor_power",
+      "state": "737.6",
+      "attributes": {},
+      "last_changed": "2026-11-05T16:08:00+00:00",
+      "last_updated": "2026-11-05T16:08:00+00:00"
+     },
+     {
+      "state": "825.1",
+      "last_changed": "2026-11-05T17:00:00+00:00"
+     },
+     {
+      "state": "856.7",
+      "last_changed": "2026-11-05T18:00:00+00:00"
+     },
+     {
+      "state": "946.1",
+      "last_changed": "2026-11-05T19:00:00+00:00"
+     },
+     {
+      "state": "855.3",
+      "last_changed": "2026-11-05T20:00:00+00:00"
+     },
+     {
+      "state": "998.5",
+      "last_changed": "2026-11-05T21:00:00+00:00"
+     },
+     {
+      "state": "1213.6",
+      "last_changed": "2026-11-05T22:00:00+00:00"
+     },
+     {
+      "state": "1063.2",
+      "last_changed": "2026-11-05T23:00:00+00:00"
+     },
+     {
+      "state": "1337.9",
+      "last_changed": "2026-11-06T00:00:00+00:00"
+     },
+     {
+      "state": "1236.2",
+      "last_changed": "2026-11-06T01:00:00+00:00"
+     },
+     {
+      "state": "1333.3",
+      "last_changed": "2026-11-06T02:00:00+00:00"
+     },
+     {
+      "state": "1321.5",
+      "last_changed": "2026-11-06T03:00:00+00:00"
+     },
+     {
+      "state": "1455.5",
+      "last_changed": "2026-11-06T04:00:00+00:00"
+     },
+     {
+      "state": "1658.0",
+      "last_changed": "2026-11-06T05:00:00+00:00"
+     },
+     {
+      "state": "1740.7",
+      "last_changed": "2026-11-06T06:00:00+00:00"
+     },
+     {
+      "state": "1755.7",
+      "last_changed": "2026-11-06T07:00:00+00:00"
+     },
+     {
+      "state": "1742.5",
+      "last_changed": "2026-11-06T08:00:00+00:00"
+     },
+     {
+      "state": "1762.6",
+      "last_changed": "2026-11-06T09:00:00+00:00"
+     },
+     {
+      "state": "1834.8",
+      "last_changed": "2026-11-06T10:00:00+00:00"
+     },
+     {
+      "state": "1801.9",
+      "last_changed": "2026-11-06T11:00:00+00:00"
+     },
+     {
+      "state": "1994.2",
+      "last_changed": "2026-11-06T12:00:00+00:00"
+     },
+     {
+      "state": "2085.3",
+      "last_changed": "2026-11-06T13:00:00+00:00"
+     },
+     {
+      "state": "1862.5",
+      "last_changed": "2026-11-06T14:00:00+00:00"
+     },
+     {
+      "state": "1947.2",
+      "last_changed": "2026-11-06T15:00:00+00:00"
+     },
+     {
+      "state": "2136.4",
+      "last_changed": "2026-11-06T16:00:00+00:00"
+     },
+     {
+      "state": "2036.2",
+      "last_changed": "2026-11-06T17:00:00+00:00"
+     },
+     {
+      "state": "2114.4",
+      "last_changed": "2026-11-06T18:00:00+00:00"
+     },
+     {
+      "state": "2025.5",
+      "last_changed": "2026-11-06T19:00:00+00:00"
+     },
+     {
+      "state": "2047.7",
+      "last_changed": "2026-11-06T20:00:00+00:00"
+     },
+     {
+      "state": "1971.6",
+      "last_changed": "2026-11-06T21:00:00+00:00"
+     },
+     {
+      "state": "2124.5",
+      "last_changed": "2026-11-06T22:00:00+00:00"
+     },
+     {
+      "state": "2039.5",
+      "last_changed": "2026-11-06T23:00:00+00:00"
+     },
+     {
+      "state": "2002.7",
+      "last_changed": "2026-11-07T00:00:00+00:00"
+     },
+     {
+      "state": "1995.3",
+      "last_changed": "2026-11-07T01:00:00+00:00"
+     },
+     {
+      "state": "1941.1",
+      "last_changed": "2026-11-07T02:00:00+00:00"
+     },
+     {
+      "state": "1948.1",
+      "last_changed": "2026-11-07T03:00:00+00:00"
+     },
+     {
+      "state": "1721.7",
+      "last_changed": "2026-11-07T04:00:00+00:00"
+     },
+     {
+      "state": "1825.7",
+      "last_changed": "2026-11-07T05:00:00+00:00"
+     },
+     {
+      "state": "1691.9",
+      "last_changed": "2026-11-07T06:00:00+00:00"
+     },
+     {
+      "state": "1827.4",
+      "last_changed": "2026-11-07T07:00:00+00:00"
+     },
+     {
+      "state": "1698.9",
+      "last_changed": "2026-11-07T08:00:00+00:00"
+     },
+     {
+      "state": "1529.0",
+      "last_changed": "2026-11-07T09:00:00+00:00"
+     },
+     {
+      "state": "1415.9",
+      "last_changed": "2026-11-07T10:00:00+00:00"
+     },
+     {
+      "state": "1542.4",
+      "last_changed": "2026-11-07T11:00:00+00:00"
+     },
+     {
+      "state": "1340.7",
+      "last_changed": "2026-11-07T12:00:00+00:00"
+     },
+     {
+      "state": "1375.1",
+      "last_changed": "2026-11-07T13:00:00+00:00"
+     },
+     {
+      "state": "1216.5",
+      "last_changed": "2026-11-07T14:00:00+00:00"
+     },
+     {
+      "state": "1144.8",
+      "last_changed": "2026-11-07T15:00:00+00:00"
+     },
+     {
+      "state": "1006.8",
+      "last_changed": "2026-11-07T16:00:00+00:00"
+     },
+     {
+      "state": "1144.4",
+      "last_changed": "2026-11-07T17:00:00+00:00"
+     },
+     {
+      "state": "1081.0",
+      "last_changed": "2026-11-07T18:00:00+00:00"
+     },
+     {
+      "state": "947.9",
+      "last_changed": "2026-11-07T19:00:00+00:00"
+     },
+     {
+      "state": "816.8",
+      "last_changed": "2026-11-07T20:00:00+00:00"
+     },
+     {
+      "state": "861.0",
+      "last_changed": "2026-11-07T21:00:00+00:00"
+     },
+     {
+      "state": "678.3",
+      "last_changed": "2026-11-07T22:00:00+00:00"
+     },
+     {
+      "state": "759.0",
+      "last_changed": "2026-11-07T23:00:00+00:00"
+     },
+     {
+      "state": "625.7",
+      "last_changed": "2026-11-08T00:00:00+00:00"
+     },
+     {
+      "state": "757.1",
+      "last_changed": "2026-11-08T01:00:00+00:00"
+     },
+     {
+      "state": "589.5",
+      "last_changed": "2026-11-08T02:00:00+00:00"
+     },
+     {
+      "state": "580.3",
+      "last_changed": "2026-11-08T03:00:00+00:00"
+     },
+     {
+      "state": "577.2",
+      "last_changed": "2026-11-08T04:00:00+00:00"
+     },
+     {
+      "state": "634.7",
+      "last_changed": "2026-11-08T05:00:00+00:00"
+     },
+     {
+      "state": "610.1",
+      "last_changed": "2026-11-08T06:00:00+00:00"
+     },
+     {
+      "state": "595.1",
+      "last_changed": "2026-11-08T07:00:00+00:00"
+     },
+     {
+      "state": "645.3",
+      "last_changed": "2026-11-08T08:00:00+00:00"
+     },
+     {
+      "state": "570.0",
+      "last_changed": "2026-11-08T09:00:00+00:00"
+     },
+     {
+      "state": "569.2",
+      "last_changed": "2026-11-08T10:00:00+00:00"
+     },
+     {
+      "state": "518.4",
+      "last_changed": "2026-11-08T11:00:00+00:00"
+     },
+     {
+      "state": "514.0",
+      "last_changed": "2026-11-08T12:00:00+00:00"
+     },
+     {
+      "state": "502.5",
+      "last_changed": "2026-11-08T13:00:00+00:00"
+     },
+     {
+      "state": "558.7",
+      "last_changed": "2026-11-08T14:00:00+00:00"
+     },
+     {
+      "state": "683.0",
+      "last_changed": "2026-11-08T15:00:00+00:00"
+     },
+     {
+      "state": "743.6",
+      "last_changed": "2026-11-08T16:00:00+00:00"
+     },
+     {
+      "state": "763.9",
+      "last_changed": "2026-11-08T17:00:00+00:00"
+     },
+     {
+      "state": "798.9",
+      "last_changed": "2026-11-08T18:00:00+00:00"
+     },
+     {
+      "state": "839.0",
+      "last_changed": "2026-11-08T19:00:00+00:00"
+     },
+     {
+      "state": "864.4",
+      "last_changed": "2026-11-08T20:00:00+00:00"
+     },
+     {
+      "state": "935.5",
+      "last_changed": "2026-11-08T21:00:00+00:00"
+     },
+     {
+      "state": "1038.3",
+      "last_changed": "2026-11-08T22:00:00+00:00"
+     },
+     {
+      "state": "1051.3",
+      "last_changed": "2026-11-08T23:00:00+00:00"
+     },
+     {
+      "state": "1188.4",
+      "last_changed": "2026-11-09T00:00:00+00:00"
+     },
+     {
+      "state": "1278.3",
+      "last_changed": "2026-11-09T01:00:00+00:00"
+     },
+     {
+      "state": "1253.5",
+      "last_changed": "2026-11-09T02:00:00+00:00"
+     },
+     {
+      "state": "1356.0",
+      "last_changed": "2026-11-09T03:00:00+00:00"
+     },
+     {
+      "state": "1613.8",
+      "last_changed": "2026-11-09T04:00:00+00:00"
+     },
+     {
+      "state": "1670.8",
+      "last_changed": "2026-11-09T05:00:00+00:00"
+     },
+     {
+      "state": "1602.2",
+      "last_changed": "2026-11-09T06:00:00+00:00"
+     },
+     {
+      "state": "1573.0",
+      "last_changed": "2026-11-09T07:00:00+00:00"
+     },
+     {
+      "state": "1777.0",
+      "last_changed": "2026-11-09T08:00:00+00:00"
+     },
+     {
+      "state": "1837.7",
+      "last_changed": "2026-11-09T09:00:00+00:00"
+     },
+     {
+      "state": "1846.9",
+      "last_changed": "2026-11-09T10:00:00+00:00"
+     },
+     {
+      "state": "1743.2",
+      "last_changed": "2026-11-09T11:00:00+00:00"
+     },
+     {
+      "state": "2041.1",
+      "last_changed": "2026-11-09T12:00:00+00:00"
+     },
+     {
+      "state": "1921.5",
+      "last_changed": "2026-11-09T13:00:00+00:00"
+     },
+     {
+      "state": "1871.6",
+      "last_changed": "2026-11-09T14:00:00+00:00"
+     },
+     {
+      "state": "1919.5",
+      "last_changed": "2026-11-09T15:00:00+00:00"
+     },
+     {
+      "state": "1906.4",
+      "last_changed": "2026-11-09T16:00:00+00:00"
+     },
+     {
+      "state": "2078.2",
+      "last_changed": "2026-11-09T17:00:00+00:00"
+     },
+     {
+      "state": "2040.6",
+      "last_changed": "2026-11-09T18:00:00+00:00"
+     },
+     {
+      "state": "2023.7",
+      "last_changed": "2026-11-09T19:00:00+00:00"
+     },
+     {
+      "state": "1974.9",
+      "last_changed": "2026-11-09T20:00:00+00:00"
+     },
+     {
+      "state": "1992.6",
+      "last_changed": "2026-11-09T21:00:00+00:00"
+     },
+     {
+      "state": "2125.8",
+      "last_changed": "2026-11-09T22:00:00+00:00"
+     },
+     {
+      "state": "2045.8",
+      "last_changed": "2026-11-09T23:00:00+00:00"
+     },
+     {
+      "state": "1896.1",
+      "last_changed": "2026-11-10T00:00:00+00:00"
+     },
+     {
+      "state": "1928.1",
+      "last_changed": "2026-11-10T01:00:00+00:00"
+     },
+     {
+      "state": "1801.0",
+      "last_changed": "2026-11-10T02:00:00+00:00"
+     },
+     {
+      "state": "1867.9",
+      "last_changed": "2026-11-10T03:00:00+00:00"
+     },
+     {
+      "state": "1895.5",
+      "last_changed": "2026-11-10T04:00:00+00:00"
+     },
+     {
+      "state": "1735.4",
+      "last_changed": "2026-11-10T05:00:00+00:00"
+     },
+     {
+      "state": "1714.4",
+      "last_changed": "2026-11-10T06:00:00+00:00"
+     },
+     {
+      "state": "1657.9",
+      "last_changed": "2026-11-10T07:00:00+00:00"
+     },
+     {
+      "state": "1604.4",
+      "last_changed": "2026-11-10T08:00:00+00:00"
+     },
+     {
+      "state": "1656.8",
+      "last_changed": "2026-11-10T09:00:00+00:00"
+     },
+     {
+      "state": "1394.4",
+      "last_changed": "2026-11-10T10:00:00+00:00"
+     },
+     {
+      "state": "1507.3",
+      "last_changed": "2026-11-10T11:00:00+00:00"
+     },
+     {
+      "state": "1492.7",
+      "last_changed": "2026-11-10T12:00:00+00:00"
+     },
+     {
+      "state": "1182.0",
+      "last_changed": "2026-11-10T13:00:00+00:00"
+     },
+     {
+      "state": "1168.5",
+      "last_changed": "2026-11-10T14:00:00+00:00"
+     },
+     {
+      "state": "1275.0",
+      "last_changed": "2026-11-10T15:00:00+00:00"
+     },
+     {
+      "state": "1076.0",
+      "last_changed": "2026-11-10T16:00:00+00:00"
+     },
+     {
+      "state": "1031.3",
+      "last_changed": "2026-11-10T17:00:00+00:00"
+     },
+     {
+      "state": "952.6",
+      "last_changed": "2026-11-10T18:00:00+00:00"
+     },
+     {
+      "state": "823.1",
+      "last_changed": "2026-11-10T19:00:00+00:00"
+     },
+     {
+      "state": "967.7",
+      "last_changed": "2026-11-10T20:00:00+00:00"
+     },
+     {
+      "state": "775.9",
+      "last_changed": "2026-11-10T21:00:00+00:00"
+     },
+     {
+      "state": "700.4",
+      "last_changed": "2026-11-10T22:00:00+00:00"
+     },
+     {
+      "state": "746.8",
+      "last_changed": "2026-11-10T23:00:00+00:00"
+     },
+     {
+      "state": "587.1",
+      "last_changed": "2026-11-11T00:00:00+00:00"
+     },
+     {
+      "state": "707.8",
+      "last_changed": "2026-11-11T01:00:00+00:00"
+     },
+     {
+      "state": "707.3",
+      "last_changed": "2026-11-11T02:00:00+00:00"
+     },
+     {
+      "state": "528.1",
+      "last_changed": "2026-11-11T03:00:00+00:00"
+     },
+     {
+      "state": "672.0",
+      "last_changed": "2026-11-11T04:00:00+00:00"
+     },
+     {
+      "state": "443.2",
+      "last_changed": "2026-11-11T05:00:00+00:00"
+     },
+     {
+      "state": "571.7",
+      "last_changed": "2026-11-11T06:00:00+00:00"
+     },
+     {
+      "state": "531.1",
+      "last_changed": "2026-11-11T07:00:00+00:00"
+     },
+     {
+      "state": "438.7",
+      "last_changed": "2026-11-11T08:00:00+00:00"
+     },
+     {
+      "state": "445.4",
+      "last_changed": "2026-11-11T09:00:00+00:00"
+     },
+     {
+      "state": "675.4",
+      "last_changed": "2026-11-11T10:00:00+00:00"
+     },
+     {
+      "state": "657.5",
+      "last_changed": "2026-11-11T11:00:00+00:00"
+     },
+     {
+      "state": "492.4",
+      "last_changed": "2026-11-11T12:00:00+00:00"
+     },
+     {
+      "state": "559.2",
+      "last_changed": "2026-11-11T13:00:00+00:00"
+     },
+     {
+      "state": "641.0",
+      "last_changed": "2026-11-11T14:00:00+00:00"
+     },
+     {
+      "state": "631.1",
+      "last_changed": "2026-11-11T15:00:00+00:00"
+     },
+     {
+      "state": "798.4",
+      "last_changed": "2026-11-11T16:00:00+00:00"
+     },
+     {
+      "state": "866.3",
+      "last_changed": "2026-11-11T17:00:00+00:00"
+     },
+     {
+      "state": "750.2",
+      "last_changed": "2026-11-11T18:00:00+00:00"
+     },
+     {
+      "state": "966.2",
+      "last_changed": "2026-11-11T19:00:00+00:00"
+     },
+     {
+      "state": "1075.9",
+      "last_changed": "2026-11-11T20:00:00+00:00"
+     },
+     {
+      "state": "1091.2",
+      "last_changed": "2026-11-11T21:00:00+00:00"
+     },
+     {
+      "state": "1170.6",
+      "last_changed": "2026-11-11T22:00:00+00:00"
+     },
+     {
+      "state": "1156.9",
+      "last_changed": "2026-11-11T23:00:00+00:00"
+     },
+     {
+      "state": "1272.1",
+      "last_changed": "2026-11-12T00:00:00+00:00"
+     },
+     {
+      "state": "1369.0",
+      "last_changed": "2026-11-12T01:00:00+00:00"
+     },
+     {
+      "state": "1456.3",
+      "last_changed": "2026-11-12T02:00:00+00:00"
+     },
+     {
+      "state": "1306.0",
+      "last_changed": "2026-11-12T03:00:00+00:00"
+     },
+     {
+      "state": "1556.0",
+      "last_changed": "2026-11-12T04:00:00+00:00"
+     },
+     {
+      "state": "1436.9",
+      "last_changed": "2026-11-12T05:00:00+00:00"
+     },
+     {
+      "state": "1696.3",
+      "last_changed": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "state": "1599.7",
+      "last_changed": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "state": "1807.7",
+      "last_changed": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "state": "1754.6",
+      "last_changed": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "state": "1742.6",
+      "last_changed": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "state": "1793.7",
+      "last_changed": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "state": "1868.9",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "1855.2",
+      "last_changed": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "state": "1987.6",
+      "last_changed": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "state": "2045.1",
+      "last_changed": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "state": "2026.3",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

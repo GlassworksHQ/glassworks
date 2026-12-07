@@ -18,7 +18,7 @@
   const params = new URLSearchParams(location.search);
   const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
 
-  let cfg = { hideHeader: true, hideSidebar: true };
+  let cfg = { hideHeader: true, hideSidebar: true, pageStorage: false };
 
   // ---- Home Assistant's launch screen, at night (#63 round 5) ----------------------------------------
   // HA's index.html starts with its own launch screen on #fafafa: the logo (.ha-lockup), an info box
@@ -53,10 +53,21 @@
   // With the header hidden, its height is 0 for everything under hui-root too: cards that size
   // themselves as `calc(100vh - var(--header-height))` otherwise end 56 CSS px short and leave a
   // blank strip at the bottom of the screen (issue #7).
+  //
+  // A subview keeps HA's toolbar, its back arrow and title, so a panel that opens one can always
+  // leave it (#1001). hui-root (frontend 20261125.1) marks a subview only by what it draws: a
+  // `ha-icon-button-arrow-prev` in its `.header` where a view has the menu button. So every rule
+  // that hides the header is scoped to hui-root's top `div` not holding that arrow (:has, Gecko 121+;
+  // the legacy engine's GeckoView 144 has it too), and HA's own header height and view padding stay
+  // on a subview. Its search, Assist and menu buttons stay hidden: the kiosk keeps HA's menus away.
+  // The same string is in tools/vitro-parity/capture.mjs, the parity extension
+  // (engines/engine-vitro/src/androidTest/assets/parity-extension/content.js) and
+  // tools/showcase/render.mjs; Vitro draws the subview's toolbar to match (subviewBackRow).
   const HUI_CSS = `
-    :host { --header-height: 0px !important; }
-    .header { display: none !important; }
-    #view { padding-top: 0 !important; min-height: 100vh !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; }
+    .header .action-items { display: none !important; }
   `;
 
   function sr(el) { return el && el.shadowRoot; }
@@ -227,13 +238,14 @@
       cfg = Object.assign(cfg, r.config);
       hideSidebar();
       apply();
+      watchStorageIfWanted();
     }
   });
 
   // Live pushes from the app (presence, lux, screen state; config changes) on the same port.
   portListeners.push((m) => {
     if (m && m.type === "state") publishState(m.state);
-    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); }
+    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); watchStorageIfWanted(); }
     if (m && m.type === "revealLaunch") dropLaunchStyle();
   });
 
@@ -348,6 +360,56 @@
     setTimeout(reportTheme, THEME_CHECK_MS);
   }
   setTimeout(reportTheme, THEME_CHECK_MS);
+
+  // ---- Home Assistant's localStorage, for cards drawn outside it (#881) ----------------------------
+  // Cards keep UI state in localStorage (a snoozed row, a collapsed section, the selected tab). Vitro's web
+  // islands run a card on the app's own loopback origin, so the app keeps a copy of this origin's storage and
+  // starts the islands from it. Read every 5 s and when the page goes away, sent only when it changed. Keys
+  // that may hold a credential (HA's own `hassTokens` among them) never leave the page; the app checks the
+  // sender as with the theme, and leaves out the same keys again. Only while the app asks for it (its config's
+  // `pageStorage`, which it sets only when Vitro draws the dashboard): with Vitro off, nothing is read or sent.
+  const STORAGE_CHECK_MS = 5000;
+  const STORAGE_SECRET = /token|passw|secret|auth|credential|session|cookie/i;
+  let sentStorage = "";
+
+  function storageCopy() {
+    const items = {};
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (typeof k === "string" && !STORAGE_SECRET.test(k)) keys.push(k);
+    }
+    keys.sort();
+    for (const k of keys) {
+      const v = localStorage.getItem(k);
+      if (typeof v === "string") items[k] = v;
+    }
+    return JSON.stringify(items);
+  }
+
+  function reportStorage() {
+    if (!port || !cfg.pageStorage || window !== window.top || !document.querySelector("home-assistant")) return;
+    let json;
+    try { json = storageCopy(); } catch (e) { return; /* storage unavailable */ }
+    if (json === sentStorage) return;
+    try { port.postMessage({ type: "pageStorage", json }); sentStorage = json; } catch (e) { /* port gone */ }
+  }
+
+  function watchStorage() {
+    reportStorage();
+    // Not a Home Assistant page (its index.html has <home-assistant> from the start): stop.
+    if (!document.querySelector("home-assistant") && document.readyState === "complete") return;
+    setTimeout(watchStorage, STORAGE_CHECK_MS);
+  }
+  let storageWatched = false;
+  /** Starts the copy once the app's config asks for it (Vitro on); called on every config the app sends. */
+  function watchStorageIfWanted() {
+    if (storageWatched || !cfg.pageStorage || window !== window.top) return;
+    storageWatched = true;
+    setTimeout(watchStorage, STORAGE_CHECK_MS);
+    window.addEventListener("pagehide", reportStorage);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) reportStorage(); });
+  }
 
   // ---- ready: the page is drawn (#63 round 2) ----------------------------------------------------
   // Home Assistant's index.html starts with its own launch screen (#ha-launch-screen: the logo, an info

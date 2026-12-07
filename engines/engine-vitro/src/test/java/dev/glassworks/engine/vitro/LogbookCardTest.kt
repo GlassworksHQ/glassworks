@@ -1,0 +1,417 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LogbookCardView
+import dev.glassworks.engine.vitro.cards.LogbookDate
+import dev.glassworks.engine.vitro.cards.LogbookInlineLine
+import dev.glassworks.engine.vitro.cards.LogbookList
+import dev.glassworks.engine.vitro.cards.LogbookRow
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * HA's logbook card as `ha-logbook-entry` draws its inline rows (frontend 20261125.1): the cause badge names the person
+ * who made a change, and a narrow card wraps the value and lets the time run on over the chevron, as HA's flex row does.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LogbookCardTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
+    private val now = 1_794_499_680_000L
+    private val nowSec = now / 1000.0
+    private val calls = ArrayList<JSONObject>()
+
+    private fun card(rows: JSONArray, admin: Boolean = true, title: String? = null, stream: ((JSONObject) -> Unit) -> Unit = {}): LogbookCardView {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.accent", "on", mapOf("friendly_name" to "Accent")))
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", admin) },
+            callWs = { msg, done ->
+                calls += msg
+                done(true, JSONArray().put(JSONObject().put("id", "user-alex").put("name", "Alex Doe").put("system_generated", false)), null)
+            },
+            subscribeWs = { _, onEvent, _ -> stream(onEvent); onEvent(JSONObject().put("events", rows)); {} },
+            now = { now },
+        )
+        val titled = title?.let { """, "title": "$it"""" } ?: ""
+        return LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["light.accent"]$titled}""")))
+    }
+
+    private fun row(state: String, agoSec: Double, vararg extra: Pair<String, Any?>) =
+        JSONObject().put("entity_id", "light.accent").put("state", state).put("when", nowSec - agoSec).apply {
+            extra.forEach { (k, v) -> put(k, v) }
+        }
+
+    /** A change a person made: its row has the cause's 20 px badge before the time. */
+    private fun byAlex(state: String, agoSec: Double) = row(state, agoSec, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+        "context_domain" to "light", "context_service" to "turn_on")
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+
+    private fun show(c: View, widthCss: Int) {
+        activity.setContentView(c)
+        val dp = activity.resources.displayMetrics.density
+        repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /**
+     * [show] with the card's size given to the activity too: its own pass would lay the card out at the screen's width
+     * (480 px) and leave its text views holding that wide layout under a cached narrow measure.
+     */
+    private fun showAt(c: View, widthCss: Int) {
+        val dp = activity.resources.displayMetrics.density
+        activity.setContentView(c, ViewGroup.LayoutParams((widthCss * dp).toInt(), (400 * dp).toInt()))
+        repeat(8) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun aChangeAPersonMadeShowsTheirInitialsWhereTheIntegrationsIconWas() {
+        val c = card(JSONArray().put(row("on", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")))
+        show(c, 324)
+        // computeRowCause: the user before the context (a light service call); ha-user-badge's initials.
+        assertTrue(calls.isNotEmpty() && calls.all { it.getString("type") == "config/auth/list" })
+        assertTrue(texts(c).toString(), "AD" in texts(c))
+    }
+
+    @Test
+    fun aNonAdminWithoutPersonsSeesTheContextsIcon() {
+        val c = card(JSONArray().put(row("on", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")), admin = false)
+        show(c, 324)
+        assertTrue(calls.isEmpty())
+        assertFalse(texts(c).toString(), "AD" in texts(c))
+    }
+
+    @Test
+    fun aNarrowCardWrapsTheValueAndTheTimeRunsOnOverTheChevron() {
+        val c = card(JSONArray().put(row("off", 600.0)))
+        show(c, 150)
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val value = all(line).filterIsInstance<TextView>().first()
+        val time = all(line).filterIsInstance<TextView>().last()
+        val dp = activity.resources.displayMetrics.density
+        // 150 px less 32 of padding, the 28 px node and 8 px: an 82 px body. Its content (50 px, the chevron's 32 off)
+        // holds the time chip (72 px) and the 8 px gap before it, so the value keeps nothing and sets a letter a line.
+        assertEquals("Off", value.text.toString())
+        assertEquals(3, value.lineCount)
+        assertTrue("${line.height} px tall", line.height >= (3 * 22.4f * dp).toInt() - 1)
+        // The time chip starts 8 px after the value's empty box and runs on over the chevron (the content ends 32 px
+        // before the line does).
+        assertEquals((8 * dp).toInt(), time.left)
+        assertTrue("the time ends at ${time.right}, past the content's ${line.width - (32 * dp).toInt()} px", time.right > line.width - (32 * dp).toInt())
+        // Nothing between the chip and the card's scroller clips to its padding: the row's 16 px end padding would cut
+        // "9:03:00 A" 24 px short of the card's edge, where HA's runs on to it (t-logbook-added-to-removed at 150).
+        var up = line.parent as View
+        while (up !== c) {
+            if (up is ViewGroup && up !== c) assertTrue("${up.javaClass.simpleName} clips to its ${up.paddingRight} px end padding", !up.clipToPadding || up.paddingRight == 0)
+            up = up.parent as View
+        }
+        // The value's box holds its one-letter lines, so they draw.
+        assertTrue("the value is ${value.width} px wide", value.width >= value.layout.getLineWidth(0).toInt())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aNarrowRowsTimeAndChevronDrawPastTheRowsPaddingUpToTheCardsEdge() {
+        // HA's `.container` (the card's scroller) is what clips the trailing block, at the card's border; the row's own 16 px
+        // of padding doesn't. At 150 px the time chip runs on over the chevron, whose place is the row's last 16 + 24 px.
+        // A change by a person: the cause's 20 px badge and its 8 px gap move the time chip 28 px along.
+        val c = card(JSONArray().put(row("off", 600.0, "context_user_id" to "user-alex", "context_event_type" to "call_service",
+            "context_domain" to "light", "context_service" to "turn_on")))
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val row = line.parent.parent as ViewGroup
+        assertFalse("the row clips its children at its padding", row.clipToPadding)
+        val bmp = android.graphics.Bitmap.createBitmap(c.width, c.height, android.graphics.Bitmap.Config.ARGB_8888)
+        c.draw(android.graphics.Canvas(bmp))
+        val loc = IntArray(2).also { line.getLocationInWindow(it) }
+        val cardLoc = IntArray(2).also { c.getLocationInWindow(it) }
+        val bg = bmp.getPixel(c.width / 2, loc[1] - cardLoc[1] + 2)
+        // The chevron sits in the last 24 px of the line, past the 16 px padding of the row's end, 1 px inside the border.
+        var ink = 0
+        for (x in (c.width - (16 * dp).toInt())..(c.width - (2 * dp).toInt()))
+            for (y in (loc[1] - cardLoc[1])..(loc[1] - cardLoc[1] + line.height)) if (bmp.getPixel(x, y) != bg) ink++
+        assertTrue("nothing drawn in the row's last 16 px ($ink px): the chevron and the time are clipped there", ink > 20)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun linesStackUnroundedSoThreeRowsLeaveTheNextDaysHeaderWhereGeckoPutsIt() {
+        // 150 px at 1.5x (the device run's narrowest card): each value wraps a letter a line ("Off"), three lines of 22.4 CSS
+        // px (33.6 device px) a row. GeckoView stacks line boxes unrounded and snaps each edge, so a three-line value is
+        // 33.6 x 3 = 100.8 px (101 as laid out, not 3 x 34 = 102), and its row's track holds `.body`'s 1 px border too.
+        val rows = JSONArray()
+            .put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 7200.0))
+            .put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(1.5f, dp, 0f)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
+        assertEquals(listOf(3, 3, 3, 3), values.map { it.lineCount })
+        assertEquals("a value of three 22.4 px lines", listOf(101, 101, 101, 101), values.map { it.height })
+        // Each child's top is the running total of the unrounded heights, rounded: a day header's 16 px of padding and its
+        // lines, a row's three lines and its border (a day's last row has none), at least 40 px.
+        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        var total = 0f
+        var rowIndex = 0
+        for (k in kids) {
+            assertEquals("${k.javaClass.simpleName} top", Math.round(total), k.top)
+            total += when (k) {
+                is LogbookDate -> k.paddingTop + k.lineCount * 22.4f * dp
+                is LogbookRow -> maxOf(40 * dp, 3 * 22.4f * dp + (if (rowIndex++ < 2) 1 else 0))
+                else -> error("unexpected ${k.javaClass}")
+            }
+        }
+        // The three rows end where Gecko's do: 101.8 + 101.8 + 100.8 px below the header's end, within half a px.
+        val headers = kids.filterIsInstance<LogbookDate>()
+        val firstHeader = headers[0].paddingTop + headers[0].lineCount * 33.6f
+        assertEquals(firstHeader + 101.8f + 101.8f + 100.8f, headers[1].top.toFloat() - headers[0].top, 0.51f)
+    }
+
+    /**
+     * A row's unrounded height is its lines' at its width: a second measure at the same width keeps the heights the
+     * first one gave and measures the rows once; a new width measures them again, for its new heights, and once more
+     * at that width measures them once. A day header's height stays its padding and lines once it's given one.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun aSecondMeasureAtTheSameWidthMeasuresTheRowsOnce() {
+        val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        val heights = kids.map { it.measuredHeight }
+        fun measureList(widthPx: Int) {
+            list.forceLayout()
+            list.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        }
+        val width = list.width
+        measureList(width)
+        assertEquals("once", 1, list.lastPasses)
+        assertEquals(heights, kids.map { it.measuredHeight })
+        // Wider: a value on fewer lines, so the heights change and the rows are measured for them.
+        measureList(width * 3)
+        assertEquals(2, list.lastPasses)
+        assertTrue(kids.map { it.measuredHeight }.sum() < heights.sum())
+        val wide = kids.map { it.measuredHeight }
+        measureList(width * 3)
+        assertEquals(1, list.lastPasses)
+        assertEquals(wide, kids.map { it.measuredHeight })
+    }
+
+    /**
+     * The list is emptied with removeAllViews on every render (every minute, and on every event), which never calls
+     * removeView: what the column kept for the rows it set a height for must go with them, or each render's rows pile up.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun renderingAgainAndAgainKeepsNothingForRowsThatAreGone() {
+        var push: ((JSONObject) -> Unit)? = null
+        val c = card(JSONArray().put(row("off", 600.0)), stream = { push = it })
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val dp = activity.resources.displayMetrics.density
+        // Laid out again in place: show() would attach the card again, and a new stream starts from the first row.
+        fun pass(widthCss: Int) = repeat(2) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        for (i in 1..20) {
+            push!!(JSONObject().put("events", JSONArray().put(row(if (i % 2 == 0) "on" else "off", 600.0 + 60 * i))))
+            shadowOf(Looper.getMainLooper()).idle()
+            pass(if (i % 2 == 0) 150 else 324)
+            assertTrue("render $i: the column keeps ${list.tracked} entries for ${list.childCount} children", list.tracked <= list.childCount)
+        }
+        assertTrue("every render's rows were laid out by the column (${list.childCount})", list.childCount > 20)
+    }
+
+    /**
+     * The device run's w150 logbook (46863748797, `s-logbook-base` and nine more, shape SSIM 0.26): two days, rows of three,
+     * two, three and two letter-lines. Gecko puts each row's cause badge (a 30 px box centered in `.body`'s content box) and
+     * time chip (a 22 px line, its baseline snapped down) at the unrounded row top plus half the free space, then snaps
+     * them; centering in the row's rounded top and height put the badges of the first three rows a px high and the fourth
+     * row's time a px low (it drew its first line's top row in HA, none in Vitro, under the card's clip). Every number
+     * is the list's px under its own top, derived from the web page's pixels: the first header is 91.2 px (24 of
+     * padding and two lines of 33.6), the rows 101.8, 68.2 and 100.8 px, the second header 124.8.
+     */
+    @Test @Config(qualifiers = "hdpi")
+    fun aRowsBadgeAndTimeSitWhereGeckoSnapsThemNotWhereTheRoundedRowCentersThem() {
+        val rows = JSONArray()
+            .put(byAlex("off", 600.0)).put(byAlex("on", 3600.0)).put(byAlex("off", 7200.0))
+            .put(byAlex("on", 72_000.0))
+        val c = card(rows, title = null)
+        show(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        assertEquals(listOf(3, 2, 3, 2), lines.map { l -> all(l).filterIsInstance<TextView>().first().lineCount })
+        val headers = (0 until list.childCount).map { list.getChildAt(it) }.filterIsInstance<LogbookDate>()
+        assertEquals(listOf(2, 3), headers.map { it.lineCount })
+        val rowViews = (0 until list.childCount).map { list.getChildAt(it) }.filterIsInstance<LogbookRow>()
+        val badges = lines.map { l -> l.getChildAt(1) }
+        val times = lines.map { l -> all(l).filterIsInstance<TextView>().last() }
+        fun inList(v: View, line: View, row: View) = row.top + line.top + v.top
+        val badgeTops = lines.indices.map { i -> inList(badges[i], lines[i], rowViews[i]) }
+        // Row by row: 91.2 + 35.4 = 126.6, 193.0 + 18.6 = 211.6, 261.2 + 35.4 = 296.6 and 486.8 + 18.6 = 505.4, to the nearest px.
+        assertEquals(listOf(127, 212, 297, 505), badgeTops)
+        // The time's baseline, rounded down from top + (content - line) / 2 + above, `line` and `above` being Gecko's normal
+        // line for the chip's font (22 and 17.5 px for the device's 12 px Inter at 1.5x: 148, 233, 318 and 526 there).
+        val baselines = lines.indices.map { i -> inList(times[i], lines[i], rowViews[i]) + times[i].baseline }
+        val fm = times[0].paint.fontMetrics
+        val (line, above) = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, times[0].textSize).let { it[0] to it[1] }
+        val tops = listOf(91.2f, 193.0f, 261.2f, 486.8f)
+        val contents = listOf(100.8f, 67.2f, 100.8f, 67.2f)
+        assertEquals(tops.indices.map { kotlin.math.floor(tops[it] + (contents[it] - line) / 2f + above).toInt() }, baselines)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aTwoLineTitlesUnroundedLinesPushTheListsRowsDownTheTenthsTheyLeftOut() {
+        // `s-logbook-title-living-room` at 150: the title's two lines are 43.2 px each in Gecko and 43 here, so the list
+        // starts 0.4 px lower than the px it sits on, and every row rounds from there: all of them lay a px high without it.
+        val rows = JSONArray().put(byAlex("off", 600.0)).put(byAlex("on", 3600.0)).put(byAlex("off", 7200.0)).put(byAlex("on", 72_000.0))
+        val c = card(rows, title = "Living Room")
+        showAt(c, 150)
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        assertEquals(0.4f, list.originOffset(), 0.01f)
+        val kids = (0 until list.childCount).map { list.getChildAt(it) }
+        // The first header is 91.2 px from 0.4: 91.6 rounds to 92, where it was 91.
+        assertEquals(92, kids[1].top)
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val rowViews = kids.filterIsInstance<LogbookRow>()
+        // 91.6 + 35.4 = 127.0 and 193.4 + 18.6 = 212.0, the badges of the first two rows.
+        assertEquals(listOf(127, 212), (0..1).map { rowViews[it].top + lines[it].top + lines[it].getChildAt(1).top })
+        // An untitled card has no offset.
+        val plain = card(rows)
+        showAt(plain, 150)
+        assertEquals(0f, all(plain).filterIsInstance<LogbookList>().single().originOffset(), 0f)
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aWidthTheListWasMeasuredAtBeforeMeasuresItsRowsAgainNotFromTheMeasureCache() {
+        // View.measure answers a spec it has seen from its cache without measuring the row's value again, so the list
+        // read the line counts of the width before: back at 150 after 324, the rows were laid out by 324's lines.
+        val rows = JSONArray().put(row("off", 600.0)).put(row("off", 3600.0)).put(row("off", 72_000.0))
+        val c = card(rows)
+        show(c, 150)
+        val dp = activity.resources.displayMetrics.density
+        val list = all(c).filterIsInstance<LogbookList>().single()
+        val lines = all(c).filterIsInstance<LogbookInlineLine>()
+        val values = lines.map { l -> all(l).filterIsInstance<TextView>().first() }
+        fun tops() = (0 until list.childCount).map { list.getChildAt(it).top }
+        fun pass(widthCss: Int) {
+            c.measure(View.MeasureSpec.makeMeasureSpec((widthCss * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((400 * dp).toInt(), View.MeasureSpec.EXACTLY))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        }
+        val narrow = tops()
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        pass(324)
+        assertEquals(listOf(1, 1, 1), values.map { it.lineCount })
+        val wide = tops()
+        assertTrue("the rows are shorter at 324 ($wide against $narrow)", wide.last() < narrow.last())
+        pass(150)
+        assertEquals(listOf(3, 3, 3), values.map { it.lineCount })
+        assertEquals("150 again lays the rows out as 150 did", narrow, tops())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aCssLineBoxSpanWithCumulativeRoundingStacksThreeLinesOf33Point6PxAs101() {
+        val paint = android.text.TextPaint().apply { textSize = 21f }
+        val text = android.text.SpannableString("a\nb\nc")
+        text.setSpan(dev.glassworks.engine.vitro.cards.CssLineBoxSpan(emptyList(), dev.glassworks.engine.vitro.cards.CssLineBoxSpan.Run(0, 0, 26f, 7.6f), cumulative = true),
+            0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        fun tops(): List<Int> {
+            val l = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, 400).build()
+            return (0..3).map { if (it < 3) l.getLineTop(it) else l.getLineBottom(2) }
+        }
+        // 33.6, 67.2 and 100.8 round to 34, 67 and 101: lines of 34, 33 and 34 px; laid out again, the same.
+        assertEquals(listOf(0, 34, 67, 101), tops())
+        assertEquals(listOf(0, 34, 67, 101), tops())
+    }
+
+    @Test
+    fun aWideCardKeepsTheValueOnOneLineInA40PxRow() {
+        val c = card(JSONArray().put(row("off", 600.0)))
+        show(c, 498)
+        val line = all(c).filterIsInstance<LogbookInlineLine>().single()
+        val value = all(line).filterIsInstance<TextView>().first()
+        assertEquals(1, value.lineCount)
+        assertEquals((40 * activity.resources.displayMetrics.density).toInt(), line.height)
+    }
+
+    @Test
+    fun aRowDrawnBeforeHaAnswersForItsEntityIsDrawnAgainAsHaDrawsItThenKept() {
+        // device_tracker.phone: HA's words for "not_home" are "Away"; without a state object HA writes the raw state.
+        val store = EntityStore()
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haUser = { JSONObject().put("is_admin", false) },
+            subscribeWs = { _, onEvent, _ ->
+                onEvent(JSONObject().put("events", JSONArray().put(JSONObject().put("entity_id", "device_tracker.phone")
+                    .put("state", "not_home").put("when", nowSec - 600.0))))
+                val unsubscribe: () -> Unit = {}
+                unsubscribe
+            },
+            now = { now },
+        )
+        val c = LogbookCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "logbook", "entities": ["device_tracker.phone"]}""")))
+        fun dots() = all(c).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookNode>().map { it.color }
+        // Drawn before HA's first subscribe_entities event: nobody knows yet whether HA has the entity.
+        show(c, 498)
+        // HA answers: it has no such entity. The row is drawn again as HA draws it with no state object: no dot, and
+        // the state as core wrote it (its first letter capitalized by `.primary-text:first-letter`).
+        store.markSnapshot(setOf("device_tracker.phone"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(android.graphics.Color.TRANSPARENT), dots())
+        assertTrue(texts(c).toString(), "Not_home" in texts(c))
+        // The entity appears later: HA's renderer doesn't draw its rows again for a state, so they stay as they were.
+        store.putLocal(EntityState("device_tracker.phone", "home", mapOf("friendly_name" to "Phone")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(android.graphics.Color.TRANSPARENT), dots())
+        assertTrue(texts(c).toString(), "Not_home" in texts(c))
+    }
+}

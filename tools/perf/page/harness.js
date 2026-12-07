@@ -348,12 +348,18 @@
 
   // ---- room to flick: as protocol 3, every view leaves scrollRoomScreens screens below its top
 
+  // The room as a rule for hui-root's shadow root, [px] CSS px tall. The doubled id outranks the GeckoView
+  // kiosk's own `#view { min-height: 100vh !important }`, whose selector keeps a subview's toolbar (#1567) and
+  // so beats a plain `#view`: with it the room never took hold, and a short view (light) hit its end on every
+  // swipe. tools/perf/test/room.e2e.test.mjs checks it against the kiosk's CSS.
+  const roomCss = (px) => `#view#view { min-height: ${px}px !important; }`;
+
   function roomToFlick() {
     const root = huiRoot();
     if (!root || !sr(root) || sr(root).getElementById("clarity-room")) return;
     const s = document.createElement("style");
     s.id = "clarity-room";
-    s.textContent = `#view { min-height: ${Math.ceil(innerHeight * (1 + C.PHASES.scrollRoomScreens))}px !important; }`;
+    s.textContent = roomCss(Math.ceil(innerHeight * (1 + C.PHASES.scrollRoomScreens)));
     sr(root).appendChild(s);
   }
 

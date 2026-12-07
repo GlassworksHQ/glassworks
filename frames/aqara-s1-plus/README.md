@@ -81,7 +81,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 ## What you get
 
-**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden. Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
+**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden (a subview keeps its back arrow, so you can always leave it). Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
 
 **Built-in Assist voice assistant:** On-device wake word detection (microWakeWord), Assist pipelines, on-screen voice timers, and spoken announcements with a calm full-screen overlay ([Voice and timers guide](../../docs/voice-and-timers.md)).
 
@@ -105,7 +105,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 **Status: stable.** It passes every case of Kiln's install contract, with none marked as failing, and installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels.
 
-**Clarity v1: D** — performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C grade: without a live camera, the view draws in 0.9 seconds, but the main thread remains blocked for 2.7 seconds afterward. Home Assistant more-info dialogs settle in about 1 second on light dashboards and 1.2 to 1.4 seconds on typical dashboards, while heavy dashboards struggle with thermostat dialogs and sensor history graphs. See the full benchmark report in [clarity/report.md](clarity/report.md) and summary in [clarity/clarity.json](clarity/clarity.json) ([how Clarity grades](../../docs/perf.md)).
+**Clarity v1: web D, Vitro A+** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, the main thread stays blocked for 2.8 seconds after the view draws, and heavy dashboards are slow to scroll and to show changes. With [Vitro](../../docs/vitro.md) on, every task holds 60 fps on the heavy reference dashboard. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/perf.md)).
 
 Here is where each feature stands today. ✅ means it has been checked on real panels, and 🧪 means it works but is still being tested or tuned.
 
@@ -122,6 +122,7 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Boot splash and animation | ✅ Works |
 | Web installer (Kiln), CLI installer, and undo | ✅ Works · installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels; boot patch tested on two stock firmware versions |
 | Browser Manage page (`:8099`, HA sign-in, logs, diagnostics, multi-panel) | ✅ Works · ongoing polish |
+| Vitro, the native dashboard renderer (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)) | 🧪 Experimental · off by default; turns itself off if the app keeps crashing right after it starts |
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |

@@ -37,12 +37,18 @@ class RootUpdateInstaller(
      * says the attempt is over. [installing] gets each line for the update card. On success `pm`
      * replaces the app, which kills this process: the new version reads the result ([lastFailure]).
      * Returns why it failed, or null.
+     *
+     * While the status still reads `requested`, it sends the `ctl.start` again every [RESTART_EVERY_MS]. The
+     * service keeps running after an update to compile it, and init ignores a start while it runs. The
+     * service re-runs itself for a request it sees, but one that lands after its last check, just before it
+     * exits, has nobody to take it: the next start does. A start while the service runs is ignored again.
      */
     override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
         props.set(names.updateStatus, "requested")
         props.set("ctl.start", names.updateService)
         installing("Installing $version (root update service)")
         val started = now()
+        var lastStart = started
         var lastDetail = ""
         while (!over()) {
             val st = UpdateHelper.parseStatus(props.get(names.updateStatus))
@@ -61,6 +67,9 @@ class RootUpdateInstaller(
                 }
                 else -> if (waited > START_TIMEOUT_MS) {
                     return "the root update service did not start (${names.updateService})"
+                } else if (st?.state == "requested" && now() - lastStart >= RESTART_EVERY_MS) {
+                    lastStart = now()
+                    props.set("ctl.start", names.updateService)
                 }
             }
             try { props.sleep(1_000) } catch (_: InterruptedException) { return null }
@@ -71,5 +80,7 @@ class RootUpdateInstaller(
     private companion object {
         const val TAG = UpdateManager.TAG
         const val START_TIMEOUT_MS = 30_000L
+        /** How often an unanswered request starts the service again (init ignores it while it runs). */
+        const val RESTART_EVERY_MS = 4_000L
     }
 }

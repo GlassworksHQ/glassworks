@@ -22,6 +22,16 @@ class PrTypes(unittest.TestCase):
     def test_a_docs_image_runs_the_site_and_web_which_stages_one(self):
         self.assertEqual(running('docs/img/fel-button.jpg'), {'site', 'web'})
 
+    def test_the_vitro_files_the_site_checks_its_lists_against_run_web(self):
+        # site/src/lib/vitroCompat.test.ts (in web's npm test) reads these three.
+        self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt'))
+        self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt'))
+        # auto-entities' filter keys (AutoEntitiesFilter.RULE_KEYS) are in the published manifest too.
+        self.assertIn('web', running('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt'))
+        # The strict compat rule: its declaration and the cases the site's test shares with the engine's.
+        self.assertIn('web', running('engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json'))
+        self.assertIn('web', running('engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json'))
+
     def test_kiln_runs_web_only(self):
         self.assertEqual(running('kiln/apps/kiln/src/wizard/Flow.tsx'), {'web'})
 
@@ -41,8 +51,39 @@ class PrTypes(unittest.TestCase):
         self.assertTrue({'app', 'app_apk', 'api23', 'size'} <= running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
 
     def test_core_kotlin_runs_the_android_jobs_but_not_the_libraries_or_web(self):
+        # And Vitro's device parity, which draws in the core.
         self.assertEqual(running('core/src/main/java/dev/glassworks/setup/SetupOverlay.kt'),
-                         {'app', 'app_apk', 'api23', 'size', 'size_generic'})
+                         {'app', 'app_apk', 'api23', 'size', 'size_generic', 'vitro_parity'})
+
+    def test_vitro_the_engines_the_corpus_and_the_harness_run_device_parity(self):
+        for f in ('engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/ui/VitroView.kt',
+                  'engines/engine-gecko/src/main/java/dev/glassworks/engine/gecko/GeckoEngine.kt',
+                  'engines/engine-vitro/src/test/parity/corpus/tile-light.json', 'tools/vitro-parity/device.mjs',
+                  'tools/perf/fakeha.py', 'core/build.gradle.kts', 'engines/engine-vitro/build.gradle.kts',
+                  'build-logic/src/main/kotlin/glassworks.android.gradle.kts'):
+            self.assertIn('vitro_parity', running(f), f)
+        for f in ('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt', 'kiln/apps/kiln/src/wizard/Flow.tsx', 'docs/esphome.md'):
+            self.assertNotIn('vitro_parity', running(f), f)
+
+    def test_device_parity_skips_what_cant_change_a_drawn_pixel(self):
+        for f in ('engines/engine-vitro/README.md', 'tools/vitro-parity/README.md',
+                  'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/HaDashboardClientTest.kt',
+                  'engines/engine-gecko/src/test/java/dev/glassworks/engine/gecko/GeckoEngineTest.kt',
+                  'engines/conformance/src/androidTest/java/dev/glassworks/engine/ContractTest.kt',
+                  'tools/vitro-parity/test/test_report_issues.py'):
+            self.assertNotIn('vitro_parity', running(f), f)
+        # What the device run builds or reads under src/test still runs it.
+        for f in ('engines/engine-vitro/src/test/parity/open.json', 'engines/engine-vitro/src/test/ha-frontend/x.js',
+                  'engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/DeviceParityTest.kt'):
+            self.assertIn('vitro_parity', running(f), f)
+        # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
+        # finding 6), its gates and its crops.
+        for name in ('DeviceParityReportTest', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+            f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
+            self.assertIn('vitro_parity', running(f), f)
+        # A test with a drawing change beside it still runs it.
+        self.assertIn('vitro_parity', running('engines/engine-vitro/src/test/java/a/BTest.kt',
+                                               'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/TileCard.kt'))
 
     def test_a_library_runs_its_own_checks(self):
         self.assertEqual(running('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt'),
@@ -53,6 +94,14 @@ class PrTypes(unittest.TestCase):
 
     def test_clarity_runs_its_tests(self):
         self.assertEqual(running('tools/perf/perfrun.py'), {'perf', 'perf_webrtc', 'web'})
+
+    def test_vitros_clarity_fixture_runs_the_test_that_guards_it(self):
+        # tools/perf/test/test_vitro_fixture.py checks the engine's copy of Clarity's dashboard against Clarity's own.
+        self.assertIn('engines/engine-vitro/src/test/resources/clarity', (ROOT / 'tools/perf/test/test_vitro_fixture.py').read_text())
+        self.assertIn('perf', running('engines/engine-vitro/src/test/resources/clarity/clarity-lovelace.json'))
+
+    def test_the_kiosks_content_script_runs_the_scroll_room_check(self):
+        self.assertIn('perf_webrtc', running('engines/engine-gecko/src/main/assets/extension/content.js'))
 
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/core-emulators.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
@@ -135,7 +184,8 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         for job, body in self.jobs.items():
             if job == 'changes':
                 continue
-            self.assertRegex(body, r'^    needs: (changes|\[changes(, [a-z0-9-]+)+\])\n', job)
+            # `needs: changes`, or a list with it first (vitro-parity-issues also waits for the jobs whose reports it reads).
+            self.assertRegex(body, r'(?m)^    needs: (changes|\[changes(, [a-z0-9-]+)+\])$', job)
             self.assertRegex(body, r"    if: \$\{\{ !cancelled\(\)", job)
 
     def test_every_key_is_an_output_of_changes_and_used(self):
@@ -155,7 +205,40 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             key = job.replace('-', '_')
             if key in changes.RULES:
                 job_if = re.search(r'^    if: (.*)$', body, re.M).group(1)
-                self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false') }}}}", job)
+                # The device parity run also skips when its case selection finds nothing drawn changed (affected.py).
+                more = " && needs.vitro-parity-select.outputs.mode != 'skip'" if job == 'vitro-parity' else ''
+                self.assertEqual(job_if, f"${{{{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.{key} != 'false'){more} }}}}", job)
+
+
+class GeneratedParityShards(unittest.TestCase):
+    """vitro-parity-generated's shard count is the workflow's VITRO_GENERATED_SHARDS: its command, vitro-parity-coverage's
+    count of the shards' reports and ParityShardTest read it. The matrix can't (a matrix reads no env), so it must list
+    0 .. n-1: one shard more in the matrix would run a shard of cases twice, one fewer would leave a shard's out."""
+    yml = PrYmlFollowsTheTable.yml
+    jobs = PrYmlFollowsTheTable.jobs
+
+    def shards(self):
+        top = self.yml.split('\njobs:\n', 1)[0]
+        return int(re.search(r'(?m)^  VITRO_GENERATED_SHARDS: (\d+)$', top).group(1))
+
+    def test_the_matrix_is_one_job_per_shard(self):
+        n = self.shards()
+        matrix = re.search(r'(?m)^        shard: \[([0-9, ]*)\]$', self.jobs['vitro-parity-generated']).group(1)
+        self.assertEqual([int(s) for s in matrix.split(',')], list(range(n)))
+
+    def test_the_count_is_written_once(self):
+        job = self.jobs['vitro-parity-generated']
+        self.assertIn('"-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"', job)
+        self.assertIn('${{ strategy.job-total }}', re.search(r'(?m)^    name: (.*)$', job).group(1))
+        self.assertIn('[ "$n" -ne "$VITRO_GENERATED_SHARDS" ]', self.jobs['vitro-parity-coverage'])
+        # no other count of them: "of 3", "/3" or "-ne 3" in either job
+        for name in ('vitro-parity-generated', 'vitro-parity-coverage'):
+            self.assertNotRegex(self.jobs[name], rf'(of |/|-ne ){self.shards()}\b', name)
+
+    def test_parity_shard_test_reads_the_count_from_here(self):
+        kt = (ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityShardTest.kt').read_text()
+        self.assertIn('VITRO_GENERATED_SHARDS', kt)
+        self.assertNotRegex(kt, r'val shards = \d')
 
 
 class GradleJobsForgetMisses(unittest.TestCase):
@@ -251,12 +334,25 @@ class PrYmlSpeedUps(unittest.TestCase):
                       'kiosk-release-unsigned.apk\n', apk)
 
     def test_app_passes_only_when_every_shard_did(self):
-        """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
+        """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it. The generated
+        parity cases' shards are app-tests' cases run beside it (-PvitroParitySkip), so they're shards it waits for too
+        (PR #799's review, finding 4)."""
         app = self.jobs['app']
-        self.assertIn('    needs: [changes, app-tests, app-apk]\n', app)
+        self.assertIn('    needs: [changes, app-tests, app-apk, vitro-parity-generated]\n', app)
         self.assertIn('NEEDS: ${{ toJSON(needs) }}', app)
-        self.assertIn('\'.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))\'', app)
+        self.assertIn('\'.["app-tests"].result == "success" and .["vitro-parity-generated"].result == "success" and '
+                      '(.["app-apk"].result | IN("success", "skipped"))\'', app)
         self.assertNotIn('continue-on-error', app)
+
+    def test_the_generated_parity_cases_run_whenever_app_does(self):
+        """app requires vitro-parity-generated's success, so it must run on exactly app's condition: never skipped
+        under a running gate, a failed `changes` included."""
+        def when(job):
+            return re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+        self.assertEqual(when('vitro-parity-generated'), when('app'))
+        self.assertIn("needs.changes.result != 'success'", when('app'))
+        # The cases app-tests leaves out are the ones the generated shards run.
+        self.assertIn('-PvitroParitySkip=s-*,x-*,t-*', self.jobs['app-tests'])
 
     def test_app_apk_and_the_esphome_tests_never_run_without_app(self):
         """app-apk only reports through `app`, so its rule sits inside app's, and the aioesphomeapi step (in app-apk)
@@ -269,6 +365,39 @@ class PrYmlSpeedUps(unittest.TestCase):
         inside('esphome', 'app_apk')
         self.assertIn('aioesphomeapi client)\n', self.jobs['app-apk'])
 
+    def test_every_python_test_under_tools_runs_in_the_scripts_job(self):
+        """A tool's tests that no job runs rot unseen: tools/vitro-refactor/test failed for weeks (PR #799's review,
+        finding 5). Each directory under tools/ with a test_*.py is discovered (`-s <dir>`) or its files are named."""
+        files = subprocess.run(['git', 'ls-files', 'tools/*test_*.py'], cwd=ROOT, capture_output=True, text=True,
+                               check=True).stdout.split()
+        scripts = self.jobs['scripts']
+        discovered = set(re.findall(r'unittest discover -s (\S+)', scripts))
+        # tools/perf/test/parallel.py runs every test_*.py beside it, in its two sets.
+        discovered |= {p.rsplit('/', 1)[0] for p in re.findall(r'python3 (\S+/parallel\.py) --set', scripts)}
+        named = set(re.findall(r'unittest (?:-v )?((?:\S+\.py ?)+)', scripts))
+        named = {f for group in named for f in group.split()}
+        dirs = {f.rsplit('/', 1)[0] for f in files}
+        self.assertGreaterEqual(len(dirs), 9)
+        for f in files:
+            d = f.rsplit('/', 1)[0]
+            self.assertTrue(d in discovered or f in named, f)
+
+    def test_the_scripts_jobs_node_is_there_for_every_node_test(self):
+        """Its node tests (the Manage page's script, the parity tools') run whatever changed: so does its setup-node."""
+        scripts = self.jobs['scripts']
+        node = scripts.split('uses: actions/setup-node@', 1)[1].split('\n      - ', 1)[0]
+        self.assertNotIn('if:', node)
+
+    def test_the_device_parity_cache_follows_the_frontend_the_fake_serves(self):
+        """The fake HA (fakehome.py) serves the harness's own pin, frontend_pin.py, not Clarity's: a moved pin must
+        miss the cache and be fetched before the shards start, not on every run's first page (finding 8)."""
+        job = self.jobs['vitro-parity']
+        key = re.search(r"(?m)^          key: vitro-parity-fake-\$\{\{ hashFiles\(([^)]*)\) \}\}$", job).group(1)
+        for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json'):
+            self.assertIn(f"'{f}'", key, f)
+        fake = job.split('      - name: The fake Home Assistant\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn('python3 tools/vitro-parity/frontend_pin.py\n', fake)
+
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)
         for job in ('scripts', 'perf-webrtc'):
@@ -277,7 +406,9 @@ class PrYmlSpeedUps(unittest.TestCase):
 
 
 class EmulatorsRunOnMainAndNightly(unittest.TestCase):
-    """The maintainer's call (2026-11-19, #536): emulator tests run on main, nightly and by hand, never on a PR."""
+    """The maintainer's call (2026-11-19, #536): emulator tests run on main, nightly and by hand, in core-emulators.yml.
+    One exception, the maintainer's decision 2026-11-29: CI minutes are free; device parity on PRs (pr.yml's
+    vitro-parity, behind the changes job like every PR job). Nothing else starts an emulator."""
     workflows = ROOT / '.github/workflows'
     yml = (workflows / 'core-emulators.yml').read_text()
     on = yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
@@ -292,8 +423,13 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
 
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
-            if f.name != 'core-emulators.yml':
+            if f.name not in ('core-emulators.yml', 'pr.yml'):
                 self.assertNotIn('android-emulator-runner', f.read_text(), f.name)
+
+    def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
+        users = [job for job, body in PrYmlFollowsTheTable.jobs.items() if 'android-emulator-runner' in body]
+        self.assertEqual(users, ['vitro-parity'])
+        self.assertIn('vitro_parity', changes.RULES)
 
     def test_a_red_main_opens_an_issue_after_every_job(self):
         report = self.jobs['report']

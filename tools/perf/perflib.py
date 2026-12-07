@@ -108,6 +108,11 @@ def parse_sf_latency(text):
 REQUESTED_LAYER_RE = re.compile(r"^RequestedLayerState\{(.*?)(?: (?:parentId|relativeParentId|z|layerStack)=-?\d+| !handle)*\}$")
 # The view's hash in front of a SurfaceView's name (Android 17).
 VIEW_HASH_RE = re.compile(r"^[0-9a-f]+ (?=SurfaceView)")
+# What can come before a window layer's `<pkg>/<activity>`: the window's hash (its container), or `VRI-`, the
+# ViewRootImpl's BLAST layer, which holds the window's frames. Verified 2026-11-26 on the Pixel Tablet, Android 17
+# (API 37): `--latency` gave 63 frames on `VRI-<pkg>/<activity>#n` and none on the container; untested on 15 and 16
+# (frames/google-pixel-tablet/research/window-layers.md).
+WINDOW_PREFIX_RE = re.compile(r"^(?:[0-9a-f]+ |VRI-)(?=[\w.]+/)")
 
 
 def sf_layer_name(line):
@@ -132,6 +137,22 @@ def surfaceview_layers(listing, package):
     return names
 
 
+def window_layers(listing, package):
+    """The app's own window layers in `dumpsys SurfaceFlinger --list`: what Vitro draws into (native views, no
+    SurfaceView). `<pkg>/<activity>#0` on Android 10 (the S1, 2026-11-24's probe), `<pkg>/<activity>` on Android 6,
+    `<pkg>/<activity>(BLAST)#n` beside its parent on Android 12 and later (the BLAST one holds the frames; sf() takes
+    the layer with the newest frame), wrapped on 15 and later (sf_layer_name), where the frames are on
+    `VRI-<pkg>/<activity>#n` and its container carries the window's hash in front (`<hash> <pkg>/<activity>#n`).
+    Never a SurfaceView (a web island's GeckoView), nor a `Background for` or splash screen layer."""
+    listed = [sf_layer_name(l) for l in listing.splitlines()]
+    return [l for l in listed if WINDOW_PREFIX_RE.sub("", l).startswith(f"{package}/")]
+
+
+def app_layers(listing, package, engine="web"):
+    """The layers an engine's frames are on: GeckoView's SurfaceView (the web engine), or Vitro's window."""
+    return window_layers(listing, package) if engine == "vitro" else surfaceview_layers(listing, package)
+
+
 def current_size(text):
     """(width, height) from the first display's `cur=WxH` in `dumpsys window displays`, or None."""
     m = re.search(r"\bcur=(\d+)x(\d+)", text)
@@ -153,7 +174,11 @@ def layer_number(name):
 def page_to_mono_ms(page, offset_ms):
     """A time on the page's clock (ms after performance.timeOrigin) -> logcat's monotonic clock, in ms.
     The page's log line carries Date.now() and logcat stamps the same line, which ties the clocks
-    together (to within the few ms the console takes to reach logcat)."""
+    together (to within the few ms the console takes to reach logcat). Vitro's harness (VitroClarity)
+    keeps its clock on CLOCK_MONOTONIC itself (`clock: "monotonic"`, ms after `origin_mono_ms`): the same
+    clock as logcat's and SurfaceFlinger's, so the tie is exact."""
+    if page.get("clock") == "monotonic":
+        return page["origin_mono_ms"] + offset_ms
     return page["mono"] * 1000 - (page["epoch_ms"] - (page["origin_epoch_ms"] + offset_ms))
 
 
@@ -585,6 +610,26 @@ def frame_touch(frames_dir, frame_id):
     return (inherited or {}).get("touch") is not False
 
 
+def frame_packages(frames_dir, frame_id):
+    """The packages of the apps a frame runs, in its order: design/frame.json `release.app` (its base frame's when it
+    names none), each line's `package` from the frames' release data. [] for a frame the repo doesn't know, or whose
+    app line names no package (the S1's: its package is fixed, sh.edm.s1kiosk, run.sh's default)."""
+    def frame(fid):
+        if not fid or os.sep in fid or fid.startswith("."):
+            return {}
+        try:
+            with open(os.path.join(frames_dir, fid, "design", "frame.json")) as f:
+                return json.load(f)
+        except (FileNotFoundError, NotADirectoryError, ValueError):
+            return {}
+    own = frame(frame_id)
+    app = (own.get("release") or {}).get("app") or (frame(own.get("base")).get("release") or {}).get("app") or []
+    lines = {}
+    for name in sorted(os.listdir(frames_dir)) if os.path.isdir(frames_dir) else []:
+        lines.update((frame(name).get("release") or {}).get("lines") or {})
+    return [lines[k]["package"] for k in app if (lines.get(k) or {}).get("package")]
+
+
 # ---- a view whose browser page was closed (perfrun.py content_gone)
 
 def content_gone_why(gone):
@@ -596,3 +641,36 @@ def content_gone_why(gone):
     if gone.get("low_memory"):
         return "the panel ran out of memory and its browser page was closed (low-memory killer)"
     return "Android closed the panel's browser page"
+
+
+# The kiosk's rule for a test dashboard's address (TestHoldFile.isTestDashboard, HaSignIn.isLocalAddress): an IP
+# literal, its dotted parts without leading zeros (Gecko reads `010` as octal), on loopback or the local network.
+_OCTET = r"(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+_IPV4 = re.compile(rf"{_OCTET}(\.{_OCTET}){{3}}")
+_IPV6 = re.compile(r"[0-9a-fA-F:.]+")
+
+
+def local_address(host):
+    """Whether `host` (an address literal, IPv6 with or without brackets) is one the kiosk takes a test dashboard on:
+    loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, fe80::/10), site-local (fec0::/10) or
+    unique local (fc00::/7), as Java's InetAddress reads it (`::ffff:` IPv4-mapped is the IPv4 address). Not a name,
+    not a public or documentation address (192.0.2.x), not "any". run.sh --ha-transport lan checks this computer's
+    LAN address with it; the fake panel (test/fake_adb.py) answers by it."""
+    import ipaddress
+    h = (host or "").strip()
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    if ":" in h:
+        if not _IPV6.fullmatch(h) or ("." in h and not _IPV4.fullmatch(h.rsplit(":", 1)[1])):
+            return False
+    elif not _IPV4.fullmatch(h):
+        return False
+    try:
+        a = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    if a.version == 6 and a.ipv4_mapped:
+        a = a.ipv4_mapped
+    nets = (("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16") if a.version == 4
+            else ("::1/128", "fe80::/10", "fec0::/10", "fc00::/7"))
+    return any(a in ipaddress.ip_network(n) for n in nets)

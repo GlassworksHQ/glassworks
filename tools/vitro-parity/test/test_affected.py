@@ -1,0 +1,574 @@
+"""tools/vitro-parity/affected.py: which corpus cases a pull request's device parity run draws, and in how many shards."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import affected as A  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+
+CARDS = A.VITRO_SRC + "dev/glassworks/engine/vitro/cards/"
+
+VIEW = """package dev.glassworks.engine.vitro.ui
+
+import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.SharedLayout
+
+/** Draws a view. */
+class VitroView {
+    private fun build(card: CardConfig): View {
+        val margin = SharedLayout.margin()
+        return CardSpecs[card.type]?.build?.invoke(CardBuild(ctx, card)) ?: WebIslandCardView(ctx, card)
+    }
+
+    internal fun openMoreInfo(id: String) {
+        val sheet = MoreInfoSheet(ctx)
+    }
+}
+"""
+
+TILE = """package dev.glassworks.engine.vitro.cards
+
+private const val UNUSED = 1
+
+private fun tilePadding(): Int = 4
+
+/** The tile. */
+class TileCardView(ctx: Ctx, card: CardConfig) {
+    val pad = tilePadding()
+    val text = cutText("x")
+}
+"""
+
+GAUGE = """package dev.glassworks.engine.vitro.cards
+
+class GaugeCardView(ctx: Ctx, card: CardConfig) {
+    val t = cutText("y")
+    val dial = DialView()
+}
+
+internal fun cutText(s: String): String = s
+
+class DialView
+
+object SharedLayout {
+    fun margin() = 8
+}
+"""
+
+# The card specs: each type's build, and a helper two of them share.
+SPECS = """package dev.glassworks.engine.vitro.cards
+
+internal val MUSHROOM_SIZE = 1
+
+internal object TileCardSpec : CardSpec(
+    type = "tile",
+    // The tile.
+    build = { TileCardView(ctx, card) },
+    masonry = 1,
+)
+
+internal object MushroomEntityCardSpec : CardSpec(
+    type = "custom:mushroom-entity-card",
+    build = {
+        TileCardView(ctx, card)
+    },
+    masonry = MUSHROOM_SIZE,
+)
+
+internal object MushroomPersonCardSpec : CardSpec(
+    type = "custom:mushroom-person-card",
+    build = { TileCardView(ctx, card) },
+    masonry = MUSHROOM_SIZE,
+)
+
+internal object GaugeCardSpec : CardSpec(
+    type = "gauge",
+    build = { GaugeCardView(ctx, card) },
+)
+
+internal object MapCardSpec : CardSpec(
+    type = "map",
+    build = null,
+    fullHeight = true,
+)
+
+internal object EntitiesCardSpec : CardSpec(
+    type = "entities",
+    build = null,
+)
+
+internal object ErrorCardSpec : CardSpec(
+    type = "error",
+    build = null,
+)
+"""
+
+REGISTRY = """package dev.glassworks.engine.vitro.cards
+
+internal object CardSpecs {
+    private val ALL = listOf(EntitiesCardSpec, ErrorCardSpec, GaugeCardSpec, MapCardSpec, MushroomEntityCardSpec, MushroomPersonCardSpec, TileCardSpec)
+    operator fun get(type: String): CardSpec? = ALL.firstOrNull { it.type == type }
+}
+"""
+
+MORE_INFO = """package dev.glassworks.engine.vitro.cards
+
+class MoreInfoSheet(ctx: Ctx) {
+    val dial = DialView()
+}
+"""
+
+
+def module(**over):
+    files = {A.VIEW_FILE: VIEW, CARDS + "TileCard.kt": TILE, CARDS + "Gauge.kt": GAUGE, CARDS + "MoreInfoSheet.kt": MORE_INFO,
+             CARDS + "Specs.kt": SPECS, A.SPECS_FILE: REGISTRY}
+    files.update(over)
+    return A.Module(files)
+
+
+def decl(m, path, name):
+    return (path, name)
+
+
+class KotlinTest(unittest.TestCase):
+    def test_top_level_declarations_own_their_comments_and_know_private(self):
+        ds = A.decls(TILE)
+        self.assertEqual([(n, p) for n, _, _, p in ds], [("UNUSED", True), ("tilePadding", True), ("TileCardView", False)])
+        tile = next(d for d in ds if d[0] == "TileCardView")
+        self.assertEqual(TILE.split("\n")[tile[1] - 1], "/** The tile. */")
+        self.assertEqual(A._decl_name("fun", "<T> List<T>.firstOr(x: T): T"), "firstOr")
+        self.assertEqual(A._decl_name("val", "CardConfig.columns: Int get() = 3"), "columns")
+
+    def test_the_registry_maps_classes_to_card_types(self):
+        specs, built = A.dispatch(module())
+        self.assertEqual(built["TileCardView"], {"tile", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
+        self.assertEqual(built["GaugeCardView"], {"gauge"})
+        self.assertNotIn("MUSHROOM_SIZE", built)  # named outside a build
+        self.assertEqual(specs[(CARDS + "Specs.kt", "TileCardSpec")], "tile")
+        self.assertEqual(specs[(CARDS + "Specs.kt", "MapCardSpec")], "map")  # sizing only: no build
+        self.assertEqual(len(specs), 7)
+
+    def test_the_real_registry_parses(self):
+        files = {}
+        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
+            for n in names:
+                if n.endswith(".kt"):
+                    p = os.path.join(d, n)
+                    with open(p, encoding="utf-8") as fh:
+                        files[os.path.relpath(p, A.ROOT)] = fh.read()
+        specs, built = A.dispatch(A.Module(files))
+        self.assertIn("plant-status", built["PlantStatusCardView"])
+        self.assertIn("custom:mushroom-template-card", built["TileCardView"])
+        self.assertIn("tile", built["TileCardView"])
+        self.assertEqual(built["MushroomLightCardView"], {"custom:mushroom-light-card"})
+        # Every spec CardSpecs lists, and each type once: the 71 types Vitro builds and the 3 it only sizes.
+        with open(os.path.join(A.ROOT, A.SPECS_FILE), encoding="utf-8") as fh:
+            listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
+        self.assertEqual({name for _, name in specs}, listed)
+        self.assertEqual(len(set(specs.values())), len(specs))
+        self.assertEqual(len(specs), 74)
+
+    def climb(self, *changed, m=None):
+        m = m or module()
+        return A.card_types((m, m), set(changed))
+
+    def test_a_card_reaches_its_types(self):
+        self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView")),
+                         ({"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"}, None))
+
+    def test_a_private_helper_reaches_the_card_in_its_file(self):
+        self.assertEqual(self.climb((CARDS + "TileCard.kt", "tilePadding"))[0],
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
+
+    def test_a_spec_reaches_its_own_type_alone(self):
+        # The climb stops at a spec: the registry's lookup runs it for its type, not for every card VitroView builds.
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "MapCardSpec")), ({"map"}, None))
+        # A helper only specs name reaches theirs.
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "MUSHROOM_SIZE")),
+                         ({"custom:mushroom-entity-card", "custom:mushroom-person-card"}, None))
+
+    def test_a_spec_a_card_looks_up_for_a_type_it_makes_up_reaches_that_cards_cases(self):
+        # auto-entities builds a tile per entity, and an entities card when its config names none; entity-filter sizes
+        # the entities card it makes; a card whose build failed is sized as `error`, any card.
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "TileCardSpec")), ({"tile", "custom:auto-entities"}, None))
+        self.assertEqual(self.climb((CARDS + "Specs.kt", "EntitiesCardSpec")),
+                         ({"entities", "custom:auto-entities", "entity-filter"}, None))
+        types, why = self.climb((CARDS + "Specs.kt", "ErrorCardSpec"))
+        self.assertIsNone(types)
+        self.assertIn("`error`", why)
+
+    def test_the_registrys_list_draws_everything(self):
+        types, why = self.climb((A.SPECS_FILE, "CardSpecs"))
+        self.assertIsNone(types)
+        self.assertIn("the card registry's list changed", why)
+
+    def test_a_shared_helper_reaches_every_card_that_names_it(self):
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "cutText"))[0],
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
+
+    def test_a_more_info_sheet_doesnt_carry_a_helper_to_every_card(self):
+        # DialView: GaugeCardView and the sheet use it, and the sheet is VitroView's (where it opens): the gauge and the
+        # More Info cases, whose screens open the sheet.
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "DialView")), ({"gauge", A.MORE_INFO}, None))
+        # The sheet itself: only VitroView's openMoreInfo names it, which runs on a More Info case's screen alone.
+        self.assertEqual(self.climb((CARDS + "MoreInfoSheet.kt", "MoreInfoSheet")), ({A.MORE_INFO}, None))
+
+    def test_what_vitroview_names_only_where_its_sheet_opens_reaches_the_more_info_cases(self):
+        view = (VIEW.replace("        val sheet = MoreInfoSheet(ctx)\n", "        val sheet = MoreInfoSheet(ctx)\n        val at = SheetPlace.top()\n")
+                .replace("import dev.glassworks.engine.vitro.cards.SharedLayout\n",
+                         "import dev.glassworks.engine.vitro.cards.SharedLayout\nimport dev.glassworks.engine.vitro.cards.SheetPlace\n"))
+        gauge = GAUGE + "\nobject SheetPlace {\n    fun top() = 40\n}\n"
+        m = module(**{A.VIEW_FILE: view, CARDS + "Gauge.kt": gauge})
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "SheetPlace"), m=m), ({A.MORE_INFO}, None))
+
+    def test_what_vitroview_uses_draws_everything(self):
+        types, why = self.climb((CARDS + "Gauge.kt", "SharedLayout"))
+        self.assertIsNone(types)
+        self.assertIn("`SharedLayout`, which Vitro's view uses to draw every card", why)
+        types, why = self.climb((A.VIEW_FILE, "VitroView"))
+        self.assertIsNone(types)
+
+    def test_a_private_declaration_nothing_names_reaches_nothing_but_a_public_one_is_an_entry_point(self):
+        self.assertEqual(self.climb((CARDS + "TileCard.kt", "UNUSED")), (set(), None))
+        m = module(**{CARDS + "Extra.kt": "package dev.glassworks.engine.vitro.cards\n\nclass Nobody\n"})
+        types, why = self.climb((CARDS + "Extra.kt", "Nobody"), m=m)
+        self.assertIsNone(types)
+        self.assertIn("an entry point", why)
+
+    def test_a_name_from_another_package_counts_only_when_imported(self):
+        # VitroView (package ui) has a local named cutText but doesn't import the cards' one: not a use.
+        view = VIEW.replace("val margin = SharedLayout.margin()", "val margin = SharedLayout.margin()\n        val cutText = 3")
+        m = module(**{A.VIEW_FILE: view})
+        self.assertEqual(self.climb((CARDS + "Gauge.kt", "cutText"), m=m)[0],
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card", "gauge"})
+
+    def test_changed_lines_map_to_declarations(self):
+        m = module()
+        lines = TILE.split("\n")
+        n = lines.index("    val pad = tilePadding()") + 1
+        self.assertEqual(m.at(CARDS + "TileCard.kt", [(n, n)]), {(CARDS + "TileCard.kt", "TileCardView")})
+        # An import touches every declaration in its file.
+        self.assertEqual(len(m.at(CARDS + "TileCard.kt", [(1, 1)])), 3)
+
+    def test_a_comment_in_the_real_plant_card_picks_the_plant_cases(self):
+        files = {}
+        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
+            for n in names:
+                if n.endswith(".kt"):
+                    p = os.path.join(d, n)
+                    with open(p, encoding="utf-8") as fh:
+                        files[os.path.relpath(p, A.ROOT)] = fh.read()
+        m = A.Module(files)
+        path = next(p for p, ds in m.decls.items() for d in ds if d[0] == "PlantStatusCardView")
+        _, first, last, _ = next(d for d in m.decls[path] if d[0] == "PlantStatusCardView")
+        types, why = A.card_types((m, m), m.at(path, [(last - 1, last - 1)]))
+        self.assertEqual((types, why), ({"plant-status"}, None))
+        cases = A.load_cases(A.ROOT)
+        hit = A.cases_for_types(cases, types)
+        self.assertTrue(hit)
+        self.assertTrue(all("plant-status" in A.types_of(cases[c]) for c in hit))
+
+    # ---- narrowings (2026-12-02): what used to draw everything and doesn't, each with what still does
+
+    def test_a_raw_strings_javascript_is_not_a_declaration(self):
+        # JavaScript at column 0 in a Kotlin raw string: its `class` lines belong to the declaration holding the string.
+        text = ("package dev.glassworks.engine.vitro.cards\n\nclass IslandPage {\n    val js = \"\"\"\n"
+                "class VitroSlider extends HTMLElement {\n}\nfun x() {}\n\"\"\".trimIndent()\n}\n\nclass After\n")
+        self.assertEqual([d[0] for d in A.decls(text)], ["IslandPage", "After"])
+        # A file that doesn't lex (an unclosed string) keeps every column-0 declaration, as before.
+        self.assertEqual([d[0] for d in A.decls("class A {\n    val s = \"\"\"\n}\nclass B\n")], ["A", "B"])
+
+    def test_a_class_named_only_as_a_type_doesnt_carry_the_climb(self):
+        # Culling checks `v is TileCardView`, and VitroView uses the cull: a tile change reaches only the tile's
+        # types, since a TileCardView exists only where a spec's build made one.
+        cull = ("package dev.glassworks.engine.vitro.ui\n\nimport dev.glassworks.engine.vitro.cards.TileCardView\n\n"
+                "class Cull {\n    fun keep(v: View): Boolean = v is TileCardView || (v as? TileCardView.Inner) != null\n}\n")
+        view = VIEW.replace("val margin = SharedLayout.margin()", "val margin = SharedLayout.margin()\n        val c = Cull()")
+        tile = TILE.replace("    val text = cutText(\"x\")\n}", "    val text = cutText(\"x\")\n    class Inner\n}")
+        m = module(**{A.VIEW_FILE: view, A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/Cull.kt": cull, CARDS + "TileCard.kt": tile})
+        self.assertEqual(self.climb((CARDS + "TileCard.kt", "TileCardView"), m=m)[0],
+                         {"tile", "custom:auto-entities", "custom:mushroom-entity-card", "custom:mushroom-person-card"})
+        # Building one, a subclass, its companion, an object in it, `X::class` or a typealias all carry it.
+        for use in ("TileCardView(ctx, card)", "TileCardView.forCard(card)", "TileCardView.Defaults",
+                    "TileCardView::class", "TileCardView.Inner()", "TileCardView.PADDING"):
+            c = cull.replace("v is TileCardView ||", f"{use} != null ||")
+            m = module(**{A.VIEW_FILE: view, A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/Cull.kt": c, CARDS + "TileCard.kt": tile})
+            types, why = self.climb((CARDS + "TileCard.kt", "TileCardView"), m=m)
+            self.assertIsNone(types, use)
+            self.assertIn("`Cull`, which Vitro's view uses to draw every card", why)
+        for user in ("class Big(ctx: Ctx) : TileCardView(ctx, card)", "typealias Tile2 = TileCardView"):
+            c = f"package dev.glassworks.engine.vitro.ui\n\nimport dev.glassworks.engine.vitro.cards.TileCardView\n\n{user}\n"
+            m = module(**{A.VITRO_SRC + "dev/glassworks/engine/vitro/ui/Big.kt": c, CARDS + "TileCard.kt": tile})
+            types, why = self.climb((CARDS + "TileCard.kt", "TileCardView"), m=m)
+            self.assertIsNone(types, user)
+            self.assertIn("an entry point", why)
+        # Only classes: an interface's default code runs in whatever implements it.
+        self.assertFalse(A.names_as_type_only("class Y : X", "X", set()))
+
+    def test_a_member_imported_from_a_class_counts_as_using_it(self):
+        # `import ….SharedLayoutHolder.Companion.margin`: the file names `margin`, never the class.
+        holder = "package dev.glassworks.engine.vitro.cards\n\nclass SharedLayoutHolder {\n    companion object {\n        fun margin() = 8\n    }\n}\n"
+        view = VIEW.replace("import dev.glassworks.engine.vitro.cards.SharedLayout\n",
+                            "import dev.glassworks.engine.vitro.cards.SharedLayout\nimport dev.glassworks.engine.vitro.cards.SharedLayoutHolder.Companion.margin\n"
+                            ).replace("val margin = SharedLayout.margin()", "val margin = margin()")
+        m = module(**{A.VIEW_FILE: view, CARDS + "Holder.kt": holder})
+        types, why = self.climb((CARDS + "Holder.kt", "SharedLayoutHolder"), m=m)
+        self.assertIsNone(types)
+        self.assertIn("which Vitro's view uses to draw every card", why)
+
+    def test_the_view_layout_arm_draws_layout_card_for_its_view_types(self):
+        layout = ("package dev.glassworks.engine.vitro.cards\n\nclass LayoutCardView(ctx: Ctx, card: CardConfig, b: Any, w: Int) {\n"
+                  "    class PinnedSlot(ctx: Ctx)\n}\n")
+        model = ("package dev.glassworks.engine.vitro.model\n\nclass ViewConfig(val type: String) {\n"
+                 "    val layoutCardType: String? get() = type.takeIf { it in LAYOUT_CARD_VIEW_TYPES }?.removePrefix(\"custom:\")\n}\n\n"
+                 "val LAYOUT_CARD_VIEW_TYPES: Set<String> =\n    setOf(\"custom:grid-layout\", \"custom:vertical-layout\")\n")
+        tree = ("    private fun buildViewTree(view: ViewConfig): View {\n"
+                "        val layoutCard = view.layoutCardType\n"
+                "        val container: View = when {\n"
+                "            layoutCard != null -> LayoutCardView(ctx, card, { child ->\n"
+                "                LayoutCardView.PinnedSlot(context)\n"
+                "            }, widthDp)\n"
+                "            else -> masonry()\n"
+                "        }\n"
+                "    }\n\n")
+        view = (VIEW.replace("import dev.glassworks.engine.vitro.cards.SharedLayout\n",
+                             "import dev.glassworks.engine.vitro.cards.SharedLayout\nimport dev.glassworks.engine.vitro.cards.LayoutCardView\n")
+                .replace("    internal fun openMoreInfo", tree + "    internal fun openMoreInfo"))
+        spec = '\ninternal object LayoutCardSpec : CardSpec(\n    type = "custom:layout-card",\n    build = { LayoutCardView(ctx, card, b, 1) },\n)\n'
+        files = {A.VIEW_FILE: view, CARDS + "Layout.kt": layout + spec, A.MODEL_FILE: model}
+        types, why = self.climb((CARDS + "Layout.kt", "LayoutCardView"), m=module(**files))
+        self.assertEqual((types, why), ({"custom:layout-card", "custom:grid-layout", "custom:vertical-layout"}, None))
+        # VitroView names it anywhere else: everything.
+        other = view.replace("        val layoutCard = view.layoutCardType\n", "        val layoutCard = view.layoutCardType\n        val pre = LayoutCardView.PinnedSlot(context)\n")
+        types, why = self.climb((CARDS + "Layout.kt", "LayoutCardView"), m=module(**{**files, A.VIEW_FILE: other}))
+        self.assertIsNone(types)
+        self.assertIn("which Vitro's view uses to draw every card", why)
+        # The view types can't be read: everything.
+        types, _ = self.climb((CARDS + "Layout.kt", "LayoutCardView"), m=module(**{**files, A.MODEL_FILE: model.replace("LAYOUT_CARD_VIEW_TYPES }", "KINDS }")}))
+        self.assertIsNone(types)
+
+    def test_the_real_view_layout_arm_parses(self):
+        with open(os.path.join(A.ROOT, A.VIEW_FILE), encoding="utf-8") as fh:
+            view = fh.read()
+        with open(os.path.join(A.ROOT, A.MODEL_FILE), encoding="utf-8") as fh:
+            model = fh.read()
+        m = A.Module({A.VIEW_FILE: view})
+        name, x, y, _ = next(d for d in m.decls[A.VIEW_FILE] if d[0] == "VitroView")
+        outside = A.drawing_lines(view.split("\n"), x, y, index=True)
+        self.assertIn("custom:grid-layout", A.view_layout_types(view, outside, model))
+
+
+def ch(*paths):
+    return [("M", p) for p in paths]
+
+
+class ChooseTest(unittest.TestCase):
+    cases = {
+        "tile-a": {"card": {"type": "tile", "entity": "light.a"}},
+        "stack-a": {"card": {"type": "vertical-stack", "cards": [{"type": "tile"}, {"type": "gauge"}]}},
+        "island-a": {"card": {"type": "custom:bar-card"}, "route": "island"},
+        "pic-a": {"card": {"type": "picture", "image": "/local/pic-a.png"}},
+        "mi-tile": {"card": {"type": "tile"}, "more_info": "light.a"},
+        "fe-tile": {"card": {"type": "tile"}, "route": "frontend"},
+        "t-tile": {"card": {"type": "tile", "entity": "light.a"}, "transition": {"states": {"light.a": None}}},
+        **{c: {"card": {"type": "tile"}} for c in A.SMOKE},
+    }
+
+    def choose(self, *paths, **kw):
+        return A.choose(ch(*paths), self.cases, **kw)
+
+    def test_the_workflow_the_harness_and_the_label_draw_everything(self):
+        for p in (".github/workflows/pr.yml", "tools/vitro-parity/device.mjs", "tools/vitro-parity/lib/batches.mjs",
+                  "tools/vitro-parity/fakehome.py", "tools/perf/fakeha.py", "tools/vitro-parity/affected.py",
+                  "engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/device/DeviceParityRun.kt",
+                  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt",
+                  "engines/engine-vitro/build.gradle.kts", "engines/engine-gecko/src/main/java/X.kt",
+                  "core/src/main/java/dev/glassworks/MainActivity.kt", "engines/engine-vitro/src/test/parity/home.json"):
+            self.assertIsNotNone(self.choose(p).full, p)
+        sel = self.choose("docs/ci.md", full_label=True)
+        self.assertIn("device-full", sel.full)
+        self.assertEqual(A.plan(sel, self.cases)["count"], A.FULL_SHARDS)
+
+    def test_what_the_device_comparison_scores_with_draws_everything(self):
+        # DeviceParityReportTest, the comparison the device job runs, and every object of the harness's test tree it
+        # calls (NeighbourSpill's masks, ParityGates' thresholds, ParityDiff's crops) stay device-wide: a change to
+        # one changes the device run's scores (PR #799's review, finding 6).
+        tree = os.path.join(ROOT, "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity")
+        objects = {m for f in os.listdir(tree) if f.endswith(".kt")
+                   for m in re.findall(r"(?m)^(?:internal )?object (\w+)", open(os.path.join(tree, f), encoding="utf-8").read())
+                   if f == m + ".kt"}
+        with open(os.path.join(tree, "DeviceParityReportTest.kt"), encoding="utf-8") as f:
+            report = f.read()
+        used = {o for o in objects if re.search(rf"\b{o}\.", report)}
+        self.assertTrue({"NeighbourSpill", "ParityGates", "ParityDiff"} <= used, used)
+        for o in sorted(used):
+            p = f"engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{o}.kt"
+            self.assertIsNotNone(self.choose(p).full, p)
+
+    def test_what_the_device_never_reads_skips_the_run(self):
+        p = A.plan(self.choose("docs/vitro.md", "kiln/src/x.ts", "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityRenderer.kt",
+                               "engines/engine-vitro/src/test/parity/open.json"), self.cases)
+        self.assertEqual((p["mode"], p["shards"]), ("skip", []))
+        self.assertIn("**Skipped:**", "\n".join(p["summary"]))
+
+    def test_a_host_only_harness_change_runs_the_smoke_set(self):
+        p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
+        self.assertEqual((p["mode"], p["cases"], p["count"], p["affected"]), ("selected", list(A.SMOKE), 1, 0))
+        # The smoke set is never this change's own: a stale known check there doesn't fail the run.
+        self.assertEqual(p["affected_cases"], [])
+
+    def test_corpus_changes_pick_their_cases(self):
+        root = "engines/engine-vitro/src/test/parity/"
+        sel = self.choose(root + "corpus/tile-a.json", root + "refs/s1/island-a.png", root + "fixtures/images/pic-a.png",
+                          root + "device-known.json", device_known=lambda: {"w150/stack-a", "_comment"})
+        self.assertIsNone(sel.full)
+        self.assertEqual(sorted(sel.affected), ["island-a", "pic-a", "stack-a", "tile-a"])
+        # A fixture no case names is shared: everything.
+        self.assertIsNotNone(self.choose(root + "fixtures/fonts/shared.ttf").full)
+
+    def test_native_options_pick_the_card_types_whose_entry_changed(self):
+        sel = self.choose(A.NATIVE_OPTIONS, native_options=lambda: {"gauge"})
+        self.assertEqual(sorted(sel.affected), ["stack-a"])
+        self.assertIsNotNone(self.choose(A.NATIVE_OPTIONS, native_options=lambda: None).full)
+
+    def test_native_options_follow_the_defs_a_card_names(self):
+        a = {"version": 1, "about": "x", "defs": {"icon": "any", "buttonCard": {"keys": {"icon": "@icon"}}, "bool": {"values": [True, False]}},
+             "common": {"type": "any", "theme": "@bool"}, "cards": {"button": "@buttonCard", "gauge": {"keys": {"x": "any"}}, "tile": {"keys": {"icon": "@icon"}}},
+             "view": {"keys": {"title": "any"}}}
+        b = json.loads(json.dumps(a))
+        b["defs"]["buttonColor"] = {"values": ["red"]}
+        b["defs"]["buttonCard"]["keys"]["color"] = "@buttonColor"
+        self.assertEqual(A.native_options_types(a, b), {"button"})
+        # A def two cards name, through another def: both.
+        b2 = json.loads(json.dumps(a))
+        b2["defs"]["icon"] = {"pattern": "^mdi:"}
+        self.assertEqual(A.native_options_types(a, b2), {"button", "tile"})
+        # A def `common` names, `common`, `view` or the version: every card.
+        for change in (lambda d: d["defs"].update(bool={"values": [True]}), lambda d: d["common"].update(x="any"),
+                       lambda d: d["view"]["keys"].update(icon="any"), lambda d: d.update(version=2)):
+            b3 = json.loads(json.dumps(a))
+            change(b3)
+            self.assertIsNone(A.native_options_types(a, b3))
+        # Only `about`: no card.
+        self.assertEqual(A.native_options_types(a, {**a, "about": "y"}), set())
+
+    def test_a_vitro_resource_picks_the_cards_whose_code_reads_it(self):
+        res = A.VITRO_RES + "/calendar/fullcalendar-locales.json"
+        reader = ('package dev.glassworks.engine.vitro.cards\n\nobject GaugeWords {\n'
+                  '    private const val RESOURCE = "/dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json"\n'
+                  '    val table = GaugeWords::class.java.getResourceAsStream(RESOURCE)\n}\n')
+        gauge = GAUGE.replace('val t = cutText("y")', 'val t = GaugeWords.table')
+
+        def kotlin(files):
+            def k():
+                m = module(**files)
+                return (m, m), {}
+            return k
+        files = {CARDS + "Words.kt": reader, CARDS + "Gauge.kt": gauge}
+        sel = self.choose(res, kotlin=kotlin(files))
+        self.assertIsNone(sel.full)
+        self.assertEqual(sorted(sel.affected), ["stack-a"])
+        self.assertTrue(any("read by `GaugeWords`" in r for r in sel.reasons))
+        # A folder named in a path (`"$ROOT/${tag}.json"`) reads every file in it.
+        folder = reader.replace("calendar/fullcalendar-locales.json", "calendar").replace("(RESOURCE)", '("$RESOURCE/${tag}.json")')
+        self.assertEqual(sorted(self.choose(res, kotlin=kotlin({**files, CARDS + "Words.kt": folder})).affected), ["stack-a"])
+        # Nothing names it, or some code reads a resource by a path with no folder in it: everything.
+        self.assertIn("no Kotlin in Vitro names it", self.choose(res, kotlin=kotlin({CARDS + "Gauge.kt": GAUGE})).full)
+        blind = reader.replace("    val table", '    val other = GaugeWords::class.java.getResourceAsStream(name + ".json")\n    val table')
+        blind = blind.replace('private const val RESOURCE = "/dev/glassworks/engine/vitro/calendar/fullcalendar-locales.json"', 'private const val RESOURCE = "fullcalendar-locales.json"')
+        self.assertIn("can't be traced", self.choose(res, kotlin=kotlin({**files, CARDS + "Words.kt": blind})).full)
+        # Resources outside Vitro's own folder stay device-wide.
+        self.assertIsNotNone(self.choose("engines/engine-vitro/src/main/resources/META-INF/x.txt").full)
+
+    def test_the_island_page_picks_every_island(self):
+        sel = self.choose(A.ISLAND_RES + "/frontend-watch.js")
+        self.assertEqual(sorted(sel.affected), ["island-a"])
+
+    def test_vitro_code_picks_the_cases_of_the_types_it_reaches(self):
+        def kotlin():
+            m = module()
+            lines = GAUGE.split("\n")
+            n = lines.index("    val t = cutText(\"y\")") + 1
+            return (m, m), {CARDS + "Gauge.kt": ([(n, n)], [(n, n)])}
+        sel = self.choose(CARDS + "Gauge.kt", kotlin=kotlin)
+        self.assertEqual(sorted(sel.affected), ["stack-a"])
+        p = A.plan(sel, self.cases)
+        self.assertEqual((p["mode"], p["affected"], p["smoke"], p["count"]), ("selected", 1, len(A.SMOKE), 1))
+        self.assertEqual(p["cases"], ["stack-a", *A.SMOKE])
+        self.assertEqual(p["affected_cases"], ["stack-a"])
+
+    def test_a_case_the_device_doesnt_draw_isnt_selected(self):
+        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/fe-tile.json")
+        p = A.plan(sel, self.cases)
+        self.assertEqual(p["mode"], "skip")
+        self.assertIn("fe-tile", "\n".join(p["summary"]))
+
+    def test_a_more_info_case_is_drawn_on_the_device_and_its_sheet_selects_it(self):
+        p = A.plan(self.choose("engines/engine-vitro/src/test/parity/corpus/mi-tile.json"), self.cases)
+        self.assertEqual((p["mode"], p["cases"]), ("selected", ["mi-tile", *A.SMOKE]))
+        self.assertEqual(A.cases_for_types(self.cases, {A.MORE_INFO}), {"mi-tile": ["its More Info sheet"]})
+
+    def test_a_transition_is_drawn_on_the_device(self):
+        sel = self.choose("engines/engine-vitro/src/test/parity/corpus/t-tile.json")
+        p = A.plan(sel, self.cases)
+        self.assertEqual(p["mode"], "selected")
+        self.assertEqual(p["cases"], ["t-tile", *A.SMOKE])
+
+    def test_shards_follow_the_case_count(self):
+        many = {f"c{i:04d}": {"card": {"type": "tile"}} for i in range(2000)}
+        many.update({c: {"card": {"type": "tile"}} for c in A.SMOKE})
+        for n, want in ((1, 1), (A.CASES_PER_SHARD - len(A.SMOKE), 1), (A.CASES_PER_SHARD, 2), (300, 3), (1900, A.FULL_SHARDS)):
+            sel = A.Selection()
+            for i in range(n):
+                sel.add(f"c{i:04d}", "x")
+            p = A.plan(sel, many)
+            self.assertEqual((p["count"], p["shards"]), (want, list(range(want))), n)
+
+
+class CorpusTest(unittest.TestCase):
+    cases = A.load_cases(A.ROOT)
+
+    def test_the_smoke_set_is_in_the_corpus_and_drawn_on_the_device(self):
+        for c in A.SMOKE:
+            self.assertIn(c, self.cases)
+            self.assertTrue(A.drawn(self.cases[c]), c)
+        self.assertTrue(any(A.in_islands(self.cases[c]) for c in A.SMOKE))
+        self.assertTrue(any(self.cases[c].get("view_config", {}).get("type") == "sections" for c in A.SMOKE))
+        self.assertTrue(any(self.cases[c].get("transition") for c in A.SMOKE))
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_drawn_is_batches_mjs_skip_reason(self):
+        script = ("import { skipReason } from './lib/batches.mjs'; import { readFileSync } from 'node:fs';"
+                  "const ids = JSON.parse(readFileSync(0, 'utf8')); const dir = process.argv[1];"
+                  "console.log(JSON.stringify(ids.filter((id) => skipReason(JSON.parse(readFileSync(`${dir}/${id}.json`, 'utf8'))) === null)));")
+        corpus = os.path.join(A.ROOT, A.PARITY, "corpus")
+        out = subprocess.run(["node", "--input-type=module", "-e", script, corpus], cwd=os.path.dirname(HERE),
+                             input=json.dumps(sorted(self.cases)), capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
+
+
+    def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            # No change between a commit and itself: skipped, and no case is this change's own.
+            with open(os.devnull, "w") as null:
+                old, sys.stdout = sys.stdout, null
+                try:
+                    A.main(["--base", "HEAD", "--head", "HEAD", "--github-output", out])
+                finally:
+                    sys.stdout = old
+            lines = open(out).read().splitlines()
+        self.assertIn("mode=skip", lines)
+        self.assertIn("affected_cases=", lines)
+
+if __name__ == "__main__":
+    unittest.main()

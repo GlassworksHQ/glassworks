@@ -1,0 +1,22 @@
+{
+ "title": "card:clock: clock_style = \"analog\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "clock_style",
+   "arm": "analog"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "clock",
+  "clock_style": "analog"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}
