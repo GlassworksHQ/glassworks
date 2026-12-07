@@ -11,6 +11,8 @@ line of each version is what Home Assistant shows on the update card. A change o
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-07
+
 ### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the device's own views instead of a browser. It's meant for low-power panels, where the browser is

@@ -8,6 +8,8 @@ below as the release notes. Glassworks for generic Android and its legacy build 
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-07
+
 ### Added
 - **Vitro: an experimental native dashboard renderer, in Settings → Labs.** Vitro draws your Home Assistant
   dashboards with the panel's own views instead of a browser. It's meant for low-power panels, where the browser is
