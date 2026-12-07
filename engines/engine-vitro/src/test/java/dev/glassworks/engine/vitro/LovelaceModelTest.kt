@@ -44,6 +44,9 @@ class LovelaceModelTest {
 
     private fun card(json: String): CardConfig = LovelaceParser.parseCard(JSONObject(json))
 
+    /** A view badge as the view parses it: a badge isn't a card, so nothing is dropped from it. */
+    private fun badge(json: String) = LovelaceParser.parseCard(JSONObject(json), strip = false)
+
     private fun view(json: String) = LovelaceParser.parseView(0, JSONObject(json))
 
     private fun states(vararg pairs: Pair<String, String>): (String) -> EntityState? {
@@ -863,29 +866,29 @@ class LovelaceModelTest {
     @Test
     fun badgeTextShowsStateAndOptionallyTheName() {
         val home = EntityState("person.alex", "home", mapOf("friendly_name" to "Alex"))
-        assertEquals("Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex"}"""), home))
-        assertEquals("Alex · Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
-        assertEquals("Al · Home", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
-        assertEquals("Alex", VitroView.badgeText(card("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
+        assertEquals("Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex"}"""), home))
+        assertEquals("Alex · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true}"""), home))
+        assertEquals("Al · Home", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "name": "Al"}"""), home))
+        assertEquals("Alex", VitroView.badgeText(badge("""{"type": "entity", "entity": "person.alex", "show_name": true, "show_state": false}"""), home))
     }
 
     @Test
     fun badgeLinesStackTheNameAboveTheStateOnlyWhenTheNameShows() {
         val temp = EntityState("sensor.outdoor", "7.4", mapOf("friendly_name" to "Outdoor temperature", "unit_of_measurement" to "°C"))
-        assertEquals(null to "7.4 °C", VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
+        assertEquals(null to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor"}"""), temp))
         assertEquals(
             "Outdoor temperature" to "7.4 °C",
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true}"""), temp),
         )
-        assertEquals("Out" to "7.4 °C", VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
+        assertEquals("Out" to "7.4 °C", VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "name": "Out"}"""), temp))
         assertEquals(
             "Outdoor temperature" to null,
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_name": true, "show_state": false}"""), temp),
         )
         // Icon only: neither line.
         assertEquals(
             null to null,
-            VitroView.badgeLines(card("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
+            VitroView.badgeLines(badge("""{"type": "entity", "entity": "sensor.outdoor", "show_icon": true, "show_name": false, "show_state": false}"""), temp),
         )
     }
 
