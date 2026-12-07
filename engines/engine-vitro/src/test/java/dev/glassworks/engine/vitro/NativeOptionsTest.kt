@@ -83,6 +83,8 @@ class NativeOptionsTest {
         assertEquals(listOf("`tile` `features[0].id` isn't drawn natively"), card("tile", """{"entity": "light.a", "features": [{"type": "toggle", "id": "f"}]}"""))
         // A card HA's reads aren't fully known for, or a custom card, keeps every key it doesn't claim falling back.
         assertEquals(listOf("`picture-elements` `id` isn't drawn natively"), card("picture-elements", """{"image": "/local/plan.png", "elements": [], "id": "p"}"""))
+        // The statistics graph hands its config to EnergyCollectionController, which branches.mjs can't follow.
+        assertEquals(listOf("`statistics-graph` `id` isn't drawn natively"), card("statistics-graph", """{"entities": ["sensor.a"], "id": "s"}"""))
         assertEquals(listOf("`custom:mushroom-entity-card` `id` isn't drawn natively"), card("custom:mushroom-entity-card", """{"entity": "light.a", "id": "m"}"""))
     }
 
