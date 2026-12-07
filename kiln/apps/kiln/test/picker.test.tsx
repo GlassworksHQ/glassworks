@@ -161,9 +161,9 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     if (s1Vitro.state === 'graded') {
       expect(within(rail).getByText(`${s1Vitro.name} with Vitro ${s1Vitro.grade}`)).toBeTruthy();
     }
-    const reports = within(rail).getAllByRole('link', { name: /Full report/ });
-    expect(reports).toHaveLength(2);
-    for (const r of reports) expect(r.getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
+    // Each report link has its own accessible name: the frame's grade, then Vitro's.
+    expect(within(rail).getByRole('link', { name: /^Full report/ }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
+    expect(within(rail).getByRole('link', { name: 'Vitro full report' }).getAttribute('href')).toBe('https://www.glassworks.dev/frames/aqara-s1-plus#clarity');
 
     fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
     const pixelClarity = CLARITY['google-pixel-tablet']!;

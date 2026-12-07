@@ -67,7 +67,7 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
   small browser view of its own, and that plays the camera's MJPEG stream, shows nothing, and several such cards can
   keep other cards in browser views from loading. Home Assistant's own camera cards, which Vitro draws natively, aren't
   affected. Until this is fixed, use Home Assistant's picture entity or picture glance card for those cameras, or turn
-  Vitro off. [Issue #1613](https://github.com/GlassworksHQ/glassworks/issues/1613) tracks the fix.
+  Vitro off.
 
 ## See how Vitro draws your dashboard
 

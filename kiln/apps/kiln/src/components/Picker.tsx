@@ -208,7 +208,7 @@ function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; cl
           <span className={p.clarityLabel}>
             {clarity.name}{vitro ? ' with Vitro' : ''} {clarity.grade}{clarity.provisional ? ' · provisional' : ''}
           </span>
-          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer">
+          <a className={p.clarityLink} href={reportHref} target="_blank" rel="noreferrer" aria-label={vitro ? 'Vitro full report' : undefined}>
             Full report ↗
           </a>
         </div>
