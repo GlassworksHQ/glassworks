@@ -54,9 +54,9 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
      * and nothing clips their icons: on a narrow card, a button a few px wide still draws its whole icon over its edges
      * (device parity run 47894086359, `w150/mushroom-media-paused-every-control`), so neither the group nor a button clips.
      */
-    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    private val mediaGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false; geckoBox = { actionsExactBox() } }
     /** `mushroom-media-player-volume-control`'s `mushroom-button-group`, unclipped as [mediaGroup]. */
-    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false }
+    private val volumeGroup = GapRow(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = groupGravity(); clipChildren = false; geckoBox = { actionsExactBox() } }
     /** What each group draws now: rebuilt only when it changes. */
     private var mediaKey: List<MediaButton>? = null
     private var volumeKey: List<String>? = null
