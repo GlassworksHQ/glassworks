@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "41d1ed5abd451a5fa7add7f99a3f22bfbca687363944a2c4a3624f1ccecbb269",
+  "native-options.json": "f33b5555fe8d074d3673ae16ec9ad476501e9d0a8c1d3d6c7578f3741f6e0dec",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -4498,7 +4498,7 @@
    }
   },
   "card:custom:clock-weather-card": {
-   "gap": "Vitro draws HA's weather forecast, without the clock, the date or the temperature bars",
+   "unpinned": "branches.mjs doesn't read clock-weather-card's source yet: the clock-weather-card* cases cover its options",
    "fields": {}
   },
   "card:custom:layout-card": {
