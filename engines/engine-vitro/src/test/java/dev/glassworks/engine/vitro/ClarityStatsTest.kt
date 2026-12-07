@@ -277,12 +277,41 @@ class ClarityStatsTest {
     }
 
     @Test
+    fun beforeTheFreezeRuleHasItsFiveGapsAStretchWithNothingDecodedIsAStall() {
+        // PR #799's review, finding 11: libwebrtc's rule needs 5 gaps, but the web engine's samples still count a long
+        // stretch with nothing decoded (stats.js webrtcWindow), so here it is a stall past 200 ms, at its full length,
+        // as the window's leading stretch is. The camera window starts as the last camera shows its first picture, so
+        // that camera's first gaps are inside it.
+        val early = ClarityStats.freezeGaps(listOf(0.0, 66.0, 132.0, 198.0, 900.0, 966.0), 0.0, 966.0)
+        assertEquals(1, early.freezes)
+        assertEquals(702.0, early.stallTotalMs, 0.0)
+        assertEquals(listOf(198.0 to 900.0), early.stallsAt)
+        // The first gap, before any mean.
+        val first = ClarityStats.freezeGaps(listOf(500.0, 1700.0) + steady(1766.0, 3000.0, 66.0), 500.0, 3000.0)
+        assertEquals(1200.0, first.stallTotalMs, 0.0)
+        // Trailing after fewer than 5 gaps: nothing drawn from the 4th picture to the window's end.
+        val trailing = ClarityStats.freezeGaps(listOf(1000.0, 1066.0, 1132.0, 1198.0), 1000.0, 3000.0)
+        assertEquals(1, trailing.freezes)
+        assertEquals(3000.0 - 1198.0, trailing.stallTotalMs, 0.0)
+        // Under 200 ms, the sampling's: none.
+        val short = ClarityStats.freezeGaps(listOf(0.0, 66.0, 132.0, 330.0, 396.0, 462.0), 0.0, 462.0)
+        assertEquals(0, short.freezes)
+        assertEquals(0.0, short.stallTotalMs, 0.0)
+        // Only the part inside the window: an early long gap before it counts nothing.
+        assertEquals(0.0, ClarityStats.freezeGaps(listOf(0.0, 900.0) + steady(966.0, 3000.0, 66.0), 1000.0, 3000.0).stallTotalMs, 0.0)
+    }
+
+    @Test
     fun noFreezeIsTakenBeforeFiveGapsAndItsMeanIsTheLast30() {
-        // The 4th gap is long, but the rule needs 5 gaps: no freeze.
-        assertEquals(0, ClarityStats.freezeGaps(listOf(0.0, 66.0, 132.0, 198.0, 900.0, 966.0), 0.0, 966.0).freezes)
+        // The 4th gap is over 3 × the mean of the gaps so far and their mean + 150 ms, but under 200 ms: the rule needs 5
+        // gaps, so no freeze, and it's too short to be a stretch with nothing decoded.
+        val g4 = ClarityStats.freezeGaps(listOf(0.0, 30.0, 60.0, 90.0, 280.0, 310.0), 0.0, 310.0)
+        assertEquals(0, g4.freezes)
+        assertEquals(0.0, g4.stallTotalMs, 0.0)
         // 30 gaps of 500 ms, then 30 of 66: the mean is the last 30's, so a 300 ms gap after them is a freeze.
         val t = steady(0.0, 15_000.0, 500.0) + steady(15_066.0, 15_000.0 + 30 * 66, 66.0)
-        val g = ClarityStats.freezeGaps(t + (t.last() + 300), 0.0, t.last() + 300)
+        // (The window starts after the stream's first gaps, which are stalls of their own before the rule has 5.)
+        val g = ClarityStats.freezeGaps(t + (t.last() + 300), 15_000.0, t.last() + 300)
         assertEquals(1, g.freezes)
     }
 

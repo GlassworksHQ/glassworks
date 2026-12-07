@@ -54,6 +54,8 @@ class VitroSentinel(
     private val wallClock: () -> Long = System::currentTimeMillis,
     /** Writes Vitro off with why and when; false when the write didn't reach storage ([KioskPrefs.turnVitroOffAfterCrashes]). */
     private val turnOff: (reason: String, atMs: Long) -> Boolean = prefs::turnVitroOffAfterCrashes,
+    /** [turnOff] for late strikes, which the Labs page words apart ([KioskPrefs.turnVitroOffAfterLateCrashes]). */
+    private val turnOffLate: (reason: String, atMs: Long) -> Boolean = prefs::turnVitroOffAfterLateCrashes,
     /** This boot, where Android tells one boot from the next ([bootId]); null where it can't. */
     private val boot: () -> String? = { null },
     /** This process. */
@@ -272,7 +274,7 @@ class VitroSentinel(
             Log.w(TAG, "$what (${reason(error)}); late strike $strikes of $LATE_STRIKES")
             return false
         }
-        if (!turnOff(reason(error), wallClock())) {
+        if (!turnOffLate(reason(error), wallClock())) {
             Log.e(TAG, "$what (${reason(error)}), $strikes times in a row, but turning Vitro off couldn't be saved; the next " +
                 "start may use Vitro again")
             prefs.vitroLateStrikes = strikes
@@ -428,7 +430,7 @@ class VitroSentinel(
          */
         fun vitroAtStart(context: Context, prefs: KioskPrefs = KioskPrefs(context)): Boolean {
             prefs.vitroTurnedOff?.let { off ->
-                Log.w(TAG, "Vitro is off: it was turned off after the app crashed at start (${off.reason}). " +
+                Log.w(TAG, "Vitro is off: it was turned off after the app crashed ${if (off.late) "in Vitro" else "at start"} (${off.reason}). " +
                     "Settings → Labs turns it on again")
             }
             val app = context.applicationContext ?: context

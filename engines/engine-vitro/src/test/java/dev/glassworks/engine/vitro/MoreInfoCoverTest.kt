@@ -358,6 +358,22 @@ class MoreInfoCoverTest {
         assertFalse("the cover's springs came to rest", looping)
     }
 
+    @Test
+    fun anEmptyListOfClosedTiltsClosesTheTiltToZero() {
+        // `closed_tilt_positions: []`: no closed tilt of its own, so closing the slats asks for 0, as HA's `[0]` default.
+        for (closed in listOf<Any>(emptyList<Double>(), JSONArray())) {
+            val state = cover("open", 240, "current_tilt_position" to 30, "closed_tilt_positions" to closed)
+            val requests = dev.glassworks.engine.vitro.cards.CoverRequests {}
+            requests.commandSent(dev.glassworks.engine.vitro.cards.CoverCommand(CoverMode.TILT, "close"), state)
+            assertEquals(dev.glassworks.engine.vitro.cards.CoverRequest(CoverMode.TILT, 0.0), requests.request)
+        }
+        calls.clear()
+        val s = sheet(cover("open", 240, "current_tilt_position" to 30, "closed_tilt_positions" to emptyList<Double>()))
+        s.button("Close cover tilt").performClick()
+        assertEquals(listOf("cover.close_cover_tilt"), calls.map { it.first })
+        assertFalse("the sheet stays open", s.isDismissed)
+    }
+
     private companion object {
         const val ID = "cover.shade"
     }

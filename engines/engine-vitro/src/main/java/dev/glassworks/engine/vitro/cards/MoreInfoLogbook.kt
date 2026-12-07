@@ -98,7 +98,7 @@ internal class MoreInfoLogbookView(
             isClickable = true
             isFocusable = true
             text = HaText.ui("ui.dialogs.more_info_control.show_more")
-            setOnClickListener { onShowMore(showMoreHref(entityId, ctx.now())) }
+            setOnGuardedClick { onShowMore(showMoreHref(entityId, ctx.now())) }
         }
         lineBox(ctx, showMore, 14f, 1.6f)
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -249,7 +249,7 @@ internal class MoreInfoLogbookView(
             setPadding(side, 0, side, 0)
             minimumHeight = px(40f)
             isClickable = true
-            setOnClickListener { onEntry(e) }
+            setOnGuardedClick { onEntry(e) }
         }
         applyHaRipple(row, 0f, theme.dark)
         row.addView(LogbookNode(ctx.context, dotColor(e) ?: Color.TRANSPARENT, theme.dividerColor, disabledColor(), unavailable, firstOfDay, lastOfDay),

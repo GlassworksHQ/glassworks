@@ -60,7 +60,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * history ([MoreInfoHistoryView]: statistics or the state history, and "Show more"), the History tab of the others
  * the same history. Raw attributes are never printed.
  */
-class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: () -> Unit) : FrameLayout(ctx.context) {
+class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: () -> Unit) : MoreInfoGuardFrame(ctx.context) {
     /** The theme the sheet draws in: the user's, not the view's (HA's dialog sits outside the view). Internal for tests. */
     internal val theme: ResolvedTheme = ctx.theme
 
@@ -155,10 +155,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private val clockTick: PausableTimer = PausableTimer(ctx.main) {
         val id = entityId
-        if (id != null && !dismissed) {
-            updater?.invoke(ctx.store[id])
-            clockTick.schedule(TIME_REFRESH_MS)
-        }
+        if (id != null && !dismissed && guarded("update") { updater?.invoke(ctx.store[id]) }) clockTick.schedule(TIME_REFRESH_MS)
     }
 
     /** Whether the "X minutes ago" refresh is posted (tests: nothing is while the sheet isn't shown). */
@@ -172,7 +169,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     init {
         background = scrim
         isClickable = true
-        setOnClickListener { dismiss() }
+        setOnGuardedClick { dismiss() }
         // The scrim and the panel take taps only to close the sheet or keep it open: not controls for TalkBack or
         // keys, which close it with Close, Back or Escape as HA's dialog does.
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(this)
@@ -209,7 +206,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val closeIcon = MdiIconView(ctx.context)
         val closeButton = iconButton(closeIcon, "mdi:close").apply {
             contentDescription = HaText.ui("ui.common.close")
-            setOnClickListener { dismiss() }
+            setOnGuardedClick { dismiss() }
         }
         this.closeButton = closeButton
         header.addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
@@ -221,7 +218,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             marginStart = ctx.px(4f)
             marginEnd = ctx.px(4f)
         })
-        historyButton.setOnClickListener {
+        historyButton.setOnGuardedClick {
             showingHistory = !showingHistory
             buildBody()
             fadeIn(body)
@@ -253,17 +250,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         this.entityId = entityId
         showingHistory = false
         dismissed = false
+        dismissReported = false
         routed = ctx.store[entityId] != null
-        val domain = entityId.substringBefore('.')
-        // `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either).
-        val tab = historyLoaded() || HaLogbook.shows(entityId, ctx.store[entityId], ctx.haConfig())
-        historyButton.visibility = if (MoreInfoPresenters.forDomain(domain).hasHistoryTab && tab) VISIBLE else GONE
+        showHistoryButton(entityId)
         buildBody()
-        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) onState(entityId, s) } }
+        unsub = ctx.store.subscribe(entityId) { s -> ctx.main.post { if (!dismissed) guarded("update") { onState(entityId, s) } } }
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's weight is set again then, rather than waiting for the entity's next state.
         unwatchUser?.invoke()
-        unwatchUser = ctx.watchToken { ctx.main.post { if (!dismissed) applyBreadcrumbWeight() } }
+        unwatchUser = ctx.watchToken { ctx.main.post { if (!dismissed) guarded("update") { applyBreadcrumbWeight() } } }
         // HA's frontend holds every state and every domain's state words; Vitro follows the dashboard's entities. One
         // outside them (a markdown's tap, a logbook entry, a view of a big dashboard) is followed from now on, which
         // also loads its domain's words and icons: an update's "Update available", not "On"; a tracker's "Away", not
@@ -276,6 +271,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         closeButton?.requestFocus()
     }
 
+    /** `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either). */
+    private fun showHistoryButton(id: String) {
+        val tab = historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
+        historyButton.visibility = if (MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab && tab) VISIBLE else GONE
+    }
+
     /**
      * Whether the dialog was chosen with the entity's state. VitroView decides between the sheet and HA's dialog
      * ([MoreInfoRoute.handOff]) when More Info opens; an entity outside the dashboard's has no state yet then.
@@ -285,8 +286,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /**
      * A state for the entity showing: the first one of a sheet opened without one decides the route again, and goes
      * to HA's dialog for what only HA draws (a custom more-info element, a group's members), as HA's dialog renders
-     * what the state asks for. A sheet opened with a state keeps its dialog. Clarity's harness ([trace]) times the
-     * sheet whatever the route.
+     * what the state asks for; else the dialog and its History button are built again from it (a light's brightness
+     * and colour, a fan's speed, an alarm's modes are known only from a state). A sheet opened with a state keeps its
+     * dialog. Clarity's harness ([trace]) times the sheet whatever the route.
      */
     private fun onState(id: String, s: EntityState?) {
         if (!routed && s != null) {
@@ -298,17 +300,20 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     return
                 }
             }
+            showHistoryButton(id)
+            buildBody()
+            return
         }
         updater?.invoke(s)
     }
 
     /** Back and Escape close the sheet, as Escape closes HA's dialog. */
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+    override fun dispatchGuardedKey(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK || event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !dismissed) dismiss()
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.dispatchGuardedKey(event)
     }
 
     /**
@@ -387,7 +392,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (!isAttachedToWindow) {
             cancelMotion()
             trace?.closed()
-            onDismiss()
+            reportDismissed()
             return
         }
         cancelMotion()
@@ -401,8 +406,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fadeScrim(0, EXIT_MS, HaMotion.accelerate()) {
             trace?.closed()
             // The host may already have removed us (and opened another sheet): only report while still attached.
-            if (isAttachedToWindow) onDismiss()
+            if (isAttachedToWindow) reportDismissed()
         }
+    }
+
+    /** The host was told the sheet closed ([onDismiss]): once per [show]. */
+    private var dismissReported = false
+
+    private fun reportDismissed() {
+        if (dismissReported) return
+        dismissReported = true
+        onDismiss()
+    }
+
+    /** It threw ([MoreInfoGuardFrame]): closed at once, its exit cut short, the host told. */
+    override fun closeAfterFailure() {
+        dismissed = true
+        cancelMotion()
+        release()
+        trace?.closed()
+        reportDismissed()
     }
 
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
@@ -677,7 +700,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
         }
 
-        val FAN: MoreInfoPresenter = Adapter(setOf("fan")) { id, _, s -> buildFan(id, s) }
+        /** more-info-fan's speed; its preset menu, direction and oscillation are HA's ([MoreInfoGaps.fan]). */
+        val FAN: MoreInfoPresenter = object : Adapter(setOf("fan"), build = { id, _, s -> buildFan(id, s) }) {
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("fan", state) ?: MoreInfoGaps.fan(state)
+        }
 
         /** A camera's dialog has no history (HA's `_shouldShowHistory`). */
         val CAMERA: MoreInfoPresenter = Adapter(setOf("camera"), hasHistoryTab = false) { id, _, _ -> buildCamera(id) }
@@ -690,7 +716,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
          */
         val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
 
-        val LOCK: MoreInfoPresenter = Adapter(setOf("lock")) { id, _, _ -> buildLock(id) }
+        /** more-info-lock's lock and unlock; a lock that opens has HA's Open button ([MoreInfoGaps.lock]). */
+        val LOCK: MoreInfoPresenter = object : Adapter(setOf("lock"), build = { id, _, _ -> buildLock(id) }) {
+            override fun handOff(entityId: String, state: EntityState?): String? = MoreInfoRoute.entityGap("lock", state) ?: MoreInfoGaps.lock(state)
+        }
 
         val MEDIA_PLAYER: MoreInfoPresenter = Adapter(setOf("media_player")) { id, _, _ -> buildMedia(id) }
 
@@ -846,7 +875,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             isClickable = true
             ripple(this)
             contentDescription = HaText.ui("ui.card.common.toggle")
-            setOnClickListener {
+            setOnGuardedClick {
                 val cur = ctx.store[id]
                 val next = if (cur != null && cur.state in setOf("on", "off")) cur.copy(state = if (cur.state == "on") "off" else "on") else null
                 ctx.callOptimistic(next, "light", "toggle", JSONObject().put("entity_id", id))
@@ -885,7 +914,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 }?.let(::fadeIn)
             }
         }
-        modeButtons.forEach { (k, b) -> b.setOnClickListener { showMode(k); updater?.invoke(ctx.store[id]) } }
+        modeButtons.forEach { (k, b) -> b.setOnGuardedClick { showMode(k); updater?.invoke(ctx.store[id]) } }
         showMode(LightMode.BRIGHTNESS)
         addCentered(dock, topDp = dockGap)
 
@@ -908,7 +937,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                         isClickable = true
                         ripple(this)
                         contentDescription = fav.name
-                        setOnClickListener {
+                        setOnGuardedClick {
                             if (caps.color) setLightColor(id, fav.color, null)
                             else setLightColor(id, LightColor.kelvinToArgb(fav.kelvin ?: 2700), fav.kelvin ?: 2700)
                         }
@@ -1232,8 +1261,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     if (sel) selectedIcon() else theme.primaryTextColor)
             }
         }
-        sliderBtn.setOnClickListener { showSlider(true) }
-        buttonsBtn.setOnClickListener { showSlider(false) }
+        sliderBtn.setOnGuardedClick { showSlider(true) }
+        buttonsBtn.setOnGuardedClick { showSlider(false) }
         switcher.addView(sliderBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)))
         switcher.addView(buttonsBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)).apply { marginStart = ctx.px(4f) })
         showSlider(true)
@@ -1311,7 +1340,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             isClickable = true
             ripple(this)
-            setOnClickListener { dial.nudge(sign) }
+            setOnGuardedClick { dial.nudge(sign) }
         }
         val minus = stepBtn("mdi:minus", -1)
         val plus = stepBtn("mdi:plus", 1)
@@ -1342,14 +1371,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         controls.addView(presetBtn.root, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(56f)).apply { marginStart = ctx.px(12f) })
         addCentered(controls, topDp = dockGap)
 
-        modeBtn.root.setOnClickListener { v ->
+        modeBtn.root.setOnGuardedClick { v ->
             val modes = listAttr(ctx.store[id], "hvac_modes")
             showMenu(v, modes.map { humanize(it) }) { i ->
                 val m = modes[i]
                 ctx.callOptimistic(ctx.store[id]?.copy(state = m), "climate", "set_hvac_mode", JSONObject().put("entity_id", id).put("hvac_mode", m))
             }
         }
-        presetBtn.root.setOnClickListener { v ->
+        presetBtn.root.setOnGuardedClick { v ->
             val presets = listAttr(ctx.store[id], "preset_modes")
             showMenu(v, presets.map { humanize(it) }) { i ->
                 val p = presets[i]
@@ -1423,7 +1452,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val menu = PopupMenu(ctx.context, anchor)
         labels.forEachIndexed { i, l -> menu.menu.add(0, i, i, l) }
         menu.setOnMenuItemClickListener { item ->
-            onPick(item.itemId)
+            anchor.sheetGuarded("action") { onPick(item.itemId) }
             true
         }
         menu.show()
@@ -1483,7 +1512,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             isClickable = true
             ripple(this, 24f * ctx.dp)
             dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
-            setOnClickListener { setAlarmMode(id, "disarmed") {} }
+            setOnGuardedClick { setAlarmMode(id, "disarmed") {} }
             visibility = GONE
         }
         addCentered(disarm, heightDp = 60f)
@@ -1614,8 +1643,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             max = 100
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                    // TalkBack's steps go to HA at once. A held key sends when it comes up, a drag on release.
-                    if (fromUser && !tracking && keyEdit == 0) setVolume(progress)
+                    // TalkBack's steps go to HA at once (outside any touch or key). A held key sends when it comes up, a drag on release.
+                    if (fromUser && !tracking && keyEdit == 0) volumeRow.sheetGuarded("action") { setVolume(progress) }
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) { tracking = true }
                 override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -1655,7 +1684,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             state.text = listOf(s?.formattedState().orEmpty(), relativeTime(s)).filter { it.isNotEmpty() }.joinToString(" · ")
             playIcon.setIcon(if (playing) "mdi:pause" else "mdi:play", theme.primaryTextColor)
             play.contentDescription = HaText.ui(if (playing) "ui.card.media_player.media_pause" else "ui.card.media_player.media_play")
-            val level = (s?.attributes?.get("volume_level") as? Number)?.toDouble()
+            val level = (s?.attributes?.get("volume_level") as? Number)?.toDouble()?.takeIf { it.isFinite() }
             volumeRow.visibility = if (level == null) GONE else VISIBLE
             if (level != null) bound = (level * 100).roundToInt()
             if (level != null && !tracking && keyEdit == 0) volume.progress = bound
@@ -1679,7 +1708,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ripple(this)
             // A script with fields never runs from here without them: HA's own dialog, with their form, takes More
             // Info for such a script (VitroView.openMoreInfo), and this sheet doesn't start it.
-            setOnClickListener {
+            setOnGuardedClick {
                 if (domain == "script") EntityRowControls.runScript(ctx, id, onFields = {})
                 else ctx.callService(domain, service, JSONObject().put("entity_id", id), null)
             }
@@ -2047,7 +2076,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             minimumHeight = ctx.px(sizeDp)
             isClickable = true
             ripple(this)
-            setOnClickListener { onClick() }
+            setOnGuardedClick { onClick() }
         }
 
     private fun roundedButton(name: String, onClick: () -> Unit): FrameLayout = FrameLayout(ctx.context).apply {
@@ -2059,7 +2088,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         isClickable = true
         ripple(this, 16f * ctx.dp)
-        setOnClickListener { onClick() }
+        setOnGuardedClick { onClick() }
     }
 
     private fun pillLabel(caption: String, selected: Boolean, onClick: () -> Unit): TextView =
@@ -2073,7 +2102,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             isClickable = true
             ripple(this)
-            setOnClickListener { onClick() }
+            setOnGuardedClick { onClick() }
         }
 
     private class Favorite(val name: String, val color: Int, val kelvin: Int? = null)

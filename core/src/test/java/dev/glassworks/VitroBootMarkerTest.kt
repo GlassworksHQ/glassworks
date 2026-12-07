@@ -198,7 +198,11 @@ class VitroBootMarkerTest {
         start()
         assertEquals(0, prefs().vitroCrashStrikes)
         assertNotNull(prefs().vitroStart)
-        prefs().vitroEnabled = true // Labs again, or `--ez vitro true`
+        // `--ez vitro true` with Vitro already on (MainActivity sets it on every such intent, a recreate's included):
+        // no change of setting, so this start's marker stays to be judged (PR #799's review, finding 3).
+        prefs().vitroEnabled = true
+        assertNotNull(prefs().vitroStart)
+        prefs().vitroEnabled = false
         assertNull(prefs().vitroStart)
     }
 

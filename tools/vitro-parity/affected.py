@@ -106,12 +106,12 @@ DEVICE_WIDE = (
     "tools/vitro-parity", "tools/perf/fakeha.py", "tools/perf/hafrontend.py", "tools/perf/dashboards.py",
 )
 # Under DEVICE_WIDE, decided case by case instead: Vitro's own Kotlin and the corpus. Then what the device run never
-# reads: the host harness's own Kotlin tests (the device run's comparison, DeviceParityReportTest and its gates, stay
+# reads: the host harness's own Kotlin tests (the device run's comparison, DeviceParityReportTest with its gates and spill masks, stay
 # device-wide), the conformance module, Markdown, and the harness's host-only tools.
 NOT_WIDE = (
     "!" + VITRO_SRC + "**/*.kt", "!" + PARITY, "!" + VITRO_RES,
     "!engines/*/src/test/{java,kotlin,resources,js}/**", "!engines/conformance", "!**/*.md",
-    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,ParityGates,ParityDiff}.kt",
+    "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{DeviceParityReportTest,NeighbourSpill,ParityGates,ParityDiff}.kt",
 )
 # The harness's host-only parts: drawn by no device screen, so a change runs the smoke set alone (it still exercises
 # the device job's summary and the reporter's dry run). Everything else in tools/vitro-parity is device-wide.

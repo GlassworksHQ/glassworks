@@ -147,6 +147,10 @@ class SettingsMockups {
         KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
         shot("settings-22c-labs-vitro-turned-off", menu(radioRunning = true), CoreSettings.LABS)
         KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false } // its record goes
+        // Turned off after three crashes in Vitro, each within ten minutes of a start (a card's timer that throws).
+        KioskPrefs(RuntimeEnvironment.getApplication()).turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 0L)
+        shot("settings-22c2-labs-vitro-turned-off-late", menu(radioRunning = true), CoreSettings.LABS)
+        KioskPrefs(RuntimeEnvironment.getApplication()).run { vitroEnabled = true; vitroEnabled = false }
         // Vitro draws the dashboard: Labs says how it draws the view on screen, its cards in browser views and why, and
         // each view. The before is the same state without the rows (22d-before), as main draws it.
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true

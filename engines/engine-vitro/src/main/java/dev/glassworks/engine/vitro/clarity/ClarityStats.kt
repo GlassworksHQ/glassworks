@@ -236,6 +236,8 @@ internal object ClarityStats {
      * WebRTC"). Each gap between two pictures joins the mean of the last [FREEZE_MEAN_OF] (whole ms, rounded down);
      * from the [FREEZE_MIN_SAMPLES]th on, a gap of at least max(3 × that mean, the mean + 150 ms) is a freeze, at its
      * full length. [times] are every picture drawn, sorted, from before the window too, so the mean has warmed up.
+     * Before the [FREEZE_MIN_SAMPLES]th, where the rule says nothing, a gap longer than [EMPTY_MIN_MS] is a stretch with
+     * nothing decoded, a stall at its full length, as the web engine's samples count one (PR #799's review).
      *
      * Over the window [t0, t1]: a freeze counts for the part of it inside the window. The time from the last picture to
      * [t1] is a freeze still going on when it already meets the rule, as the web engine's receiver samples count an
@@ -270,7 +272,10 @@ internal object ClarityStats {
                 if (n > FREEZE_MEAN_OF) s -= delays.first()
                 n = min(n, FREEZE_MEAN_OF)
             }
-            if (n < FREEZE_MIN_SAMPLES) return false
+            // Before the rule has its gaps (a camera's first pictures, inside the window for the last camera to show
+            // one): no freeze by libwebrtc's rule, but the web engine's samples still count an interval with nothing
+            // decoded (stats.js webrtcWindow), so a gap past EMPTY_MIN_MS is a stall, as the leading stretch is.
+            if (n < FREEZE_MIN_SAMPLES) return delay > EMPTY_MIN_MS
             val mean = s / n
             return ms >= max(3 * mean, mean + FREEZE_MIN_INCREASE_MS)
         }

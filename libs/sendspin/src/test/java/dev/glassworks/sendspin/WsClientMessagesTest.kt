@@ -199,6 +199,78 @@ class WsClientMessagesTest {
         }
     }
 
+    /** A frame header whose 64-bit length is [len], with no payload after it. */
+    private fun header64(out: OutputStream, opcode: Int, len: Long, fin: Boolean = true) {
+        out.write((if (fin) 0x80 else 0) or opcode)
+        out.write(127)
+        for (i in 7 downTo 0) out.write(((len ushr (8 * i)) and 0xFF).toInt())
+        out.flush()
+    }
+
+    @Test
+    fun aContinuationWhoseLengthOverflowsTheMessageSizeIsTooLarge() {
+        // The message so far plus a continuation announcing Long.MAX_VALUE bytes passes Long.MAX_VALUE: it's over
+        // the limit, not a negative size that slips past both limits into an array allocation.
+        val (c, s) = open(max = 1_000, skip = 10_000)
+        frame(s.getOutputStream(), 0x1, text("ab"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+            assertEquals("ab", String(e.prefix))
+        }
+    }
+
+    @Test
+    fun aContinuationWhoseLengthOverflowsWhileReadingPastIsTooLarge() {
+        // Already reading past a message over the limit, the next frame's length overflows the size the same way.
+        val (c, s) = open(max = 4, skip = 10_000)
+        frame(s.getOutputStream(), 0x1, text("abcdefgh"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+        }
+    }
+
+    @Test
+    fun anOverflowingLengthIsTooLargeWhateverMayBeReadPast() {
+        // skipOversizeUpTo = Long.MAX_VALUE: a saturated size equals the limit, so the overflow itself must refuse the
+        // message, at once, rather than wait for 2^63 bytes (Greptile on #1619).
+        val (c, s) = open(max = 1_000, skip = Long.MAX_VALUE)
+        frame(s.getOutputStream(), 0x1, text("ab"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+            assertEquals("ab", String(e.prefix))
+        }
+    }
+
+    @Test
+    fun anOverflowingLengthWhileReadingPastIsTooLargeWhateverMayBeReadPast() {
+        val (c, s) = open(max = 4, skip = Long.MAX_VALUE)
+        frame(s.getOutputStream(), 0x1, text("abcdefgh"), fin = false)
+        header64(s.getOutputStream(), 0x0, Long.MAX_VALUE)
+        try {
+            c.receive()
+            fail()
+        } catch (e: WsClient.MessageTooLargeException) {
+            assertFalse(e.resumable)
+            assertEquals(Long.MAX_VALUE, e.size)
+            assertEquals("abcdefgh", String(e.prefix))
+        }
+    }
+
     @Test
     fun aLimitNoArrayHoldsIsRefused() {
         val (c, _) = open(max = 1_000)
