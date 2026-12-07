@@ -130,30 +130,6 @@
   background: linear-gradient(to top, rgba(17, 17, 17, 0.9), transparent);
 }
 
-.scrollLiveChip {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(12, 15, 21, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font: 500 11px/1.2 var(--f-mono);
-  color: #e5e7eb;
-  pointer-events: none;
-}
-
-.scrollLiveDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: #38bdf8;
-}
-
 .scrollLagCurtain {
   position: absolute;
   left: 0;

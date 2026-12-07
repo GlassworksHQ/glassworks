@@ -97,7 +97,6 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const lagCurtainRef = useRef<HTMLDivElement>(null);
-  const [liveWatts, setLiveWatts] = useState(1420);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -109,14 +108,12 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
     let lastPageRedrawMs = 0;
     let pageTick = 0;
     let nextPageStepMs = Math.round(WEB_PAGE_REDRAW_MS);
-    let lastSmoothLabelMs = 0;
 
     const frame = (now: number) => {
       if (startMs === null) {
         startMs = now;
         lastScreenPaintMs = now;
         lastPageRedrawMs = now;
-        lastSmoothLabelMs = now;
       }
       const stripH = imgRef.current?.offsetHeight || 1600;
       const elapsedSec = (now - startMs) / 1000;
@@ -125,10 +122,6 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
       if (smooth) {
         if (trackRef.current) {
           trackRef.current.style.transform = `translate3d(0, ${-y.toFixed(2)}px, 0)`;
-        }
-        if (now - lastSmoothLabelMs >= 80) {
-          lastSmoothLabelMs = now;
-          setLiveWatts(1400 + Math.round((elapsedSec * 45) % 180));
         }
       } else {
         // Compositor slides on screen at ~23 fps (22.9 fps median), while cards underneath only
@@ -149,7 +142,6 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
           lastPageRedrawMs = now;
           pageTick += 1;
           nextPageStepMs = pageTick % 5 === 0 ? 483 : Math.round(WEB_PAGE_REDRAW_MS);
-          setLiveWatts(1400 + Math.round((elapsedSec * 45) % 180));
           if (lagCurtainRef.current) {
             lagCurtainRef.current.style.height = "0px";
             lagCurtainRef.current.style.opacity = "0";
@@ -167,10 +159,6 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
   return (
     <div className={s.scrollViewport}>
       <div className={s.scrollFadeTop} />
-      <div className={s.scrollLiveChip} aria-hidden="true">
-        <span className={s.scrollLiveDot} />
-        <span>Live power · {liveWatts} W</span>
-      </div>
       <div ref={trackRef} className={s.scrollTrack}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img ref={imgRef} src={SCROLL_SRC} alt="Scrolling dashboard preview" loading="eager" />
