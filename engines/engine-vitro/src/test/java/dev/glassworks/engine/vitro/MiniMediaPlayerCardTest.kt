@@ -344,4 +344,22 @@ class MiniMediaPlayerCardTest {
         val wide = laidOut(card(store(entity("playing", *playing))), 500f) as CardSurface
         assertFalse(wide.contentSpills)
     }
+
+    @Test
+    fun aShortLineThatFitsIsNotCut() {
+        // The info is as wide as the media line's one-line width, so the drawn line must fit it exactly: the device run
+        // (47935915945) had "Evening TideThe Placeholder Tr…" where the page shows the whole line (hide-volume w672,
+        // hide-controls w672, short-name-icon w498 and w672), the separators' whole-pixel widths over the line's measure.
+        org.robolectric.RuntimeEnvironment.setQualifiers("+hdpi")
+        val short = """, "info": "short", "name": "Kitchen radio", "icon": "mdi:radio", "artwork": "none""""
+        // The device run's cases: a 498 px collapsed card narrows the info below the line's width (the page cuts it too).
+        for ((extra, w) in listOf(""", "hide": {"volume": true}""" to 672f, """, "hide": {"controls": true}""" to 672f, short to 498f, short to 672f)) {
+            run {
+                val v = laidOut(card(store(entity("playing", *playing)), extra), w)
+                val media = v.all().filterIsInstance<TextView>().single { it.text.startsWith("Evening") }
+                assertEquals("$extra at $w: cut (view ${media.width}, layout ${media.layout.width}, desired ${android.text.Layout.getDesiredWidth(media.text, media.paint)}, " +
+                    "line ${media.layout.getLineWidth(0)}, ellipsize ${media.ellipsize})", 0, media.layout.getEllipsisCount(0))
+            }
+        }
+    }
 }

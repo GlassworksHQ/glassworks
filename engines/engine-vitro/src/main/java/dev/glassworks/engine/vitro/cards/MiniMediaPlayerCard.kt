@@ -472,7 +472,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         private fun w(tv: TextView): Float = tv.paint.measureText(tv.text.toString()) / ctx.dp
         override fun nameWidth() = if (nameView.visibility == VISIBLE) w(nameView) else 0f
         // The line as one run, its separators included (a short line draws them: [MmpSeparatorSpan]).
-        override fun mediaWidth() = if (mediaView.visibility == VISIBLE) mediaView.paint.measureText(shownParts.orEmpty().joinToString(" - ")) / ctx.dp else 0f
+        // A short line measures as it draws, its separators' spans included, so the box its width makes holds it whole.
+        override fun mediaWidth() = if (mediaView.visibility != VISIBLE) 0f
+            else if (shownShort) Layout.getDesiredWidth(mediaView.text, mediaView.paint) / ctx.dp
+            else mediaView.paint.measureText(shownParts.orEmpty().joinToString(" - ")) / ctx.dp
         override fun mediaHeight(width: Float, short: Boolean): Float {
             if (mediaView.visibility != VISIBLE || mediaView.text.isEmpty()) return 0f
             val line = fontCss * 1.6f
@@ -511,7 +514,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val v = getChildAt(k)
             if (v.visibility == GONE) continue
             val b = boxOf(v, r, widthCss) ?: MmpBox(0f, 0f, 0f, 0f)
-            v.measure(MeasureSpec.makeMeasureSpec(px(b.w).coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(b.h).coerceAtLeast(0), MeasureSpec.EXACTLY))
+            // The media line's box is its text's width when it fits: rounded down, its last glyph would go to an ellipsis.
+            val w = if (v === mediaView) Math.ceil((b.w * ctx.dp).toDouble()).toInt() else px(b.w)
+            v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(b.h).coerceAtLeast(0), MeasureSpec.EXACTLY))
         }
         setMeasuredDimension(wPx, hPx)
     }
