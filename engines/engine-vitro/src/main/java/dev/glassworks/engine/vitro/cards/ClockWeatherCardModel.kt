@@ -1,0 +1,369 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaIntl
+import dev.glassworks.engine.vitro.data.HaLocale
+import org.json.JSONObject
+import java.math.BigDecimal
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/**
+ * clock-weather-card 3.1.0's resolved config and what its sections compute, ported from its source (`src/utils/config.ts`,
+ * the components, its utils at the v3.1.0 tag). Only the options the compat rule lets through are read (the
+ * default header rows, the default time and date patterns, the default strip attribute and the list's temperature
+ * bars); everything else sends the card to its island first.
+ */
+internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, haConfig: JSONObject) {
+    private val sections = raw.optJSONObject("sections") ?: JSONObject()
+    private val headerRaw = sections.optJSONObject("header") ?: JSONObject()
+    private val stripRaw = sections.optJSONObject("forecast_strip") ?: JSONObject()
+    private val listRaw = sections.optJSONObject("forecast_list") ?: JSONObject()
+
+    val entity: String = raw.optString("entity")
+    val title: String? = raw.opt("title")?.takeIf { it != JSONObject.NULL }?.toString()?.takeIf { it.isNotEmpty() }
+    val sunEntity: String = raw.optString("sun_entity", "").ifEmpty { "sun.sun" }
+    val timeZone: TimeZone = raw.optString("time_zone", "").ifEmpty { null }?.let { TimeZone.getTimeZone(it) } ?: HaLocale.timeZone(locale)
+
+    /** `config.locale || hass.language`, without the `-u-hc-…` the card adds (the hour cycle is [use12h]). */
+    val localeTag: String = raw.optString("locale", "").ifEmpty { locale.language }
+
+    /** `withHourCycle`: the user's 12 / 24 h choice, else the locale's own. */
+    val use12h: Boolean = when (locale.timeFormat) {
+        "12" -> true
+        "24" -> false
+        "system" -> HaIntl.of(HaLocale.browserTag(java.util.Locale.getDefault())).amPm
+        else -> HaIntl.of(localeTag).amPm
+    }
+    val numberFormat: String = locale.numberFormat
+    val temperatureUnit: String = when (raw.optString("temperature_unit")) {
+        "celsius" -> "°C"
+        "fahrenheit" -> "°F"
+        else -> haConfig.optJSONObject("unit_system")?.optString("temperature")?.takeIf { it == "°C" || it == "°F" } ?: "°C"
+    }
+    private val iconType = raw.optString("weather_icon_type", "").ifEmpty { "line" }
+    private val round = if (raw.has("round_temperatures")) raw.optBoolean("round_temperatures", true) else true
+
+    val headerHide = headerRaw.optBoolean("hide", false)
+    val headerIconType = headerRaw.optString("weather_icon_type", "").ifEmpty { iconType }
+    val headerRound = if (headerRaw.has("round_temperatures")) headerRaw.optBoolean("round_temperatures") else round
+
+    val stripHide = stripRaw.optBoolean("hide", false)
+    val stripType = stripRaw.optString("forecast_type", "").ifEmpty { "hourly" }
+    val stripCount = stripRaw.optInt("count", 24)
+    val stripIconType = stripRaw.optString("weather_icon_type", "").ifEmpty { iconType }
+    val stripRound = if (stripRaw.has("round_temperatures")) stripRaw.optBoolean("round_temperatures") else round
+    val stripHideSun = stripRaw.optBoolean("hide_sunrise_sunset", false)
+    val stripHideAttribute = stripRaw.optBoolean("hide_attribute", false)
+    /** `defaultAttributeColor`: the precipitation row's blue, or the text's for monochrome icons. */
+    val stripAttributeColor: Int? = if (stripIconType == "monochrome") null else 0xFF3988EF.toInt()
+
+    val listHide = listRaw.optBoolean("hide", false)
+    val listType = listRaw.optString("forecast_type", "").ifEmpty { "daily" }
+    val listCount = listRaw.optInt("count", 5)
+    val listIconType = listRaw.optString("weather_icon_type", "").ifEmpty { iconType }
+    val listRound = if (listRaw.has("round_temperatures")) listRaw.optBoolean("round_temperatures") else round
+    val listHideIndicator = listRaw.optBoolean("hide_current_temp_indicator", false)
+    val gradient: List<Pair<Double, Int>> = (listRaw.optJSONObject("gradient") ?: DEFAULT_GRADIENT).let { g ->
+        g.keys().asSequence().mapNotNull { k ->
+            val t = k.trim().toDoubleOrNull() ?: return@mapNotNull null
+            val c = rgb(g.optString(k)) ?: return@mapNotNull null
+            t to c
+        }.sortedBy { it.first }.toList()
+    }
+
+    /** `estimateCardSize` (`src/utils/card-size.ts`), for the default rows. */
+    fun cardSize(): Int {
+        val px = 36 + (if (title != null) 24 else 0) + (if (headerHide) 0 else maxOf(126, 17 * 3)) +
+            (if (stripHide) 0 else 88) + (if (listHide) 0 else listCount * 28)
+        return Math.round(px / 50.0).toInt()
+    }
+
+    // --- Text ------------------------------------------------------------------------------------------------
+
+    fun t(key: String): String = CwcTranslations.t(localeTag, key)
+
+    /** `formatNumber(value, config)`: Intl's default 0–3 fraction digits, in the user's number format. */
+    fun formatNumber(value: Double): String {
+        // A value that rounds to zero keeps no sign; Intl rounds the exact value half away from zero, to 3 digits.
+        val signed = if (BigDecimal(value).setScale(3, java.math.RoundingMode.HALF_UP).signum() == 0) 0.0 else value
+        if (numberFormat == "none") return dev.glassworks.engine.vitro.model.VisibilityCondition.jsNumber(value)
+        val tag = when (numberFormat) {
+            "comma_decimal" -> "en"
+            "decimal_comma" -> "de"
+            "space_comma" -> "fr"
+            "quote_decimal" -> "de-CH"
+            "system" -> HaLocale.browserTag(java.util.Locale.getDefault())
+            else -> localeTag
+        }
+        val rounded = BigDecimal(signed).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }
+        return HaIntl.of(tag).formatNumber(rounded, 0, 3, negative = signed < 0)
+    }
+
+    fun formatTemperature(t: Double, rounded: Boolean): String = formatNumber(if (rounded) jsRound(t) else t)
+
+    fun time(ms: Long): String = format(if (use12h) "time.h12" else "time.h23", ms)
+    fun date(ms: Long): String = format("date", ms)
+    fun weekdayShort(ms: Long): String = format("weekdayShort", ms)
+
+    private fun format(name: String, ms: Long): String {
+        val t = HaIntl.of(localeTag).dateFormat(name) ?: HaIntl.of("en").dateFormat(name) ?: return ""
+        return t.format(ms, timeZone)
+    }
+
+    // --- Weather -------------------------------------------------------------------------------------------
+
+    /** `hassService.isNight`: the sun below the horizon now, or, at [at], whether its last setting came after its last rising. */
+    fun isNight(sun: EntityState?, at: Long? = null): Boolean {
+        if (sun == null) return false
+        if (at == null) return sun.state == "below_horizon"
+        val rising = (sun.attributes["next_rising"] as? String)?.let { EntityStore.parseIsoEpochSeconds(it) } ?: return false
+        val setting = (sun.attributes["next_setting"] as? String)?.let { EntityStore.parseIsoEpochSeconds(it) } ?: return false
+        fun lastBefore(eventSec: Double): Double {
+            val days = ceil((eventSec * 1000 - at) / DAY_MS)
+            return eventSec * 1000 - days * DAY_MS
+        }
+        return lastBefore(setting) > lastBefore(rising)
+    }
+
+    /** The weather entity's own temperature, in [temperatureUnit]. */
+    fun currentTemperature(weather: EntityState?): Double? {
+        val v = (weather?.attributes?.get("temperature") as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return null
+        return convert(v, weather.attributes["temperature_unit"] as? String)
+    }
+
+    /** `convertTemperature`: between °C and °F, kept to the value's own decimals; another unit unconverted. */
+    fun convert(value: Double, from: String?): Double {
+        if (from != "°C" && from != "°F") return value
+        if (from == temperatureUnit) return value
+        val decimals = dev.glassworks.engine.vitro.model.VisibilityCondition.jsNumber(value).substringAfter('.', "").length
+        val c = if (from == "°F") (value - 32) * 5 / 9 else value
+        val out = if (temperatureUnit == "°F") c * 9 / 5 + 32 else c
+        return BigDecimal(out).setScale(decimals, java.math.RoundingMode.HALF_UP).toDouble()
+    }
+
+    fun toCelsius(v: Double): Double = if (temperatureUnit == "°F") (v - 32) * 5 / 9 else v
+
+    /** The header's condition text: `sunny` and `clear-night` by the sun, translated (the key itself when there's none). */
+    fun conditionText(weather: EntityState?, sun: EntityState?): String? {
+        val state = weather?.state ?: return null
+        val condition = if (state == "sunny" || state == "clear-night") (if (isNight(sun)) "clear-night" else "sunny") else state
+        return t("weather.$condition")
+    }
+
+    /** One forecast entry's time and its local day. */
+    class Timed(val forecast: ForecastDay, val ms: Long)
+
+    class Row(val forecast: ForecastDay, val ms: Long, val isCurrent: Boolean, val label: String, val isNight: Boolean)
+
+    private fun dayKey(ms: Long): Int = Calendar.getInstance(timeZone).run { timeInMillis = ms; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
+
+    /** `visibleRows`: hourly from the entry at or before now ("Now"), daily from today ("Today"). */
+    fun visibleRows(forecasts: List<ForecastDay>, hourly: Boolean, count: Int, now: Long, sun: EntityState?, source: String?): List<Row> {
+        val timed = forecasts.mapNotNull { f ->
+            val sec = EntityStore.parseIsoEpochSeconds(f.datetime) ?: return@mapNotNull null
+            Timed(convertForecast(f, source), (sec * 1000).toLong())
+        }
+        if (hourly) {
+            val first = timed.indexOfFirst { it.ms > now }
+            if (first == -1) return emptyList()
+            val start = maxOf(0, first - 1)
+            return timed.drop(start).take(count).map { e ->
+                val current = e.ms <= now
+                Row(e.forecast, e.ms, current, if (current) t("misc.now") else time(e.ms), isNight(sun, if (current) null else e.ms))
+            }
+        }
+        val today = dayKey(now)
+        return timed.filter { dayKey(it.ms) >= today }.take(count).map { e ->
+            val current = dayKey(e.ms) == today
+            Row(e.forecast, e.ms, current, if (current) t("misc.today") else weekdayShort(e.ms), current && isNight(sun))
+        }
+    }
+
+    private fun convertForecast(f: ForecastDay, source: String?): ForecastDay =
+        f.copy(temperature = f.temperature?.let { convert(it, source) }, templow = f.templow?.let { convert(it, source) })
+
+    /** One row of the list: its labels, the bar's span in °C and the current temperature's dot, or null. */
+    class ListBar(val row: Row, val low: String?, val high: String?, val span: Pair<Double, Double>?, val current: Double?)
+
+    fun listBars(rows: List<Row>, hourly: Boolean, currentRaw: Double?): List<ListBar> = rows.mapIndexed { i, row ->
+        val values = (if (hourly) listOf(row.forecast.temperature, if (i == 0) currentRaw ?: row.forecast.temperature else rows[i - 1].forecast.temperature)
+        else listOf(row.forecast.templow ?: row.forecast.temperature, row.forecast.temperature)).filterNotNull().toMutableList()
+        if (!hourly && row.isCurrent && currentRaw != null) values += currentRaw
+        if (values.isEmpty()) return@mapIndexed ListBar(row, MISSING, MISSING, null, null)
+        val lo = values.min()
+        val hi = values.max()
+        fun label(t: Double) = formatTemperature(t, listRound) + temperatureUnit
+        ListBar(row, label(lo), label(hi), toCelsius(lo) to toCelsius(hi),
+            if (row.isCurrent && !listHideIndicator && currentRaw != null) toCelsius(currentRaw) else null)
+    }
+
+    /** `interpolateColor`. */
+    fun colorAt(temp: Double): Int {
+        val s = gradient
+        if (s.isEmpty()) return 0xFF888888.toInt()
+        if (!(temp > s.first().first)) return s.first().second
+        if (temp >= s.last().first) return s.last().second
+        val i = s.indexOfFirst { temp <= it.first }
+        val (ta, a) = s[i - 1]
+        val (tb, b) = s[i]
+        val f = (temp - ta) / (tb - ta)
+        fun ch(shift: Int) = Math.round(((a shr shift) and 0xFF) + (((b shr shift) and 0xFF) - ((a shr shift) and 0xFF)) * f).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    /** `gradientStopsForRange`: (fraction, color) stops across [lo]..[hi] °C. */
+    fun stops(lo: Double, hi: Double): List<Pair<Float, Int>> {
+        val out = ArrayList<Pair<Float, Int>>()
+        out += 0f to colorAt(lo)
+        for ((t, c) in gradient) if (t > lo && t < hi) out += ((t - lo) / (hi - lo)).toFloat() to c
+        out += 1f to colorAt(hi)
+        return out
+    }
+
+    /** One item of the strip: a forecast hour (or day), or the sun rising or setting. */
+    class StripItem(
+        val ms: Long,
+        val label: String,
+        val condition: String,
+        val isNight: Boolean,
+        val temperature: String?,
+        val temperatureLow: String?,
+        val sunrise: Boolean?,
+        /** The attribute's value, or null when there's nothing to show (its row stays while [hasAttribute]). */
+        val attribute: String?,
+        /** The attribute row is drawn (not `hide_attribute`). */
+        val hasAttribute: Boolean,
+    )
+
+    fun stripItems(rows: List<Row>, daily: Boolean, sun: EntityState?, now: Long): List<StripItem> {
+        if (rows.isEmpty()) return emptyList()
+        fun rounded(t: Double?) = t?.let { formatTemperature(it, stripRound) }
+        val items = rows.map { r ->
+            val low = if (daily) r.forecast.templow else null
+            val temp = r.forecast.temperature
+            val p = r.forecast.precipitationProbability?.takeIf { it.isFinite() }?.let { jsRound(it / 10) * 10.0 }?.takeIf { it != 0.0 }
+            StripItem(
+                r.ms, r.label, r.forecast.condition.orEmpty(), r.isNight,
+                temperature = rounded(if (low == null || temp == null) temp else maxOf(temp, low)),
+                temperatureLow = if (low == null) null else rounded(if (temp == null) low else minOf(temp, low)),
+                sunrise = null,
+                attribute = p?.let { formatNumber(it) + "%" },
+                hasAttribute = !stripHideAttribute,
+            )
+        }
+        val last = rows.last().ms
+        val sunItems = if (stripHideSun || daily || sun == null) emptyList() else listOf("next_rising" to true, "next_setting" to false).mapNotNull { (attr, rise) ->
+            val ms = (sun.attributes[attr] as? String)?.let { EntityStore.parseIsoEpochSeconds(it) }?.let { (it * 1000).toLong() } ?: return@mapNotNull null
+            if (ms / 60_000 < now / 60_000 || ms > last) return@mapNotNull null
+            StripItem(ms, time(ms), if (rise) "sunrise" else "sunset", false, null, null, rise, null, !stripHideAttribute)
+        }
+        return (items + sunItems).sortedBy { it.ms }.take(stripCount)
+    }
+
+    companion object {
+        const val MISSING = "–"
+        private const val DAY_MS = 86_400_000.0
+
+        /** `Math.round`: halves up, toward +∞. */
+        fun jsRound(v: Double): Double = floor(v + 0.5)
+
+        private val DEFAULT_GRADIENT = JSONObject()
+            .put("-10", "#78A2CC").put("0", "#A4C3D2").put("10", "#79D2B3").put("20", "#FCF570").put("30", "#FF964F").put("40", "#FFC09F")
+
+        /** `toRgb`: `#rgb`, `#rrggbb` or `rgb(…)` only, as the card's own check admits. */
+        fun rgb(color: String): Int? {
+            val c = color.trim()
+            Regex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$").find(c)?.let { m ->
+                val h = m.groupValues[1].let { if (it.length == 3) it.map { ch -> "$ch$ch" }.joinToString("") else it }
+                return (0xFF shl 24) or h.toInt(16)
+            }
+            Regex("^rgba?\\s*\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)", RegexOption.IGNORE_CASE).find(c)?.let { m ->
+                val (r, g, b) = m.destructured
+                fun v(s: String) = Math.round(s.toDouble()).toInt().coerceIn(0, 255)
+                return (0xFF shl 24) or (v(r) shl 16) or (v(g) shl 8) or v(b)
+            }
+            return null
+        }
+
+        /**
+         * What the compat rule's option lists can't say: the header's icons animate unless `animated_icons: false`, and
+         * the values `validateConfig` refuses (a count that isn't a whole number, sunrise and sunset hidden on a daily
+         * strip, a gradient that isn't numbers to `#hex` or `rgb()` colors, a time zone Android doesn't know) show the
+         * card's error, which its island draws.
+         */
+        fun optionReasons(raw: JSONObject): List<String> {
+            val out = ArrayList<String>()
+            val sections = raw.optJSONObject("sections") ?: JSONObject()
+            val header = sections.optJSONObject("header") ?: JSONObject()
+            if (header.opt("hide") != true && header.opt("animated_icons") != false) out += "clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons"
+            for (name in listOf("forecast_strip", "forecast_list")) {
+                val c = sections.optJSONObject(name)?.opt("count") ?: continue
+                if (c !is Number || c.toDouble() != floor(c.toDouble()) || c.toDouble() <= 0) out += "clock-weather-card's `count` isn't a positive whole number (the card shows an error)"
+            }
+            val strip = sections.optJSONObject("forecast_strip")
+            if (strip?.opt("hide_sunrise_sunset") == true && strip.optString("forecast_type", "hourly") != "hourly") out += "clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)"
+            sections.optJSONObject("forecast_list")?.opt("gradient")?.let { g ->
+                val ok = g is JSONObject && g.keys().asSequence().all { k -> k.trim().toDoubleOrNull()?.isFinite() == true && (g.opt(k) as? String)?.let(::rgb) != null }
+                if (!ok) out += "clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)"
+            }
+            raw.optString("time_zone", "").takeIf { it.isNotEmpty() }?.let { z ->
+                if (z !in TimeZone.getAvailableIDs()) out += "clock-weather-card's `time_zone` isn't a time zone Vitro knows"
+            }
+            return out
+        }
+
+        /** `mapWeatherStateToIconFileName`. */
+        fun iconFile(state: String, isNight: Boolean): String {
+            val dn = if (isNight) "night" else "day"
+            return when (state.lowercase()) {
+                "clear-night", "clear", "sunny" -> "clear-$dn"
+                "partlycloudy" -> "partly-cloudy-$dn"
+                "cloudy" -> "cloudy"
+                "fog" -> "fog-$dn"
+                "hail" -> "hail"
+                "lightning" -> "thunderstorms-$dn"
+                "lightning-rainy" -> "thunderstorms-$dn-rain"
+                "pouring" -> "extreme-rain"
+                "rainy" -> "rain"
+                "snowy" -> "snow"
+                "snowy-rainy" -> "sleet"
+                "windy", "windy-variant" -> "wind"
+                "windy-exceptional" -> "wind-alert"
+                "exceptional" -> "weather-alert"
+                "sunrise", "sunset" -> state.lowercase()
+                else -> "not-available"
+            }
+        }
+    }
+}
+
+/** clock-weather-card's own words (its locale files, MIT), by language, with its fallbacks: the base language, then English. */
+internal object CwcTranslations {
+    private const val RESOURCE = "/dev/glassworks/engine/vitro/cwc/locales.json"
+
+    private val table: Map<String, Map<String, String>> by lazy {
+        val json = CwcTranslations::class.java.getResourceAsStream(RESOURCE)?.use { JSONObject(it.readBytes().toString(Charsets.UTF_8)) } ?: JSONObject()
+        json.keys().asSequence().associateWith { lang ->
+            val o = json.getJSONObject(lang)
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }
+    }
+
+    fun t(language: String, key: String): String {
+        val lang = language.lowercase().substringBefore("-u-").replace('_', '-')
+        table[lang]?.get(key)?.let { return it }
+        val base = lang.substringBefore('-')
+        if (base != lang) table[base]?.get(key)?.let { return it }
+        return table["en"]?.get(key) ?: key
+    }
+}

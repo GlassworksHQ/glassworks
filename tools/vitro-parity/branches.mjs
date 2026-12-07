@@ -76,6 +76,7 @@ const CUSTOM = {
 const UNSWEPT = {
   "custom:modern-circular-gauge": "branches.mjs doesn't read modern-circular-gauge's source yet: the modern-circular-gauge* cases cover its options",
   "custom:vertical-stack-in-card": "branches.mjs doesn't read vertical-stack-in-card's source yet: the vertical-stack-in-card* cases cover its options",
+  "custom:clock-weather-card": "branches.mjs doesn't read clock-weather-card's source yet: the clock-weather-card* cases cover its options",
 };
 
 export function sources() {

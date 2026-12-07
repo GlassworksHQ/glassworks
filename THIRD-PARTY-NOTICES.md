@@ -197,6 +197,12 @@ carry it.
   `src/styles.ts`, `src/common/state_color.ts`) to Kotlin in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
   `ButtonCardCss.kt` and `ButtonCardGrid.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
+- **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting
+  and layout, and its own words in `locales/*.json`, for Vitro's native `custom:clock-weather-card`). MIT, Copyright
+  (c) 2026 Patrick Kissling. Ported from https://github.com/pkissling/clock-weather-card at tag `v3.1.0` to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ClockWeatherCard.kt` and
+  `ClockWeatherCardModel.kt`, which stay under MIT; its translations, flattened, in
+  `dev/glassworks/engine/vitro/cwc/locales.json` (Java resources).
 - **culori** (the OKLCH, OKLab and linear-sRGB conversions, `formatHex` and WCAG luminance, for the primary palette
   HA 2026.12 generates for a custom theme). MIT, Copyright (c) 2018 Dan Burzo. Ported from culori 4.0.2 (the version
   Home Assistant's frontend 20261125.1 bundles; `src/oklab/`, `src/lrgb/`, `src/lch/`, `src/formatter.js`,
@@ -323,6 +329,13 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Upstream: https://pictogrammers.com/library/mdi/
   - Source: https://github.com/Templarian/MaterialDesign-SVG (npm `@mdi/svg` 7.4.47)
   - Used by Vitro to draw the same icons Home Assistant shows.
+- `dev/glassworks/engine/vitro/meteocons/` (Java resources, in APKs that carry the Vitro engine): **Meteocons**,
+  `@meteocons/svg-static` 3.0.0-next.10 (the version clock-weather-card 3.1.0 bundles), the 22 weather icons
+  clock-weather-card shows in each of its four styles (`fill`, `flat`, `line`, `monochrome`), 88 SVG files, unmodified.
+  - Licence: MIT (`LICENSES/MIT.txt`)
+  - Copyright: (c) 2020-present Bas Milius
+  - Upstream: https://github.com/basmilius/meteocons (npm `@meteocons/svg-static`)
+  - Used by Vitro to draw clock-weather-card's icons as the card does.
 - `dev/glassworks/engine/vitro/locale/*.json` (Java resources, in APKs that carry the Vitro engine): Vitro's
   **locale tables**, the number marks, plural rules, relative-time patterns, month, weekday and day-period names and
   week data it formats numbers, dates and times with. They are **Unicode CLDR** data, captured by

@@ -28,6 +28,8 @@ data class ForecastDay(
     val templow: Double?,
     val precipitation: Double?,
     val precipitationProbability: Double?,
+    /** A twice-daily entry's `is_daytime` (null when the integration sends none). */
+    val isDaytime: Boolean? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): ForecastDay = ForecastDay(
@@ -37,6 +39,7 @@ data class ForecastDay(
             templow = o.optNumber("templow"),
             precipitation = o.optNumber("precipitation"),
             precipitationProbability = o.optNumber("precipitation_probability"),
+            isDaytime = if (o.has("is_daytime") && !o.isNull("is_daytime")) o.optBoolean("is_daytime") else null,
         )
 
         fun parseList(arr: JSONArray?): List<ForecastDay> {

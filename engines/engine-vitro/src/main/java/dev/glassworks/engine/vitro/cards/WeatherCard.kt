@@ -48,7 +48,7 @@ import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 
-/** Native HA `weather-forecast` (`hui-weather-forecast-card`) + `custom:clock-weather-card`. */
+/** Native HA `weather-forecast` (`hui-weather-forecast-card`). */
 class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     /**
      * `.forecast`: a row of `.forecast-item`s (each at least 48 px wide with 8 px either side), spread `space-around`
@@ -733,11 +733,6 @@ class WeatherIconView(context: Context) : View(context) {
         canvas.restore()
     }
 }
-
-internal object ClockWeatherCardSpec : CardSpec(
-    type = "custom:clock-weather-card",
-    build = { WeatherCardView(ctx, card) },
-)
 
 internal object WeatherForecastCardSpec : CardSpec(
     type = "weather-forecast",

@@ -711,6 +711,27 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if ("card_width" in card) reasons.add("swipe-card `card_width` isn't drawn natively");
       break;
     }
+    // clock-weather-card: what its option lists can't say (ClockWeatherCardModel.optionReasons).
+    case "custom:clock-weather-card": {
+      const sections = isObj(card.sections) ? card.sections : {};
+      const header = isObj(sections.header) ? sections.header : {};
+      if (header.hide !== true && header.animated_icons !== false) reasons.add("clock-weather-card's header icon animates unless `animated_icons: false`, and Vitro draws still icons");
+      for (const name of ["forecast_strip", "forecast_list"]) {
+        const s = sections[name];
+        if (!isObj(s) || !("count" in s) || s.count === null) continue;
+        if (typeof s.count !== "number" || !Number.isInteger(s.count) || s.count <= 0) reasons.add("clock-weather-card's `count` isn't a positive whole number (the card shows an error)");
+      }
+      const strip = isObj(sections.forecast_strip) ? sections.forecast_strip : null;
+      if (strip && strip.hide_sunrise_sunset === true && (typeof strip.forecast_type === "string" ? strip.forecast_type : "hourly") !== "hourly") reasons.add("clock-weather-card's `hide_sunrise_sunset` needs an hourly strip (the card shows an error)");
+      const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
+      if (list && "gradient" in list && list.gradient !== null) {
+        const g = list.gradient;
+        const color = /^\s*(#([0-9a-f]{3}|[0-9a-f]{6})\s*$|rgba?\s*\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+)/i;
+        const ok = isObj(g) && Object.entries(g).every(([k, v]) => k.trim() !== "" && Number.isFinite(Number(k)) && typeof v === "string" && color.test(v));
+        if (!ok) reasons.add("clock-weather-card's `gradient` isn't numbers to hex or rgb() colors (the card shows an error)");
+      }
+      break;
+    }
     // weather-card's script shows an error without an entity; the island draws that error as HA does.
     case "custom:weather-card":
       if (!optString(card, "entity", "")) reasons.add("weather-card needs an `entity` (HA shows an error)");
