@@ -8,32 +8,47 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoWeatherView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /** More Info of a weather entity (`more-info-weather`): its rows, its high and low, its forecast types and their subscriptions. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoreInfoWeatherTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val subscribed = ArrayList<String>()
 
-    private fun sheet(features: Int, vararg attrs: Pair<String, Any?>): MoreInfoSheet {
+    private fun sheet(
+        features: Int,
+        vararg attrs: Pair<String, Any?>,
+        days: List<ForecastDay> = listOf(ForecastDay("2026-12-04T23:00:00+00:00", "sunny", 24.0, 13.0, 0.0, null)),
+    ): MoreInfoSheet {
         store.putLocal(EntityState(ID, "sunny", mapOf("friendly_name" to "Home", "supported_features" to features,
             "temperature" to 21.5, "temperature_unit" to "°C", "pressure_unit" to "hPa", "wind_speed_unit" to "km/h", "visibility_unit" to "km") + attrs))
         val ctx = VitroCardContext(
@@ -44,7 +59,7 @@ class MoreInfoWeatherTest {
             haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
             subscribeForecast = { id, type, on ->
                 subscribed += "$id $type"
-                on(listOf(ForecastDay("2026-12-04T23:00:00+00:00", "sunny", 24.0, 13.0, 0.0, null)))
+                on(days)
                 ({ subscribed += "unsubscribed $type" })
             },
         )
@@ -53,6 +68,30 @@ class MoreInfoWeatherTest {
         sheet.show(ID)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         return sheet
+    }
+
+    private fun layoutWeather(v: MoreInfoWeatherView, widthCss: Float = 532f) {
+        val dp = activity.resources.displayMetrics.density
+        val w = (widthCss * dp).roundToInt()
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+    }
+
+    private fun hourlyForecast(count: Int = 10): List<ForecastDay> {
+        val tz = HaLocale.deviceTimeZone()
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).apply { timeZone = tz }
+        val cal = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.NOVEMBER, 12, 11, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return (0 until count).map { i ->
+            val iso = fmt.format(cal.time)
+            cal.add(Calendar.HOUR_OF_DAY, 1)
+            ForecastDay(iso, "sunny", 20.5 - i * 0.6, null, 0.0, null)
+        }
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -92,6 +131,82 @@ class MoreInfoWeatherTest {
         assertEquals("SW", MoreInfoWeatherView.cardinal("230.9"))
         assertEquals("Variable", MoreInfoWeatherView.cardinal("Variable"))
         assertEquals(listOf("daily", "twice_daily", "hourly"), MoreInfoWeatherView.supportedForecasts(EntityState(ID, "sunny", mapOf("supported_features" to 7))))
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun tabsHeightMatchesWaTabPaddingAndNormalLineBox() {
+        val v = sheet(1 or 2).view()
+        layoutWeather(v)
+        val daily = all(v).filterIsInstance<TextView>().single { it.text.toString() == "Daily" }
+        val tabs = daily.parent as View
+        val dp = activity.resources.displayMetrics.density
+        val fm = daily.paint.fontMetrics
+        val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, daily.textSize)[0].toInt()
+        val expected = line + (14f * dp).roundToInt() * 2 + (2f * dp).roundToInt()
+        assertEquals("ha-tab-group height should match 1em top/bottom padding + normal line box + 2px track", expected, tabs.measuredHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun hourlyTimeLabelsWrapBetweenTimeAndMeridiem() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en", timeFormat = "12"), notify = false)
+        try {
+            val v = sheet(2, days = hourlyForecast()).view()
+            layoutWeather(v)
+            val onePm = all(v).filterIsInstance<TextView>().single { it.text.toString().replace('\u202F', ' ') == "1:00 PM" }
+            val layout = onePm.layout
+            assertEquals("1:00 PM should wrap onto two lines in a 40px hourly column", 2, layout.lineCount)
+            val line0 = onePm.text.subSequence(layout.getLineStart(0), layout.getLineEnd(0)).toString().trim()
+            val line1 = onePm.text.subSequence(layout.getLineStart(1), layout.getLineEnd(1)).toString().trim()
+            assertEquals("1:00", line0)
+            assertEquals("PM", line1)
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun hourlyWrappedTimeLabelsApplyNormalLineBoxPerLine() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en", timeFormat = "12"), notify = false)
+        try {
+            val v = sheet(2, days = hourlyForecast()).view()
+            layoutWeather(v)
+            val elevenAm = all(v).filterIsInstance<TextView>().single { it.text.toString().replace('\u202F', ' ') == "11:00 AM" }
+            val fm = elevenAm.paint.fontMetrics
+            val line = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, elevenAm.textSize)[0].toInt()
+            assertEquals(2, elevenAm.layout.lineCount)
+            assertEquals("Two-line hourly label should stack two Gecko normal line boxes", line * 2, elevenAm.measuredHeight)
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
+    }
+
+    @Test
+    fun forecastDayHeaderUsesRegularWeightWhenThemeLeavesSemiBoldUnset() {
+        val prev = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "en", timeFormat = "12"), notify = false)
+        try {
+            val hourly = sheet(2, days = hourlyForecast(2)).view()
+            val hourlyHeader = all(hourly).filterIsInstance<TextView>().single { it.text.toString() == "Thu" }
+            assertEquals("HA 20261125.1 leaves --ha-font-weight-semi-bold undefined, falling back to 400", 400, hourlyHeader.typeface.weight)
+
+            val twiceDaily = sheet(
+                4,
+                days = listOf(
+                    ForecastDay("2026-11-12T12:00:00+00:00", "sunny", 19.0, null, 0.0, null, isDaytime = true),
+                    ForecastDay("2026-11-13T12:00:00+00:00", "cloudy", 17.0, null, 0.0, null, isDaytime = true),
+                ),
+            ).view()
+            val headers = all(twiceDaily).filterIsInstance<TextView>().filter { it.text.toString() in setOf("Thu", "Fri") }
+            assertTrue("Expected twice-daily weekday headers", headers.isNotEmpty())
+            headers.forEach { assertEquals(400, it.typeface.weight) }
+        } finally {
+            HaLocale.set(prev, notify = false)
+        }
     }
 
     private companion object {

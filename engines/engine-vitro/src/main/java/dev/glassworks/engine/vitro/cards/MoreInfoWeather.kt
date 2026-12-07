@@ -98,7 +98,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         addView(rows, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // .section: 16 px over, 8 under, 1.2 em.
         addView(section, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f); bottomMargin = ctx.px(8f) })
-        addView(tabs, LayoutParams(MATCH_PARENT, ctx.px(46f)))
+        addView(tabs, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         forecastBox.addView(forecastRow)
         addView(forecastBox, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // .attribution: centred, 16 px under the forecast.
@@ -119,6 +119,20 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
         val fm = tv.paint.fontMetrics
         tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
+    }
+
+    /** GeckoView's `line-height: normal` ([CssLineBoxSpan.normalLine]) on every line of [tv]'s text (set before). */
+    private fun normalLineBox(tv: TextView) {
+        val fm = tv.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+        if (tv.text.isEmpty()) {
+            tv.minHeight = line.toInt()
+            tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
+            return
+        }
+        val text = android.text.SpannableString(tv.text)
+        text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        tv.text = text
     }
 
     private fun lineHeight(tv: TextView, css: Float) {
@@ -373,6 +387,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                             },
                         )
                         gravity = Gravity.CENTER
+                        // wa-tab `.tab`: `padding: 1em 1.5em` at 14 px (`--ha-font-size-m`) around a `line-height: normal` line.
+                        setPadding(ctx.px(21f), ctx.px(14f), ctx.px(21f), ctx.px(14f))
+                        normalLineBox(this)
                         isClickable = true
                         isFocusable = true
                         applyHaRipple(this, 0f, theme.dark)
@@ -386,7 +403,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                             }
                         }
                     }
-                    addView(tab, LayoutParams(0, MATCH_PARENT, 1f).apply { bottomMargin = ctx.px(2f) })
+                    addView(tab, LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(2f) })
                 }
             }
             for (i in 0 until childCount) {
@@ -444,7 +461,10 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
 
     private inner class ForecastRow : ViewGroup(ctx.context) {
         private inner class Item(val day: ForecastDay, header: Boolean, val hourly: Boolean, val dayNight: Boolean) {
-            val label = text(14f, if (header) theme.secondaryTextColor else theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            val label = text(14f, if (header) theme.secondaryTextColor else theme.primaryTextColor).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                cssWrap()
+            }
             val picture = day.condition?.let { WeatherIconView(ctx.context).apply { themeVars = theme.vars; fallbackColor = theme.stateIconColor } }
             val temp = text(16f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL }
             val low = day.templow?.let { text(14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER_HORIZONTAL } }
@@ -453,14 +473,16 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val ms = EntityStore.parseIsoEpochSeconds(day.datetime)?.let { (it * 1000).toLong() }
                 label.text = when {
                     ms == null -> ""
-                    hourly -> HaFormat.formatTime(ms)
+                    // Replace ICU's narrow no-break space (U+202F) with a normal space so "1:00 PM" breaks between time and meridiem as HA does.
+                    hourly -> HaFormat.formatTime(ms).replace('\u202F', ' ')
                     dayNight -> HaText.ui(if (day.isDaytime != false) "ui.card.weather.day" else "ui.card.weather.night")
                     else -> HaFormat.formatDateWeekdayShort(ms)
                 }
                 picture?.setCondition(day.condition.orEmpty(), !(day.isDaytime ?: true))
                 temp.text = day.temperature?.let { "${HaFormat.formatNumber(it, HaLocale.current)}°" } ?: "—"
                 low?.text = "${HaFormat.formatNumber(day.templow!!, HaLocale.current)}°"
-                listOfNotNull(label, temp, low).forEach(::normalLine)
+                normalLineBox(label)
+                listOfNotNull(temp, low).forEach(::normalLine)
                 listOfNotNull(label, picture, temp, low).forEach { addView(it) }
             }
 
@@ -503,8 +525,10 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 val key = "${cal.get(java.util.Calendar.YEAR)}-${cal.get(java.util.Calendar.MONTH)}-${cal.get(java.util.Calendar.DAY_OF_MONTH)}"
                 byDay.getOrPut(key) { ArrayList() } += d
             }
+            // `.forecast-day-header` asks for `var(--ha-font-weight-semi-bold)`, which HA 20261125.1 never defines, so the browser falls back to regular (400).
+            val headerWeight = theme.vars["ha-font-weight-semi-bold"]?.trim()?.toIntOrNull() ?: Inter.REGULAR
             groups = byDay.values.map { days ->
-                val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = 600).apply {
+                val header = if (!showHeader) null else text(14f, theme.primaryTextColor, weight = headerWeight).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     text = EntityStore.parseIsoEpochSeconds(days[0].datetime)?.let { HaFormat.formatDateWeekdayShort((it * 1000).toLong()) }.orEmpty()
                     normalLine(this)

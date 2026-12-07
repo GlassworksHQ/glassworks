@@ -536,20 +536,20 @@
   "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
  },
  "tablet/more-info-weather-hourly": {
-  "pixel": 0.0397,
-  "bounds": 7.5,
-  "font": 0,
-  "missingText": 0,
-  "region": 0.21,
-  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
- },
- "tablet/more-info-weather-tabs": {
-  "pixel": 0.0384,
+  "pixel": 0.049,
   "bounds": 11.5,
   "font": 0,
   "missingText": 0,
-  "region": 0.41,
-  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-05, fake HA)"
+  "region": 0.39,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast entries' wrapped label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-07, fake HA)"
+ },
+ "tablet/more-info-weather-tabs": {
+  "pixel": 0.045,
+  "bounds": 14.0,
+  "font": 0,
+  "missingText": 0,
+  "region": 0.48,
+  "reason": "GeckoView's `line-height: normal` (#1235): the weather dialog's \"Forecast:\", its forecast tabs, its forecast entries' label, temperature and low lines and its attribution sit on Android Roboto's 1.32 em line as GeckoView lays them out, about 2.5 CSS px taller each than the Chrome-drawn reference's, so the dialog is taller; the device run judges the look (2026-12-07, fake HA)"
  },
  "tablet/more-info-weather-twice-daily": {
   "pixel": 0.0293,
