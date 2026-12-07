@@ -746,9 +746,9 @@ class LovelaceModelTest {
         assertEquals(
             setOf(
                 "sensor.power", "light.desk", "alarm_control_panel.home", "todo.shopping",
-                // A statistics graph's lone `entity` and an area card's `temperature_entity` and `humidity_entity` are
-                // keys HA never reads (it takes the area's own sensors): the parser drops them.
-                "sensor.energy", "sensor.gas", "person.alex", "sensor.outside",
+                // An area card's `temperature_entity` and `humidity_entity` are keys HA never reads (it takes the area's
+                // own sensors): the parser drops them. The statistics graph keeps its keys (an escape in its reads).
+                "sensor.energy", "sensor.gas", "sensor.water", "person.alex", "sensor.outside",
             ),
             CardRouter.referencedEntities(v),
         )
@@ -826,8 +826,8 @@ class LovelaceModelTest {
     fun statisticsGraphReadsIdsAndTypes() {
         val c = card("""{"type": "statistics-graph", "entities": ["sensor.a", {"entity": "sensor.b"}]}""")
         assertEquals(listOf("sensor.a", "sensor.b"), StatisticsGraphCardView.statisticIds(c))
-        // HA's statistics graph reads `entities` only: a lone `entity` is a key it never reads, which the parser drops.
-        assertEquals(emptyList<String>(), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
+        // The statistics graph hands its config where branches.mjs can't follow (an escape), so nothing is dropped from it.
+        assertEquals(listOf("sensor.c"), StatisticsGraphCardView.statisticIds(card("""{"type": "statistics-graph", "entity": "sensor.c"}""")))
         // HA's default asks for every type; the chart draws the ones the statistic has.
         assertEquals(listOf("change", "state", "sum", "min", "max", "mean"), StatisticsGraphCardView.readStatTypes(null))
         // A list goes to the recorder as it is, as HA's card passes it: `[]` is truthy in JavaScript, so an empty list
