@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -107,6 +108,34 @@ class MushroomMediaPlayerNarrowTest {
         val (rx, _) = origin(card, repeat)
         val right = lit(bmp, (gx + group.width + 1)..(rx + repeat.width / 2 + (icon / 2).toInt() - 1), cy)
         assertTrue("the repeat icon draws right of the button group, in the gap before the volume button ($right lit columns)", right >= 3)
+    }
+
+    /**
+     * A filled button group whose buttons come out a fraction of a px wide: at a 324 px card (density 1.5) mushroom-card's
+     * host starts at -0.5 px and is 487 px wide, so the actions' content runs from 17.5 px for 451 px and its four buttons
+     * are (451 - 3 x 15) / 4 = 101.5 px. GeckoView snaps each box's edges to the nearest px (half up): from the group's
+     * left, 0, 116, 233 and 349 (HA's icons 116, 117 and 116 px apart on the device). Android's weights truncate each
+     * share and give the rest to the last cell: 0, 116, 232 and 349, the third button and its icon a px left of HA's
+     * (device parity run 47921266114, `w324/s-mushroom-media-player-media_controls-…`, ink 19.5 %).
+     */
+    @Test fun filledButtonsSnapTheirEdgesAsGeckoViewDoes() {
+        store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den Speaker", "supported_features" to 152511)))
+        val ctx = ctx()
+        val card = MushroomMediaPlayerCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-media-player-card", "entity": "media_player.den",
+               "media_controls": ["on_off", "shuffle", "previous", "play_pause_stop", "next", "repeat"]}""")))
+        ShadowLooper.idleMainLooper()
+        val w = ctx.px(324f)
+        card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, w, card.measuredHeight)
+        val icons = listOf("mdi:power", "mdi:skip-previous", "mdi:pause", "mdi:skip-next")
+        val buttons = icons.map { card.button(it) }
+        val group = buttons.first().parent as ViewGroup
+        assertEquals("the group's width", 451, group.width - group.paddingLeft - group.paddingRight)
+        assertEquals("each button's edges, snapped half up", listOf(0 to 101, 116 to 218, 233 to 334, 349 to 451),
+            buttons.map { (it.left - group.paddingLeft) to (it.right - group.paddingLeft) })
+        // Each icon is laid out in its button's snapped width.
+        buttons.forEach { b -> assertEquals(b.width, b.getChildAt(0).width) }
     }
 
     @Test fun aSliverOfAButtonStillDrawsItsWholeIcon() {
