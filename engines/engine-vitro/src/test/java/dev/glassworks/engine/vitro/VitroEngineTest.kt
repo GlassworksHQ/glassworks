@@ -825,6 +825,41 @@ class VitroEngineTest {
         awaitMain("ready after sign-in") { host.messages("ready").isNotEmpty() }
     }
 
+    /** The panel is set to another Home Assistant than the test hold's dashboard (Clarity's fake, here [base]). */
+    private fun dashboardOnAnotherOrigin(): VitroEngine {
+        settings = settings.copy(dashboard = "http://192.0.2.20:8123/wall-test/living")
+        return vitro(testDashboard = { "$base/wall-test/living" })
+    }
+
+    @Test
+    fun aDashboardOnAnotherOriginConnectsWithoutThePanelsTokenAndLoadsWhenItsServerLetsItIn() {
+        // Clarity's fake lets in a connection with no token: the panel's token is withheld, which isn't a sign-out.
+        server.acceptedTokens = setOf("")
+        val page = openPage(dashboardOnAnotherOrigin())
+        page.load("$base/wall-test/living")
+        awaitMain("ready on the other origin: ${server.describe()}") { host.messages("ready").isNotEmpty() }
+        assertFalse("no hand-off to the sign-in", host.locations.any { it?.endsWith("/auth/authorize") == true })
+        val sent = server.commands("auth").map { it.optString("access_token") }
+        assertTrue("the panel's token never goes to another origin: $sent", sent.isNotEmpty() && sent.all { it.isEmpty() })
+    }
+
+    @Test
+    fun aDashboardOnAnotherOriginThatRefusesNoTokenHandsOffOnce() {
+        // A real Home Assistant refuses a connection with no token: the page hands off once, and never tries again.
+        server.acceptedTokens = emptySet()
+        val page = openPage(dashboardOnAnotherOrigin())
+        page.load("$base/wall-test/living")
+        awaitMain("sign-in handoff: ${server.describe()}") { host.locations.contains("$base/auth/authorize") }
+        // Past the hand-off's first retry wait (VitroSignIn): none comes for a Home Assistant that isn't the panel's.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroSignIn.FIRST_RETRY_MS * 2))
+        Thread.sleep(200)
+        idle()
+        assertEquals("one connection: ${server.describe()}", 1, server.connectUrls.size)
+        assertEquals(listOf(""), server.commands("auth").map { it.optString("access_token") })
+        assertEquals(1, host.locations.count { it == "$base/auth/authorize" })
+        assertTrue(host.messages("ready").isEmpty())
+    }
+
     @Test
     fun anUnreachableServerStopsThePageAsFailed() {
         server.refuseConnections = true

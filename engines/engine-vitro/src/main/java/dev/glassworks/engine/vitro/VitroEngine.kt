@@ -1099,7 +1099,7 @@ class VitroEngine(
                         if (withheldLogged.compareAndSet(false, true)) {
                             Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's")
                         }
-                        done(HaToken.SignedOut("withheld from another origin"))
+                        done(HaToken.Withheld("another origin than the panel's"))
                     } else {
                         tokenProvider(force) { result ->
                             // Checked again on delivery: the panel's Home Assistant may have changed while the token

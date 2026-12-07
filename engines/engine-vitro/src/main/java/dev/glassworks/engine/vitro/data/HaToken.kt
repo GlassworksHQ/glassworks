@@ -26,8 +26,15 @@ sealed class HaToken {
      */
     data class Transient(val reason: String) : HaToken()
 
-    /** The panel isn't signed in: the sign-in was revoked at Home Assistant or deleted, or its token is withheld. */
+    /** The panel isn't signed in: the sign-in was revoked at Home Assistant or deleted. */
     data class SignedOut(val reason: String) : HaToken()
+
+    /**
+     * The panel's token isn't for this server (a dashboard on another origin than the panel's Home Assistant). That
+     * isn't a sign-out: the connection goes ahead with no token, and the server decides. One that lets it in runs; one
+     * that refuses it (`auth_invalid`) hands the page to the sign-in, once.
+     */
+    data class Withheld(val reason: String) : HaToken()
 
     companion object {
         /** [HaAuth]'s answer: a sign-in it deleted (Home Assistant refused the refresh token) is [SignedOut]. */

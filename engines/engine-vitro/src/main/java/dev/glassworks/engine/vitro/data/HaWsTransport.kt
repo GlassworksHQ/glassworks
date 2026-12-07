@@ -201,7 +201,10 @@ internal class HaWsTransport(
                 // A token no Home Assistant has refused yet. One that can't be had for now throws (an IOException,
                 // waited out below as a lost connection is); no sign-in at all ends in the sign-in (NoSignIn).
                 var fresh = refreshed != null
-                var token = refreshed ?: usable(awaitToken(force = false))
+                val given = refreshed?.let { HaToken.Ok(it) } ?: awaitToken(force = false)
+                // No token for this server (Withheld): it connects with none, and the server decides.
+                val withheld = given is HaToken.Withheld
+                var token = usable(given)
                 refreshed = null
                 if (token == rejected) {
                     // The plain provider still has the token HA refused: the refresh after it failed for a while.
@@ -243,7 +246,8 @@ internal class HaWsTransport(
                         // refresh that fails for a reason that may pass (no network, a slow Home Assistant) throws,
                         // and is waited out as a lost connection: the panel is still signed in, and its sign-in
                         // screen never shows, so nothing else would ever connect this page again.
-                        if (!fresh) {
+                        // No token was sent: a refresh would withhold it again, so the sign-in it is, once.
+                        if (!fresh && !withheld) {
                             val next = usable(awaitToken(force = true))
                             if (next != token) {
                                 refreshed = next
@@ -582,9 +586,13 @@ internal class HaWsTransport(
         return got.get() ?: HaToken.Transient("no token within ${tokenWaitMs / 1_000} s")
     }
 
-    /** [token]'s own token; one to be had later throws an [IOException], no sign-in a [NoSignIn]. */
+    /**
+     * [token]'s own token, or none (empty) when it is withheld from this server; one to be had later throws an
+     * [IOException], no sign-in a [NoSignIn].
+     */
     private fun usable(token: HaToken): String = when (token) {
         is HaToken.Ok -> token.token
+        is HaToken.Withheld -> ""
         is HaToken.Transient -> throw IOException("No Home Assistant token for now: ${token.reason}")
         is HaToken.SignedOut -> throw NoSignIn(token.reason)
     }
