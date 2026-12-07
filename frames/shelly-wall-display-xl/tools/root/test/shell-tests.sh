@@ -336,12 +336,22 @@ rm -rf "$T"
 
 # frame_boot clears stray Stargate device_admins.xml / device_policies.xml even if device_owner_2.xml is already gone
 fresh
-mkdir -p "$T/sys/users/0"
+mkdir -p "$T/sys/users/0" "$T/agent"
 printf '<admins><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></admins>\n' > "$T/sys/device_admins.xml"
 printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GW_SYSTEM_DIR='$T/sys' frame_boot"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
 has "frame_boot (stray admins): replaces device_admins.xml" "$(cat "$T/sys/device_admins.xml")" "<admins />"
 eq "frame_boot (stray admins): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+eq "frame_boot (stray admins): writes pending recovery marker" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
+rm -rf "$T"
+
+# frame_boot policy-only: even when only users/0/device_policies.xml remains, leaves recovery marker for agent
+fresh
+mkdir -p "$T/sys/users/0" "$T/agent"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+"$SH" -c "say() { printf '%s\n' \"\$*\" >> '$T/say'; }; . '$ROOT_DIR/glassworks_frame.sh'; GWA_DIR='$T/agent' GW_SYSTEM_DIR='$T/sys' frame_boot"
+eq "frame_boot (policy-only): removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+eq "frame_boot (policy-only): writes pending recovery marker" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
 rm -rf "$T"
 
 # --- agent self-healing Stargate Device Owner recovery (boot-patch-only re-flash & OTA bundle) ------------------
@@ -359,7 +369,7 @@ fresh
 mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<admins />\n" > "$T/sys/device_admins.xml"
-mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock pm 'printf "%s\n" "$*" >> "$T/pm-calls"; case "$1" in list) echo "package:dev.glassworks.shelly_xl.overlay.hotspotname"; echo "package:dev.glassworks.shelly_xl" ;; esac'
 mock am 'printf "%s\n" "$*" >> "$T/am-calls"'
 mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
 mock dumpsys 'printf "Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n    dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver:\n"'
@@ -374,7 +384,7 @@ rm -rf "$T"
 fresh
 mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
-mock pm 'case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock pm 'case "$1" in list) echo "package:dev.glassworks.shelly_xl" ;; esac'
 mock am ':'
 mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"; [ "$1" = set-device-owner ] && exit 1; exit 0'
 mock dumpsys 'echo "Current Device Policy Manager state:"'
@@ -388,7 +398,7 @@ fresh
 mkdir -p "$T/sys/users/0" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
 printf '<root><device-owner package="cloud.shelly.stargate" /></root>\n' > "$T/sys/device_owner_2.xml"
 printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
-mock pm 'case "$1" in path) echo "package:/data/app/base.apk" ;; esac'
+mock pm 'case "$1" in list) echo "package:dev.glassworks.shelly_xl" ;; esac'
 mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
 run_agent_sys
 has "agent OTA owner clear: replaces device_owner_2.xml with empty root" "$(cat "$T/sys/device_owner_2.xml")" "<root />"
@@ -396,15 +406,38 @@ eq "agent OTA owner clear: removes device_policies.xml" "$([ -e "$T/sys/users/0/
 eq "agent OTA owner clear: waits for next boot before running dpm" "$([ -f "$T/dpm-calls" ] && echo yes || echo no)" no
 rm -rf "$T"
 
-# Guard: agent never touches Stargate XML or runs dpm when Glassworks is not installed (Undo / pre-install)
+# Guard: agent never touches Stargate XML or runs dpm when Glassworks is absent or disabled (Undo fallback / overlays only)
 fresh
 mkdir -p "$T/sys" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
 printf "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<root />\n" > "$T/sys/device_owner_2.xml"
-mock pm 'exit 1'
+mock pm 'case "$1" in list) echo "package:dev.glassworks.shelly_xl.overlay.hotspotname" ;; esac'
 mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"'
 run_agent_sys
-eq "agent owner guard: leaves placeholder when Glassworks not installed" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
-eq "agent owner guard: skips dpm when Glassworks not installed" "$([ -f "$T/dpm-calls" ] && echo yes || echo no)" no
+eq "agent owner guard: leaves placeholder when Glassworks absent or disabled" "$([ -f "$T/sys/device_owner_2.xml" ] && echo yes || echo no)" yes
+eq "agent owner guard: skips dpm when Glassworks absent or disabled" "$([ -f "$T/dpm-calls" ] && echo yes || echo no)" no
+rm -rf "$T"
+
+# Policy-only OTA + retry on failed dpm: marker persists across policy-only clear and failed grants until grant succeeds
+fresh
+mkdir -p "$T/sys/users/0" "$T/agent" "$T/pub" "$T/app" "$T/props" "$T/mods" "$T/adb" "$T/boot"
+printf '<policies><admin name="cloud.shelly.stargate/.helpers.ShellyDeviceAdminReceiver" /></policies>\n' > "$T/sys/users/0/device_policies.xml"
+mock pm 'case "$1" in list) echo "package:dev.glassworks.shelly_xl" ;; esac'
+mock am ':'
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"; exit 1'
+mock dumpsys 'echo "Current Device Policy Manager state:"'
+run_agent_sys
+eq "agent policy-only OTA: removes device_policies.xml" "$([ -e "$T/sys/users/0/device_policies.xml" ] && echo yes || echo no)" no
+eq "agent policy-only OTA: writes pending marker for next boot" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
+# Next boot: both dpm calls fail -> marker stays so a later boot retries
+run_agent_sys
+has "agent failed grant: attempted dpm recovery from marker" "$(cat "$T/dpm-calls")" "set-active-admin dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+eq "agent failed grant: keeps pending marker for retry" "$([ -f "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" yes
+# Subsequent boot: dpm succeeds -> marker cleared
+rm -f "$T/dpm-calls"
+mock dpm 'printf "%s\n" "$*" >> "$T/dpm-calls"; exit 0'
+run_agent_sys
+has "agent retry: grants Device Owner on next boot" "$(cat "$T/dpm-calls")" "set-device-owner dev.glassworks.shelly_xl/dev.glassworks.AdminReceiver"
+eq "agent retry: clears pending marker after grant succeeds" "$([ -e "$T/agent/stargate_owner_pending" ] && echo yes || echo no)" no
 rm -rf "$T"
 
 echo "# $PASS passed, $FAIL failed"

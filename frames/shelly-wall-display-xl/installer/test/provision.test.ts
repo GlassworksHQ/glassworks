@@ -37,6 +37,16 @@ describe('provision', () => {
     expect(details).toContain('active admin: ok');
   });
 
+  it('throws when both set-device-owner and set-active-admin fail', async () => {
+    const a = new FakeXlAndroid({
+      deviceOwnerFails: 'java.lang.IllegalStateException: Trying to set the device owner, but device owner is already set.\n',
+      activeAdminFails: 'java.lang.SecurityException: Admin cannot be activated\n',
+    });
+    await expect(provision(a, { apk })).rejects.toThrow(/could not obtain device admin/);
+    expect(a.admin).toBe(false);
+    expect(a.deviceOwner).toBe(false);
+  });
+
   it('treats an already-set Glassworks Device Owner as healthy on re-install', async () => {
     const a = new FakeXlAndroid();
     await provision(a, { apk });

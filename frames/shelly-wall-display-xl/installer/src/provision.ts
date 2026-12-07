@@ -54,8 +54,13 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
       } else {
         r.detail(`device owner failed: ${first(owner.out) || `exit ${owner.code}`}; ensuring active admin`);
         const adm = await p.run(`dpm set-active-admin ${XL_APP.admin}`);
-        if (adm.code === 0 && !/Exception|Error|Not allowed/i.test(adm.out)) r.detail('active admin: ok');
-        else r.detail(`active admin failed: ${first(adm.out) || `exit ${adm.code}`}`);
+        if (adm.code === 0 && !/Exception|Error|Not allowed/i.test(adm.out)) {
+          r.detail('active admin: ok');
+        } else {
+          const reason = first(adm.out) || `exit ${adm.code}`;
+          r.detail(`active admin failed: ${reason}`);
+          throw new Error(`Glassworks could not obtain device admin (${reason})`);
+        }
       }
     }
   }

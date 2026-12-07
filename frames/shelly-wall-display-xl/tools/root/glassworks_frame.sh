@@ -46,6 +46,8 @@ frame_boot() {
     _cleared=1
   fi
   if [ "$_cleared" = 1 ]; then
+    _state=${GWA_DIR:-/data/glassworks/agent}
+    mkdir -p "$_state" 2>/dev/null && : > "$_state/stargate_owner_pending" 2>/dev/null
     say "boot: cleared Shelly Stargate device owner"
   fi
 }
@@ -71,5 +73,6 @@ frame_firstboot_pre_adb() {
   if [ "$_stargate_disabled" = 1 ]; then
     [ -f "$_sys/device_owner_2.xml" ] && grep -qx '<root />' "$_sys/device_owner_2.xml" 2>/dev/null && rm -f "$_sys/device_owner_2.xml"
     [ -f "$_sys/device_admins.xml" ] && grep -qx '<admins />' "$_sys/device_admins.xml" 2>/dev/null && rm -f "$_sys/device_admins.xml"
+    rm -f "${GWA_DIR:-/data/glassworks/agent}/stargate_owner_pending" 2>/dev/null
   fi
 }

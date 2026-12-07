@@ -136,7 +136,7 @@ export class FakeXlAndroid implements PanelShell {
   home: string | undefined;
   admin = false;
   deviceOwner = false;
-  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string } = {}) {}
+  constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string } = {}) {}
 
   async push(): Promise<void> {}
 
@@ -161,7 +161,11 @@ export class FakeXlAndroid implements PanelShell {
       this.deviceOwner = true;
       return ok();
     }
-    if (cmd.startsWith('dpm set-active-admin')) { this.admin = true; return ok(); }
+    if (cmd.startsWith('dpm set-active-admin')) {
+      if (this.o.activeAdminFails) return { out: this.o.activeAdminFails, code: 1 };
+      this.admin = true;
+      return ok();
+    }
     if (cmd.includes('remove_admin')) { this.admin = false; this.deviceOwner = false; return ok('Starting: Intent\n'); }
     if (cmd === 'dumpsys device_policy') {
       const owner = this.deviceOwner ? `  Device Owner:\n    admin=ComponentInfo{${PKG}/dev.glassworks.AdminReceiver}\n` : '';
