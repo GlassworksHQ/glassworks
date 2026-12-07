@@ -264,8 +264,11 @@ object ParityViews {
         val sectionsGrid = grids.firstOrNull() ?: return emptyList()
         val out = ArrayList<View>()
         val pins = pinned.iterator()
-        for (i in 0 until sectionsGrid.childCount) {
-            val section = sectionsGrid.getChildAt(i)
+        // The view's sections, then its sidebar's (`hui-view-sidebar` comes after them in HA's document), if it shows.
+        val sidebar = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SidebarColumn>().firstOrNull()
+        val sectionViews = (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt) +
+            (if (sidebar != null && sidebar.visibility == View.VISIBLE) (0 until sidebar.childCount).map(sidebar::getChildAt) else emptyList())
+        for (section in sectionViews) {
             val grid = all(section).filterIsInstance<HaGridLayout>().firstOrNull() ?: continue
             if (section.visibility != View.VISIBLE) {
                 // Hidden: nothing of it is reported, but its pinned cards still take their overlay entries, so a

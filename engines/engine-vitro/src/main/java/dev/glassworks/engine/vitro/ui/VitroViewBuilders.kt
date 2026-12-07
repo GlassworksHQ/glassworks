@@ -144,13 +144,16 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
     }
 }
 
-/** HA's view `badges`: a centered, scrollable row of live entity pills above the cards. */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false): View {
-    // isFillViewport makes the row at least as wide as the screen, so CENTER gravity centers the pills
-    // while they fit; once they don't, the row grows and scrolls.
+/**
+ * HA's view `badges`: a scrollable row of live entity pills above the cards, centered unless [gravity] says otherwise
+ * (a sections view's header aligns them by its layout, [buildViewHeader]).
+ */
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, fixedHeight: Boolean = false, gravity: Int = Gravity.CENTER): View {
+    // isFillViewport makes the row at least as wide as the screen, so the gravity places the pills while they fit;
+    // once they don't, the row grows and scrolls.
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER
+        this.gravity = gravity
         setPadding(px(8f), 0, px(8f), 0)
     }
     badges.forEachIndexed { idx, badge ->
@@ -261,35 +264,36 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext, fixe
 }
 
 /**
- * HA's sections view (`hui-sections-view.ts`): horizontal padding of `--ha-view-sections-column-gap` (the
- * narrow gap at 600 px and below), as many columns of at least `--ha-view-sections-column-min-width` as fit
- * (at most `max_columns`, and no more than the sections need), each at most
- * `--ha-view-sections-column-max-width` wide and centered, `--ha-view-sections-row-gap` between sections
- * and above and below them. A hidden section takes no room: one whose `visibility` conditions fail, or whose
- * cards are all hidden (`hui-section.ts`, `_updateVisibility`: a conditional card's `hidden`). The columns count
- * only the sections still shown (`_computeSectionsCount`, `--content-column-count`), live, as a section is
+ * HA's sections view's sections (`hui-sections-view.ts` `.content`), in the frame [buildSectionsView] gives them (its
+ * padding, width and header): as many columns as fit (at most `max_columns`, [sectionsMaxColumns]), and no more than
+ * the sections need, plus one for the sidebar while [sidebarShown]; the sections get all but the sidebar's
+ * (`--content-column-count`), and [onColumns] is told the whole count (`--column-count`). `--ha-view-sections-row-gap`
+ * and the column gap (the narrow one at 600 px and below) between sections. A hidden section takes no room: one whose
+ * `visibility` conditions fail, or whose cards are all hidden (`hui-section.ts`, `_updateVisibility`: a conditional
+ * card's `hidden`). The columns count only the sections still shown (`_computeSectionsCount`), live, as a section is
  * dropped or comes back.
  *
  * In a view build, the cards below the first screen are added later, a few at a time between frames, as a masonry
  * view's are ([SectionSlices], [SlicedBuild]).
  */
-internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): View {
+internal fun VitroView.buildSectionsLayout(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    widthDp: Int,
+    sidebarShown: () -> Boolean = { false },
+    onColumns: (Int) -> Unit = {},
+): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val narrow = widthDp <= 600
     val colGap = if (narrow) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
-    val maxW = dim("ha-view-sections-column-max-width", 500f)
-    val minW = dim("ha-view-sections-column-min-width", 320f)
-    val fit = kotlin.math.floor((widthDp - 2 * colGap + colGap) / (minW + colGap)).toInt().coerceAtLeast(1)
-    val maxColumns = minOf(fit, view.maxColumns).coerceAtLeast(1)
-    // HA: `max(min(columns that fit, sections' span), 1)`, the span of the sections that show.
-    fun columnsFor(shownSpan: Int) = minOf(maxColumns, shownSpan).coerceAtLeast(1)
+    val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
+    // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
+    fun totalFor(shownSpan: Int) = minOf(maxColumns, shownSpan + if (sidebarShown()) 1 else 0).coerceAtLeast(1)
+    fun columnsFor(shownSpan: Int) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
     var cols = columnsFor(view.sections.sumOf { it.columnSpan })
-    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply {
-        setPadding(px(colGap), px(rowGap), px(colGap), px(rowGap))
-        maxContentWidth = px(cols * maxW + (cols - 1) * colGap)
-    }
+    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false)
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, ::columnsFor, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
@@ -311,11 +315,12 @@ internal fun VitroView.buildSectionsLayout(view: ViewConfig, ctx: VitroCardConte
     }
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
     fun applyColumns() {
-        val next = columnsFor(view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0 else view.sections[i].columnSpan })
+        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0 else view.sections[i].columnSpan }
+        onColumns(totalFor(shownSpan))
+        val next = columnsFor(shownSpan)
         if (next == cols) return
         cols = next
         grid.columns = next
-        grid.maxContentWidth = px(next * maxW + (next - 1) * colGap)
         view.sections.forEachIndexed { i, sec ->
             val span = sec.columnSpan.coerceIn(1, next)
             sectionViews[i].columns = 12 * span

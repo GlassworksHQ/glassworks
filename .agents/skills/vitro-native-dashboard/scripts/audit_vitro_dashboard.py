@@ -917,15 +917,22 @@ def view_type(view: dict) -> str:
 
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
-    """The cards the engine builds for a view: a panel view's first card, a sections view's sections, or its cards."""
+    """The cards the engine builds for a view: a panel view's first card, a sections view's sections (its sidebar's
+    after them, then its header's card), or its cards."""
     sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     vtype = view_type(view)
     cards = view.get("cards") or []
     objs = [(i, c) for i, c in enumerate(cards) if isinstance(c, dict)]
     if vtype == "panel" and objs:
         return [(f"{vname}/card[{objs[0][0]}]", objs[0][1])]
-    if vtype == "sections" and sections:
-        return [(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
+    sidebar = view.get("sidebar") if isinstance(view.get("sidebar"), dict) else None
+    header = view.get("header") if isinstance(view.get("header"), dict) else {}
+    header_card = header.get("card") if isinstance(header.get("card"), dict) else None
+    if vtype == "sections" and (sections or sidebar is not None or header_card is not None):
+        side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
+        return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
+                + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]
+                + ([(f"{vname}/header/card", header_card)] if header_card is not None else []))
     return [(f"{vname}/card[{ci}]", c) for ci, c in enumerate(cards)]
 
 

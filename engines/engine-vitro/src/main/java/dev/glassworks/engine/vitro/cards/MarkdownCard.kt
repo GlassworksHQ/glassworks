@@ -86,8 +86,12 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         }
         val rawContent = config.raw.optString("content", "")
         if (isTemplate(rawContent)) {
+            // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
+            // _subscribeRenderTemplate): HA's own view header greets "Welcome {{ user }}".
+            val user = ctx.haUser().optString("name", "").ifEmpty { null }
+            val template = withTemplateCardVariables(rawContent, null, null, user, config.raw)
             // HA re-sends a template on reconnects and resubscribes: only a changed text is laid out again.
-            renewing { ctx.subscribeTemplate(rawContent) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } } }
+            renewing { ctx.subscribeTemplate(template) { rendered -> ctx.main.post { if (rendered != content) { content = rendered; rerender() } } } }
         } else {
             content = rawContent
             rerender()
