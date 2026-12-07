@@ -8,7 +8,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_F
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
-import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
@@ -177,7 +176,7 @@ internal class HaBootstrapMetadata(
             if (!accessKnown()) return
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
-        ready.forEach { it() }
+        ready.forEach { HaWsTransport.contained("held answer") { it() } } // a throw skips no other, nor onAccessKnown
         if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
 
@@ -408,7 +407,7 @@ internal class HaBootstrapMetadata(
                     !allowed -> listener.onDashboardRefused(urlPath)
                     ok && OriginalStatesStrategy.uses(cfgObj) -> generated.start(cfgObj, { stillShown(urlPath) },
                         { listener.onDashboardConfig(urlPath, it) }, { listener.onDashboardConfigFailed(urlPath, it) })
-                    ok -> listener.onDashboardConfig(urlPath, LovelaceParser.parseDashboard(cfgObj))
+                    ok -> DashboardConfigRead.deliver(listener, urlPath, cfgObj)
                     code == CONFIG_NOT_FOUND -> noConfig(urlPath)
                     else -> listener.onDashboardConfigFailed(urlPath, code)
                 }

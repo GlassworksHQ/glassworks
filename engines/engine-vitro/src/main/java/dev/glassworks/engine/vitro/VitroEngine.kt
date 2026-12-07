@@ -226,8 +226,12 @@ class VitroEngine(
         private val store = EntityStore()
         private val vitroView = VitroView(activity, store, backgroundColor)
         private var fallbackPage: Page? = null
-        private var client: HaDashboardClient? = null
+        @Volatile private var client: HaDashboardClient? = null
         private val signIn = VitroSignIn(main)
+
+        /** Tokens HA refused, kept across the page's sign-in retries ([signInRetry]): any other load forgets them. */
+        private val refused = VitroSignIn.Refused()
+        private var signInRetry = false
 
         /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
@@ -502,14 +506,14 @@ class VitroEngine(
             settings(activity.applicationContext).dashboard?.takeIf { LovelaceParser.isDashboardUrl(it) && OAuth.origin(it) != null && !isWebDashboard(it) }
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
-        private var currentDashboardPath: String? = null
+        @Volatile private var currentDashboardPath: String? = null
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
 
         /** Bumped for every new client: callbacks of a client that was replaced or closed are dropped. */
-        private var clientGeneration = 0
-        private var disposed = false
+        @Volatile private var clientGeneration = 0
+        @Volatile private var disposed = false
 
         /** True while a native dashboard owns the page; false once the fallback took it over. */
         private var nativeActive = false
@@ -679,24 +683,23 @@ class VitroEngine(
             }, RUNTIME_RESUBSCRIBE_MS)
         }
 
-        /** The Home Assistant origin the app is set to (the settings' dashboard), the only one its token is for. */
-        private fun configuredOrigin(): String? = settings(activity.applicationContext).dashboard?.let(OAuth::origin)
+        /** Whether the panel's token may go to [origin]: only the Home Assistant it is set to ([PanelOrigin.tokenAllowed]). */
+        private fun tokenAllowed(origin: String) = PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin)
 
         /**
          * True when [url] is on the panel's own Home Assistant: the one it is set to, or the test hold's fake while a
          * test holds the screen (Clarity's reference dashboards). A panel set to no Home Assistant yet has no outside
-         * to tell apart: any origin may be its dashboard, as before it had one.
+         * to tell apart: any origin may be its dashboard, as before it had one. One set to a host java.net.URI reads
+         * none from (`home_assistant`) is set to that one, not to none ([PanelOrigin]).
          */
         private fun onPanelsHa(url: String): Boolean {
-            val own = listOfNotNull(
-                configuredOrigin(),
-                runCatching { testDashboard(activity.applicationContext) }.getOrNull()?.let(OAuth::origin),
-            )
-            return own.isEmpty() || own.any { VitroCardContext.sameOrigin(url, it) }
+            val own = listOfNotNull(settings(activity.applicationContext).dashboard?.takeIf { it.isNotBlank() },
+                runCatching { testDashboard(activity.applicationContext) }.getOrNull())
+            return own.isEmpty() || own.any { PanelOrigin.same(url, it) }
         }
 
         /** Where the island server proxies to: the loaded origin, or before any load the configured one (sign-in first). */
-        val proxyOrigin: String? get() = currentOrigin ?: configuredOrigin()
+        val proxyOrigin: String? get() = currentOrigin ?: settings(activity.applicationContext).dashboard?.let(OAuth::origin)
 
         private val lifecycle = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityDestroyed(a: Activity) { if (a === activity) dispose() }
@@ -726,6 +729,8 @@ class VitroEngine(
             // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
+            dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
+            hiddenSurfaces.clear()
             signIn.cancel()
             retireClient()
             detachRegistries()
@@ -736,7 +741,7 @@ class VitroEngine(
             vitroView.session = null
             if (activePage === this) activePage = null
         }
-        private var pendingViewPath: String? = null
+        @Volatile private var pendingViewPath: String? = null
         @Volatile var cachedToken: String? = null
 
         /** The token with the origin it was issued for, published as one value. */
@@ -1089,26 +1094,26 @@ class VitroEngine(
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
             val signInWatch = VitroSignIn.Watch()
-            val listener = WsListener(generation, origin, dashPath)
+            if (!signInRetry) refused.forget()
+            val refusals = refused.Client()
+            val listener = WsListener(generation, origin, dashPath, refusals)
             val wsClient = HaDashboardClient(
                 haBase = origin,
                 tokenProvider = { force, done ->
                     // The panel's token is for the Home Assistant it is set to: never hand it to another origin.
-                    val allowed = configuredOrigin()
-                    if (allowed != null && !VitroCardContext.sameOrigin(allowed, origin)) {
+                    if (!tokenAllowed(origin)) {
                         if (withheldLogged.compareAndSet(false, true)) {
                             Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's")
                         }
                         done(HaToken.Withheld("another origin than the panel's"))
                     } else {
-                        tokenProvider(force) { result ->
+                        refusals.wrap(tokenProvider)(force) given@{ result ->
                             // Checked again on delivery: the panel's Home Assistant may have changed while the token
                             // was on its way, and then this token is the next one's, not this client's.
-                            val stillAllowed = configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, origin) }
-                            if (!stillAllowed) {
+                            if (!tokenAllowed(origin)) {
                                 Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
                                 done(HaToken.SignedOut("the panel moved to another Home Assistant"))
-                                return@tokenProvider
+                                return@given
                             }
                             if (result is HaToken.Ok && generation == clientGeneration) {
                                 val tok = result.token
@@ -1357,6 +1362,7 @@ class VitroEngine(
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
             client?.close()
             cachedToken = null; cachedSession = null
+            hiddenSurfaces.clear() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             webDashboards.clear(); webDashboardReasons.clear(); failedDashboards.clear()
@@ -1566,7 +1572,9 @@ class VitroEngine(
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
-        private inner class WsListener(private val generation: Int, private val origin: String, firstPath: String?) : HaDashboardClient.Listener {
+        private inner class WsListener(
+            private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
+        ) : HaDashboardClient.Listener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1614,6 +1622,7 @@ class VitroEngine(
 
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
+                refusals.signedIn()
                 // Another version (an upgrade, or another Home Assistant at the same address): the service names a
                 // confirmation keeps are read again, as HA's frontend reads them on its new page.
                 dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.noteVersion(origin, haVersion)
@@ -1638,13 +1647,14 @@ class VitroEngine(
 
             override fun onAuthRequired() {
                 Log.i(logTag, "Home Assistant requires authentication; handing off to sign-in flow")
+                refusals.handedOff()
                 val base = currentOrigin ?: return
                 post {
                     // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
                     dropClient(base)
                     host.onLocationChange("$base/auth/authorize")
-                    if (configuredOrigin().let { it == null || VitroCardContext.sameOrigin(it, base) }) signIn.afterHandoff(tokenProvider) {
-                        if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let(::load)
+                    if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
+                        if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { load(it) } finally { signInRetry = false } }
                     }
                 }
             }
