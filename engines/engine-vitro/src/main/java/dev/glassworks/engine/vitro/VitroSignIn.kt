@@ -91,8 +91,15 @@ internal class VitroSignIn(private val main: Handler) {
 
         /** One client's view of [Refused]: [wrap] its token provider, and tell it how the client's sign-in went. */
         inner class Client {
-            /** The tokens this client was given since it last signed in: refused, all of them, if it hands off. */
+            /**
+             * The tokens this client was given since it last signed in: refused, all of them, if it hands off. The last
+             * [MAX_REFUSED] only: a client that stays connected is given a new token about every 30 minutes (its
+             * keep-alive asks every 30 s), and nothing would clear them until it reconnects.
+             */
             private val handed = LinkedHashSet<String>()
+
+            /** How many tokens this client holds on to (tests). */
+            internal val handedCount: Int get() = synchronized(lock) { handed.size }
 
             /** The refresh [wrap] asked for in place of a refused token, until the client signs in. */
             @Volatile private var replacement: HaToken? = null
@@ -123,7 +130,11 @@ internal class VitroSignIn(private val main: Handler) {
             }
 
             private fun give(t: HaToken, done: (HaToken) -> Unit) {
-                if (t is HaToken.Ok && t.token.isNotEmpty()) synchronized(lock) { handed += t.token }
+                if (t is HaToken.Ok && t.token.isNotEmpty()) synchronized(lock) {
+                    handed.remove(t.token) // the latest last
+                    handed += t.token
+                    while (handed.size > MAX_REFUSED) handed.remove(handed.first())
+                }
                 done(t)
             }
 
@@ -161,9 +172,13 @@ internal object PanelOrigin {
     fun same(a: String?, b: String?): Boolean = of(a)?.let { it == of(b) } == true
 
     /**
-     * Whether the panel's token may go to [origin] for a panel set to [dashboard]: only to that dashboard's origin. A
-     * panel set to none has no Home Assistant yet to tell apart. One whose dashboard's origin can't be read gives the
-     * token to no origin (fail closed): before, it read as none and gave it to every origin.
+     * Whether the panel's token may go to [origin] for a panel set to [dashboard] and signed in at [signedInBase]
+     * (HaAuth's: the Home Assistant the token was issued by). Only to the dashboard's origin, and only to the sign-in's
+     * too: the two are written apart (the dashboard as typed, an IDN or `home_assistant` host; the sign-in's base as HA
+     * answered), and the legacy build's dashboard is the test hold's while it lasts (Clarity's fake), not the panel's
+     * Home Assistant. A panel set to none has no Home Assistant yet to tell apart, and one not signed in has no token to
+     * give. One whose dashboard's origin can't be read gives the token to no origin (fail closed).
      */
-    fun tokenAllowed(dashboard: String?, origin: String?): Boolean = dashboard.isNullOrBlank() || same(dashboard, origin)
+    fun tokenAllowed(dashboard: String?, origin: String?, signedInBase: String? = null): Boolean =
+        (dashboard.isNullOrBlank() || same(dashboard, origin)) && (signedInBase.isNullOrBlank() || same(signedInBase, origin))
 }

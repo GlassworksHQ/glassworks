@@ -75,6 +75,15 @@ class IslandStorageSeedTest {
         assertFalse(script.contains("<!--"))
     }
 
+    /** U+2028 and U+2029 end a line in older JavaScript: escaped, as the bridge module's values are. */
+    @Test
+    fun aValueCantEndALine() {
+        val seed = JSONObject().put("note", "a b c")
+        val script = WebIslandCardView.storageSeedScript(ctx(seed))
+        assertFalse("no raw U+2028/U+2029", script.contains(' ') || script.contains(' '))
+        assertTrue(script.contains("a\\u2028b\\u2029c"))
+    }
+
     // ---- The merge, under node ----
 
     @Test

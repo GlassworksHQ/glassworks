@@ -96,6 +96,8 @@ class VitroEngine(
     private val testDashboard: (Context) -> String? = { c ->
         (c.applicationContext as? GlassworksApp)?.glassworks?.screen?.testDashboard
     },
+    /** The Home Assistant the panel's sign-in is for ([HaAuth.signedInBase]): its token goes to that origin only. */
+    private val signedInBase: () -> String? = { dev.glassworks.auth.HaAuth.signedInBase },
 ) : Engine {
 
     @Volatile private var activeInProcess: Boolean? = null
@@ -684,7 +686,7 @@ class VitroEngine(
         }
 
         /** Whether the panel's token may go to [origin]: only the Home Assistant it is set to ([PanelOrigin.tokenAllowed]). */
-        private fun tokenAllowed(origin: String) = PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin)
+        private fun tokenAllowed(origin: String) = PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin, signedInBase())
 
         /**
          * True when [url] is on the panel's own Home Assistant: the one it is set to, or the test hold's fake while a

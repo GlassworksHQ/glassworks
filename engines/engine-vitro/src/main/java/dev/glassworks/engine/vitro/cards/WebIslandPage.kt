@@ -468,9 +468,10 @@ ${bridgeJs}</script>
      */
     internal fun storageSeedScript(ctx: VitroCardContext): String {
         val seed = runCatching { ctx.pageStorage() }.getOrNull() ?: return ""
-        // `<` escaped: a value can't end the script element or open an HTML comment in it.
-        val seedJson = seed.toString().replace("<", "\\u003c")
-        val originJson = JSONObject.quote(ctx.haBase).replace("<", "\\u003c")
+        // As the bridge module's values ([scriptSafe]): a value can't end the script element, open an HTML comment in it
+        // or end a line in older JavaScript.
+        val seedJson = scriptSafe(seed.toString())
+        val originJson = scriptSafe(JSONObject.quote(ctx.haBase))
         return "<script>\n$ISLAND_STORAGE_JS\ntry { vitroSeedStorage(window.localStorage, $originJson, $seedJson); } catch (e) {}\n</script>"
     }
 

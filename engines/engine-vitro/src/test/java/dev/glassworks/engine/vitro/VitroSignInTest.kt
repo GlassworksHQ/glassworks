@@ -252,4 +252,17 @@ class VitroSignInTest {
         // Anything else (a timeout, no network, a 5xx) may pass: tried again.
         assertEquals(HaToken.Transient("network"), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("network", signedOut = false)))
     }
+
+    /**
+     * A client that stays connected is given a new access token about every 30 minutes (its keep-alive asks for one
+     * every 30 s): what it holds on to, in case Home Assistant refuses it, is the last few, not every one since it
+     * signed in.
+     */
+    @Test fun aLongConnectionHoldsOnToTheLastFewTokensOnly() {
+        val client = VitroSignIn.Refused().Client()
+        var n = 0
+        val tokens = client.wrap { _, done -> done(HaToken.Ok("token-${++n}")) }
+        repeat(500) { tokens(false) {} }
+        assertTrue("${client.handedCount} tokens held", client.handedCount in 1..8)
+    }
 }
