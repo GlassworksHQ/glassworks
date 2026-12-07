@@ -1101,7 +1101,23 @@ def task_phrase(task, s_):
             return ", and ".join(x for x in (
                 failed and f"a more-info dialog didn't open fully in {failed} of {len(runs)} run(s)",
                 gone and f"the page was lost in {gone} of {len(runs)} run(s)") if x)
-        return f"a more-info dialog takes {statistics.median(r['settled_ms'] for r in runs) / 1000:.1f} s to open"
+        settled = statistics.median(r["settled_ms"] for r in runs)
+        # Every run settled within premium's bar, so what keeps the dialog from premium is its open animation's frames
+        # (grade.dialog_level): say that, with the frames' own figures, never the settle time (#1611's CodeRabbit: the
+        # XL's Vitro report read "takes 0.2 s to open" for dialogs that settled in 176 ms and missed refreshes).
+        top = next((lv for lv in G.DIALOG_LEVELS if "frames_band" in lv), None)
+        if top and all(r["settled_ms"] <= top["settled_max_ms"] for r in runs) and \
+                any(G.frame_band(r.get("frames")) not in top["frames_band"] for r in runs):
+            missed = [r["dropped"] for r in runs if r.get("dropped") is not None]
+            longest = [r["longest_frame_ms"] for r in runs if r.get("longest_frame_ms") is not None]
+            p95 = [r["frames"]["p95_ms"] for r in runs if (r.get("frames") or {}).get("p95_ms") is not None]
+            figures = ", ".join(x for x in (
+                missed and f"{statistics.median(missed):.0f} missed refreshes",
+                longest and f"its longest frame {statistics.median(longest):.0f} ms",
+                p95 and f"frame p95 {statistics.median(p95):.0f} ms") if x)
+            return (f"a more-info dialog settles in {settled / 1000:.1f} s, but its open animation misses refreshes"
+                    + (f" ({figures})" if figures else ""))
+        return f"a more-info dialog takes {settled / 1000:.1f} s to open"
     if task != "load":
         raise ValueError(f"no words for task {task!r}")
     if med("load_ms") is not None:

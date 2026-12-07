@@ -318,7 +318,7 @@
    "state": "ok",
    "reason": null
   },
-  "headline": "shelly-wall-display-xl: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: a more-info dialog takes 0.2 s to open."
+  "headline": "shelly-wall-display-xl: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: a more-info dialog settles in 0.2 s, but its open animation misses refreshes (5 missed refreshes, its longest frame 43 ms, frame p95 33 ms)."
  },
  "graded": {
   "reference": {

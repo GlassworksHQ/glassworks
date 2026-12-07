@@ -4,7 +4,7 @@ Shelly Blake, Android 11 (API 30), arm64-v8a, 4 cores, 1957 MB RAM, app 0.2.0-33
 
 Graded compiled: speed-profile (unknown, arm64, arm64-v8a). Clarity compiled the app before the runs, as an update does, from speed-profile (unknown).
 
-**shelly-wall-display-xl: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: a more-info dialog takes 0.2 s to open.**
+**shelly-wall-display-xl: Clarity A, a good wall panel even for large dashboards. Short of A+ on large dashboards: a more-info dialog settles in 0.2 s, but its open animation misses refreshes (5 missed refreshes, its longest frame 43 ms, frame p95 33 ms).**
 
 Heavy dashboards feel good: taps, live updates, opening a view, more-info dialogs and the cameras are quick, and scrolling is smooth. Memory isn't the limit (320 of 979 MB).
 
