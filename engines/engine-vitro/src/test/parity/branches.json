@@ -34,7 +34,7 @@
   }
  },
  "inputs": {
-  "native-options.json": "b386bdc2fbc2fcb90812eea4a8abeb343f5a9c784849c6c61ff6b04a6dd32286",
+  "native-options.json": "10f8af0a59899dc269433427dba2bac7a256ae136eb817746b5c2e7e7e7444f1",
   "cards.json": "330212ed50b639ec5429eeffbd27391caadb248dc6fe2d36316a3a7792dcf771"
  },
  "targets": {
@@ -23271,20 +23271,6 @@
    "availability": [
     "src/panels/lovelace/card-features/hui-light-brightness-card-feature.ts:111 disabled",
     "src/panels/lovelace/card-features/hui-light-brightness-card-feature.ts:111 UNAVAILABLE"
-   ],
-   "fields": {}
-  },
-  "feature:light-color-favorites": {
-   "source": "frontend",
-   "type": "LightColorFavoritesCardFeatureConfig",
-   "fieldsFrom": "native-options.json",
-   "files": [
-    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts"
-   ],
-   "availability": [
-    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 disabled",
-    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 UNAVAILABLE",
-    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:207 UNAVAILABLE"
    ],
    "fields": {}
   },
