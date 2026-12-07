@@ -161,6 +161,14 @@ public class WsClient private constructor(
                 }
                 else -> throw IOException("unknown WebSocket opcode $opcode")
             }
+            // A continuation may announce up to Long.MAX_VALUE bytes. One that takes the message's length past
+            // Long.MAX_VALUE is too large whatever the limits are, skipOversizeUpTo = Long.MAX_VALUE included: refused
+            // here, at once, rather than as a negative total (an array of a negative size) or a saturated one (equal to
+            // that limit, so read past for ever). Its first bytes are what was held, or the prefix kept for the message.
+            if (len > Long.MAX_VALUE - size) {
+                val held = dropping ?: (single ?: frames?.toByteArray() ?: ByteArray(0)).let { it.copyOf(minOf(it.size, PREFIX_BYTES)) }
+                throw MessageTooLargeException(Long.MAX_VALUE, maxMessageBytes, held, false, ByteArray(0))
+            }
             val total = size + len
             when {
                 dropping != null -> {

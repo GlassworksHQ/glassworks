@@ -76,6 +76,11 @@ class PrTypes(unittest.TestCase):
         for f in ('engines/engine-vitro/src/test/parity/open.json', 'engines/engine-vitro/src/test/ha-frontend/x.js',
                   'engines/engine-vitro/src/androidTest/java/dev/glassworks/engine/vitro/DeviceParityTest.kt'):
             self.assertIn('vitro_parity', running(f), f)
+        # The device comparison's own objects: the spill masks DeviceParityReportTest scores with (PR #799's review,
+        # finding 6), its gates and its crops.
+        for name in ('DeviceParityReportTest', 'NeighbourSpill', 'ParityGates', 'ParityDiff'):
+            f = f'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/{name}.kt'
+            self.assertIn('vitro_parity', running(f), f)
         # A test with a drawing change beside it still runs it.
         self.assertIn('vitro_parity', running('engines/engine-vitro/src/test/java/a/BTest.kt',
                                                'engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/TileCard.kt'))
@@ -89,6 +94,11 @@ class PrTypes(unittest.TestCase):
 
     def test_clarity_runs_its_tests(self):
         self.assertEqual(running('tools/perf/perfrun.py'), {'perf', 'perf_webrtc', 'web'})
+
+    def test_vitros_clarity_fixture_runs_the_test_that_guards_it(self):
+        # tools/perf/test/test_vitro_fixture.py checks the engine's copy of Clarity's dashboard against Clarity's own.
+        self.assertIn('engines/engine-vitro/src/test/resources/clarity', (ROOT / 'tools/perf/test/test_vitro_fixture.py').read_text())
+        self.assertIn('perf', running('engines/engine-vitro/src/test/resources/clarity/clarity-lovelace.json'))
 
     def test_the_kiosks_content_script_runs_the_scroll_room_check(self):
         self.assertIn('perf_webrtc', running('engines/engine-gecko/src/main/assets/extension/content.js'))
@@ -324,12 +334,25 @@ class PrYmlSpeedUps(unittest.TestCase):
                       'kiosk-release-unsigned.apk\n', apk)
 
     def test_app_passes_only_when_every_shard_did(self):
-        """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
+        """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it. The generated
+        parity cases' shards are app-tests' cases run beside it (-PvitroParitySkip), so they're shards it waits for too
+        (PR #799's review, finding 4)."""
         app = self.jobs['app']
-        self.assertIn('    needs: [changes, app-tests, app-apk]\n', app)
+        self.assertIn('    needs: [changes, app-tests, app-apk, vitro-parity-generated]\n', app)
         self.assertIn('NEEDS: ${{ toJSON(needs) }}', app)
-        self.assertIn('\'.["app-tests"].result == "success" and (.["app-apk"].result | IN("success", "skipped"))\'', app)
+        self.assertIn('\'.["app-tests"].result == "success" and .["vitro-parity-generated"].result == "success" and '
+                      '(.["app-apk"].result | IN("success", "skipped"))\'', app)
         self.assertNotIn('continue-on-error', app)
+
+    def test_the_generated_parity_cases_run_whenever_app_does(self):
+        """app requires vitro-parity-generated's success, so it must run on exactly app's condition: never skipped
+        under a running gate, a failed `changes` included."""
+        def when(job):
+            return re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
+        self.assertEqual(when('vitro-parity-generated'), when('app'))
+        self.assertIn("needs.changes.result != 'success'", when('app'))
+        # The cases app-tests leaves out are the ones the generated shards run.
+        self.assertIn('-PvitroParitySkip=s-*,x-*,t-*', self.jobs['app-tests'])
 
     def test_app_apk_and_the_esphome_tests_never_run_without_app(self):
         """app-apk only reports through `app`, so its rule sits inside app's, and the aioesphomeapi step (in app-apk)
@@ -341,6 +364,39 @@ class PrYmlSpeedUps(unittest.TestCase):
         inside('app_apk', 'app')
         inside('esphome', 'app_apk')
         self.assertIn('aioesphomeapi client)\n', self.jobs['app-apk'])
+
+    def test_every_python_test_under_tools_runs_in_the_scripts_job(self):
+        """A tool's tests that no job runs rot unseen: tools/vitro-refactor/test failed for weeks (PR #799's review,
+        finding 5). Each directory under tools/ with a test_*.py is discovered (`-s <dir>`) or its files are named."""
+        files = subprocess.run(['git', 'ls-files', 'tools/*test_*.py'], cwd=ROOT, capture_output=True, text=True,
+                               check=True).stdout.split()
+        scripts = self.jobs['scripts']
+        discovered = set(re.findall(r'unittest discover -s (\S+)', scripts))
+        # tools/perf/test/parallel.py runs every test_*.py beside it, in its two sets.
+        discovered |= {p.rsplit('/', 1)[0] for p in re.findall(r'python3 (\S+/parallel\.py) --set', scripts)}
+        named = set(re.findall(r'unittest (?:-v )?((?:\S+\.py ?)+)', scripts))
+        named = {f for group in named for f in group.split()}
+        dirs = {f.rsplit('/', 1)[0] for f in files}
+        self.assertGreaterEqual(len(dirs), 9)
+        for f in files:
+            d = f.rsplit('/', 1)[0]
+            self.assertTrue(d in discovered or f in named, f)
+
+    def test_the_scripts_jobs_node_is_there_for_every_node_test(self):
+        """Its node tests (the Manage page's script, the parity tools') run whatever changed: so does its setup-node."""
+        scripts = self.jobs['scripts']
+        node = scripts.split('uses: actions/setup-node@', 1)[1].split('\n      - ', 1)[0]
+        self.assertNotIn('if:', node)
+
+    def test_the_device_parity_cache_follows_the_frontend_the_fake_serves(self):
+        """The fake HA (fakehome.py) serves the harness's own pin, frontend_pin.py, not Clarity's: a moved pin must
+        miss the cache and be fetched before the shards start, not on every run's first page (finding 8)."""
+        job = self.jobs['vitro-parity']
+        key = re.search(r"(?m)^          key: vitro-parity-fake-\$\{\{ hashFiles\(([^)]*)\) \}\}$", job).group(1)
+        for f in ('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json'):
+            self.assertIn(f"'{f}'", key, f)
+        fake = job.split('      - name: The fake Home Assistant\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertIn('python3 tools/vitro-parity/frontend_pin.py\n', fake)
 
     def test_ffmpeg_comes_from_the_cached_apt_packages(self):
         self.assertNotIn('apt-get -qq install -y --no-install-recommends ffmpeg', self.yml)

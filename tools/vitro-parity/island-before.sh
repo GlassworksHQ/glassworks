@@ -38,7 +38,7 @@ IFS=, read -ra list <<< "$cases"
 for c in "${list[@]}"; do abs+=("$(cd "$(dirname "$c")" && pwd)/$(basename "$c")"); done
 (cd "$tree" && ./gradlew --max-workers=2 -q :engine-vitro:testDebugUnitTest --tests '*IslandPageDumpTest*' \
   -PvitroIslandCase="$(IFS=,; echo "${abs[*]}")")
-for c in "${abs[@]}"; do
+for c in ${abs[@]+"${abs[@]}"}; do
   echo "== $(basename "$c") as $commit served it"
   node "$tree/tools/vitro-parity/island-probe.mjs" "$c" "$@"
 done

@@ -255,6 +255,18 @@ def summarise(rep, report_url="report.json", allow_provisional=False):
     return out
 
 
+def was_provisional(summary):
+    """Whether [summary] was exported provisional (summarise with allow_provisional): gaps, not comparable, or missing
+    measurements that could change its letter. Not merely incomplete: one missing only what can't change the letter
+    (complete false) is a final letter. A summary these rules can't grade (re-measure) doesn't count as provisional."""
+    if not summary or summary.get("complete") is not False:
+        return False
+    if summary.get("gaps") or summary.get("not_comparable"):
+        return True
+    g = G.grade_summary(summary)
+    return g["status"] == "graded" and bool(g.get("provisional"))
+
+
 # A frame's published results, one folder per engine (docs/perf.md "Published results"): frames/<id>/clarity/<engine>/
 # holds that engine's clarity.json, report.json and report.md. The top-level frames/<id>/clarity/clarity.json (with its
 # report) is the web engine's copy, which glassworks.dev and the README's Clarity badge read until the site reads the

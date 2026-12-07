@@ -58,7 +58,7 @@ if [ "$draw" = 1 ]; then
     "${gradle[@]}" -q :engine-vitro:assembleDebugAndroidTest "-PvitroDeviceAbi=$abi"
     apk="$repo/engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk"
   fi
-  node "$here/device.mjs" --apk "$apk" --out "$out" "${pass[@]}" < /dev/null
+  node "$here/device.mjs" --apk "$apk" --out "$out" ${pass[@]+"${pass[@]}"} < /dev/null
 fi
 
 if [ "$compare" = 1 ]; then

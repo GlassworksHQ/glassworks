@@ -338,7 +338,7 @@ class SettingsMenuTest {
         assertEquals(listOf("note", "info", CoreSettings.VITRO_TITLE), titles(labs))
         val why = labs.filterIsInstance<SettingsItem.Info>().single()
         assertEquals(CoreSettings.VITRO_OFF_TITLE, why.title())
-        assertEquals(CoreSettings.VITRO_OFF_DETAIL, why.detail())
+        assertEquals(CoreSettings.VITRO_OFF_DETAIL + " The last time: ClassCastException in WeatherCardView.showMetric.", why.detail())
         assertTrue("amber: something the person can act on", why.fixable())
         val vitro = labs.filterIsInstance<SettingsItem.Switch>().single()
         assertFalse(vitro.value())

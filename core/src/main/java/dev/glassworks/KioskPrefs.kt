@@ -142,13 +142,17 @@ class KioskPrefs(
     /**
      * Experimental native Lovelace rendering engine (Vitro): off by default, read once at process start. Written with
      * commit(): the app restarts for it, and an async write could be lost with the process. Turning it on clears
-     * what [VitroSentinel] recorded, so Vitro starts again with a clean slate.
+     * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
      */
     var vitroEnabled: Boolean
         get() = sp.getBoolean(KEY_VITRO_ENABLED, false)
         set(v) {
+            // Unchanged, nothing changes: MainActivity sets it on every intent that carries `vitro`, the activity's
+            // recreate included, and clearing the marker and the strikes there would keep the crash guard from counting.
+            if (v == vitroEnabled) return
             val e = sp.edit().putBoolean(KEY_VITRO_ENABLED, v)
-            if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_NOTICE)
+            if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT)
+                .remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
             // On or off, the last start's marker goes: it belonged to the setting before this one.
             e.remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             e.commit()
@@ -216,20 +220,31 @@ class KioskPrefs(
         return e.commit()
     }
 
-    /** [VitroSentinel] turned Vitro off: why (the exception and where it came from), and when (ms since the epoch). */
-    class VitroTurnedOff(val reason: String, val atMs: Long)
+    /**
+     * [VitroSentinel] turned Vitro off: why (the exception and where it came from, or how the start ended), when (ms
+     * since the epoch), and which count did it: [late] for crashes in Vitro within [VitroSentinel.LATE_WINDOW_MS] of
+     * their starts ([turnVitroOffAfterLateCrashes]), else failed starts in a row ([turnVitroOffAfterCrashes]).
+     */
+    class VitroTurnedOff(val reason: String, val atMs: Long, val late: Boolean = false)
 
-    /** What [turnVitroOffAfterCrashes] recorded, while Vitro stays off; null once it's turned on again. */
+    /** What [turnVitroOffAfterCrashes] or [turnVitroOffAfterLateCrashes] recorded, while Vitro stays off; null once it's turned on again. */
     val vitroTurnedOff: VitroTurnedOff?
-        get() = sp.getString(KEY_VITRO_OFF_REASON, null)?.takeUnless { vitroEnabled }?.let { VitroTurnedOff(it, sp.getLong(KEY_VITRO_OFF_AT, 0L)) }
+        get() = sp.getString(KEY_VITRO_OFF_REASON, null)?.takeUnless { vitroEnabled }
+            ?.let { VitroTurnedOff(it, sp.getLong(KEY_VITRO_OFF_AT, 0L), sp.getBoolean(KEY_VITRO_OFF_LATE, false)) }
 
     /**
      * Turns Vitro off after it crashed the app at start again and again ([VitroSentinel]), and keeps why for the
      * Labs page and a notice at the next start. One commit(), from the crashing thread: the process ends right after.
      */
-    fun turnVitroOffAfterCrashes(reason: String, atMs: Long): Boolean =
+    fun turnVitroOffAfterCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = false)
+
+    /** [turnVitroOffAfterCrashes] for crashes in Vitro a while after each start ([VitroSentinel.LATE_STRIKES]). */
+    fun turnVitroOffAfterLateCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = true)
+
+    private fun turnVitroOff(reason: String, atMs: Long, late: Boolean): Boolean =
         sp.edit().putBoolean(KEY_VITRO_ENABLED, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
-            .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_NOTICE, true)
+            .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_LATE, late)
+            .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
 
     /** Whether the panel still has to say that Vitro was turned off ([turnVitroOffAfterCrashes]), cleared as it's read. */
@@ -687,6 +702,7 @@ class KioskPrefs(
         private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
         private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"
         private const val KEY_VITRO_OFF_AT = "vitro_off_at"
+        private const val KEY_VITRO_OFF_LATE = "vitro_off_late"
         private const val KEY_VITRO_OFF_NOTICE = "vitro_off_notice"
         private const val KEY_VITRO_START = "vitro_start"
         private const val KEY_VITRO_STARTS = "vitro_starts"
