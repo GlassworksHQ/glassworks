@@ -130,6 +130,143 @@
   background: linear-gradient(to top, rgba(17, 17, 17, 0.9), transparent);
 }
 
+.scrollLiveChip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(12, 15, 21, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font: 500 11px/1.2 var(--f-mono);
+  color: #e5e7eb;
+  pointer-events: none;
+}
+
+.scrollLiveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #38bdf8;
+}
+
+.scrollLagCurtain {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  opacity: 0;
+  z-index: 1;
+  background: linear-gradient(to top, rgba(17, 17, 17, 0.96) 55%, rgba(17, 17, 17, 0.25));
+  pointer-events: none;
+}
+
+.bootViewport {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #0d1016;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bootWaiting {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px;
+  text-align: center;
+}
+
+.bootBlankDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.bootSpinner {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(255, 255, 255, 0.14);
+  border-top-color: #38bdf8;
+  animation: bootSpin 0.85s linear infinite;
+}
+
+@keyframes bootSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bootClock {
+  font: 600 22px/1.1 var(--f-mono);
+  color: #eef0f6;
+  font-variant-numeric: tabular-nums;
+}
+
+.bootStatus {
+  font: 400 12.5px/1.4 var(--f-sans);
+  color: #9ca3af;
+}
+
+.bootReady {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.bootReady img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+
+.bootReadyPill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(6, 42, 34, 0.9);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  font: 600 11.5px/1.2 var(--f-mono);
+  color: #6ee7b7;
+}
+
+.bootScaleTag {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(12, 15, 21, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font: 500 10.5px/1.2 var(--f-mono);
+  color: #9ca3af;
+  pointer-events: none;
+}
+
+.bootControls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+}
+
 .bonusBadge {
   display: inline-block;
   font: 600 11px/1.2 var(--f-mono);
