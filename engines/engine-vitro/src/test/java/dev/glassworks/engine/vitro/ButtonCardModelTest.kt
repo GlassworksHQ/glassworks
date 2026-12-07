@@ -113,6 +113,41 @@ class ButtonCardModelTest {
     }
 
     @Test
+    fun aCardTheUserNestsWithTheSameTemplateStillMerges() {
+        // Not a loop: `tile` holds no card. The user wrote both cards, each naming `tile`: the inner one is part of the
+        // outer card's own config, not something expanding `tile` produced, so it merges `tile` too.
+        val dashboard = JSONObject("""{
+            "button_card_templates": {"tile": {"name": "T"}},
+            "views": [{"cards": [{"type": "custom:button-card", "template": "tile",
+              "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "tile", "entity": "light.a"}}}}]}]
+        }""")
+        val outer = LovelaceParser.parseDashboard(dashboard).views[0].cards[0].raw
+        assertEquals("T", outer.getString("name"))
+        val inner = fieldCard(outer, "x")
+        assertFalse(inner.toString(), inner.has("template"))
+        assertEquals("T", inner.getString("name"))
+        assertEquals("light.a", inner.getString("entity"))
+    }
+
+    @Test
+    fun aUserNestedCardInsideALoopingTemplatesCardStillStopsAtTheLoop() {
+        // The user's inner card names `a`, whose own content names `a` again: the user's card merges `a` once, and the
+        // card `a` brings with it is the repeat that stays for the island.
+        val dashboard = JSONObject("""{
+            "button_card_templates": {"a": {"name": "A", "custom_fields": {"x": {"card": {"type": "custom:button-card", "template": "a"}}}}},
+            "views": [{"cards": [{"type": "custom:button-card", "template": "a",
+              "custom_fields": {"y": {"card": {"type": "custom:button-card", "template": "a"}}}}]}]
+        }""")
+        val outer = LovelaceParser.parseDashboard(dashboard).views[0].cards[0].raw
+        assertEquals("A", outer.getString("name"))
+        assertEquals("a", fieldCard(outer, "x").getString("template"))
+        val mine = fieldCard(outer, "y")
+        assertFalse(mine.has("template"))
+        assertEquals("A", mine.getString("name"))
+        assertEquals("a", fieldCard(mine, "x").getString("template"))
+    }
+
+    @Test
     fun theSameTemplateInSiblingCardsStillMergesInEach() {
         // Not a loop: two cards side by side (or a card inside a stack inside another template's card) both expand.
         val dashboard = JSONObject("""{
