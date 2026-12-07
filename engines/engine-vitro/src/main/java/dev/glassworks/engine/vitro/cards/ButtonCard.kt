@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -94,7 +95,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // a script or a siren opens More Info and never runs on a tap nobody configured).
         val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"), ActionConfig.defaultTap(eid))
         isClickable = true
-        setOnClickListener { ctx.performAction(tap, eid) }
+        setGuardedClickListener { ctx.performAction(tap, eid) }
         val hold = holdActionFor(config.raw, eid)
         val doubleTap = ActionConfig.doubleTap(config.raw)
         bindHoldAction(hold, eid)

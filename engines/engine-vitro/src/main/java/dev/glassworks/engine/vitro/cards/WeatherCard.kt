@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import kotlin.math.roundToInt
@@ -220,7 +221,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val eid = config.entity
         if (eid != null) {
             isClickable = true
-            setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
+            setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
             bindHoldAction(holdFor(config.raw, eid), eid)
             bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
             observe(eid) { s ->

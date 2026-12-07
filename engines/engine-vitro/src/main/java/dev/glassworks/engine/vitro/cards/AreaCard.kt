@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import java.util.Locale
@@ -113,13 +114,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
         if (tap.action != "none") {
             isClickable = true
-            setOnClickListener { ctx.performAction(tap, null) }
+            setGuardedClickListener { ctx.performAction(tap, null) }
             enablePressFeedback()
         }
         if (displayType != "compact" && (imageTap ?: tap).action != "none") {
             headerTap = imageTap?.takeIf { it.action != "none" }
             header.isClickable = true
-            header.setOnClickListener {
+            header.setGuardedClickListener {
                 if (imageTap != null && imageTap.action != "none") ctx.performAction(imageTap, cameraEntity()) else ctx.performAction(tap, null)
             }
         }

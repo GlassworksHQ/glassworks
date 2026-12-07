@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.TimestampText
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -606,7 +607,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val holdAction = actions.hold
         isClickable = cardInteractive
         if (cardInteractive) {
-            setOnClickListener { ctx.performAction(tapAction, entityId) }
+            setGuardedClickListener { ctx.performAction(tapAction, entityId) }
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         }
         bindHoldAction(holdAction, entityId)
@@ -631,7 +632,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // hui-tile-card's _handleIconAction: an icon with only a hold or a double tap leaves its tap to the card's
             // tap_action, run at once (the icon's own handler already waited for its double tap).
             val iconTap = if (isTile && actions.iconTap.action == "none") tapAction else actions.iconTap
-            iconWrap.setOnClickListener { ctx.performAction(iconTap, entityId) }
+            iconWrap.setGuardedClickListener { ctx.performAction(iconTap, entityId) }
             if (isTile) {
                 // The icon's own hold and double tap; without a hold its long press is its tap.
                 iconWrap.bindHoldAction(ctx, actions.iconHold, entityId)

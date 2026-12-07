@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -214,7 +215,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         if (eid != null) {
             isClickable = true
-            setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+            setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
             bindHoldAction(holdActionFor(config.raw, eid), eid)
             bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
             // hui-picture-entity-card labels nothing itself: what a screen reader reads is its footer, and without one
@@ -264,7 +265,7 @@ class PictureCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 isFocusable = true
                 applyHaRipple(this, 999f, true)
                 addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-                setOnClickListener { if (!missing()) ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
+                setGuardedClickListener { if (!missing()) ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
                 bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity) { !missing() }
                 bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity) { !missing() }
             }

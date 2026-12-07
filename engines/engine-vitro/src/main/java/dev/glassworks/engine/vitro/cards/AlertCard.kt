@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
 /**
  * HA 2026's `alert` card (`hui-alert-card`): a tile for an alarm panel, binary sensor, cover or lock. While the entity
@@ -60,7 +61,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (tappable) {
             isClickable = true
             applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
-            setOnClickListener { ctx.performAction(tap, entityId) }
+            setGuardedClickListener { ctx.performAction(tap, entityId) }
             bindHoldAction(hold, entityId)
             bindDoubleTapAction(doubleTap, entityId)
             VitroAccess.role(this, A11yRole.BUTTON)

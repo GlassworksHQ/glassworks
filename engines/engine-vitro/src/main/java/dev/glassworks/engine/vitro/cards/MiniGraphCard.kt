@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -101,10 +102,10 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             }
         }
         isClickable = true
-        setOnClickListener { tap(mg.tapAction.optString("entity").ifEmpty { null } ?: mg.entities.firstOrNull()?.entity) }
-        primary.value.setOnClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        primary.uom.setOnClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        secondary?.let { sv -> val id = mg.entities[sv.index].entity; sv.value.setOnClickListener { tap(id) }; sv.uom.setOnClickListener { tap(id) } }
+        setGuardedClickListener { tap(mg.tapAction.optString("entity").ifEmpty { null } ?: mg.entities.firstOrNull()?.entity) }
+        primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
+        primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
+        secondary?.let { sv -> val id = mg.entities[sv.index].entity; sv.value.setGuardedClickListener { tap(id) }; sv.uom.setGuardedClickListener { tap(id) } }
         loadHistory()
     }
 
@@ -127,7 +128,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         for (i in shown) {
             val item = layout.legendItem(fs, text)
             val id = mg.entities[i].entity
-            item.text.setOnClickListener { tap(id) }
+            item.text.setGuardedClickListener { tap(id) }
             item.index = i
             legend += item
         }

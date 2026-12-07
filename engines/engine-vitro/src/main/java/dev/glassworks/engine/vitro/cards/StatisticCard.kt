@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -90,7 +91,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
         addView(error, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         if (!external) {
             isClickable = true
-            setOnClickListener { ctx.openMoreInfo(statisticId) }
+            setGuardedClickListener { ctx.openMoreInfo(statisticId) }
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         if (statisticId.isNotEmpty() && !external) observe(statisticId) { render() } else render()

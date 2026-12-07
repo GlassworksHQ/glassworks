@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Space
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaChange
@@ -142,7 +143,7 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
             addView(current, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }.also { selectArrow = it },
                 LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
-            setOnClickListener { v -> if (ctx.store[entityId]?.state != "unavailable") showSelectMenu(v, entityId) }
+            setGuardedClickListener { v -> if (ctx.store[entityId]?.state != "unavailable") showSelectMenu(v, entityId) }
             // HA's visually hidden "Option" label, for TalkBack.
             contentDescription = "Option"
         }
@@ -174,7 +175,7 @@ internal fun TileCardView.buildFeatures(row: LinearLayout, entityId: String?, pa
                 addView(icon, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)))
                 // A disabled ha-control-button sends nothing. The buttons hold no value: they wait for the cover's
                 // state (hui-cover-open-close-card-feature.ts).
-                setOnClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, JSONObject().put("entity_id", entityId), null) }
+                setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, JSONObject().put("entity_id", entityId), null) }
             }
             coverRow.addView(btn, LinearLayout.LayoutParams(0, ctx.px(42f), 1f))
             CoverButton(bit, service, btn, icon)
@@ -444,7 +445,7 @@ private fun TileCardView.addExtraFeatures(
                         VitroAccess.role(this, A11yRole.BUTTON)
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) },
                             FrameLayout.LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.CENTER))
-                        setOnClickListener { v -> if (v.isEnabled) press(handle, sign) }
+                        setGuardedClickListener { v -> if (v.isEnabled) press(handle, sign) }
                     }
                     var group: NumberButtons? = null
                     val root = object : FrameLayout(ctx.context) {
@@ -788,9 +789,9 @@ private fun TileCardView.addExtraFeatures(
                     }
                 }
                 halves.forEach { (on, half) ->
-                    half.setOnClickListener {
+                    half.setGuardedClickListener {
                         // A tap that reaches a switch gone unavailable since: HA's disabled switch sends nothing.
-                        if (ctx.store[entityId]?.state == "unavailable") return@setOnClickListener
+                        if (ctx.store[entityId]?.state == "unavailable") return@setGuardedClickListener
                         // hui-toggle-card-feature.ts: ha-control-switch flips its own `checked` at once and keeps it
                         // until the state brings another. HA draws no toggle for a lock, so a lock's switch here
                         // never shows a result HA hasn't reported: it waits for the lock's state.
@@ -880,7 +881,7 @@ private fun TileCardView.addExtraFeatures(
                                 contentDescription = "Favorite color ${i + 1}"
                                 // hui-light-color-favorites-card-feature.ts `_handleColorAction`: a plain call; the
                                 // light's color follows its state.
-                                setOnClickListener {
+                                setGuardedClickListener {
                                     val d = data()
                                     for (key in FAVORITE_KEYS) if (fav.has(key)) d.put(key, fav.get(key))
                                     ctx.callService("light", "turn_on", d, null)
@@ -978,7 +979,7 @@ private fun TileCardView.addExtraFeatures(
                         contentDescription = label
                         addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.primaryTextColor) }.also { stepIcons += it to iconName },
                             LayoutParams(ctx.px(16f), ctx.px(16f)))
-                        setOnClickListener { step(sign) }
+                        setGuardedClickListener { step(sign) }
                     }
                     // ha-control-number-buttons: 35 px buttons with 16 px glyphs on the feature fill.
                     val stepper = LinearLayout(ctx.context).apply {

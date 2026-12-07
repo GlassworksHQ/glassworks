@@ -14,6 +14,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 
 /**
@@ -86,7 +87,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : V
 
     init {
         color = ctx.theme.accentColor
-        setOnClickListener { entityId?.let(ctx.openMoreInfo) }
+        setGuardedClickListener { entityId?.let(ctx.openMoreInfo) }
     }
 
     /**

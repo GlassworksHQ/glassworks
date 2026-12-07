@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -158,7 +159,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         addView(player, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         if (eid != null) {
-            more.setOnClickListener { ctx.openMoreInfo(eid) }
+            more.setGuardedClickListener { ctx.openMoreInfo(eid) }
             // hui-media-control-card: hui-warning instead of the player while the entity doesn't exist.
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         } else {
@@ -271,7 +272,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 val icon = MdiIconView(ctx.context).apply { setIcon(b.icon, fg) }
                 start.addView(button(icon, size, iconSize).apply {
                     contentDescription = ACTION_LABELS[b.action]
-                    setOnClickListener { call(b.action) }
+                    setGuardedClickListener { call(b.action) }
                 }, LinearLayout.LayoutParams(ctx.px(size), ctx.px(size)))
             }
             val endSize = if (narrow && !veryNarrow) 40f else 44f
@@ -279,7 +280,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 end.addView(button(MdiIconView(ctx.context).apply { setIcon("mdi:play-box-multiple", fg) }, endSize, 24f).apply {
                     contentDescription = HaText.ui("ui.card.media_player.browse_media")
                     // Vitro has no media browser: More info is the nearest place to pick media.
-                    setOnClickListener { eid?.let(ctx.openMoreInfo) }
+                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {
@@ -289,7 +290,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 val joinIcon = if (narrow && !veryNarrow) 28f else 24f
                 val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, joinIcon).apply {
                     contentDescription = HaText.ui("ui.card.media_player.join")
-                    setOnClickListener { eid?.let(ctx.openMoreInfo) }
+                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
                 if (members > 1) join.addView(groupBadge(members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))

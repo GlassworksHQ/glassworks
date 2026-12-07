@@ -44,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.floor
@@ -381,7 +382,7 @@ class BubbleCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val acts = tap.action != "none" || hold.action != "none" || double != null
         if (!acts) return false
         view.isClickable = true
-        view.setOnClickListener { if (tap.action != "none") ctx.performAction(tap, eid) }
+        view.setGuardedClickListener { if (tap.action != "none") ctx.performAction(tap, eid) }
         if (hold.action != "none") view.bindHoldAction(ctx, hold, eid)
         view.bindDoubleTapAction(ctx, double, eid)
         // Timed by Bubble's own handler (tap-actions.js), not HA's: its double-tap window and its slops.

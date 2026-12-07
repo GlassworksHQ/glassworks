@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -121,7 +122,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
 
         val eid = config.entity
         isClickable = true
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), "more-info"), eid) }
         bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "more-info"), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         enablePressFeedback()

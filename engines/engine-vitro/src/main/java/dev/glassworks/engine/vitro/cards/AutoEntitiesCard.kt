@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.endOnDrop
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * auto-entities' filter, sort and value rules over [EntityState]s. Pure, so it is tested off-device.
@@ -287,7 +288,11 @@ class AutoEntitiesCardView(
     private val build: CardBuilder,
 ) : FrameLayout(ctx.context) {
     private var signature: String? = null
-    private var pending = false
+    /**
+     * A refresh is queued. Set on the socket's thread (a state lands) or the main one, cleared on the main one: a
+     * compare-and-set, so a state landing as the queued refresh starts is never dropped by a stale `true`.
+     */
+    private val pending = AtomicBoolean(false)
     private var unsubscribe: (() -> Unit)? = null
 
     /** The entity ids the inner card shows now, in order. */
@@ -325,10 +330,9 @@ class AutoEntitiesCardView(
     }
 
     private fun scheduleRefresh() {
-        if (pending) return
-        pending = true
+        if (!pending.compareAndSet(false, true)) return
         ctx.main.post {
-            pending = false
+            pending.set(false)
             // Detached meanwhile: build nothing (its cards would subscribe and never detach); attaching refreshes.
             if (unsubscribe != null) refresh()
         }

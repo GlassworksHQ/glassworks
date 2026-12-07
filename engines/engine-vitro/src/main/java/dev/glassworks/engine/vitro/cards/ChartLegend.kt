@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -87,7 +88,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
             }
             isClickable = true
-            setOnClickListener {
+            setGuardedClickListener {
                 expanded = !expanded
                 onExpandedChange?.invoke(expanded)
             }
@@ -130,7 +131,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 isClickable = true
-                setOnClickListener { _ -> onLabel?.invoke(it.id) }
+                setGuardedClickListener { _ -> onLabel?.invoke(it.id) }
             }
             lineBox(ctx, label, 12f, 1.2f)
             val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v -> cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply { text = v; maxLines = 1 } }

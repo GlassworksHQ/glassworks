@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
@@ -253,13 +254,13 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         }
 
         isClickable = true
-        setOnClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), defaultTapAction), eid) }
+        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action"), defaultTapAction), eid) }
         bindHoldAction(cardHoldAction(config.raw, eid), eid)
         bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
         config.raw.optJSONObject("icon_tap_action")?.let { ActionConfig.parse(it) }?.let { iconTap ->
             shape.isClickable = true
-            shape.setOnClickListener { ctx.performAction(iconTap, eid) }
+            shape.setGuardedClickListener { ctx.performAction(iconTap, eid) }
         }
     }
 
@@ -556,7 +557,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor); glyphPx = controlHeight / 2f * ctx.dp },
                 FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             // A disabled `<button>` sends no click ([setMushroomButtonEnabled]).
-            setOnClickListener { if (isEnabled) onClick() }
+            setGuardedClickListener { if (isEnabled) onClick() }
             applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
         }
 

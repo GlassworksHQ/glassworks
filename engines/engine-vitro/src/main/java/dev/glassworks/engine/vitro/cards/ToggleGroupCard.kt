@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -44,7 +45,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         iconFrame.isClickable = true
         applyHaRipple(iconFrame, 999f, ctx.theme.dark)
         VitroAccess.role(iconFrame, A11yRole.BUTTON)
-        iconFrame.setOnClickListener { toggle() }
+        iconFrame.setGuardedClickListener { toggle() }
         entities.distinct().forEach { id -> observe(id) { render() } }
         render()
     }

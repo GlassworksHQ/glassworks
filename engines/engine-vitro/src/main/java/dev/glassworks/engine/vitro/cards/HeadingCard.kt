@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.EntityState
@@ -264,7 +265,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.isFocusable = true
             content.contentDescription = heading
             VitroAccess.role(content, A11yRole.BUTTON)
-            content.setOnClickListener { ctx.performAction(headingAction, null) }
+            content.setGuardedClickListener { ctx.performAction(headingAction, null) }
         }
         val badgeConfigs = config.raw.optJSONArray("badges")
         for (i in 0 until (badgeConfigs?.length() ?: 0)) {
@@ -316,7 +317,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-heading-badge's type: a button only with an action.
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             item.isClickable = true
-            if (tap.action != "none") item.setOnClickListener { ctx.performAction(tap, eid) }
+            if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, eid) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, eid)
             item.bindDoubleTapAction(ctx, doubleTap, eid)
         }

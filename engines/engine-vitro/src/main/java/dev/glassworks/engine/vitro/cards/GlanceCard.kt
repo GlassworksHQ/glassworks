@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showTimestampOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -94,9 +95,9 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     topMargin = ctx.px(16f); bottomMargin = ctx.px(16f)
                 })
                 if (showState) cell.addView(state, LinearLayout.LayoutParams(MATCH_PARENT, line))
-                cell.setOnClickListener {
+                cell.setGuardedClickListener {
                     // `.entity.warning` has no action handler while the entity doesn't exist.
-                    if (ctx.store[e.entity] == null && ctx.store.isMissing(e.entity)) return@setOnClickListener
+                    if (ctx.store[e.entity] == null && ctx.store.isMissing(e.entity)) return@setGuardedClickListener
                     ctx.performAction(e.tapAction ?: ActionConfig("more-info"), e.entity)
                 }
                 cell.bindHoldAction(ctx, e.holdAction ?: ActionConfig("more-info"), e.entity)

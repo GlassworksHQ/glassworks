@@ -35,10 +35,12 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -147,7 +149,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             contentDescription = HaText.ui("ui.panel.lovelace.cards.todo-list.add_item")
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:plus", 0xFFCCCCCC.toInt()) },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-            setOnClickListener { addItem() }
+            setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
         }
         val field = FrameLayout(ctx.context).apply {
@@ -205,7 +207,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (onMenu != null) {
                 isClickable = true
                 applyHaRipple(this, 999f, ctx.theme.dark)
-                setOnClickListener { onMenu(this) }
+                setGuardedClickListener { onMenu(this) }
             }
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
     }
@@ -238,7 +240,18 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!itemsLive) fetch(eid)
         }
         subscribeItems(eid)
-        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe) }
+        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); endRead() }
+    }
+
+    /**
+     * The one-shot read waiting for its first event ([fetch]), else null. The session renews every subscription on
+     * each reconnect, so one left open when the card goes would stay on Home Assistant for the session: it ends on
+     * detach, on failure, and when a newer read replaces it. Set on the main thread, ended from either.
+     */
+    private val read = AtomicReference<OneShotSubscription?>(null)
+
+    private fun endRead() {
+        read.getAndSet(null)?.end(ctx.main)
     }
 
     /** The item subscription now; null while it's down or the card is off screen. */
@@ -253,6 +266,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         itemsSub?.invoke()
         itemsSub = null
         ctx.main.removeCallbacks(resubscribe)
+        endRead()
         // A read already on its way lands on nothing.
         fetchGeneration++
     }
@@ -263,7 +277,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * and tries again later.
      */
     private fun subscribeItems(eid: String) {
-        itemsSub = ctx.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
+        val mine = AtomicReference<(() -> Unit)?>(null)
+        val sub = ctx.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
             val parsed = parseItems(ev)
             ctx.main.post {
                 if (!isAttachedToWindow) return@post
@@ -275,6 +290,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
         }, { _ ->
             ctx.main.post {
+                // Only this subscription's own end counts: one the card already ended (it went off screen and came
+                // back) answering late mustn't drop the live one, or read and resubscribe beside it.
+                if (itemsSub == null || itemsSub !== mine.get()) return@post
                 itemsSub = null
                 if (!isAttachedToWindow || failure != null) return@post
                 itemsLive = false
@@ -282,6 +300,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 ctx.main.postDelayed(resubscribe, RESUBSCRIBE_MS)
             }
         })
+        mine.set(sub)
+        itemsSub = sub
     }
 
     /**
@@ -292,15 +312,15 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // A failed card reads nothing more; a healthy one whose item subscription was rejected still does.
         if (failure != null) return
         val gen = ++fetchGeneration
-        var unsub: (() -> Unit)? = null
-        var done = false
-        fun finish() {
-            done = true
-            unsub?.let { u -> ctx.main.post { runCatching { u() } } }
+        val one = OneShotSubscription()
+        // A newer read replaces this one: the older one's answer would be dropped anyway (an older generation).
+        read.getAndSet(one)?.end(ctx.main)
+        fun finish(): Boolean {
+            read.compareAndSet(one, null)
+            return one.end(ctx.main)
         }
-        unsub = ctx.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
-            if (done) return@subscribeWs
-            finish()
+        val unsub = ctx.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
+            if (!finish()) return@subscribeWs
             val parsed = parseItems(ev)
             ctx.main.post {
                 if (gen != fetchGeneration) return@post
@@ -308,14 +328,13 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 renderItems()
             }
         }, { _ ->
-            if (done) return@subscribeWs
-            finish()
+            if (!finish()) return@subscribeWs
             // A row added here waits for this list to get its uid: ask once more rather than leave it untoggleable.
             if (retry) ctx.main.postDelayed({
                 if (gen == fetchGeneration && isAttachedToWindow && items.any { it.pending }) fetch(eid, retry = false)
             }, RETRY_MS)
         })
-        if (done) unsub?.let { u -> ctx.main.post { runCatching { u() } } }
+        one.attach(unsub, ctx.main)
     }
 
     private fun toggle(item: TodoItem) {
@@ -494,7 +513,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
-            setOnClickListener { toggle(item) }
+            setGuardedClickListener { toggle(item) }
             // ha-list-item-option and its ha-checkbox are `disabled` while the list is unavailable.
             isClickable = !unavailable
             isEnabled = !unavailable

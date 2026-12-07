@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -125,7 +126,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // hui-warning-element, drawn while the entity doesn't exist, has no action handler: no tap, hold or double tap
         // acts then, and they act again once the entity is back.
         fun missing() = el.entity?.let { ctx.store[it] == null && ctx.store.isMissing(it) } == true
-        view.setOnClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
+        view.setGuardedClickListener { if (!missing()) ctx.performAction(tap, el.entity) }
         view.bindHoldAction(ctx, hold, el.entity) { !missing() }
         view.bindDoubleTapAction(ctx, ActionConfig.doubleTap(el.raw), el.entity) { !missing() }
     }
@@ -253,7 +254,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (service.contains('.') && !el.raw.has("tap_action")) {
             val data = el.raw.optJSONObject("service_data") ?: el.raw.optJSONObject("data")
             val call = ActionConfig("perform-action", service = service, serviceData = data, target = el.raw.optJSONObject("target"))
-            button.setOnClickListener { ctx.performAction(call, el.entity) }
+            button.setGuardedClickListener { ctx.performAction(call, el.entity) }
         } else {
             bindActions(button, el, "none")
         }

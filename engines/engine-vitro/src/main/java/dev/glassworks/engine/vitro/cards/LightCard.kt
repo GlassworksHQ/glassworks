@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -115,7 +116,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
                 FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-            setOnClickListener { eid?.let(ctx.openMoreInfo) }
+            setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
             applyHaRipple(this, ctx.px(24f).toFloat(), ctx.theme.dark)
         }, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
 

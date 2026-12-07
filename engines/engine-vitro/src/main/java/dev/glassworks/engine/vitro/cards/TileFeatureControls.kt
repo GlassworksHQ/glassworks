@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import java.util.Locale
 
 // What HA 2026.12's tile features share (frontend 20261125.1): `ha-control-button-group`, the feature bits they read,
@@ -61,7 +62,7 @@ internal class ButtonGroup(private val ctx: VitroCardContext) : LinearLayout(ctx
                     // ha-control-button: a `<button>` named by its label.
                     VitroAccess.role(this, A11yRole.BUTTON)
                     addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-                    setOnClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
+                    setGuardedClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
                 }
                 addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
                 views += box to icon

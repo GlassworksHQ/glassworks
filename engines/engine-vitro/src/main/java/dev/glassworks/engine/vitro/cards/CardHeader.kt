@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -44,7 +45,7 @@ internal fun cardHeader(
         // HA's aria-label and tooltip for the link.
         contentDescription = linkLabel
         isClickable = true
-        setOnClickListener { onLink() }
+        setGuardedClickListener { onLink() }
     }
     return CardHeaderRow(ctx.context, tv, chevron, ctx.px(24f), centerLink).apply {
         setPadding(ctx.px(16f), Math.round(20f * ctx.dp), ctx.px(16f), 0)

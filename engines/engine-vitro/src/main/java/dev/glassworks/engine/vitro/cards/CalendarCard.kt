@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -149,7 +150,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
             isClickable = true
             applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
-            setOnClickListener { anchor = ctx.now(); refresh() }
+            setGuardedClickListener { anchor = ctx.now(); refresh() }
         }
         val group = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
@@ -163,7 +164,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     contentDescription = iconLabel.second
                     addView(MdiIconView(ctx.context), FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
                     tag = iconLabel.first
-                    setOnClickListener { view = v; refresh() }
+                    setGuardedClickListener { view = v; refresh() }
                 }
                 // HA's view buttons: the one showing stays pressed.
                 VitroAccess.role(b, A11yRole.TOGGLE_BUTTON) { view == v }
@@ -739,7 +740,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                     includeFontPadding = false
                     if (next <= today) alpha = 0.5f
                     isClickable = true
-                    setOnClickListener { anchor = day; view = DAY; refresh() }
+                    setGuardedClickListener { anchor = day; view = DAY; refresh() }
                 }
             }
             // HA's page paints the weeks in order, each day's number, events and "+N" link (FullCalendar's DOM), so a
@@ -1148,7 +1149,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         contentDescription = description
         addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
-        setOnClickListener { onClick() }
+        setGuardedClickListener { onClick() }
     }
 
     private fun theme(name: String): Int? = ThemeResolver.parseColor(ctx.theme.vars[name])

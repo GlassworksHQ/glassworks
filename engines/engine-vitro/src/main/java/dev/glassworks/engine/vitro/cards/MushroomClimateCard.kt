@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import java.util.Locale
 
@@ -122,7 +123,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 if (dir < 0) setPadding(outer, 0, 0, 0) else setPadding(0, 0, outer, 0)
                 addView(MdiIconView(ctx.context).apply { setIcon(icon, tint ?: ctx.theme.primaryTextColor) },
                     FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
-                setOnClickListener { onStep(dir) }
+                setGuardedClickListener { onStep(dir) }
                 applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
             }
             addView(stepper("mdi:minus", minusLabel, -1))
@@ -155,10 +156,13 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         val id = eid ?: return
         val s = ctx.store[id] ?: return
         val cur = (s.attributes["temperature"] as? Number)?.toDouble() ?: return
+        if (!cur.isFinite()) return
         val step = stepOf(s)
-        val min = (s.attributes["min_temp"] as? Number)?.toDouble() ?: Double.NEGATIVE_INFINITY
-        val max = (s.attributes["max_temp"] as? Number)?.toDouble() ?: Double.POSITIVE_INFINITY
-        val next = (Math.round((cur + dir * step) / step) * step).coerceIn(min, max)
+        val (min, max) = limitsOf(s)
+        // HA's clamp, `Math.min(Math.max(value, min), max)`: a min above the max (an integration can report one) gives
+        // the max, where coerceIn would throw from this click.
+        val next = minOf(maxOf(Math.round((cur + dir * step) / step) * step, min), max)
+        if (!next.isFinite()) return
         // Optimistic, so a second press steps from the first one's value, as Mushroom's own pending value does.
         ctx.callOptimistic(ClimateTargets.withValue(s, next), "climate", "set_temperature",
             JSONObject().put("entity_id", id).put("temperature", next))
@@ -176,16 +180,25 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         if (!targets.isRange) return
         val low = targets.low ?: return
         val high = targets.high ?: return
-        val min = (s.attributes["min_temp"] as? Number)?.toDouble() ?: Double.NEGATIVE_INFINITY
-        val max = (s.attributes["max_temp"] as? Number)?.toDouble() ?: Double.POSITIVE_INFINITY
+        if (!low.isFinite() || !high.isFinite()) return
+        val (min, max) = limitsOf(s)
         val (lo, hi) = ClimateTargets.stepped(handle, dir * stepOf(s), low, high, min, max)
         if (lo == low && hi == high) return
         ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(id, lo, hi))
     }
 
-    /** `target_temp_step`, else HA's default: 0.5 in °C, 1 in °F. */
+    /**
+     * `target_temp_step`, else HA's default: 0.5 in °C, 1 in °F. HA reads `target_temp_step || default`, so 0 is no
+     * step; a negative or endless one (no integration means it) takes the default too, never a NaN target.
+     */
     private fun stepOf(s: EntityState): Double = (s.attributes["target_temp_step"] as? Number)?.toDouble()
+        ?.takeIf { it.isFinite() && it > 0.0 }
         ?: if ((s.attributes["temperature_unit"] as? String)?.contains("F") == true) 1.0 else 0.5
+
+    /** `min_temp` and `max_temp`, either one open when it's missing or not a number. */
+    private fun limitsOf(s: EntityState): Pair<Double, Double> =
+        ((s.attributes["min_temp"] as? Number)?.toDouble()?.takeIf { !it.isNaN() } ?: Double.NEGATIVE_INFINITY) to
+            ((s.attributes["max_temp"] as? Number)?.toDouble()?.takeIf { !it.isNaN() } ?: Double.POSITIVE_INFINITY)
 
     /** Mushroom's `_controls`: the temperature with a target to show, the modes the entity has and the card lists. */
     private fun controlsFor(s: EntityState?): List<String> {

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -142,7 +143,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
         val eid = config.entity
         chip.isClickable = true
-        chip.setOnClickListener { eid?.let(ctx.openMoreInfo) }
+        chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) } else render(null)
     }
@@ -170,7 +171,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 if (key.isNotEmpty()) {
                     b.isClickable = true
                     b.contentDescription = if (key == KEY_CLEAR) HaText.ui("ui.card.alarm_control_panel.clear_code") else key
-                    b.setOnClickListener { onKey(key) }
+                    b.setGuardedClickListener { onKey(key) }
                     applyHaRipple(b, 28f * ctx.dp, ctx.theme.dark)
                 }
                 r.addView(b, LinearLayout.LayoutParams(ctx.px(56f), ctx.px(56f)).apply { if (cIdx > 0) marginStart = ctx.px(16f) })
@@ -408,7 +409,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 gravity = Gravity.CENTER
                 setPadding(ctx.px(12f), 0, ctx.px(12f), 0)
                 background = pillBackground(bg)
-                setOnClickListener { run(action) }
+                setGuardedClickListener { run(action) }
                 // After the listener, which makes the view clickable again: an unavailable alarm takes no action.
                 isClickable = s != null && !s.isUnavailable
                 isEnabled = isClickable

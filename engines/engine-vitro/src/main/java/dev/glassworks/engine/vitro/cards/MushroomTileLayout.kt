@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import android.view.View.GONE
@@ -223,7 +224,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
     if (interactiveIcon) {
         avatar.isClickable = true
-        avatar.setOnClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
+        avatar.setGuardedClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
         avatar.bindHoldAction(ctx, iconHold, config.entity)
         avatar.bindDoubleTapAction(ctx, iconDoubleTap, config.entity)
         // Named for TalkBack like the tile's icon: "Toggle AC" for Mushroom's default toggle, else the card's name.
@@ -250,7 +251,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val cardAction = tapAction.action != "none" || holdAction.action != "none" || doubleTap != null
     isClickable = cardAction
     if (cardAction) {
-        setOnClickListener { ctx.performAction(tapAction, entityId) }
+        setGuardedClickListener { ctx.performAction(tapAction, entityId) }
         applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
     }
     bindHoldAction(holdAction, entityId)

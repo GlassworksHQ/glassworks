@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -312,7 +313,7 @@ internal object SpecialRows {
         layout.addView(button, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)))
         val entity = row.entity.ifEmpty { null }
         val tap = row.tapAction ?: ActionConfig("more-info")
-        button.setOnClickListener { ctx.performAction(tap, entity) }
+        button.setGuardedClickListener { ctx.performAction(tap, entity) }
         button.bindHoldAction(ctx, row.holdAction ?: ActionConfig("more-info"), entity)
         button.bindDoubleTapAction(ctx, row.doubleTapAction, entity)
         var iconBox: Boolean? = null
@@ -389,7 +390,7 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val url = row.raw?.optString("url", "").orEmpty()
-        layout.setOnClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
+        layout.setGuardedClickListener { ctx.performAction(ActionConfig("url", urlPath = url), null) }
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
         VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout
@@ -476,7 +477,7 @@ internal object SpecialRows {
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
         val tap = ActionConfig.parse(conf.optJSONObject("tap_action"), ActionConfig.defaultTap(entity))
         val hold = ActionConfig.parse(conf.optJSONObject("hold_action"), "more-info")
-        chip.setOnClickListener { ctx.performAction(tap, entity) }
+        chip.setGuardedClickListener { ctx.performAction(tap, entity) }
         chip.bindHoldAction(ctx, hold, entity)
         chip.bindDoubleTapAction(ctx, ActionConfig.doubleTap(conf), entity)
         VitroAccess.role(chip, A11yRole.BUTTON)
