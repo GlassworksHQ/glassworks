@@ -23,6 +23,9 @@ object ButtonCardTemplates {
     /** How deep templates may name templates before Vitro stops, as button-card would overflow its stack. */
     private const val MAX_DEPTH = 32
 
+    /** How many button-cards deep, each in the one before, templates merge before Vitro stops ([expandIn]). */
+    private const val MAX_NESTING = 16
+
     /**
      * The dashboard [raw] with every button-card's `template:` merged in from its `button_card_templates`, the way
      * button-card's `setConfig` merges them (`_configFromLLTemplates`). Done once, when the dashboard is parsed, so the
@@ -43,18 +46,44 @@ object ButtonCardTemplates {
     /** Cheap pre-check: a dashboard whose views never say `"template"` has nothing to merge. */
     private fun mentionsTemplate(views: JSONArray): Boolean = "\"template\"" in views.toString()
 
-    /** Walks any JSON value, replacing each button-card config that names templates with its merged config. */
-    private fun expandIn(value: Any?, templates: JSONObject): Any? = when (value) {
+    /**
+     * Walks any JSON value, replacing each button-card config that names templates with its merged config, in
+     * button-card's order: a card's templates and its own config merge first, then each card nested in the result (a
+     * custom field's, a `state:` entry's) merges its own, so a nested card's own settings win over its templates.
+     *
+     * [enclosing] holds the configs (as [canonical] text, before merging) of the button-cards around [value]. A nested
+     * card whose config is one of them again would merge into itself again, nesting without end, in button-card as
+     * here (a template whose card uses it, two templates using each other's, or a loop through an inherited template):
+     * that card keeps its `template:`, so it goes to an island, which shows button-card's own answer, and the dashboard
+     * still parses. A card the user nests with the same template as its outer card isn't that card again, so it
+     * merges. Past [MAX_NESTING] button-cards deep, the walk stops too.
+     */
+    private fun expandIn(value: Any?, templates: JSONObject, enclosing: List<String> = emptyList()): Any? = when (value) {
         is JSONObject -> {
-            val merged = if (value.optString("type") == TYPE && value.has("template")) expand(value, templates) ?: value else value
-            for (k in merged.keys().asSequence().toList()) merged.put(k, expandIn(merged.opt(k), templates))
+            var inner = enclosing
+            val merged = if (value.optString("type") == TYPE && value.has("template")) {
+                val config = canonical(value)
+                if (config in enclosing || enclosing.size >= MAX_NESTING) value
+                else expand(value, templates)?.also { inner = enclosing + config } ?: value
+            } else value
+            for (k in merged.keys().asSequence().toList()) merged.put(k, expandIn(merged.opt(k), templates, inner))
             merged
         }
         is JSONArray -> {
-            for (i in 0 until value.length()) value.put(i, expandIn(value.opt(i), templates))
+            for (i in 0 until value.length()) value.put(i, expandIn(value.opt(i), templates, enclosing))
             value
         }
         else -> value
+    }
+
+    /** [value] as JSON text with every object's keys sorted: the same config always reads the same. */
+    private fun canonical(value: Any?): String = when (value) {
+        is JSONObject -> value.keys().asSequence().sorted()
+            .joinToString(",", "{", "}") { JSONObject.quote(it) + ":" + canonical(value.opt(it)) }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { canonical(value.opt(it)) }
+        is String -> JSONObject.quote(value)
+        null -> "null"
+        else -> value.toString()
     }
 
     /**
