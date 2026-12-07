@@ -30,50 +30,44 @@ to relative repo links (`../../../engines/engine-vitro/README.md`, `../../../doc
 `../../../docs/engine-contract.md`, `../../../docs/research/vitro-island-census.md`).
 -->
 
-Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and we put the Aqara Panel Hub S1 Plus (the off-the-shelf light switch Glassworks started on) on the chopping block first.
+Last week, we launched [Clarity](https://www.glassworks.dev/blog/clarity) to grade Home Assistant wall panels honestly, and put the off-the-shelf Aqara Panel Hub S1 Plus on the chopping block first.
 
-It scored a **D**.
+It scored a **D**. Keeping a desktop web browser alive on a 2 GB light switch ate over a gigabyte of RAM at idle, left our heavy dashboard blocked for 36 seconds before it was usable, and left the page underneath redrawing just 3.6 times a second during a scroll. (The 930 MB lululemon Studio Mirror ran out of memory completely and scored an **E**.)
 
-Watching our primary test switch draw a heavy dashboard and then spend **36 seconds** with its main thread blocked before it was usable, while the page underneath only redraws at **3.6 frames per second** during a scroll, is humbling. Keeping Home Assistant's web frontend alive on the Aqara Panel Hub S1 Plus (a 32-bit quad-core Cortex-A53 with 2 GB of RAM) ate **1,039 MB of RAM** just sitting there. And the lululemon Studio Mirror, with 930 MB of RAM on Android 6, ran out of memory completely and took home an **E**.
-
-At that point, you really only have two choices: tell everyone to go buy a $500 tablet, or ask why a light switch is trying to run a desktop web browser in the first place.
+At that point you only have two choices: tell everyone to buy a $500 tablet, or ask why a wall panel is running a desktop web browser in the first place.
 
 **So we deleted the browser.**
 
-In **Glassworks 1.1** [link to the release], we are introducing **Vitro** under **Settings → Labs**. Vitro is a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in somebody else's editor. And you don't need an Aqara S1 Plus or a USB cable to run it: Vitro works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
+In **Glassworks 1.1** [link to the release], we're introducing **Vitro** under **Settings → Labs**: a native Android rendering engine for the Home Assistant dashboard you already have. No browser process, no custom HACS integration, and no rebuilding your rooms in a separate editor. It works on **any Android 6+ tablet** (Fire Tablets, Pixel Tablets, Galaxy Tabs, Lenovo tabs, NSPanel Pro, and more) with zero root, right alongside our unlocked wall panels.
 
-We ran Clarity again on the exact same Aqara S1 Plus and the exact same 120-card, four-camera heavy dashboard. It drew the view in **0.29 seconds**, cut blocked frames after draw from 36.2 seconds down to **0.28 seconds**, and became ready to use in **2.4 seconds** instead of **41.9 seconds** (17× faster). Scrolling held **57.9 fps**, with both the page and the screen drawing every frame. Both engines played all four cameras live over WebRTC the whole time. It didn't just move up a letter grade. It hit **A+ premium** and maxed out our own grading scale.
+We ran Clarity again on the exact same Aqara S1 Plus and the same 120-card, four-camera WebRTC dashboard. It jumped from **D** to **A+ premium**:
 
 ![Headline Vitro improvements on the Aqara S1 Plus: Clarity grade D to A+ premium, 17× faster to use (41.9 s to 2.4 s), 2.5× smoother scroll (58 fps page and screen vs. about 23 fps on screen and 3.6 fps page redraws), and 74% less RAM (1,039 MB to 269 MB at idle)](./headline-stats.webp)
 
-Before I get into how any of this works, try a quick game. These are real screenshots captured on Android, side by side, one drawn by Home Assistant in GeckoView and one drawn natively by Vitro. See if you can tell which is which:
+Before getting into how it works, try a quick game. These are real screenshots captured on Android, side by side, one drawn by Home Assistant in GeckoView and one drawn natively by Vitro. See if you can tell which is which:
 
 ## Your dashboard, minus the browser
 
-If you've ever tried putting Home Assistant on a wall, you know the two frustrating choices you usually get stuck with:
+Putting Home Assistant on a wall usually forces an ugly trade-off:
 
-1. **Run a WebView kiosk app.** You get full Lovelace compatibility, along with a 500–1,000+ MB browser engine grinding away on modest wall hardware, slow restarts, stuttery scrolls, and aging system WebViews.
-2. **Switch to a "native" panel app or ESP32 screen.** Fast and light, sure, right up until you realize you have to throw away your Home Assistant dashboards and rebuild every single room in a separate app or custom YAML.
+1. **Run a WebView kiosk app** and accept a 500–1,000+ MB browser process grinding away on modest hardware, slow restarts, and aging system WebViews.
+2. **Switch to a "native" panel app or ESP32 screen** and throw away the Home Assistant dashboards you already spent weekends perfecting.
 
-Neither of those ever felt right to me. You already spent weekends getting your Home Assistant dashboards looking the way you want. You shouldn't have to give them up just to get 60 fps on a light switch.
+Vitro skips that trade-off. It connects straight to Home Assistant's WebSocket API in Kotlin, reads your existing Lovelace dashboard (layouts, themes, custom fonts, Jinja templates, history, all of it), and draws it directly with native Android views and Canvas. Your dashboard stays in Home Assistant, and nothing gets installed there ([our principles](../../../docs/principles.md)).
 
-Vitro connects straight to Home Assistant's WebSocket API in Kotlin, reads the Lovelace dashboard you already built (layouts, themes, custom fonts, Jinja templates, history, all of it), and draws it directly with native Android views and Canvas. Your dashboard stays in Home Assistant, and nothing gets installed there ([our principles](../../../docs/principles.md)). The only thing that disappears is the browser sitting in the middle.
-
-When the first Clarity run came back on the Aqara S1 Plus and I saw **58 fps** with a heavy dashboard ready to use in under two and a half seconds instead of 42, I genuinely couldn't stop smiling for the next two or three hours.
+The first time Clarity came back on the Aqara S1 Plus showing **58 fps** and a heavy dashboard usable in 2.4 seconds instead of 42, I couldn't stop smiling for hours.
 
 ## "Okay, but what about my custom cards?"
 
-That's always the first question, and honestly, it's the right one. Almost nobody runs a 100% stock dashboard. Real Home Assistant setups mix built-in cards, Mushroom, Bubble Card, Button Card, mini-graph-card, and at least one weird custom card you installed from HACS at midnight two years ago.
-
-So Vitro handles cards in three automatic tiers without asking you to configure anything:
+Almost nobody runs a 100% stock dashboard. Real setups mix built-in cards, Mushroom, Bubble Card, Button Card, and at least one custom card you installed from HACS at midnight two years ago. So Vitro routes cards across three automatic tiers with zero configuration:
 
 ![Diagram: five cards from a Lovelace dashboard pass through Vitro's Kotlin data plane (one dashboard-wide subscribe_entities, O(changed) EntityStore, themes and fonts, tier routing) to Tier 1 native core (tile, camera), Tier 2 native HACS (Mushroom, button-card) or a Tier 3 GeckoView micro-island (apexcharts-card)](./architecture.webp)
 
 | Tier | What lives here | How Vitro draws it |
 |---|---|---|
-| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **40 built-in HA cards** (and the `iframe` card, whose page runs in a GeckoView island), native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom `@font-face` / Google Fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JavaScript, zero browser) |
-| **Tier 2: Native HACS** | **30 popular HACS cards** have native renderers (including Mushroom, `custom:button-card` standard configs, Bubble Card's separator and buttons, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, and `layout-card`). **20 draw natively today**, and **10 still fall back** while we finish matching them | Native Kotlin renderers, backed by Home Assistant's `render_template` subscriptions for Jinja2 |
-| **Tier 3: Micro-Islands** | Any other `custom:*` card, the 10 HACS cards that don't match yet, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
+| **Tier 1: Native core** | `sections`, `masonry`, `panel`, `grid`, stacks, `visibility`, **40 built-in HA cards** (plus `iframe`, whose page runs in a GeckoView island), native More-Info dialogs, native **WebRTC / HLS / MJPEG** cameras, 6 tile features, themes, custom fonts, and all **7,447 MDI icons** | Native Android views and Canvas (zero JS, zero browser) |
+| **Tier 2: Native HACS** | **30 popular HACS cards** have native renderers (Mushroom, standard `custom:button-card`, Bubble Card's separator and buttons, `weather-card`, `swipe-card`, `auto-entities`, `stack-in-card`, `layout-card`, and more). **20 draw natively today**, and **10 still fall back** while we finish matching them | Native Kotlin renderers, backed by HA's `render_template` subscriptions for Jinja2 |
+| **Tier 3: Micro-Islands** | Any other `custom:*` card, the 10 HACS cards still falling back, JS templates, or CSS Vitro can't match faithfully | One tiny, isolated GeckoView island on `127.0.0.1` with a `hass` proxy and your resolved theme variables |
 
 <details>
 <summary>Which 10 HACS cards still fall back today?</summary>
@@ -82,52 +76,43 @@ These 10 cards already have native renderers in progress, and fall back automati
 
 </details>
 
-If every card on your view draws natively, **GeckoView never even starts**. Not a single browser process boots. And if you do have one exotic chart card in the corner, only that single card spins up an island while the rest of your screen stays native. Vitro never falls back to Android's outdated system WebView.
+If every card on your view draws natively, **GeckoView never even starts**. If you do have one exotic chart card in the corner, only that card spins up an island while the rest of the screen stays native. Vitro never touches Android's outdated system WebView.
 
 ## If it looks 85% right, it feels broken
 
-Drawing a toggle switch in Kotlin is the easy part. Making your real dashboard look so faithful that you genuinely forget a browser isn't running is the hard part. The moment padding drifts, a badge sits two pixels low, or a Markdown table wraps differently than it does on your phone, the illusion breaks and you stop trusting it.
+Drawing a toggle switch in Kotlin is the easy part. Making your dashboard look so faithful that you forget a browser isn't running is the hard part. So we made one stubborn rule: **Home Assistant's own browser render is the spec.** If Vitro can't match a card accurately, it hands that card to an island instead of guessing.
 
-So we made one stubborn rule early on: **Home Assistant's own browser render is the spec.** If Home Assistant strips inline `style=` in Markdown, Vitro strips it too. If Vitro can't match a card accurately, it hands that card to an island instead of guessing.
-
-Every pull request runs `tools/vitro-parity` across **more than 2,000 card, layout, and live-transition cases**:
-
-- **Host structural checks** compare headless Chromium against Robolectric for bounds, slot counts, font sizes, disabled states, accessibility, and live entity updates.
-- **On-device Android visual parity** splits across 12 CI shards, rendering real Home Assistant in GeckoView right next to real Vitro at four card widths (`150`, `324`, `498`, and `672 px`) and diffing ink, shapes, visible text, ellipsis cuts, weight, and size.
+Every pull request runs `tools/vitro-parity` across **more than 2,000 card, layout, and transition cases**, combining host structural checks (Chromium vs. Robolectric) with **12 Android CI shards** that render real Home Assistant in GeckoView next to real Vitro at four card widths (`150` to `672 px`) and diff pixels, shapes, text cuts, and weights.
 
 ![Animated scrolling mosaic of real Home Assistant cards tested by Vitro's parity suite of more than 2,000 cases across four widths and twelve Android CI shards](./parity-cases.webp)
 
 ### When Home Assistant breaks, Vitro breaks the same way
 
-Following that rule literally led to some of the funniest debugging sessions I've ever had. More than once, Vitro drew something *cleaner* than the browser and CI failed us for it, so we had to go back and faithfully reproduce the browser's exact quirk:
+Following that rule led to some of the funniest debugging sessions I've ever had. More than once, Vitro drew something *cleaner* than the browser and CI failed us until we faithfully reproduced the bug:
 
-- **The dead `text-overflow: ellipsis` on picture-entity cards.** Home Assistant set `text-overflow: ellipsis` on `.footer.both`, a flex container where `text-overflow` doesn't actually do anything. On narrow cards, the browser clipped `"Bedroom Strip Acc"` right off the edge and pushed `"Off"` completely out of view. Vitro originally drew a tidy ellipsized name with `"Off"` right beside it. CI rejected it, so we broke it to match.
-- **Two-pixel ghost borders on empty Mushroom template cards.** Empty template cards return zero rows, squashing the grid cell to `0 px` while the card's top and bottom borders still poke 2 px into the gap. Vitro draws that exact two-pixel sliver.
-- **Making our graphs *less* crisp to match ECharts.** At 1.5× display density, ECharts truncates its bitmap (`958.5 × 478.5` down to `958 × 478`) and GeckoView stretches it across `959 × 479`, smearing lines slightly and spilling the right border 1 px past the box. Vitro's lines were too sharp, so we matched the stretch, the 1 px overhang, and even ECharts measuring the Chinese character `国` to compute its 12 px label height.
-- **Narrow cards refusing to show `"…"` alone.** When not even one letter fits before an ellipsis on squeezed glance or Mushroom cards, GeckoView drops the `"…"` and slices raw opening letters (`"Liv"`, `"21"`, `"Ec"`), clips `−`/`+` buttons at narrow climate card edges, and lets `white-space: nowrap` Markdown tables run past the card. Vitro matches every cut.
+- **The dead `text-overflow: ellipsis` on `picture-entity` cards.** Home Assistant set `text-overflow: ellipsis` on a flex container where it does nothing, clipping long names right off the edge and pushing `"Off"` out of view. Vitro originally drew a tidy ellipsized name with `"Off"` beside it; CI rejected it, so we broke it to match.
+- **Making our graphs *less* crisp to match ECharts.** At 1.5× display density, ECharts truncates its bitmap by half a pixel and GeckoView stretches it back, slightly smearing lines and spilling the right border 1 px past the box. Vitro's lines were too sharp, so we matched the stretch, the 1 px overhang, and even ECharts measuring the Chinese character `国` to size its 12 px labels.
 
 ### And then we fixed them upstream
 
-Going through every single copied behavior across Home Assistant frontend, Mushroom, Bubble Card, ECharts, formatjs, and Gecko turned up **122 quirks** copied from upstream, **37** of them real user-facing bugs. Another 16 came from our own test harness, and a few were Vitro's own mistakes, like missing localized strings on FullCalendar cards.
+Auditing every copied quirk across Home Assistant frontend, Mushroom, Bubble Card, ECharts, formatjs, and Gecko turned up **122 upstream quirks** (**37** of them real user-facing bugs, plus 16 from our own harness and a few Vitro bugs). Instead of quietly working around them, we started upstreaming fixes. **Five PRs are already merged:**
 
-Instead of quietly working around them, we started sending fixes back upstream. **Five PRs from Vitro's parity audit are already merged:**
+- Properly truncating long names in `picture-entity` footers ([home-assistant/frontend#56344](https://github.com/home-assistant/frontend/pull/56344))
+- Stopping durations from losing a minute or second to floating-point rounding ([home-assistant/frontend#56343](https://github.com/home-assistant/frontend/pull/56343))
+- Stopping `formatNumber` from caching formatters before locale data loads ([home-assistant/frontend#56342](https://github.com/home-assistant/frontend/pull/56342))
+- Fixing thermostat and humidifier dial sizing when an entity appears after load ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260))
+- Fixing the Mushroom select card when an entity has no options ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
 
-- **Properly truncating long names in `picture-entity` footers** ([home-assistant/frontend#56344](https://github.com/home-assistant/frontend/pull/56344)), the exact flex-clipping bug from above
-- **Stopping durations from losing a minute or second to floating-point rounding** ([home-assistant/frontend#56343](https://github.com/home-assistant/frontend/pull/56343))
-- **Stopping `formatNumber` from caching formatters before locale data loads** ([home-assistant/frontend#56342](https://github.com/home-assistant/frontend/pull/56342)), which could leave non-English dashboards stuck in English number formatting
-- **Fixing thermostat and humidifier dial sizing when an entity appears after load** ([home-assistant/frontend#56260](https://github.com/home-assistant/frontend/pull/56260))
-- **Fixing the Mushroom select card when an entity has no options** ([piitaya/lovelace-mushroom#1974](https://github.com/piitaya/lovelace-mushroom/pull/1974))
-
-As those land in Home Assistant and Mushroom releases, every user benefits. Vitro already avoids three of the five bugs: it formats numbers in your profile's language from the start, sizes the thermostat and humidifier dials once the entity appears, and handles a select entity with no options. The other two it still copies on purpose, because Home Assistant's own render is the spec: a long name in a picture-entity footer is cut with no "…", and a duration shown in a browser island can read a minute short ("1h 8m" for 1.15 h). Vitro keeps copying those two until the fixes ship in a Home Assistant release.
+Vitro already avoids three of the five (locale formatting, late-loading dials, and empty Mushroom select options), and intentionally keeps copying the other two (`picture-entity` clipping and island duration rounding) until those fixes ship in a Home Assistant release.
 
 ## What deleting the browser actually buys you
 
-Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls right away. Getting a 1.5 GHz quad-core Cortex-A53 to hold **57.9 fps (p95 16.7 ms, one 60 Hz frame)** across 120 cards and four live cameras took tightening everything else in the pipeline too:
+Dropping GeckoView killed the giant RAM footprint and JS stalls immediately. Holding **57.9 fps (p95 16.7 ms)** across 120 cards and four live cameras on a 1.5 GHz quad-core Cortex-A53 also came down to four pipeline rules:
 
-- **One subscription, and only the cards that changed.** Like Home Assistant's own frontend, Vitro subscribes once, but only to the entities your dashboard uses, so switching rooms usually asks Home Assistant for nothing. When a sensor ticks, only the cards showing it update. A dashboard that references more than 2,000 entities subscribes view by view instead, and a view that lists entities as they come (an auto-entities card, for example) follows every entity while it's on screen.
-- **Instant tab switches.** Visited views stay alive in memory, so jumping between rooms flips visibility instead of rebuilding cards from scratch.
-- **Skip what isn't on screen.** On a 17-screen dashboard, off-screen cards don't even touch Android's `RenderThread` draw pass while their layout heights and camera surfaces stay intact.
-- **Cheap corners and local updates.** Rounded cards skip expensive hardware outline clipping when their content never reaches the corners, and live text changes don't trigger a full-dashboard relayout.
+- **One scoped subscription, local redraws:** Vitro subscribes once to your dashboard's entities (view by view above 2,000 entities, or all entities while an `auto-entities` view is on screen) and only redraws the specific card that changed.
+- **Instant tab switches:** Visited views stay alive in memory instead of rebuilding from scratch when you switch rooms.
+- **Skip off-screen work:** On a 17-screen dashboard, off-screen cards skip Android's `RenderThread` draw pass while keeping their heights and camera surfaces intact.
+- **Cheap corners and text updates:** Rounded cards skip hardware outline clipping when content doesn't touch the corners, and live text ticks avoid full-dashboard relayouts.
 
 <!--
 [Embed the S1 side-by-side video here once video support lands in site/src/lib/docs/render.ts
@@ -135,14 +120,12 @@ Dropping GeckoView got rid of the huge memory footprint and JavaScript stalls ri
 C:\Users\Eduardo\scratch\vitro-video\compose\vitro-vs-web-cut-1280.mp4 (76 s, 5.1 MB, on METIS).]
 -->
 
-On the heavy dashboard, GeckoView keeps the picture moving at about 23 fps, but the page underneath only redraws 3.6 times a second, so values and newly revealed cards lag behind. Vitro draws every frame: 58 fps, page and screen alike.
-
-Memory is where dropping the browser shows most. At idle on our typical dashboard, the app sat at **269 MB** with Vitro against **1,039 MB** with the web engine (**74% less RAM**), and an app restart dropped from **15.5 seconds** to **2.8 seconds**.
+On the heavy dashboard, GeckoView keeps the picture moving at about 23 fps, but the page underneath only redraws 3.6 times a second, so values and newly revealed cards lag behind. Vitro draws every frame: 58 fps, page and screen alike. Typical idle RAM drops from **1,039 MB** to **269 MB** (**74% less RAM**), and an app restart drops from **15.5 seconds** to **2.8 seconds**.
 
 It isn't just a one-panel trick, either, and not every panel hits A+ on the first try:
 
-- **Google Pixel Tablet (Clarity B → A+):** Even on a much faster tablet where both engines already scroll near 59 fps, Vitro cuts heavy-dashboard ready-to-use time from **2.24 seconds** down to **0.22 seconds** (10× faster) and cuts typical idle RAM nearly in half (**838 MB → 441 MB**).
-- **Shelly Wall Display XL (Clarity A on Vitro):** On the same 120-card, four-camera heavy view, Vitro drops ready-to-use time from **32.4 seconds** to **2.6 seconds**, cuts live-update latency from **506 ms** to **65 ms**, and drops idle RAM from **726 MB** to **298 MB**. It stops just short of A+ only because the more-info dialog's open animation drops a few refreshes (even though the dialog itself settles in 176 ms).
+- **Google Pixel Tablet (Clarity B → A+):** Even on a fast tablet where both engines already scroll near 59 fps, Vitro drops heavy-dashboard ready-to-use time from **2.24 seconds** to **0.22 seconds** (10× faster) and cuts typical idle RAM nearly in half (**838 MB → 441 MB**).
+- **Shelly Wall Display XL (Clarity A on Vitro):** Heavy-dashboard ready-to-use time drops from **32.4 seconds** to **2.6 seconds**, live updates from **506 ms** to **65 ms**, and idle RAM from **726 MB** to **298 MB**. It stops just short of A+ only because the more-info dialog's open animation drops a few refreshes (even though the dialog itself settles in 176 ms).
 
 *(The lululemon Studio Mirror's Vitro grade comes later.)*
 
@@ -177,39 +160,39 @@ Both engines ran the same compiled build and version of Clarity on the same four
 
 </details>
 
-Even where Vitro hits **A+ premium**, we aren't pretending everything is finished. That's the whole point of Clarity publishing raw numbers next to the letter grade: on the 120-card heavy view on the S1 Plus, blocked frames still add up to **283 ms** after the view is drawn, the view takes **2.4 seconds** to become fully usable, an app restart takes **2.8 seconds** (down from 15.5 s on GeckoView), and the four cameras still stall for **825 ms** in total over Clarity's 30-second window. Those are real bottlenecks we can still squeeze down.
+Even where Vitro hits **A+ premium**, Clarity still shows real work left on the S1 Plus: 283 ms of blocked frames after draw, 2.4 seconds to become usable on 120 cards, a 2.8-second restart, and 825 ms of total camera stalls over a 30-second window.
 
 ## What's coming next
 
-To avoid guessing which cards to build next, we ran a census across **60 real community Home Assistant dashboards** ([read the island census](https://github.com/GlassworksHQ/glassworks/blob/main/docs/research/vitro-island-census.md)). Roughly **77% of cards** were already native before our latest wave of HACS renderers, and adding `custom:button-card`, `entity-button`, `mushroom-empty-card`, `weather-card`, and `swipe-card` cut the island share from 22.9% to 14.9% of the sample's cards, about a third fewer island cards.
+To prioritize cards using real data, we ran a census across **60 community Home Assistant dashboards** ([read the island census](https://github.com/GlassworksHQ/glassworks/blob/main/docs/research/vitro-island-census.md)): roughly **77% of cards** were already native before our latest wave of HACS renderers, and adding `custom:button-card`, `entity-button`, `mushroom-empty-card`, `weather-card`, and `swipe-card` cut the island share from 22.9% to 14.9% (about a third fewer island cards).
 
-Here is where we're taking it from here:
+Next up:
 
-- **Third-party Vitro cards in Glassworks 1.2.** We're designing a way for HACS card authors to ship native Vitro support right inside their own cards, without needing Android Studio or native tooling ([follow the design](https://github.com/GlassworksHQ/glassworks/issues/940)).
-- **Lighter islands for truly web-only cards.** Because Vitro sits behind Glassworks' [`Engine` contract](https://github.com/GlassworksHQ/glassworks/blob/main/docs/engine-contract.md), we can swap in a lighter island engine down the road for things like `map`, `iframe`, and `energy-*` without touching any native cards.
+- **Third-party Vitro cards in Glassworks 1.2:** Let HACS card authors ship native Vitro support inside their own cards without needing Android Studio ([follow the design](https://github.com/GlassworksHQ/glassworks/issues/940)).
+- **Lighter islands for web-only cards:** Because Vitro sits behind Glassworks' [`Engine` contract](https://github.com/GlassworksHQ/glassworks/blob/main/docs/engine-contract.md), we can swap in a lighter island engine down the road for `map`, `iframe`, and `energy-*` without touching native cards.
 
 ## Also in Glassworks 1.1
 
 <!-- Confirm the AirPlay audio and Video pane bullets below land on main before publishing 1.1. -->
 
-Vitro is the headline of 1.1, and quite a few other upgrades are shipping alongside it:
+Shipping alongside Vitro in 1.1:
 
-- **AirPlay audio in the Music pane:** Stream straight to your wall panel over AirPlay alongside Sendspin, backed by our new standalone MIT `raop` and `synced-audio` libraries.
-- **New Video pane:** Cast video directly to your panel via **DLNA**, **FCast**, **AirPlay 2** (on supported frames), and native **ESPHome** play actions.
-- **Post-quantum hybrid frame updates:** Over-the-air frame bundles are now dual-signed with **Ed25519 + SLH-DSA** so new Kiln installs verify both signatures automatically.
-- **Screen rotation, manual brightness, and thermal status:** Rotate the display live from **Screen → Rotation**, the Manage page, or Home Assistant (no restart needed), dial in fixed brightness right on the panel when auto brightness is off, and track Android thermal throttling from a new **Thermal status** entity.
-- **Radio modes graduated on the S1 Plus:** Zigbee/Thread repeater modes and Zigbee2MQTT (`EZSP 18`) leave experimental status.
-- **Kiln upgrades:** A redesigned 3D device picker with Clarity grades and search, plus a factory-reset option right inside Undo.
+- **AirPlay audio** in the Music pane alongside Sendspin, backed by standalone MIT `raop` and `synced-audio` libraries.
+- **New Video pane** for casting via **DLNA**, **FCast**, **AirPlay 2** (on supported frames), and native **ESPHome** play actions.
+- **Post-quantum hybrid frame updates** dual-signed with **Ed25519 + SLH-DSA** for new Kiln installs.
+- **Live screen rotation, manual brightness, and thermal status** right from the panel, Manage, or Home Assistant.
+- **S1 Plus radio modes out of beta:** Zigbee/Thread repeaters and Zigbee2MQTT (`EZSP 18`) graduate from experimental.
+- **Kiln upgrades:** Redesigned 3D device picker with Clarity grades and search, plus factory-reset right inside Undo.
 
 ## Give it a spin
 
-You don't need a special wall switch, root access, or even a panel on your desk to try Vitro today:
+You don't need a special wall switch or root access to try Vitro today:
 
-1. **Check your dashboard in the browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)**. It runs 100% locally in your browser (nothing gets uploaded) and shows you card by card what draws natively and what opens in an island.
-2. **Install on any Android 6+ tablet (no root), or update your panel.** Grab [Glassworks for Generic Android](../../../frames/generic-android/README.md) on any Android tablet or wall screen you already have (zero root required), or update an existing Glassworks 1.0 panel straight from **Settings → Updates** in Home Assistant.
-3. **Flip the switch in Labs.** On any Glassworks 1.1 panel (or from its Manage page), open **Settings → Labs** and turn on **Vitro renderer**. It's off by default, comes with an automatic crash guard that drops you safely back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching a single thing in Home Assistant.
+1. **Check your dashboard in the browser.** Paste your Lovelace YAML or JSON into the **[Vitro compatibility checker](https://www.glassworks.dev/blueprints#vitro-check)** (runs 100% locally in your browser) to see card by card what draws natively and what opens in an island.
+2. **Install on any Android 6+ tablet (no root), or update your panel.** Grab [Glassworks for Generic Android](../../../frames/generic-android/README.md) for any tablet or wall screen you already have, or update an existing Glassworks 1.0 panel from **Settings → Updates** in Home Assistant.
+3. **Flip the switch in Labs.** Open **Settings → Labs** on your panel (or in Manage) and turn on **Vitro renderer**. It's off by default, has an automatic crash guard that drops back to GeckoView if startup fails repeatedly, and toggles right back anytime without touching Home Assistant.
 
-Throw your weirdest dashboard at it, tell us when a card looks even a pixel off, and come share what you find in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) or [Discord](https://discord.gg/hHpf77fBMj). Thank you to everyone who has been running test builds, filing bug reports, and pushing us to make wall panels feel the way they always should have.
+Throw your weirdest dashboard at it, tell us when a card looks even a pixel off, and share what you find in [GitHub Discussions](https://github.com/GlassworksHQ/glassworks/discussions) or [Discord](https://discord.gg/hHpf77fBMj). Thank you to everyone running test builds and filing bug reports.
 
 Enjoy 1.1!
 
