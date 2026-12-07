@@ -120,7 +120,8 @@ carry it.
   - **libvpx** (`31af37b1bd2774d11a932c1cd9a3849328375f64`, v1.16.0): BSD-3-Clause, Copyright (c) 2010, The WebM
     Project authors. https://chromium.googlesource.com/webm/libvpx
   - **libaom** (`c213343c8d32bcae729fe09fcba16e1f371cb23b`): BSD-2-Clause, Copyright (c) 2016, Alliance for Open
-    Media, with the Alliance for Open Media Patent License 1.0. https://aomedia.googlesource.com/aom
+    Media, with the Alliance for Open Media Patent License 1.0 (`PATENTS`, in
+    `LICENSES/LicenseRef-libwebrtc-notices.txt`). https://aomedia.googlesource.com/aom
   - **dav1d** (`1718ff9aded99f0a89f5c7940d6afb8948301e33`): BSD-2-Clause, Copyright © 2018-2025, VideoLAN and dav1d
     authors. https://code.videolan.org/videolan/dav1d
   - **libyuv** (`de63bd90f4396313f864ad58b65279e7894451a9`): BSD-3-Clause, Copyright 2011 The LibYuv Project

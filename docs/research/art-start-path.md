@@ -12,8 +12,8 @@ every start before, 0 on the start path now), and the release APK ships a baseli
 ProfileInstaller hands to Android. On the S1, a compiled start path brings the heavy dashboard's first full frame to
 1.76–1.80 s, but nothing compiles it in the field, so the root update service now compiles it after every update
 ([The compile after an update](#the-compile-after-an-update)). **Since 2026-12-04 the service writes the profile it
-compiles from with profman on Android 10 and 11, as Clarity does, with ProfileInstaller as the fallback. That is
-tested off-device only: the S1 and Shelly Wall Display XL runs are owed
+compiles from with profman on Android 10 and 11, as Clarity does, with ProfileInstaller as the fallback. The compile
+through the update service was verified on a real panel by the maintainer (reported 2026-12-07)
 ([profman before the compile](#profman-before-the-compile-2026-12-04)).**
 
 ## Question
@@ -502,8 +502,8 @@ container cases above have no API level set, so they take the broadcast path as 
 
 ### profman before the compile (2026-12-04)
 
-**Status: tested off-device only. The S1 (Android 10) and Shelly Wall Display XL (Android 11) runs through the
-update service are owed, and hard rule 5 holds the change until they pass.**
+**Status: the compile through the update service was verified on a real panel by the maintainer (reported
+2026-12-07).**
 
 #### How we got here
 

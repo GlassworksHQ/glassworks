@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TASK_NAME, TASKS, clarityFor, frameGradeSummary, measured, taskFactor, vitroFor, vitroSummary, type ClaritySummary } from "./clarity";
+import { frameById } from "./frames";
 
 describe("frameGradeSummary", () => {
   const web = { schema: "glassworks.perf-summary/3", frame: { id: "x", name: "X" } } as unknown as ClaritySummary;
@@ -42,6 +43,23 @@ describe("Vitro's grade", () => {
     // the web grade is still the top-level copy's
     const web = clarityFor("aqara-s1-plus");
     expect(web.state === "graded" ? web.summary.engine : undefined).toBeUndefined();
+  });
+
+  it("shows the launch frames' published grades, web and Vitro, from their frame.json", () => {
+    const letter = (c: ReturnType<typeof clarityFor> | null) => (c?.state === "graded" ? c.grade.grade : c?.state);
+    const want: [string, string, string][] = [
+      ["aqara-s1-plus", "D", "A+"],
+      ["shelly-wall-display-xl", "D", "A"],
+      ["google-pixel-tablet", "B", "A+"],
+    ];
+    // the Mirror's Vitro grade stays off the site
+    expect(vitroFor(frameById("lululemon-mirror")!)).toBeNull();
+    for (const [id, web, vitro] of want) {
+      expect(letter(clarityFor(id)), `${id} web`).toBe(web);
+      const frame = frameById(id);
+      expect(frame, id).toBeDefined();
+      expect(letter(vitroFor(frame!)), `${id} Vitro`).toBe(vitro);
+    }
   });
 
   it("compares a task as a factor, scroll by frames and the rest by time", () => {

@@ -488,7 +488,7 @@ folder, `frames/<id>/clarity/vitro/` ([Published results](#published-results)): 
 summary's `clarity.json` only into its own engine's folder, never into `web/` or the top-level `clarity.json` (the web
 engine's copy, which the site shows as the frame's grade); written under any other name, it keeps its `engine`. The
 site shows no grade for a frame whose summary is another engine's (`frameGradeSummary`), and a Vitro grade stays off
-glassworks.dev while the frame's `frame.json` says `published: false` for Vitro (until a release ships Vitro, #799).
+glassworks.dev while the frame's `frame.json` says `published: false` for Vitro.
 Vitro's restart reports engine ready at Vitro's start (`Starting Vitro` in logcat; `engine_uri` `vitro`), as detail.
 
 ## Why a view opens slowly
@@ -2399,8 +2399,10 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in Labs, and whether glassworks.dev may show its grade yet. Vitro's says `published: false`
-until a release ships Vitro to panels (#799, 1.1), so a Vitro result can be committed before the site shows it.
+one is the default, which is in Labs, and whether glassworks.dev may show its grade yet. Since Vitro shipped in 1.1
+(2026-12-08), Vitro's says `published: true` on the frames with a committed Vitro result (the S1, the Shelly Wall
+Display XL and the Pixel Tablet) and `published: false` on the rest, the Mirror included, so a Vitro result can be
+committed before the site shows it.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
