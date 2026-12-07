@@ -28,8 +28,10 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -374,14 +376,15 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                         isClickable = true
                         isFocusable = true
                         applyHaRipple(this, 0f, theme.dark)
-                        setOnClickListener {
+                        tag = t
+                        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON) { tag == selected }
+                        setOnGuardedClick {
                             if (forecastType != t) {
                                 forecastType = t
                                 subscribe()
                                 bind()
                             }
                         }
-                        tag = t
                     }
                     addView(tab, LayoutParams(0, MATCH_PARENT, 1f).apply { bottomMargin = ctx.px(2f) })
                 }
@@ -662,6 +665,6 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             is Number -> v.toDouble()
             is String -> v.trim().toDoubleOrNull()
             else -> null
-        }
+        }?.takeIf { it.isFinite() }
     }
 }
