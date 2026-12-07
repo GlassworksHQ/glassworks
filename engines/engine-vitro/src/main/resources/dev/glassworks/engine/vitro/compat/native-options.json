@@ -2113,7 +2113,70 @@
       }
     },
     "custom:bar-card": {"gap": "Vitro's bars don't match bar-card 3.2.0 in shape, size, colors or title"},
-    "custom:mini-media-player": {"gap": "Vitro's volume and progress bars and cover art don't match mini-media-player 1.16.12"},
+    "custom:mini-media-player": {
+      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Not drawn: artwork material (colors from the art), adaptive_color, info scroll, background, speaker_group, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+      "keys": {
+        "entity": {"entity": ["media_player"]},
+        "name": "text",
+        "icon": "text",
+        "artwork": {"values": ["default", "none", "cover", "full-cover", "full-cover-fit"]},
+        "info": {"values": ["default", "short"]},
+        "group": {"values": [true, false]},
+        "volume_stateless": {"values": [true, false]},
+        "volume_step": {"range": [0, 100]},
+        "max_volume": {"range": [1, 100]},
+        "min_volume": {"range": [0, 100]},
+        "replace_mute": {"values": ["play", "play_pause", "stop", "play_stop", "next"]},
+        "jump_amount": {"range": [null, null]},
+        "toggle_power": {"values": [true, false]},
+        "source": {"values": ["default", "icon", "full"]},
+        "scale": {"range": [1, 1.25], "why": "a larger unit grows HA's icon buttons past 48 px, which Vitro doesn't follow yet"},
+        "hide": {
+          "keys": {
+            "repeat": {"values": [true, false]},
+            "shuffle": {"values": [true, false]},
+            "power_state": {"values": [true, false]},
+            "artwork_border": {"values": [true, false]},
+            "icon_state": {"values": [true, false]},
+            "group_button": {"values": [true, false]},
+            "runtime": {"values": [true, false]},
+            "runtime_remaining": {"values": [true, false]},
+            "volume": {"values": [true, false]},
+            "volume_level": {"values": [true, false]},
+            "controls": {"values": [true, false]},
+            "play_pause": {"values": [true, false]},
+            "play_stop": {"values": [true, false]},
+            "prev": {"values": [true, false]},
+            "next": {"values": [true, false]},
+            "jump": {"values": [true, false]},
+            "state_label": {"values": [true, false]},
+            "progress": {"values": [true, false]},
+            "icon": {"values": [true, false]},
+            "name": {"values": [true, false]},
+            "info": {"values": [true, false]},
+            "power": {"values": [true, false]},
+            "mute": {"values": [true, false]},
+            "source": {"values": [true, false]},
+            "sound_mode": {"values": [true]}
+          }
+        },
+        "idle_view": {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+        "tap_action": {
+          "by": "action",
+          "default": "more-info",
+          "why": "the card runs its own tap actions (src/utils/handleClick.js)",
+          "cases": {
+            "more-info": {"keys": {"action": "any", "entity": {"entity": ["*"]}, "haptic": "any"}},
+            "navigate": {"keys": {"action": "any", "navigation_path": {"pattern": "^/"}, "haptic": "any"}},
+            "url": {"keys": {"action": "any", "url": "any", "haptic": "any"}},
+            "none": {"keys": {"action": "any", "haptic": "any"}}
+          }
+        },
+        "show_source": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12, which never reads it"},
+        "show_progress": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12 (it reads hide.progress), which never reads it"},
+        "artwork_border": {"anyOf": [{"values": [true, false]}, "text"], "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"}
+      }
+    },
     "custom:vertical-stack-in-card": {
       "note": "vertical-stack-in-card 1.1.4 (VerticalStackInCardView, cards/VerticalStackInCard.kt): one ha-card with the title as its header, the cards in a flex column, or a row with `horizontal`, with no gap, each card's ha-card without its shadow and border, its fill and corners kept. Parity cases vertical-stack-in-card* and x-vertical-stack-in-card-*. Its `styles` (inline CSS on each card's ha-card) aren't drawn, and neither is a title over a horizontal stack, whose row takes the card's whole height under the header (`height: 100%`) and spills past it in HA",
       "by": "horizontal",

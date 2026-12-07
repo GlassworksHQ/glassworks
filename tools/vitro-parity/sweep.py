@@ -121,6 +121,7 @@ def bases():
         "card:custom:mushroom-title-card": mat({"type": "custom:mushroom-title-card", "title": "Good evening"}),
         "card:custom:mushroom-chips-card": mat({"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": E(*LIGHT)}, {"type": "entity", "entity": E(*SWITCH)}]}, LIGHT, SWITCH),
         "card:custom:mushroom-empty-card": mat({"type": "custom:mushroom-empty-card"}),
+        "card:custom:mini-media-player": mat({"type": "custom:mini-media-player", "entity": E("media_player", "playing")}, ("media_player", "playing")),
         "card:custom:bubble-card": mat({"type": "custom:bubble-card", "card_type": "button", "button_type": "switch", "entity": E(*LIGHT)}, LIGHT),
     }
     # Cards whose inputs (history, statistics, events, items, pictures, a camera) a hand-written case already has.

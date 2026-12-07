@@ -67,6 +67,7 @@ const CUSTOM = {
   "custom:auto-entities": "lovelace-auto-entities",
   "custom:layout-card": "lovelace-layout-card",
   "custom:stack-in-card": "stack-in-card",
+  "custom:mini-media-player": "mini-media-player",
 };
 
 /**

@@ -32,14 +32,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "mirror/mini-media-player": {
-  "pixel": 0.2561,
-  "bounds": 72,
-  "font": 2,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
  "mirror/mushroom-media-playing": {
   "pixel": 0.1641,
   "bounds": 0,
@@ -260,14 +252,6 @@
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
  },
- "s1/mini-media-player": {
-  "pixel": 0.2561,
-  "bounds": 72,
-  "font": 2,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
- },
  "s1/mushroom-media-playing": {
   "pixel": 0.1641,
   "bounds": 0,
@@ -371,14 +355,6 @@
   "missingText": 3,
   "region": 0.43,
   "reason": "changes made by people: HA shows each user's initial in a round avatar (A, S) from config/auth/list; Vitro shows the light's icon instead, so the three avatars are missing texts. Times, states and the timeline match (2026-11-25, fake HA)"
- },
- "tablet/mini-media-player": {
-  "pixel": 0.2755,
-  "bounds": 22,
-  "font": 2,
-  "missingText": 0,
-  "region": 0.45,
-  "reason": "mini-media-player 1.16.12 with cover artwork: HA shows a volume slider with a knob and the progress bar along the bottom; Vitro shows a filled seek bar in the middle and no progress line, the cover art is placed ~70 px off (2026-11-25, fake HA)"
  },
  "tablet/mushroom-media-playing": {
   "pixel": 0.1591,

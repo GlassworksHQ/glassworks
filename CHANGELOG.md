@@ -15,8 +15,9 @@ below as the release notes. Glassworks for generic Android and its legacy build 
   the web engine, and if the app keeps crashing with Vitro on, it turns Vitro off by itself and says why. See
   [Try Vitro](docs/vitro.md).
   - It draws 40 of Home Assistant's built-in card types and many popular HACS cards natively, including most of
-    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, auto-entities, swipe-card,
-    stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles it can draw.
+    Mushroom, Bubble Card's buttons and separators, button-card, mini-graph-card, mini-media-player, auto-entities,
+    swipe-card, stack-in-card, vertical-stack-in-card and layout-card, with your themes, fonts and the card-mod styles
+    it can draw.
   - A custom card it can't draw shows in a small browser view of its own, and a view it can't draw, such as one with
     a map, opens in Home Assistant's frontend.
   - Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations,
